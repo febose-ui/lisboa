@@ -1,7 +1,12 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import type { NormalizedWorldData } from "../../src/contracts";
-import { buildWorld, worldBuildBytes } from "../../src/world/streaming";
+import {
+  buildWorld,
+  parseBridgeDeckProfiles,
+  worldBuildBytes,
+  type BridgeDeckProfile,
+} from "../../src/world/streaming";
 import { createMultiTileFixture } from "./fixture";
 
 export interface CliOptions {
@@ -9,6 +14,7 @@ export interface CliOptions {
   readonly fixture: boolean;
   readonly output: string;
   readonly lod1Samples: number | null | undefined;
+  readonly bridgeProfile?: string;
   readonly json: boolean;
 }
 
@@ -27,6 +33,7 @@ export function parseCliArgs(argv: readonly string[]): CliOptions {
   let output = "dist/world";
   let fixture = false;
   let lod1Samples: number | null | undefined;
+  let bridgeProfile: string | undefined;
   let json = false;
 
   for (let index = 0; index < argv.length; index += 1) {
@@ -58,6 +65,12 @@ export function parseCliArgs(argv: readonly string[]): CliOptions {
       case "--no-lod1":
         lod1Samples = null;
         break;
+      case "--bridge-profile": {
+        const value = argv[++index];
+        if (!value) throw new Error("--bridge-profile needs a JSON path");
+        bridgeProfile = value;
+        break;
+      }
       case "--json":
         json = true;
         break;
@@ -71,7 +84,14 @@ export function parseCliArgs(argv: readonly string[]): CliOptions {
 
   if (!input) fixture = true;
   if (input && fixture) throw new Error("Choose --input or --fixture, not both");
-  return { input, fixture, output, lod1Samples, json };
+  return {
+    input,
+    fixture,
+    output,
+    lod1Samples,
+    ...(bridgeProfile === undefined ? {} : { bridgeProfile }),
+    json,
+  };
 }
 
 export class HelpRequested extends Error {
@@ -87,6 +107,7 @@ export class HelpRequested extends Error {
         "  --output <dir>            Output directory (default dist/world)",
         "  --lod1-samples <n>        Sample count per LOD1 edge (default 26)",
         "  --no-lod1                 Emit only LOD0",
+        "  --bridge-profile <file>   Surveyed bridge deck Y profiles (JSON array)",
         "  --json                    Print the summary as JSON",
         "  --help                    Show this help",
       ].join("\n"),
@@ -100,6 +121,17 @@ async function loadInput(options: CliOptions, cwd: string): Promise<NormalizedWo
   return JSON.parse(await readFile(path, "utf8")) as NormalizedWorldData;
 }
 
+async function loadBridgeProfiles(
+  options: CliOptions,
+  cwd: string,
+): Promise<readonly BridgeDeckProfile[] | undefined> {
+  if (!options.bridgeProfile) return undefined;
+  const path = isAbsolute(options.bridgeProfile)
+    ? options.bridgeProfile
+    : resolve(cwd, options.bridgeProfile);
+  return parseBridgeDeckProfiles(JSON.parse(await readFile(path, "utf8")));
+}
+
 export async function main(
   argv: readonly string[],
   io: { readonly cwd?: string; readonly log?: (line: string) => void } = {},
@@ -111,8 +143,10 @@ export async function main(
   const started = performance.now();
 
   const data = await loadInput(options, cwd);
+  const bridgeProfiles = await loadBridgeProfiles(options, cwd);
   const build = buildWorld(data, {
     lod1Samples: options.lod1Samples,
+    ...(bridgeProfiles === undefined ? {} : { bridgeProfiles }),
   });
   const bytes = worldBuildBytes(build);
 

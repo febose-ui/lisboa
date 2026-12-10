@@ -27,12 +27,20 @@ export {
 export type { FetchLike } from "./loader";
 export { parseChunkManifest, resolveManifestAsset, resolveManifestLod } from "./manifest";
 export {
+  DEFAULT_APPROACH_RAMP_LENGTH,
+  DEFAULT_BRIDGE_CLEARANCE,
   buildRoadGraph,
+  parseBridgeDeckProfiles,
   parseRoadGraphData,
   serializeBuiltRoadGraph,
   serializeRoadGraph,
   tileBoundsForPoint,
 } from "./roadGraph";
-export type { BuiltRoadGraph } from "./roadGraph";
+export type {
+  BridgeDeckProfile,
+  BridgeDeckSummary,
+  BuiltRoadGraph,
+  RoadGraphBuildOptions,
+} from "./roadGraph";
 export { createChunkStreamer, distanceToChunkCenter } from "./streamer";
 export type { ChunkStreamerOptions, StreamerDiagnostics, StreamingChunkStreamer } from "./streamer";
