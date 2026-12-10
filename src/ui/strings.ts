@@ -250,11 +250,33 @@ export function intlLocale(locale: Locale): string {
   return locale === "pt-PT" ? "pt-PT" : "en-GB";
 }
 
+const NUMBER_FORMATS = new Map<string, Intl.NumberFormat>();
+const MONEY_FORMATS = new Map<Locale, Intl.NumberFormat>();
+
 function fixedNumber(value: number, locale: Locale, digits: number): string {
-  return new Intl.NumberFormat(intlLocale(locale), {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  }).format(value);
+  const key = `${intlLocale(locale)}:${digits}`;
+  let formatter = NUMBER_FORMATS.get(key);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat(intlLocale(locale), {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    });
+    NUMBER_FORMATS.set(key, formatter);
+  }
+  return formatter.format(value);
+}
+
+function moneyFormat(locale: Locale): Intl.NumberFormat {
+  let formatter = MONEY_FORMATS.get(locale);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat(intlLocale(locale), {
+      style: "currency",
+      currency: "EUR",
+      maximumFractionDigits: 0,
+    });
+    MONEY_FORMATS.set(locale, formatter);
+  }
+  return formatter;
 }
 
 export function formatDistance(metres: number, locale: Locale): string {
@@ -296,11 +318,7 @@ export function formatSpeed(
 
 export function formatMoney(euros: number, locale: Locale): string {
   const safe = Number.isFinite(euros) ? euros : 0;
-  return new Intl.NumberFormat(intlLocale(locale), {
-    style: "currency",
-    currency: "EUR",
-    maximumFractionDigits: 0,
-  }).format(safe);
+  return moneyFormat(locale).format(safe);
 }
 
 export function roadLabel(locale: Locale, roadClass: string): string {

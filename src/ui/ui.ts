@@ -165,6 +165,11 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
+/** Avoid redundant DOM writes when the host updates the pose every frame. */
+function setText(node: HTMLElement, value: string): void {
+  if (node.textContent !== value) node.textContent = value;
+}
+
 function asBounds(value: unknown): BoundsXZ | null {
   if (!value || typeof value !== "object") return null;
   const record = value as Record<string, unknown>;
@@ -719,54 +724,70 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
   }
 
   function updateMinimapMeta(): void {
-    minimapRouteText.textContent =
+    setText(
+      minimapRouteText,
       route && route.status === "ok" && route.distanceM > 0
         ? formatDistance(route.distanceM, locale)
-        : t("gpsIdle");
-    minimapClockText.textContent = formatClock(clockHours);
+        : t("gpsIdle"),
+    );
+    setText(minimapClockText, formatClock(clockHours));
   }
 
   function updateHud(): void {
-    speedValue.textContent = formatSpeed(player?.speedMps ?? 0, locale, settings.units);
-    speedUnit.textContent = settings.units === "imperial" ? t("unitsMph") : t("driving");
-    clockPill.textContent = formatClock(clockHours);
-    moneyPill.textContent = formatMoney(moneyEur, locale);
+    setText(speedValue, formatSpeed(player?.speedMps ?? 0, locale, settings.units));
+    setText(speedUnit, settings.units === "imperial" ? t("unitsMph") : t("driving"));
+    setText(clockPill, formatClock(clockHours));
+    setText(moneyPill, formatMoney(moneyEur, locale));
     const percent = Math.round(health * 100);
-    healthBar.style.width = `${percent}%`;
-    healthWrap.dataset.low = health < 0.3 ? "true" : "false";
-    healthWrap.setAttribute("aria-valuenow", String(percent));
-    missionText.textContent = mission ? mission[locale] : t("noMission");
-    missionCard.dataset.empty = mission ? "false" : "true";
+    const width = `${percent}%`;
+    if (healthBar.style.width !== width) healthBar.style.width = width;
+    const low = String(health < 0.3);
+    if (healthWrap.dataset.low !== low) healthWrap.dataset.low = low;
+    const ariaNow = String(percent);
+    if (healthWrap.getAttribute("aria-valuenow") !== ariaNow) {
+      healthWrap.setAttribute("aria-valuenow", ariaNow);
+    }
+    setText(missionText, mission ? mission[locale] : t("noMission"));
+    const missionEmpty = mission ? "false" : "true";
+    if (missionCard.dataset.empty !== missionEmpty) missionCard.dataset.empty = missionEmpty;
 
-    gpsCard.dataset.status = route && route.status !== "ok" ? "failed" : "idle";
+    const gpsStatus = route && route.status !== "ok" ? "failed" : "idle";
+    if (gpsCard.dataset.status !== gpsStatus) gpsCard.dataset.status = gpsStatus;
     if (!route) {
-      gpsTitle.textContent = player ? t("gpsIdle") : t("gpsNoPosition");
-      gpsDetail.textContent = player ? t("hudHintMuted") : "";
+      setText(gpsTitle, player ? t("gpsIdle") : t("gpsNoPosition"));
+      setText(gpsDetail, player ? t("hudHintMuted") : "");
     } else if (route.status === "ok") {
       const distance = formatDistance(route.distanceM, locale);
       const duration = formatDuration(route.durationS, locale);
       if (route.distanceM < 1) {
-        gpsTitle.textContent = t("gpsArrived");
-        gpsDetail.textContent = routeLabel ? routeLabel[locale] : "";
+        setText(gpsTitle, t("gpsArrived"));
+        setText(gpsDetail, routeLabel ? routeLabel[locale] : "");
       } else {
-        gpsTitle.textContent = routeLabel
-          ? t("gpsDestination", { destination: routeLabel[locale] })
-          : t("gpsSummary", { distance, duration });
+        setText(
+          gpsTitle,
+          routeLabel
+            ? t("gpsDestination", { destination: routeLabel[locale] })
+            : t("gpsSummary", { distance, duration }),
+        );
         const arrival = formatClock(clockHours + route.durationS / 3600);
-        gpsDetail.textContent = [
-          routeLabel ? t("gpsSummary", { distance, duration }) : "",
-          t("gpsArrival", { time: arrival }),
-        ]
-          .filter(Boolean)
-          .join(" · ");
+        setText(
+          gpsDetail,
+          [
+            routeLabel ? t("gpsSummary", { distance, duration }) : "",
+            t("gpsArrival", { time: arrival }),
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        );
       }
     } else {
-      gpsTitle.textContent = t("gpsFailed");
-      gpsDetail.textContent = t(FAILURE_KEYS[route.status]);
+      setText(gpsTitle, t("gpsFailed"));
+      setText(gpsDetail, t(FAILURE_KEYS[route.status]));
     }
 
-    mapPlace.hidden = !routeLabel || !mapOpen;
-    mapPlace.textContent = routeLabel ? routeLabel[locale] : "";
+    const placeVisible = Boolean(routeLabel) && mapOpen;
+    if (mapPlace.hidden !== !placeVisible) mapPlace.hidden = !placeVisible;
+    setText(mapPlace, routeLabel ? routeLabel[locale] : "");
     updateMinimapMeta();
   }
 
@@ -1335,7 +1356,7 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
     },
     setClock(hours) {
       clockHours = Number.isFinite(hours) ? ((hours % 24) + 24) % 24 : clockHours;
-      renderPhone();
+      phoneClock.textContent = formatClock(clockHours);
       updateHud();
     },
     setMission(label) {
