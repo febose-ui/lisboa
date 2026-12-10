@@ -128,6 +128,8 @@ sliders, lane overlay, signal state, yielding highlights and live update cost. I
 - No cross-edge following: a queue that spills through a node is handled only by the
   intersection claim, not by a global reservation.
 - No pedestrians, trams, cyclists, police pursuit or player-aware courtesy behaviour.
+- A player who takes over a traffic car and parks off-route leaves it on its old lane path;
+  the game should remove it or route it afresh on exit.
 - Vehicle acceleration/braking are normalized inputs; exact stopping distance depends on the
   injected `VehicleSystem`. The controller assumes the contract steering sign and a car-like
   heading.
