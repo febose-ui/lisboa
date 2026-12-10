@@ -1,0 +1,653 @@
+import type { RoadEdge, RoadGraph, RoadNode, Vec2, Vehicle, VehicleType } from "../../contracts";
+import {
+  createLanePath,
+  laneCountFor,
+  laneKey,
+  projectOnLane,
+  sampleLane,
+  type LanePath,
+} from "./lane";
+import {
+  TRAFFIC_TYPE_MIX,
+  cruiseSpeedMps,
+  densityForTimeOfDay,
+  followingSpeedMps,
+  isDrivableRoad,
+  stopSpeedMps,
+  vehicleProfile,
+  weatherSpeedFactor,
+  wrapAngle,
+} from "./model";
+import {
+  approachAspect,
+  buildSignalPlan,
+  isRoundaboutNode,
+  junctionAt,
+  type SignalPlan,
+} from "./signals";
+import {
+  DEFAULT_TRAFFIC_CONFIG,
+  type TrafficConfig,
+  type TrafficDirection,
+  type TrafficSpawnRequest,
+  type TrafficState,
+  type TrafficSystem,
+  type TrafficSystemOptions,
+  type TrafficUpdateReport,
+  type TrafficVehicleSnapshot,
+  type TrafficWaitReason,
+} from "./types";
+
+/** Deterministic PRNG (mulberry32). Exported so tests can reproduce a run exactly. */
+export function createSeededRandom(seed: number): () => number {
+  let state = seed >>> 0 || 1;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 61), t ^ (t >>> 7));
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+interface TrafficMember {
+  readonly id: string;
+  readonly type: VehicleType;
+  readonly vehicle: Vehicle;
+  edge: RoadEdge;
+  direction: TrafficDirection;
+  lane: number;
+  path: LanePath;
+  distanceM: number;
+  exitNodeId: string;
+  targetSpeedMps: number;
+  waitReason: TrafficWaitReason;
+  stuckSeconds: number;
+  /** Explicit spawns are not recycled by the density target; they are still bounded by focus. */
+  readonly manual: boolean;
+}
+
+interface SpawnCandidate {
+  readonly edge: RoadEdge;
+  readonly direction: TrafficDirection;
+  readonly lane: number;
+}
+
+function byId(a: { readonly id: string }, b: { readonly id: string }): number {
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
+function xzDistance(a: Vec2, b: Vec2): number {
+  return Math.hypot(a.x - b.x, a.z - b.z);
+}
+
+function pointSegmentDistanceSq(point: Vec2, start: Vec2, end: Vec2): number {
+  const vx = end.x - start.x;
+  const vz = end.z - start.z;
+  const lengthSq = vx * vx + vz * vz;
+  if (lengthSq <= 1e-12) {
+    const dx = point.x - start.x;
+    const dz = point.z - start.z;
+    return dx * dx + dz * dz;
+  }
+  const t = Math.min(
+    1,
+    Math.max(0, ((point.x - start.x) * vx + (point.z - start.z) * vz) / lengthSq),
+  );
+  const dx = point.x - (start.x + vx * t);
+  const dz = point.z - (start.z + vz * t);
+  return dx * dx + dz * dz;
+}
+
+function edgeDistanceToPoint(edge: RoadEdge, point: Vec2): number {
+  let best = Number.POSITIVE_INFINITY;
+  for (let index = 0; index < edge.points.length - 1; index += 1) {
+    const start = edge.points[index];
+    const end = edge.points[index + 1];
+    if (!start || !end) continue;
+    best = Math.min(best, Math.sqrt(pointSegmentDistanceSq(point, start, end)));
+  }
+  return best;
+}
+
+function allowedDirections(edge: RoadEdge): readonly TrafficDirection[] {
+  if (edge.oneway === "forward") return ["forward"];
+  if (edge.oneway === "reverse") return ["reverse"];
+  return ["forward", "reverse"];
+}
+
+function directionFromNode(edge: RoadEdge, nodeId: string): TrafficDirection | undefined {
+  if (edge.from === nodeId && edge.oneway !== "reverse") return "forward";
+  if (edge.to === nodeId && edge.oneway !== "forward") return "reverse";
+  return undefined;
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+/**
+ * Deterministic traffic controller. The injected graph is read-only; the injected
+ * vehicle system is only a factory/registry. Traffic steps the vehicles it owns and
+ * reads their contract state back each tick, so a replaced vehicle implementation
+ * changes handling but not routing or right-of-way decisions.
+ */
+export function createTrafficSystem(options: TrafficSystemOptions): TrafficSystem {
+  const config: TrafficConfig = { ...DEFAULT_TRAFFIC_CONFIG, ...options.config };
+  const graph: RoadGraph = options.graph;
+  const vehicles = options.vehicles;
+  const clock = options.clock;
+  const random = createSeededRandom(options.seed ?? 0x1a5b0a);
+  const idPrefix = options.idPrefix ?? "traffic";
+  const signalPlan: SignalPlan = buildSignalPlan(graph, config.signalTiming);
+  const members = new Map<string, TrafficMember>();
+  let idCounter = 0;
+  let densityMultiplier = 1;
+  let disposed = false;
+
+  function nextVehicleId(): string {
+    for (;;) {
+      const id = `${idPrefix}-${idCounter}`;
+      idCounter += 1;
+      if (!vehicles.get(id)) return id;
+    }
+  }
+
+  function currentDensity(): number {
+    return clamp(densityForTimeOfDay(clock.state.timeOfDay) * densityMultiplier, 0, 1);
+  }
+
+  function currentTarget(): number {
+    return Math.min(config.maxVehicles, Math.round(currentDensity() * config.maxVehicles));
+  }
+
+  function createMember(
+    edge: RoadEdge,
+    direction: TrafficDirection,
+    lane: number,
+    distanceM: number,
+    type: VehicleType,
+    manual: boolean,
+  ): string | undefined {
+    if (!isDrivableRoad(edge.class)) return undefined;
+    if (!allowedDirections(edge).includes(direction)) return undefined;
+    const laneCount = laneCountFor(edge, direction);
+    if (laneCount <= 0) return undefined;
+    const laneIndex = clamp(Math.floor(lane), 0, laneCount - 1);
+    const path = createLanePath(edge, direction, laneIndex, config.laneWidthM);
+    if (path.lengthM < 1) return undefined;
+    const distance = clamp(distanceM, 0, Math.max(0, path.lengthM - 0.05));
+    const sample = sampleLane(path, distance);
+    const id = nextVehicleId();
+    const vehicle = vehicles.spawn({
+      id,
+      type,
+      position: sample.position,
+      heading: sample.heading,
+    });
+    const member: TrafficMember = {
+      id,
+      type,
+      vehicle,
+      edge,
+      direction,
+      lane: laneIndex,
+      path,
+      distanceM: distance,
+      exitNodeId: direction === "forward" ? edge.to : edge.from,
+      targetSpeedMps: 0,
+      waitReason: "none",
+      stuckSeconds: 0,
+      manual,
+    };
+    members.set(id, member);
+    return id;
+  }
+
+  function removeMember(id: string): boolean {
+    const member = members.get(id);
+    if (!member) return false;
+    members.delete(id);
+    vehicles.despawn(id);
+    return true;
+  }
+
+  function isRingEdge(edge: RoadEdge): boolean {
+    return isRoundaboutNode(signalPlan, edge.from) && isRoundaboutNode(signalPlan, edge.to);
+  }
+
+  function departingFromNode(member: TrafficMember, nodeId: string, thresholdM: number): boolean {
+    return (
+      member.distanceM < thresholdM && (member.edge.from === nodeId || member.edge.to === nodeId)
+    );
+  }
+
+  /** Collapse a member list into a weighted array so trunk roads are preferred. */
+  function weightCandidates(candidates: readonly RoadEdge[], current: RoadEdge): RoadEdge[] {
+    const ordered = [...candidates].sort(byId);
+    const result: RoadEdge[] = [];
+    for (const edge of ordered) {
+      let weight = 1;
+      if (edge.class === "primary" || edge.class === "secondary") weight = 3;
+      else if (edge.class === "tertiary" || edge.class === "trunk") weight = 2;
+      if (edge.class === current.class) weight += 1;
+      for (let copy = 0; copy < weight; copy += 1) result.push(edge);
+    }
+    return result;
+  }
+
+  function chooseNextEdge(
+    member: TrafficMember,
+  ): { edge: RoadEdge; direction: TrafficDirection } | undefined {
+    const nodeId = member.exitNodeId;
+    let candidates = graph.outgoing(nodeId).filter((edge) => isDrivableRoad(edge.class));
+    if (candidates.length === 0) return undefined;
+    const withoutUturn = candidates.filter((edge) => edge.id !== member.edge.id);
+    if (withoutUturn.length > 0) candidates = withoutUturn;
+    const sameLayer = candidates.filter((edge) => edge.layer === member.edge.layer);
+    if (sameLayer.length > 0) candidates = sameLayer;
+
+    if (isRoundaboutNode(signalPlan, nodeId)) {
+      const ring = candidates.filter((edge) => isRingEdge(edge));
+      const exits = candidates.filter((edge) => !isRingEdge(edge));
+      if (isRingEdge(member.edge)) {
+        if (exits.length > 0 && random() < 0.5) candidates = exits;
+        else if (ring.length > 0) candidates = ring;
+      } else if (ring.length > 0) {
+        candidates = ring;
+      }
+    }
+
+    const weighted = weightCandidates(candidates, member.edge);
+    const pick = weighted[Math.min(weighted.length - 1, Math.floor(random() * weighted.length))];
+    if (!pick) return undefined;
+    const direction = directionFromNode(pick, nodeId);
+    if (!direction) return undefined;
+    return { edge: pick, direction };
+  }
+
+  function advanceMember(member: TrafficMember): void {
+    const next = chooseNextEdge(member);
+    if (!next) {
+      removeMember(member.id);
+      return;
+    }
+    const leftover = Math.max(0, member.distanceM - member.path.lengthM);
+    member.edge = next.edge;
+    member.direction = next.direction;
+    const laneCount = laneCountFor(next.edge, next.direction);
+    member.lane = laneCount > 0 ? Math.floor(random() * laneCount) : 0;
+    member.path = createLanePath(next.edge, next.direction, member.lane, config.laneWidthM);
+    member.exitNodeId = next.direction === "forward" ? next.edge.to : next.edge.from;
+    member.distanceM = clamp(leftover, 0, Math.max(0, member.path.lengthM - 0.01));
+  }
+
+  function collectSpawnCandidates(focus: Vec2): SpawnCandidate[] {
+    const seedNode = graph.nearestNode(focus, config.spawnRadiusM + 120);
+    if (!seedNode) return [];
+    const visited = new Set<string>([seedNode.id]);
+    const edgeIds = new Map<string, RoadEdge>();
+    const queue: RoadNode[] = [seedNode];
+    const nodeLimit = 512;
+    for (let head = 0; head < queue.length && visited.size < nodeLimit; head += 1) {
+      const node = queue[head];
+      if (!node) continue;
+      for (const edge of graph.outgoing(node.id)) {
+        if (!isDrivableRoad(edge.class)) continue;
+        edgeIds.set(edge.id, edge);
+        const otherId = edge.from === node.id ? edge.to : edge.from;
+        if (visited.has(otherId)) continue;
+        const other = graph.nodes.get(otherId);
+        if (!other) continue;
+        if (xzDistance(other.position, focus) > config.spawnRadiusM + config.spawnClearanceM) {
+          continue;
+        }
+        visited.add(otherId);
+        queue.push(other);
+      }
+    }
+
+    const candidates: SpawnCandidate[] = [];
+    for (const edge of [...edgeIds.values()].sort(byId)) {
+      const distance = edgeDistanceToPoint(edge, focus);
+      if (distance < config.spawnClearanceM || distance > config.spawnRadiusM) continue;
+      for (const direction of allowedDirections(edge)) {
+        const laneCount = laneCountFor(edge, direction);
+        for (let lane = 0; lane < laneCount; lane += 1) {
+          candidates.push({ edge, direction, lane });
+        }
+      }
+    }
+    return candidates;
+  }
+
+  function laneClear(candidate: SpawnCandidate, distanceM: number): boolean {
+    for (const member of members.values()) {
+      if (member.edge.id !== candidate.edge.id) continue;
+      if (member.direction !== candidate.direction || member.lane !== candidate.lane) continue;
+      if (Math.abs(member.distanceM - distanceM) < config.spawnMinGapM) return false;
+    }
+    return true;
+  }
+
+  function trySpawn(candidates: readonly SpawnCandidate[], focus: Vec2): boolean {
+    if (candidates.length === 0) return false;
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      const candidate =
+        candidates[Math.min(candidates.length - 1, Math.floor(random() * candidates.length))];
+      if (!candidate) return false;
+      const path = createLanePath(
+        candidate.edge,
+        candidate.direction,
+        candidate.lane,
+        config.laneWidthM,
+      );
+      if (path.lengthM < 12) continue;
+      const distance = 6 + random() * Math.max(0, path.lengthM - 12);
+      const sample = sampleLane(path, distance);
+      const focusDistance = xzDistance(sample.position, focus);
+      if (focusDistance < config.spawnClearanceM || focusDistance > config.spawnRadiusM) continue;
+      if (!laneClear(candidate, distance)) continue;
+      const type = TRAFFIC_TYPE_MIX[Math.floor(random() * TRAFFIC_TYPE_MIX.length)] ?? "hatchback";
+      const id = createMember(
+        candidate.edge,
+        candidate.direction,
+        candidate.lane,
+        distance,
+        type,
+        false,
+      );
+      if (id) return true;
+    }
+    return false;
+  }
+
+  function roundaboutBlocked(member: TrafficMember): boolean {
+    if (isRingEdge(member.edge)) return false;
+    for (const other of members.values()) {
+      if (other.id === member.id) continue;
+      if (!isRingEdge(other.edge)) continue;
+      if (other.exitNodeId === member.exitNodeId) {
+        if (other.path.lengthM - other.distanceM < config.roundaboutClearanceM) return true;
+      } else if (departingFromNode(other, member.exitNodeId, config.roundaboutClearanceM)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function isClaimableJunction(nodeId: string): boolean {
+    const junctions = junctionAt(signalPlan, nodeId);
+    if (junctions.length === 0) return false;
+    if (junctions.some((junction) => junction.kind === "roundabout")) return false;
+    return !junctions.some((junction) => junction.trafficLightIds.length > 0);
+  }
+
+  function intersectionClaimed(member: TrafficMember): boolean {
+    if (!isClaimableJunction(member.exitNodeId)) return false;
+    const mine = member.path.lengthM - member.distanceM;
+    for (const other of members.values()) {
+      if (other.id === member.id) continue;
+      if (other.exitNodeId === member.exitNodeId) {
+        const theirs = other.path.lengthM - other.distanceM;
+        if (theirs >= config.intersectionClaimDistanceM) continue;
+        if (theirs < mine - 0.5) return true;
+        if (Math.abs(theirs - mine) <= 0.5 && other.id < member.id) return true;
+      } else if (departingFromNode(other, member.exitNodeId, 3)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function leaderFor(
+    member: TrafficMember,
+    laneMembers: readonly TrafficMember[],
+  ): TrafficMember | undefined {
+    let leader: TrafficMember | undefined;
+    for (const other of laneMembers) {
+      if (other.id === member.id) continue;
+      if (other.distanceM <= member.distanceM + 0.01) continue;
+      if (!leader || other.distanceM < leader.distanceM) leader = other;
+    }
+    return leader;
+  }
+
+  function controlMember(
+    member: TrafficMember,
+    laneMembers: readonly TrafficMember[],
+    elapsedSeconds: number,
+    weatherFactor: number,
+    deltaSeconds: number,
+  ): void {
+    const vehicle = member.vehicle;
+    const state = vehicle.state;
+    if (state.driverId !== null) return;
+
+    const remaining = Math.max(0, member.path.lengthM - member.distanceM);
+    const speed = Math.max(0, state.speedMps);
+    const cruise = cruiseSpeedMps(member.edge, member.type, weatherFactor);
+    const profile = vehicleProfile(member.type);
+    let desired = cruise;
+    let reason: TrafficWaitReason = "none";
+    const limit = (value: number, why: TrafficWaitReason) => {
+      if (value < desired - 1e-6) {
+        desired = Math.max(0, value);
+        reason = why;
+      }
+    };
+
+    if (
+      junctionAt(signalPlan, member.exitNodeId).length > 0 &&
+      !isRingEdge(member.edge) &&
+      remaining < 14
+    ) {
+      desired = Math.min(desired, 6);
+    }
+
+    const leader = leaderFor(member, laneMembers);
+    if (leader) {
+      const gap =
+        leader.distanceM -
+        member.distanceM -
+        0.5 * (vehicleProfile(leader.type).lengthM + profile.lengthM);
+      if (gap < 50) {
+        limit(
+          followingSpeedMps(Math.max(0, gap - config.minGapM), config.followDecelMps2),
+          "leader",
+        );
+        if (gap < 10) limit(Math.max(0, leader.vehicle.state.speedMps), "leader");
+      }
+    }
+
+    const aspect = approachAspect(signalPlan, member.exitNodeId, member.edge.id, elapsedSeconds);
+    if (aspect !== "green" && remaining < config.signalLookaheadM) {
+      if (aspect === "red" || remaining > 6) {
+        limit(stopSpeedMps(Math.max(0, remaining - 1.5), config.followDecelMps2), "signal");
+      }
+    }
+
+    if (isRoundaboutNode(signalPlan, member.exitNodeId)) {
+      if (remaining < config.roundaboutYieldDistanceM && roundaboutBlocked(member)) {
+        limit(stopSpeedMps(Math.max(0, remaining - 1.5), config.followDecelMps2), "roundabout");
+      }
+    } else if (remaining < config.intersectionClaimDistanceM && intersectionClaimed(member)) {
+      limit(stopSpeedMps(Math.max(0, remaining - 2), config.followDecelMps2), "intersection");
+    }
+
+    member.targetSpeedMps = desired;
+    member.waitReason = reason !== "none" && desired < cruise - 0.15 ? reason : "none";
+
+    const lookahead = Math.min(18, config.lookaheadBaseM + speed * config.lookaheadPerSpeed);
+    const targetDistance = Math.min(member.path.lengthM - 0.05, member.distanceM + lookahead);
+    const target = sampleLane(member.path, Math.max(0, targetDistance));
+    const desiredHeading = Math.atan2(
+      -(target.position.x - state.position.x),
+      -(target.position.z - state.position.z),
+    );
+    const steering = clamp(-wrapAngle(desiredHeading - state.heading) * config.steerGain, -1, 1);
+    let throttle = 0;
+    let brake = 0;
+    if (desired > speed + 0.1) throttle = Math.min(1, (desired - speed) * config.throttleGain);
+    else if (desired < speed - 0.1) brake = Math.min(1, (speed - desired) * config.brakeGain);
+
+    vehicle.setInputs({ throttle, steering, brake, handbrake: false, horn: false });
+    vehicle.step(deltaSeconds);
+
+    const projection = projectOnLane(member.path, vehicle.state.position);
+    member.distanceM = Math.max(
+      member.distanceM,
+      Math.min(member.path.lengthM, projection.distanceM),
+    );
+    if (member.distanceM >= member.path.lengthM - 0.2) advanceMember(member);
+
+    const actualSpeed = Math.abs(vehicle.state.speedMps);
+    if (desired > 1 && actualSpeed < 0.15) member.stuckSeconds += deltaSeconds;
+    else member.stuckSeconds = 0;
+  }
+
+  function snapshot(member: TrafficMember): TrafficVehicleSnapshot {
+    const state = member.vehicle.state;
+    return {
+      id: member.id,
+      type: member.type,
+      edgeId: member.edge.id,
+      direction: member.direction,
+      lane: member.lane,
+      laneCount: laneCountFor(member.edge, member.direction),
+      distanceM: member.distanceM,
+      edgeLengthM: member.path.lengthM,
+      remainingM: Math.max(0, member.path.lengthM - member.distanceM),
+      targetSpeedMps: member.targetSpeedMps,
+      speedMps: Math.abs(state.speedMps),
+      position: state.position,
+      heading: state.heading,
+      waitReason: member.waitReason,
+    };
+  }
+
+  function report(spawned: number, despawned: number): TrafficUpdateReport {
+    return {
+      activeCount: members.size,
+      targetCount: currentTarget(),
+      density: currentDensity(),
+      timeOfDay: clock.state.timeOfDay,
+      spawned,
+      despawned,
+    };
+  }
+
+  function update(deltaSeconds: number, focus: Vec2): TrafficUpdateReport {
+    if (disposed || !(deltaSeconds > 0) || !Number.isFinite(deltaSeconds)) {
+      return report(0, 0);
+    }
+    const delta = Math.min(deltaSeconds, 0.25);
+    const elapsedSeconds = clock.state.elapsedSeconds;
+    const weatherFactor = weatherSpeedFactor(clock.state.weather);
+    const target = currentTarget();
+    let despawned = 0;
+    let spawned = 0;
+
+    const ordered = [...members.values()].sort(byId);
+    const removals = new Set<string>();
+    for (const member of ordered) {
+      if (member.vehicle.state.driverId !== null) continue;
+      if (xzDistance(member.vehicle.state.position, focus) > config.despawnRadiusM) {
+        removals.add(member.id);
+      }
+    }
+    if (members.size - removals.size > target) {
+      const surplus = ordered
+        .filter(
+          (member) =>
+            !member.manual && !removals.has(member.id) && member.vehicle.state.driverId === null,
+        )
+        .sort((a, b) => {
+          const distance =
+            xzDistance(b.vehicle.state.position, focus) -
+            xzDistance(a.vehicle.state.position, focus);
+          return distance !== 0 ? distance : byId(a, b);
+        });
+      let excess = members.size - removals.size - target;
+      for (const member of surplus) {
+        if (excess <= 0) break;
+        removals.add(member.id);
+        excess -= 1;
+      }
+    }
+    for (const member of ordered) {
+      if (member.stuckSeconds > config.stuckSeconds) removals.add(member.id);
+    }
+    for (const id of [...removals].slice(0, config.despawnsPerUpdate)) {
+      if (removeMember(id)) despawned += 1;
+    }
+
+    if (members.size < target) {
+      const candidates = collectSpawnCandidates(focus);
+      const budget = Math.min(config.spawnsPerUpdate, target - members.size);
+      for (let index = 0; index < budget; index += 1) {
+        if (!trySpawn(candidates, focus)) break;
+        spawned += 1;
+      }
+    }
+
+    const byLane = new Map<string, TrafficMember[]>();
+    for (const member of members.values()) {
+      const key = laneKey(member.edge.id, member.direction, member.lane);
+      const bucket = byLane.get(key);
+      if (bucket) bucket.push(member);
+      else byLane.set(key, [member]);
+    }
+
+    for (const id of [...members.keys()].sort()) {
+      const member = members.get(id);
+      if (!member) continue;
+      const laneMembers = byLane.get(laneKey(member.edge.id, member.direction, member.lane)) ?? [];
+      controlMember(member, laneMembers, elapsedSeconds, weatherFactor, delta);
+    }
+
+    return report(spawned, despawned);
+  }
+
+  return {
+    get state(): TrafficState {
+      const snapshots = [...members.values()].sort(byId).map(snapshot);
+      return {
+        vehicles: snapshots,
+        activeCount: snapshots.length,
+        targetCount: currentTarget(),
+        density: currentDensity(),
+        timeOfDay: clock.state.timeOfDay,
+      };
+    },
+    update,
+    spawn(request: TrafficSpawnRequest): string | undefined {
+      if (disposed) return undefined;
+      const edge = graph.edges.get(request.edgeId);
+      if (!edge) return undefined;
+      const requested = request.direction ?? allowedDirections(edge)[0];
+      if (!requested) return undefined;
+      if (!allowedDirections(edge).includes(requested)) return undefined;
+      return createMember(
+        edge,
+        requested,
+        request.lane ?? 0,
+        request.distanceM ?? 0,
+        request.type ?? "hatchback",
+        true,
+      );
+    },
+    remove(id: string): boolean {
+      if (disposed) return false;
+      return removeMember(id);
+    },
+    setDensityMultiplier(multiplier: number): void {
+      densityMultiplier = clamp(Number.isFinite(multiplier) ? multiplier : 1, 0, 2);
+    },
+    dispose(): void {
+      if (disposed) return;
+      disposed = true;
+      for (const id of [...members.keys()]) removeMember(id);
+    },
+  };
+}
