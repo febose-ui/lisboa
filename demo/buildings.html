@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#d7dde3" />
+    <link rel="icon" href="data:," />
+    <title>LISBOA · W05 buildings</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #232a2d;
+        --paper: #f1ede3;
+        --accent: #9a3f2b;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #d7dde3;
+        color: var(--ink);
+        font:
+          14px/1.45 "Iowan Old Style",
+          "Palatino Linotype",
+          Palatino,
+          Georgia,
+          serif;
+      }
+      #buildings-view {
+        position: fixed;
+        inset: 0;
+      }
+      #buildings-view canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      .panel {
+        position: fixed;
+        top: 16px;
+        left: 16px;
+        width: min(430px, calc(100vw - 32px));
+        padding: 16px 18px 14px;
+        background: color-mix(in srgb, var(--paper) 93%, transparent);
+        border: 1px solid #b7ab94;
+        border-radius: 4px;
+        box-shadow: 0 12px 30px rgb(20 34 40 / 22%);
+        backdrop-filter: blur(6px);
+      }
+      h1 {
+        margin: 0 0 2px;
+        font-size: 20px;
+        letter-spacing: 0.16em;
+        font-weight: 600;
+      }
+      h1 span {
+        display: block;
+        margin-top: 3px;
+        font-size: 10px;
+        letter-spacing: 0.34em;
+        text-transform: uppercase;
+        color: var(--accent);
+      }
+      .lede {
+        margin: 6px 0 12px;
+        font-size: 12.5px;
+        color: #4b554f;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin: 0 0 8px;
+        flex-wrap: wrap;
+      }
+      .label {
+        margin-right: 2px;
+        font-size: 11px;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: #5d665e;
+      }
+      button {
+        font: inherit;
+        font-size: 12px;
+        padding: 4px 10px;
+        border: 1px solid #9d927e;
+        border-radius: 3px;
+        background: #f9f5ea;
+        color: #2d3631;
+        cursor: pointer;
+      }
+      button:hover {
+        border-color: var(--accent);
+      }
+      button.active {
+        background: #33463f;
+        border-color: #33463f;
+        color: #f7f1e2;
+      }
+      label {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        color: #46514a;
+      }
+      input[type="checkbox"] {
+        accent-color: var(--accent);
+        margin: 0;
+      }
+      #stats {
+        margin: 10px 0 8px;
+        padding: 9px 10px;
+        background: #26332e;
+        color: #e8e1ce;
+        border-radius: 3px;
+        font:
+          11px/1.5 ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          monospace;
+        white-space: pre-wrap;
+        letter-spacing: 0.01em;
+      }
+      .hover {
+        margin: 0;
+        min-height: 2.9em;
+        font-size: 11.5px;
+        color: #3f4a43;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+      .credits {
+        position: fixed;
+        left: 16px;
+        bottom: 12px;
+        max-width: min(780px, calc(100vw - 32px));
+        padding: 6px 10px;
+        font-size: 10.5px;
+        line-height: 1.4;
+        color: #3f4d54;
+        background: color-mix(in srgb, #eef1f2 82%, transparent);
+        border-radius: 3px;
+      }
+      @media (max-width: 560px) {
+        .panel {
+          top: 8px;
+          left: 8px;
+          padding: 12px;
+        }
+        .lede {
+          display: none;
+        }
+        .credits {
+          left: 8px;
+          bottom: 8px;
+          font-size: 9.5px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="buildings-view"></div>
+    <header class="panel">
+      <h1>LISBOA <span>W05 buildings · Round 1</span></h1>
+      <p class="lede">
+        Grey extruded massing from <code>WorldChunk.buildings</code>: concave outlines, courtyard
+        holes, tag-derived heights and one draw call per 250 m chunk. Drag to orbit; hover a mass.
+      </p>
+      <div class="row" id="fixtures">
+        <span class="label">fixture</span>
+        <button type="button" data-fixture="grey-district" class="active">Grey district</button>
+        <button type="button" data-fixture="seam-block">Shared seams</button>
+        <button type="button" data-fixture="dense-blocks">Dense blocks</button>
+      </div>
+      <div class="row" id="lods">
+        <span class="label">LOD</span>
+        <button type="button" data-lod="0" class="active">0</button>
+        <button type="button" data-lod="1">1</button>
+        <button type="button" data-lod="2">2</button>
+      </div>
+      <div class="row">
+        <label><input type="checkbox" id="wireframe" /> wireframe</label>
+        <label><input type="checkbox" id="shadows" checked /> shadows</label>
+        <label><input type="checkbox" id="ground" checked /> ground</label>
+      </div>
+      <pre id="stats" aria-live="polite">building masses…</pre>
+      <p id="hover" class="hover">Hover a mass to inspect its chunk and building counters</p>
+    </header>
+    <footer class="credits">
+      Original synthetic building fixture (no OSM data in this demo). Facade, azulejo, balcony,
+      terracotta roof, shopfront and night-lighting passes are scheduled after Round 1. No Rockstar
+      or GTA material is used.
+    </footer>
+    <script type="module" src="/src/world/buildings/demo/main.ts"></script>
+  </body>
+</html>
