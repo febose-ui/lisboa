@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#c9d6df" />
+    <link rel="icon" href="data:," />
+    <title>LISBOA · W07 Tagus environment</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #1f272b;
+        --paper: #f0ece1;
+        --accent: #a24d31;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #c9d6df;
+        color: var(--ink);
+        font:
+          14px/1.45 "Iowan Old Style",
+          "Palatino Linotype",
+          Palatino,
+          Georgia,
+          serif;
+      }
+      #environment-view {
+        position: fixed;
+        inset: 0;
+      }
+      #environment-view canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      .panel {
+        position: fixed;
+        top: 16px;
+        left: 16px;
+        width: min(430px, calc(100vw - 32px));
+        padding: 15px 17px 13px;
+        background: color-mix(in srgb, var(--paper) 92%, transparent);
+        border: 1px solid #b4a98f;
+        border-radius: 4px;
+        box-shadow: 0 14px 34px rgb(16 30 36 / 24%);
+        backdrop-filter: blur(6px);
+      }
+      h1 {
+        margin: 0 0 2px;
+        font-size: 20px;
+        letter-spacing: 0.16em;
+        font-weight: 600;
+      }
+      h1 span {
+        display: block;
+        margin-top: 3px;
+        font-size: 10px;
+        letter-spacing: 0.34em;
+        text-transform: uppercase;
+        color: var(--accent);
+      }
+      .lede {
+        margin: 6px 0 11px;
+        font-size: 12.5px;
+        color: #485147;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin: 0 0 8px;
+        flex-wrap: wrap;
+      }
+      .label {
+        margin-right: 2px;
+        font-size: 11px;
+        letter-spacing: 0.17em;
+        text-transform: uppercase;
+        color: #5b645a;
+      }
+      button {
+        font: inherit;
+        font-size: 12px;
+        padding: 4px 9px;
+        border: 1px solid #9c917c;
+        border-radius: 3px;
+        background: #faf6ec;
+        color: #2c352f;
+        cursor: pointer;
+      }
+      button:hover {
+        border-color: var(--accent);
+      }
+      button.active {
+        background: #31443f;
+        border-color: #31443f;
+        color: #f8f2e2;
+      }
+      label {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        color: #445046;
+      }
+      input[type="checkbox"] {
+        accent-color: var(--accent);
+        margin: 0;
+      }
+      input[type="range"] {
+        width: 100%;
+        accent-color: var(--accent);
+        margin: 2px 0 8px;
+      }
+      #clock-label {
+        display: inline-block;
+        min-width: 46px;
+        padding: 1px 7px;
+        border-radius: 2px;
+        background: #26332e;
+        color: #f2e7ce;
+        font:
+          12px/1.5 ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          monospace;
+        text-align: center;
+      }
+      #stats {
+        margin: 10px 0 7px;
+        padding: 9px 10px;
+        background: #24312c;
+        color: #e9e2cf;
+        border-radius: 3px;
+        font:
+          11px/1.55 ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          monospace;
+        white-space: pre-wrap;
+        letter-spacing: 0.01em;
+      }
+      #note {
+        margin: 0;
+        min-height: 1.4em;
+        font-size: 11px;
+        color: #4a554c;
+      }
+      .credits {
+        position: fixed;
+        left: 16px;
+        bottom: 12px;
+        max-width: min(820px, calc(100vw - 32px));
+        padding: 6px 10px;
+        font-size: 10.5px;
+        line-height: 1.42;
+        color: #3c4a51;
+        background: color-mix(in srgb, #eef1f2 84%, transparent);
+        border-radius: 3px;
+      }
+      @media (max-width: 620px) {
+        .panel {
+          top: 8px;
+          left: 8px;
+          padding: 12px;
+        }
+        .lede {
+          display: none;
+        }
+        .credits {
+          left: 8px;
+          bottom: 8px;
+          font-size: 9.5px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="environment-view"></div>
+    <header class="panel">
+      <h1>LISBOA <span>W07 water · sky · weather · Round 1</span></h1>
+      <p class="lede">
+        Tagus water built from <code>WorldChunk.water</code> with welded tile seams, analytic
+        ripples, shore-depth tint, sky reflection, atmospheric horizon and a Lisbon-latitude sun
+        driven by the injected clock. Drag to orbit.
+      </p>
+      <div class="row" id="fixtures">
+        <span class="label">fixture</span>
+        <button type="button" data-fixture="tagus-bank" class="active">Tagus bank</button>
+        <button type="button" data-fixture="seam-channel">Open channel</button>
+      </div>
+      <div class="row" id="times">
+        <span class="label">time</span>
+        <button type="button" data-hour="7.5">Morning</button>
+        <button type="button" data-hour="13" class="active">Noon</button>
+        <button type="button" data-hour="19.8">Sunset</button>
+        <button type="button" data-hour="23">Night</button>
+        <span id="clock-label">08:00</span>
+      </div>
+      <div class="row" id="weather">
+        <span class="label">weather</span>
+        <button type="button" data-weather="clear" class="active">Clear</button>
+        <button type="button" data-weather="cloudy">Cloudy</button>
+        <button type="button" data-weather="rain">Rain</button>
+        <button type="button" data-weather="fog">Fog</button>
+      </div>
+      <input
+        type="range"
+        id="hour"
+        min="0"
+        max="24"
+        step="0.05"
+        value="8"
+        aria-label="Local time"
+      />
+      <div class="row">
+        <label><input type="checkbox" id="play" /> advance clock</label>
+      </div>
+      <pre id="stats" aria-live="polite">building Tagus environment…</pre>
+      <p id="note"></p>
+    </header>
+    <footer class="credits">
+      Original synthetic river fixture and procedural art; no OSM extract or generated world tile is
+      used in this demo. Sun position uses the NOAA approximation at the contract latitude
+      38.707616° N and longitude 9.13649° W. No Rockstar or GTA material is used.
+    </footer>
+    <script type="module" src="/src/world/env/demo/main.ts"></script>
+  </body>
+</html>
