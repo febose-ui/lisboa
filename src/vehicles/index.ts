@@ -45,7 +45,13 @@ export type {
   VehicleFixtureWorld,
 } from "./fixtures";
 
-export { chaseCameraTargets, createVehicleVisual, syncVehicleVisual } from "./visual";
+export {
+  chaseCameraTargets,
+  createVehicleVisual,
+  setVehicleEnvironment,
+  setVehicleReflections,
+  syncVehicleVisual,
+} from "./visual";
 export type {
   ChaseCameraOptions,
   ChaseCameraTargets,

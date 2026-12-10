@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { Vec3, VehicleType } from "../contracts";
+import { buildSculptedBody, mergeByMaterial, type BodyStyle, type SculptedBody } from "./body";
 import { vehicleSpec, type VehicleSpec, type VehicleWheelSpec } from "./specs";
 import type { VehiclePose } from "./vehicle";
 
@@ -18,7 +19,41 @@ export interface VehicleVisualWheel {
 export interface VehicleVisual {
   readonly group: THREE.Group;
   readonly wheels: readonly VehicleVisualWheel[];
+  /** Lamp glow: 0 off, 1 dipped beam. Brake lamps brighten with `braking`. */
+  setLights(headlights: number, braking?: boolean): void;
   dispose(): void;
+}
+
+/**
+ * Optional shared reflection environment for paint and glass, normally a
+ * PMREM of the sky. Set it once the renderer exists; later visuals pick it
+ * up and `setVehicleReflections` scales it with daylight.
+ */
+let reflectionEnvironment: THREE.Texture | null = null;
+let reflectionIntensity = 1;
+const reflectiveMaterials = new Set<THREE.MeshStandardMaterial>();
+
+export function setVehicleEnvironment(texture: THREE.Texture | null): void {
+  reflectionEnvironment = texture;
+  for (const material of reflectiveMaterials) {
+    material.envMap = texture;
+    material.needsUpdate = true;
+  }
+}
+
+export function setVehicleReflections(intensity: number): void {
+  reflectionIntensity = intensity;
+  for (const material of reflectiveMaterials) {
+    material.envMapIntensity = intensity * ((material.userData.envScale as number) ?? 1);
+  }
+}
+
+function reflective<T extends THREE.MeshStandardMaterial>(material: T, scale = 1): T {
+  material.userData.envScale = scale;
+  material.envMap = reflectionEnvironment;
+  material.envMapIntensity = reflectionIntensity * scale;
+  reflectiveMaterials.add(material);
+  return material;
 }
 
 export interface VehicleVisualOptions {
@@ -27,6 +62,7 @@ export interface VehicleVisualOptions {
 }
 
 interface Paint {
+  readonly chrome: THREE.MeshStandardMaterial;
   readonly body: THREE.MeshStandardMaterial;
   readonly roof: THREE.MeshStandardMaterial;
   readonly trim: THREE.MeshStandardMaterial;
@@ -40,35 +76,50 @@ interface Paint {
 
 function makePaint(spec: VehicleSpec): Paint {
   return {
-    body: new THREE.MeshStandardMaterial({
-      color: spec.bodyColor,
-      roughness: 0.58,
-      metalness: 0.15,
-    }),
-    roof: new THREE.MeshStandardMaterial({
-      color: spec.roofColor,
-      roughness: 0.55,
-      metalness: 0.12,
-    }),
-    trim: new THREE.MeshStandardMaterial({ color: spec.trimColor, roughness: 0.8 }),
-    glass: new THREE.MeshStandardMaterial({
-      color: spec.glassColor,
-      roughness: 0.25,
-      metalness: 0.35,
-    }),
+    chrome: reflective(
+      new THREE.MeshStandardMaterial({ color: 0xc9cdd0, roughness: 0.18, metalness: 1 }),
+      0.9,
+    ),
+    body: reflective(
+      new THREE.MeshPhysicalMaterial({
+        color: spec.bodyColor,
+        roughness: 0.42,
+        metalness: 0.35,
+        clearcoat: 1,
+        clearcoatRoughness: 0.07,
+      }),
+    ),
+    roof: reflective(
+      new THREE.MeshPhysicalMaterial({
+        color: spec.roofColor,
+        roughness: 0.42,
+        metalness: 0.3,
+        clearcoat: 1,
+        clearcoatRoughness: 0.08,
+      }),
+    ),
+    trim: new THREE.MeshStandardMaterial({ color: spec.trimColor, roughness: 0.72 }),
+    glass: reflective(
+      new THREE.MeshStandardMaterial({
+        color: spec.glassColor,
+        roughness: 0.06,
+        metalness: 0.9,
+      }),
+      1.2,
+    ),
     accent: new THREE.MeshStandardMaterial({ color: spec.accentColor, roughness: 0.6 }),
     tire: new THREE.MeshStandardMaterial({ color: 0x17191a, roughness: 0.95 }),
     hub: new THREE.MeshStandardMaterial({ color: 0x8d9294, roughness: 0.45, metalness: 0.6 }),
     headlight: new THREE.MeshStandardMaterial({
       color: 0xf4e8c2,
-      emissive: 0x5a4c1f,
-      emissiveIntensity: 0.3,
+      emissive: 0xfff1cf,
+      emissiveIntensity: 0.05,
       roughness: 0.3,
     }),
     taillight: new THREE.MeshStandardMaterial({
       color: 0x8e2a24,
-      emissive: 0x3a0d0a,
-      emissiveIntensity: 0.25,
+      emissive: 0xff2a1a,
+      emissiveIntensity: 0.08,
     }),
   };
 }
@@ -87,133 +138,6 @@ function box(
   mesh.position.set(x, y, z);
   mesh.rotation.x = rotationX;
   return mesh;
-}
-
-function addCarBody(
-  group: THREE.Group,
-  spec: VehicleSpec,
-  paint: Paint,
-  options: VehicleVisualOptions,
-): void {
-  const { x: hx, y: hy, z: hz } = spec.halfExtents;
-  group.add(box(hx * 1.92, hy * 1.72, hz * 1.94, paint.body, 0, -hy * 0.03, 0));
-  group.add(box(hx * 1.96, hy * 0.26, hz * 1.98, paint.trim, 0, -hy * 0.86, 0));
-  group.add(box(hx * 1.5, hy * 0.36, hz * 0.96, paint.trim, 0, -hy * 0.97, 0));
-  const cabin = box(hx * 1.68, hy * 1.42, hz * 1.1, paint.glass, 0, hy * 1.18, hz * 0.02);
-  group.add(cabin);
-  group.add(box(hx * 1.78, hy * 0.16, hz * 1.22, paint.roof, 0, hy * 1.95, hz * 0.02));
-  group.add(box(hx * 1.88, hy * 0.16, hz * 0.18, paint.body, 0, hy * 0.32, -hz * 0.97));
-  group.add(box(hx * 1.88, hy * 0.16, hz * 0.18, paint.body, 0, hy * 0.32, hz * 0.97));
-  group.add(
-    box(hx * 0.34, hy * 0.22, hz * 0.08, paint.headlight, -hx * 0.56, hy * 0.18, -hz * 1.01),
-  );
-  group.add(
-    box(hx * 0.34, hy * 0.22, hz * 0.08, paint.headlight, hx * 0.56, hy * 0.18, -hz * 1.01),
-  );
-  group.add(box(hx * 0.3, hy * 0.2, hz * 0.07, paint.taillight, -hx * 0.58, hy * 0.2, hz * 1.01));
-  group.add(box(hx * 0.3, hy * 0.2, hz * 0.07, paint.taillight, hx * 0.58, hy * 0.2, hz * 1.01));
-  group.add(box(hx * 0.1, hy * 0.16, hz * 0.14, paint.trim, -hx * 1.04, hy * 0.62, -hz * 0.42));
-  group.add(box(hx * 0.1, hy * 0.16, hz * 0.14, paint.trim, hx * 1.04, hy * 0.62, -hz * 0.42));
-  group.add(box(hx * 1.06, hy * 0.09, hz * 0.34, paint.accent, 0, hy * 0.02, hz * 1.0));
-  for (const mesh of group.children) {
-    if (mesh instanceof THREE.Mesh) {
-      mesh.castShadow = options.castShadow ?? false;
-      mesh.receiveShadow = options.receiveShadow ?? false;
-    }
-  }
-}
-
-function addTaxiSign(group: THREE.Group, spec: VehicleSpec, paint: Paint): void {
-  const sign = box(
-    spec.halfExtents.x * 0.5,
-    0.12,
-    0.22,
-    paint.roof,
-    0,
-    spec.halfExtents.y * 2.12,
-    0,
-  );
-  group.add(sign);
-  group.add(
-    box(spec.halfExtents.x * 0.22, 0.05, 0.16, paint.accent, 0, spec.halfExtents.y * 2.22, 0),
-  );
-}
-
-function addPoliceBar(group: THREE.Group, spec: VehicleSpec, paint: Paint): void {
-  group.add(box(spec.halfExtents.x * 0.8, 0.08, 0.24, paint.trim, 0, spec.halfExtents.y * 2.1, 0));
-  group.add(
-    box(
-      spec.halfExtents.x * 0.34,
-      0.1,
-      0.2,
-      paint.accent,
-      -spec.halfExtents.x * 0.28,
-      spec.halfExtents.y * 2.18,
-      0,
-    ),
-  );
-  group.add(
-    box(
-      spec.halfExtents.x * 0.34,
-      0.1,
-      0.2,
-      paint.headlight,
-      spec.halfExtents.x * 0.28,
-      spec.halfExtents.y * 2.18,
-      0,
-    ),
-  );
-}
-
-function addVanBody(
-  group: THREE.Group,
-  spec: VehicleSpec,
-  paint: Paint,
-  options: VehicleVisualOptions,
-): void {
-  const { x: hx, y: hy, z: hz } = spec.halfExtents;
-  group.add(box(hx * 1.94, hy * 1.9, hz * 1.94, paint.body, 0, 0, 0));
-  group.add(box(hx * 1.9, hy * 0.5, hz * 1.9, paint.roof, 0, hy * 1.17, 0));
-  group.add(box(hx * 1.72, hy * 0.5, hz * 0.06, paint.glass, 0, hy * 0.62, -hz * 0.97));
-  group.add(box(hx * 0.06, hy * 0.34, hz * 0.72, paint.glass, -hx * 0.98, hy * 0.55, -hz * 0.1));
-  group.add(box(hx * 0.06, hy * 0.34, hz * 0.72, paint.glass, hx * 0.98, hy * 0.55, -hz * 0.1));
-  group.add(box(hx * 1.96, hy * 0.24, hz * 0.06, paint.accent, 0, -hy * 0.2, -hz * 1));
-  group.add(
-    box(hx * 0.3, hy * 0.18, hz * 0.06, paint.headlight, -hx * 0.62, hy * 0.02, -hz * 1.01),
-  );
-  group.add(box(hx * 0.3, hy * 0.18, hz * 0.06, paint.headlight, hx * 0.62, hy * 0.02, -hz * 1.01));
-  for (const mesh of group.children) {
-    if (mesh instanceof THREE.Mesh) {
-      mesh.castShadow = options.castShadow ?? false;
-      mesh.receiveShadow = options.receiveShadow ?? false;
-    }
-  }
-}
-
-function addBusBody(
-  group: THREE.Group,
-  spec: VehicleSpec,
-  paint: Paint,
-  options: VehicleVisualOptions,
-): void {
-  const { x: hx, y: hy, z: hz } = spec.halfExtents;
-  group.add(box(hx * 1.96, hy * 1.94, hz * 1.96, paint.body, 0, 0, 0));
-  group.add(box(hx * 1.9, hy * 0.16, hz * 1.94, paint.roof, 0, hy, 0));
-  for (const side of [-1, 1]) {
-    group.add(
-      box(hx * 0.04, hy * 0.46, hz * 1.64, paint.glass, side * hx * 0.99, hy * 0.28, -hz * 0.06),
-    );
-  }
-  group.add(box(hx * 1.62, hy * 0.62, hz * 0.04, paint.glass, 0, hy * 0.32, -hz * 0.995));
-  group.add(box(hx * 1.9, hy * 0.12, hz * 1.9, paint.accent, 0, -hy * 0.3, 0));
-  group.add(box(hx * 0.34, hy * 0.2, hz * 0.05, paint.headlight, -hx * 0.66, -hy * 0.55, -hz));
-  group.add(box(hx * 0.34, hy * 0.2, hz * 0.05, paint.headlight, hx * 0.66, -hy * 0.55, -hz));
-  for (const mesh of group.children) {
-    if (mesh instanceof THREE.Mesh) {
-      mesh.castShadow = options.castShadow ?? false;
-      mesh.receiveShadow = options.receiveShadow ?? false;
-    }
-  }
 }
 
 function addMotorbikeBody(
@@ -244,17 +168,35 @@ function makeWheel(wheel: VehicleWheelSpec, spec: VehicleSpec, paint: Paint): Ve
   pivot.add(spin);
   const width = spec.type === "motorbike" ? 0.14 : spec.type === "bus" ? 0.3 : 0.22;
   const tire = new THREE.Mesh(
-    new THREE.CylinderGeometry(wheel.radius, wheel.radius, width, 14),
+    new THREE.CylinderGeometry(wheel.radius, wheel.radius, width, 24),
     paint.tire,
   );
   tire.rotation.z = Math.PI / 2;
   spin.add(tire);
-  const hub = new THREE.Mesh(
-    new THREE.CylinderGeometry(wheel.radius * 0.52, wheel.radius * 0.52, width * 1.06, 10),
+  const sidewall = new THREE.Mesh(
+    new THREE.TorusGeometry(wheel.radius * 0.86, wheel.radius * 0.16, 6, 24),
+    paint.tire,
+  );
+  sidewall.rotation.y = Math.PI / 2;
+  sidewall.scale.z = width / (wheel.radius * 0.3);
+  spin.add(sidewall);
+  const rim = new THREE.Mesh(
+    new THREE.CylinderGeometry(wheel.radius * 0.62, wheel.radius * 0.62, width * 1.02, 20),
     paint.hub,
   );
-  hub.rotation.z = Math.PI / 2;
-  spin.add(hub);
+  rim.rotation.z = Math.PI / 2;
+  spin.add(rim);
+  const outer = Math.sign(wheel.x) || 1;
+  for (let spoke = 0; spoke < 5; spoke++) {
+    const bar = new THREE.Mesh(
+      new THREE.BoxGeometry(0.03, wheel.radius * 1.12, 0.05),
+      paint.chrome,
+    );
+    bar.position.x = outer * width * 0.52;
+    bar.rotation.x = (spoke / 5) * Math.PI;
+    spin.add(bar);
+  }
+  mergeByMaterial(spin);
   return { pivot, spin, radius: wheel.radius };
 }
 
@@ -266,21 +208,29 @@ export function createVehicleVisual(
   const group = new THREE.Group();
   group.name = `vehicle-${type}`;
   const paint = makePaint(spec);
-  switch (type) {
-    case "van":
-      addVanBody(group, spec, paint, options);
-      break;
-    case "bus":
-      addBusBody(group, spec, paint, options);
-      break;
-    case "motorbike":
-      addMotorbikeBody(group, spec, paint, options);
-      break;
-    default: {
-      addCarBody(group, spec, paint, options);
-      if (type === "taxi") addTaxiSign(group, spec, paint);
-      if (type === "police") addPoliceBar(group, spec, paint);
-    }
+  let body: SculptedBody | undefined;
+  if (type === "motorbike") {
+    addMotorbikeBody(group, spec, paint, options);
+  } else {
+    const style: BodyStyle =
+      type === "van"
+        ? "van"
+        : type === "bus"
+          ? "bus"
+          : type === "hatchback"
+            ? "hatchback"
+            : "sedan";
+    body = buildSculptedBody(spec, style, paint);
+    group.add(body.group);
+    if (type === "taxi") addTaxiSign(body, paint);
+    if (type === "police") addPoliceBar(body, paint);
+    if (type === "taxi" || type === "police") mergeByMaterial(body.group);
+    body.group.traverse((object) => {
+      if (object instanceof THREE.Mesh) {
+        object.castShadow = options.castShadow ?? false;
+        object.receiveShadow = options.receiveShadow ?? false;
+      }
+    });
   }
   const wheels = spec.wheels.map((wheel) => {
     const visual = makeWheel(wheel, spec, paint);
@@ -290,6 +240,10 @@ export function createVehicleVisual(
   return {
     group,
     wheels,
+    setLights(headlights: number, braking = false) {
+      paint.headlight.emissiveIntensity = 0.05 + 2.6 * headlights;
+      paint.taillight.emissiveIntensity = braking ? 2.4 : 0.08 + 0.9 * headlights;
+    },
     dispose() {
       const geometries = new Set<THREE.BufferGeometry>();
       const materials = new Set<THREE.Material>();
@@ -301,9 +255,35 @@ export function createVehicleVisual(
         else materials.add(material);
       });
       for (const geometry of geometries) geometry.dispose();
-      for (const material of materials) material.dispose();
+      for (const material of materials) {
+        if (material instanceof THREE.MeshStandardMaterial) reflectiveMaterials.delete(material);
+        material.dispose();
+      }
     },
   };
+}
+
+function addTaxiSign(body: SculptedBody, paint: Paint): void {
+  const sign = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.14, 0.2), paint.accent);
+  sign.position.set(0, body.roofY + 0.1, 0.05);
+  body.group.add(sign);
+  const glow = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.08, 0.21), paint.headlight);
+  glow.position.set(0, body.roofY + 0.11, 0.05);
+  body.group.add(glow);
+}
+
+function addPoliceBar(body: SculptedBody, paint: Paint): void {
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.1, 0.26), paint.trim);
+  bar.position.set(0, body.roofY + 0.07, 0.05);
+  body.group.add(bar);
+  for (const side of [-1, 1]) {
+    const lamp = new THREE.Mesh(
+      new THREE.BoxGeometry(0.4, 0.11, 0.22),
+      side < 0 ? paint.accent : paint.headlight,
+    );
+    lamp.position.set(side * 0.3, body.roofY + 0.12, 0.05);
+    body.group.add(lamp);
+  }
 }
 
 /** Applies a physics pose to the visual group and its wheel pivots. */

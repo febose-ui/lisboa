@@ -243,3 +243,26 @@ describe("terrain surface splat", () => {
     expect(roadSidewalkWidth("motorway")).toBeLessThan(roadSidewalkWidth("residential"));
   });
 });
+
+describe("meshed roads", () => {
+  it("paints calçada under carriageways that already have road meshes", () => {
+    const chunk = {
+      roads: [
+        makeRoad(
+          "r",
+          [
+            { x: 0, z: 0 },
+            { x: 100, z: 0 },
+          ],
+          "primary",
+        ),
+      ],
+      landuse: [],
+    } as unknown as Parameters<typeof createSplatContext>[0];
+    const plain = splatWeightsAt(createSplatContext(chunk), 50, 0);
+    const meshed = splatWeightsAt(createSplatContext(chunk, { meshedRoads: true }), 50, 0);
+    expect(plain.asphalt).toBeGreaterThan(0.9);
+    expect(meshed.asphalt).toBe(0);
+    expect(meshed.calcada).toBeGreaterThan(0.9);
+  });
+});

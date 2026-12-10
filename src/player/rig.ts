@@ -11,6 +11,11 @@ export interface PlayerRigParts {
   readonly rightLeg: THREE.Group;
   readonly leftFoot: THREE.Mesh;
   readonly rightFoot: THREE.Mesh;
+  /** Elbow and knee joints. Optional so simpler rigs can omit them. */
+  readonly leftForearm?: THREE.Group;
+  readonly rightForearm?: THREE.Group;
+  readonly leftShin?: THREE.Group;
+  readonly rightShin?: THREE.Group;
 }
 
 export interface PlayerRig {
@@ -193,22 +198,25 @@ function blendPose(from: Pose, to: Pose, t: number): Pose {
 }
 
 /**
- * Builds a small original low-poly Lisbon walker out of primitives. No external
- * assets, no third-party rig: a jacket, dark trousers, flat cap and satchel.
+ * Builds an original low-poly Lisbon local out of primitives: olive bomber
+ * jacket over a white shirt, jeans, white trainers and a leather satchel.
+ * Arms and legs have elbow and knee joints. No external assets.
  */
 export function createPlayerRig(): PlayerRig {
   const group = new THREE.Group();
   group.name = "lisboa-player";
 
   const materials = {
-    jacket: new THREE.MeshStandardMaterial({ color: "#b9683d", roughness: 0.82 }),
-    jacketDark: new THREE.MeshStandardMaterial({ color: "#954f2d", roughness: 0.85 }),
-    trousers: new THREE.MeshStandardMaterial({ color: "#2b3844", roughness: 0.9 }),
-    skin: new THREE.MeshStandardMaterial({ color: "#cc9264", roughness: 0.75 }),
-    shoes: new THREE.MeshStandardMaterial({ color: "#20262a", roughness: 0.6 }),
-    cap: new THREE.MeshStandardMaterial({ color: "#3c4b3f", roughness: 0.9 }),
-    scarf: new THREE.MeshStandardMaterial({ color: "#dcc07c", roughness: 0.8 }),
-    satchel: new THREE.MeshStandardMaterial({ color: "#6b4a2f", roughness: 0.95 }),
+    jacket: new THREE.MeshStandardMaterial({ color: "#56603f", roughness: 0.78 }),
+    jacketDark: new THREE.MeshStandardMaterial({ color: "#3f4730", roughness: 0.82 }),
+    shirt: new THREE.MeshStandardMaterial({ color: "#e6e1d6", roughness: 0.85 }),
+    trousers: new THREE.MeshStandardMaterial({ color: "#34465f", roughness: 0.88 }),
+    skin: new THREE.MeshStandardMaterial({ color: "#c88d62", roughness: 0.7 }),
+    hair: new THREE.MeshStandardMaterial({ color: "#2b2019", roughness: 0.9 }),
+    shoes: new THREE.MeshStandardMaterial({ color: "#ece9e2", roughness: 0.55 }),
+    sole: new THREE.MeshStandardMaterial({ color: "#9f9a91", roughness: 0.8 }),
+    satchel: new THREE.MeshStandardMaterial({ color: "#6e4a2c", roughness: 0.7 }),
+    eye: new THREE.MeshStandardMaterial({ color: "#1c1612", roughness: 0.4 }),
   };
 
   const geometries: THREE.BufferGeometry[] = [];
@@ -234,138 +242,194 @@ export function createPlayerRig(): PlayerRig {
   const hips = new THREE.Group();
   hips.position.y = HIPS_HEIGHT;
   group.add(hips);
+  const pelvis = mesh(
+    geometry(new THREE.CapsuleGeometry(0.15, 0.12, 4, 10)),
+    materials.trousers,
+    0,
+    0.02,
+    0,
+  );
+  pelvis.rotation.z = Math.PI / 2;
+  pelvis.scale.set(1, 1, 0.75);
+  hips.add(pelvis);
 
   const torso = new THREE.Group();
   torso.position.y = 0.08;
   hips.add(torso);
 
+  // Tapered jacket over the chest, open at the front over the shirt.
   const chest = mesh(
-    geometry(new THREE.CapsuleGeometry(0.245, 0.34, 4, 10)),
+    geometry(new THREE.CylinderGeometry(0.205, 0.175, 0.5, 12)),
     materials.jacket,
     0,
-    0.3,
+    0.27,
     0,
   );
-  chest.scale.z = 0.72;
+  chest.scale.z = 0.66;
   torso.add(chest);
-
-  const jacketHem = mesh(
-    geometry(new THREE.CylinderGeometry(0.245, 0.27, 0.2, 10)),
+  const shoulders = mesh(
+    geometry(new THREE.CapsuleGeometry(0.09, 0.3, 4, 10)),
+    materials.jacket,
+    0,
+    0.5,
+    0,
+  );
+  shoulders.rotation.z = Math.PI / 2;
+  shoulders.scale.z = 0.95;
+  torso.add(shoulders);
+  torso.add(
+    mesh(geometry(new THREE.BoxGeometry(0.1, 0.44, 0.02)), materials.shirt, 0, 0.3, -0.132),
+  );
+  const hem = mesh(
+    geometry(new THREE.CylinderGeometry(0.18, 0.18, 0.06, 12)),
     materials.jacketDark,
     0,
-    0.06,
+    0.03,
     0,
   );
-  jacketHem.scale.z = 0.72;
-  torso.add(jacketHem);
-
-  const scarf = mesh(
-    geometry(new THREE.TorusGeometry(0.17, 0.045, 6, 12)),
-    materials.scarf,
+  hem.scale.z = 0.68;
+  torso.add(hem);
+  const collar = mesh(
+    geometry(new THREE.TorusGeometry(0.085, 0.025, 6, 14)),
+    materials.jacketDark,
     0,
-    0.54,
-    0,
+    0.585,
+    0.005,
   );
-  scarf.rotation.x = Math.PI / 2;
-  torso.add(scarf);
+  collar.rotation.x = Math.PI / 2;
+  torso.add(collar);
+  torso.add(
+    mesh(geometry(new THREE.CylinderGeometry(0.05, 0.055, 0.1, 10)), materials.skin, 0, 0.61, 0),
+  );
 
   const head = new THREE.Group();
-  head.position.y = 0.62;
+  head.position.y = 0.7;
   torso.add(head);
-  head.add(mesh(geometry(new THREE.SphereGeometry(0.155, 12, 10)), materials.skin, 0, 0.03, 0));
-
-  const nose = mesh(
-    geometry(new THREE.ConeGeometry(0.035, 0.09, 6)),
-    materials.skin,
+  const skull = mesh(geometry(new THREE.SphereGeometry(0.105, 16, 12)), materials.skin, 0, 0.04, 0);
+  skull.scale.set(0.95, 1.15, 1.02);
+  head.add(skull);
+  head.add(
+    mesh(geometry(new THREE.BoxGeometry(0.11, 0.06, 0.08)), materials.skin, 0, -0.04, -0.035),
+  );
+  const hair = mesh(
+    geometry(new THREE.SphereGeometry(0.113, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55)),
+    materials.hair,
     0,
-    0.01,
-    -0.15,
+    0.06,
+    0.012,
   );
-  nose.rotation.x = -Math.PI / 2;
-  head.add(nose);
+  hair.scale.set(0.98, 1.08, 1.06);
+  head.add(hair);
+  head.add(
+    mesh(geometry(new THREE.BoxGeometry(0.02, 0.035, 0.03)), materials.skin, 0, 0.025, -0.108),
+  );
+  for (const side of [-1, 1]) {
+    head.add(
+      mesh(
+        geometry(new THREE.SphereGeometry(0.012, 6, 5)),
+        materials.eye,
+        side * 0.037,
+        0.055,
+        -0.093,
+      ),
+    );
+    head.add(
+      mesh(
+        geometry(new THREE.SphereGeometry(0.022, 6, 5)),
+        materials.skin,
+        side * 0.1,
+        0.04,
+        0.005,
+      ),
+    );
+  }
 
-  const cap = mesh(
-    geometry(new THREE.SphereGeometry(0.17, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2)),
-    materials.cap,
-    0,
-    0.09,
-    0,
-  );
-  head.add(cap);
-  const brim = mesh(
-    geometry(new THREE.BoxGeometry(0.26, 0.025, 0.16)),
-    materials.cap,
-    0,
-    0.08,
-    -0.14,
-  );
-  brim.rotation.x = -0.12;
-  head.add(brim);
-
-  const leftArm = new THREE.Group();
-  leftArm.position.set(0.3, 0.46, 0);
-  torso.add(leftArm);
-  leftArm.add(
-    mesh(geometry(new THREE.CapsuleGeometry(0.075, 0.32, 4, 8)), materials.jacket, 0, -0.22, 0),
-  );
-  leftArm.add(mesh(geometry(new THREE.SphereGeometry(0.07, 8, 6)), materials.skin, 0, -0.44, 0));
-
-  const rightArm = new THREE.Group();
-  rightArm.position.set(-0.3, 0.46, 0);
-  torso.add(rightArm);
-  rightArm.add(
-    mesh(geometry(new THREE.CapsuleGeometry(0.075, 0.32, 4, 8)), materials.jacket, 0, -0.22, 0),
-  );
-  rightArm.add(mesh(geometry(new THREE.SphereGeometry(0.07, 8, 6)), materials.skin, 0, -0.44, 0));
+  function arm(side: number) {
+    const shoulder = new THREE.Group();
+    shoulder.position.set(side * 0.235, 0.5, 0);
+    torso.add(shoulder);
+    shoulder.add(
+      mesh(geometry(new THREE.CapsuleGeometry(0.058, 0.2, 4, 8)), materials.jacket, 0, -0.14, 0),
+    );
+    const forearm = new THREE.Group();
+    forearm.position.y = -0.29;
+    shoulder.add(forearm);
+    forearm.add(
+      mesh(geometry(new THREE.CapsuleGeometry(0.05, 0.18, 4, 8)), materials.jacket, 0, -0.12, 0),
+    );
+    forearm.add(
+      mesh(
+        geometry(new THREE.CylinderGeometry(0.052, 0.052, 0.04, 8)),
+        materials.jacketDark,
+        0,
+        -0.235,
+        0,
+      ),
+    );
+    const hand = mesh(
+      geometry(new THREE.BoxGeometry(0.06, 0.1, 0.035)),
+      materials.skin,
+      0,
+      -0.3,
+      0,
+    );
+    forearm.add(hand);
+    return { shoulder, forearm };
+  }
+  const left = arm(1);
+  const right = arm(-1);
 
   const satchel = mesh(
-    geometry(new THREE.BoxGeometry(0.22, 0.26, 0.12)),
+    geometry(new THREE.BoxGeometry(0.24, 0.2, 0.08)),
     materials.satchel,
-    -0.27,
-    0.02,
-    0.08,
+    -0.22,
+    0.0,
+    0.06,
   );
-  satchel.rotation.z = 0.1;
+  satchel.rotation.z = 0.08;
   torso.add(satchel);
   const strap = mesh(
-    geometry(new THREE.BoxGeometry(0.045, 0.5, 0.03)),
+    geometry(new THREE.BoxGeometry(0.04, 0.62, 0.02)),
     materials.satchel,
-    0,
-    0.32,
-    0.14,
+    0.0,
+    0.27,
+    -0.005,
   );
-  strap.rotation.z = -0.55;
+  strap.rotation.z = -0.62;
+  strap.scale.z = 1;
   torso.add(strap);
+  const strapBack = strap.clone();
+  strapBack.position.z = 0.135;
+  torso.add(strapBack);
 
-  const leftLeg = new THREE.Group();
-  leftLeg.position.set(0.125, 0, 0);
-  hips.add(leftLeg);
-  leftLeg.add(
-    mesh(geometry(new THREE.CapsuleGeometry(0.095, 0.42, 4, 8)), materials.trousers, 0, -0.36, 0),
-  );
-  const leftFoot = mesh(
-    geometry(new THREE.BoxGeometry(0.15, 0.1, 0.28)),
-    materials.shoes,
-    0,
-    -0.78,
-    -0.05,
-  );
-  leftLeg.add(leftFoot);
-
-  const rightLeg = new THREE.Group();
-  rightLeg.position.set(-0.125, 0, 0);
-  hips.add(rightLeg);
-  rightLeg.add(
-    mesh(geometry(new THREE.CapsuleGeometry(0.095, 0.42, 4, 8)), materials.trousers, 0, -0.36, 0),
-  );
-  const rightFoot = mesh(
-    geometry(new THREE.BoxGeometry(0.15, 0.1, 0.28)),
-    materials.shoes,
-    0,
-    -0.78,
-    -0.05,
-  );
-  rightLeg.add(rightFoot);
+  function leg(side: number) {
+    const thigh = new THREE.Group();
+    thigh.position.set(side * 0.1, 0, 0);
+    hips.add(thigh);
+    thigh.add(
+      mesh(geometry(new THREE.CapsuleGeometry(0.082, 0.28, 4, 8)), materials.trousers, 0, -0.21, 0),
+    );
+    const shin = new THREE.Group();
+    shin.position.y = -0.42;
+    thigh.add(shin);
+    shin.add(
+      mesh(geometry(new THREE.CapsuleGeometry(0.066, 0.3, 4, 8)), materials.trousers, 0, -0.2, 0),
+    );
+    const foot = mesh(
+      geometry(new THREE.BoxGeometry(0.105, 0.08, 0.26)),
+      materials.shoes,
+      0,
+      -0.41,
+      -0.045,
+    );
+    foot.add(
+      mesh(geometry(new THREE.BoxGeometry(0.11, 0.025, 0.27)), materials.sole, 0, -0.045, 0),
+    );
+    shin.add(foot);
+    return { thigh, shin, foot };
+  }
+  const leftLegParts = leg(1);
+  const rightLegParts = leg(-1);
 
   // The model faces -Z so it can use the contract heading directly.
   group.rotation.y = 0;
@@ -374,12 +438,16 @@ export function createPlayerRig(): PlayerRig {
     hips,
     torso,
     head,
-    leftArm,
-    rightArm,
-    leftLeg,
-    rightLeg,
-    leftFoot,
-    rightFoot,
+    leftArm: left.shoulder,
+    rightArm: right.shoulder,
+    leftForearm: left.forearm,
+    rightForearm: right.forearm,
+    leftLeg: leftLegParts.thigh,
+    rightLeg: rightLegParts.thigh,
+    leftShin: leftLegParts.shin,
+    rightShin: rightLegParts.shin,
+    leftFoot: leftLegParts.foot,
+    rightFoot: rightLegParts.foot,
   };
 
   return {
@@ -423,6 +491,23 @@ export function applyPlayerPose(rig: PlayerRig, state: AnimationState): void {
   parts.leftLeg.rotation.z = pose.legLeftZ;
   parts.rightLeg.rotation.z = pose.legRightZ;
 
-  parts.leftFoot.rotation.x = -pose.legLeftX * 0.55 + pose.crouch * 1.4;
-  parts.rightFoot.rotation.x = -pose.legRightX * 0.55 + pose.crouch * 1.4;
+  // Knees fold as a leg trails behind the body; elbows stay softly bent and
+  // close further on the forward swing.
+  const kneeLeft = 0.12 + Math.max(0, -pose.legLeftX) * 1.25 + pose.crouch * 2.2;
+  const kneeRight = 0.12 + Math.max(0, -pose.legRightX) * 1.25 + pose.crouch * 2.2;
+  if (parts.leftShin) parts.leftShin.rotation.x = -kneeLeft;
+  if (parts.rightShin) parts.rightShin.rotation.x = -kneeRight;
+  if (parts.leftForearm) parts.leftForearm.rotation.x = 0.22 + Math.max(0, pose.armLeftX) * 0.7;
+  if (parts.rightForearm) parts.rightForearm.rotation.x = 0.22 + Math.max(0, pose.armRightX) * 0.7;
+
+  const ankleLeft = parts.leftShin ? kneeLeft - pose.legLeftX : 0;
+  const ankleRight = parts.rightShin ? kneeRight - pose.legRightX : 0;
+  parts.leftFoot.rotation.x = Math.min(
+    1.2,
+    -pose.legLeftX * 0.55 + pose.crouch * 1.4 + ankleLeft * 0.6,
+  );
+  parts.rightFoot.rotation.x = Math.min(
+    1.2,
+    -pose.legRightX * 0.55 + pose.crouch * 1.4 + ankleRight * 0.6,
+  );
 }

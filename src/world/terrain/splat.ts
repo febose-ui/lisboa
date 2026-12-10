@@ -361,14 +361,21 @@ function classifyAreaTags(tags: Readonly<Record<string, string>>): TagSurface | 
  * geometric features are used; W02 should include edges that cross or touch the
  * tile so splat remains continuous along seams.
  */
-export function createSplatContext(chunk: WorldChunk): SplatContext {
+export function createSplatContext(
+  chunk: WorldChunk,
+  options: { readonly meshedRoads?: boolean } = {},
+): SplatContext {
   const roads: SplatRoad[] = [];
   for (const road of chunk.roads) {
     // Bridges and tunnels do not paint the terrain beneath them.
     if (road.bridge || road.tunnel || road.points.length < 2) continue;
     const points = road.points.map((point) => ({ x: point.x, z: point.z }));
     const surface: SplatRoad["surface"] =
-      road.class === "pedestrian" ? "calcada" : road.class === "path" ? "dirt" : "asphalt";
+      road.class === "pedestrian" || (options.meshedRoads && road.class !== "path")
+        ? "calcada"
+        : road.class === "path"
+          ? "dirt"
+          : "asphalt";
     roads.push({
       points,
       box: pointsBox(points),

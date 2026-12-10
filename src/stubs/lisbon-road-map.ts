@@ -1,4 +1,4 @@
-import type { GeoSource, RoadEdge, RoadGraph, RoadNode, Vec3 } from "../contracts";
+import type { GeoSource, RoadEdge, RoadGraph, RoadNode, Vec2, Vec3 } from "../contracts";
 import { parseRoadGraph } from "../world/roads";
 import { mountMapUi, type MapUiHandle, type RouteTurnPolicy } from "../ui";
 
@@ -152,6 +152,8 @@ export function createLisbonRoadMap(
         }
         const game = document.querySelector<HTMLElement>("#game");
         if (game) game.dataset.routeA5 = a5.toFixed(1);
+        const goal = route?.status === "ok" ? (route.goal?.point ?? route.requestedGoal) : null;
+        if (game) game.dataset.waypoint = goal ? `${goal.x.toFixed(0)},${goal.z.toFixed(0)}` : "";
       };
       ui = mountMapUi({
         roadGraph: graph,
@@ -210,6 +212,32 @@ export function createLisbonRoadMap(
     },
     get ready() {
       return Boolean(ui);
+    },
+    get open() {
+      return ui?.element.dataset.map === "open";
+    },
+    close() {
+      ui?.openMap(false);
+    },
+    /** Drops the route once the player has travelled to it. */
+    clearWaypoint() {
+      ui?.setRoute(null);
+    },
+    /**
+     * The current map waypoint snapped to the road graph, with the heading of
+     * the route's final segment so travel lands facing along the street.
+     */
+    get waypoint(): { position: Vec2; heading: number } | null {
+      const route = ui?.route;
+      if (!route || route.status !== "ok") return null;
+      const position = route.goal?.point ?? route.requestedGoal;
+      const end = route.points.at(-1);
+      const before = route.points.at(-2);
+      const goalHeading =
+        end && before && (end.x !== before.x || end.z !== before.z)
+          ? Math.atan2(-(end.x - before.x), -(end.z - before.z))
+          : heading;
+      return { position, heading: goalHeading };
     },
     update(next: Vec3, nextHeading: number, nextSpeed: number, nextHours: number) {
       position = next;

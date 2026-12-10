@@ -18,6 +18,11 @@ export interface TerrainGeometryOptions {
   /** Emit the five-way material splat attribute. Defaults to true. */
   readonly splat?: boolean;
   /**
+   * Road meshes draw the carriageway. Paint calçada beneath them so the 5 m
+   * splat lattice does not bleed asphalt onto pavements. Defaults to false.
+   */
+  readonly meshedRoads?: boolean;
+  /**
    * Adjacent height grids. When supplied, boundary normals are computed with a
    * cross-tile central difference, so lighting is continuous across seams and
    * independent of LOD. Heights always remain the tile's own samples.
@@ -150,7 +155,10 @@ export function buildTerrainGeometry(
   const grid = preparedHeightGrid(chunk.terrain.heightmap);
   const columns = lodSampleIndices(grid.columns, lod);
   const rows = lodSampleIndices(grid.rows, lod);
-  const context = options.splat === false ? undefined : createSplatContext(chunk);
+  const context =
+    options.splat === false
+      ? undefined
+      : createSplatContext(chunk, { meshedRoads: options.meshedRoads ?? false });
   const neighbours = prepareNeighbours(options.neighbours);
 
   const positions: number[] = [];

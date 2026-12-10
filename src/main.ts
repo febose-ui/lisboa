@@ -1,4 +1,4 @@
-import { Vector3 } from "three";
+import { SpotLight, Vector3 } from "three";
 import type { PlayerInput, Vec3 } from "./contracts";
 import { createPlayer, createVehicleSystem as createFixtureVehicles } from "./stubs/actors";
 import { createEventBus, createGameClock } from "./stubs/core";
@@ -137,7 +137,21 @@ async function boot() {
   };
   const motor = motorPool?.spawn(vehicleOptions);
   const vehicle = motor ?? createFixtureVehicles(events).spawn(vehicleOptions);
-  const motorVisual = motors?.createVehicleVisual(vehicleOptions.type);
+  if (real && motors) {
+    const { createSkyReflection } = await import("./stubs/lisbon-reflections");
+    motors.setVehicleEnvironment(createSkyReflection(renderer));
+  }
+  const motorVisual = motors?.createVehicleVisual(vehicleOptions.type, { castShadow: !software });
+  /** Headlamp mode for the player's car: automatic at dusk, or forced by L. */
+  let headlampMode: "auto" | "on" | "off" = "auto";
+  // One unshadowed beam for the player's car; software renderers skip it.
+  const headlampBeam =
+    motorVisual && real && !software ? new SpotLight("#fff0d2", 0, 48, 0.55, 0.5, 1.6) : undefined;
+  if (headlampBeam && motorVisual) {
+    headlampBeam.position.set(0, 0.05, -2.1);
+    headlampBeam.target.position.set(0, -0.9, -14);
+    motorVisual.group.add(headlampBeam, headlampBeam.target);
+  }
   if (motorVisual) {
     scene.add(motorVisual.group);
     car.visible = false;
@@ -240,7 +254,61 @@ async function boot() {
     const v = vehicle.state.position;
     if (Math.hypot(p.x - v.x, p.z - v.z) <= 4) vehicle.enter("player");
   }
+  let notice = "";
+  let noticeUntil = 0;
+  function flash(text: string) {
+    notice = text;
+    noticeUntil = performance.now() + 2600;
+  }
+  let travelling = false;
+  /** Fast travel to the map waypoint, streaming the destination before landing. */
+  async function travelToWaypoint() {
+    const waypoint = roadMap?.waypoint;
+    if (travelling || ridingBica) return;
+    if (!waypoint) {
+      flash("Set a waypoint on the map first (M, then click a street)");
+      return;
+    }
+    travelling = true;
+    flash("Travelling…");
+    try {
+      const goal = { x: waypoint.position.x, y: 0, z: waypoint.position.z };
+      await streamer.update(goal);
+      lastStreamFocus = goal;
+      const ground = { ...goal, y: groundHeight(goal) };
+      const side = { x: Math.cos(waypoint.heading) * 2.6, z: -Math.sin(waypoint.heading) * 2.6 };
+      if (vehicle.state.driverId === "player") {
+        motor?.reset(ground, waypoint.heading);
+      } else {
+        player.teleport(ground, waypoint.heading);
+        if (chase) chase.yaw = waypoint.heading;
+        // Bring the car along so the player can drive on from the waypoint.
+        const parked = { x: goal.x + side.x, y: 0, z: goal.z + side.z };
+        motor?.reset({ ...parked, y: groundHeight(parked) }, waypoint.heading);
+      }
+      game!.dataset.travel = `${goal.x.toFixed(0)},${goal.z.toFixed(0)}`;
+      roadMap?.clearWaypoint();
+      flash("Arrived at the waypoint");
+    } finally {
+      travelling = false;
+    }
+  }
+  /** Rights the car in place, as when it has rolled onto its roof or side. */
+  function flipCar() {
+    const v = vehicle.state;
+    const p = player.state.position;
+    const near = v.driverId === "player" || Math.hypot(p.x - v.position.x, p.z - v.position.z) <= 6;
+    if (!near) return;
+    motor?.reset({ ...v.position, y: groundHeight(v.position) }, v.heading);
+    flash("Car reset");
+  }
   window.addEventListener("keydown", (event) => {
+    // T on the open map travels to the waypoint that was just clicked.
+    if (event.code === "KeyT" && !event.repeat && roadMap?.open && roadMap.waypoint) {
+      roadMap.close();
+      void travelToWaypoint();
+      return;
+    }
     if (roadMap?.keyboardOwned) return;
     if (event.target instanceof Element && event.target.closest("input, select, textarea, summary"))
       return;
@@ -249,6 +317,9 @@ async function boot() {
     if (event.repeat) return;
     if (inputSource?.paused) return;
     if (event.code === "KeyH" && vehicle.state.driverId === "player") audio?.honk();
+    if (event.code === "KeyL" && vehicle.state.driverId === "player") {
+      headlampMode = headlampMode === "auto" ? "on" : headlampMode === "on" ? "off" : "auto";
+    }
     if (event.code === "KeyC" && missions) missions.photo();
     if (event.code === "KeyF" && bica && !vehicle.state.driverId) {
       if (ridingBica) {
@@ -263,6 +334,8 @@ async function boot() {
       }
     }
     if (event.code === "KeyE") interactWithCar();
+    if (event.code === "KeyT" && roadMap) void travelToWaypoint();
+    if (event.code === "KeyB" && motor) flipCar();
   });
   window.addEventListener("keyup", (event) => keys.delete(event.code));
   window.addEventListener("blur", () => keys.clear());
@@ -277,6 +350,7 @@ async function boot() {
   const lastShadowFocus = new Vector3();
   let lastShadowHour = -1;
   let wasInteracting = false;
+  let lookingBack = false;
   const step = 1 / 60;
   physics.timestep = step;
 
@@ -360,7 +434,13 @@ async function boot() {
     car.rotation.y = v.heading;
     const motorPose = motor?.pose;
     if (motorPose && motors && motorVisual) motors.syncVehicleVisual(motorVisual, motorPose);
-    const roadTraffic = traffic?.draw();
+    const daylightNow = world?.environment?.state.daylight ?? 1;
+    const lamps = Math.min(1, Math.max(0, (0.5 - daylightNow) / 0.3));
+    motors?.setVehicleReflections(0.12 + 0.88 * daylightNow);
+    const headlamps = headlampMode === "on" ? 1 : headlampMode === "off" || !driving ? 0 : lamps;
+    motorVisual?.setLights(headlamps, driving && keys.has("Space"));
+    if (headlampBeam) headlampBeam.intensity = 45 * headlamps;
+    const roadTraffic = traffic?.draw(lamps);
     if (missions) missions.step(frameSeconds, p);
     bica?.step(frameSeconds, p);
     const bicaState = bica?.state;
@@ -376,16 +456,20 @@ async function boot() {
       : "WASD walk · Shift run · E enter car";
     if (driving)
       controlText = audio
-        ? "WASD drive · Space brake · H horn · E exit"
-        : "WASD drive · Space brake · E exit";
+        ? "WASD drive · Space brake · H horn · L lights · X look back · B reset · E exit"
+        : "WASD drive · Space brake · L lights · X look back · B reset · E exit";
+    if (roadMap && !ridingBica) controlText += " · M map · T travel";
+    if (now < noticeUntil) controlText = notice;
     if (ridingBica)
       controlText = bicaState?.doorOpen ? "F get off Bica" : "Bica · Get off at the next stop";
     else if (walking && bica?.nearby(p) && bicaState?.doorOpen)
       controlText = "F board Bica · WASD walk";
     if (controls!.textContent !== controlText) controls!.textContent = controlText;
     const height = groundHeight(p);
-    const forwardX = -Math.sin(actor.heading);
-    const forwardZ = -Math.cos(actor.heading);
+    const lookBack = driving && keys.has("KeyX");
+    const facing = lookBack ? -1 : 1;
+    const forwardX = -Math.sin(actor.heading) * facing;
+    const forwardZ = -Math.cos(actor.heading) * facing;
     const cameraDistance = aerial ? 150 : 8;
     const targetDistance = aerial ? 80 : 2;
     target.set(p.x + forwardX * targetDistance, height + 1.4, p.z + forwardZ * targetDistance);
@@ -396,10 +480,11 @@ async function boot() {
     );
     if (chase && walking && !aerial) chase.update(frameSeconds, player.state);
     else {
-      if (frames === 0) camera.position.copy(cameraPosition);
+      if (frames === 0 || lookBack !== lookingBack) camera.position.copy(cameraPosition);
       else camera.position.lerp(cameraPosition, 1 - Math.exp(-6 * frameSeconds));
       camera.lookAt(target);
     }
+    lookingBack = lookBack;
     const minutes = Math.floor(clock.state.timeOfDay * 60);
     time!.textContent = `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
     const environment = world?.environment?.update(clock.state, camera);

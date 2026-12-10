@@ -167,7 +167,7 @@ function bronzeParts(): Part[] {
 
 export function buildDomJoseStatue(groundY: number) {
   const stone = new MeshStandardMaterial({ color: "#e4dccb", roughness: 0.82 });
-  const bronze = new MeshStandardMaterial({ color: "#3d5a4c", roughness: 0.5, metalness: 0.25 });
+  const bronze = new MeshStandardMaterial({ color: "#5f7d69", roughness: 0.55, metalness: 0.2 });
   const group = new Group();
   group.name = "landmark:dom-jose-i";
   for (const [geometry, material] of [

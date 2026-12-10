@@ -165,7 +165,11 @@ export async function createStreamedScene(
 
   function addTile(chunk: WorldChunk) {
     // The streamer already selects the tile's height-grid resolution.
-    const ground = buildTerrainMesh(chunk, groundMaterial, { lod: 0, skirt: 2.5 });
+    const ground = buildTerrainMesh(chunk, groundMaterial, {
+      lod: 0,
+      skirt: 2.5,
+      meshedRoads: real,
+    });
     ground.name = `terrain:${chunk.id}:lod${chunk.lod}`;
     if (real) ground.castShadow = false;
 
