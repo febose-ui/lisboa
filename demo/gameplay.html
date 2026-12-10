@@ -1,0 +1,772 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>LISBOA · W12 gameplay</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --ink: #eef3f8;
+        --muted: #92a3b5;
+        --panel: rgba(10, 16, 24, 0.92);
+        --line: rgba(146, 163, 181, 0.2);
+        --amber: #e8b84b;
+        --amber-soft: rgba(232, 184, 75, 0.16);
+        --teal: #57c7b6;
+        --red: #e2685b;
+        --green: #7fce84;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background:
+          radial-gradient(circle at 78% 18%, rgba(232, 184, 75, 0.08), transparent 42%),
+          linear-gradient(160deg, #0a1018 0%, #0d1520 55%, #090d13 100%);
+        color: var(--ink);
+        font:
+          13px/1.5 "SF Mono",
+          "Cascadia Mono",
+          ui-monospace,
+          monospace;
+      }
+      body {
+        display: grid;
+        grid-template-columns: minmax(320px, 400px) minmax(320px, 1fr);
+        gap: 18px;
+        padding: 18px;
+        overflow: auto;
+      }
+      .panel {
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: var(--panel);
+        padding: 16px 18px;
+      }
+      h1 {
+        margin: 0 0 2px;
+        font-size: 16px;
+        letter-spacing: 0.04em;
+        font-weight: 600;
+      }
+      .sub {
+        margin: 0 0 14px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .tag {
+        display: inline-block;
+        padding: 1px 7px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        color: var(--muted);
+        font-size: 10px;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+      .section {
+        margin-top: 16px;
+        border-top: 1px solid var(--line);
+        padding-top: 13px;
+      }
+      .section h2 {
+        margin: 0 0 9px;
+        font-size: 11px;
+        letter-spacing: 0.12em;
+        color: var(--muted);
+        text-transform: uppercase;
+        font-weight: 600;
+      }
+      .missions {
+        display: grid;
+        gap: 7px;
+      }
+      .mission {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 4px 10px;
+        align-items: center;
+        width: 100%;
+        padding: 9px 11px;
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        background: rgba(255, 255, 255, 0.02);
+        color: var(--ink);
+        text-align: left;
+        font: inherit;
+        cursor: pointer;
+      }
+      .mission:hover:not(:disabled) {
+        border-color: var(--amber);
+        background: var(--amber-soft);
+      }
+      .mission:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+      .mission strong {
+        font-weight: 600;
+        font-size: 12.5px;
+      }
+      .mission span {
+        color: var(--muted);
+        font-size: 11px;
+      }
+      .mission .reward {
+        color: var(--amber);
+        font-variant-numeric: tabular-nums;
+      }
+      .rows {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 7px 12px;
+        align-items: baseline;
+      }
+      .rows dt {
+        color: var(--muted);
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+      }
+      .rows dd {
+        margin: 0;
+        font-variant-numeric: tabular-nums;
+      }
+      .state {
+        color: var(--amber);
+      }
+      .state.good {
+        color: var(--green);
+      }
+      .state.bad {
+        color: var(--red);
+      }
+      .objectives {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        display: grid;
+        gap: 5px;
+      }
+      .objectives li {
+        display: grid;
+        grid-template-columns: 18px 1fr auto;
+        gap: 8px;
+        align-items: baseline;
+        padding: 6px 8px;
+        border-radius: 7px;
+        border: 1px solid transparent;
+        color: var(--muted);
+      }
+      .objectives li.current {
+        border-color: var(--amber);
+        background: var(--amber-soft);
+        color: var(--ink);
+      }
+      .objectives li.done {
+        color: var(--green);
+      }
+      .objectives li .id {
+        color: var(--muted);
+        font-size: 10px;
+      }
+      .objectives .mark {
+        text-align: center;
+      }
+      .bars {
+        display: grid;
+        gap: 9px;
+      }
+      .bar {
+        display: grid;
+        gap: 4px;
+      }
+      .bar .label {
+        display: flex;
+        justify-content: space-between;
+        color: var(--muted);
+        font-size: 11px;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+      .track {
+        height: 8px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.07);
+        overflow: hidden;
+      }
+      .fill {
+        height: 100%;
+        width: 0;
+        border-radius: 999px;
+        transition: width 160ms linear;
+      }
+      .fill.health {
+        background: linear-gradient(90deg, #cf5c50, #7fce84);
+      }
+      .fill.timer {
+        background: linear-gradient(90deg, #e8b84b, #e2685b);
+      }
+      .fill.heat {
+        background: linear-gradient(90deg, #8c6a2c, #e2685b);
+      }
+      .stars {
+        color: var(--amber);
+        letter-spacing: 0.16em;
+        font-size: 15px;
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 7px;
+        margin-top: 10px;
+      }
+      button.action,
+      select {
+        padding: 7px 11px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: rgba(255, 255, 255, 0.04);
+        color: var(--ink);
+        font: inherit;
+        font-size: 12px;
+        cursor: pointer;
+      }
+      button.action:hover:not(:disabled) {
+        border-color: var(--amber);
+      }
+      button.action:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+      }
+      button.primary {
+        border-color: var(--amber);
+        background: var(--amber-soft);
+        color: var(--amber);
+      }
+      button.danger:hover:not(:disabled) {
+        border-color: var(--red);
+        color: var(--red);
+      }
+      #log {
+        margin-top: 12px;
+        min-height: 44px;
+        max-height: 120px;
+        overflow: auto;
+        padding: 8px 10px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: rgba(0, 0, 0, 0.25);
+        color: var(--muted);
+        font-size: 11.5px;
+        white-space: pre-wrap;
+      }
+      #log strong {
+        color: var(--ink);
+        font-weight: 600;
+      }
+      .note {
+        margin-top: 10px;
+        color: var(--muted);
+        font-size: 11px;
+        border-left: 2px solid var(--line);
+        padding-left: 9px;
+      }
+      .mono {
+        font-variant-numeric: tabular-nums;
+      }
+      .bench {
+        margin-top: 8px;
+        color: var(--muted);
+        font-size: 11px;
+      }
+      @media (max-width: 760px) {
+        body {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <section class="panel">
+      <h1>W12 · Gameplay systems</h1>
+      <p class="sub">
+        Mission runtime, economy, health, fictional wanted heat and versioned save/load.
+        <span class="tag">fixture data</span>
+      </p>
+
+      <div class="section">
+        <h2>Mission briefs</h2>
+        <div class="missions" id="missions"></div>
+      </div>
+
+      <div class="section">
+        <h2>Active mission</h2>
+        <dl class="rows">
+          <dt>State</dt>
+          <dd id="state" class="state">inactive</dd>
+          <dt>Objective</dt>
+          <dd id="objective">–</dd>
+          <dt>Timer</dt>
+          <dd id="timer" class="mono">–</dd>
+        </dl>
+        <ul class="objectives" id="objectives"></ul>
+        <div class="actions">
+          <button class="action primary" id="advance" type="button">Next fixture event</button>
+          <button class="action" id="tick" type="button">Tick 1 s</button>
+          <button class="action danger" id="abort" type="button">Abort</button>
+        </div>
+      </div>
+
+      <div class="section">
+        <h2>Player and world</h2>
+        <div class="bars">
+          <div class="bar">
+            <div class="label">
+              <span>Health</span><span id="health-value" class="mono">100</span>
+            </div>
+            <div class="track"><div class="fill health" id="health-bar"></div></div>
+          </div>
+          <div class="bar">
+            <div class="label">
+              <span>Objective timer</span><span id="timer-value" class="mono">–</span>
+            </div>
+            <div class="track"><div class="fill timer" id="timer-bar"></div></div>
+          </div>
+          <div class="bar">
+            <div class="label">
+              <span>Fictional wanted heat</span><span id="heat-value" class="mono">0%</span>
+            </div>
+            <div class="track"><div class="fill heat" id="heat-bar"></div></div>
+          </div>
+        </div>
+        <dl class="rows" style="margin-top: 10px">
+          <dt>Money</dt>
+          <dd id="money" class="mono">€0</dd>
+          <dt>Wanted</dt>
+          <dd><span class="stars" id="stars">☆☆☆☆☆</span> <span id="pursuit"></span></dd>
+          <dt>History</dt>
+          <dd id="history">–</dd>
+        </dl>
+        <div class="actions">
+          <select id="severity" aria-label="Crime severity">
+            <option value="minor">Minor crime</option>
+            <option value="standard" selected>Standard crime</option>
+            <option value="serious">Serious crime</option>
+            <option value="major">Major crime</option>
+          </select>
+          <button class="action" id="crime" type="button">Report crime</button>
+          <button class="action" id="damage" type="button">Damage 25</button>
+          <button class="action" id="heal" type="button">Heal 25</button>
+        </div>
+      </div>
+
+      <div class="section">
+        <h2>Save</h2>
+        <dl class="rows">
+          <dt>Save size</dt>
+          <dd id="save-size" class="mono">–</dd>
+          <dt>Last result</dt>
+          <dd id="save-status">–</dd>
+        </dl>
+        <div class="actions">
+          <button class="action" id="save" type="button">Save</button>
+          <button class="action" id="load" type="button">Load</button>
+          <button class="action danger" id="tamper" type="button">Corrupt + load</button>
+          <button class="action" id="reset" type="button">Reset session</button>
+        </div>
+        <div id="log" aria-live="polite">
+          Ready. Start a brief and step through its deterministic fixture events.
+        </div>
+        <p class="note">
+          Positions are real Lisbon anchors projected to UTM 29N, but heights are 0 m and radii are
+          gameplay tuning until terrain, roads and landmarks are integrated. Wanted heat is a
+          fictional game simulation. The HUD is DOM only: 0 WebGL draw calls, 0 triangles.
+        </p>
+        <p class="bench" id="bench">Benchmark pending…</p>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h1>Deterministic run</h1>
+      <p class="sub">
+        Each brief ships a fixture script: drive to the objective, take the photo when required,
+        then wait one simulated second. No timers run on their own here, so every step is
+        reproducible.
+      </p>
+      <div class="section">
+        <h2>Objective chain</h2>
+        <ul class="objectives" id="chain"></ul>
+      </div>
+      <div class="section">
+        <h2>Save document</h2>
+        <pre
+          id="save-json"
+          style="margin: 0; overflow: auto; color: var(--muted); font-size: 11px; max-height: 420px"
+        >
+No save yet.</pre>
+      </div>
+    </section>
+
+    <script type="module">
+      import {
+        MAX_WANTED_LEVEL,
+        createGameplaySystem,
+        createMissionBriefs,
+        createPlaythroughEvents,
+      } from "/src/gameplay/index.ts";
+
+      const briefs = createMissionBriefs();
+      const missions = briefs.map((brief) => brief.mission);
+      const system = createGameplaySystem({ missions });
+      const SAVE_KEY = "lisboa.gameplay.demo.v1";
+
+      const ui = {
+        missions: document.querySelector("#missions"),
+        state: document.querySelector("#state"),
+        objective: document.querySelector("#objective"),
+        timer: document.querySelector("#timer"),
+        objectives: document.querySelector("#objectives"),
+        chain: document.querySelector("#chain"),
+        advance: document.querySelector("#advance"),
+        tick: document.querySelector("#tick"),
+        abort: document.querySelector("#abort"),
+        healthValue: document.querySelector("#health-value"),
+        healthBar: document.querySelector("#health-bar"),
+        timerValue: document.querySelector("#timer-value"),
+        timerBar: document.querySelector("#timer-bar"),
+        heatValue: document.querySelector("#heat-value"),
+        heatBar: document.querySelector("#heat-bar"),
+        money: document.querySelector("#money"),
+        stars: document.querySelector("#stars"),
+        pursuit: document.querySelector("#pursuit"),
+        history: document.querySelector("#history"),
+        severity: document.querySelector("#severity"),
+        crime: document.querySelector("#crime"),
+        damage: document.querySelector("#damage"),
+        heal: document.querySelector("#heal"),
+        save: document.querySelector("#save"),
+        load: document.querySelector("#load"),
+        tamper: document.querySelector("#tamper"),
+        reset: document.querySelector("#reset"),
+        saveSize: document.querySelector("#save-size"),
+        saveStatus: document.querySelector("#save-status"),
+        saveJson: document.querySelector("#save-json"),
+        log: document.querySelector("#log"),
+        bench: document.querySelector("#bench"),
+      };
+
+      let activeBrief = null;
+      let script = [];
+      let pointer = 0;
+
+      const missionButtons = briefs.map((brief) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "mission";
+        button.dataset.missionId = brief.mission.id;
+        const title = document.createElement("strong");
+        title.textContent = brief.mission.title.en;
+        const reward = document.createElement("span");
+        reward.className = "reward";
+        reward.textContent = `€${brief.mission.rewardEur}`;
+        const description = document.createElement("span");
+        description.textContent = brief.mission.description.en;
+        button.append(title, reward, description);
+        button.addEventListener("click", () => startBrief(brief));
+        ui.missions.append(button);
+        return button;
+      });
+
+      function setLog(message) {
+        ui.log.textContent = message;
+      }
+
+      function briefFor(missionId) {
+        return briefs.find((brief) => brief.mission.id === missionId);
+      }
+
+      function cueFor(mission, objectiveIndex) {
+        let cue = 0;
+        for (let index = 0; index < objectiveIndex; index += 1) {
+          cue += mission.objectives[index].type === "photograph" ? 3 : 2;
+        }
+        return cue;
+      }
+
+      function startBrief(brief) {
+        if (!system.start(brief.mission)) {
+          const active = system.state.status === "active";
+          setLog(
+            active
+              ? "A mission is already active. Abort it or finish it first."
+              : "This mission could not start. Heal to at least 1 health and try again.",
+          );
+          return;
+        }
+        activeBrief = brief;
+        script = createPlaythroughEvents(brief.mission);
+        pointer = 0;
+        setLog(`Started “${brief.mission.title.en}”.`);
+        render();
+      }
+
+      function describeTransition(transition, event) {
+        if (transition.kind === "objective-complete") {
+          return `Objective complete: ${transition.objectiveId} (${transition.objectiveIndex + 1} of ${
+            activeBrief?.mission.objectives.length ?? "?"
+          }).`;
+        }
+        if (transition.kind === "mission-complete") {
+          return `Mission complete: ${transition.missionId}. Reward ${
+            transition.rewardGranted ? "paid" : "already paid"
+          }: €${transition.rewardEur}.`;
+        }
+        if (transition.kind === "mission-failed") {
+          return `Mission failed: ${transition.missionId} (${transition.reason}).`;
+        }
+        return `Fixture event “${event.kind}” applied.`;
+      }
+
+      function advance() {
+        if (!activeBrief) {
+          setLog("Start a mission first.");
+          return;
+        }
+        if (pointer >= script.length) {
+          setLog("Fixture script finished. Tick or save, or start another brief.");
+          return;
+        }
+        const event = script[pointer];
+        pointer += 1;
+        const result = system.applyEvent(event);
+        const where =
+          event.kind === "move"
+            ? `at ${event.position.x.toFixed(0)}, ${event.position.z.toFixed(0)}`
+            : event.kind === "photo"
+              ? `target ${event.targetId ?? "any"}`
+              : event.kind === "wait"
+                ? `${event.seconds} s`
+                : "";
+        setLog(`${describeTransition(result.transition, event)} ${where}`.trim());
+        render();
+      }
+
+      function render() {
+        const snapshot = system.snapshot;
+        const objectives = activeBrief?.mission.objectives ?? [];
+
+        for (const button of missionButtons) {
+          button.disabled = snapshot.mission.status === "active";
+        }
+
+        ui.state.textContent = snapshot.mission.status;
+        ui.state.className = `state ${
+          snapshot.mission.status === "completed"
+            ? "good"
+            : snapshot.mission.status === "failed"
+              ? "bad"
+              : ""
+        }`;
+        ui.objective.textContent = snapshot.objective
+          ? `${snapshot.objective.type} · ${snapshot.objective.id}`
+          : snapshot.missionId
+            ? snapshot.missionId
+            : "–";
+
+        const remaining = snapshot.objectiveRemainingSeconds;
+        const limit = snapshot.objective?.timeLimitSeconds ?? null;
+        ui.timer.textContent = remaining === null ? "no limit" : `${remaining.toFixed(1)} s`;
+        ui.timerValue.textContent = remaining === null ? "–" : `${remaining.toFixed(1)} s`;
+        ui.timerBar.style.width =
+          remaining === null || limit === null
+            ? "0%"
+            : `${Math.max(0, (remaining / limit) * 100)}%`;
+
+        ui.healthValue.textContent = `${Math.round(snapshot.health)}`;
+        ui.healthBar.style.width = `${snapshot.health}%`;
+        ui.heatValue.textContent = `${Math.round(snapshot.wanted.heat * 100)}%`;
+        ui.heatBar.style.width = `${snapshot.wanted.heat * 100}%`;
+        ui.money.textContent = `€${snapshot.moneyEur}`;
+        ui.stars.textContent =
+          "★".repeat(snapshot.wanted.level) + "☆".repeat(MAX_WANTED_LEVEL - snapshot.wanted.level);
+        ui.pursuit.textContent = snapshot.wanted.pursuit
+          ? snapshot.wanted.evading
+            ? "pursuit losing track"
+            : "pursuit active"
+          : "clear";
+        ui.history.textContent =
+          snapshot.completedMissionIds.length + snapshot.failedMissionIds.length === 0
+            ? "–"
+            : `${snapshot.completedMissionIds.length} completed · ${snapshot.failedMissionIds.length} failed`;
+
+        const currentIndex =
+          snapshot.mission.status === "active" ? snapshot.mission.objectiveIndex : -1;
+        const rows = [];
+        objectives.forEach((objective, index) => {
+          const item = document.createElement("li");
+          if (snapshot.mission.status === "completed" || index < currentIndex) {
+            item.className = "done";
+          } else if (index === currentIndex) {
+            item.className = "current";
+          }
+          const mark = document.createElement("span");
+          mark.className = "mark";
+          mark.textContent =
+            snapshot.mission.status === "completed" || index < currentIndex
+              ? "✓"
+              : index === currentIndex
+                ? "▶"
+                : "·";
+          const label = document.createElement("span");
+          label.textContent = objective.label.en;
+          const id = document.createElement("span");
+          id.className = "id";
+          id.textContent = objective.type;
+          item.append(mark, label, id);
+          rows.push(item);
+        });
+        ui.objectives.replaceChildren(...rows);
+
+        const chain = [];
+        for (const brief of briefs) {
+          const item = document.createElement("li");
+          const title = document.createElement("span");
+          title.textContent = brief.mission.title.en;
+          const detail = document.createElement("span");
+          detail.className = "id";
+          detail.textContent = `${brief.mission.objectives.length} objectives · ${brief.integration}`;
+          item.append(title, detail);
+          chain.push(item);
+        }
+        ui.chain.replaceChildren(...chain);
+
+        ui.advance.disabled = !activeBrief || pointer >= script.length;
+        ui.advance.textContent = activeBrief
+          ? `Next fixture event (${Math.min(pointer + 1, script.length)}/${script.length})`
+          : "Next fixture event";
+      }
+
+      ui.advance.addEventListener("click", advance);
+      ui.tick.addEventListener("click", () => {
+        system.step(1);
+        setLog("Advanced the simulation by 1 second.");
+        render();
+      });
+      ui.abort.addEventListener("click", () => {
+        if (system.fail()) setLog("Mission aborted.");
+        else setLog("No active mission to abort.");
+        render();
+      });
+      ui.crime.addEventListener("click", () => {
+        const state = system.reportCrime(ui.severity.value);
+        setLog(
+          `Crime reported. Heat ${(state.heat * 100).toFixed(0)}%, ${state.level} stars, pursuit ${
+            state.pursuit ? "active" : "clear"
+          }.`,
+        );
+        render();
+      });
+      ui.damage.addEventListener("click", () => {
+        system.damage(25);
+        setLog(`Took 25 damage. Health ${Math.round(system.snapshot.health)}.`);
+        render();
+      });
+      ui.heal.addEventListener("click", () => {
+        system.heal(25);
+        setLog(`Healed 25. Health ${Math.round(system.snapshot.health)}.`);
+        render();
+      });
+      ui.save.addEventListener("click", () => {
+        const text = system.serializeSave();
+        localStorage.setItem(SAVE_KEY, text);
+        const bytes = new TextEncoder().encode(text).length;
+        ui.saveSize.textContent = `${bytes} B`;
+        ui.saveStatus.textContent = "saved";
+        ui.saveJson.textContent = text;
+        setLog(`Saved ${bytes} bytes to localStorage.`);
+        render();
+      });
+      ui.load.addEventListener("click", () => {
+        const text = localStorage.getItem(SAVE_KEY);
+        if (!text) {
+          ui.saveStatus.textContent = "no save";
+          setLog("No save in localStorage yet.");
+          return;
+        }
+        const result = system.load(text);
+        if (!result.ok) {
+          ui.saveStatus.textContent = `rejected: ${result.errors.length} error(s)`;
+          setLog(`Load rejected without changing state.\n${result.errors.join("\n")}`);
+          render();
+          return;
+        }
+        activeBrief = snapshotBrief();
+        script = activeBrief ? createPlaythroughEvents(activeBrief.mission) : [];
+        pointer =
+          system.state.status === "active" && activeBrief
+            ? cueFor(activeBrief.mission, system.state.objectiveIndex)
+            : script.length;
+        ui.saveStatus.textContent = result.warnings.length
+          ? `loaded with ${result.warnings.length} warning(s)`
+          : "loaded";
+        const bytes = new TextEncoder().encode(text).length;
+        ui.saveSize.textContent = `${bytes} B`;
+        ui.saveJson.textContent = text;
+        setLog(
+          `Loaded save: ${result.warnings.length ? result.warnings.join(" ") : "no warnings"}.`,
+        );
+        render();
+      });
+      ui.tamper.addEventListener("click", () => {
+        localStorage.setItem(SAVE_KEY, '{"schemaVersion":1,"health":');
+        const result = system.load(localStorage.getItem(SAVE_KEY));
+        ui.saveStatus.textContent = "corrupt save rejected";
+        setLog(`Corrupt save rejected; live state is untouched.\n${result.errors.join("\n")}`);
+        render();
+      });
+      ui.reset.addEventListener("click", () => {
+        system.reset();
+        activeBrief = null;
+        script = [];
+        pointer = 0;
+        ui.saveStatus.textContent = "reset";
+        setLog("Session reset. Registry is preserved.");
+        render();
+      });
+
+      function snapshotBrief() {
+        const { missionId } = system.snapshot;
+        return missionId ? briefFor(missionId) : undefined;
+      }
+
+      function benchmark() {
+        const iterations = 100;
+        const started = performance.now();
+        let bytes = 0;
+        for (let iteration = 0; iteration < iterations; iteration += 1) {
+          const probe = createGameplaySystem();
+          for (const brief of briefs) {
+            probe.start(brief.mission);
+            for (const event of createPlaythroughEvents(brief.mission)) {
+              probe.applyEvent(event);
+            }
+          }
+          bytes = new TextEncoder().encode(probe.serializeSave()).length;
+        }
+        const elapsed = performance.now() - started;
+        ui.bench.textContent =
+          `${iterations} full five-mission runs: ${elapsed.toFixed(1)} ms ` +
+          `(${(elapsed / iterations).toFixed(3)} ms per run) · save ${bytes} B · ` +
+          "0 draw calls · 0 triangles (DOM HUD).";
+      }
+
+      render();
+      benchmark();
+    </script>
+  </body>
+</html>
