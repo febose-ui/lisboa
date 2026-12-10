@@ -835,11 +835,11 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
   }
 
   function niceScaleDistance(scale: number): number {
-    const target = 108 / Math.max(1e-6, scale);
-    const steps = [5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000];
-    let best = steps[0] ?? 5;
+    const steps = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000];
+    let best = steps[0] ?? 1;
     for (const step of steps) {
-      if (step <= target) best = step;
+      if (step * scale <= 128) best = step;
+      else break;
     }
     return best;
   }

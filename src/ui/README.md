@@ -130,8 +130,8 @@ Chromium (`--enable-unsafe-swiftshader`) on the W13 checkout:
 
 | Redraw                    | Time per call | Strokes | Fills | Text | Triangles |
 | ------------------------- | ------------- | ------- | ----- | ---- | --------- |
-| Minimap only              | 0.03 ms       | 31      | 5     | 1    | 0         |
-| Minimap + full map (open) | 0.08 ms       | 78      | 10    | 9    | 0         |
+| Minimap only              | 0.02 ms       | 27      | 5     | 1    | 0         |
+| Minimap + full map (open) | 0.07 ms       | 74      | 10    | 9    | 0         |
 
 Times are Canvas 2D command submission on a software rasterizer, not GPU frame time or
 a 2020 laptop benchmark. Real graphs scale with the number of visible edges; the

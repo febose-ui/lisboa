@@ -277,6 +277,14 @@ function visibleWorldBounds(frame: MapFrame): BoundsXZ {
     projection.toWorld(0, frame.height),
     projection.toWorld(frame.width, frame.height),
   ];
+  // The screen rectangle maps to a rotated world rectangle. Inflate the
+  // corner bounds by the rotated half-extents instead of under-culling.
+  const scaleX = frame.scaleX ?? frame.scale;
+  const scaleY = frame.scaleY ?? frame.scale;
+  const cos = Math.abs(Math.cos(frame.rotation));
+  const sin = Math.abs(Math.sin(frame.rotation));
+  const halfX = (cos * (frame.width / 2) + sin * (frame.height / 2)) / scaleX;
+  const halfZ = (sin * (frame.width / 2) + cos * (frame.height / 2)) / scaleY;
   let minX = Number.POSITIVE_INFINITY;
   let minZ = Number.POSITIVE_INFINITY;
   let maxX = Number.NEGATIVE_INFINITY;
@@ -287,14 +295,11 @@ function visibleWorldBounds(frame: MapFrame): BoundsXZ {
     maxX = Math.max(maxX, corner.x);
     maxZ = Math.max(maxZ, corner.z);
   }
-  // The corners of a rotated view do not bound the axes; inflate by the
-  // viewport diagonal rather than under-culling.
-  const diagonal = Math.hypot(frame.width, frame.height) / frame.scale;
   return {
-    minX: minX - diagonal,
-    minZ: minZ - diagonal,
-    maxX: maxX + diagonal,
-    maxZ: maxZ + diagonal,
+    minX: Math.min(minX, frame.center.x - halfX),
+    minZ: Math.min(minZ, frame.center.z - halfZ),
+    maxX: Math.max(maxX, frame.center.x + halfX),
+    maxZ: Math.max(maxZ, frame.center.z + halfZ),
   };
 }
 

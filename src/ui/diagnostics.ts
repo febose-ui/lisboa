@@ -39,6 +39,7 @@ function defaultHost(): QaHost | null {
 export function createDiagnosticsPublisher(host = defaultHost()): DiagnosticsPublisher {
   let ownedMap: MapDiagnostics | null = null;
   let previousCapture: unknown;
+  let installedCapture: unknown;
   let captureOwned = false;
 
   const setCapture: DiagnosticsPublisher["setCapture"] = (capture) => {
@@ -49,15 +50,24 @@ export function createDiagnosticsPublisher(host = defaultHost()): DiagnosticsPub
         previousCapture = previous.captureTopDown;
         captureOwned = true;
       }
+      installedCapture = capture;
       host.__lisboaQA = { ...previous, captureTopDown: capture };
       return;
     }
     if (!captureOwned) return;
+    if (previous.captureTopDown !== installedCapture) {
+      // Another writer replaced the hook after us; leave theirs in place.
+      previousCapture = undefined;
+      installedCapture = undefined;
+      captureOwned = false;
+      return;
+    }
     const next: Record<string, unknown> = { ...previous };
     if (previousCapture === undefined) delete next.captureTopDown;
     else next.captureTopDown = previousCapture;
     host.__lisboaQA = next;
     previousCapture = undefined;
+    installedCapture = undefined;
     captureOwned = false;
   };
 
@@ -86,9 +96,11 @@ export function createDiagnosticsPublisher(host = defaultHost()): DiagnosticsPub
     dispose() {
       if (host && ownedMap) {
         const previous = host.__lisboaQA ?? {};
-        const next: Record<string, unknown> = { ...previous };
-        delete next.map;
-        host.__lisboaQA = next;
+        if (previous.map === ownedMap) {
+          const next: Record<string, unknown> = { ...previous };
+          delete next.map;
+          host.__lisboaQA = next;
+        }
         ownedMap = null;
       }
       setCapture(null);
