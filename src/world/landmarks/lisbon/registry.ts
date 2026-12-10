@@ -1,0 +1,286 @@
+import type * as THREE from "three";
+import type {
+  ChunkId,
+  ChunkStreamer,
+  GeoArea,
+  TerrainSampler,
+  Vec2,
+  WorldChunk,
+} from "../../../contracts";
+import { buildBridge, isBridgeEdge } from "./bridge";
+import {
+  CASTLE_CENTRE,
+  JERONIMOS_CENTRE,
+  JERONIMOS_IDS,
+  PRACA_CENTRE,
+  buildCastle,
+  buildJeronimos,
+  buildPracaArcadeSkins,
+  isCastlePart,
+  pracaFacades,
+} from "./footprint-models";
+import { createKitMaterials } from "./kit";
+import {
+  CRISTO_REI,
+  MONUMENT_IDS,
+  PADRAO,
+  SANTA_JUSTA,
+  buildCristoRei,
+  buildPadrao,
+  buildSantaJusta,
+} from "./monuments";
+
+export interface StaticColliderPart {
+  readonly geometry: THREE.BufferGeometry;
+  readonly kind: "wall" | "deck" | "ground";
+}
+
+export interface StaticColliderHost {
+  addStatic(key: string, parts: readonly StaticColliderPart[]): void;
+  removeStatic(key: string): void;
+}
+
+/** Coarse 25 de Abril centreline for distance checks. */
+const BRIDGE_LINE: readonly Vec2[] = [
+  { x: -3605, z: -90 },
+  { x: -3700, z: 230 },
+  { x: -3766, z: 600 },
+  { x: -3704, z: 1028 },
+  { x: -3624, z: 1506 },
+  { x: -3454, z: 2504 },
+  { x: -3352, z: 3078 },
+];
+
+/** Footprints removed from streamed chunks, kept for the models that replace them. */
+const captured = {
+  castle: new Map<string, GeoArea>(),
+  jeronimos: new Map<string, GeoArea>(),
+};
+
+/**
+ * Strips what the landmark models replace: the 25 de Abril deck edges (and
+ * their generic piers) and the castle, Jerónimos and monument extrusions.
+ */
+export function prepareLandmarkChunk(chunk: WorldChunk): WorldChunk {
+  const roads = chunk.roads.filter((edge) => !isBridgeEdge(edge.id));
+  const buildings = chunk.buildings.filter((area) => {
+    if (isCastlePart(area)) {
+      captured.castle.set(`${area.id}@${chunk.id}`, area);
+      return false;
+    }
+    // OSM maps the bridge piers and pylons as buildings; the model replaces them.
+    if (area.tags["bridge:support"]) {
+      const ring = area.footprint.outer;
+      const c = { x: ring[0]!.x, z: ring[0]!.z };
+      if (segmentDistance(c, BRIDGE_LINE) < 80) return false;
+    }
+    if (JERONIMOS_IDS.has(area.id)) {
+      captured.jeronimos.set(`${area.id}@${chunk.id}`, area);
+      return false;
+    }
+    return !MONUMENT_IDS.has(area.id);
+  });
+  if (roads.length === chunk.roads.length && buildings.length === chunk.buildings.length)
+    return chunk;
+  return { ...chunk, roads, buildings };
+}
+
+interface Built {
+  readonly group: THREE.Group;
+  readonly walls?: THREE.BufferGeometry;
+  readonly deck?: THREE.BufferGeometry;
+  readonly ground?: THREE.BufferGeometry;
+  update?(seconds: number): void;
+  dispose(): void;
+}
+
+interface LandmarkDefinition {
+  readonly key: string;
+  readonly label: string;
+  /** Distance from the focus to the landmark's nearest part. */
+  distance(focus: Vec2): number;
+  readonly buildRadius: number;
+  /** Chunks whose terrain or footprints the model needs before it is built. */
+  readonly requires?: readonly ChunkId[];
+  build(): Built | undefined;
+}
+
+function chunkOf(p: Vec2): ChunkId {
+  return `${Math.floor(p.x / 250)},${Math.floor(p.z / 250)}`;
+}
+
+function around(p: Vec2, radius: number): ChunkId[] {
+  const ids = new Set<ChunkId>();
+  for (const dx of [-radius, 0, radius])
+    for (const dz of [-radius, 0, radius]) ids.add(chunkOf({ x: p.x + dx, z: p.z + dz }));
+  return [...ids];
+}
+
+function segmentDistance(p: Vec2, line: readonly Vec2[]) {
+  let best = Infinity;
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1]!;
+    const b = line[i]!;
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const t = Math.min(
+      1,
+      Math.max(0, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1)),
+    );
+    best = Math.min(best, Math.hypot(p.x - a.x - dx * t, p.z - a.z - dz * t));
+  }
+  return best;
+}
+
+const pointDistance = (centre: Vec2) => (p: Vec2) => Math.hypot(p.x - centre.x, p.z - centre.z);
+
+export function createLisbonLandmarkSet(
+  scene: THREE.Scene,
+  terrain: TerrainSampler,
+  streamer: ChunkStreamer,
+  physics?: StaticColliderHost,
+  options: { shadows?: boolean } = {},
+) {
+  const materials = createKitMaterials();
+  const definitions: LandmarkDefinition[] = [
+    {
+      key: "ponte-25-de-abril",
+      label: "Ponte 25 de Abril",
+      distance: (p) => segmentDistance(p, BRIDGE_LINE),
+      buildRadius: 1700,
+      build: () => {
+        const bridge = buildBridge(materials);
+        return { ...bridge, walls: bridge.walls, deck: bridge.deck };
+      },
+    },
+    {
+      key: "castelo",
+      label: "Castelo de São Jorge",
+      distance: pointDistance(CASTLE_CENTRE),
+      buildRadius: 1300,
+      requires: around(CASTLE_CENTRE, 120),
+      build: () => {
+        const parts = [...captured.castle.values()];
+        return parts.length ? buildCastle(parts, terrain, materials) : undefined;
+      },
+    },
+    {
+      key: "jeronimos",
+      label: "Mosteiro dos Jerónimos",
+      distance: pointDistance(JERONIMOS_CENTRE),
+      buildRadius: 1300,
+      requires: around({ x: -6100, z: 1080 }, 160),
+      build: () => {
+        const parts = [...captured.jeronimos.values()];
+        return parts.length ? buildJeronimos(parts, terrain, materials) : undefined;
+      },
+    },
+    {
+      key: "padrao",
+      label: "Padrão dos Descobrimentos",
+      distance: pointDistance(PADRAO),
+      buildRadius: 1300,
+      requires: [chunkOf(PADRAO)],
+      build: () =>
+        buildPadrao(materials, (terrain.getHeightAt(PADRAO.x, PADRAO.z - 30) ?? 1) + 0.6),
+    },
+    {
+      key: "cristo-rei",
+      label: "Cristo Rei",
+      distance: pointDistance(CRISTO_REI),
+      buildRadius: 1800,
+      build: () => buildCristoRei(materials),
+    },
+    {
+      key: "santa-justa",
+      label: "Elevador de Santa Justa",
+      distance: pointDistance(SANTA_JUSTA),
+      buildRadius: 1000,
+      requires: [chunkOf(SANTA_JUSTA), chunkOf({ x: SANTA_JUSTA.x, z: SANTA_JUSTA.z - 5 })],
+      build: () =>
+        buildSantaJusta(materials, terrain.getHeightAt(SANTA_JUSTA.x + 6, SANTA_JUSTA.z) ?? 20.8),
+    },
+    {
+      key: "praca-arcades",
+      label: "Praça do Comércio",
+      distance: pointDistance(PRACA_CENTRE),
+      buildRadius: 900,
+      requires: ["-1,-1", "0,-1", "-1,0", "0,0"],
+      build: () => {
+        const buildings = ["-1,-1", "0,-1", "-1,0", "0,0"].flatMap(
+          (id) => streamer.loaded.get(id as ChunkId)?.buildings ?? [],
+        );
+        const facades = pracaFacades(buildings);
+        return facades.length ? buildPracaArcadeSkins(facades, terrain, materials) : undefined;
+      },
+    },
+  ];
+  const live = new Map<string, Built>();
+  let timer = Infinity;
+
+  function load(definition: LandmarkDefinition) {
+    const built = definition.build();
+    if (!built) return;
+    built.group.traverse((object) => {
+      if (!options.shadows) object.castShadow = false;
+    });
+    scene.add(built.group);
+    const parts: StaticColliderPart[] = [];
+    if (built.walls?.getAttribute("position")?.count)
+      parts.push({ geometry: built.walls, kind: "wall" });
+    if (built.deck) parts.push({ geometry: built.deck, kind: "deck" });
+    if (built.ground) parts.push({ geometry: built.ground, kind: "ground" });
+    if (parts.length) physics?.addStatic(definition.key, parts);
+    live.set(definition.key, built);
+  }
+
+  function unload(key: string) {
+    const built = live.get(key);
+    if (!built) return;
+    scene.remove(built.group);
+    physics?.removeStatic(key);
+    built.dispose();
+    live.delete(key);
+  }
+
+  return {
+    /** Checks distances twice a second and animates loaded models every frame. */
+    update(focus: Vec2, seconds: number) {
+      for (const built of live.values()) built.update?.(seconds);
+      timer += seconds;
+      if (timer < 0.5) return;
+      timer = 0;
+      for (const definition of definitions) {
+        const distance = definition.distance(focus);
+        const loaded = live.has(definition.key);
+        if (!loaded && distance < definition.buildRadius) {
+          if (definition.requires?.some((id) => !streamer.loaded.has(id))) continue;
+          load(definition);
+        } else if (loaded && distance > definition.buildRadius + 400) unload(definition.key);
+      }
+    },
+    /** Nearest landmark label within `radius`, for the HUD location line. */
+    nearest(focus: Vec2, radius = 250) {
+      let best: { label: string; distance: number } | undefined;
+      for (const definition of definitions) {
+        const distance = definition.distance(focus);
+        if (distance < radius && (!best || distance < best.distance))
+          best = { label: definition.label, distance };
+      }
+      return best?.label;
+    },
+    get loaded() {
+      return [...live.keys()];
+    },
+    setNight(glow: number) {
+      materials.glow.emissiveIntensity = glow;
+    },
+    dispose() {
+      for (const key of [...live.keys()]) unload(key);
+      materials.matte.dispose();
+      materials.metal.dispose();
+      materials.glow.dispose();
+    },
+  };
+}
+export type LisbonLandmarkSet = ReturnType<typeof createLisbonLandmarkSet>;

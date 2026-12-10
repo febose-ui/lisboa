@@ -157,6 +157,16 @@ async function boot() {
     scene.add(motorVisual.group);
     car.visible = false;
   }
+  const landmarks =
+    real && world
+      ? (await import("./world/landmarks/lisbon/registry")).createLisbonLandmarkSet(
+          scene,
+          terrain,
+          streamer,
+          contacts,
+          { shadows: !software },
+        )
+      : undefined;
   const [traffic, missions] = await Promise.all([
     motorPool &&
       import("./stubs/lisbon-traffic").then(({ createLisbonTraffic }) =>
@@ -328,6 +338,55 @@ async function boot() {
     flash(message);
   }
   let recoveries = 0;
+  /** QA autopilot: pure pursuit along a polyline at a target speed (m/s). */
+  let autopilot:
+    { path: { x: number; z: number }[]; speed: number; offset: number; index: number } | undefined;
+  function autopilotCommand(
+    pilot: NonNullable<typeof autopilot>,
+    state: { position: { x: number; z: number }; heading: number; speedMps: number },
+  ) {
+    const { path } = pilot;
+    const p = state.position;
+    // Advance along the path while the next point is closer.
+    let best = pilot.index;
+    let bestD = Infinity;
+    for (let i = pilot.index; i < Math.min(path.length, pilot.index + 40); i++) {
+      const d = Math.hypot(path[i]!.x - p.x, path[i]!.z - p.z);
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    }
+    pilot.index = best;
+    const lookahead = 10 + Math.abs(state.speedMps) * 0.9;
+    let travelled = 0;
+    let target = path[Math.min(path.length - 1, best + 1)]!;
+    let i = best;
+    while (i < path.length - 1 && travelled < lookahead) {
+      travelled += Math.hypot(path[i + 1]!.x - path[i]!.x, path[i + 1]!.z - path[i]!.z);
+      i++;
+      target = path[i]!;
+    }
+    const a = path[Math.max(0, i - 1)]!;
+    const b = path[i]!;
+    const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+    const goal = {
+      x: target.x + (-(b.z - a.z) / l) * pilot.offset,
+      z: target.z + ((b.x - a.x) / l) * pilot.offset,
+    };
+    const desired = Math.atan2(-(goal.x - p.x), -(goal.z - p.z));
+    let diff = desired - state.heading;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    const done = best >= path.length - 2;
+    const speed = Math.abs(state.speedMps);
+    return {
+      steer: Math.max(-1, Math.min(1, -diff * 2.4)),
+      throttle: done ? 0 : speed < pilot.speed ? 1 : 0,
+      brake: done || speed > pilot.speed + 3,
+    };
+  }
+  let cameraOverride: { eye: [number, number, number]; look: [number, number, number] } | undefined;
   let missingGround = 0;
   let watchdogTimer = 0;
   /** Catches the car or the player under the terrain or inside a building footprint. */
@@ -343,14 +402,29 @@ async function boot() {
         maxDistance: 12,
         filter: (edge) => edge.tunnel,
       });
-      if ((fell && !tunnel) || insideBuilding(streamer.loaded.values(), pose.position)) {
+      // Only a car near street level can be stuck inside a footprint: a bridge
+      // deck or viaduct legitimately passes over warehouses and houses.
+      const onDeck = pose.wheels.some(
+        (wheel) =>
+          wheel.contact &&
+          wheel.contactColliderHandle !== undefined &&
+          contacts?.isDeck(wheel.contactColliderHandle),
+      );
+      const atStreet = ground !== undefined && pose.position.y < ground + 4 && !onDeck;
+      if (
+        (fell && !tunnel) ||
+        (atStreet && insideBuilding(streamer.loaded.values(), pose.position))
+      ) {
         if (driving || fell) recoverVehicle(fell ? "Recovered the car to the road" : "Car freed");
       }
     }
     if (!driving && walker) {
       const p = player.state.position;
       const ground = terrain.getHeightAt(p.x, p.z);
-      if ((ground !== undefined && p.y < ground - 5) || insideBuilding(streamer.loaded.values(), p))
+      if (
+        ground !== undefined &&
+        (p.y < ground - 5 || (p.y < ground + 4 && insideBuilding(streamer.loaded.values(), p)))
+      )
         recoverPlayer("Back on the street");
     }
   }
@@ -433,9 +507,15 @@ async function boot() {
     wasInteracting = input?.interact ?? false;
     const driving = vehicle.state.driverId === "player";
     const walking = !driving && !ridingBica;
-    const steer = input?.right ?? pressed("KeyD") - pressed("KeyA");
-    const forward = input?.forward ?? pressed("KeyW") - pressed("KeyS");
-    const braking = keys.has("Space") || Boolean(input?.jump);
+    let steer = input?.right ?? pressed("KeyD") - pressed("KeyA");
+    let forward = input?.forward ?? pressed("KeyW") - pressed("KeyS");
+    let braking = keys.has("Space") || Boolean(input?.jump);
+    if (autopilot && driving) {
+      const command = autopilotCommand(autopilot, vehicle.state);
+      steer = command.steer;
+      forward = command.throttle;
+      braking = command.brake;
+    }
     vehicle.setInputs({
       throttle: driving ? forward : 0,
       steering: steer,
@@ -474,16 +554,19 @@ async function boot() {
     watchdog(frameSeconds, driving);
     const actor = ridingBica && bica ? bica.state : driving ? vehicle.state : player.state;
     const p = actor.position;
+    // The QA camera override streams around its eye instead of the actor.
+    const focus = cameraOverride ? { x: cameraOverride.eye[0], y: 0, z: cameraOverride.eye[2] } : p;
+    landmarks?.update(focus, frameSeconds);
     roadMap?.update(p, actor.heading, driving ? vehicle.state.speedMps : 0, clock.state.timeOfDay);
     audio?.update(frameSeconds, p, actor.heading, driving ? Math.abs(forward) : null);
     // While a teleport awaits its destination tiles, re-streaming the old spot
     // would unload them again; travel owns the streamer until it lands.
-    if (!travelling && Math.hypot(p.x - lastStreamFocus.x, p.z - lastStreamFocus.z) >= 5) {
-      lastStreamFocus = p;
-      void streamer.update(p);
+    if (!travelling && Math.hypot(focus.x - lastStreamFocus.x, focus.z - lastStreamFocus.z) >= 5) {
+      lastStreamFocus = focus;
+      void streamer.update(focus);
     }
     // Self-heal: if the ground under the actor is missing, ask for it again.
-    if (!travelling && streamed && terrain.getHeightAt(p.x, p.z) === undefined) {
+    if (!travelling && !cameraOverride && streamed && terrain.getHeightAt(p.x, p.z) === undefined) {
       missingGround += frameSeconds;
       if (missingGround > 1) {
         missingGround = 0;
@@ -550,7 +633,10 @@ async function boot() {
       height + (aerial ? 145 : 5.2),
       p.z - forwardZ * cameraDistance,
     );
-    if (chase && walking && !aerial) chase.update(frameSeconds, player.state);
+    if (cameraOverride) {
+      camera.position.set(...cameraOverride.eye);
+      camera.lookAt(...cameraOverride.look);
+    } else if (chase && walking && !aerial) chase.update(frameSeconds, player.state);
     else {
       if (frames === 0 || lookBack !== lookingBack) camera.position.copy(cameraPosition);
       else camera.position.lerp(cameraPosition, 1 - Math.exp(-6 * frameSeconds));
@@ -617,6 +703,7 @@ async function boot() {
       game!.dataset.weather = clock.state.weather.kind;
       game!.dataset.windowGlow = (windowGlow ?? 0).toFixed(2);
     }
+    if (landmarks) game!.dataset.landmarks = landmarks.loaded.join(",");
     if (details) {
       game!.dataset.arch = details.arch?.toFixed(2) ?? "";
       game!.dataset.belem = details.belem?.toFixed(2) ?? "";
@@ -666,6 +753,74 @@ async function boot() {
         if (chase) chase.yaw = safe.heading;
         return { x: safe.x, z: safe.z, heading: safe.heading, snapped: safe.snapped };
       },
+      /** Pins the camera at a world position looking at a target (screenshots); null releases it. */
+      async view(eye: [number, number, number] | null, look?: [number, number, number]) {
+        if (!eye || !look) {
+          cameraOverride = undefined;
+          return;
+        }
+        travelling = true;
+        try {
+          await streamer.update({ x: eye[0], z: eye[2] });
+        } finally {
+          travelling = false;
+        }
+        lastStreamFocus = { x: eye[0], y: 0, z: eye[2] };
+        cameraOverride = { eye, look };
+      },
+      /** Drives the player's car along `path` (game X/Z) at `speed` m/s, `offset` m right of it. */
+      autopilot(path: { x: number; z: number }[] | null, speed = 15, offset = 0) {
+        autopilot = path && path.length > 1 ? { path, speed, offset, index: 0 } : undefined;
+      },
+      get autopilotIndex() {
+        return autopilot?.index ?? -1;
+      },
+      /** Deck centreline of the 25 de Abril bridge, north to south. */
+      async bridgePath() {
+        const { bridgeAlignment } = await import("./world/landmarks/lisbon/bridge");
+        return bridgeAlignment().points.map((q) => ({ x: q.x, y: q.y, z: q.z }));
+      },
+      /** Terrain height (no decks) at a point, for landmark and spawn checks. */
+      height(x: number, z: number) {
+        return terrain.getHeightAt(x, z);
+      },
+      /** Loaded road edges within `radius` of a point, with their serialized heights. */
+      roadsNear(x: number, z: number, radius = 30) {
+        const result = [];
+        for (const chunk of streamer.loaded.values()) {
+          for (const edge of chunk.roads) {
+            if (edge.points.some((q) => Math.hypot(q.x - x, q.z - z) < radius))
+              result.push({
+                id: edge.id,
+                cls: edge.class,
+                bridge: edge.bridge,
+                layer: edge.layer,
+                name: edge.name,
+                points: edge.points.map((q) => [+q.x.toFixed(1), +q.y.toFixed(1), +q.z.toFixed(1)]),
+              });
+          }
+        }
+        return result;
+      },
+      /** Loaded building footprints whose centroid lies within `radius`. */
+      buildingsNear(x: number, z: number, radius = 60) {
+        const result = [];
+        for (const chunk of streamer.loaded.values()) {
+          for (const building of chunk.buildings) {
+            const ring = building.footprint.outer;
+            const cx = ring.reduce((sum, q) => sum + q.x, 0) / ring.length;
+            const cz = ring.reduce((sum, q) => sum + q.z, 0) / ring.length;
+            if (Math.hypot(cx - x, cz - z) < radius)
+              result.push({
+                id: building.id,
+                tags: building.tags,
+                centre: [+cx.toFixed(1), +cz.toFixed(1)],
+                ring: ring.map((q) => [+q.x.toFixed(1), +q.z.toFixed(1)]),
+              });
+          }
+        }
+        return result;
+      },
       /** Drops the car below the terrain to exercise the fall-through watchdog. */
       sinkCar() {
         const v = vehicle.state;
@@ -673,6 +828,19 @@ async function boot() {
       },
       get recoveries() {
         return recoveries;
+      },
+      /** Car chassis position, speed and wheel contacts for drive audits. */
+      get car() {
+        const pose = motor?.pose;
+        if (!pose) return undefined;
+        return {
+          x: +pose.position.x.toFixed(2),
+          y: +pose.position.y.toFixed(2),
+          z: +pose.position.z.toFixed(2),
+          speed: +(motor?.state.speedMps ?? 0).toFixed(2),
+          contacts: pose.wheels.filter((wheel) => wheel.contact).length,
+          onDeck: Number(game!.dataset.wheelsOnDeck ?? 0),
+        };
       },
     };
     for (const source of world.sources) {

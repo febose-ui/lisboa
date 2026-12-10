@@ -35,13 +35,19 @@ Checks (all must pass before a commit): `npm run lint`, `npm run format:check`, 
 - `window.__lisboaQA.teleport(x, z, heading, drive)` streams the destination first, refuses building
   interiors (snaps to the nearest ground road) and returns where it landed. `sinkCar()` and
   `recoveries` exercise the fall-through watchdog.
+- `__lisboaQA.view(eye, look)` pins the camera (streaming and landmarks follow the eye);
+  `view(null)` releases it. `tools/play/views.mjs <outDir> '<[{name,eye,look}]>'` shoots a list.
+- `__lisboaQA.autopilot(path, speed, offset)` drives the player's car along an X/Z polyline (pure
+  pursuit); `bridgePath()` returns the 25 de Abril deck centreline; `car` reports chassis position,
+  speed, wheel contacts and wheels on a deck collider.
 
 ## Goals
 
 | Goal                       | State | Commit              |
 | -------------------------- | ----- | ------------------- |
 | G1 Baseline and play audit | done  | see git log (`G1:`) |
-| G2 Landmarks               | next  |                     |
+| G2 Landmarks               | done  | see git log (`G2:`) |
+| G3 Lisbon character        | next  |                     |
 
 ## G1 play audit (2026-12-10, Apple M4, Chromium + Metal, 1280×720 and 1920×1080)
 
@@ -106,6 +112,44 @@ rerun; first run in the batch hit the SwiftShader starvation flake), Bica smoke 
 Chromium/Metal: teleport into the Rua Áurea block snapped to the road and drove off at 12 m/s;
 Baixa → Jerónimos teleport while rolling loaded Belém and drove; `sinkCar()` recovered once.
 
+## G2 landmarks (2026-12-10)
+
+All models are original procedural geometry (`src/world/landmarks/lisbon/`), one or two draws each,
+built when the player or camera comes within range and disposed beyond it (`registry.ts`). They
+replace the OSM extrusions of the same objects (`prepareLandmarkChunk` in the streamed loader).
+
+- **Ponte 25 de Abril** (`bridge.ts`): centreline averaged from both OSM carriageways
+  (way/10073105, way/22286596), towers placed on the mapped piers (within 3 m), red towers with
+  portal X-bracing, main cables and hangers, truss under the suspension span, approach viaduct
+  piers, anchorage blocks. Deck profile 46.4 m at Alcântara → 64 m at the towers → 68 m mid-span →
+  66 m at the south anchorage → 69.4 m where it meets the Almada hillside. The bbox ends at
+  z = 3090, so the deck stops at z ≈ 3078 in a toll-plaza canopy with a closed barrier. The OSM pier
+  and pylon footprints (`bridge:support`) are removed so they no longer extrude as 190 m towers.
+- **Castelo de São Jorge**: crenellated walls and towers extruded from the mapped castle parts,
+  keep flag. **Jerónimos**: limestone massing from relations 11318401/11318402, window rows,
+  pinnacles, domed bell tower, south portal. **Praça do Comércio**: arcade skins on the yellow
+  wings that face the square. **Padrão dos Descobrimentos**: slab, sword relief, stepped prow
+  with figures pointing at the river, compass-rose pavement inland. **Cristo Rei**: Almada
+  headland, portico pedestal (+82 m) and statue (outside the bbox; visible across the river).
+  **Elevador de Santa Justa**: lattice tower, crown, walkway to Carmo, animated cabins.
+
+Verified in Chromium/Metal (`views.mjs`): every landmark visible from a sensible viewpoint
+(screenshots `g2-*.png` in the session scratchpad: bridge, tower close-up, Almada end, castle,
+Jerónimos, Padrão from the river, Praça, Cristo Rei across the Tagus, Santa Justa). Bridge drive
+(autopilot at 22 m/s from the Alcântara approach): all 4 wheels on the deck collider for every
+sample from z = −40 to z = 2994 (3.0 km), deck height 47 → 68.6 → 55 m, 0 recoveries, ending
+against the toll barrier at z ≈ 3077. Tests: `monuments.test.ts` checks each anchor against the
+OSM footprint centroid (Padrão < 15 m, Santa Justa < 5 m, castle < 60 m, Jerónimos < 80 m, Cristo
+Rei < 5 m), real-scale heights and the Padrão orientation; `bridge.test.ts` checks tower siting,
+span length, grades < 7 %, cable clearance and the deck collider.
+
+Fixed on the way: the fall-through watchdog treated a car on the bridge deck as "inside" the
+warehouses below it and dropped it to the street. The building check now only applies within 4 m
+of the terrain and never while a wheel touches a deck collider.
+
+Checks: lint, format, build, 652 tests (80 files), fixture smoke 532 frames, Lisbon smoke 130
+frames, Bica smoke 231 frames, all with zero console errors.
+
 ## Performance baselines
 
 Fixture budget (`npm run perf:budget -- --skip-build`, SwiftShader, before any G11 work): ready
@@ -132,8 +176,15 @@ numbers to drive down for a 2020-class laptop GPU.
 
 - Lisbon smoke on SwiftShader is CPU-starved when run right after another smoke; rerun passes.
 - Bbox south edge is z = 3090 (38.68° N): the bridge's south end (z ≈ 3118) and Cristo Rei
-  (z ≈ 3212) are just outside the streamed terrain.
+  (z ≈ 3212) are just outside the streamed terrain. The bridge is bounded by a closed toll barrier
+  at z ≈ 3078; Cristo Rei stands on an authored headland block.
+- The player on foot follows the terrain sampler only, so they cannot walk on bridge decks (cars
+  can). Santa Justa reads as a dark silhouette when backlit; it is cast iron in reality too.
+- Lisbon smoke frame counts vary 130–260 on SwiftShader depending on machine load; G11 measures
+  on the GPU instead.
 
 ## Next
 
-G2: landmarks (bridge, castle, Cristo Rei, Padrão, Jerónimos, Santa Justa, arcade wings).
+G3: Lisbon character — azulejos by district, terracotta roofs, hill driving, miradouros (Santa
+Luzia, Senhora do Monte, São Pedro de Alcântara), Tagus ferries, 28E tram on its real route,
+Glória and Bica funiculars.

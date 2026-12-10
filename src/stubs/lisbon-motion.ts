@@ -7,6 +7,7 @@ export function createStreetPhysics(
   world: import("@dimforge/rapier3d").World,
 ) {
   const tiles = new Map<ChunkId, ReturnType<typeof world.createCollider>[]>();
+  const statics = new Map<string, ReturnType<typeof world.createCollider>[]>();
   const walls = new Set<number>();
   const decks = new Set<number>();
   const identity = { x: 0, y: 0, z: 0, w: 1 };
@@ -60,6 +61,27 @@ export function createStreetPhysics(
         });
       }
       tiles.set(id, colliders);
+    },
+    /** Static landmark colliders (bridge deck, castle walls…), keyed by landmark. */
+    addStatic(
+      key: string,
+      parts: readonly { geometry: BufferGeometry; kind: "wall" | "deck" | "ground" }[],
+    ) {
+      const colliders = parts.map(({ geometry, kind }) => {
+        const collider = addMesh(geometry);
+        if (kind === "wall") walls.add(collider.handle);
+        if (kind === "deck") decks.add(collider.handle);
+        return collider;
+      });
+      statics.set(key, colliders);
+    },
+    removeStatic(key: string) {
+      for (const collider of statics.get(key) ?? []) {
+        walls.delete(collider.handle);
+        decks.delete(collider.handle);
+        world.removeCollider(collider, true);
+      }
+      statics.delete(key);
     },
     remove(id: ChunkId) {
       for (const collider of tiles.get(id) ?? []) {
