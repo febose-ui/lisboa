@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#e5dfd1" />
+    <link rel="icon" href="data:," />
+    <title>LISBOA · W10 traffic</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #212a27;
+        --paper: #f3eee1;
+        --accent: #9a3f2b;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #e5dfd1;
+        color: var(--ink);
+        font:
+          14px/1.45 "Iowan Old Style",
+          "Palatino Linotype",
+          Palatino,
+          Georgia,
+          serif;
+      }
+      #traffic-view {
+        position: fixed;
+        inset: 0;
+      }
+      #traffic-view canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        cursor: crosshair;
+      }
+      .panel {
+        position: fixed;
+        top: 16px;
+        left: 16px;
+        width: min(400px, calc(100vw - 32px));
+        padding: 16px 18px 14px;
+        background: color-mix(in srgb, var(--paper) 93%, transparent);
+        border: 1px solid #b9ad96;
+        border-radius: 4px;
+        box-shadow: 0 12px 30px rgb(20 34 40 / 20%);
+        backdrop-filter: blur(6px);
+      }
+      h1 {
+        margin: 0 0 2px;
+        font-size: 20px;
+        letter-spacing: 0.16em;
+        font-weight: 600;
+      }
+      h1 span {
+        display: block;
+        font-size: 10px;
+        letter-spacing: 0.34em;
+        text-transform: uppercase;
+        color: var(--accent);
+        margin-top: 3px;
+      }
+      .lede {
+        margin: 6px 0 12px;
+        font-size: 12.5px;
+        color: #4b554f;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 0 0 9px;
+        flex-wrap: wrap;
+      }
+      .label {
+        font-size: 11px;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: #5d665e;
+        min-width: 58px;
+      }
+      input[type="range"] {
+        flex: 1;
+        accent-color: var(--accent);
+        margin: 0;
+      }
+      output {
+        min-width: 44px;
+        text-align: right;
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+        color: #33413a;
+      }
+      button {
+        font: inherit;
+        font-size: 12px;
+        padding: 4px 10px;
+        border: 1px solid #9d927e;
+        border-radius: 3px;
+        background: #f9f5ea;
+        color: #2d3631;
+        cursor: pointer;
+      }
+      button:hover {
+        border-color: var(--accent);
+      }
+      button.active {
+        background: #2f4a41;
+        border-color: #2f4a41;
+        color: #f7f1e2;
+      }
+      .hint {
+        margin: 2px 0 10px;
+        font-size: 11.5px;
+        color: #5b655e;
+      }
+      #stats {
+        margin: 8px 0 6px;
+        padding: 9px 10px;
+        background: #26332e;
+        color: #e8e1ce;
+        border-radius: 3px;
+        font:
+          11px/1.55 ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          monospace;
+        white-space: pre-wrap;
+      }
+      .legend {
+        display: flex;
+        gap: 12px;
+        flex-wrap: wrap;
+        font-size: 11px;
+        color: #4d5851;
+      }
+      .legend i {
+        display: inline-block;
+        width: 9px;
+        height: 9px;
+        border-radius: 2px;
+        margin-right: 4px;
+        vertical-align: -1px;
+      }
+      .credits {
+        position: fixed;
+        left: 16px;
+        bottom: 12px;
+        max-width: min(780px, calc(100vw - 32px));
+        padding: 6px 10px;
+        font-size: 10.5px;
+        line-height: 1.4;
+        color: #3f4d54;
+        background: color-mix(in srgb, #eef1f2 82%, transparent);
+        border-radius: 3px;
+      }
+      @media (max-width: 620px) {
+        .panel {
+          top: 8px;
+          left: 8px;
+          padding: 12px;
+        }
+        .lede,
+        .legend {
+          display: none;
+        }
+        .credits {
+          left: 8px;
+          bottom: 8px;
+          font-size: 9.5px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="traffic-view"></div>
+    <header class="panel">
+      <h1>LISBOA <span>W10 traffic · Round 1</span></h1>
+      <p class="lede">
+        Deterministic lane following, signals, roundabout yielding and bounded spawn/despawn on an
+        injected contract road graph. Cars are stepped by the injected vehicle system.
+      </p>
+      <div class="row">
+        <span class="label">clock</span>
+        <input id="clock" type="range" min="0" max="24" step="0.25" value="8" />
+        <output id="clock-value">08:00</output>
+      </div>
+      <div class="row">
+        <span class="label">density</span>
+        <input id="density" type="range" min="0" max="100" step="5" value="100" />
+        <output id="density-value">100%</output>
+      </div>
+      <div class="row">
+        <button id="play" type="button" class="active">pause</button>
+        <button id="reset" type="button">reset</button>
+        <button id="lanes" type="button">lanes</button>
+      </div>
+      <p class="hint">
+        Click anywhere to move the focus. Dashed rings are the spawn and despawn radii.
+      </p>
+      <pre id="stats" aria-live="polite">starting traffic…</pre>
+      <div class="legend">
+        <span><i style="background: #b8492f"></i>hatchback</span>
+        <span><i style="background: #2f4a3a"></i>taxi</span>
+        <span><i style="background: #6b7f9e"></i>van</span>
+        <span><i style="background: #6e4a86"></i>motorbike</span>
+        <span><i style="background: #a8762b"></i>bus</span>
+        <span><i style="background: #35507a"></i>police</span>
+        <span><i style="background: #d8a13b"></i>yielding</span>
+      </div>
+    </header>
+    <footer class="credits">
+      Original 5×5 fixture geometry and canvas art. No OSM extract, world tile or external art is
+      loaded by this demo; the runtime consumes only the injected contract graph. No Rockstar or GTA
+      assets are used.
+    </footer>
+    <script type="module" src="/src/ai/traffic/demo/main.ts"></script>
+  </body>
+</html>
