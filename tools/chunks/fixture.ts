@@ -276,3 +276,174 @@ export function createMultiTileFixture(): NormalizedWorldData {
 export function fixtureTileCount(): number {
   return FIXTURE_COLUMNS * FIXTURE_ROWS;
 }
+
+/**
+ * Original CC0 fixture for the bridge-connectivity regressions: two bridge ways
+ * with abutments on lower ground ways, a deck that crosses the 250 m tile seam,
+ * a layered crossing with no shared OSM node, and a coincident ground node with a
+ * different OSM id that must stay separate.
+ */
+export const BRIDGE_FIXTURE_BOUNDS: BoundsXZ = { minX: 0, minZ: 0, maxX: 500, maxZ: 250 };
+export const BRIDGE_FIXTURE_COLUMNS = 2;
+export const BRIDGE_FIXTURE_ROWS = 1;
+
+function bridgeTestHeight(x: number, z: number): number {
+  return 18 + 0.02 * x + 0.01 * z;
+}
+
+function buildBridgeHeightmap(columns: number, rows: number): HeightGrid {
+  const samples: (number | null)[] = [];
+  for (let row = 0; row < rows; row += 1) {
+    const z = (BRIDGE_FIXTURE_BOUNDS.maxZ * row) / (rows - 1);
+    for (let column = 0; column < columns; column += 1) {
+      const x = (BRIDGE_FIXTURE_BOUNDS.maxX * column) / (columns - 1);
+      samples.push(bridgeTestHeight(x, z));
+    }
+  }
+  return { bounds: BRIDGE_FIXTURE_BOUNDS, columns, rows, samples };
+}
+
+export function createBridgeApproachFixture(): NormalizedWorldData {
+  const road = (
+    id: string,
+    nodeIds: readonly string[],
+    points: readonly Vec2[],
+    overrides: Partial<GeoRoad> & { readonly tags?: Record<string, string> } = {},
+  ): GeoRoad => ({
+    id,
+    tags: overrides.tags ?? {},
+    nodeIds,
+    points,
+    class: overrides.class ?? "residential",
+    lanes: overrides.lanes ?? 2,
+    oneway: overrides.oneway ?? "both",
+    speedKph: overrides.speedKph ?? 40,
+    layer: overrides.layer ?? 0,
+    bridge: overrides.bridge ?? false,
+    tunnel: overrides.tunnel ?? false,
+  });
+
+  const roads: GeoRoad[] = [
+    road(
+      "bridge-test/west",
+      ["bridge-test/west-end", "bridge-test/west"],
+      [
+        { x: 0, z: 125 },
+        { x: 100, z: 125 },
+      ],
+      { tags: { name: "Rua de Aproximação Oeste" } },
+    ),
+    road(
+      "bridge-test/east",
+      ["bridge-test/east", "bridge-test/east-end"],
+      [
+        { x: 400, z: 125 },
+        { x: 500, z: 125 },
+      ],
+      { tags: { name: "Rua de Aproximação Leste" } },
+    ),
+    road(
+      "bridge-test/deck",
+      ["bridge-test/west", "deck-1", "deck-2", "deck-3", "bridge-test/east"],
+      [
+        { x: 100, z: 125 },
+        { x: 180, z: 125 },
+        { x: 260, z: 125 },
+        { x: 340, z: 125 },
+        { x: 400, z: 125 },
+      ],
+      {
+        class: "primary",
+        lanes: 4,
+        speedKph: 60,
+        layer: 1,
+        bridge: true,
+        oneway: "forward",
+        tags: { name: "Ponte de Teste", bridge: "yes" },
+      },
+    ),
+    road(
+      "bridge-test/under",
+      ["under-north", "under-mid", "under-south"],
+      [
+        { x: 300, z: 0 },
+        { x: 300, z: 125 },
+        { x: 300, z: 250 },
+      ],
+      { tags: { name: "Rua Inferior" } },
+    ),
+    road(
+      "bridge-test/coincident",
+      ["coincident/start", "coincident/end"],
+      [
+        { x: 100, z: 125 },
+        { x: 100, z: 200 },
+      ],
+      { tags: { name: "Rua Coincidente" } },
+    ),
+    road(
+      "bridge-test/reverse-west",
+      ["reverse/west", "reverse/west-end"],
+      [
+        { x: 100, z: 50 },
+        { x: 0, z: 50 },
+      ],
+      {},
+    ),
+    road(
+      "bridge-test/reverse-east",
+      ["reverse/east", "reverse/east-end"],
+      [
+        { x: 400, z: 50 },
+        { x: 500, z: 50 },
+      ],
+      {},
+    ),
+    road(
+      "bridge-test/reverse-deck",
+      ["reverse/west", "reverse/mid", "reverse/east"],
+      [
+        { x: 100, z: 50 },
+        { x: 250, z: 50 },
+        { x: 400, z: 50 },
+      ],
+      {
+        class: "secondary",
+        lanes: 2,
+        speedKph: 50,
+        layer: 1,
+        bridge: true,
+        oneway: "reverse",
+        tags: { name: "Ponte Inversa", bridge: "yes" },
+      },
+    ),
+  ];
+
+  return {
+    contractVersion: CONTRACT_VERSION,
+    bounds: BRIDGE_FIXTURE_BOUNDS,
+    sources: [
+      {
+        name: "LISBOA W02 bridge-connectivity fixture",
+        url: "https://example.invalid/lisboa-w02-bridge-fixture",
+        license: "CC0-1.0",
+        attribution: "Original synthetic bridge fixture by the LISBOA W02 worker",
+        version: "1",
+      },
+      {
+        name: "Synthetic bridge elevation lattice",
+        url: "https://example.invalid/lisboa-w02-bridge-heightmap",
+        license: "CC0-1.0",
+        attribution: "Original synthetic height function, not Copernicus data",
+        version: "1",
+      },
+    ],
+    roads,
+    buildings: [],
+    landuse: [],
+    water: [],
+    rail: [],
+    pois: [],
+    heightmap: buildBridgeHeightmap(51, 26),
+  };
+}
