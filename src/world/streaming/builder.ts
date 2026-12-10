@@ -19,7 +19,12 @@ import {
 } from "../../contracts";
 import { encodeWorldChunk } from "./binary";
 import { sampleGrid, tileHeightGrid } from "./height";
-import { buildRoadGraph, serializeRoadGraph, type BuiltRoadGraph } from "./roadGraph";
+import {
+  buildRoadGraph,
+  serializeRoadGraph,
+  type BridgeDeckProfile,
+  type BuiltRoadGraph,
+} from "./roadGraph";
 
 export const DEFAULT_LOD0_SAMPLES = 51;
 export const DEFAULT_LOD1_SAMPLES = 26;
@@ -29,6 +34,15 @@ export interface ChunkBuildOptions {
   /** Set null to omit the far LOD. Defaults to 26 (10 m spacing). */
   readonly lod1Samples?: number | null;
   readonly roadGraphUrl?: string;
+  /**
+   * Surveyed deck elevations for bridge ways. When a bridge has no profile, the
+   * builder emits a labelled estimate above the abutments and terrain.
+   */
+  readonly bridgeProfiles?: readonly BridgeDeckProfile[];
+  /** Estimate clearance when no profile is supplied. Defaults to 6 m. */
+  readonly bridgeClearance?: number;
+  /** Horizontal length of each bridge abutment connector. Defaults to 12 m. */
+  readonly approachRampLength?: number;
 }
 
 export interface BuiltTile {
@@ -234,7 +248,13 @@ export function buildWorld(data: NormalizedWorldData, options: ChunkBuildOptions
       ? null
       : Math.max(2, Math.floor(options.lod1Samples ?? DEFAULT_LOD1_SAMPLES));
   const roadGraphPath = options.roadGraphUrl ?? "road-graph.json";
-  const graph = buildRoadGraph(data);
+  const graph = buildRoadGraph(data, {
+    ...(options.bridgeProfiles ? { bridgeProfiles: options.bridgeProfiles } : {}),
+    ...(options.bridgeClearance === undefined ? {} : { bridgeClearance: options.bridgeClearance }),
+    ...(options.approachRampLength === undefined
+      ? {}
+      : { approachRampLength: options.approachRampLength }),
+  });
   const indexedBuildings = indexAreas(data.buildings);
   const indexedLanduse = indexAreas(data.landuse);
   const indexedWater = indexAreas(data.water);

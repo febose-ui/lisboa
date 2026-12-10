@@ -19,7 +19,11 @@ import {
   TileDecodeError,
 } from "../../src/world/streaming";
 import { main, parseCliArgs } from "./cli";
-import { createMultiTileFixture, FIXTURE_HEIGHTMAP_SIZE } from "./fixture";
+import {
+  createBridgeApproachFixture,
+  createMultiTileFixture,
+  FIXTURE_HEIGHTMAP_SIZE,
+} from "./fixture";
 
 const fixture = createMultiTileFixture();
 const buildStarted = performance.now();
@@ -309,7 +313,37 @@ describe("chunk CLI", () => {
       fixture: false,
       input: "world.json",
     });
+    expect(parseCliArgs(["--input", "a.json", "--bridge-profile", "b.json"])).toMatchObject({
+      bridgeProfile: "b.json",
+    });
     expect(() => parseCliArgs(["--input", "a.json", "--fixture"])).toThrow();
+    expect(() => parseCliArgs(["--bridge-profile"])).toThrow();
+  });
+
+  it("applies a bridge profile file to the serialized deck", async () => {
+    temporary = await mkdtemp(join(tmpdir(), "lisboa-w02-bridge-"));
+    const input = join(temporary, "bridge-fixture.json");
+    await writeFile(input, JSON.stringify(createBridgeApproachFixture()));
+    const profile = join(temporary, "bridges.json");
+    await writeFile(
+      profile,
+      JSON.stringify([{ roadId: "bridge-test/deck", startY: 60, endY: 64 }]),
+    );
+    const output = join(temporary, "world");
+    await main(["--input", input, "--bridge-profile", profile, "--output", output, "--json"], {
+      cwd: temporary,
+      log: () => undefined,
+    });
+    const graph = parseRoadGraphData(await readFile(join(output, "road-graph.json"), "utf8"));
+    const deck = graph.edges.filter((edge) => edge.id.startsWith("bridge-test/deck#"));
+    expect(deck.length).toBeGreaterThan(0);
+    for (const edge of deck) {
+      for (const point of edge.points) {
+        expect(point.y).toBeCloseTo(60 + (4 * (point.x - 100)) / 300, 6);
+      }
+    }
+    const ramps = graph.edges.filter((edge) => edge.id.startsWith("ramp:"));
+    expect(ramps).toHaveLength(4);
   });
 
   it("writes a manifest whose relative URLs resolve to real tiles", async () => {

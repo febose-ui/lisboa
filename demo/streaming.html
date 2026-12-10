@@ -107,6 +107,12 @@
       .load {
         color: var(--loading);
       }
+      .bridge {
+        color: var(--lod1);
+      }
+      .ramp {
+        color: var(--loading);
+      }
       .buttons {
         display: flex;
         gap: 8px;
@@ -159,12 +165,16 @@
         <dd id="peak">0 / 2</dd>
         <dt>Unload events</dt>
         <dd id="unloads">0</dd>
+        <dt>Bridge decks</dt>
+        <dd id="decks">0</dd>
       </dl>
       <div class="legend">
         <span class="l0">LOD0</span>
         <span class="l1">LOD1</span>
         <span class="l2">LOD2 fallback</span>
         <span class="load">loading</span>
+        <span class="bridge">bridge deck (estimate)</span>
+        <span class="ramp">abutment ramp</span>
       </div>
       <div class="buttons">
         <button id="toggle" type="button">Pause</button>
@@ -196,6 +206,7 @@
         update: document.querySelector("#update"),
         peak: document.querySelector("#peak"),
         unloads: document.querySelector("#unloads"),
+        decks: document.querySelector("#decks"),
       };
 
       const buildStart = performance.now();
@@ -331,15 +342,20 @@
         context.fillStyle = "#e8eef6";
         context.fill();
 
-        // Roads from the serialized graph, for orientation.
-        context.strokeStyle = "rgba(147, 164, 184, 0.28)";
-        context.lineWidth = 1;
+        // Roads from the serialized graph, for orientation. Deck edges carry a
+        // serialized deck elevation; ramps are the generated abutment connectors.
         for (const edge of build.result.roadGraph.edges) {
           const from = edge.points[0];
           const to = edge.points.at(-1);
           if (!from || !to) continue;
           const a = toScreen(from.x, from.z);
           const b = toScreen(to.x, to.z);
+          context.strokeStyle = edge.bridge
+            ? "rgba(232, 184, 75, 0.85)"
+            : edge.id.startsWith("ramp:")
+              ? "rgba(90, 169, 255, 0.9)"
+              : "rgba(147, 164, 184, 0.28)";
+          context.lineWidth = edge.bridge || edge.id.startsWith("ramp:") ? 2 : 1;
           context.beginPath();
           context.moveTo(a.x, a.y);
           context.lineTo(b.x, b.y);
@@ -358,6 +374,8 @@
         hud.update.textContent = `${lastUpdateMs.toFixed(1)} ms`;
         hud.peak.textContent = `${diagnostics.peakInFlight} / 2`;
         hud.unloads.textContent = String(unloadCount);
+        const estimated = build.graph.decks.filter((deck) => deck.kind === "estimated").length;
+        hud.decks.textContent = `${build.graph.decks.length} (${estimated} est.)`;
       }
 
       let lastFocusUpdate = performance.now();
