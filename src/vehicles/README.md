@@ -46,8 +46,15 @@ is a structural `VehicleWorldLike`. This was type-checked against
 lead can pass either engine without a cast and without loading a second engine.
 The local fixtures/tests use `rapier3d-compat`; the library never does.
 
-**No shared package change is required.** Keep exactly one Rapier runtime in the
-entry point. Do not call `RAPIER.init()` from vehicle code.
+**Shared package request:** keep `@dimforge/rapier3d-compat@0.21.0` available for
+the W09 tests and the optional demo (a devDependency is enough). They are not
+imported by `src/main.ts`, so this does not create a second engine in the game.
+If the integrated install removes compat entirely, the only W09 changes needed
+are the two test/demo import lines (`test-support.ts` and `demo/main.ts`) plus
+the demo's separate-WASM `RAPIER.init(...)` call; no library file changes.
+
+**No shared package change is required for the game path.** Keep exactly one
+Rapier runtime in the entry point. Do not call `RAPIER.init()` from vehicle code.
 
 ### Requested lead-owned entry-point change
 
