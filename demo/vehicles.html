@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#c9d6dd" />
+    <link rel="icon" href="data:," />
+    <title>LISBOA · W09 vehicles</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --ink: #1f2a2b;
+        --paper: #f3ead6;
+        --accent: #2f6f68;
+        --warm: #b45a35;
+        --panel: rgb(24 33 34 / 88%);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #c9d6dd;
+        color: var(--paper);
+        font:
+          14px/1.45 "Iowan Old Style",
+          "Palatino Linotype",
+          Palatino,
+          Georgia,
+          serif;
+      }
+      #vehicle-view {
+        position: fixed;
+        inset: 0;
+      }
+      #vehicle-view canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      .panel {
+        position: fixed;
+        padding: 15px 17px 14px;
+        background: var(--panel);
+        border: 1px solid rgb(240 230 205 / 18%);
+        border-radius: 6px;
+        box-shadow: 0 16px 40px rgb(12 22 24 / 35%);
+        backdrop-filter: blur(7px);
+      }
+      #controls {
+        top: 16px;
+        left: 16px;
+        width: min(430px, calc(100vw - 32px));
+      }
+      #stats-panel {
+        top: 16px;
+        right: 16px;
+        width: min(360px, calc(100vw - 32px));
+      }
+      h1 {
+        margin: 0 0 2px;
+        font-size: 20px;
+        letter-spacing: 0.14em;
+        font-weight: 600;
+      }
+      h1 span {
+        display: block;
+        margin-top: 3px;
+        font-size: 10px;
+        letter-spacing: 0.32em;
+        text-transform: uppercase;
+        color: #8fc6b8;
+      }
+      .lede {
+        margin: 7px 0 12px;
+        font-size: 12.5px;
+        color: #d8d0bc;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        margin: 0 0 9px;
+        flex-wrap: wrap;
+      }
+      .label {
+        margin-right: 2px;
+        font-size: 10px;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: #a8b6ad;
+      }
+      button {
+        font: inherit;
+        font-size: 12px;
+        padding: 4px 10px;
+        border: 1px solid rgb(240 230 205 / 30%);
+        border-radius: 4px;
+        background: rgb(243 234 214 / 8%);
+        color: var(--paper);
+        cursor: pointer;
+      }
+      button:hover {
+        border-color: #8fc6b8;
+      }
+      button.active {
+        background: #2f6f68;
+        border-color: #2f6f68;
+        color: #f8f2e2;
+      }
+      #enter {
+        background: #2f6f68;
+        border-color: #2f6f68;
+        color: #f8f2e2;
+        font-size: 13px;
+      }
+      #hint {
+        margin: 10px 0 0;
+        padding-top: 9px;
+        border-top: 1px solid rgb(240 230 205 / 14%);
+        font-size: 12px;
+        color: #a8c9bd;
+      }
+      #stats {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px 12px;
+        margin: 9px 0 10px;
+      }
+      .stat {
+        padding: 6px 8px;
+        background: rgb(255 255 255 / 5%);
+        border-radius: 3px;
+      }
+      .stat b {
+        display: block;
+        font-size: 9px;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: #96a69d;
+        font-weight: 500;
+      }
+      .stat span {
+        display: block;
+        margin-top: 2px;
+        font-size: 16px;
+        font-variant-numeric: tabular-nums;
+        color: #f3ead6;
+      }
+      #speed {
+        color: #f1c97a;
+      }
+      #log {
+        margin: 0;
+        min-height: 74px;
+        padding: 8px 9px;
+        background: rgb(8 13 14 / 42%);
+        border-radius: 4px;
+        color: #bcd5ca;
+        font:
+          11px/1.55 ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          monospace;
+        white-space: pre-wrap;
+      }
+      footer {
+        position: fixed;
+        left: 16px;
+        right: 16px;
+        bottom: 12px;
+        font-size: 10.5px;
+        color: #33484b;
+        text-align: center;
+      }
+      @media (max-width: 860px) {
+        #stats-panel {
+          top: auto;
+          right: 16px;
+          bottom: 40px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="vehicle-view"></div>
+    <header class="panel" id="controls">
+      <h1>W09 · Vehicles<span>raycast suspension · Lisbon hatchback</span></h1>
+      <p class="lede">
+        An original drivable hatchback on a synthetic test course: flat pad, kerbs and an 8° uphill
+        ramp. The chassis is a Rapier 0.21 dynamic body with four raycast wheel suspension springs.
+      </p>
+      <div class="row" id="fixtures">
+        <span class="label">fixture</span>
+        <button type="button" data-fixture="flat">Flat pad</button>
+        <button type="button" data-fixture="kerb">Kerbs</button>
+        <button type="button" data-fixture="slope">10° slope</button>
+        <button type="button" data-fixture="camber">Camber</button>
+        <button type="button" data-fixture="mixed" class="active">Mixed</button>
+      </div>
+      <div class="row">
+        <button type="button" id="enter">Enter car</button>
+        <button type="button" id="horn">Horn (H)</button>
+        <button type="button" id="damage">Damage 20%</button>
+        <button type="button" id="repair">Repair</button>
+        <button type="button" id="reset">Reset (R)</button>
+        <button type="button" id="camera">Side camera (C)</button>
+      </div>
+      <p id="hint">Press E beside the car to drive</p>
+    </header>
+    <aside class="panel" id="stats-panel">
+      <div class="row"><span class="label">drive test</span><span id="driver">parked</span></div>
+      <div id="stats">
+        <div class="stat"><b>speed km/h</b><span id="speed">0</span></div>
+        <div class="stat"><b>gear</b><span id="gear">N</span></div>
+        <div class="stat"><b>integrity</b><span id="integrity">100%</span></div>
+        <div class="stat"><b>wheels grounded</b><span id="contacts">0/4</span></div>
+        <div class="stat"><b>position x,y,z</b><span id="position">0, 0, 0</span></div>
+        <div class="stat"><b>heading</b><span id="heading">0°</span></div>
+        <div class="stat"><b>suspension</b><span id="suspension">0 cm</span></div>
+        <div class="stat"><b>physics</b><span id="physics">0 ms</span></div>
+        <div class="stat"><b>frame</b><span id="frame">0 fps</span></div>
+        <div class="stat"><b>draw calls</b><span id="draws">0</span></div>
+        <div class="stat"><b>triangles</b><span id="triangles">0</span></div>
+      </div>
+      <pre id="log" aria-live="polite">loading…</pre>
+    </aside>
+    <footer>
+      Original synthetic terrain and low-poly car art (CC0 intent); no OSM data in this demo and no
+      Rockstar or GTA material. Raycast vehicle physics from the injected Rapier 0.21 runtime.
+    </footer>
+    <script type="module" src="/src/vehicles/demo/main.ts"></script>
+  </body>
+</html>
