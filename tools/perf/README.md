@@ -74,12 +74,12 @@ Production preview, 1280×720, headless Chromium:
 
 | Metric                     | Value                                               |
 | -------------------------- | --------------------------------------------------- |
-| Cold start to ready        | 0.7–1.1 s across two runs                           |
+| Cold start to ready        | 0.3–1.1 s across three runs                         |
 | Initial transfer           | 1.71 MB compressed (4.65 MB decoded)                |
-| FPS (2 s post-boot window) | 20–24                                               |
-| Route (20 s circle)        | 329 m, 24.4 fps average, 17 fps min                 |
+| FPS (2 s post-boot window) | 20–32                                               |
+| Route (20 s circle)        | 322–329 m, 32.1 fps average, 21 fps min             |
 | Draw calls / triangles     | 9 / 828 per frame while driving (10 / 1140 on foot) |
-| JS heap                    | 14 MB                                               |
+| JS heap                    | 14–15 MB                                            |
 | Renderer                   | SwiftShader (CPU)                                   |
 
 This is the **synthetic Phase 0 fixture** on a **software rasterizer**. Draw calls and triangles are
