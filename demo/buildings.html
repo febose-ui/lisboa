@@ -169,13 +169,15 @@
       <h1>LISBOA <span>W05 buildings · Round 1</span></h1>
       <p class="lede">
         Grey extruded massing from <code>WorldChunk.buildings</code>: concave outlines, courtyard
-        holes, tag-derived heights and one draw call per 250 m chunk. Drag to orbit; hover a mass.
+        holes, tag-derived heights, one draw call per 250 m chunk and optional pitched roofs. Drag
+        to orbit; hover a mass.
       </p>
       <div class="row" id="fixtures">
         <span class="label">fixture</span>
         <button type="button" data-fixture="grey-district" class="active">Grey district</button>
         <button type="button" data-fixture="seam-block">Shared seams</button>
         <button type="button" data-fixture="dense-blocks">Dense blocks</button>
+        <button type="button" data-fixture="roof-study">Roof study</button>
       </div>
       <div class="row" id="lods">
         <span class="label">LOD</span>
@@ -187,6 +189,7 @@
         <label><input type="checkbox" id="wireframe" /> wireframe</label>
         <label><input type="checkbox" id="shadows" checked /> shadows</label>
         <label><input type="checkbox" id="ground" checked /> ground</label>
+        <label><input type="checkbox" id="pitched" checked /> pitched roofs</label>
       </div>
       <pre id="stats" aria-live="polite">building masses…</pre>
       <p id="hover" class="hover">Hover a mass to inspect its chunk and building counters</p>

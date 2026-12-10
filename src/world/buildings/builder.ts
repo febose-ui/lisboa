@@ -15,6 +15,7 @@ import {
   type DistrictProfile,
   type ResolvedBuildingHeight,
 } from "./height";
+import { planPitchedRoof, type PitchedRoofPlan } from "./roof";
 
 export const CHUNK_SEAM_EPSILON = 1e-4;
 
@@ -34,6 +35,13 @@ export interface BuildingsBuildOptions {
    * and drawing it twice would z-fight. Defaults to true.
    */
   readonly skipSeamWalls?: boolean;
+  /**
+   * Opt in to modest pitched roofs for footprint/tag combinations the planner
+   * supports. Defaults to false, which keeps the round-1 flat massing exactly.
+   * Clipped seam footprints, courtyards and unsupported `roof:shape` values
+   * always keep the flat roof.
+   */
+  readonly pitchedRoofs?: boolean;
 }
 
 export interface BuildingsMeshStats {
@@ -43,6 +51,8 @@ export interface BuildingsMeshStats {
   readonly heightClamped: number;
   readonly wallQuads: number;
   readonly roofTriangles: number;
+  readonly pitchedRoofs: number;
+  readonly roofGableTriangles: number;
   readonly seamEdgesSkipped: number;
   readonly vertices: number;
   readonly triangles: number;
@@ -88,6 +98,29 @@ function isBoundaryEdge(a: Vec2, b: Vec2, bounds: BoundsXZ): boolean {
     Math.abs(a.z - bounds.maxZ) <= CHUNK_SEAM_EPSILON &&
     Math.abs(b.z - bounds.maxZ) <= CHUNK_SEAM_EPSILON;
   return onMinX || onMaxX || onMinZ || onMaxZ;
+}
+
+/**
+ * A footprint touching a tile edge was clipped by W02. Its pitched roof would be
+ * half a roof on each tile, so these buildings keep the flat cap.
+ */
+function footprintTouchesChunkBoundary(
+  footprint: { readonly outer: readonly Vec2[]; readonly holes: readonly (readonly Vec2[])[] },
+  bounds: BoundsXZ,
+): boolean {
+  for (const ring of [footprint.outer, ...footprint.holes]) {
+    for (const point of ring) {
+      if (
+        Math.abs(point.x - bounds.minX) <= CHUNK_SEAM_EPSILON ||
+        Math.abs(point.x - bounds.maxX) <= CHUNK_SEAM_EPSILON ||
+        Math.abs(point.z - bounds.minZ) <= CHUNK_SEAM_EPSILON ||
+        Math.abs(point.z - bounds.maxZ) <= CHUNK_SEAM_EPSILON
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 function addVertex(
@@ -236,8 +269,84 @@ function addRoof(
 }
 
 /**
+ * Append a planned pitched roof. Roof faces use the roof tint and vertical gable
+ * fills use the wall tint, so the shared one-material massing shader keeps
+ * working without a second draw call.
+ */
+function addPitchedRoof(
+  positions: number[],
+  normals: number[],
+  colors: number[],
+  indices: number[],
+  plan: PitchedRoofPlan,
+  roofColor: readonly [number, number, number],
+  wallColor: readonly [number, number, number],
+): { roofTriangles: number; gableTriangles: number } {
+  let roofTriangles = 0;
+  let gableTriangles = 0;
+  for (const face of plan.faces) {
+    const abx = face.b.x - face.a.x;
+    const aby = face.b.y - face.a.y;
+    const abz = face.b.z - face.a.z;
+    const acx = face.c.x - face.a.x;
+    const acy = face.c.y - face.a.y;
+    const acz = face.c.z - face.a.z;
+    let nx = aby * acz - abz * acy;
+    let ny = abz * acx - abx * acz;
+    let nz = abx * acy - aby * acx;
+    const length = Math.hypot(nx, ny, nz);
+    if (length <= 1e-9) continue;
+    nx /= length;
+    ny /= length;
+    nz /= length;
+    const color = face.kind === "roof" ? roofColor : wallColor;
+    const a = addVertex(
+      positions,
+      normals,
+      colors,
+      face.a.x,
+      face.a.y,
+      face.a.z,
+      nx,
+      ny,
+      nz,
+      color,
+    );
+    const b = addVertex(
+      positions,
+      normals,
+      colors,
+      face.b.x,
+      face.b.y,
+      face.b.z,
+      nx,
+      ny,
+      nz,
+      color,
+    );
+    const c = addVertex(
+      positions,
+      normals,
+      colors,
+      face.c.x,
+      face.c.y,
+      face.c.z,
+      nx,
+      ny,
+      nz,
+      color,
+    );
+    indices.push(a, b, c);
+    if (face.kind === "roof") roofTriangles++;
+    else gableTriangles++;
+  }
+  return { roofTriangles, gableTriangles };
+}
+
+/**
  * Grey massing for one 250 m chunk: extruded outer walls, courtyard walls and a
- * flat roof. The mesh is world-space, so its parent can stay at the origin.
+ * flat roof, optionally replaced by supported pitched roofs. The mesh is
+ * world-space, so its parent can stay at the origin.
  *
  * LOD 0 keeps courtyard walls and roof openings. LOD 1 drops courtyard walls.
  * LOD 2 also fills courtyards with a solid roof. Outer walls are identical at
@@ -250,6 +359,7 @@ export function buildChunkBuildingGeometry(
   const started = performance.now();
   const lod: WorldLod = options.lod ?? chunk.lod;
   const skipSeamWalls = options.skipSeamWalls ?? true;
+  const pitchedRoofs = options.pitchedRoofs ?? false;
   const positions: number[] = [];
   const normals: number[] = [];
   const colors: number[] = [];
@@ -261,6 +371,8 @@ export function buildChunkBuildingGeometry(
   let heightClamped = 0;
   let wallQuads = 0;
   let roofTriangles = 0;
+  let pitchedRoofCount = 0;
+  let roofGableTriangles = 0;
   let seamEdgesSkipped = 0;
   let minY = Number.POSITIVE_INFINITY;
   let maxY = Number.NEGATIVE_INFINITY;
@@ -285,6 +397,15 @@ export function buildChunkBuildingGeometry(
     );
     if (resolved.clamped) heightClamped++;
 
+    let roofPlan: PitchedRoofPlan | undefined;
+    if (
+      pitchedRoofs &&
+      lod <= 1 &&
+      !footprintTouchesChunkBoundary(validation.footprint, chunk.bounds)
+    ) {
+      roofPlan = planPitchedRoof(area.footprint, validation.footprint, area.tags, resolved);
+    }
+
     const wallColor = tintForBuilding(area.id, resolved.district, "wall");
     const roofColor = tintForBuilding(area.id, resolved.district, "roof");
     const context: WallContext = {
@@ -293,7 +414,7 @@ export function buildChunkBuildingGeometry(
       colors,
       indices,
       baseY: resolved.baseY,
-      topY: resolved.topY,
+      topY: roofPlan ? roofPlan.eaveY : resolved.topY,
       wallColor,
     };
 
@@ -314,16 +435,31 @@ export function buildChunkBuildingGeometry(
       }
     }
 
-    roofTriangles += addRoof(
-      positions,
-      normals,
-      colors,
-      indices,
-      area,
-      resolved,
-      roofColor,
-      lod <= 1,
-    );
+    if (roofPlan) {
+      const added = addPitchedRoof(
+        positions,
+        normals,
+        colors,
+        indices,
+        roofPlan,
+        roofColor,
+        wallColor,
+      );
+      roofTriangles += added.roofTriangles;
+      roofGableTriangles += added.gableTriangles;
+      pitchedRoofCount++;
+    } else {
+      roofTriangles += addRoof(
+        positions,
+        normals,
+        colors,
+        indices,
+        area,
+        resolved,
+        roofColor,
+        lod <= 1,
+      );
+    }
 
     accepted++;
     if (resolved.baseY < minY) minY = resolved.baseY;
@@ -356,6 +492,8 @@ export function buildChunkBuildingGeometry(
     heightClamped,
     wallQuads,
     roofTriangles,
+    pitchedRoofs: pitchedRoofCount,
+    roofGableTriangles,
     seamEdgesSkipped,
     vertices,
     triangles: indices.length / 3,
@@ -396,6 +534,8 @@ function sumStats(built: readonly ChunkBuildingGeometry[]): BuildingsMeshStats {
   let heightClamped = 0;
   let wallQuads = 0;
   let roofTriangles = 0;
+  let pitchedRoofs = 0;
+  let roofGableTriangles = 0;
   let seamEdgesSkipped = 0;
   let vertices = 0;
   let triangles = 0;
@@ -413,6 +553,8 @@ function sumStats(built: readonly ChunkBuildingGeometry[]): BuildingsMeshStats {
     heightClamped += stats.heightClamped;
     wallQuads += stats.wallQuads;
     roofTriangles += stats.roofTriangles;
+    pitchedRoofs += stats.pitchedRoofs;
+    roofGableTriangles += stats.roofGableTriangles;
     seamEdgesSkipped += stats.seamEdgesSkipped;
     vertices += stats.vertices;
     triangles += stats.triangles;
@@ -432,6 +574,8 @@ function sumStats(built: readonly ChunkBuildingGeometry[]): BuildingsMeshStats {
     heightClamped,
     wallQuads,
     roofTriangles,
+    pitchedRoofs,
+    roofGableTriangles,
     seamEdgesSkipped,
     vertices,
     triangles,

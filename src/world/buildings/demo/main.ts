@@ -27,6 +27,7 @@ const lodRow = requireElement<HTMLDivElement>("#lods");
 const wireframeInput = requireElement<HTMLInputElement>("#wireframe");
 const shadowsInput = requireElement<HTMLInputElement>("#shadows");
 const groundInput = requireElement<HTMLInputElement>("#ground");
+const pitchedInput = requireElement<HTMLInputElement>("#pitched");
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color("#d7dde3");
@@ -75,6 +76,7 @@ scene.add(fixtureGroup);
 let fixture: BuildingsFixture = loadBuildingsFixture("grey-district");
 let built: BuildingsGroupResult = buildBuildingsGroup(fixture.chunks, buildingMaterial, {
   sampler: fixture.sampler,
+  pitchedRoofs: true,
 });
 const groundGeometries: THREE.BufferGeometry[] = [];
 let lodMode: WorldLod = 0;
@@ -129,11 +131,20 @@ function fixtureCentre(): THREE.Vector3 {
   return new THREE.Vector3(x, fixture.sampler.getHeightAt(x, z) ?? 0, z);
 }
 
-function measureBuildMs(target: BuildingsFixture, lod: WorldLod, iterations = 3): number {
+function measureBuildMs(
+  target: BuildingsFixture,
+  lod: WorldLod,
+  pitchedRoofs: boolean,
+  iterations = 3,
+): number {
   const started = performance.now();
   for (let pass = 0; pass < iterations; pass++) {
     for (const chunk of target.chunks) {
-      const result = buildChunkBuildingGeometry(chunk, { sampler: target.sampler, lod });
+      const result = buildChunkBuildingGeometry(chunk, {
+        sampler: target.sampler,
+        lod,
+        pitchedRoofs,
+      });
       result.geometry.dispose();
     }
   }
@@ -149,10 +160,11 @@ function clearFixture(): void {
 
 function rebuild(): void {
   clearFixture();
-  averageBuildMs = measureBuildMs(fixture, lodMode);
+  averageBuildMs = measureBuildMs(fixture, lodMode, pitchedInput.checked);
   built = buildBuildingsGroup(fixture.chunks, buildingMaterial, {
     sampler: fixture.sampler,
     lod: lodMode,
+    pitchedRoofs: pitchedInput.checked,
   });
   fixtureGroup.add(built.group);
   for (const chunk of fixture.chunks) {
@@ -206,6 +218,7 @@ function updateStats(force = false): void {
     `vertices      ${totals.vertices.toLocaleString()}`,
     `memory        ${(totals.estimatedBytes / 1024).toFixed(1)} kB geometry`,
     `walls / roofs ${totals.wallQuads} quads · ${totals.roofTriangles} tris`,
+    `pitched       ${totals.pitchedRoofs} roofs · ${totals.roofGableTriangles} gable tris`,
     `seam walls    ${totals.seamEdgesSkipped} skipped`,
     `build         ${averageBuildMs.toFixed(2)} ms avg · ${totals.buildMs.toFixed(2)} ms this pass`,
     `render        ${info.calls} draws · ${info.triangles.toLocaleString()} tris · ${averageFrame.toFixed(2)} ms`,
@@ -220,6 +233,7 @@ function updateStats(force = false): void {
   view.dataset.rejected = String(totals.rejected);
   view.dataset.chunks = String(fixture.chunks.length);
   view.dataset.lod = String(lodMode);
+  view.dataset.pitchedRoofs = String(totals.pitchedRoofs);
   frameCount = 0;
   frameAccumulator = 0;
 }
@@ -272,6 +286,7 @@ groundInput.addEventListener("change", () => {
   }
   updateStats(true);
 });
+pitchedInput.addEventListener("change", rebuild);
 renderer.domElement.addEventListener("pointermove", updateHover);
 renderer.domElement.addEventListener("pointerleave", () => {
   hover.textContent = "Hover a mass to inspect its chunk and building counters";
