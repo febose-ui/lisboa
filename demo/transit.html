@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#dfe3dd" />
+    <link rel="icon" href="data:," />
+    <title>LISBOA · W11 pedestrians and transit</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #242a26;
+        --paper: #f2efe6;
+        --panel: rgba(242, 239, 230, 0.9);
+        --line: rgba(36, 42, 38, 0.16);
+        --accent: #9a5a2b;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #dfe3dd;
+        color: var(--ink);
+        font:
+          13px/1.5 "SF Mono",
+          "Cascadia Mono",
+          ui-monospace,
+          monospace;
+      }
+      #view {
+        position: fixed;
+        inset: 0;
+      }
+      #view canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      .panel {
+        position: fixed;
+        top: 16px;
+        left: 16px;
+        width: 380px;
+        max-width: calc(100vw - 32px);
+        padding: 14px 16px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: var(--panel);
+        backdrop-filter: blur(9px);
+        box-shadow: 0 10px 30px rgba(40, 46, 40, 0.12);
+      }
+      h1 {
+        margin: 0;
+        font-size: 15px;
+        letter-spacing: 0.04em;
+      }
+      .sub {
+        margin: 2px 0 10px;
+        color: #68706a;
+        font-size: 11px;
+      }
+      pre {
+        margin: 10px 0 0;
+        padding: 10px 0 0;
+        border-top: 1px solid var(--line);
+        font: inherit;
+        font-size: 11.5px;
+        white-space: pre-wrap;
+      }
+      .buttons {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 7px;
+        margin-top: 10px;
+      }
+      button {
+        font: inherit;
+        font-size: 11.5px;
+        padding: 5px 10px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: #fffdf7;
+        color: var(--ink);
+        cursor: pointer;
+      }
+      button:hover {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+      label {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 11.5px;
+      }
+      #status {
+        margin: 8px 0 0;
+        color: var(--accent);
+        font-size: 11.5px;
+        min-height: 2.9em;
+      }
+      .credit {
+        margin: 8px 0 0;
+        color: #68706a;
+        font-size: 10.5px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="view"></div>
+    <main class="panel">
+      <h1>W11 · Pedestrians and transit</h1>
+      <p class="sub">Local NavData crowd · recoverable tram/funicular follower · boarding</p>
+      <pre id="stats">Booting transit demo…</pre>
+      <p id="status" role="status"></p>
+      <div class="buttons">
+        <button id="view-plaza" type="button">Plaza view</button>
+        <button id="view-tram" type="button">Tram view</button>
+        <button id="view-funiculars" type="button">Funiculars</button>
+        <button id="view-all" type="button">All</button>
+      </div>
+      <div class="buttons">
+        <button id="startle" type="button">Startle crowd</button>
+        <button id="recover" type="button">Recover tram</button>
+        <button id="pause" type="button">Pause</button>
+        <label><input id="visible" type="checkbox" checked /> Crowd visible</label>
+      </div>
+      <p class="credit">
+        All geometry is original. Route alignments in this demo are synthetic CC0 fixtures, not real
+        Lisbon data. The real 28E, Glória, Bica and Lavra alignments are candidate OSM (ODbL)
+        sources for lead integration; see <code>src/transit/README.md</code>.
+      </p>
+    </main>
+    <script type="module" src="/src/transit/demo/main.ts"></script>
+  </body>
+</html>
