@@ -1,0 +1,1072 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>LISBOA · W01 normalized geodata</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0a0e13;
+        --panel: rgba(13, 20, 29, 0.9);
+        --panel-border: rgba(151, 178, 203, 0.18);
+        --ink: #e7eef6;
+        --muted: #93a6b8;
+        --accent: #f0b45b;
+        --accent-2: #7fd1c1;
+        --water: #2f6f8f;
+        font-family:
+          ui-sans-serif,
+          -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          sans-serif;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: var(--bg);
+        color: var(--ink);
+      }
+      canvas {
+        display: block;
+        width: 100vw;
+        height: 100vh;
+        cursor: grab;
+      }
+      canvas.dragging {
+        cursor: grabbing;
+      }
+      .panel {
+        position: absolute;
+        background: var(--panel);
+        border: 1px solid var(--panel-border);
+        border-radius: 12px;
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+      }
+      #header {
+        top: 16px;
+        left: 16px;
+        padding: 14px 16px 12px;
+        max-width: 360px;
+      }
+      #header h1 {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 650;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+      }
+      #header h1 span {
+        color: var(--accent);
+      }
+      #header p {
+        margin: 7px 0 0;
+        font-size: 11.5px;
+        line-height: 1.5;
+        color: var(--muted);
+      }
+      #status {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        margin-top: 9px;
+        padding: 3px 8px;
+        border-radius: 999px;
+        font-size: 10px;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        background: rgba(127, 209, 193, 0.12);
+        color: var(--accent-2);
+      }
+      #status::before {
+        content: "";
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: currentColor;
+      }
+      #layers {
+        top: 150px;
+        left: 16px;
+        padding: 12px 14px;
+        width: 190px;
+      }
+      #layers h2,
+      #readout h2 {
+        margin: 0 0 8px;
+        font-size: 10px;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--muted);
+        font-weight: 600;
+      }
+      #layers label {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 4px 0;
+        font-size: 12px;
+        cursor: pointer;
+        user-select: none;
+      }
+      #layers input {
+        appearance: none;
+        width: 12px;
+        height: 12px;
+        border-radius: 3px;
+        border: 1px solid rgba(151, 178, 203, 0.45);
+        background: transparent;
+        display: grid;
+        place-content: center;
+        cursor: pointer;
+      }
+      #layers input:checked {
+        background: var(--accent);
+        border-color: var(--accent);
+      }
+      #layers input:checked::after {
+        content: "";
+        width: 6px;
+        height: 6px;
+        background: #10151c;
+        clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+      }
+      #layers .swatch {
+        width: 14px;
+        height: 4px;
+        border-radius: 2px;
+        background: var(--muted);
+      }
+      #stats {
+        top: 16px;
+        right: 16px;
+        width: 268px;
+        padding: 13px 15px;
+      }
+      #stats h2 {
+        margin: 0 0 9px;
+        font-size: 10px;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--muted);
+        font-weight: 600;
+      }
+      #stats dl {
+        margin: 0;
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 4px 12px;
+        font-size: 12px;
+      }
+      #stats dt {
+        color: var(--muted);
+      }
+      #stats dd {
+        margin: 0;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+      #stats .sep {
+        grid-column: 1 / -1;
+        height: 1px;
+        background: var(--panel-border);
+        margin: 6px 0;
+      }
+      #readout {
+        bottom: 16px;
+        left: 16px;
+        padding: 11px 14px;
+        min-width: 250px;
+        font-size: 11.5px;
+        line-height: 1.55;
+      }
+      #readout .row {
+        display: flex;
+        justify-content: space-between;
+        gap: 18px;
+        font-variant-numeric: tabular-nums;
+      }
+      #readout .row span:first-child {
+        color: var(--muted);
+      }
+      #credits {
+        bottom: 16px;
+        right: 16px;
+        padding: 10px 14px;
+        max-width: 460px;
+        font-size: 10.5px;
+        line-height: 1.5;
+        color: var(--muted);
+      }
+      #credits a {
+        color: var(--accent-2);
+        text-decoration: none;
+      }
+      #hint {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        font-size: 12px;
+        color: var(--muted);
+        background: var(--panel);
+        border: 1px solid var(--panel-border);
+        padding: 12px 18px;
+        border-radius: 10px;
+        display: none;
+      }
+      #tooltip {
+        position: absolute;
+        pointer-events: none;
+        padding: 6px 9px;
+        border-radius: 7px;
+        background: rgba(6, 10, 14, 0.94);
+        border: 1px solid var(--panel-border);
+        font-size: 11px;
+        line-height: 1.4;
+        display: none;
+        max-width: 280px;
+        z-index: 20;
+      }
+      #selection {
+        right: 16px;
+        top: 316px;
+        width: 268px;
+        padding: 12px 14px;
+        display: none;
+        font-size: 11.5px;
+        line-height: 1.5;
+      }
+      #selection h3 {
+        margin: 0 0 6px;
+        font-size: 12px;
+        color: var(--accent);
+      }
+      #selection .kv {
+        display: flex;
+        gap: 8px;
+        color: var(--muted);
+      }
+      #selection .kv b {
+        color: var(--ink);
+        font-weight: 500;
+        overflow-wrap: anywhere;
+      }
+      #scalebar {
+        position: absolute;
+        right: 16px;
+        bottom: 156px;
+        width: 140px;
+        height: 34px;
+        display: none;
+        font-size: 10px;
+        color: var(--muted);
+        text-align: right;
+      }
+      #scalebar .bar {
+        height: 5px;
+        border-left: 1px solid var(--muted);
+        border-right: 1px solid var(--muted);
+        border-bottom: 1px solid var(--muted);
+        margin-bottom: 3px;
+      }
+      @media (max-width: 900px) {
+        #stats,
+        #selection {
+          display: none !important;
+        }
+        #layers {
+          top: 148px;
+          width: 160px;
+        }
+        #credits {
+          max-width: 240px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="map"></canvas>
+
+    <section class="panel" id="header">
+      <h1>Lisboa <span>W01</span></h1>
+      <p>
+        Normalized geodata preview: OSM features + Copernicus GLO-30 elevation, projected to UTM 29N
+        local metres (EPSG:32629). Drag to pan, scroll to zoom, click to inspect.
+      </p>
+      <div id="status">loading data</div>
+    </section>
+
+    <section class="panel" id="layers">
+      <h2>Layers</h2>
+      <label
+        ><input type="checkbox" data-layer="heightmap" checked /><span
+          class="swatch"
+          style="background: #5c6b52"
+        ></span
+        >Elevation</label
+      >
+      <label
+        ><input type="checkbox" data-layer="landuse" checked /><span
+          class="swatch"
+          style="background: #3f6b45"
+        ></span
+        >Land use</label
+      >
+      <label
+        ><input type="checkbox" data-layer="water" checked /><span
+          class="swatch"
+          style="background: var(--water)"
+        ></span
+        >Water</label
+      >
+      <label
+        ><input type="checkbox" data-layer="buildings" checked /><span
+          class="swatch"
+          style="background: #b7a78d"
+        ></span
+        >Buildings</label
+      >
+      <label
+        ><input type="checkbox" data-layer="roads" checked /><span
+          class="swatch"
+          style="background: #e8c46a"
+        ></span
+        >Roads</label
+      >
+      <label
+        ><input type="checkbox" data-layer="rail" checked /><span
+          class="swatch"
+          style="background: #b58ac9"
+        ></span
+        >Rail &amp; tram</label
+      >
+      <label
+        ><input type="checkbox" data-layer="pois" checked /><span
+          class="swatch"
+          style="background: #7fd1c1"
+        ></span
+        >POIs</label
+      >
+    </section>
+
+    <section class="panel" id="stats">
+      <h2>Normalized world</h2>
+      <dl id="stats-list"></dl>
+    </section>
+
+    <section class="panel" id="readout">
+      <h2>Cursor</h2>
+      <div class="row"><span>local X / Z</span><span id="readout-local">—</span></div>
+      <div class="row"><span>WGS84</span><span id="readout-geo">—</span></div>
+      <div class="row"><span>view scale</span><span id="readout-scale">—</span></div>
+    </section>
+
+    <section class="panel" id="credits">
+      <div id="credits-text">Loading provenance…</div>
+      <div style="margin-top: 6px">
+        Regenerate: <code>node tools/osm/cli.mjs world</code> · Projected origin: Praça do Comércio
+        (contract frame)
+      </div>
+    </section>
+
+    <section class="panel" id="selection">
+      <h3 id="selection-title"></h3>
+      <div id="selection-body"></div>
+    </section>
+
+    <div id="scalebar">
+      <div class="bar"></div>
+      <span></span>
+    </div>
+    <div id="tooltip"></div>
+    <div id="hint"></div>
+
+    <script type="module">
+      const canvas = document.getElementById("map");
+      const ctx = canvas.getContext("2d", { alpha: false });
+      const statusEl = document.getElementById("status");
+      const statsList = document.getElementById("stats-list");
+      const creditsText = document.getElementById("credits-text");
+      const readoutLocal = document.getElementById("readout-local");
+      const readoutGeo = document.getElementById("readout-geo");
+      const readoutScale = document.getElementById("readout-scale");
+      const tooltip = document.getElementById("tooltip");
+      const selection = document.getElementById("selection");
+      const selectionTitle = document.getElementById("selection-title");
+      const selectionBody = document.getElementById("selection-body");
+      const hint = document.getElementById("hint");
+      const scalebar = document.getElementById("scalebar");
+
+      const layerState = {
+        heightmap: true,
+        landuse: true,
+        water: true,
+        buildings: true,
+        roads: true,
+        rail: true,
+        pois: true,
+      };
+      for (const input of document.querySelectorAll("#layers input")) {
+        input.addEventListener("change", () => {
+          layerState[input.dataset.layer] = input.checked;
+          requestDraw();
+        });
+      }
+
+      const ROAD_STYLE = {
+        motorway: { color: "#f2a65a", width: 4.2 },
+        trunk: { color: "#e9be6c", width: 3.6 },
+        primary: { color: "#e5d67c", width: 3.1 },
+        secondary: { color: "#c5d98d", width: 2.6 },
+        tertiary: { color: "#9fd3c1", width: 2.1 },
+        residential: { color: "#8fb4d6", width: 1.7 },
+        unclassified: { color: "#8b9fb2", width: 1.4 },
+        service: { color: "#71838f", width: 1.1 },
+        living_street: { color: "#b4a4cf", width: 1.4 },
+        pedestrian: { color: "#d8cfbd", width: 1.3 },
+        path: { color: "#7f8d7c", width: 0.8 },
+      };
+
+      const LANDUSE_COLORS = {
+        forest: "#2f5b34",
+        wood: "#2f5b34",
+        scrub: "#4d6a3a",
+        grass: "#6d8c4c",
+        grassland: "#6d8c4c",
+        meadow: "#7f9a55",
+        park: "#4f7d48",
+        garden: "#5f8f53",
+        nature_reserve: "#3f6b45",
+        residential: "#4a4f55",
+        industrial: "#55505f",
+        commercial: "#5b5563",
+        retail: "#615868",
+        cemetery: "#5a6758",
+        quarry: "#6b6157",
+        farmland: "#6f7b4a",
+        orchard: "#5c7548",
+        vineyard: "#5f6b3f",
+        beach: "#a89a72",
+        sand: "#a89a72",
+        bare_rock: "#7d7a72",
+        wetland: "#3f6a5f",
+        pitch: "#4c6f52",
+        playground: "#5d7a55",
+        golf_course: "#4e7a4b",
+        stadium: "#5a626b",
+        sports_centre: "#56636a",
+      };
+
+      const dedupeTags = (tags) => tags || {};
+
+      let world = null;
+      let dataKind = "preview";
+      let dpr = 1;
+      let width = 0;
+      let height = 0;
+      let scale = 1;
+      let viewX = 0;
+      let viewZ = 0;
+      let minScale = 0.01;
+      let maxScale = 8;
+      let drawQueued = false;
+      let heightmapCanvas = null;
+      const poiGrid = new Map();
+      const buildingGrid = new Map();
+      const terrain = { min: 0, max: 1 };
+
+      // UTM 29N inverse, mirroring src/contracts/projection.ts (WGS84).
+      const A = 6378137;
+      const F = 1 / 298.257223563;
+      const E2 = F * (2 - F);
+      const EP2 = E2 / (1 - E2);
+      const K0 = 0.9996;
+      const LON0 = (-9 * Math.PI) / 180;
+      const DEG = Math.PI / 180;
+      const ORIGIN_E = 488132.60158269166;
+      const ORIGIN_N = 4284340.070580035;
+
+      function localToGeographic(x, z) {
+        const easting = x + ORIGIN_E;
+        const northing = ORIGIN_N - z;
+        const xx = easting - 500000;
+        const m = northing / K0;
+        const mu = m / (A * (1 - E2 / 4 - (3 * E2 ** 2) / 64 - (5 * E2 ** 3) / 256));
+        const e1 = (1 - Math.sqrt(1 - E2)) / (1 + Math.sqrt(1 - E2));
+        const phi1 =
+          mu +
+          ((3 * e1) / 2 - (27 * e1 ** 3) / 32) * Math.sin(2 * mu) +
+          ((21 * e1 ** 2) / 16 - (55 * e1 ** 4) / 32) * Math.sin(4 * mu) +
+          ((151 * e1 ** 3) / 96) * Math.sin(6 * mu) +
+          ((1097 * e1 ** 4) / 512) * Math.sin(8 * mu);
+        const sin1 = Math.sin(phi1);
+        const cos1 = Math.cos(phi1);
+        const tan1 = Math.tan(phi1);
+        const c1 = EP2 * cos1 * cos1;
+        const t1 = tan1 * tan1;
+        const n1 = A / Math.sqrt(1 - E2 * sin1 * sin1);
+        const r1 = (A * (1 - E2)) / (1 - E2 * sin1 * sin1) ** 1.5;
+        const d = xx / (n1 * K0);
+        const latitude =
+          phi1 -
+          ((n1 * tan1) / r1) *
+            (d ** 2 / 2 -
+              ((5 + 3 * t1 + 10 * c1 - 4 * c1 * c1 - 9 * EP2) * d ** 4) / 24 +
+              ((61 + 90 * t1 + 298 * c1 + 45 * t1 * t1 - 252 * EP2 - 3 * c1 * c1) * d ** 6) / 720);
+        const longitude =
+          LON0 +
+          (d -
+            ((1 + 2 * t1 + c1) * d ** 3) / 6 +
+            ((5 - 2 * c1 + 28 * t1 - 3 * c1 * c1 + 8 * EP2 + 24 * t1 * t1) * d ** 5) / 120) /
+            cos1;
+        return { latitude: latitude / DEG, longitude: longitude / DEG };
+      }
+
+      function resize() {
+        dpr = Math.min(2, window.devicePixelRatio || 1);
+        width = window.innerWidth;
+        height = window.innerHeight;
+        canvas.width = Math.round(width * dpr);
+        canvas.height = Math.round(height * dpr);
+        requestDraw();
+      }
+      window.addEventListener("resize", resize);
+      resize();
+
+      function requestDraw() {
+        if (drawQueued) return;
+        drawQueued = true;
+        requestAnimationFrame(() => {
+          drawQueued = false;
+          draw();
+        });
+      }
+
+      function setViewToBounds() {
+        if (!world) return;
+        const b = world.bounds;
+        const pad = 70;
+        const sx = (width - pad * 2) / (b.maxX - b.minX);
+        const sz = (height - pad * 2) / (b.maxZ - b.minZ);
+        scale = Math.max(0.01, Math.min(sx, sz));
+        minScale = scale * 0.75;
+        viewX = (b.minX + b.maxX) / 2;
+        viewZ = (b.minZ + b.maxZ) / 2;
+        updateScalebar();
+      }
+
+      function screenToWorld(px, py) {
+        return {
+          x: viewX + (px - width / 2) / scale,
+          z: viewZ + (py - height / 2) / scale,
+        };
+      }
+
+      function worldToScreen(x, z) {
+        return {
+          x: (x - viewX) * scale + width / 2,
+          y: (z - viewZ) * scale + height / 2,
+        };
+      }
+
+      function applyTransform() {
+        ctx.setTransform(
+          dpr * scale,
+          0,
+          0,
+          dpr * scale,
+          dpr * (width / 2 - viewX * scale),
+          dpr * (height / 2 - viewZ * scale),
+        );
+      }
+
+      function draw() {
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.fillStyle = "#0a0e13";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        if (!world) return;
+
+        applyTransform();
+        if (layerState.landuse) drawAreas(world.landuse, landuseColor, 1);
+        if (layerState.heightmap && heightmapCanvas) drawHeightmap();
+        if (layerState.water) drawAreas(world.water, () => "#2f6f8f", 1.1);
+        if (layerState.buildings) drawBuildings();
+        if (layerState.roads) drawRoads();
+        if (layerState.rail) drawRail();
+        if (layerState.pois) drawPois();
+        drawBounds();
+      }
+
+      function drawBounds() {
+        const b = world.bounds;
+        ctx.strokeStyle = "rgba(240, 180, 91, 0.45)";
+        ctx.lineWidth = 1 / scale;
+        ctx.setLineDash([10 / scale, 6 / scale]);
+        ctx.strokeRect(b.minX, b.minZ, b.maxX - b.minX, b.maxZ - b.minZ);
+        ctx.setLineDash([]);
+      }
+
+      function drawHeightmap() {
+        const b = world.heightmap.bounds;
+        ctx.imageSmoothingEnabled = true;
+        ctx.globalAlpha = 0.42;
+        ctx.drawImage(heightmapCanvas, b.minX, b.minZ, b.maxX - b.minX, b.maxZ - b.minZ);
+        ctx.globalAlpha = 1;
+      }
+
+      function landuseColor(tags) {
+        for (const key of ["landuse", "natural", "leisure"]) {
+          const value = tags[key];
+          if (value && LANDUSE_COLORS[value]) return LANDUSE_COLORS[value];
+        }
+        return "#45504a";
+      }
+
+      function addRingPath(path, ring) {
+        if (!ring || ring.length < 3) return;
+        path.moveTo(ring[0].x, ring[0].z);
+        for (let i = 1; i < ring.length; i += 1) path.lineTo(ring[i].x, ring[i].z);
+        path.closePath();
+      }
+
+      function drawAreas(areas, colorFn, lineWidth) {
+        const byColor = new Map();
+        for (const area of areas) {
+          const color = colorFn(area.tags);
+          let path = byColor.get(color);
+          if (!path) {
+            path = new Path2D();
+            byColor.set(color, path);
+          }
+          addRingPath(path, area.outer);
+        }
+        for (const [color, path] of byColor) {
+          ctx.fillStyle = color;
+          ctx.fill(path);
+          ctx.strokeStyle = "rgba(10, 14, 19, 0.35)";
+          ctx.lineWidth = lineWidth / scale;
+          ctx.stroke(path);
+        }
+      }
+
+      function drawBuildings() {
+        const path = new Path2D();
+        for (const building of world.buildings) addRingPath(path, building.outer);
+        ctx.fillStyle = "rgba(196, 179, 153, 0.82)";
+        ctx.fill(path);
+        if (scale > 0.55) {
+          ctx.strokeStyle = "rgba(58, 48, 38, 0.65)";
+          ctx.lineWidth = 0.6 / scale;
+          ctx.stroke(path);
+        }
+      }
+
+      function drawRoads() {
+        const byStyle = new Map();
+        for (const road of world.roads) {
+          const style = ROAD_STYLE[road.class] || ROAD_STYLE.unclassified;
+          let path = byStyle.get(road.class);
+          if (!path) {
+            path = new Path2D();
+            byStyle.set(road.class, path);
+          }
+          const points = road.points;
+          if (points.length < 2) continue;
+          path.moveTo(points[0].x, points[0].z);
+          for (let i = 1; i < points.length; i += 1) path.lineTo(points[i].x, points[i].z);
+        }
+        for (const [roadClass, path] of byStyle) {
+          const style = ROAD_STYLE[roadClass] || ROAD_STYLE.unclassified;
+          const screenWidth = Math.max(0.7, Math.min(6, style.width * Math.max(0.55, scale * 0.9)));
+          ctx.strokeStyle = style.color;
+          ctx.lineWidth = screenWidth / scale;
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+          ctx.stroke(path);
+        }
+      }
+
+      function drawRail() {
+        const path = new Path2D();
+        for (const line of world.rail) {
+          if (line.points.length < 2) continue;
+          path.moveTo(line.points[0].x, line.points[0].z);
+          for (let i = 1; i < line.points.length; i += 1)
+            path.lineTo(line.points[i].x, line.points[i].z);
+        }
+        ctx.strokeStyle = "#b58ac9";
+        ctx.lineWidth = 1.4 / scale;
+        ctx.setLineDash([6 / scale, 4 / scale]);
+        ctx.stroke(path);
+        ctx.setLineDash([]);
+      }
+
+      function drawPois() {
+        if (scale < 0.35) return;
+        const radius = Math.max(1.6, Math.min(3.2, 2.2 / Math.max(0.7, scale * 0.35)));
+        const ids = ["amenity", "tourism", "historic", "shop", "railway"];
+        const colors = {
+          amenity: "#f0b45b",
+          tourism: "#7fd1c1",
+          historic: "#d78ab0",
+          shop: "#a8c7e8",
+          railway: "#b58ac9",
+        };
+        ctx.save();
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        const start = performance.now();
+        for (const poi of world.pois) {
+          const screen = worldToScreen(poi.position.x, poi.position.z);
+          if (screen.x < -20 || screen.y < -20 || screen.x > width + 20 || screen.y > height + 20)
+            continue;
+          const key = ids.find((id) => poi.tags[id]) || "amenity";
+          ctx.fillStyle = colors[key] || "#f0b45b";
+          ctx.beginPath();
+          ctx.arc(screen.x, screen.y, radius, 0, Math.PI * 2);
+          ctx.fill();
+          if (performance.now() - start > 14) break; // keep panning responsive
+        }
+        ctx.restore();
+      }
+
+      function buildHeightmap() {
+        const hm = world.heightmap;
+        const off = document.createElement("canvas");
+        off.width = hm.columns;
+        off.height = hm.rows;
+        const octx = off.getContext("2d");
+        const image = octx.createImageData(hm.columns, hm.rows);
+        const values = hm.samples;
+        const min = hm.minMetres ?? 0;
+        const max = hm.maxMetres ?? 1;
+        terrain.min = min;
+        terrain.max = max;
+        const sample = (x, y) => {
+          const cx = Math.max(0, Math.min(hm.columns - 1, x));
+          const cy = Math.max(0, Math.min(hm.rows - 1, y));
+          const value = values[cy * hm.columns + cx];
+          return typeof value === "number" ? value : min;
+        };
+        for (let y = 0; y < hm.rows; y += 1) {
+          for (let x = 0; x < hm.columns; x += 1) {
+            const value = sample(x, y);
+            const t = (value - min) / Math.max(1, max - min);
+            const dzdx = (sample(x + 1, y) - sample(x - 1, y)) / Math.max(1, 2 * 30 * hm.stride);
+            const dzdy = (sample(x, y + 1) - sample(x, y - 1)) / Math.max(1, 2 * 30 * hm.stride);
+            const shade = Math.max(0.35, Math.min(1.25, 0.75 + (-dzdx * 0.9 - dzdy * 0.9) * 0.6));
+            const low = [22, 40, 38];
+            const high = [114, 104, 76];
+            const r = (low[0] + (high[0] - low[0]) * t) * shade;
+            const g = (low[1] + (high[1] - low[1]) * t) * shade;
+            const b = (low[2] + (high[2] - low[2]) * t) * shade;
+            const index = (y * hm.columns + x) * 4;
+            image.data[index] = Math.min(255, Math.max(8, r));
+            image.data[index + 1] = Math.min(255, Math.max(12, g));
+            image.data[index + 2] = Math.min(255, Math.max(14, b));
+            image.data[index + 3] = 255;
+          }
+        }
+        octx.putImageData(image, 0, 0);
+        heightmapCanvas = off;
+      }
+
+      function buildIndexes() {
+        poiGrid.clear();
+        buildingGrid.clear();
+        const cell = 250;
+        world.pois.forEach((poi, index) => {
+          const key = `${Math.floor(poi.position.x / cell)},${Math.floor(poi.position.z / cell)}`;
+          if (!poiGrid.has(key)) poiGrid.set(key, []);
+          poiGrid.get(key).push(index);
+        });
+        world.buildings.forEach((building, index) => {
+          let minX = Infinity;
+          let maxX = -Infinity;
+          let minZ = Infinity;
+          let maxZ = -Infinity;
+          for (const point of building.outer) {
+            if (point.x < minX) minX = point.x;
+            if (point.x > maxX) maxX = point.x;
+            if (point.z < minZ) minZ = point.z;
+            if (point.z > maxZ) maxZ = point.z;
+          }
+          const x0 = Math.floor(minX / cell);
+          const x1 = Math.floor(maxX / cell);
+          const z0 = Math.floor(minZ / cell);
+          const z1 = Math.floor(maxZ / cell);
+          for (let x = x0; x <= x1; x += 1) {
+            for (let z = z0; z <= z1; z += 1) {
+              const key = `${x},${z}`;
+              if (!buildingGrid.has(key)) buildingGrid.set(key, []);
+              buildingGrid.get(key).push(index);
+            }
+          }
+        });
+      }
+
+      function pointInRing(point, ring) {
+        let inside = false;
+        for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
+          const a = ring[i];
+          const b = ring[j];
+          if (
+            a.z > point.z !== b.z > point.z &&
+            point.x < ((b.x - a.x) * (point.z - a.z)) / (b.z - a.z) + a.x
+          ) {
+            inside = !inside;
+          }
+        }
+        return inside;
+      }
+
+      function nearestPoi(x, z, maxDistance) {
+        const cell = 250;
+        const cx = Math.floor(x / cell);
+        const cz = Math.floor(z / cell);
+        let best = null;
+        for (let dx = -1; dx <= 1; dx += 1) {
+          for (let dz = -1; dz <= 1; dz += 1) {
+            const list = poiGrid.get(`${cx + dx},${cz + dz}`);
+            if (!list) continue;
+            for (const index of list) {
+              const poi = world.pois[index];
+              const distance = Math.hypot(poi.position.x - x, poi.position.z - z);
+              if (distance <= maxDistance && (!best || distance < best.distance))
+                best = { poi, distance };
+            }
+          }
+        }
+        return best;
+      }
+
+      function buildingAt(x, z) {
+        const cell = 250;
+        const list = buildingGrid.get(`${Math.floor(x / cell)},${Math.floor(z / cell)}`);
+        if (!list) return null;
+        for (const index of list) {
+          const building = world.buildings[index];
+          if (pointInRing({ x, z }, building.outer)) return building;
+        }
+        return null;
+      }
+
+      function showSelection(feature, kind) {
+        if (!feature) {
+          selection.style.display = "none";
+          return;
+        }
+        selection.style.display = "block";
+        const tags = dedupeTags(feature.tags);
+        const title = tags.name || feature.id;
+        selectionTitle.textContent = `${kind} · ${title}`;
+        const rows = [`<div class="kv"><span>id</span><b>${feature.id}</b></div>`];
+        const order = [
+          "building",
+          "landuse",
+          "natural",
+          "leisure",
+          "water",
+          "amenity",
+          "tourism",
+          "historic",
+          "shop",
+          "railway",
+          "highway",
+          "building:levels",
+          "height",
+        ];
+        for (const key of order) {
+          if (tags[key]) rows.push(`<div class="kv"><span>${key}</span><b>${tags[key]}</b></div>`);
+        }
+        selectionBody.innerHTML = rows.join("");
+      }
+
+      function updateStats() {
+        const c = world.counts;
+        const rows = [
+          ["contract", world.contractVersion],
+          ["bounds X", `${world.bounds.minX.toFixed(0)}…${world.bounds.maxX.toFixed(0)} m`],
+          ["bounds Z", `${world.bounds.minZ.toFixed(0)}…${world.bounds.maxZ.toFixed(0)} m`],
+          ["<span class='sep'></span>", ""],
+          ["roads", `${c.roads.toLocaleString()} ways`],
+          ["buildings", `${c.buildings.toLocaleString()} prints`],
+          ["land use", `${c.landuse.toLocaleString()} areas`],
+          ["water", `${c.water.toLocaleString()} polygons`],
+          ["rail / tram", `${c.rail.toLocaleString()} lines`],
+          ["POIs", `${c.pois.toLocaleString()} points`],
+          ["elevation", `${terrain.min.toFixed(1)}…${terrain.max.toFixed(1)} m`],
+          ["heightmap", `${world.heightmap.columns}×${world.heightmap.rows}`],
+          ["<span class='sep'></span>", ""],
+          ["preview", `${dataKind === "generated" ? "simplified" : "synthetic fixture"}`],
+          ["buildings shown", world.buildings.length.toLocaleString()],
+        ];
+        statsList.innerHTML = rows
+          .map(([key, value]) =>
+            key.includes("sep") ? `<span class="sep"></span>` : `<dt>${key}</dt><dd>${value}</dd>`,
+          )
+          .join("");
+      }
+
+      function updateCredits() {
+        const links = world.sources
+          .map(
+            (source) =>
+              `<a href="${source.url}" target="_blank" rel="noreferrer">${source.name}</a> — ${source.license}`,
+          )
+          .join("<br>");
+        creditsText.innerHTML = `${links}<br>${world.sources[0]?.attribution ?? ""}`;
+      }
+
+      function updateScalebar() {
+        const targetPx = 110;
+        const metres = targetPx / scale;
+        const nice =
+          [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000].find((v) => v >= metres) || 5000;
+        const px = nice * scale;
+        scalebar.style.display = "block";
+        scalebar.querySelector(".bar").style.width = `${Math.min(140, px)}px`;
+        scalebar.querySelector("span").textContent =
+          nice >= 1000 ? `${nice / 1000} km` : `${nice} m`;
+      }
+
+      function setStatus(text, ok = true) {
+        statusEl.textContent = text;
+        statusEl.style.color = ok ? "var(--accent-2)" : "#e08a7a";
+        statusEl.style.background = ok ? "rgba(127, 209, 193, 0.12)" : "rgba(224, 138, 122, 0.12)";
+      }
+
+      async function loadWorld() {
+        const params = new URLSearchParams(location.search);
+        const candidates = [
+          { url: params.get("src"), kind: "generated" },
+          { url: "../.cache/world/preview.json", kind: "generated" },
+          { url: "../tools/osm/fixtures/demo-world.json", kind: "fixture" },
+        ].filter((entry) => entry.url);
+        const errors = [];
+        for (const candidate of candidates) {
+          try {
+            setStatus("loading " + candidate.url.split("/").pop());
+            const response = await fetch(candidate.url, { cache: "no-store" });
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            const text = await response.text();
+            world = JSON.parse(text);
+            dataKind = candidate.kind;
+            setStatus(`${candidate.kind} · ${(text.length / 1024 / 1024).toFixed(1)} MiB`);
+            return;
+          } catch (error) {
+            errors.push(`${candidate.url}: ${error.message}`);
+          }
+        }
+        throw new Error(errors.join("\n"));
+      }
+
+      async function boot() {
+        try {
+          await loadWorld();
+        } catch (error) {
+          setStatus("no data", false);
+          hint.style.display = "block";
+          hint.innerHTML =
+            "No world data found.<br><br>Run <code>node tools/osm/cli.mjs world</code> from the project root,<br>then reload. The committed fixture should normally load automatically.";
+          creditsText.textContent = error.message;
+          return;
+        }
+        buildHeightmap();
+        buildIndexes();
+        updateStats();
+        updateCredits();
+        setViewToBounds();
+        requestDraw();
+
+        let dragging = false;
+        let lastX = 0;
+        let lastY = 0;
+        let moved = 0;
+
+        canvas.addEventListener("pointerdown", (event) => {
+          dragging = true;
+          moved = 0;
+          lastX = event.clientX;
+          lastY = event.clientY;
+          canvas.classList.add("dragging");
+          canvas.setPointerCapture(event.pointerId);
+        });
+        canvas.addEventListener("pointermove", (event) => {
+          if (dragging) {
+            const dx = event.clientX - lastX;
+            const dy = event.clientY - lastY;
+            moved += Math.abs(dx) + Math.abs(dy);
+            viewX -= dx / scale;
+            viewZ -= dy / scale;
+            lastX = event.clientX;
+            lastY = event.clientY;
+            requestDraw();
+          }
+          const point = screenToWorld(event.clientX, event.clientY);
+          readoutLocal.textContent = `${point.x.toFixed(0)} / ${point.z.toFixed(0)}`;
+          const geo = localToGeographic(point.x, point.z);
+          readoutGeo.textContent = `${geo.latitude.toFixed(6)}, ${geo.longitude.toFixed(6)}`;
+          readoutScale.textContent = `${scale.toFixed(3)} px/m`;
+
+          const poi = nearestPoi(point.x, point.z, 8 / scale);
+          if (poi) {
+            tooltip.style.display = "block";
+            tooltip.style.left = `${event.clientX + 14}px`;
+            tooltip.style.top = `${event.clientY + 14}px`;
+            const tags = poi.poi.tags;
+            tooltip.textContent = `${tags.name || poi.poi.id} — ${tags.amenity || tags.tourism || tags.historic || tags.shop || tags.railway || "POI"}`;
+          } else {
+            tooltip.style.display = "none";
+          }
+        });
+        canvas.addEventListener("pointerup", (event) => {
+          dragging = false;
+          canvas.classList.remove("dragging");
+          if (moved > 4) return;
+          const point = screenToWorld(event.clientX, event.clientY);
+          const poi = nearestPoi(point.x, point.z, 8 / scale);
+          if (poi) {
+            showSelection({ ...poi.poi, tags: poi.poi.tags }, "POI");
+            return;
+          }
+          const building = buildingAt(point.x, point.z);
+          if (building) {
+            showSelection(building, "Building");
+            return;
+          }
+          selection.style.display = "none";
+        });
+        canvas.addEventListener(
+          "wheel",
+          (event) => {
+            event.preventDefault();
+            const before = screenToWorld(event.clientX, event.clientY);
+            const factor = Math.exp(-event.deltaY * 0.0012);
+            scale = Math.max(minScale, Math.min(maxScale, scale * factor));
+            const after = screenToWorld(event.clientX, event.clientY);
+            viewX += before.x - after.x;
+            viewZ += before.z - after.z;
+            updateScalebar();
+            requestDraw();
+          },
+          { passive: false },
+        );
+        canvas.addEventListener("dblclick", () => {
+          setViewToBounds();
+          requestDraw();
+        });
+      }
+
+      boot();
+    </script>
+  </body>
+</html>
