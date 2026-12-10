@@ -84,7 +84,7 @@ function pointInBounds(point: Vec2, bounds: BoundsXZ): boolean {
   );
 }
 
-function ringBboxIntersects(ring: readonly Vec2[], bounds: BoundsXZ): boolean {
+function ringBounds(ring: readonly Vec2[]): BoundsXZ {
   let minX = Infinity;
   let minZ = Infinity;
   let maxX = -Infinity;
@@ -95,7 +95,24 @@ function ringBboxIntersects(ring: readonly Vec2[], bounds: BoundsXZ): boolean {
     minZ = Math.min(minZ, point.z);
     maxZ = Math.max(maxZ, point.z);
   }
-  return maxX >= bounds.minX && minX <= bounds.maxX && maxZ >= bounds.minZ && minZ <= bounds.maxZ;
+  return { minX, minZ, maxX, maxZ };
+}
+
+function boundsIntersect(a: BoundsXZ, b: BoundsXZ): boolean {
+  return a.maxX >= b.minX && a.minX <= b.maxX && a.maxZ >= b.minZ && a.minZ <= b.maxZ;
+}
+
+function ringBboxIntersects(ring: readonly Vec2[], bounds: BoundsXZ): boolean {
+  return boundsIntersect(ringBounds(ring), bounds);
+}
+
+interface IndexedArea {
+  readonly area: GeoArea;
+  readonly bounds: BoundsXZ;
+}
+
+function indexAreas(areas: readonly GeoArea[]): IndexedArea[] {
+  return areas.map((area) => ({ area, bounds: ringBounds(area.footprint.outer) }));
 }
 
 type HalfPlane = { axis: "x" | "z"; value: number; keepGreater: boolean };
@@ -218,6 +235,9 @@ export function buildWorld(data: NormalizedWorldData, options: ChunkBuildOptions
       : Math.max(2, Math.floor(options.lod1Samples ?? DEFAULT_LOD1_SAMPLES));
   const roadGraphPath = options.roadGraphUrl ?? "road-graph.json";
   const graph = buildRoadGraph(data);
+  const indexedBuildings = indexAreas(data.buildings);
+  const indexedLanduse = indexAreas(data.landuse);
+  const indexedWater = indexAreas(data.water);
 
   const startColumn = Math.floor(data.bounds.minX / CHUNK_SIZE);
   const endColumn = Math.ceil(data.bounds.maxX / CHUNK_SIZE) - 1;
@@ -237,18 +257,21 @@ export function buildWorld(data: NormalizedWorldData, options: ChunkBuildOptions
       const roads = graph.edgesByChunk.get(id) ?? [];
 
       const buildings: GeoArea[] = [];
-      for (const area of data.buildings) {
-        const clipped = clipAreaToBounds(area, bounds);
+      for (const indexed of indexedBuildings) {
+        if (!boundsIntersect(indexed.bounds, bounds)) continue;
+        const clipped = clipAreaToBounds(indexed.area, bounds);
         if (clipped) buildings.push(clipped);
       }
       const landuse: GeoArea[] = [];
-      for (const area of data.landuse) {
-        const clipped = clipAreaToBounds(area, bounds);
+      for (const indexed of indexedLanduse) {
+        if (!boundsIntersect(indexed.bounds, bounds)) continue;
+        const clipped = clipAreaToBounds(indexed.area, bounds);
         if (clipped) landuse.push(clipped);
       }
       const water: GeoArea[] = [];
-      for (const area of data.water) {
-        const clipped = clipAreaToBounds(area, bounds);
+      for (const indexed of indexedWater) {
+        if (!boundsIntersect(indexed.bounds, bounds)) continue;
+        const clipped = clipAreaToBounds(indexed.area, bounds);
         if (clipped) water.push(clipped);
       }
       const props: GeoPoint[] = data.pois.filter((poi) => pointInBounds(poi.position, bounds));
