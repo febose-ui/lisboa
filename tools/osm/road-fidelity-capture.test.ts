@@ -1,7 +1,9 @@
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -701,6 +703,29 @@ describe("parseCaptureArgs", () => {
 });
 
 describe("capture formatting", () => {
+  it("writes one parseable JSON document to stdout when reusing the cache", async () => {
+    const { repoRoot, cacheDir } = await workspace();
+    const text = captureBody({ timestamp: new Date().toISOString() });
+    const { impl } = fakeFetch(() => new Response(text));
+    await captureRoadControls({
+      repoRoot,
+      cacheDir,
+      fetchImpl: impl,
+    });
+
+    const cli = fileURLToPath(new URL("./road-fidelity-capture-cli.mjs", import.meta.url));
+    const output = execFileSync(
+      process.execPath,
+      [cli, "--cache", cacheDir, "--offline", "--json"],
+      { cwd: repoRoot, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+    );
+
+    expect(JSON.parse(output)).toMatchObject({
+      response: { sha256: hash(text) },
+      elements: { signals: 2, restrictions: 1 },
+    });
+  });
+
   it("prints the exact checksum, bytes, gaps and attribution", async () => {
     const { repoRoot, cacheDir } = await workspace();
     const text = captureBody();

@@ -43,6 +43,7 @@ async function main(): Promise<void> {
   }
 
   try {
+    const progress = options.json ? process.stderr : process.stdout;
     const result = await captureRoadControls({
       cacheDir: options.cacheDir,
       refresh: options.refresh,
@@ -50,7 +51,7 @@ async function main(): Promise<void> {
       ...(options.maxAgeHours !== undefined ? { maxAgeHours: options.maxAgeHours } : {}),
       endpoints: options.endpoints,
       ...(options.importPath !== undefined ? { importPath: options.importPath } : {}),
-      log: options.quiet ? () => undefined : (message) => process.stdout.write(`${message}\n`),
+      log: options.quiet ? () => undefined : (message) => progress.write(`${message}\n`),
     });
     if (options.json) {
       process.stdout.write(`${JSON.stringify(result.record, null, 2)}\n`);

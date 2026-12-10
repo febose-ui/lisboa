@@ -94,10 +94,10 @@ Measured on 2026-12-10 from this workstation:
   bbox. They are tried in the declared order; a bad or failed response moves to
   the next endpoint, with one retry and linear backoff per endpoint.
 
-Public-service limits are part of the design: one POST per run, one retry at
-most per endpoint, 5 s backoff, no concurrency, `[timeout:300]` server-side and
-a 330 s client timeout. The `User-Agent` identifies the local build and the OSM
-licence. Use `--offline` for repeat runs unless a fresher snapshot is needed.
+The first valid response completes the capture. Each endpoint allows one
+retry with a 5 s backoff. Requests run sequentially with a `[timeout:300]`
+server limit and a 330 s client timeout. The `User-Agent` identifies the local
+build and the OSM licence. Use `--offline` to reproduce a cached snapshot.
 
 ## Cache and provenance
 
