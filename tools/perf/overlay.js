@@ -1,0 +1,446 @@
+/**
+ * LISBOA performance overlay.
+ *
+ * Plain browser script (no build step) so Playwright can inject it into either
+ * the Vite dev server or a production preview. It wraps the existing WebGL
+ * context's draw methods to count draw calls and triangles without importing
+ * any game internals, samples requestAnimationFrame for fps, and reads the
+ * Chromium JS heap when the browser exposes it.
+ *
+ * Usage:
+ *   page.addScriptTag({ path: "tools/perf/overlay.js" });
+ *   page.evaluate(() => window.LisboaPerf.start());
+ *   page.evaluate(() => window.LisboaPerf.snapshot());
+ *
+ * All measurements are advisory. On a software rasterizer (SwiftShader,
+ * llvmpipe) the fps figure is not comparable to a physical GPU benchmark; the
+ * snapshot says so explicitly.
+ */
+(() => {
+  "use strict";
+
+  if (window.LisboaPerf) return;
+
+  const VERSION = 1;
+  const PANEL_ID = "lisboa-perf-overlay";
+  const DRAW_METHODS = [
+    "drawArrays",
+    "drawElements",
+    "drawArraysInstanced",
+    "drawElementsInstanced",
+    "drawArraysInstancedANGLE",
+    "drawElementsInstancedANGLE",
+    "drawRangeElements",
+  ];
+  const PRIMITIVE = {
+    POINTS: 0,
+    LINES: 1,
+    LINE_LOOP: 2,
+    LINE_STRIP: 3,
+    TRIANGLES: 4,
+    TRIANGLE_STRIP: 5,
+    TRIANGLE_FAN: 6,
+  };
+
+  const state = {
+    running: false,
+    startedAt: 0,
+    stoppedAt: 0,
+    lastFrameAt: 0,
+    frameTimes: [],
+    frameDrawCalls: [],
+    frameTriangles: [],
+    framePoints: [],
+    frameLines: [],
+    frameTimesAt: [],
+    drawCalls: 0,
+    triangles: 0,
+    points: 0,
+    lines: 0,
+    frames: 0,
+    rafId: 0,
+    context: "unknown",
+    renderer: null,
+    vendor: null,
+    gl: null,
+    observer: null,
+    longTaskCount: 0,
+    longTaskMs: 0,
+    panel: null,
+    panelAt: 0,
+  };
+
+  function isSoftware(renderer, vendor) {
+    return /swiftshader|llvmpipe|software|basic render|microsoft basic/i.test(
+      `${renderer ?? ""} ${vendor ?? ""}`,
+    );
+  }
+
+  function detectContext() {
+    const game = document.querySelector("#game");
+    if (game && game.getAttribute("data-world") === "real") return "integrated-world";
+    if (window.__lisboaQA && window.__lisboaQA.world === "real") return "integrated-world";
+    const label = document.querySelector("#game .location");
+    const text = label ? label.textContent || "" : "";
+    if (/test scene|fixture|phase 0/i.test(text)) return "scaffold-fixture";
+    return "unknown";
+  }
+
+  function readRenderer(gl) {
+    try {
+      const extension = gl.getExtension("WEBGL_debug_renderer_info");
+      state.vendor = extension
+        ? gl.getParameter(extension.UNMASKED_VENDOR_WEBGL)
+        : gl.getParameter(gl.VENDOR);
+      state.renderer = extension
+        ? gl.getParameter(extension.UNMASKED_RENDERER_WEBGL)
+        : gl.getParameter(gl.RENDERER);
+    } catch {
+      state.renderer = null;
+      state.vendor = null;
+    }
+  }
+
+  function addPrimitives(mode, count, instances) {
+    const multiplier = Math.max(1, Number(instances) || 1);
+    const total = count * multiplier;
+    switch (mode) {
+      case PRIMITIVE.POINTS:
+        state.points += total;
+        break;
+      case PRIMITIVE.LINES:
+        state.lines += total / 2;
+        break;
+      case PRIMITIVE.LINE_STRIP:
+        state.lines += Math.max(0, total - 1);
+        break;
+      case PRIMITIVE.LINE_LOOP:
+        state.lines += total;
+        break;
+      case PRIMITIVE.TRIANGLES:
+        state.triangles += total / 3;
+        break;
+      case PRIMITIVE.TRIANGLE_STRIP:
+      case PRIMITIVE.TRIANGLE_FAN:
+        state.triangles += Math.max(0, total - 2);
+        break;
+      default:
+        break;
+    }
+  }
+
+  function countDraw(method, args) {
+    state.drawCalls += 1;
+    if (method === "drawArrays") {
+      addPrimitives(args[0], args[2], 1);
+    } else if (method === "drawElements") {
+      addPrimitives(args[0], args[1], 1);
+    } else if (method === "drawRangeElements") {
+      addPrimitives(args[0], args[3], 1);
+    } else if (method === "drawArraysInstanced" || method === "drawArraysInstancedANGLE") {
+      addPrimitives(args[0], args[2], args[3]);
+    } else if (method === "drawElementsInstanced" || method === "drawElementsInstancedANGLE") {
+      // WebGL: (mode, count, type, offset, instanceCount)
+      addPrimitives(args[0], args[1], args[4]);
+    }
+  }
+
+  function wrapContext(gl) {
+    if (!gl || gl.__lisboaPerfWrapped) return;
+    for (const method of DRAW_METHODS) {
+      const original = gl[method];
+      if (typeof original !== "function") continue;
+      gl[method] = function wrappedDraw(...args) {
+        countDraw(method, args);
+        return original.apply(this, args);
+      };
+    }
+    gl.__lisboaPerfWrapped = true;
+  }
+
+  function patchAll() {
+    const canvas = document.querySelector("#game canvas") || document.querySelector("canvas");
+    if (!canvas || !canvas.getContext) return;
+    let gl = null;
+    try {
+      gl = canvas.getContext("webgl2") || canvas.getContext("webgl");
+    } catch {
+      gl = null;
+    }
+    if (!gl) return;
+    if (gl !== state.gl) {
+      state.gl = gl;
+      readRenderer(gl);
+      state.context = detectContext();
+    }
+    wrapContext(gl);
+  }
+
+  function pushCapped(list, value, cap) {
+    list.push(value);
+    if (list.length > cap) list.shift();
+  }
+
+  function tick(now) {
+    if (!state.running) return;
+    const previous = state.lastFrameAt || now;
+    const delta = now - previous;
+    state.lastFrameAt = now;
+    state.frames += 1;
+    if (delta > 0 && delta < 5000) {
+      pushCapped(state.frameTimes, delta, 240);
+      pushCapped(state.frameTimesAt, now, 240);
+    }
+    pushCapped(state.frameDrawCalls, state.drawCalls, 240);
+    pushCapped(state.frameTriangles, state.triangles, 240);
+    pushCapped(state.framePoints, state.points, 240);
+    pushCapped(state.frameLines, state.lines, 240);
+    state.drawCalls = 0;
+    state.triangles = 0;
+    state.points = 0;
+    state.lines = 0;
+    if (state.frames % 30 === 0) patchAll();
+    if (state.panel && now - state.panelAt >= 250) {
+      state.panelAt = now;
+      renderPanel(now);
+    }
+    state.rafId = requestAnimationFrame(tick);
+  }
+
+  function average(list, count) {
+    if (list.length === 0) return 0;
+    const start = Math.max(0, list.length - count);
+    let total = 0;
+    for (let i = start; i < list.length; i++) total += list[i];
+    return total / (list.length - start);
+  }
+
+  function percentile(list, fraction) {
+    if (list.length === 0) return 0;
+    const sorted = [...list].sort((a, b) => a - b);
+    const index = Math.min(sorted.length - 1, Math.max(0, Math.ceil(fraction * sorted.length) - 1));
+    return sorted[index];
+  }
+
+  function heap() {
+    const memory = performance.memory;
+    if (!memory || typeof memory.usedJSHeapSize !== "number") {
+      return { usedMB: null, limitMB: null };
+    }
+    return {
+      usedMB: memory.usedJSHeapSize / 1048576,
+      limitMB: typeof memory.jsHeapSizeLimit === "number" ? memory.jsHeapSizeLimit / 1048576 : null,
+    };
+  }
+
+  function snapshot() {
+    const now = performance.now();
+    let framesLastSecond = 0;
+    for (let i = state.frameTimesAt.length - 1; i >= 0; i--) {
+      if (now - state.frameTimesAt[i] <= 1000) framesLastSecond += 1;
+      else break;
+    }
+    const memory = heap();
+    const software = isSoftware(state.renderer, state.vendor);
+    return {
+      version: VERSION,
+      frames: state.frames,
+      elapsedMs: state.running || state.stoppedAt ? (state.stoppedAt || now) - state.startedAt : 0,
+      fps: framesLastSecond,
+      frameTimeMs: {
+        average: average(state.frameTimes, 240),
+        p95: percentile(state.frameTimes, 0.95),
+        max: state.frameTimes.length ? Math.max(...state.frameTimes) : 0,
+      },
+      drawCallsPerFrame: average(state.frameDrawCalls, 60),
+      trianglesPerFrame: average(state.frameTriangles, 60),
+      pointsPerFrame: average(state.framePoints, 60),
+      linesPerFrame: average(state.frameLines, 60),
+      jsHeapMB: memory.usedMB,
+      jsHeapLimitMB: memory.limitMB,
+      renderer: state.renderer,
+      vendor: state.vendor,
+      softwareRendering: software,
+      hardwareComparable: !software,
+      context: state.context,
+      longTasks: { count: state.longTaskCount, totalMs: state.longTaskMs },
+      running: state.running,
+    };
+  }
+
+  function stylePanel(panel) {
+    Object.assign(panel.style, {
+      position: "fixed",
+      top: "8px",
+      right: "8px",
+      zIndex: "2147483000",
+      padding: "8px 10px",
+      background: "rgba(13, 26, 25, 0.88)",
+      border: "1px solid rgba(227, 155, 108, 0.75)",
+      borderRadius: "6px",
+      color: "#fff3d9",
+      font: "11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace",
+      whiteSpace: "pre",
+      pointerEvents: "none",
+      boxShadow: "0 6px 20px rgba(0, 0, 0, 0.35)",
+    });
+    panel.setAttribute("role", "status");
+    panel.setAttribute("aria-live", "off");
+  }
+
+  function row(parent, key, label) {
+    const line = document.createElement("div");
+    const name = document.createElement("span");
+    name.textContent = `${label}: `;
+    const value = document.createElement("span");
+    value.dataset.perf = key;
+    value.textContent = "—";
+    line.append(name, value);
+    parent.append(line);
+    return value;
+  }
+
+  function buildPanel() {
+    if (document.getElementById(PANEL_ID)) {
+      state.panel = document.getElementById(PANEL_ID);
+      return;
+    }
+    const panel = document.createElement("div");
+    panel.id = PANEL_ID;
+    panel.dataset.version = String(VERSION);
+    stylePanel(panel);
+    const title = document.createElement("div");
+    title.textContent = "LISBOA perf";
+    title.style.color = "#e39b6c";
+    title.style.fontWeight = "600";
+    panel.append(title);
+    const contextLine = document.createElement("div");
+    contextLine.dataset.perf = "context";
+    contextLine.textContent = "context: —";
+    panel.append(contextLine);
+    row(panel, "fps", "fps");
+    row(panel, "frame-ms", "frame");
+    row(panel, "draw-calls", "draw calls");
+    row(panel, "triangles", "triangles");
+    row(panel, "heap", "js heap");
+    const gpuLine = document.createElement("div");
+    gpuLine.dataset.perf = "gpu";
+    gpuLine.textContent = "gpu: —";
+    panel.append(gpuLine);
+    const badge = document.createElement("div");
+    badge.dataset.perf = "badge";
+    badge.textContent = "";
+    badge.style.color = "#f0c26a";
+    panel.append(badge);
+    document.body.append(panel);
+    state.panel = panel;
+  }
+
+  function setText(panel, key, text) {
+    const node = panel.querySelector(`[data-perf="${key}"]`);
+    if (node) node.textContent = text;
+  }
+
+  function renderPanel(now) {
+    const data = snapshot();
+    const panel = state.panel;
+    if (!panel) return;
+    const age = state.running ? 0 : now - state.stoppedAt;
+    setText(panel, "context", `context: ${data.context}${age > 0 ? " (stopped)" : ""}`);
+    setText(panel, "fps", String(data.fps));
+    setText(
+      panel,
+      "frame-ms",
+      `${data.frameTimeMs.average.toFixed(1)} ms avg · ${data.frameTimeMs.p95.toFixed(1)} ms p95`,
+    );
+    setText(panel, "draw-calls", data.drawCallsPerFrame.toFixed(0));
+    setText(panel, "triangles", Math.round(data.trianglesPerFrame).toLocaleString("en-GB"));
+    setText(
+      panel,
+      "heap",
+      data.jsHeapMB === null ? "unavailable" : `${data.jsHeapMB.toFixed(0)} MB`,
+    );
+    setText(panel, "gpu", `gpu: ${data.renderer || "unavailable"}`);
+    const badges = [];
+    if (data.context === "scaffold-fixture") badges.push("SYNTHETIC FIXTURE");
+    if (data.softwareRendering) badges.push("SOFTWARE RASTER — not a GPU benchmark");
+    setText(panel, "badge", badges.join("\n"));
+    panel.dataset.fps = String(data.fps);
+    panel.dataset.drawCalls = String(Math.round(data.drawCallsPerFrame));
+    panel.dataset.triangles = String(Math.round(data.trianglesPerFrame));
+    panel.dataset.heapMb = data.jsHeapMB === null ? "" : data.jsHeapMB.toFixed(1);
+    panel.dataset.renderer = data.renderer || "";
+    panel.dataset.context = data.context;
+    panel.dataset.software = String(data.softwareRendering);
+  }
+
+  function observeLongTasks() {
+    if (state.observer || typeof PerformanceObserver !== "function") return;
+    try {
+      state.observer = new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) {
+          state.longTaskCount += 1;
+          state.longTaskMs += entry.duration;
+        }
+      });
+      state.observer.observe({ entryTypes: ["longtask"] });
+    } catch {
+      state.observer = null;
+    }
+  }
+
+  function start(options = {}) {
+    if (!state.running) {
+      state.running = true;
+      state.startedAt = performance.now();
+      state.lastFrameAt = state.startedAt;
+      state.stoppedAt = 0;
+      patchAll();
+      setTimeout(patchAll, 250);
+      setTimeout(patchAll, 1000);
+      observeLongTasks();
+      if (options.panel !== false) buildPanel();
+      state.rafId = requestAnimationFrame(tick);
+    }
+    return snapshot();
+  }
+
+  function stop() {
+    if (!state.running) return snapshot();
+    state.running = false;
+    state.stoppedAt = performance.now();
+    cancelAnimationFrame(state.rafId);
+    if (state.observer) {
+      state.observer.disconnect();
+      state.observer = null;
+    }
+    if (state.panel) renderPanel(performance.now());
+    return snapshot();
+  }
+
+  function reset() {
+    state.frames = 0;
+    state.startedAt = performance.now();
+    state.stoppedAt = 0;
+    state.frameTimes.length = 0;
+    state.frameTimesAt.length = 0;
+    state.frameDrawCalls.length = 0;
+    state.frameTriangles.length = 0;
+    state.framePoints.length = 0;
+    state.frameLines.length = 0;
+    state.longTaskCount = 0;
+    state.longTaskMs = 0;
+    return snapshot();
+  }
+
+  window.LisboaPerf = {
+    version: VERSION,
+    start,
+    stop,
+    reset,
+    snapshot,
+    get panel() {
+      return state.panel;
+    },
+  };
+})();

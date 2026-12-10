@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "scaffold": {
+    "description": "Phase 0 synthetic fixture liveness and cold-start budgets. These are harness floors, not milestone targets.",
+    "coldStartMs": 8000,
+    "initialTransferBytes": 6000000,
+    "minFps": 5,
+    "maxDrawCallsPerFrame": 2000,
+    "maxTrianglesPerFrame": 500000,
+    "maxJsHeapMB": 512
+  },
+  "target": {
+    "description": "M5 reference target. NOT evaluated by this harness: it requires the integrated world on a physical 2020 laptop GPU at 1080p.",
+    "viewport": "1920x1080",
+    "fps": 60,
+    "drawCallsPerFrame": 800,
+    "trianglesPerFrame": 3000000,
+    "initialTransferBytes": 8000000,
+    "evaluated": false
+  }
+}
