@@ -2,6 +2,7 @@ import { SpotLight, Vector3 } from "three";
 import type { PlayerInput, Vec3 } from "./contracts";
 import { createPlayer, createVehicleSystem as createFixtureVehicles } from "./stubs/actors";
 import { createEventBus, createGameClock } from "./stubs/core";
+import { insideBuilding, nearestRoad, safeGroundPoint } from "./game/placement";
 import { createStubScene } from "./stubs/scene";
 import { createChunkStreamer } from "./stubs/world";
 import "./style.css";
@@ -283,8 +284,12 @@ async function boot() {
         player.teleport(ground, waypoint.heading);
         if (chase) chase.yaw = waypoint.heading;
         // Bring the car along so the player can drive on from the waypoint.
-        const parked = { x: goal.x + side.x, y: 0, z: goal.z + side.z };
-        motor?.reset({ ...parked, y: groundHeight(parked) }, waypoint.heading);
+        const parked = safeGroundPoint(
+          streamer.loaded.values(),
+          { x: goal.x + side.x, z: goal.z + side.z },
+          waypoint.heading,
+        );
+        motor?.reset({ ...parked, y: groundHeight({ ...parked, y: 0 }) }, parked.heading);
       }
       game!.dataset.travel = `${goal.x.toFixed(0)},${goal.z.toFixed(0)}`;
       roadMap?.clearWaypoint();
@@ -293,14 +298,69 @@ async function boot() {
       travelling = false;
     }
   }
+  /**
+   * Puts the car back on the nearest ground-level road. Used by B (reset), the
+   * fall-through watchdog and the stuck-in-a-building check.
+   */
+  function recoverVehicle(message: string) {
+    const v = vehicle.state;
+    const spot =
+      nearestRoad(streamer.loaded.values(), v.position, { groundOnly: true, maxDistance: 300 }) ??
+      undefined;
+    const place = spot
+      ? { x: spot.x, y: 0, z: spot.z }
+      : { x: v.position.x, y: 0, z: v.position.z };
+    // Keep the travel direction when the road runs roughly the same way.
+    const heading =
+      spot && Math.cos(spot.heading - v.heading) < 0
+        ? spot.heading + Math.PI
+        : (spot?.heading ?? v.heading);
+    motor?.reset({ ...place, y: groundHeight(place) }, heading);
+    recoveries++;
+    flash(message);
+  }
+  function recoverPlayer(message: string) {
+    const p = player.state.position;
+    const spot = nearestRoad(streamer.loaded.values(), p, { groundOnly: true, maxDistance: 300 });
+    const place = spot ? { x: spot.x, y: 0, z: spot.z } : { x: p.x, y: 0, z: p.z };
+    player.teleport({ ...place, y: groundHeight(place) }, player.state.heading);
+    recoveries++;
+    flash(message);
+  }
+  let recoveries = 0;
+  let missingGround = 0;
+  let watchdogTimer = 0;
+  /** Catches the car or the player under the terrain or inside a building footprint. */
+  function watchdog(seconds: number, driving: boolean) {
+    watchdogTimer += seconds;
+    if (watchdogTimer < 0.5 || travelling || ridingBica || !streamed) return;
+    watchdogTimer = 0;
+    const pose = motor?.pose;
+    if (pose) {
+      const ground = terrain.getHeightAt(pose.position.x, pose.position.z);
+      const fell = ground !== undefined && pose.position.y < ground - 5;
+      const tunnel = nearestRoad(streamer.loaded.values(), pose.position, {
+        maxDistance: 12,
+        filter: (edge) => edge.tunnel,
+      });
+      if ((fell && !tunnel) || insideBuilding(streamer.loaded.values(), pose.position)) {
+        if (driving || fell) recoverVehicle(fell ? "Recovered the car to the road" : "Car freed");
+      }
+    }
+    if (!driving && walker) {
+      const p = player.state.position;
+      const ground = terrain.getHeightAt(p.x, p.z);
+      if ((ground !== undefined && p.y < ground - 5) || insideBuilding(streamer.loaded.values(), p))
+        recoverPlayer("Back on the street");
+    }
+  }
   /** Rights the car in place, as when it has rolled onto its roof or side. */
   function flipCar() {
     const v = vehicle.state;
     const p = player.state.position;
     const near = v.driverId === "player" || Math.hypot(p.x - v.position.x, p.z - v.position.z) <= 6;
     if (!near) return;
-    motor?.reset({ ...v.position, y: groundHeight(v.position) }, v.heading);
-    flash("Car reset");
+    recoverVehicle("Car reset");
   }
   window.addEventListener("keydown", (event) => {
     // T on the open map travels to the waypoint that was just clicked.
@@ -411,14 +471,26 @@ async function boot() {
       accumulator -= step;
     }
 
+    watchdog(frameSeconds, driving);
     const actor = ridingBica && bica ? bica.state : driving ? vehicle.state : player.state;
     const p = actor.position;
     roadMap?.update(p, actor.heading, driving ? vehicle.state.speedMps : 0, clock.state.timeOfDay);
     audio?.update(frameSeconds, p, actor.heading, driving ? Math.abs(forward) : null);
-    if (Math.hypot(p.x - lastStreamFocus.x, p.z - lastStreamFocus.z) >= 5) {
+    // While a teleport awaits its destination tiles, re-streaming the old spot
+    // would unload them again; travel owns the streamer until it lands.
+    if (!travelling && Math.hypot(p.x - lastStreamFocus.x, p.z - lastStreamFocus.z) >= 5) {
       lastStreamFocus = p;
       void streamer.update(p);
     }
+    // Self-heal: if the ground under the actor is missing, ask for it again.
+    if (!travelling && streamed && terrain.getHeightAt(p.x, p.z) === undefined) {
+      missingGround += frameSeconds;
+      if (missingGround > 1) {
+        missingGround = 0;
+        lastStreamFocus = p;
+        void streamer.update(p);
+      }
+    } else missingGround = 0;
     playerMesh.visible = walking && !rig;
     const body = player.state.position;
     playerMesh.position.set(body.x, groundHeight(body) + 0.83, body.z);
@@ -573,7 +645,36 @@ async function boot() {
     game.dataset.world = "real";
     game.dataset.roadTurnRules = String(world.roadMetadata.turns.length);
     const qaHost = window as Window & { __lisboaQA?: Record<string, unknown> };
-    qaHost.__lisboaQA = { ...qaHost.__lisboaQA, captureRoadSurface: world.captureRoadSurface };
+    qaHost.__lisboaQA = {
+      ...qaHost.__lisboaQA,
+      captureRoadSurface: world.captureRoadSurface,
+      /** Streams the destination, then places the player (and car when driving). */
+      async teleport(x: number, z: number, heading = 0, drive = false) {
+        travelling = true;
+        try {
+          await streamer.update({ x, z });
+        } finally {
+          travelling = false;
+        }
+        const safe = safeGroundPoint(streamer.loaded.values(), { x, z }, heading);
+        const goal = { x: safe.x, y: 0, z: safe.z };
+        lastStreamFocus = goal;
+        const ground = { ...goal, y: groundHeight(goal) };
+        if (drive && !vehicle.state.driverId) vehicle.enter("player");
+        if (vehicle.state.driverId === "player") motor?.reset(ground, safe.heading);
+        else player.teleport(ground, safe.heading);
+        if (chase) chase.yaw = safe.heading;
+        return { x: safe.x, z: safe.z, heading: safe.heading, snapped: safe.snapped };
+      },
+      /** Drops the car below the terrain to exercise the fall-through watchdog. */
+      sinkCar() {
+        const v = vehicle.state;
+        motor?.reset({ ...v.position, y: v.position.y - 30 }, v.heading);
+      },
+      get recoveries() {
+        return recoveries;
+      },
+    };
     for (const source of world.sources) {
       const link = document.createElement("a");
       link.href = source.url;

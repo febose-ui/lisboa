@@ -325,10 +325,22 @@ export class WaterShoreField {
     }
   }
 
+  /**
+   * WebGL2 textures use immutable storage, so a resized image must release the
+   * old allocation first; otherwise the upload overflows the previous size.
+   */
+  private setImage(data: Uint8Array, width: number, height: number): void {
+    const previous = this.texture.image as { width?: number; height?: number } | undefined;
+    if (previous && (previous.width !== width || previous.height !== height)) {
+      this.texture.dispose();
+    }
+    this.texture.image = { data, width, height };
+    this.texture.needsUpdate = true;
+  }
+
   private uploadTexture(): void {
     if (this.columns < 1 || this.rows < 1) {
-      this.texture.image = { data: new Uint8Array(1), width: 1, height: 1 };
-      this.texture.needsUpdate = true;
+      this.setImage(new Uint8Array(1), 1, 1);
       return;
     }
     const data = new Uint8Array(this.columns * this.rows);
@@ -339,7 +351,6 @@ export class WaterShoreField {
         Math.min(255, Math.round((this.distances[index] as number) * scale)),
       );
     }
-    this.texture.image = { data, width: this.columns, height: this.rows };
-    this.texture.needsUpdate = true;
+    this.setImage(data, this.columns, this.rows);
   }
 }
