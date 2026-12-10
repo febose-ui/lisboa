@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#cdd8e5" />
+    <link rel="icon" href="data:," />
+    <title>LISBOA · W03 terrain</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #1d2826;
+        --paper: #f2eddf;
+        --accent: #8c3b2e;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #cdd8e5;
+        color: var(--ink);
+        font:
+          14px/1.45 "Iowan Old Style",
+          "Palatino Linotype",
+          Palatino,
+          Georgia,
+          serif;
+      }
+      #terrain-view {
+        position: fixed;
+        inset: 0;
+      }
+      #terrain-view canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      .panel {
+        position: fixed;
+        top: 16px;
+        left: 16px;
+        width: min(420px, calc(100vw - 32px));
+        padding: 16px 18px 14px;
+        background: color-mix(in srgb, var(--paper) 92%, transparent);
+        border: 1px solid #b9ad96;
+        border-radius: 4px;
+        box-shadow: 0 12px 30px rgb(20 34 40 / 22%);
+        backdrop-filter: blur(6px);
+      }
+      h1 {
+        margin: 0 0 2px;
+        font-size: 20px;
+        letter-spacing: 0.16em;
+        font-weight: 600;
+      }
+      h1 span {
+        display: block;
+        font-size: 10px;
+        letter-spacing: 0.34em;
+        text-transform: uppercase;
+        color: var(--accent);
+        margin-top: 3px;
+      }
+      .lede {
+        margin: 6px 0 12px;
+        font-size: 12.5px;
+        color: #4b554f;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin: 0 0 8px;
+        flex-wrap: wrap;
+      }
+      .label {
+        font-size: 11px;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: #5d665e;
+        margin-right: 2px;
+      }
+      button {
+        font: inherit;
+        font-size: 12px;
+        padding: 4px 10px;
+        border: 1px solid #9d927e;
+        border-radius: 3px;
+        background: #f9f5ea;
+        color: #2d3631;
+        cursor: pointer;
+      }
+      button:hover {
+        border-color: var(--accent);
+      }
+      button.active {
+        background: #2f4a41;
+        border-color: #2f4a41;
+        color: #f7f1e2;
+      }
+      label {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        color: #46514a;
+      }
+      input[type="checkbox"] {
+        accent-color: var(--accent);
+        margin: 0;
+      }
+      #stats {
+        margin: 10px 0 8px;
+        padding: 9px 10px;
+        background: #26332e;
+        color: #e8e1ce;
+        border-radius: 3px;
+        font:
+          11px/1.5 ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          monospace;
+        white-space: pre-wrap;
+        letter-spacing: 0.01em;
+      }
+      .hover {
+        margin: 0;
+        min-height: 2.9em;
+        font-size: 11.5px;
+        color: #3f4a43;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+      .credits {
+        position: fixed;
+        left: 16px;
+        bottom: 12px;
+        max-width: min(760px, calc(100vw - 32px));
+        padding: 6px 10px;
+        font-size: 10.5px;
+        line-height: 1.4;
+        color: #3f4d54;
+        background: color-mix(in srgb, #eef1f2 82%, transparent);
+        border-radius: 3px;
+      }
+      @media (max-width: 560px) {
+        .panel {
+          top: 8px;
+          left: 8px;
+          padding: 12px;
+        }
+        .lede {
+          display: none;
+        }
+        .credits {
+          left: 8px;
+          bottom: 8px;
+          font-size: 9.5px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="terrain-view"></div>
+    <header class="panel">
+      <h1>LISBOA <span>W03 terrain · Round 1</span></h1>
+      <p class="lede">
+        Real SRTM elevations, seam-safe heights and ground rays, three LODs and a five-way surface
+        splat. Drag to orbit; move the pointer to raycast the ground.
+      </p>
+      <div class="row" id="regions">
+        <span class="label">area</span>
+        <button type="button" data-region="monsanto" class="active">Monsanto</button>
+        <button type="button" data-region="alfama">Alfama</button>
+      </div>
+      <div class="row" id="lods">
+        <span class="label">LOD</span>
+        <button type="button" data-lod="0" class="active">0</button>
+        <button type="button" data-lod="1">1</button>
+        <button type="button" data-lod="2">2</button>
+      </div>
+      <div class="row">
+        <label><input type="checkbox" id="wireframe" /> wireframe</label>
+        <label><input type="checkbox" id="shadows" checked /> shadows</label>
+      </div>
+      <pre id="stats" aria-live="polite">building terrain…</pre>
+      <p id="hover" class="hover">Move the pointer over the terrain to raycast the ground</p>
+    </header>
+    <footer class="credits">
+      Elevation: NASA/USGS SRTM 1 arc-second, Skadi tiles (public domain). Road, landuse and palette
+      layouts are original demo content, not OSM. No Rockstar or GTA assets are used.
+    </footer>
+    <script type="module" src="/src/world/terrain/demo/main.ts"></script>
+  </body>
+</html>
