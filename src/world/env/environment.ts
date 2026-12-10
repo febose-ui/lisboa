@@ -48,6 +48,11 @@ export interface TagusEnvironmentOptions {
   readonly waterLevel?: number;
   /** Distance-to-shore field; `false` disables it and leaves open-water shading. */
   readonly shoreField?: boolean | ShoreFieldOptions;
+  /**
+   * Minimum seconds between shoreline-field rebuilds while chunks stream in.
+   * New water shades as deep until the next rebuild. Default 0.5 s.
+   */
+  readonly shoreRebuildSeconds?: number;
   /** Optional renderer for exposure control. Never required. */
   readonly renderer?: THREE.WebGLRenderer;
   readonly shadows?: boolean;
@@ -99,6 +104,7 @@ export class TagusEnvironment {
   private readonly fog: THREE.FogExp2;
   private readonly previousExposure: number | undefined;
   private shoreDirty = true;
+  private lastShoreRebuild = Number.NEGATIVE_INFINITY;
   private lastElapsed = 0;
   private wetness = 0;
   private disposed = false;
@@ -248,6 +254,7 @@ export class TagusEnvironment {
     if (!this.shoreField) return null;
     this.shoreField.rebuild([...this.loadedChunks.values()]);
     this.shoreDirty = false;
+    this.lastShoreRebuild = this.lastElapsed;
     return this.shoreField.stats;
   }
 
@@ -297,7 +304,16 @@ export class TagusEnvironment {
     this.fog.color.copy(palette.fog);
     this.fog.density = resolved.fogDensity;
 
-    if (this.shoreDirty) this.flushShoreField();
+    if (this.shoreDirty) {
+      const interval = Math.max(0, this.options.shoreRebuildSeconds ?? 0.5);
+      if (
+        this.shoreField === null ||
+        this.shoreField.stats.columns === 0 ||
+        clock.elapsedSeconds - this.lastShoreRebuild >= interval
+      ) {
+        this.flushShoreField();
+      }
+    }
     this.applyWaterUniforms(solar, sun, palette, resolved, clock.elapsedSeconds);
     this.updateWeatherSystems(resolved, palette, clock.elapsedSeconds, camera.position);
 

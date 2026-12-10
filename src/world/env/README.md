@@ -96,11 +96,13 @@ weather integration, morning/noon/night, rain and fog.
 4×2 tiles, 1,000 m × 500 m of Tagus bank:
 
 - 8 water chunks, 8 water draw calls, 890 triangles, ≈900 vertices; the water
-  geometry builds in under 1 ms per tile.
+  geometry builds in ≈0.8 ms per tile warm (6 ms per tile cold in Vitest).
 - Sky dome 1 draw / ≈960 triangles; rain 1 draw / 3,400 line vertices; mist 1
   draw / 2 triangles.
-- Shore field 168×85 cells at 6 m, rebuilt in ~5 ms for the eight-chunk fixture
-  (only on chunk-set changes).
+- Shore field 168×85 cells at 6 m (the demo setting; the default is 10 m),
+  rebuilt in ~16 ms for the eight-chunk fixture and throttled to one rebuild per
+  0.5 s while chunks stream in.
+- `TagusEnvironment.update` costs ≈0.14 ms per frame on this fixture (CPU only).
 - Demo draw calls: 20–24 (including ground, instanced town and ferry).
 
 Frame milliseconds are not comparable in headless Chromium (software

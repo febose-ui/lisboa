@@ -38,7 +38,7 @@ export interface ShoreFieldChunk {
   readonly water: WorldChunk["water"];
 }
 
-const DEFAULT_CELL_SIZE = 8;
+const DEFAULT_CELL_SIZE = 10;
 const DEFAULT_MAX_DISTANCE = 140;
 const DEFAULT_MAX_CELLS = 512 * 512;
 
