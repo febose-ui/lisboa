@@ -55,7 +55,7 @@ validateMission(value); // errors, never throws
 The validator mirrors `src/contracts/mission.schema.json` (strict properties, finite numbers,
 positive radii, localization keys `pt-PT` and `en`). It adds two runtime rules the JSON Schema
 cannot express: objective ids and mission ids must be unique so ordered lookup is unambiguous.
-`missions.test.ts` compiles the published schema with Ajv and checks both accept and reject the same
+`validation.test.ts` compiles the published schema with Ajv and checks both accept and reject the same
 fixtures.
 
 ## Missions
@@ -71,7 +71,7 @@ All five W12 briefs are contract-valid and complete deterministically through fi
 | `photo-tour-belem`         | Belém Tower → Padrão → Jerónimos → Comércio | four photograph objectives with `targetId` | €60    | fixture verified |
 
 Fixture events prove the ordered flow, timers, rewards and photo gating for every brief. The taxi
-fare and Alfragide → Baixa delivery are asserted step by step in `fixtures.test.ts`.
+fare and Alfragide → Baixa delivery are asserted step by step in `validation.test.ts`.
 
 ### Provisional placement
 
@@ -147,7 +147,8 @@ five-mission runs on load. It is a DOM HUD: 0 draw calls, 0 triangles.
 `src/gameplay/fixtures.ts` is original synthetic gameplay data; the place names and coordinates are
 real, the mission text and tuning are original. No game assets are used.
 
-Measured on this checkout with `npx vitest run src/gameplay/metrics.test.ts --reporter=verbose`:
+Measured on this checkout with the benchmark case in `src/gameplay/system.test.ts`
+(`npx vitest run src/gameplay/system.test.ts --reporter=verbose`):
 
 - 100 full five-mission runs: **37.4 ms** total, **0.374 ms per run**;
 - one versioned save: **494 bytes** (mission history after all five completions);
