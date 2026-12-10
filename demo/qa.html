@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>LISBOA · W15 QA console</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: ui-sans-serif, system-ui, sans-serif;
+        background: #0c1b1a;
+        color: #f4e6cc;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: grid;
+        grid-template-columns: minmax(280px, 340px) 1fr;
+        gap: 1.25rem;
+        padding: 1.25rem;
+        background:
+          radial-gradient(circle at 12% 8%, rgba(227, 155, 108, 0.16), transparent 34rem),
+          radial-gradient(circle at 88% 92%, rgba(40, 109, 104, 0.24), transparent 30rem), #0c1b1a;
+      }
+
+      aside {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+        min-width: 0;
+      }
+
+      h1 {
+        margin: 0;
+        font:
+          500 2rem/1.05 Georgia,
+          serif;
+        letter-spacing: 0.08em;
+      }
+
+      .subtitle {
+        margin: 0.5rem 0 0;
+        color: #d8c3a5;
+        font-size: 0.82rem;
+        line-height: 1.5;
+      }
+
+      .card {
+        border: 1px solid rgba(227, 155, 108, 0.35);
+        border-left: 3px solid #e39b6c;
+        background: rgba(13, 31, 30, 0.82);
+        padding: 0.9rem 1rem;
+        border-radius: 4px;
+      }
+
+      .card h2 {
+        margin: 0 0 0.6rem;
+        font-size: 0.72rem;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: #e39b6c;
+      }
+
+      dl {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 0.3rem 0.9rem;
+        margin: 0;
+        font:
+          0.8rem/1.5 ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          monospace;
+      }
+
+      dt {
+        color: #9fb8ad;
+      }
+
+      dd {
+        margin: 0;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .buttons {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+      }
+
+      button {
+        appearance: none;
+        border: 1px solid rgba(227, 155, 108, 0.6);
+        background: #15302e;
+        color: #fff3d9;
+        border-radius: 4px;
+        padding: 0.45rem 0.7rem;
+        font-size: 0.78rem;
+        cursor: pointer;
+      }
+
+      button:hover {
+        background: #1d4441;
+      }
+
+      button[data-primary="true"] {
+        background: #e39b6c;
+        border-color: #e39b6c;
+        color: #10201f;
+        font-weight: 600;
+      }
+
+      .note {
+        font-size: 0.75rem;
+        line-height: 1.55;
+        color: #b6c6bb;
+        margin: 0.5rem 0 0;
+      }
+
+      .note strong {
+        color: #f0c26a;
+      }
+
+      .stage {
+        position: relative;
+        align-self: start;
+        border: 1px solid rgba(227, 155, 108, 0.35);
+        background: #000;
+        min-height: 320px;
+        overflow: hidden;
+        border-radius: 4px;
+      }
+
+      .stage iframe {
+        display: block;
+        width: 100%;
+        aspect-ratio: 16 / 9;
+        border: 0;
+        background: #e7d6bc;
+      }
+
+      .caption {
+        display: flex;
+        justify-content: space-between;
+        gap: 1rem;
+        padding: 0.55rem 0.75rem;
+        font:
+          0.72rem/1.4 ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          monospace;
+        color: #b6c6bb;
+        background: rgba(13, 31, 30, 0.92);
+      }
+
+      .caption a {
+        color: #e39b6c;
+      }
+
+      .ok {
+        color: #8fd0a8;
+      }
+
+      .pending {
+        color: #f0c26a;
+      }
+
+      @media (max-width: 860px) {
+        body {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <aside>
+      <div>
+        <h1>LISBOA · QA</h1>
+        <p class="subtitle">
+          W15 harness console. Drives the Phase 0 scaffold in an iframe, injects the performance
+          overlay, and reports the same <code>#game</code> diagnostics the Playwright suite asserts.
+        </p>
+      </div>
+
+      <section class="card">
+        <h2>Diagnostics</h2>
+        <dl>
+          <dt>state</dt>
+          <dd id="d-state">—</dd>
+          <dt>frame</dt>
+          <dd id="d-frame">—</dd>
+          <dt>mode</dt>
+          <dd id="d-mode">—</dd>
+          <dt>position</dt>
+          <dd id="d-position">—</dd>
+          <dt>clock</dt>
+          <dd id="d-clock">—</dd>
+          <dt>fps</dt>
+          <dd id="d-fps">overlay off</dd>
+          <dt>draw calls</dt>
+          <dd id="d-draws">—</dd>
+          <dt>triangles</dt>
+          <dd id="d-tris">—</dd>
+          <dt>js heap</dt>
+          <dd id="d-heap">—</dd>
+          <dt>renderer</dt>
+          <dd id="d-renderer" style="text-align: left; overflow-wrap: anywhere">—</dd>
+        </dl>
+      </section>
+
+      <section class="card">
+        <h2>Controls</h2>
+        <div class="buttons">
+          <button id="overlay" data-primary="true" type="button">Start overlay</button>
+          <button id="walk" type="button">Walk 5 s</button>
+          <button id="drive" type="button">Drive 5 s</button>
+          <button id="reload" type="button">Reload game</button>
+        </div>
+        <p class="note">
+          Overlay and keyboard events only act on the same-origin game iframe. Walk feeds
+          <code>KeyW</code>; drive presses <code>E</code> then holds <code>W</code>.
+        </p>
+      </section>
+
+      <section class="card">
+        <h2>Coverage</h2>
+        <p class="note">
+          <span class="ok">Ready:</span> boot, 60 s walk, 60 s drive, cold-start/route budget,
+          performance overlay.
+        </p>
+        <p class="note">
+          <span class="pending">Gated:</span> OSM map + GPS route and top-down capture depend on W13
+          integration. Expected markers: <code>#game[data-map=ready]</code>,
+          <code>#game[data-route]</code> and <code>window.__lisboaQA.captureTopDown</code>.
+        </p>
+        <p class="note">
+          This page uses the synthetic Phase 0 fixture. Headless runs use SwiftShader; fps is not a
+          2020 laptop GPU benchmark.
+        </p>
+      </section>
+    </aside>
+
+    <main class="stage">
+      <iframe id="game-frame" src="/index.html" title="LISBOA game"></iframe>
+      <div class="caption">
+        <span id="caption">Phase 0 · Test scene</span>
+        <a href="/index.html" target="_blank" rel="noreferrer">open full screen</a>
+      </div>
+    </main>
+
+    <script>
+      (() => {
+        const frame = document.querySelector("#game-frame");
+        const fields = {
+          state: document.querySelector("#d-state"),
+          frame: document.querySelector("#d-frame"),
+          mode: document.querySelector("#d-mode"),
+          position: document.querySelector("#d-position"),
+          clock: document.querySelector("#d-clock"),
+          fps: document.querySelector("#d-fps"),
+          draws: document.querySelector("#d-draws"),
+          tris: document.querySelector("#d-tris"),
+          heap: document.querySelector("#d-heap"),
+          renderer: document.querySelector("#d-renderer"),
+        };
+        const caption = document.querySelector("#caption");
+        let overlayReady = false;
+        let actionTimer = 0;
+
+        function gameDocument() {
+          return frame.contentDocument;
+        }
+
+        function gameWindow() {
+          return frame.contentWindow;
+        }
+
+        function press(code, type = "keydown") {
+          const target = gameWindow();
+          if (!target) return;
+          target.dispatchEvent(new target.KeyboardEvent(type, { code, bubbles: true }));
+        }
+
+        function hold(code, milliseconds) {
+          press(code, "keydown");
+          window.clearTimeout(actionTimer);
+          actionTimer = window.setTimeout(() => press(code, "keyup"), milliseconds);
+        }
+
+        function refreshDiagnostics() {
+          const document_ = gameDocument();
+          const game = document_ && document_.querySelector("#game");
+          if (!game) {
+            caption.textContent = "game iframe not ready";
+            return;
+          }
+          fields.state.textContent = game.dataset.state ?? "—";
+          fields.frame.textContent = game.dataset.frame ?? "0";
+          fields.mode.textContent = game.dataset.mode ?? "—";
+          fields.position.textContent = game.dataset.position ?? "—";
+          const clock = document_.querySelector("#time");
+          fields.clock.textContent = clock ? clock.textContent : "—";
+
+          const perf = gameWindow() && gameWindow().LisboaPerf;
+          if (overlayReady && perf) {
+            const snapshot = perf.snapshot();
+            fields.fps.textContent = String(snapshot.fps);
+            fields.draws.textContent = snapshot.drawCallsPerFrame.toFixed(0);
+            fields.tris.textContent = Math.round(snapshot.trianglesPerFrame).toLocaleString(
+              "en-GB",
+            );
+            fields.heap.textContent =
+              snapshot.jsHeapMB === null ? "unavailable" : `${snapshot.jsHeapMB.toFixed(0)} MB`;
+            fields.renderer.textContent = snapshot.renderer || "unavailable";
+            const badges = [];
+            if (snapshot.context === "scaffold-fixture") badges.push("synthetic fixture");
+            if (snapshot.softwareRendering) badges.push("software raster");
+            caption.textContent = badges.join(" · ") || "game running";
+          } else {
+            const location = document_.querySelector("#game .location");
+            caption.textContent = location ? location.textContent : "game running";
+          }
+        }
+
+        function startOverlay() {
+          const target = gameWindow();
+          const document_ = gameDocument();
+          if (!target || !document_) {
+            fields.fps.textContent = "game not ready";
+            return;
+          }
+          if (target.LisboaPerf) {
+            target.LisboaPerf.start();
+            overlayReady = true;
+            fields.fps.textContent = "starting…";
+            return;
+          }
+          const script = document_.createElement("script");
+          script.src = "/tools/perf/overlay.js";
+          script.onload = () => {
+            target.LisboaPerf.start();
+            overlayReady = true;
+          };
+          document_.head.append(script);
+        }
+
+        document.querySelector("#overlay").addEventListener("click", startOverlay);
+
+        document.querySelector("#walk").addEventListener("click", () => {
+          if (!overlayReady) startOverlay();
+          hold("KeyW", 5000);
+        });
+
+        document.querySelector("#drive").addEventListener("click", () => {
+          if (!overlayReady) startOverlay();
+          press("KeyE");
+          window.setTimeout(() => {
+            const game = gameDocument() && gameDocument().querySelector("#game");
+            if (game && game.dataset.mode === "vehicle") hold("KeyW", 5000);
+          }, 200);
+        });
+
+        document.querySelector("#reload").addEventListener("click", () => {
+          overlayReady = false;
+          fields.fps.textContent = "overlay off";
+          fields.draws.textContent = "—";
+          fields.tris.textContent = "—";
+          fields.heap.textContent = "—";
+          fields.renderer.textContent = "—";
+          frame.contentWindow.location.reload();
+        });
+
+        frame.addEventListener("load", () => {
+          overlayReady = false;
+          fields.fps.textContent = "overlay off";
+        });
+
+        window.setInterval(refreshDiagnostics, 500);
+        refreshDiagnostics();
+      })();
+    </script>
+  </body>
+</html>
