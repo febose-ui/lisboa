@@ -1,0 +1,614 @@
+import type { PolygonFootprint, Vec2, Vec3 } from "../../contracts";
+import { footprintCentroid, ringArea, type NormalizedFootprint } from "./footprint";
+import type { ResolvedBuildingHeight } from "./height";
+
+/**
+ * Deliberately small pitched-roof vocabulary. OSM roof shapes outside this set
+ * (mansard, gambrel, saltbox, dome, …) fall back to the flat round-1 roof.
+ */
+export type RoofShape = "flat" | "gabled" | "hipped" | "pyramidal" | "skillion";
+
+/** `undefined` means the tag was absent; `unsupported` is an explicit fallback. */
+export type ParsedRoofShape = RoofShape | "unsupported";
+
+export interface RoofFace {
+  /** Windings are already corrected: roof faces point up, gables point outward. */
+  readonly a: Vec3;
+  readonly b: Vec3;
+  readonly c: Vec3;
+  readonly kind: "roof" | "gable";
+}
+
+export interface RoofRidge {
+  readonly start: Vec2;
+  readonly end: Vec2;
+}
+
+export interface PitchedRoofPlan {
+  readonly shape: Exclude<RoofShape, "flat">;
+  /** Whether the shape came from `roof:shape` or from the conservative default. */
+  readonly shapeSource: "tag" | "default";
+  /** Horizontal wall top. Walls stop here when a plan is produced. */
+  readonly eaveY: number;
+  /** Highest roof point. Always `ResolvedBuildingHeight.topY`. */
+  readonly ridgeY: number;
+  readonly roofHeight: number;
+  readonly ridge: RoofRidge | null;
+  readonly faces: readonly RoofFace[];
+}
+
+export const DEFAULT_ROOF_PITCH_DEGREES = 30;
+/** Roofs never consume more than this share of the wall-plus-roof height. */
+export const MAX_ROOF_HEIGHT_FRACTION = 0.45;
+export const MIN_PITCHED_ROOF_HEIGHT = 0.5;
+export const MAX_PITCHED_ROOF_HEIGHT = 8;
+/** Covered-area threshold for treating a footprint as a rectangle. */
+export const RECTANGLE_COVERAGE = 0.94;
+
+const SHAPE_ALIASES: Readonly<Record<string, RoofShape>> = {
+  flat: "flat",
+  gabled: "gabled",
+  gable: "gabled",
+  hipped: "hipped",
+  hip: "hipped",
+  pyramidal: "pyramidal",
+  pyramid: "pyramidal",
+  skillion: "skillion",
+  shed: "skillion",
+  lean_to: "skillion",
+};
+
+const COMPASS_DEGREES: Readonly<Record<string, number>> = {
+  n: 0,
+  north: 0,
+  ne: 45,
+  northeast: 45,
+  e: 90,
+  east: 90,
+  se: 135,
+  southeast: 135,
+  s: 180,
+  south: 180,
+  sw: 225,
+  southwest: 225,
+  w: 270,
+  west: 270,
+  nw: 315,
+  northwest: 315,
+};
+
+function normalizeKey(value: string): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_");
+}
+
+export function parseRoofShape(value: string | undefined): ParsedRoofShape | undefined {
+  if (value === undefined) return undefined;
+  const key = normalizeKey(value);
+  if (key === "") return undefined;
+  return SHAPE_ALIASES[key] ?? "unsupported";
+}
+
+/** `roof:angle` in degrees, accepting a trailing degree symbol. */
+export function parseRoofAngle(value: string | undefined): number | undefined {
+  if (value === undefined) return undefined;
+  const match = /^([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*°?$/.exec(value.trim());
+  if (!match) return undefined;
+  const degrees = Number(match[1]);
+  if (!Number.isFinite(degrees) || degrees <= 0 || degrees >= 85) return undefined;
+  return degrees;
+}
+
+/**
+ * `roof:direction` as a compass bearing in degrees. Accepts a number (0 = north,
+ * 90 = east) or one of the eight compass names.
+ */
+export function parseRoofDirection(value: string | undefined): number | undefined {
+  if (value === undefined) return undefined;
+  const text = value.trim().toLowerCase();
+  if (text === "") return undefined;
+  const compass = COMPASS_DEGREES[text];
+  if (compass !== undefined) return compass;
+  const match = /^([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*°?$/.exec(text);
+  if (!match) return undefined;
+  const degrees = Number(match[1]);
+  if (!Number.isFinite(degrees)) return undefined;
+  return ((degrees % 360) + 360) % 360;
+}
+
+export function parseRoofOrientation(value: string | undefined): "along" | "across" | undefined {
+  if (value === undefined) return undefined;
+  const key = normalizeKey(value);
+  if (key === "along") return "along";
+  if (key === "across") return "across";
+  return undefined;
+}
+
+function crossY(a: Vec2, b: Vec2, c: Vec2): number {
+  return (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x);
+}
+
+function isConvexRing(ring: readonly Vec2[]): boolean {
+  if (ring.length < 3) return false;
+  let sign = 0;
+  for (let index = 0; index < ring.length; index++) {
+    const a = ring[index] as Vec2;
+    const b = ring[(index + 1) % ring.length] as Vec2;
+    const c = ring[(index + 2) % ring.length] as Vec2;
+    const cross = crossY(a, b, c);
+    if (Math.abs(cross) < 1e-9) continue;
+    const next = cross > 0 ? 1 : -1;
+    if (sign === 0) sign = next;
+    else if (sign !== next) return false;
+  }
+  return sign !== 0;
+}
+
+/** Monotone-chain hull in the contract's x/z plane. */
+function convexHull(points: readonly Vec2[]): Vec2[] {
+  const sorted = [...points].sort((a, b) => (a.x === b.x ? a.z - b.z : a.x - b.x));
+  if (sorted.length < 3) return sorted;
+  const half = (source: readonly Vec2[]): Vec2[] => {
+    const result: Vec2[] = [];
+    for (const point of source) {
+      while (result.length >= 2) {
+        const a = result[result.length - 2] as Vec2;
+        const b = result[result.length - 1] as Vec2;
+        if (crossY(a, b, point) > 1e-9) break;
+        result.pop();
+      }
+      result.push(point);
+    }
+    result.pop();
+    return result;
+  };
+  const lower = half(sorted);
+  const upper = half([...sorted].reverse());
+  return [...lower, ...upper];
+}
+
+interface AlignedRect {
+  readonly centre: Vec2;
+  /** Long axis of the rectangle, unit length. */
+  readonly axis: Vec2;
+  /** `axis` rotated 90° clockwise in x/z, unit length. */
+  readonly perpendicular: Vec2;
+  readonly halfAlong: number;
+  readonly halfAcross: number;
+  readonly area: number;
+  readonly corners: readonly [Vec2, Vec2, Vec2, Vec2];
+}
+
+function rectForAxis(points: readonly Vec2[], rawAxis: Vec2): AlignedRect | undefined {
+  const length = Math.hypot(rawAxis.x, rawAxis.z);
+  if (length <= 1e-9) return undefined;
+  const axis = { x: rawAxis.x / length, z: rawAxis.z / length };
+  const perpendicular = { x: -axis.z, z: axis.x };
+  let minAlong = Number.POSITIVE_INFINITY;
+  let maxAlong = Number.NEGATIVE_INFINITY;
+  let minAcross = Number.POSITIVE_INFINITY;
+  let maxAcross = Number.NEGATIVE_INFINITY;
+  for (const point of points) {
+    const along = point.x * axis.x + point.z * axis.z;
+    const across = point.x * perpendicular.x + point.z * perpendicular.z;
+    if (along < minAlong) minAlong = along;
+    if (along > maxAlong) maxAlong = along;
+    if (across < minAcross) minAcross = across;
+    if (across > maxAcross) maxAcross = across;
+  }
+  if (!(maxAlong > minAlong) || !(maxAcross > minAcross)) return undefined;
+
+  const centreAlong = (minAlong + maxAlong) / 2;
+  const centreAcross = (minAcross + maxAcross) / 2;
+  const centre = {
+    x: centreAlong * axis.x + centreAcross * perpendicular.x,
+    z: centreAlong * axis.z + centreAcross * perpendicular.z,
+  };
+  const halfAlong = (maxAlong - minAlong) / 2;
+  const halfAcross = (maxAcross - minAcross) / 2;
+  const corner = (along: number, across: number): Vec2 => ({
+    x: centre.x + axis.x * along + perpendicular.x * across,
+    z: centre.z + axis.z * along + perpendicular.z * across,
+  });
+  const area = (maxAlong - minAlong) * (maxAcross - minAcross);
+  return {
+    centre,
+    axis,
+    perpendicular,
+    halfAlong,
+    halfAcross,
+    area,
+    corners: [
+      corner(-halfAlong, -halfAcross),
+      corner(halfAlong, -halfAcross),
+      corner(halfAlong, halfAcross),
+      corner(-halfAlong, halfAcross),
+    ],
+  };
+}
+
+/** Minimum-area enclosing rectangle, with `axis` oriented along the long side. */
+function minimumAreaRectangle(points: readonly Vec2[]): AlignedRect | undefined {
+  const hull = convexHull(points);
+  if (hull.length < 3) return undefined;
+  let best: AlignedRect | undefined;
+  for (let index = 0; index < hull.length; index++) {
+    const a = hull[index] as Vec2;
+    const b = hull[(index + 1) % hull.length] as Vec2;
+    const candidate = rectForAxis(hull, { x: b.x - a.x, z: b.z - a.z });
+    if (!candidate) continue;
+    if (!best || candidate.area < best.area - 1e-6) best = candidate;
+  }
+  return best;
+}
+
+function longAxisRect(rect: AlignedRect): AlignedRect {
+  if (rect.halfAcross > rect.halfAlong) {
+    return {
+      centre: rect.centre,
+      axis: rect.perpendicular,
+      perpendicular: rect.axis,
+      halfAlong: rect.halfAcross,
+      halfAcross: rect.halfAlong,
+      area: rect.area,
+      corners: rect.corners,
+    };
+  }
+  return rect;
+}
+
+function slopeDirection(bearingDegrees: number): Vec2 {
+  const radians = (bearingDegrees * Math.PI) / 180;
+  return { x: Math.sin(radians), z: -Math.cos(radians) };
+}
+
+/** Ridge runs perpendicular to the direction the roof sheds water toward. */
+function ridgeDirection(bearingDegrees: number): Vec2 {
+  const radians = (bearingDegrees * Math.PI) / 180;
+  return { x: Math.cos(radians), z: Math.sin(radians) };
+}
+
+function cross(a: Vec3, b: Vec3, c: Vec3): Vec3 {
+  const abx = b.x - a.x;
+  const aby = b.y - a.y;
+  const abz = b.z - a.z;
+  const acx = c.x - a.x;
+  const acy = c.y - a.y;
+  const acz = c.z - a.z;
+  return {
+    x: aby * acz - abz * acy,
+    y: abz * acx - abx * acz,
+    z: abx * acy - aby * acx,
+  };
+}
+
+function lengthOf(vector: Vec3): number {
+  return Math.hypot(vector.x, vector.y, vector.z);
+}
+
+function upwardFace(a: Vec3, b: Vec3, c: Vec3, kind: RoofFace["kind"]): RoofFace | undefined {
+  const normal = cross(a, b, c);
+  if (lengthOf(normal) <= 1e-9) return undefined;
+  return normal.y >= 0 ? { a, b, c, kind } : { a, b: c, c: b, kind };
+}
+
+function outwardFace(
+  a: Vec3,
+  b: Vec3,
+  c: Vec3,
+  hint: Vec2,
+  kind: RoofFace["kind"],
+): RoofFace | undefined {
+  const normal = cross(a, b, c);
+  if (lengthOf(normal) <= 1e-9) return undefined;
+  const dot = normal.x * hint.x + normal.z * hint.z;
+  return dot >= 0 ? { a, b, c, kind } : { a, b: c, c: b, kind };
+}
+
+function quadUpward(a: Vec3, b: Vec3, c: Vec3, d: Vec3): RoofFace[] {
+  const faces: RoofFace[] = [];
+  const first = upwardFace(a, b, c, "roof");
+  const second = upwardFace(a, c, d, "roof");
+  if (first) faces.push(first);
+  if (second) faces.push(second);
+  return faces;
+}
+
+function quadOutward(
+  a: Vec3,
+  b: Vec3,
+  c: Vec3,
+  d: Vec3,
+  hint: Vec2,
+  kind: RoofFace["kind"],
+): RoofFace[] {
+  const faces: RoofFace[] = [];
+  const first = outwardFace(a, b, c, hint, kind);
+  const second = outwardFace(a, c, d, hint, kind);
+  if (first) faces.push(first);
+  if (second) faces.push(second);
+  return faces;
+}
+
+interface RoofHeights {
+  readonly eaveY: number;
+  readonly ridgeY: number;
+  readonly roofHeight: number;
+}
+
+function resolveRoofHeights(
+  totalHeight: number,
+  requestedRise: number,
+  topY: number,
+): RoofHeights | undefined {
+  const budget = Math.min(totalHeight * MAX_ROOF_HEIGHT_FRACTION, MAX_PITCHED_ROOF_HEIGHT);
+  if (budget < MIN_PITCHED_ROOF_HEIGHT) return undefined;
+  let roofHeight = Math.min(requestedRise, budget);
+  roofHeight = Math.max(roofHeight, Math.min(MIN_PITCHED_ROOF_HEIGHT, budget));
+  if (roofHeight >= totalHeight - 0.25) return undefined;
+  return { eaveY: topY - roofHeight, ridgeY: topY, roofHeight };
+}
+
+function taggedRise(
+  tags: Readonly<Record<string, string>>,
+  resolved: ResolvedBuildingHeight,
+  defaultRise: number,
+): number {
+  if (resolved.roofHeight > 0) return resolved.roofHeight;
+  const angle = parseRoofAngle(tags["roof:angle"]);
+  if (angle !== undefined)
+    return (
+      defaultRise *
+      (Math.tan((angle * Math.PI) / 180) / Math.tan((DEFAULT_ROOF_PITCH_DEGREES * Math.PI) / 180))
+    );
+  return defaultRise;
+}
+
+/**
+ * Plan one pitched roof. Returns `undefined` whenever the footprint or tags are
+ * outside the supported set, which the caller renders as the round-1 flat roof.
+ *
+ * The ridge always sits at `resolved.topY`, so a tagged total height is kept.
+ * The walls stop at the returned `eaveY` and the roof occupies the difference.
+ */
+export function planPitchedRoof(
+  footprint: PolygonFootprint,
+  normalized: NormalizedFootprint,
+  tags: Readonly<Record<string, string>>,
+  resolved: ResolvedBuildingHeight,
+): PitchedRoofPlan | undefined {
+  if (normalized.holes.length > 0) return undefined;
+
+  const taggedShape = parseRoofShape(tags["roof:shape"]);
+  if (taggedShape === "flat" || taggedShape === "unsupported") return undefined;
+
+  const ring = normalized.outer;
+  if (ring.length < 3) return undefined;
+  const minRect = minimumAreaRectangle(ring);
+  if (!minRect) return undefined;
+  const coverage = normalized.outerArea / minRect.area;
+  const rectangleLike = Number.isFinite(coverage) && coverage >= RECTANGLE_COVERAGE;
+  const rect = longAxisRect(minRect);
+  const aspect = rect.halfAcross > 0 ? rect.halfAlong / rect.halfAcross : 0;
+
+  let shape: Exclude<RoofShape, "flat">;
+  let shapeSource: PitchedRoofPlan["shapeSource"];
+  if (taggedShape !== undefined) {
+    shape = taggedShape;
+    shapeSource = "tag";
+  } else if (rectangleLike) {
+    shape = aspect >= 1.15 ? "gabled" : "hipped";
+    shapeSource = "default";
+  } else {
+    return undefined;
+  }
+
+  const totalHeight = resolved.topY - resolved.baseY;
+  if (!(totalHeight > 0.5)) return undefined;
+
+  if (shape === "pyramidal") {
+    if (!isConvexRing(ring)) return undefined;
+    const centre = footprintCentroid(footprint);
+    const rise = taggedRise(
+      tags,
+      resolved,
+      Math.min(rect.halfAlong, rect.halfAcross) *
+        Math.tan((DEFAULT_ROOF_PITCH_DEGREES * Math.PI) / 180),
+    );
+    const heights = resolveRoofHeights(totalHeight, rise, resolved.topY);
+    if (!heights) return undefined;
+    const apex: Vec3 = { x: centre.x, y: heights.ridgeY, z: centre.z };
+    const faces: RoofFace[] = [];
+    for (let index = 0; index < ring.length; index++) {
+      const a = ring[index] as Vec2;
+      const b = ring[(index + 1) % ring.length] as Vec2;
+      const face = upwardFace(
+        { x: a.x, y: heights.eaveY, z: a.z },
+        { x: b.x, y: heights.eaveY, z: b.z },
+        apex,
+        "roof",
+      );
+      if (face) faces.push(face);
+    }
+    if (faces.length < 3) return undefined;
+    return {
+      shape,
+      shapeSource,
+      ...heights,
+      ridge: { start: centre, end: centre },
+      faces,
+    };
+  }
+
+  if (!rectangleLike) return undefined;
+
+  const direction = parseRoofDirection(tags["roof:direction"]);
+  const orientation = parseRoofOrientation(tags["roof:orientation"]);
+  let orientedRect = rect;
+  if (direction !== undefined) {
+    orientedRect = rectForAxis(convexHull(ring), ridgeDirection(direction)) ?? rect;
+  } else if (orientation === "across") {
+    orientedRect = {
+      centre: rect.centre,
+      axis: rect.perpendicular,
+      perpendicular: rect.axis,
+      halfAlong: rect.halfAcross,
+      halfAcross: rect.halfAlong,
+      area: rect.area,
+      corners: rect.corners,
+    };
+  }
+
+  const { centre, axis, perpendicular, halfAlong, halfAcross } = orientedRect;
+  if (halfAlong < 0.5 || halfAcross < 0.5) return undefined;
+
+  const rise = taggedRise(
+    tags,
+    resolved,
+    halfAcross * Math.tan((DEFAULT_ROOF_PITCH_DEGREES * Math.PI) / 180),
+  );
+  const heights = resolveRoofHeights(totalHeight, rise, resolved.topY);
+  if (!heights) return undefined;
+
+  const point = (along: number, across: number, y: number): Vec3 => ({
+    x: centre.x + axis.x * along + perpendicular.x * across,
+    y,
+    z: centre.z + axis.z * along + perpendicular.z * across,
+  });
+  const faces: RoofFace[] = [];
+  let ridge: RoofRidge | null = null;
+
+  if (shape === "skillion") {
+    const slope = direction !== undefined ? slopeDirection(direction) : perpendicular;
+    const lowSign = perpendicular.x * slope.x + perpendicular.z * slope.z >= 0 ? 1 : -1;
+    const lowAcross = lowSign * halfAcross;
+    const highAcross = -lowAcross;
+    const highHint = { x: perpendicular.x * -lowSign, z: perpendicular.z * -lowSign };
+    faces.push(
+      ...quadUpward(
+        point(-halfAlong, highAcross, heights.ridgeY),
+        point(halfAlong, highAcross, heights.ridgeY),
+        point(halfAlong, lowAcross, heights.eaveY),
+        point(-halfAlong, lowAcross, heights.eaveY),
+      ),
+      ...quadOutward(
+        point(-halfAlong, highAcross, heights.eaveY),
+        point(halfAlong, highAcross, heights.eaveY),
+        point(halfAlong, highAcross, heights.ridgeY),
+        point(-halfAlong, highAcross, heights.ridgeY),
+        highHint,
+        "gable",
+      ),
+    );
+    for (const along of [-halfAlong, halfAlong]) {
+      const face = outwardFace(
+        point(along, highAcross, heights.eaveY),
+        point(along, lowAcross, heights.eaveY),
+        point(along, highAcross, heights.ridgeY),
+        { x: axis.x * Math.sign(along), z: axis.z * Math.sign(along) },
+        "gable",
+      );
+      if (face) faces.push(face);
+    }
+    ridge = {
+      start: { x: point(-halfAlong, highAcross, 0).x, z: point(-halfAlong, highAcross, 0).z },
+      end: { x: point(halfAlong, highAcross, 0).x, z: point(halfAlong, highAcross, 0).z },
+    };
+  } else if (shape === "gabled") {
+    const ridgeStart = point(-halfAlong, 0, heights.ridgeY);
+    const ridgeEnd = point(halfAlong, 0, heights.ridgeY);
+    faces.push(
+      ...quadUpward(
+        point(-halfAlong, -halfAcross, heights.eaveY),
+        point(halfAlong, -halfAcross, heights.eaveY),
+        ridgeEnd,
+        ridgeStart,
+      ),
+      ...quadUpward(
+        point(-halfAlong, halfAcross, heights.eaveY),
+        point(halfAlong, halfAcross, heights.eaveY),
+        ridgeEnd,
+        ridgeStart,
+      ),
+    );
+    for (const along of [-halfAlong, halfAlong]) {
+      const face = outwardFace(
+        point(along, -halfAcross, heights.eaveY),
+        point(along, halfAcross, heights.eaveY),
+        point(along, 0, heights.ridgeY),
+        { x: axis.x * Math.sign(along), z: axis.z * Math.sign(along) },
+        "gable",
+      );
+      if (face) faces.push(face);
+    }
+    ridge = {
+      start: { x: ridgeStart.x, z: ridgeStart.z },
+      end: { x: ridgeEnd.x, z: ridgeEnd.z },
+    };
+  } else {
+    // Hipped: all four faces slope up to a possibly shortened ridge.
+    const inset = Math.min(halfAcross, halfAlong);
+    const ridgeStart = point(-halfAlong + inset, 0, heights.ridgeY);
+    const ridgeEnd = point(halfAlong - inset, 0, heights.ridgeY);
+    faces.push(
+      ...quadUpward(
+        point(-halfAlong, -halfAcross, heights.eaveY),
+        point(halfAlong, -halfAcross, heights.eaveY),
+        ridgeEnd,
+        ridgeStart,
+      ),
+      ...quadUpward(
+        point(-halfAlong, halfAcross, heights.eaveY),
+        point(halfAlong, halfAcross, heights.eaveY),
+        ridgeEnd,
+        ridgeStart,
+      ),
+    );
+    for (const along of [-halfAlong, halfAlong]) {
+      const face = upwardFace(
+        point(along, -halfAcross, heights.eaveY),
+        point(along, halfAcross, heights.eaveY),
+        along < 0 ? ridgeStart : ridgeEnd,
+        "roof",
+      );
+      if (face) faces.push(face);
+    }
+    ridge = {
+      start: { x: ridgeStart.x, z: ridgeStart.z },
+      end: { x: ridgeEnd.x, z: ridgeEnd.z },
+    };
+  }
+
+  if (faces.length < 2) return undefined;
+  return {
+    shape,
+    shapeSource,
+    ...heights,
+    ridge,
+    faces,
+  };
+}
+
+/** Debug helper: horizontal footprint area covered by a plan's roof triangles. */
+export function roofPlanArea(plan: PitchedRoofPlan): number {
+  let area = 0;
+  for (const face of plan.faces) {
+    if (face.kind !== "roof") continue;
+    area +=
+      Math.abs(
+        (face.b.x - face.a.x) * (face.c.z - face.a.z) -
+          (face.b.z - face.a.z) * (face.c.x - face.a.x),
+      ) / 2;
+  }
+  return area;
+}
+
+/** Exposed for tests: validate the rectangle heuristic without a full plan. */
+export function footprintRectangleCoverage(outer: readonly Vec2[]): number | undefined {
+  if (outer.length < 3) return undefined;
+  const rect = minimumAreaRectangle(outer);
+  if (!rect) return undefined;
+  return ringArea(outer) / rect.area;
+}

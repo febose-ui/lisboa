@@ -17,10 +17,11 @@ import {
   loadBuildingsFixture,
 } from "./src/world/buildings";
 
-const fixture = loadBuildingsFixture("grey-district"); // or "seam-block" / "dense-blocks"
+const fixture = loadBuildingsFixture("grey-district"); // or "seam-block" / "dense-blocks" / "roof-study"
 const material = createBuildingMassingMaterial();
 const { group, totals } = buildBuildingsGroup(fixture.chunks, material, {
   sampler: fixture.sampler, // optional TerrainSampler for foundations
+  pitchedRoofs: true, // opt-in; omit or false for the round-1 flat massing
 });
 scene.add(group);
 // later
@@ -62,14 +63,40 @@ stats count clamped footprints.
 - Foundation walls reach the lowest sampled ground under the footprint (including courtyards), with
   a 0.25 m skirt when `TerrainSampler` is injected.
 
+### Pitched roofs (opt-in)
+
+`pitchedRoofs: true` replaces the flat cap on supported buildings with modest original geometry.
+The default is `false`, so every existing caller keeps byte-identical round-1 massing.
+
+- Shapes: `roof:shape=gabled|hipped|pyramidal|skillion`, plus `skillion` aliases `shed` and
+  `lean_to`. Missing shapes use a conservative default: gabled on long rectangles (aspect ≥ 1.15),
+  hipped on square-ish ones.
+- Tags: `roof:height` sets the roof rise; otherwise `roof:levels` (through the height resolver),
+  `roof:angle`, or a 30° pitch scaled by the slope run. `roof:direction` is a compass bearing or
+  N/NE/… for the downhill direction; the ridge is perpendicular. `roof:orientation=along|across`
+  rotates the ridge relative to the long side when no direction is tagged.
+- Heights: the ridge always stays at `resolveBuildingHeight().topY`, so an explicitly tagged total
+  height is preserved. Walls stop at the eave (`topY - roof rise`) and the roof occupies the
+  difference; roofs never take more than 45% of the building height.
+- Fallbacks (flat roof): courtyards or other holes, footprints touching a chunk seam (W02 clips
+  them), non-convex or non-rectangular outlines (minimum-area rectangle coverage below 0.94),
+  unsupported shapes such as `mansard` and `gambrel`, and degenerate slivers.
+- LOD 0 and LOD 1 keep pitched roofs; LOD 2 is the flat solid block.
+- Roof planes are up-facing, gable and mono-pitch fills use the wall tint, all in the same chunk
+  mesh and draw call. No vertex attribute was added; the flat-shaded massing material needs none.
+
+`BuildingsMeshStats` adds `pitchedRoofs` and `roofGableTriangles`. `planPitchedRoof` and the tag
+parsers are exported for tests and future facade work.
+
 ## Counters
 
 `BuildingsMeshStats` reports buildings, accepted/rejected/clamped footprints, wall quads, roof
-triangles, skipped seam walls, vertices, triangles, draw calls, estimated bytes, Y range and build
-milliseconds. The demo prints the same values plus renderer draw calls and frame time.
+triangles, pitched roofs, gable triangles, skipped seam walls, vertices, triangles, draw calls,
+estimated bytes, Y range and build milliseconds. The demo prints the same values plus renderer draw
+calls and frame time.
 
 ## Deferred
 
-Procedural Pombaline facades, azulejo panels, balconies, terracotta pitched roofs, shop fronts,
-pastel palettes, night window lighting, instancing and batching are later milestones. Round 1 keeps
-the shared material grey and uses one mesh per chunk.
+Roof overhangs/eaves, terracotta roof colours, procedural Pombaline facades, azulejo panels,
+balconies, shop fronts, pastel palettes, night window lighting, instancing and batching are later
+milestones. Pitched roofs are currently opt-in and share the grey massing material.

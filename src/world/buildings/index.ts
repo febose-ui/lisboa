@@ -51,6 +51,21 @@ export type {
   ResolvedBuildingHeight,
   Tint,
 } from "./height";
+export {
+  DEFAULT_ROOF_PITCH_DEGREES,
+  MAX_PITCHED_ROOF_HEIGHT,
+  MAX_ROOF_HEIGHT_FRACTION,
+  MIN_PITCHED_ROOF_HEIGHT,
+  RECTANGLE_COVERAGE,
+  footprintRectangleCoverage,
+  parseRoofAngle,
+  parseRoofDirection,
+  parseRoofOrientation,
+  parseRoofShape,
+  planPitchedRoof,
+  roofPlanArea,
+} from "./roof";
+export type { ParsedRoofShape, PitchedRoofPlan, RoofFace, RoofRidge, RoofShape } from "./roof";
 export { createBuildingMassingMaterial, disposeBuildingMassingMaterial } from "./material";
 export {
   CHUNK_SEAM_EPSILON,

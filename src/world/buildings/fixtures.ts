@@ -10,7 +10,7 @@ import {
   type WorldChunk,
 } from "../../contracts";
 
-export type BuildingsFixtureName = "grey-district" | "seam-block" | "dense-blocks";
+export type BuildingsFixtureName = "grey-district" | "seam-block" | "dense-blocks" | "roof-study";
 
 export interface BuildingsFixture {
   readonly name: BuildingsFixtureName;
@@ -498,10 +498,164 @@ function denseBlocks(): BuildingsFixture {
   };
 }
 
+/**
+ * Original roof-shape study: one 250 m tile with a gabled long house, a rotated
+ * gable, a hipped square, a pyramidal pentagon, a skillion, the two default
+ * heuristics and three deliberate flat fallbacks (mansard, courtyard, seam).
+ */
+function roofStudy(): BuildingsFixture {
+  const bounds = tileBounds(0, 0);
+  const ground = 15;
+  const grid = rampHeightGrid(bounds, 5, 5, () => ground);
+
+  const rotated = ((): GeoArea => {
+    const centre = { x: 50, z: 55 };
+    const angle = (25 * Math.PI) / 180;
+    const along = { x: Math.cos(angle) * 22, z: Math.sin(angle) * 22 };
+    const across = { x: -Math.sin(angle) * 8, z: Math.cos(angle) * 8 };
+    const corner = (alongSign: number, acrossSign: number) => ({
+      x: centre.x + along.x * alongSign + across.x * acrossSign,
+      z: centre.z + along.z * alongSign + across.z * acrossSign,
+    });
+    return {
+      id: "roof:gabled-rotated",
+      tags: {
+        building: "yes",
+        height: "16",
+        "roof:shape": "gabled",
+        "roof:direction": "0",
+      },
+      footprint: {
+        outer: [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)],
+        holes: [],
+      },
+    };
+  })();
+
+  const chunk = makeChunk("0,0", grid, [
+    rectangle(
+      "roof:gabled-long",
+      { building: "yes", height: "18", "roof:shape": "gabled", "roof:height": "2.6" },
+      110,
+      20,
+      160,
+      40,
+    ),
+    rotated,
+    rectangle(
+      "roof:hipped-square",
+      { building: "yes", height: "15", "roof:shape": "hipped" },
+      175,
+      20,
+      205,
+      50,
+    ),
+    {
+      id: "roof:pyramidal",
+      tags: { building: "yes", height: "14", "roof:shape": "pyramidal" },
+      footprint: {
+        outer: [
+          { x: 40, z: 105 },
+          { x: 80, z: 100 },
+          { x: 92, z: 126 },
+          { x: 62, z: 145 },
+          { x: 34, z: 130 },
+        ],
+        holes: [],
+      },
+    },
+    rectangle(
+      "roof:skillion",
+      {
+        building: "yes",
+        height: "12",
+        "roof:shape": "skillion",
+        "roof:direction": "E",
+      },
+      100,
+      70,
+      130,
+      92,
+    ),
+    rectangle(
+      "roof:mansard-fallback",
+      { building: "yes", height: "17", "roof:shape": "mansard" },
+      160,
+      80,
+      200,
+      110,
+    ),
+    {
+      id: "roof:courtyard-fallback",
+      tags: { building: "yes", height: "16", "roof:shape": "hipped" },
+      footprint: {
+        outer: [
+          { x: 30, z: 150 },
+          { x: 90, z: 150 },
+          { x: 90, z: 210 },
+          { x: 30, z: 210 },
+        ],
+        holes: [
+          [
+            { x: 50, z: 168 },
+            { x: 74, z: 168 },
+            { x: 74, z: 194 },
+            { x: 50, z: 194 },
+          ],
+        ],
+      },
+    },
+    {
+      id: "roof:concave-fallback",
+      tags: { building: "yes", height: "15", "roof:shape": "gabled" },
+      footprint: {
+        outer: [
+          { x: 130, z: 150 },
+          { x: 190, z: 150 },
+          { x: 190, z: 178 },
+          { x: 162, z: 178 },
+          { x: 162, z: 210 },
+          { x: 130, z: 210 },
+        ],
+        holes: [],
+      },
+    },
+    rectangle(
+      "roof:seam-fallback",
+      { building: "yes", height: "16", "roof:shape": "gabled" },
+      210,
+      150,
+      250,
+      200,
+    ),
+    rectangle("roof:default-long", { building: "yes", "building:levels": "3" }, 20, 20, 40, 70),
+    rectangle(
+      "roof:default-square",
+      { building: "yes", "building:levels": "3" },
+      150,
+      120,
+      180,
+      150,
+    ),
+  ]);
+
+  return {
+    name: "roof-study",
+    label: "Roof shape study",
+    description:
+      "Eleven masses on flat ground: gabled, rotated gabled, hipped, pyramidal, skillion, two default heuristics and flat fallbacks for mansard, courtyard, concave and seam footprints.",
+    chunks: [chunk],
+    sampler: createFixtureTerrainSampler([grid]),
+    minHeight: ground,
+    maxHeight: ground,
+  };
+}
+
 export function loadBuildingsFixture(
   name: BuildingsFixtureName = "grey-district",
 ): BuildingsFixture {
   if (name === "seam-block") return seamBlock();
   if (name === "dense-blocks") return denseBlocks();
+  if (name === "roof-study") return roofStudy();
   return greyDistrict();
 }
