@@ -85,8 +85,9 @@ On mount, and after every route or player change, the UI publishes:
 - `window.__lisboaQA.map = { ready, roadCount, route }`, equivalent to the attributes.
   The publisher owns only the `map` key and preserves other hooks.
 - `window.__lisboaQA.captureTopDown(bounds, { size })` returns a HUD-free, north-up PNG
-  data URL, axis-aligned to `bounds` (default: the graph bounds) and exactly `size ×
-size` pixels (default 1024). The UI restores any previous hook on `dispose()`.
+  data URL of the road network only (no route, labels or player), axis-aligned to
+  `bounds` (default: the graph bounds) and exactly `size × size` pixels (default 1024).
+  The UI restores any previous hook on `dispose()`.
   If W02 or the lead supplies the authoritative top-down capture, mount the UI with
   `publishDiagnostics: false` or let the later writer win deliberately.
 

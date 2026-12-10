@@ -1275,8 +1275,8 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
       4096,
     );
     const url = painter.capture(size, target, MAP_THEMES[settings.theme], {
-      route,
-      labels: settings.labels,
+      route: null,
+      labels: false,
       locale,
     });
     if (!url) throw new Error("W13 map capture is unavailable in this environment");
