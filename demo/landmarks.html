@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#d9e2e4" />
+    <link rel="icon" href="data:," />
+    <title>LISBOA · W06 landmarks</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #1f2b2c;
+        --paper: #f2ecdd;
+        --azulejo: #2f5d78;
+        --limestone: #d8c9a8;
+        --accent: #9c4a32;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #d9e2e4;
+        color: var(--ink);
+        font:
+          14px/1.45 "Iowan Old Style",
+          "Palatino Linotype",
+          Palatino,
+          Georgia,
+          serif;
+      }
+      #landmarks-view {
+        position: fixed;
+        inset: 0;
+      }
+      #landmarks-view canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      .panel {
+        position: fixed;
+        top: 16px;
+        left: 16px;
+        width: min(452px, calc(100vw - 32px));
+        padding: 15px 18px 13px;
+        background: color-mix(in srgb, var(--paper) 94%, transparent);
+        border: 1px solid #b4a68a;
+        border-radius: 4px;
+        box-shadow: 0 14px 34px rgb(18 32 38 / 24%);
+        backdrop-filter: blur(7px);
+      }
+      h1 {
+        margin: 0 0 2px;
+        font-size: 20px;
+        letter-spacing: 0.17em;
+        font-weight: 600;
+      }
+      h1 span {
+        display: block;
+        margin-top: 3px;
+        font-size: 10px;
+        letter-spacing: 0.32em;
+        text-transform: uppercase;
+        color: var(--azulejo);
+      }
+      .lede {
+        margin: 6px 0 11px;
+        font-size: 12.5px;
+        color: #4c574f;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin: 0 0 8px;
+        flex-wrap: wrap;
+      }
+      .label {
+        margin-right: 2px;
+        font-size: 10.5px;
+        letter-spacing: 0.17em;
+        text-transform: uppercase;
+        color: #5d665e;
+      }
+      button {
+        font: inherit;
+        font-size: 12px;
+        padding: 4px 9px;
+        border: 1px solid #9d927e;
+        border-radius: 3px;
+        background: #faf6ea;
+        color: #2d3631;
+        cursor: pointer;
+      }
+      button:hover {
+        border-color: var(--accent);
+      }
+      button.active {
+        background: #2f5d78;
+        border-color: #2f5d78;
+        color: #f5efe0;
+      }
+      label {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        color: #46514a;
+      }
+      input[type="checkbox"] {
+        accent-color: var(--azulejo);
+        margin: 0;
+      }
+      input[type="range"] {
+        width: 110px;
+        accent-color: var(--accent);
+      }
+      #stats {
+        margin: 9px 0 6px;
+        padding: 9px 10px;
+        background: #22312f;
+        color: #e9e2ce;
+        border-radius: 3px;
+        font:
+          11px/1.5 ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          monospace;
+        white-space: pre-wrap;
+        letter-spacing: 0.01em;
+      }
+      .note {
+        margin: 0;
+        min-height: 2.6em;
+        font-size: 11px;
+        color: #4b554e;
+      }
+      .credits {
+        position: fixed;
+        left: 16px;
+        bottom: 12px;
+        max-width: min(880px, calc(100vw - 32px));
+        padding: 6px 10px;
+        font-size: 10.5px;
+        line-height: 1.4;
+        color: #3e4c50;
+        background: color-mix(in srgb, #eef1f1 84%, transparent);
+        border-radius: 3px;
+      }
+      .credits a {
+        color: #2f5d78;
+      }
+      @media (max-width: 620px) {
+        .panel {
+          top: 8px;
+          left: 8px;
+          padding: 11px;
+          width: min(420px, calc(100vw - 16px));
+        }
+        .lede {
+          display: none;
+        }
+        .credits {
+          left: 8px;
+          bottom: 8px;
+          font-size: 9.5px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="landmarks-view"></div>
+    <header class="panel">
+      <h1>LISBOA <span>W06 landmarks &amp; props · Round 1</span></h1>
+      <p class="lede">
+        Original models on surveyed OSM footprints: the Rua Augusta arch at X −28, Z −92 m with a
+        walk-through shadowed passage, the Torre de Belém, Pombaline arcades, Praça lamps and
+        instanced Lisbon trees. Synthetic fixture; no live data.
+      </p>
+      <div class="row" id="modes">
+        <span class="label">scene</span>
+        <button type="button" data-mode="praca" class="active">Praça do Comércio</button>
+        <button type="button" data-mode="belem">Belém</button>
+        <button type="button" data-mode="monsanto">Monsanto</button>
+      </div>
+      <div class="row" id="views">
+        <span class="label">view</span>
+        <button type="button" data-view="0" class="active">From the river</button>
+        <button type="button" data-view="1">Arch steps</button>
+        <button type="button" data-view="2">Arcade</button>
+        <button type="button" data-view="3">Jacarandas</button>
+      </div>
+      <div class="row">
+        <label><input type="checkbox" id="shadows" checked /> shadows</label>
+        <label><input type="checkbox" id="wireframe" /> wireframe</label>
+        <label><input type="checkbox" id="lod0" /> tree LOD 0</label>
+        <label
+          >lamps <input type="range" id="glow" min="0" max="1" step="0.05" value="0.12"
+        /></label>
+      </div>
+      <pre id="stats" aria-live="polite">building landmarks…</pre>
+      <p id="note" class="note">
+        Drag to orbit · scroll to zoom. The arch group is placed from its OSM footprint and injected
+        pavement height (4.2 m in this fixture).
+      </p>
+    </header>
+    <footer class="credits">
+      Footprints: © OpenStreetMap contributors, ODbL 1.0 (captured 2026-12-10). Models, textures,
+      furniture and vegetation are original; no Rockstar or GTA assets. Elevation in this fixture is
+      authored, not Copernicus DEM.
+    </footer>
+    <script type="module" src="/src/world/landmarks/demo/main.ts"></script>
+  </body>
+</html>
