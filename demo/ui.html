@@ -1,0 +1,532 @@
+<!doctype html>
+<html lang="pt-PT">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#dfd3ba" />
+    <link rel="icon" href="data:," />
+    <title>LISBOA · W13 mapa e GPS (fixture sintético)</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #1d2a26;
+        --paper: #f3ead6;
+        --accent: #b4472f;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #dfd3ba;
+        color: var(--ink);
+        font:
+          14px/1.45 ui-sans-serif,
+          system-ui,
+          -apple-system,
+          "Segoe UI",
+          sans-serif;
+      }
+      #game {
+        position: fixed;
+        inset: 0;
+        isolation: isolate;
+      }
+      .backdrop,
+      .backdrop-shade {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+      }
+      .backdrop {
+        object-fit: cover;
+      }
+      .backdrop-shade {
+        background:
+          radial-gradient(
+            circle at 50% 42%,
+            rgba(255, 246, 224, 0) 0 30%,
+            rgba(25, 38, 33, 0.12) 100%
+          ),
+          linear-gradient(180deg, rgba(255, 248, 232, 0.08), rgba(18, 31, 27, 0.18));
+      }
+      .demo-panel {
+        position: absolute;
+        top: 58px;
+        left: 18px;
+        z-index: 5;
+        width: min(292px, calc(100vw - 176px));
+        padding: 14px 16px 15px;
+        border: 1px solid rgba(43, 57, 50, 0.22);
+        border-radius: 14px;
+        background: rgba(246, 238, 220, 0.9);
+        color: var(--ink);
+        box-shadow: 0 18px 44px rgba(27, 40, 34, 0.22);
+        backdrop-filter: blur(9px);
+      }
+      .demo-panel h1 {
+        margin: 0;
+        font:
+          500 23px/1.05 "Iowan Old Style",
+          "Palatino Linotype",
+          Palatino,
+          Georgia,
+          serif;
+        letter-spacing: 0.01em;
+      }
+      .demo-panel .kicker {
+        margin: 0 0 4px;
+        font-size: 9px;
+        font-weight: 700;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: var(--accent);
+      }
+      .demo-panel p {
+        margin: 8px 0 0;
+        font-size: 12px;
+        color: #4d5a50;
+      }
+      .fixture-note {
+        margin-top: 10px;
+        padding: 8px 10px;
+        border: 1px dashed rgba(180, 71, 47, 0.45);
+        border-radius: 8px;
+        color: #8f3b29;
+        font-size: 11px;
+        line-height: 1.4;
+      }
+      .demo-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 12px;
+      }
+      .demo-actions button {
+        appearance: none;
+        min-height: 32px;
+        padding: 6px 10px;
+        border: 1px solid rgba(43, 57, 50, 0.22);
+        border-radius: 8px;
+        background: rgba(255, 255, 255, 0.5);
+        color: var(--ink);
+        font: inherit;
+        font-size: 11px;
+        cursor: pointer;
+      }
+      .demo-actions button:hover {
+        background: #fff9ec;
+        border-color: rgba(43, 57, 50, 0.4);
+      }
+      .demo-actions button.primary {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: #fff5e6;
+        font-weight: 650;
+      }
+      .sim-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 12px;
+        font-size: 12px;
+      }
+      .sim-row input {
+        accent-color: var(--accent);
+      }
+      .diag {
+        display: block;
+        margin-top: 10px;
+        padding: 7px 9px;
+        border-radius: 7px;
+        background: rgba(30, 45, 39, 0.08);
+        color: #33443b;
+        font:
+          11px/1.4 ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          monospace;
+        word-break: break-word;
+      }
+      .credits-note {
+        margin-top: 8px;
+        font-size: 10px;
+        color: #6a756a;
+      }
+      @media (max-width: 860px) {
+        .demo-panel {
+          top: auto;
+          bottom: 178px;
+          left: 12px;
+          width: min(250px, calc(100vw - 24px));
+          padding: 11px 12px;
+        }
+        .demo-panel h1 {
+          font-size: 19px;
+        }
+        .demo-panel p,
+        .credits-note {
+          display: none;
+        }
+      }
+      @media (max-width: 520px) {
+        .demo-panel {
+          bottom: 166px;
+          width: 212px;
+        }
+        .demo-actions button {
+          padding: 5px 8px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main id="game" data-state="ready" data-mode="on-foot" data-position="0,110" data-frame="0">
+      <svg
+        class="backdrop"
+        viewBox="0 0 1440 900"
+        preserveAspectRatio="xMidYMid slice"
+        aria-hidden="true"
+      >
+        <defs>
+          <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#b8cbd0" />
+            <stop offset="0.52" stop-color="#dfd9c3" />
+            <stop offset="1" stop-color="#efe4cd" />
+          </linearGradient>
+          <linearGradient id="river" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#9dbcb4" />
+            <stop offset="1" stop-color="#7ea6a0" />
+          </linearGradient>
+          <linearGradient id="hill" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#a8b6a0" />
+            <stop offset="1" stop-color="#83957f" />
+          </linearGradient>
+        </defs>
+        <rect width="1440" height="900" fill="url(#sky)" />
+        <circle cx="1140" cy="168" r="58" fill="#f6e3b6" opacity="0.9" />
+        <path
+          d="M0 560 C190 500 330 528 470 484 C610 440 700 470 820 462 C980 452 1080 506 1200 486 C1310 468 1380 494 1440 478 L1440 900 L0 900 Z"
+          fill="url(#hill)"
+          opacity="0.85"
+        />
+        <g fill="#c9bda6" opacity="0.55">
+          <rect x="120" y="520" width="34" height="90" rx="2" />
+          <rect x="166" y="540" width="26" height="70" rx="2" />
+          <rect x="1090" y="512" width="30" height="96" rx="2" />
+          <rect x="1132" y="536" width="24" height="72" rx="2" />
+        </g>
+        <g stroke="#8e8068" stroke-width="1.4" fill="#ece0c8">
+          <rect x="280" y="596" width="88" height="126" rx="3" />
+          <rect x="374" y="574" width="64" height="148" rx="3" />
+          <rect x="446" y="612" width="104" height="110" rx="3" />
+          <rect x="558" y="586" width="72" height="136" rx="3" />
+          <rect x="638" y="620" width="118" height="102" rx="3" />
+          <rect x="764" y="590" width="76" height="132" rx="3" />
+          <rect x="848" y="612" width="96" height="110" rx="3" />
+          <rect x="952" y="580" width="60" height="142" rx="3" />
+          <rect x="1020" y="608" width="86" height="114" rx="3" />
+        </g>
+        <g fill="#b9a88c" opacity="0.85">
+          <path d="M280 596 h88 l-10 -26 h-68 Z" />
+          <path d="M374 574 h64 l-9 -30 h-46 Z" />
+          <path d="M764 590 h76 l-10 -28 h-56 Z" />
+          <path d="M952 580 h60 l-8 -26 h-44 Z" />
+        </g>
+        <g fill="#6f8377">
+          <rect x="298" y="628" width="12" height="18" />
+          <rect x="328" y="628" width="12" height="18" />
+          <rect x="298" y="662" width="12" height="18" />
+          <rect x="328" y="662" width="12" height="18" />
+          <rect x="392" y="612" width="12" height="16" />
+          <rect x="416" y="612" width="12" height="16" />
+          <rect x="392" y="646" width="12" height="16" />
+          <rect x="416" y="646" width="12" height="16" />
+          <rect x="470" y="640" width="14" height="18" />
+          <rect x="502" y="640" width="14" height="18" />
+          <rect x="470" y="674" width="14" height="18" />
+          <rect x="502" y="674" width="14" height="18" />
+          <rect x="580" y="620" width="12" height="18" />
+          <rect x="604" y="620" width="12" height="18" />
+          <rect x="580" y="656" width="12" height="18" />
+          <rect x="660" y="648" width="14" height="18" />
+          <rect x="694" y="648" width="14" height="18" />
+          <rect x="728" y="648" width="14" height="18" />
+          <rect x="660" y="682" width="14" height="18" />
+          <rect x="694" y="682" width="14" height="18" />
+          <rect x="786" y="620" width="12" height="18" />
+          <rect x="812" y="620" width="12" height="18" />
+          <rect x="786" y="656" width="12" height="18" />
+          <rect x="872" y="642" width="14" height="18" />
+          <rect x="904" y="642" width="14" height="18" />
+          <rect x="872" y="676" width="14" height="18" />
+          <rect x="968" y="612" width="12" height="18" />
+          <rect x="990" y="612" width="12" height="18" />
+          <rect x="968" y="648" width="12" height="18" />
+          <rect x="1042" y="640" width="14" height="18" />
+          <rect x="1074" y="640" width="14" height="18" />
+        </g>
+        <rect x="0" y="722" width="1440" height="178" fill="url(#river)" />
+        <g stroke="#f2e7cf" stroke-width="2" opacity="0.55">
+          <path d="M80 780 q40 -8 80 0 t80 0 t80 0" fill="none" />
+          <path d="M1040 812 q40 -8 80 0 t80 0 t80 0" fill="none" />
+        </g>
+        <path
+          d="M900 722 h210 l-24 24 h-162 Z"
+          fill="#d8caae"
+          stroke="#8e8068"
+          stroke-width="1.4"
+        />
+        <g stroke="#8e8068" stroke-width="1.2" fill="#e8dbc2">
+          <rect x="930" y="700" width="10" height="22" />
+          <rect x="974" y="690" width="10" height="32" />
+          <rect x="1018" y="698" width="10" height="24" />
+          <rect x="1062" y="688" width="10" height="34" />
+        </g>
+        <path
+          d="M0 736 C180 720 340 746 520 732 C700 718 860 744 1040 730 C1200 718 1320 740 1440 726 L1440 900 L0 900 Z"
+          fill="#6f958f"
+          opacity="0.28"
+        />
+      </svg>
+      <div class="backdrop-shade"></div>
+
+      <aside class="demo-panel" aria-label="W13 demo controls">
+        <p class="kicker">LISBOA · W13 · Round 1</p>
+        <h1>Mapa, HUD e GPS</h1>
+        <p>
+          Mapa rodoviário, minimapa e rota A* desenhados sobre um <strong>grafo injetado</strong>. M
+          abre o mapa, P o telemóvel, Esc a pausa. Clique num ponto do mapa para traçar.
+        </p>
+        <div class="fixture-note">
+          <strong>Fixture sintético.</strong> A geometria desta página é original e determinística,
+          criada para os testes do W13. <strong>Não são geodados reais</strong> e não representam
+          Lisboa.
+        </div>
+        <div class="demo-actions">
+          <button type="button" class="primary" data-demo="map">Mapa (M)</button>
+          <button type="button" data-demo="phone">Telemóvel (P)</button>
+          <button type="button" data-demo="pause">Pausa (Esc)</button>
+          <button type="button" data-demo="settings">Definições</button>
+          <button type="button" data-demo="credits">Créditos</button>
+        </div>
+        <label class="sim-row">
+          <input id="simulate" type="checkbox" />
+          <span>Simular condução na rota</span>
+        </label>
+        <code class="diag" id="diag">data-map: —</code>
+        <p class="credits-note">
+          Créditos de exemplo vindos de <code>manifest.sources</code> (OSM e Copernicus DEM). O
+          grafo desta demonstração não deriva dessas fontes.
+        </p>
+      </aside>
+    </main>
+
+    <script type="module">
+      import {
+        createFixtureRoadGraph,
+        DEMO_MANIFEST_SOURCES,
+        FIXTURE_DESTINATIONS,
+        mountMapUi,
+      } from "/src/ui/index.ts";
+
+      const graph = createFixtureRoadGraph();
+      const game = document.querySelector("#game");
+      const label = { "pt-PT": "Praça da Amostra", en: "Sample Square" };
+
+      const ui = mountMapUi({
+        roadGraph: graph,
+        sources: DEMO_MANIFEST_SOURCES,
+        fixture: true,
+        locale: "pt-PT",
+        theme: "light",
+        diagnosticsElement: game,
+        minimapId: "minimap",
+        minimapOrientation: "heading",
+        defaultRoute: { start: { x: 0, z: 110 }, end: { x: 260, z: 0 }, label },
+        destinations: FIXTURE_DESTINATIONS,
+        messages: [
+          {
+            id: "fixture-garage",
+            from: { "pt-PT": "Oficina do Fixture", en: "Fixture Garage" },
+            body: {
+              "pt-PT": "O carro de teste está pronto. Passe pela Praça da Amostra quando puder.",
+              en: "The test car is ready. Drop by Sample Square when you can.",
+            },
+            time: "09:12",
+          },
+          {
+            id: "test-dispatch",
+            from: { "pt-PT": "Central de Testes", en: "Test Dispatch" },
+            body: {
+              "pt-PT": "Rota de ensaio às 15:30. Confirme o destino no GPS.",
+              en: "Rehearsal route at 15:30. Confirm the destination in the GPS.",
+            },
+            time: "11:40",
+          },
+        ],
+        labels: [
+          {
+            text: { "pt-PT": "Avenida da Amostra", en: "Sample Avenue" },
+            position: { x: 66, z: -14 },
+            kind: "place",
+          },
+          {
+            text: { "pt-PT": "Travessa Central", en: "Central Lane" },
+            position: { x: 162, z: 58 },
+            kind: "place",
+          },
+          {
+            text: { "pt-PT": "Rua do Meio", en: "Middle Street" },
+            position: { x: 66, z: 96 },
+            kind: "place",
+          },
+          {
+            text: { "pt-PT": "Rua de Baixo", en: "Lower Street" },
+            position: { x: 66, z: 206 },
+            kind: "place",
+          },
+        ],
+        pois: [
+          {
+            id: "fixture-poi",
+            tags: { amenity: "bench" },
+            position: { x: 130, z: 180 },
+          },
+        ],
+        onPauseChange(paused) {
+          game.dataset.paused = String(paused);
+          document.querySelector("#simulate").disabled = paused;
+        },
+        onRouteChange() {
+          restartSimulation();
+        },
+      });
+
+      const simulate = document.querySelector("#simulate");
+      const diag = document.querySelector("#diag");
+      const initial = ui.route;
+
+      // Read-only handle for manual inspection and the W13 performance report.
+      window.__w13Demo = { ui, graph };
+
+      let points = initial?.status === "ok" ? initial.points : [];
+      let lengths = [];
+      let total = 0;
+      let progress = 0;
+      let running = false;
+      let last = 0;
+      let heading = 0;
+      let clock = 15;
+
+      function rebuildLegs(plan) {
+        points = plan && plan.status === "ok" ? plan.points : [];
+        lengths = [];
+        total = 0;
+        for (let index = 1; index < points.length; index += 1) {
+          const a = points[index - 1];
+          const b = points[index];
+          const length = Math.hypot(b.x - a.x, b.z - a.z);
+          lengths.push(length);
+          total += length;
+        }
+        progress = 0;
+        const first = points[0];
+        const second = points[1] ?? first;
+        if (first && second) {
+          heading = Math.atan2(-(second.x - first.x), -(second.z - first.z));
+          ui.setPlayer(first, heading, 0);
+        }
+      }
+
+      function restartSimulation() {
+        rebuildLegs(ui.route);
+        if (simulate.checked) {
+          running = true;
+          progress = 0;
+          last = performance.now();
+          ui.setSpeed(0);
+        }
+      }
+
+      function sample(distance) {
+        let remaining = distance;
+        for (let index = 0; index < lengths.length; index += 1) {
+          const length = lengths[index];
+          if (remaining <= length) {
+            const a = points[index];
+            const b = points[index + 1];
+            const t = length === 0 ? 0 : remaining / length;
+            return {
+              position: { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t },
+              dx: b.x - a.x,
+              dz: b.z - a.z,
+            };
+          }
+          remaining -= length;
+        }
+        const end = points[points.length - 1];
+        const before = points[points.length - 2] ?? end;
+        return end ? { position: end, dx: end.x - before.x, dz: end.z - before.z } : null;
+      }
+
+      function frame(now) {
+        if (running && simulate.checked && points.length >= 2) {
+          const delta = Math.min(0.1, Math.max(0, (now - last) / 1000));
+          last = now;
+          const speed = 12;
+          progress = Math.min(total, progress + speed * delta);
+          const samplePoint = sample(progress);
+          if (samplePoint) {
+            if (Math.hypot(samplePoint.dx, samplePoint.dz) > 1e-6) {
+              heading = Math.atan2(-samplePoint.dx, -samplePoint.dz);
+            }
+            ui.setPlayer(samplePoint.position, heading, progress >= total ? 0 : speed);
+          }
+          clock = 15 + progress / 2400;
+          ui.setClock(clock);
+          if (progress >= total) {
+            running = false;
+            ui.setSpeed(0);
+          }
+        }
+        requestAnimationFrame(frame);
+      }
+
+      simulate.addEventListener("change", () => {
+        if (simulate.checked) {
+          restartSimulation();
+          running = true;
+          last = performance.now();
+        } else {
+          running = false;
+          ui.setSpeed(0);
+        }
+      });
+
+      document.querySelectorAll("[data-demo]").forEach((button) => {
+        button.addEventListener("click", () => {
+          const action = button.dataset.demo;
+          if (action === "map") ui.openMap();
+          else if (action === "phone") ui.openPhone();
+          else if (action === "pause") ui.setPaused(!ui.isPaused());
+          else if (action === "settings") ui.openSettings();
+          else if (action === "credits") ui.openCredits();
+        });
+      });
+
+      setInterval(() => {
+        const route = game.getAttribute("data-route");
+        diag.textContent = `data-map: ${game.getAttribute("data-map")} · data-route: ${route ?? "—"}`;
+      }, 400);
+
+      rebuildLegs(initial);
+      requestAnimationFrame(frame);
+    </script>
+  </body>
+</html>
