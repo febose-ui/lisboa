@@ -1,19 +1,36 @@
 import * as THREE from "three";
 
-export function createStubScene() {
+export function createStubScene(real = false) {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color("#e7d6bc");
-  scene.fog = new THREE.FogExp2("#e7d6bc", 0.008);
+  const fixture = new THREE.Group();
+  scene.add(fixture);
+  scene.background = new THREE.Color(real ? "#a5c4d2" : "#e7d6bc");
+  scene.fog = new THREE.FogExp2(real ? "#c4d4d7" : "#e7d6bc", real ? 0.00155 : 0.008);
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
-  renderer.domElement.setAttribute("aria-label", "LISBOA test scene");
+  const renderer = new THREE.WebGLRenderer({
+    antialias: true,
+    powerPreference: real ? "high-performance" : "default",
+  });
+  const gl = renderer.getContext();
+  const debug = real ? gl.getExtension("WEBGL_debug_renderer_info") : null;
+  const gpu = debug ? String(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL)) : "";
+  const software = /swiftshader|llvmpipe|software renderer|software rasterizer/i.test(gpu);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, software ? 0.75 : 1.5));
+  renderer.domElement.setAttribute("aria-label", real ? "Lisbon in 3D" : "LISBOA test scene");
+  if (real) {
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.1;
+    renderer.shadowMap.enabled = !software;
+    renderer.shadowMap.autoUpdate = false;
+  }
 
-  const camera = new THREE.PerspectiveCamera(54, 1, 0.1, 750);
-  scene.add(new THREE.HemisphereLight("#fff1cc", "#425c54", 2));
-  const sun = new THREE.DirectionalLight("#ffe5b6", 2.2);
-  sun.position.set(-80, 120, -40);
-  scene.add(sun);
+  const camera = new THREE.PerspectiveCamera(54, 1, 0.1, real ? 1600 : 750);
+  if (!real) {
+    scene.add(new THREE.HemisphereLight("#fff1cc", "#425c54", 2));
+    const sun = new THREE.DirectionalLight("#ffe5b6", 2.2);
+    sun.position.set(-80, 120, -40);
+    scene.add(sun);
+  }
 
   const materials = {
     ground: new THREE.MeshStandardMaterial({ color: "#7c927a" }),
@@ -38,8 +55,8 @@ export function createStubScene() {
     return mesh;
   }
 
-  scene.add(box(250, 1, 250, materials.ground, 125, -0.5, 125));
-  scene.add(box(250, 0.04, 8, materials.street, 125, 0.015, 110));
+  fixture.add(box(250, 1, 250, materials.ground, 125, -0.5, 125));
+  fixture.add(box(250, 0.04, 8, materials.street, 125, 0.015, 110));
   const markings = new THREE.InstancedMesh(
     new THREE.BoxGeometry(2.5, 0.02, 0.12),
     materials.marking,
@@ -49,7 +66,7 @@ export function createStubScene() {
   for (let i = 0; i < markings.count; i++) {
     markings.setMatrixAt(i, position.makeTranslation(4 + i * 6, 0.045, 110));
   }
-  scene.add(markings);
+  fixture.add(markings);
 
   const walls = ["#d0ac83", "#dac59c", "#ce9981", "#ebd6b3"].map(
     (color) => new THREE.MeshStandardMaterial({ color }),
@@ -63,7 +80,7 @@ export function createStubScene() {
         .setPosition(52 + (i * 6 + j) * 7.5, height / 2, j % 2 ? 128 : 92);
       buildings.setMatrixAt(j, position);
     }
-    scene.add(buildings);
+    fixture.add(buildings);
   }
 
   const player = new THREE.Mesh(new THREE.CapsuleGeometry(0.31, 1.05, 6, 12), materials.player);
@@ -72,5 +89,5 @@ export function createStubScene() {
   car.add(box(1.43, 0.48, 1.72, materials.glass, 0, 1.02, 0.07));
   scene.add(player, car);
 
-  return { scene, renderer, camera, player, car };
+  return { scene, renderer, camera, fixture, player, car, software };
 }

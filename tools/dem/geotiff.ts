@@ -179,26 +179,19 @@ export function undoFloatingPointPredictor(row: Buffer, width: number): Float32A
     throw new Error(`floating point predictor row has ${row.length} bytes, expected ${expected}`);
   }
   const out = new Float32Array(width);
-  const planes: Buffer[] = [
-    Buffer.alloc(width),
-    Buffer.alloc(width),
-    Buffer.alloc(width),
-    Buffer.alloc(width),
-  ];
-  for (let p = 0; p < 4; p += 1) {
-    const plane = planes[p];
-    if (plane === undefined) throw new Error("plane allocation failed");
-    row.copy(plane, 0, p * width, (p + 1) * width);
-    for (let i = 1; i < width; i += 1) {
-      plane[i] = ((plane[i] ?? 0) + (plane[i - 1] ?? 0)) & 0xff;
-    }
+  // Predictor 3 differences the full shuffled row, including the transitions
+  // between byte planes. The single-band raster has a sample stride of one.
+  const shuffled = Buffer.from(row);
+  for (let i = 1; i < shuffled.length; i += 1) {
+    shuffled[i] = ((shuffled[i] ?? 0) + (shuffled[i - 1] ?? 0)) & 0xff;
   }
   const bytes = new Uint8Array(4);
+  const sample = new DataView(bytes.buffer);
   for (let x = 0; x < width; x += 1) {
     for (let p = 0; p < 4; p += 1) {
-      bytes[p] = planes[p]?.[x] ?? 0;
+      bytes[p] = shuffled[p * width + x] ?? 0;
     }
-    out[x] = new DataView(bytes.buffer).getFloat32(0, false);
+    out[x] = sample.getFloat32(0, false);
   }
   return out;
 }
@@ -282,12 +275,16 @@ export function readGeoTiffWindow(buffer: Buffer, window: GeoRasterWindow): GeoR
   if (scaleX <= 0 || scaleY <= 0) throw new Error("rotated or south-up GeoTIFF is not supported");
 
   const geoKeysTag = ifd.tags.get(TAG.geoKeyDirectory);
+  let pixelIsPoint = false;
   if (geoKeysTag !== undefined) {
     const keys = readTagValues(buffer, geoKeysTag, littleEndian);
-    const epsgIndex = keys.indexOf(2048);
-    const epsg = epsgIndex >= 0 ? keys[epsgIndex + 3] : undefined;
-    if (epsg !== undefined && epsg !== 4326) {
-      throw new Error(`expected EPSG:4326 DEM tile, got EPSG:${epsg}`);
+    for (let i = 4; i + 3 < keys.length; i += 4) {
+      if (keys[i + 1] !== 0 || keys[i + 2] !== 1) continue;
+      const value = keys[i + 3];
+      if (keys[i] === 1025) pixelIsPoint = value === 2;
+      if (keys[i] === 2048 && value !== 4326) {
+        throw new Error(`expected EPSG:4326 DEM tile, got EPSG:${value}`);
+      }
     }
   }
 
@@ -299,8 +296,10 @@ export function readGeoTiffWindow(buffer: Buffer, window: GeoRasterWindow): GeoR
     if (text !== "" && Number.isFinite(parsed)) noData = parsed;
   }
 
-  const rasterMinLon = tieLon;
-  const rasterMaxLat = tieLat;
+  // The returned bounds describe outer pixel edges. In PixelIsPoint tiles the
+  // tiepoint is the centre of the first sample, so shift it to the outer edge.
+  const rasterMinLon = tieLon - (pixelIsPoint ? scaleX / 2 : 0);
+  const rasterMaxLat = tieLat + (pixelIsPoint ? scaleY / 2 : 0);
 
   const col0 = Math.max(0, Math.floor((window.minLon - rasterMinLon) / scaleX + 1e-9));
   const col1 = Math.min(width, Math.ceil((window.maxLon - rasterMinLon) / scaleX - 1e-9));

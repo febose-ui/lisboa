@@ -102,7 +102,7 @@ describe("building heights", () => {
     );
     expect(resolved.groundY).toBeCloseTo(10, 6);
     expect(resolved.baseY).toBeCloseTo(9.5, 6);
-    expect(resolved.topY).toBeCloseTo(29.5, 6);
+    expect(resolved.topY).toBeCloseTo(30, 6);
   });
 
   it("honours min_height as an elevated base", () => {
@@ -113,7 +113,16 @@ describe("building heights", () => {
     );
     expect(resolved.elevationAboveGround).toBe(4);
     expect(resolved.baseY).toBeCloseTo(16, 6);
-    expect(resolved.topY).toBeCloseTo(36, 6);
+    expect(resolved.topY).toBeCloseTo(32, 6);
+  });
+
+  it("falls back to a grounded building when its tagged base exceeds its roof", () => {
+    const resolved = resolveBuildingHeight({
+      footprint: pombaline,
+      tags: { height: "12", min_height: "20" },
+    });
+    expect(resolved.elevationAboveGround).toBe(0);
+    expect(resolved.topY).toBe(12);
   });
 
   it("uses zero ground when no sampler is injected", () => {

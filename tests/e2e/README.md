@@ -11,10 +11,10 @@ It does not modify `scripts/smoke.mjs`, the entry point or `src/contracts`.
 ```sh
 npm ci
 npx playwright install chromium
-npx playwright test -c tests/e2e/playwright.config.ts
+npm run test:e2e
 ```
 
-Optional: `LISBOA_E2E_PORT=4190 npx playwright test -c tests/e2e/playwright.config.ts`.
+Optional: `LISBOA_E2E_PORT=4190 npm run test:e2e`.
 
 The config starts `npm run dev -- --host 127.0.0.1 --port 4180 --strictPort` from the repository
 root and uses one worker, so a stale server on the QA port fails loudly instead of testing an older

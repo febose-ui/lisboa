@@ -1,4 +1,6 @@
 dist/
+public/world/
+public/lisbon/
 coverage/
 .cache/
 test-results/

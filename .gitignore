@@ -1,5 +1,7 @@
 node_modules/
 dist/
+public/world/
+public/lisbon/
 coverage/
 playwright-report/
 test-results/

@@ -34,6 +34,7 @@ export interface RoadMeshOptions {
   /** Full graph gives seam-crossing junctions and roundabout classification. */
   readonly graph?: RoadGraph;
   readonly markings?: boolean;
+  readonly junctionMarkings?: boolean;
   readonly kerbs?: boolean;
   readonly crossings?: boolean;
   readonly roundaboutIslands?: boolean;
@@ -45,6 +46,11 @@ export interface RoadMeshOptions {
   readonly markingLift?: number;
   /** Extra clearance above the terrain kept by a bridge deck. */
   readonly bridgeClearance?: number;
+  /** Streamed decks and abutments already share a continuous elevation profile. */
+  readonly useSerializedBridgeProfile?: boolean;
+  readonly gradeCheckedElevatedWays?: ReadonlySet<string>;
+  readonly mappedWidths?: ReadonlyMap<string, number>;
+  readonly noLaneMarkings?: ReadonlySet<string>;
   readonly maxJunctionMarkings?: number;
 }
 
@@ -69,6 +75,8 @@ export interface RoadMeshMetrics {
 export interface RoadMeshes {
   readonly group: Group;
   readonly surface: Mesh;
+  /** Drive surface for decks and approach ramps only, in world coordinates. */
+  readonly elevatedDriveSurface: BufferGeometry | null;
   readonly markings: Mesh | null;
   readonly kerbs: Mesh | null;
   readonly islands: Mesh | null;
@@ -191,17 +199,12 @@ function createEdgeSurface(
   const offset = options.surfaceOffset ?? 0.06;
   const clearance = options.bridgeClearance ?? 0;
   let deckShift = 0;
-  if (edge.bridge) {
+  if (edge.bridge && !options.useSerializedBridgeProfile) {
     const samples = sampleCenterline(edge.points, Math.max(8, options.sampleStep ?? 6));
-    let lowestDeck = Number.POSITIVE_INFINITY;
-    let highestGround = Number.NEGATIVE_INFINITY;
     for (const sample of samples) {
       const deckY = path.at(sample.distance).y;
-      lowestDeck = Math.min(lowestDeck, deckY);
-      highestGround = Math.max(highestGround, terrain.at(sample.x, sample.z, deckY));
-    }
-    if (Number.isFinite(lowestDeck) && Number.isFinite(highestGround)) {
-      deckShift = Math.max(0, highestGround + clearance - lowestDeck);
+      const groundY = terrain.at(sample.x, sample.z, deckY);
+      deckShift = Math.max(deckShift, groundY + clearance - deckY);
     }
   }
   return {
@@ -212,7 +215,8 @@ function createEdgeSurface(
     deckShift,
     terrainAt: (x, z, fallback) => terrain.at(x, z, fallback),
     yAt: (x, z, distance) => {
-      if (edge.bridge) return path.at(distance).y + deckShift + offset;
+      if (edge.bridge || edge.id.startsWith("ramp:"))
+        return path.at(distance).y + deckShift + offset;
       return terrain.at(x, z, path.at(distance).y) + offset;
     },
   };
@@ -601,6 +605,7 @@ export function buildRoadMeshes(chunk: WorldChunk, options: RoadMeshOptions): Ro
   const started = performance.now();
   const terrain = createTerrainHeights(options.terrain);
   const surfaceData = new GeometryData();
+  const elevatedPositions: number[] = [];
   const markingData = new GeometryData();
   const kerbData = new GeometryData();
   const islandData = new GeometryData();
@@ -619,13 +624,23 @@ export function buildRoadMeshes(chunk: WorldChunk, options: RoadMeshOptions): Ro
       skippedTunnels += 1;
       continue;
     }
-    const profile = roadProfile(edge);
+    const sourceWay = /^(?:ramp:)?(way\/\d+)/u.exec(edge.id)?.[1];
+    const profile = roadProfile(edge, sourceWay ? options.mappedWidths?.get(sourceWay) : undefined);
     const surface = createEdgeSurface(edge, profile, terrain, options);
     surfaces.set(edge.id, surface);
     renderedEdges += 1;
     if (edge.bridge) bridgeEdges += 1;
     if (ringEdgeIds.has(edge.id)) roundaboutEdges += 1;
+    const firstCoordinate = surfaceData.positions.length;
     addSurfaceRibbon(surfaceData, surface, options);
+    if (
+      !edge.tunnel &&
+      sourceWay &&
+      options.gradeCheckedElevatedWays?.has(sourceWay) &&
+      (edge.bridge || edge.id.startsWith("ramp:"))
+    ) {
+      elevatedPositions.push(...surfaceData.positions.slice(firstCoordinate));
+    }
 
     if (edge.bridge) {
       const samples = sampleCenterline(edge.points, Math.max(8, options.sampleStep ?? 6));
@@ -644,16 +659,18 @@ export function buildRoadMeshes(chunk: WorldChunk, options: RoadMeshOptions): Ro
         addContinuousMarking(markingData, surface, -half + 0.35, edgeLine, lift);
         addContinuousMarking(markingData, surface, half - 0.35, edgeLine, lift);
       }
-      for (const offset of laneBoundaries(profile.width, profile.laneCount)) {
-        if (Math.abs(offset) > profile.width / 2 - 0.5) continue;
-        addDashedMarking(markingData, surface, offset, edgeLine, lift);
+      if (!sourceWay || !options.noLaneMarkings?.has(sourceWay)) {
+        for (const offset of laneBoundaries(profile.width, profile.laneCount)) {
+          if (Math.abs(offset) > profile.width / 2 - 0.5) continue;
+          addDashedMarking(markingData, surface, offset, edgeLine, lift);
+        }
       }
     }
     if (options.kerbs !== false) addKerbs(kerbData, surface, options);
     addPiers(kerbData, surface);
   }
 
-  if (options.markings !== false) {
+  if (options.markings !== false && options.junctionMarkings !== false) {
     addJunctionMarkings(markingData, chunk, chunk.roads, surfaces, ringEdgeIds, options);
   }
 
@@ -673,6 +690,12 @@ export function buildRoadMeshes(chunk: WorldChunk, options: RoadMeshOptions): Ro
   });
   surfaceMaterial.name = "road-surface";
   const surface = new Mesh(surfaceData.toGeometry(true), surfaceMaterial);
+  const elevatedDriveSurface = elevatedPositions.length
+    ? new BufferGeometry().setAttribute(
+        "position",
+        new Float32BufferAttribute(elevatedPositions, 3),
+      )
+    : null;
   surface.name = "road-surface";
   surface.receiveShadow = true;
   group.add(surface);
@@ -748,12 +771,14 @@ export function buildRoadMeshes(chunk: WorldChunk, options: RoadMeshOptions): Ro
   return {
     group,
     surface,
+    elevatedDriveSurface,
     markings,
     kerbs,
     islands,
     metrics,
     bridgeGaps,
     dispose() {
+      elevatedDriveSurface?.dispose();
       for (const child of group.children) {
         if (!(child instanceof Mesh)) continue;
         child.geometry.dispose();

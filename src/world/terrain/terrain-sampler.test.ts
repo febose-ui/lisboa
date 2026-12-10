@@ -123,4 +123,19 @@ describe("TerrainSampler over loaded tiles", () => {
     // The ray leaves the loaded tile, so there is no crossing to report.
     expect(hit).toBeUndefined();
   });
+
+  it("finds rising rays that enter a tile below ground and cross its surface", () => {
+    const east = makeChunk("1,0", flatGrid(chunkBounds(1, 0), 3, 3, 0));
+    const sampler = createStaticTerrainSampler([east]);
+    const hit = sampler.raycastGround({ x: 240, y: -11.53, z: 100 }, { x: 1, y: 1, z: 0 }, 30);
+    expect(hit?.position.x).toBeCloseTo(251.53, 5);
+    expect(hit?.distance).toBeCloseTo(11.53 * Math.SQRT2, 5);
+  });
+
+  it("reports a ray landing exactly on the surface at its range limit", () => {
+    const tile = makeChunk("0,0", flatGrid(chunkBounds(0, 0), 3, 3, 0));
+    const sampler = createStaticTerrainSampler([tile]);
+    const hit = sampler.raycastGround({ x: 50, y: 4, z: 100 }, { x: 3, y: -4, z: 0 }, 5);
+    expect(hit).toMatchObject({ distance: 5, position: { x: 53, y: 0, z: 100 } });
+  });
 });

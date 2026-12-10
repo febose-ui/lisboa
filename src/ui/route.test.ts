@@ -109,6 +109,61 @@ describe("A* road routing", () => {
     ]);
   });
 
+  it("routes through a different arrival when the shortest approach has a prohibited turn", () => {
+    const start = { x: 0, z: 0 };
+    const junction = { x: 100, z: 0 };
+    const north = { x: 60, z: 80 };
+    const goal = { x: 200, z: 0 };
+    const nodes = [start, junction, north, goal] as const;
+    type NodeIndex = 0 | 1 | 2 | 3;
+    const approach = (id: string, from: NodeIndex, to: NodeIndex) =>
+      rawEdge({
+        id,
+        from: `n${from}`,
+        to: `n${to}`,
+        oneway: "forward",
+        points: [nodes[from], nodes[to]].map((point) => ({ ...point, y: 0 })),
+      });
+    const custom = createRoadGraph(
+      graphData(
+        [
+          approach("direct", 0, 1),
+          approach("bypass", 0, 2),
+          approach("alternate", 2, 1),
+          approach("exit", 1, 3),
+        ],
+        nodes,
+      ),
+    );
+
+    expect(planRoute(custom, start, goal).edgeIds).toEqual(["direct", "exit"]);
+    const restricted = planRoute(custom, start, goal, {
+      turnPolicy: {
+        tracksIncoming: (nodeId) => nodeId === "n1",
+        allows: (viaNodeId, incoming, outgoing) =>
+          !(viaNodeId === "n1" && incoming.id === "direct" && outgoing.id === "exit"),
+      },
+    });
+    expect(restricted.status).toBe("ok");
+    expect(restricted.edgeIds).toEqual(["bypass", "alternate", "exit"]);
+    expect(restricted.points).toEqual([start, north, junction, goal]);
+  });
+
+  it("leaves ordinary routing unchanged at untracked nodes", () => {
+    const start = { x: 0, z: 220 };
+    const goal = { x: 260, z: 0 };
+    expect(
+      planRoute(graph, start, goal, {
+        turnPolicy: {
+          tracksIncoming: () => false,
+          allows: () => {
+            throw new Error("Untracked turns do not consult the turn policy");
+          },
+        },
+      }),
+    ).toEqual(planRoute(graph, start, goal));
+  });
+
   it("returns a deterministic plan for repeated calls", () => {
     const first = planRoute(graph, { x: 0, z: 220 }, { x: 260, z: 0 });
     const second = planRoute(graph, { x: 0, z: 220 }, { x: 260, z: 0 });

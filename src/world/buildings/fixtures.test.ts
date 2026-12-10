@@ -60,7 +60,7 @@ describe("buildings fixtures", () => {
     expect(result.totals.seamEdgesSkipped).toBeGreaterThanOrEqual(4);
     for (const built of result.built) {
       if (built.stats.buildings === 0) continue;
-      expect(built.stats.maxY).toBeCloseTo(11.75 + 15.5, 6);
+      expect(built.stats.maxY).toBeCloseTo(12 + 15.5, 6);
     }
     for (const built of result.built) built.geometry.dispose();
     material.dispose();

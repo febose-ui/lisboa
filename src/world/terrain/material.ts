@@ -138,6 +138,19 @@ const SPLAT_ALBEDO = `
     uTerrainAsphalt * (0.76 + 0.48 * terrainMeso) * (0.94 + 0.12 * terrainMicro);
   vec3 terrainCalcada =
     uTerrainCalcada * (0.78 + 0.44 * terrainMeso) * (0.9 + 0.2 * terrainSpeckle);
+  // Calcada portuguesa: hand-set ~12 cm limestone setts with dark grout joints.
+  vec2 terrainSett = vTerrainWorld.xz * 8.0;
+  vec2 terrainSettCell = floor(terrainSett);
+  float terrainSettShade = fract(sin(dot(terrainSettCell, vec2(127.1, 311.7))) * 43758.5453);
+  vec2 terrainSettLocal = abs(fract(terrainSett) - 0.5);
+  float terrainSettJoint = smoothstep(0.37, 0.5, max(terrainSettLocal.x, terrainSettLocal.y));
+  float terrainSettDetail =
+    1.0 - smoothstep(0.12, 0.42, max(fwidth(terrainSett.x), fwidth(terrainSett.y)));
+  terrainCalcada *= mix(
+    1.0,
+    (0.9 + 0.17 * terrainSettShade) * (1.0 - 0.42 * terrainSettJoint),
+    terrainSettDetail
+  );
   vec3 terrainGrass =
     uTerrainGrass * (0.74 + 0.5 * terrainMeso) * (0.85 + 0.3 * terrainMicro);
   vec3 terrainForest =
@@ -211,7 +224,7 @@ export function createTerrainSplatMaterial(
       .replace("#include <color_fragment>", `#include <color_fragment>${SPLAT_ALBEDO}`)
       .replace("#include <roughnessmap_fragment>", SPLAT_ROUGHNESS);
   };
-  material.customProgramCacheKey = () => "lisboa-terrain-splat-v1";
+  material.customProgramCacheKey = () => "lisboa-terrain-splat-v2";
   material.userData.terrainSplat = { detailTexture, ownsTexture };
   return material;
 }

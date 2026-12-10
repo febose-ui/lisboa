@@ -4,7 +4,7 @@ import { TERRAIN_FIXTURE_DATA, decodeFixtureTile, loadTerrainFixture } from "./f
 import { buildTerrainGeometry } from "./mesh";
 import { createStaticTerrainSampler } from "./terrain-sampler";
 
-describe("real SRTM terrain fixtures", () => {
+describe("real Skadi terrain fixtures", () => {
   it("decodes the base64 sample payload", () => {
     const tile = TERRAIN_FIXTURE_DATA.monsanto.tiles[0]!;
     const grid = decodeFixtureTile(tile);
@@ -20,7 +20,9 @@ describe("real SRTM terrain fixtures", () => {
   it("keeps genuine Monsanto and Alfama elevations", () => {
     const monsanto = loadTerrainFixture("monsanto");
     expect(monsanto.chunks).toHaveLength(4);
-    expect(monsanto.source.license).toMatch(/public domain/i);
+    expect(monsanto.source.license).toBe(
+      "https://github.com/tilezen/joerd/blob/master/docs/attribution.md",
+    );
     expect(monsanto.minHeight).toBeGreaterThan(170);
     expect(monsanto.maxHeight).toBeGreaterThan(215);
 

@@ -16,6 +16,7 @@ import {
   planRoute,
   planarDistance,
   routeDiagnostics,
+  type RouteOptions,
   type RoutePlan,
   type RouteStatus,
 } from "./route";
@@ -57,6 +58,7 @@ import type {
 
 export interface MapUiOptions {
   readonly roadGraph: RoadGraph;
+  readonly turnPolicy?: RouteOptions["turnPolicy"];
   /** `ChunkManifest.sources`; rendered verbatim in the credits panel. */
   readonly sources?: readonly GeoSource[];
   readonly locale?: Locale;
@@ -199,6 +201,10 @@ interface DragState {
 
 export function mountMapUi(options: MapUiOptions): MapUiHandle {
   const graph = options.roadGraph;
+  const routeOptions: RouteOptions = {
+    maxSnapDistanceM: options.maxSnapDistanceM,
+    turnPolicy: options.turnPolicy,
+  };
   const painter = new MapPainter(graph, {
     labels: options.labels,
     pois: options.pois,
@@ -255,9 +261,12 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
   }
 
   if (options.defaultRoute) {
-    const planned = planRoute(graph, options.defaultRoute.start, options.defaultRoute.end, {
-      maxSnapDistanceM: options.maxSnapDistanceM,
-    });
+    const planned = planRoute(
+      graph,
+      options.defaultRoute.start,
+      options.defaultRoute.end,
+      routeOptions,
+    );
     route = planned;
     routeLabel = options.defaultRoute.label ?? null;
     if (!player) {
@@ -1029,9 +1038,7 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
 
   function planTo(goal: Vec2, label: LocalizedText | null = null): RoutePlan {
     const plan = player
-      ? planRoute(graph, player.position, goal, {
-          maxSnapDistanceM: options.maxSnapDistanceM,
-        })
+      ? planRoute(graph, player.position, goal, routeOptions)
       : emptyRoutePlan("no-start-position", { x: 0, z: 0 }, goal);
     setRoutePlan(plan, label);
     return plan;

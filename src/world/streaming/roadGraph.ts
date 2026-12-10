@@ -329,6 +329,42 @@ function terminalDirection(points: readonly Vec2[], index: number): Vec2 | undef
   return undefined;
 }
 
+/** A surface road may change its OSM layer tag at a shared way end without a
+ * bridge or tunnel. Join only an unambiguous, aligned continuation of the same road. */
+function surfaceApproachJoins(roads: readonly GeoRoad[]): ReadonlyMap<string, number> {
+  type End = { road: GeoRoad; atStart: boolean; tangent: Vec2; identity: string };
+  const byNode = new Map<string, End[]>();
+  for (const road of roads) {
+    const identity = road.tags.name ?? road.tags.ref;
+    if (!identity || road.bridge || road.tunnel || road.lanes < 1 || road.points.length < 2)
+      continue;
+    for (const index of [0, road.points.length - 1]) {
+      const node = road.nodeIds[index];
+      const tangent = terminalDirection(road.points, index);
+      if (!node || !tangent) continue;
+      const key = `${node}|${road.class}|${identity}`;
+      const ends = byNode.get(key) ?? [];
+      ends.push({ road, atStart: index === 0, tangent, identity: node });
+      byNode.set(key, ends);
+    }
+  }
+  const joins = new Map<string, number>();
+  const inbound = ({ road, atStart }: End) =>
+    atStart ? road.oneway !== "forward" : road.oneway !== "reverse";
+  const outbound = ({ road, atStart }: End) =>
+    atStart ? road.oneway !== "reverse" : road.oneway !== "forward";
+  for (const ends of byNode.values()) {
+    const [a, b] = ends;
+    if (ends.length !== 2 || !a || !b || a.road.id === b.road.id) continue;
+    if (Math.abs(a.road.layer - b.road.layer) !== 1) continue;
+    if (a.tangent.x * b.tangent.x + a.tangent.z * b.tangent.z > -0.5) continue;
+    if (!(inbound(a) && outbound(b)) && !(inbound(b) && outbound(a))) continue;
+    const higher = a.road.layer > b.road.layer ? a : b;
+    joins.set(`${higher.road.id}:${higher.identity}`, Math.min(a.road.layer, b.road.layer));
+  }
+  return joins;
+}
+
 function rampOrientation(
   oneway: TravelDirection,
   atStart: boolean,
@@ -383,6 +419,7 @@ export function buildRoadGraph(
 
   const lookup = profileLookup(options.bridgeProfiles ?? []);
   const groundNodes = collectGroundNodes(data.roads);
+  const surfaceJoins = surfaceApproachJoins(data.roads);
   const decks = new Map<string, DeckPlan>();
   for (const road of data.roads) {
     const plan = deckPlanFor(road, data, options, lookup);
@@ -423,7 +460,15 @@ export function buildRoadGraph(
         seen.add(key);
         const direction = terminalDirection(wayPoints, terminalIndex);
         if (!direction) continue;
-        const offset = Math.min(rampLength, totalLength * 0.25);
+        const nextOnWay = wayPoints[terminalIndex === 0 ? 1 : terminalIndex - 1];
+        if (!nextOnWay) continue;
+        // Stay inside the first source segment instead of cutting a corner or
+        // moving the deck terminal past its next original OSM shape point.
+        const firstSegment = Math.hypot(
+          nextOnWay.x - terminalPoint.x,
+          nextOnWay.z - terminalPoint.z,
+        );
+        const offset = Math.min(rampLength, firstSegment * 0.8, totalLength * 0.25);
         if (!(offset > 1e-6)) continue;
 
         const atStart = terminalIndex === 0;
@@ -465,25 +510,38 @@ export function buildRoadGraph(
     for (const ramp of ramps) {
       const first = ramp.points[0];
       const last = ramp.points[1];
-      registerNode(ramp.from, first, first.y);
-      registerNode(ramp.to, last, last.y);
-      addEdge(
-        {
-          id: ramp.edgeId,
-          from: ramp.from,
-          to: ramp.to,
-          points: ramp.points,
-          class: road.class,
-          lanes: road.lanes,
-          oneway: ramp.oneway,
-          speedKph: road.speedKph,
-          layer: road.layer,
-          bridge: false,
-          tunnel: false,
-          ...(road.tags["name"] ? { name: road.tags["name"] } : {}),
-        },
-        { road, roundabout: false, trafficSignals: false },
-      );
+      const breaks = segmentBreaks(first, last);
+      let from = ramp.from;
+      let start = first;
+      for (let i = 1; i < breaks.length; i++) {
+        const t = breaks[i];
+        if (t === undefined) continue;
+        const final = i === breaks.length - 1;
+        const end = final ? last : { ...lerp(first, last, t), y: first.y + (last.y - first.y) * t };
+        const to = final ? ramp.to : seamKey(road, end, road.layer);
+        if (!final) seamNodeIds.add(to);
+        registerNode(from, start, start.y);
+        registerNode(to, end, end.y);
+        addEdge(
+          {
+            id: breaks.length === 2 ? ramp.edgeId : `${ramp.edgeId}.${i - 1}`,
+            from,
+            to,
+            points: [start, end],
+            class: road.class,
+            lanes: road.lanes,
+            oneway: ramp.oneway,
+            speedKph: road.speedKph,
+            layer: road.layer,
+            bridge: false,
+            tunnel: false,
+            ...(road.tags["name"] ? { name: road.tags["name"] } : {}),
+          },
+          { road, roundabout: false, trafficSignals: false },
+        );
+        from = to;
+        start = end;
+      }
     }
 
     const deckEdgeIds: string[] = [];
@@ -508,11 +566,11 @@ export function buildRoadGraph(
         const endBase = wayBases[segment + 1] ?? `${road.id}:${segment + 1}`;
         const startId =
           t0 <= BOUNDARY_EPSILON
-            ? nodeKey(startBase, road.layer)
+            ? nodeKey(startBase, surfaceJoins.get(`${road.id}:${startBase}`) ?? road.layer)
             : seamKey(road, start, road.layer);
         const endId =
           t1 >= 1 - BOUNDARY_EPSILON
-            ? nodeKey(endBase, road.layer)
+            ? nodeKey(endBase, surfaceJoins.get(`${road.id}:${endBase}`) ?? road.layer)
             : seamKey(road, end, road.layer);
         if (startId.startsWith("seam:")) seamNodeIds.add(startId);
         if (endId.startsWith("seam:")) seamNodeIds.add(endId);

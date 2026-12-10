@@ -10,9 +10,14 @@ import { CarvedStone, disposeObject3D, enableShadows } from "../landmarks/stone"
  * `buildVegetation` renders one InstancedMesh per species, so a whole Monsanto
  * slope is three draw calls at LOD 0 and the same three at LOD 1.
  */
-export type TreeSpecies = "jacaranda" | "stone-pine" | "eucalyptus";
+export type TreeSpecies = "jacaranda" | "stone-pine" | "eucalyptus" | "broadleaf";
 
-export const TREE_SPECIES: readonly TreeSpecies[] = ["jacaranda", "stone-pine", "eucalyptus"];
+export const TREE_SPECIES: readonly TreeSpecies[] = [
+  "jacaranda",
+  "stone-pine",
+  "eucalyptus",
+  "broadleaf",
+];
 
 export interface TreeInstance {
   readonly species: TreeSpecies;
@@ -58,6 +63,7 @@ export interface BuiltVegetation {
 
 const JACARANDA = ["#8d7fc4", "#a291d6", "#7d70b4"] as const;
 const JACARANDA_GREEN = ["#5f7a52", "#6d8a5b"] as const;
+const BROADLEAF = ["#4c6945", "#5f7c4c", "#72865a"] as const;
 const PINE = ["#46593a", "#52663f", "#3d4f33"] as const;
 const EUCALYPTUS = ["#7d9a7c", "#8aa78a", "#708d74"] as const;
 const BARK = ["#6b5540", "#7a6248", "#5c4837"] as const;
@@ -211,7 +217,7 @@ export function scatterTrees(
   return instances;
 }
 
-function jacarandaGeometry(lod: 0 | 1): THREE.BufferGeometry {
+function jacarandaGeometry(lod: 0 | 1, broadleaf = false): THREE.BufferGeometry {
   const stone = new CarvedStone(0.05);
   stone.cylinder(0.26, 0.44, 3.7, lod === 0 ? 7 : 5, { y: 1.85 }, BARK[0]);
   const branchY = [3.1, 3.5, 3.8, 4.1];
@@ -251,7 +257,7 @@ function jacarandaGeometry(lod: 0 | 1): THREE.BufferGeometry {
           [-0.4, 7.6, -1.4, 1.6],
         ];
   clusters.forEach(([x, y, z, radius], index) => {
-    const palette = index < 2 ? JACARANDA_GREEN : JACARANDA;
+    const palette = broadleaf ? BROADLEAF : index < 2 ? JACARANDA_GREEN : JACARANDA;
     stone.sphere(
       radius,
       {
@@ -267,7 +273,7 @@ function jacarandaGeometry(lod: 0 | 1): THREE.BufferGeometry {
     );
   });
   const geometry = stone.build();
-  if (geometry) geometry.name = "tree-jacaranda";
+  if (geometry) geometry.name = broadleaf ? "tree-broadleaf" : "tree-jacaranda";
   return geometry ?? new THREE.BufferGeometry();
 }
 
@@ -375,6 +381,7 @@ function eucalyptusGeometry(lod: 0 | 1): THREE.BufferGeometry {
 }
 
 const BUILDERS: Readonly<Record<TreeSpecies, (lod: 0 | 1) => THREE.BufferGeometry>> = {
+  broadleaf: (lod) => jacarandaGeometry(lod, true),
   jacaranda: jacarandaGeometry,
   "stone-pine": stonePineGeometry,
   eucalyptus: eucalyptusGeometry,

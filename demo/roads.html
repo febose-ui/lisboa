@@ -42,7 +42,10 @@
         position: fixed;
         top: 16px;
         left: 16px;
-        width: 320px;
+        box-sizing: border-box;
+        width: min(354px, calc(100vw - 32px));
+        max-height: calc(100dvh - 32px);
+        overflow: auto;
         padding: 14px 16px;
         border: 1px solid var(--line);
         border-radius: 10px;

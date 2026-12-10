@@ -197,6 +197,32 @@ describe("ChunkStreamer", () => {
     ).toBeUndefined();
   });
 
+  it("uses the last fractional metre of a short ray", async () => {
+    const streamer = streamerWith(baseLoader, { viewDistance: 1 });
+    await streamer.update({ x: 625, z: 625 });
+    const height = streamer.getHeightAt(625, 625)!;
+    const origin = { x: 625, y: height + 0.25, z: 625 };
+    const direction = { x: 0, y: -1, z: 0 };
+    expect(streamer.raycastGround(origin, direction, 0.2)).toBeUndefined();
+    expect(streamer.raycastGround(origin, direction, 0.3)?.distance).toBeCloseTo(0.25, 4);
+  });
+
+  it("retries a tile when a loader throws before returning a promise", async () => {
+    let attempts = 0;
+    const streamer = streamerWith(
+      (entry, lod, signal) => {
+        if (attempts++ === 0) throw new Error("Temporary loader failure");
+        return baseLoader(entry, lod, signal);
+      },
+      { viewDistance: 1 },
+    );
+    const focus = { x: 625, z: 625 };
+    await streamer.update(focus);
+    expect(streamer.diagnostics.failed).toBe(1);
+    await streamer.update(focus);
+    expect(streamer.loaded.get("2,2")).toBeDefined();
+  });
+
   it("unsubscribes load and unload listeners", async () => {
     const streamer = streamerWith(baseLoader);
     const seen: WorldChunk[] = [];

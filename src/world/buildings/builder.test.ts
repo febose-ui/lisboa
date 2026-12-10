@@ -155,7 +155,7 @@ describe("chunk building geometry", () => {
     expect(stats.vertices).toBe(36);
     expect(stats.drawCalls).toBe(1);
     expect(stats.minY).toBeCloseTo(-0.25, 6);
-    expect(stats.maxY).toBeCloseTo(-0.25 + 13.8, 6);
+    expect(stats.maxY).toBeCloseTo(13.8, 6);
 
     const triangles = trianglesOf(geometry);
     expect(triangles).toHaveLength(16);
@@ -297,7 +297,7 @@ describe("chunk building geometry", () => {
     const withGround = buildChunkBuildingGeometry(chunk, { sampler, foundationDepth: 0.5 });
     const noGround = buildChunkBuildingGeometry(chunk, { foundationDepth: 0.5 });
     expect(withGround.stats.minY).toBeCloseTo(11.5, 6);
-    expect(withGround.stats.maxY).toBeCloseTo(11.5 + 13.8, 6);
+    expect(withGround.stats.maxY).toBeCloseTo(12 + 13.8, 6);
     expect(noGround.stats.minY).toBeCloseTo(-0.5, 6);
     withGround.geometry.dispose();
     noGround.geometry.dispose();
@@ -338,7 +338,7 @@ describe("shared seams", () => {
       return heights.sort((a, b) => a - b);
     };
     expect(seamRoofHeights(west.geometry)).toEqual(seamRoofHeights(east.geometry));
-    expect(seamRoofHeights(west.geometry)[0] as number).toBeCloseTo(11.75 + 15.5, 6);
+    expect(seamRoofHeights(west.geometry)[0] as number).toBeCloseTo(12 + 15.5, 6);
 
     const solid = buildChunkBuildingGeometry(fixture.chunks[0] as WorldChunk, {
       sampler: fixture.sampler,

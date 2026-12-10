@@ -23,9 +23,9 @@ export function createTerrainHeights(sampler: TerrainSampler): TerrainHeights {
       } catch {
         height = undefined;
       }
-      const value = height !== undefined && Number.isFinite(height) ? height : fallback;
-      cache.set(key, value);
-      return value;
+      if (height === undefined || !Number.isFinite(height)) return fallback;
+      cache.set(key, height);
+      return height;
     },
   };
 }

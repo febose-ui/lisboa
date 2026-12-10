@@ -1,49 +1,28 @@
 #!/usr/bin/env node
 /**
- * LISBOA W15 top-down OSM comparison harness.
- *
- * Captures the game's top-down view over a game-space box, stitches the
- * matching OpenStreetMap raster tiles, and reports exploratory agreement
- * metrics (edge IoU and luma correlation). The game capture is gated on the
- * integration hook below; until W13/W02 expose it the harness records a
- * blocked report and still produces the OSM reference image.
- *
- *   node tools/perf/topdown.mjs
- *   node tools/perf/topdown.mjs --bounds -300,-500,300,100 --zoom 17 --size 1024
- *
- * Requested hook (lead-owned entry point):
- *   window.__lisboaQA = {
- *     version: 1,
- *     world: "real",
- *     captureTopDown(bounds, { size }) => Promise<"data:image/png;base64,...">
- *   }
- * The capture must be north-up, axis-aligned to `bounds`, HUD-free and exactly
- * `size` x `size` pixels.
- *
- * OSM tiles are data (c) OpenStreetMap contributors, ODbL 1.0. They are cached
- * under .cache/osm-tiles and never committed.
+ * Compare a HUD-free LISBOA capture with a local north-up OSM reference in
+ * the same UTM frame. The synthetic self-test runs without a map source.
  */
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
 import { ORIGIN_UTM } from "../../src/contracts/coordinates.ts";
-import { gameBoundsToGeoBounds, tileRange } from "./geo.ts";
+import { gameBoundsToGeoBounds } from "./geo.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const VITE_BIN = join(ROOT, "node_modules/vite/bin/vite.js");
-const TILE_CACHE = join(ROOT, ".cache/osm-tiles");
-const OSM_TILE_URL = "https://tile.openstreetmap.org";
 const OSM_ATTRIBUTION = "© OpenStreetMap contributors, ODbL 1.0";
 const PROVISIONAL_EDGE_IOU = 0.3;
 
 function parseArgs(argv) {
   const options = {
     bounds: { minX: -600, minZ: -800, maxX: 600, maxZ: 200 },
-    zoom: 16,
+    reference: undefined,
+    streamed: false,
     size: 1024,
     port: 4183,
     out: "test-results/perf/topdown",
@@ -59,7 +38,12 @@ function parseArgs(argv) {
         throw new Error("--bounds must be minX,minZ,maxX,maxZ");
       }
       options.bounds = { minX: parts[0], minZ: parts[1], maxX: parts[2], maxZ: parts[3] };
-    } else if (arg === "--zoom") options.zoom = Number(argv[++index]);
+    } else if (arg === "--reference") {
+      options.reference = argv[++index];
+      if (!options.reference || options.reference.startsWith("--")) {
+        throw new Error("--reference needs a local PNG path");
+      }
+    } else if (arg === "--streamed") options.streamed = true;
     else if (arg === "--size") options.size = Number(argv[++index]);
     else if (arg === "--port") options.port = Number(argv[++index]);
     else if (arg === "--out") options.out = argv[++index] ?? options.out;
@@ -69,8 +53,8 @@ function parseArgs(argv) {
     else if (arg === "--help" || arg === "-h") {
       console.log(
         "Usage: node tools/perf/topdown.mjs [--bounds minX,minZ,maxX,maxZ]\n" +
-          "       [--zoom 16] [--size 1024] [--port 4183] [--out test-results/perf/topdown]\n" +
-          "       [--mode dev|preview] [--require-capture] [--self-test]",
+          "       [--reference <utm-osm.png>] [--size 1024] [--streamed]\n" +
+          "       [--mode dev|preview] [--require-capture] [--self-test] [--out <dir>]",
       );
       process.exit(0);
     } else throw new Error(`Unknown argument: ${arg}`);
@@ -78,8 +62,11 @@ function parseArgs(argv) {
   if (options.bounds.minX >= options.bounds.maxX || options.bounds.minZ >= options.bounds.maxZ) {
     throw new Error("--bounds must have minX < maxX and minZ < maxZ");
   }
-  if (!Number.isInteger(options.zoom) || options.zoom < 12 || options.zoom > 19) {
-    throw new Error("--zoom must be an integer between 12 and 19");
+  if (options.mode !== "dev" && options.mode !== "preview") {
+    throw new Error("--mode must be dev or preview");
+  }
+  if (!Number.isInteger(options.port) || options.port < 1 || options.port > 65535) {
+    throw new Error("--port must be a valid TCP port");
   }
   if (!Number.isInteger(options.size) || options.size < 256 || options.size > 2048) {
     throw new Error("--size must be an integer between 256 and 2048");
@@ -121,88 +108,35 @@ async function waitForServer(server) {
   throw new Error(`The ${options.mode} server did not start at ${origin}`);
 }
 
-async function fetchTile(tile, zoom) {
-  const path = join(TILE_CACHE, String(zoom), String(tile.x), `${tile.y}.png`);
-  if (existsSync(path)) return readFileSync(path);
-  const url = `${OSM_TILE_URL}/${zoom}/${tile.x}/${tile.y}.png`;
-  const response = await fetch(url, {
-    headers: { "User-Agent": "LISBOA-QA/0.1 (local Playwright map comparison harness)" },
-  });
-  if (!response.ok)
-    throw new Error(`OSM tile ${tile.x},${tile.y} returned HTTP ${response.status}`);
-  const buffer = Buffer.from(await response.arrayBuffer());
-  if (buffer.length < 8 || buffer[0] !== 0x89 || buffer[1] !== 0x50) {
-    throw new Error(`OSM tile ${tile.x},${tile.y} was not a PNG (${buffer.length} bytes)`);
-  }
-  mkdirSync(join(TILE_CACHE, String(zoom), String(tile.x)), { recursive: true });
-  writeFileSync(path, buffer);
-  await delay(250);
-  return buffer;
-}
-
-async function collectTiles(geoBounds, zoom) {
-  const range = tileRange(geoBounds, zoom);
-  const tiles = [];
-  for (let y = range.minY; y <= range.maxY; y++) {
-    for (let x = range.minX; x <= range.maxX; x++) {
-      const bytes = await fetchTile({ x, y }, zoom);
-      tiles.push({ x, y, dataUrl: `data:image/png;base64,${bytes.toString("base64")}` });
-    }
-  }
-  return { range, tiles };
-}
-
-async function stitchTiles(page, geoBounds, zoom, tiles, size) {
-  return page.evaluate(
-    async ({ geoBounds, zoom, tiles, size }) => {
-      const scale = 2 ** zoom;
-      const lonToX = (longitude) => ((longitude + 180) / 360) * scale;
-      const latToY = (latitude) => {
-        const radians = (Math.max(-85.05112878, Math.min(85.05112878, latitude)) * Math.PI) / 180;
-        return ((1 - Math.log(Math.tan(radians) + 1 / Math.cos(radians)) / Math.PI) / 2) * scale;
-      };
-      const x0 = lonToX(geoBounds.west) * 256;
-      const x1 = lonToX(geoBounds.east) * 256;
-      const y0 = latToY(geoBounds.north) * 256;
-      const y1 = latToY(geoBounds.south) * 256;
-      const width = Math.max(1, Math.round(x1 - x0));
-      const height = Math.max(1, Math.round(y1 - y0));
-      const sheet = document.createElement("canvas");
-      sheet.width = width;
-      sheet.height = height;
-      const sheetContext = sheet.getContext("2d");
-      if (!sheetContext) throw new Error("No 2D context for tile stitching");
-      const images = await Promise.all(
-        tiles.map(
-          (tile) =>
-            new Promise((resolve, reject) => {
-              const image = new Image();
-              image.onload = () => resolve({ tile, image });
-              image.onerror = () => reject(new Error(`Could not decode tile ${tile.x},${tile.y}`));
-              image.src = tile.dataUrl;
-            }),
-        ),
-      );
-      for (const { tile, image } of images) {
-        sheetContext.drawImage(image, Math.round(tile.x * 256 - x0), Math.round(tile.y * 256 - y0));
-      }
-      const out = document.createElement("canvas");
-      out.width = size;
-      out.height = size;
-      const outContext = out.getContext("2d");
-      if (!outContext) throw new Error("No 2D context for output");
-      outContext.imageSmoothingEnabled = true;
-      outContext.drawImage(sheet, 0, 0, width, height, 0, 0, size, size);
-      return {
-        dataUrl: out.toDataURL("image/png"),
-        width,
-        height,
-        sheetWidth: width,
-        sheetHeight: height,
-      };
-    },
-    { geoBounds, zoom, tiles, size },
-  );
+async function createSelfTestImages(page, size) {
+  return page.evaluate((size) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("No 2D context for self-test");
+    context.scale(size / 256, size / 256);
+    context.fillStyle = "#b8c7a6";
+    context.fillRect(0, 0, 256, 256);
+    context.fillStyle = "#7aafc4";
+    context.fillRect(0, 208, 256, 48);
+    context.strokeStyle = "#f8f6e8";
+    context.lineWidth = 6;
+    context.beginPath();
+    context.moveTo(20, 0);
+    context.lineTo(112, 78);
+    context.lineTo(242, 84);
+    context.moveTo(112, 78);
+    context.lineTo(78, 208);
+    context.stroke();
+    context.fillStyle = "#715e58";
+    context.fillRect(116, 100, 26, 34);
+    context.fillRect(158, 101, 19, 22);
+    const reference = canvas.toDataURL("image/png");
+    context.fillStyle = "#987851";
+    context.fillRect(116, 100, 26, 34);
+    return { reference, capture: canvas.toDataURL("image/png") };
+  }, size);
 }
 
 async function compareImages(page, firstDataUrl, secondDataUrl, size) {
@@ -223,6 +157,9 @@ async function compareImages(page, firstDataUrl, secondDataUrl, size) {
         image.src = secondDataUrl;
       });
       const draw = (image) => {
+        if (image.naturalWidth !== size || image.naturalHeight !== size) {
+          throw new Error(`Comparison images must be exactly ${size}×${size} pixels`);
+        }
         const canvas = document.createElement("canvas");
         canvas.width = size;
         canvas.height = size;
@@ -263,10 +200,8 @@ function reportMarkdown(report) {
   lines.push(
     `- Geographic bounds: S ${report.geoBounds.south.toFixed(6)}, W ${report.geoBounds.west.toFixed(6)}, N ${report.geoBounds.north.toFixed(6)}, E ${report.geoBounds.east.toFixed(6)}`,
   );
-  lines.push(
-    `- Zoom ${report.osm.zoom} · ${report.osm.tileCount} tile(s) · ${report.size}×${report.size} px`,
-  );
-  lines.push(`- OSM: ${report.osm.attribution}`);
+  lines.push(`- Image size: ${report.size}×${report.size} px`);
+  if (report.reference.attribution) lines.push(`- Attribution: ${report.reference.attribution}`);
   lines.push("");
   if (report.reason) {
     lines.push("## Why this run did not compare", "");
@@ -314,157 +249,102 @@ async function main() {
     gameBounds: options.bounds,
     geoBounds,
     size: options.size,
-    osm: {
-      zoom: options.zoom,
-      attribution: OSM_ATTRIBUTION,
-      urlTemplate: `${OSM_TILE_URL}/{z}/{x}/{y}.png`,
-      tileCount: 0,
-      status: "unavailable",
-      error: null,
+    reference: {
+      source: options.selfTest ? "synthetic" : (options.reference ?? null),
+      attribution: options.selfTest ? null : OSM_ATTRIBUTION,
     },
-    game: { status: "unavailable", error: null },
+    game: { status: "unavailable" },
     metrics: null,
     reason: null,
     artifacts: [],
     limitations: [
-      "OSM raster tiles are Web Mercator; the game frame is UTM 29N. The boxes match but per-pixel projection differences remain at this scale.",
-      "OSM colours and the game's stylized map/materials differ by design, so photo-like similarity is not expected; edge IoU and luma correlation are exploratory.",
-      "The harness requires a north-up, HUD-free, exact-bounds capture from window.__lisboaQA.captureTopDown.",
-      "OSM tiles are cached locally and must not be committed.",
+      "Use an OSM reference rendered in EPSG:32629 to the exact game bounds and image dimensions.",
+      "Cartographic styling changes edge and luma scores even for aligned geometry.",
     ],
   };
 
   let browser;
   let server;
   try {
-    report.serverMode = options.mode;
-    if (options.mode === "preview" && !existsSync(join(ROOT, "dist/index.html"))) {
-      throw new Error("Preview mode needs a production build; run npm run build first.");
-    }
-    server = startServer();
-    await waitForServer(server);
+    if (options.selfTest || options.reference) {
+      browser = await chromium.launch({ args: ["--enable-unsafe-swiftshader"] });
+      const page = await browser.newPage({
+        viewport: { width: options.size, height: options.size },
+      });
 
-    browser = await chromium.launch({ args: ["--enable-unsafe-swiftshader"] });
-    const context = await browser.newContext({
-      viewport: { width: options.size, height: options.size },
-    });
-    const page = await context.newPage();
-
-    let tiles = null;
-    try {
-      const collected = await collectTiles(geoBounds, options.zoom);
-      tiles = collected.tiles;
-      report.osm.status = "ok";
-      report.osm.tileCount = tiles.length;
-      report.osm.range = collected.range;
-      const stitched = await stitchTiles(page, geoBounds, options.zoom, tiles, options.size);
-      const osmPath = join(outDir, "osm.png");
-      writeDataUrl(osmPath, stitched.dataUrl);
-      report.artifacts.push(osmPath);
-    } catch (error) {
-      report.osm.status = "unavailable";
-      report.osm.error = error.message;
-    }
-
-    await page.goto(origin, { waitUntil: "load", timeout: 60_000 });
-    const ready = await page
-      .waitForFunction(
-        () => document.querySelector("#game")?.dataset.state === "ready",
-        undefined,
-        {
-          timeout: 30_000,
-          polling: 100,
-        },
-      )
-      .then(() => true)
-      .catch(() => false);
-
-    if (!ready) {
-      report.game.status = "unavailable";
-      report.game.error = "The game did not reach #game[data-state=ready]";
-      report.status = "blocked";
-      report.reason =
-        "The game never reported ready. Check `npm run dev` and the browser console before running the comparison.";
-    } else {
-      const capture = await page.evaluate(
-        () => typeof window.__lisboaQA?.captureTopDown === "function",
-      );
-      if (!capture && options.selfTest && tiles) {
-        // Synthetic capture: a filtered copy of the OSM sheet. This exercises
-        // the full capture/compare/diff pipeline before the real hook lands,
-        // and is labelled self-test in the report so it can never be mistaken
-        // for a real map comparison.
-        const stitched = await stitchTiles(page, geoBounds, options.zoom, tiles, options.size);
-        const synthetic = await page.evaluate(
-          async ({ dataUrl, size }) => {
-            const image = await new Promise((resolve, reject) => {
-              const element = new Image();
-              element.onload = () => resolve(element);
-              element.onerror = () =>
-                reject(new Error("Synthetic capture source failed to decode"));
-              element.src = dataUrl;
-            });
-            const canvas = document.createElement("canvas");
-            canvas.width = size;
-            canvas.height = size;
-            const context = canvas.getContext("2d");
-            if (!context) throw new Error("No 2D context for synthetic capture");
-            context.filter = "grayscale(0.55) brightness(1.08) contrast(0.9)";
-            context.drawImage(image, 0, 0, size, size);
-            return canvas.toDataURL("image/png");
-          },
-          { dataUrl: stitched.dataUrl, size: options.size },
-        );
-        const gamePath = join(outDir, "self-test-capture.png");
-        writeDataUrl(gamePath, synthetic);
-        report.artifacts.push(gamePath);
-        report.game.status = "self-test";
-        const compared = await compareImages(page, synthetic, stitched.dataUrl, options.size);
+      if (options.selfTest) {
+        const { reference, capture } = await createSelfTestImages(page, options.size);
+        const compared = await compareImages(page, capture, reference, options.size);
+        const referencePath = join(outDir, "self-test-reference.png");
+        const capturePath = join(outDir, "self-test-capture.png");
         const diffPath = join(outDir, "self-test-diff.png");
+        writeDataUrl(referencePath, reference);
+        writeDataUrl(capturePath, capture);
         writeDataUrl(diffPath, compared.diffDataUrl);
-        report.artifacts.push(diffPath);
+        report.artifacts.push(referencePath, capturePath, diffPath);
         report.metrics = compared.metrics;
         report.status = "self-test";
-        report.reason =
-          "Self-test only: no capture hook is present, so the comparison ran against a filtered copy of the OSM sheet. Metrics exercise the pipeline; they are not a game-vs-OSM result.";
-      } else if (!capture) {
-        report.game.status = "hook-missing";
-        report.status = "blocked";
-        report.reason =
-          "Pending integration: the page exposes no window.__lisboaQA.captureTopDown(bounds, { size }). " +
-          "The OSM reference image was captured for later comparison. Use --self-test to exercise the comparison pipeline. " +
-          "See tools/perf/README.md for the exact requested hook.";
+        report.game.status = "self-test";
+        report.reason = "Synthetic images exercise the comparison pipeline.";
       } else {
-        const dataUrl = await page.evaluate(
-          async ({ bounds, size }) => {
-            const captureTopDown = window.__lisboaQA?.captureTopDown;
-            if (!captureTopDown) throw new Error("captureTopDown vanished");
-            return await captureTopDown(bounds, { size });
-          },
-          { bounds: options.bounds, size: options.size },
-        );
-        if (typeof dataUrl !== "string" || !dataUrl.startsWith("data:image/png;base64,")) {
-          throw new Error("captureTopDown did not return a PNG data URL");
+        const reference = `data:image/png;base64,${readFileSync(resolve(ROOT, options.reference)).toString("base64")}`;
+        report.serverMode = options.mode;
+        if (options.mode === "preview" && !existsSync(join(ROOT, "dist/index.html"))) {
+          throw new Error("Preview mode needs a production build; run npm run build first.");
         }
-        const gamePath = join(outDir, "game-topdown.png");
-        writeDataUrl(gamePath, dataUrl);
-        report.artifacts.push(gamePath);
-        report.game.status = "captured";
+        server = startServer();
+        await waitForServer(server);
+        await page.goto(options.streamed ? `${origin}/?world=streamed` : origin, {
+          waitUntil: "load",
+          timeout: 60_000,
+        });
+        const ready = await page
+          .waitForFunction(
+            () => document.querySelector("#game")?.dataset.state === "ready",
+            undefined,
+            {
+              timeout: 30_000,
+            },
+          )
+          .then(() => true)
+          .catch(() => false);
+        const capabilities = ready
+          ? await page.evaluate(() => ({
+              real:
+                document.querySelector("#game")?.dataset.world === "real" ||
+                window.__lisboaQA?.world === "real",
+              capture: typeof window.__lisboaQA?.captureTopDown === "function",
+            }))
+          : { real: false, capture: false };
 
-        if (tiles) {
-          const stitched = await stitchTiles(page, geoBounds, options.zoom, tiles, options.size);
-          const compared = await compareImages(page, dataUrl, stitched.dataUrl, options.size);
+        if (!ready) {
+          report.reason = "The game did not reach #game[data-state=ready].";
+        } else if (!capabilities.real || !capabilities.capture) {
+          report.game.status = "integration-pending";
+          report.reason = "Comparison needs the real-world marker and captureTopDown hook.";
+        } else {
+          const image = await page.evaluate(
+            ({ bounds, size }) => window.__lisboaQA.captureTopDown(bounds, { size }),
+            { bounds: options.bounds, size: options.size },
+          );
+          if (typeof image !== "string" || !image.startsWith("data:image/png;base64,")) {
+            throw new Error("captureTopDown did not return a PNG data URL");
+          }
+          const compared = await compareImages(page, image, reference, options.size);
+          const osmPath = join(outDir, "osm.png");
+          const gamePath = join(outDir, "game-topdown.png");
           const diffPath = join(outDir, "diff.png");
+          writeDataUrl(osmPath, reference);
+          writeDataUrl(gamePath, image);
           writeDataUrl(diffPath, compared.diffDataUrl);
-          report.artifacts.push(diffPath);
+          report.artifacts.push(osmPath, gamePath, diffPath);
           report.metrics = compared.metrics;
           report.status = "compared";
-          report.reason = null;
-        } else {
-          report.status = "captured-no-osm";
-          report.reason = "The game capture succeeded but OSM tiles were unavailable.";
+          report.game.status = "captured";
         }
       }
+    } else {
+      report.reason = "Supply a local OSM render with --reference or run the offline --self-test.";
     }
   } catch (error) {
     report.status = "error";

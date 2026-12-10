@@ -114,16 +114,12 @@ export function parseLanes(
   return DEFAULT_LANES[roadClassValue];
 }
 
-export function parseOneway(
-  tags: Readonly<Record<string, string>>,
-  roadClassValue: RoadClass,
-): TravelDirection {
+export function parseOneway(tags: Readonly<Record<string, string>>): TravelDirection {
   const raw = tags.oneway?.toLowerCase();
   if (raw === "yes" || raw === "true" || raw === "1") return "forward";
   if (raw === "-1" || raw === "reverse") return "reverse";
   if (raw === "no" || raw === "false" || raw === "0") return "both";
-  if (tags.junction === "roundabout" || tags.junction === "circular") return "forward";
-  if (roadClassValue === "motorway" || roadClassValue === "trunk") return "forward";
+  if (tags.junction === "roundabout" || tags.highway === "motorway") return "forward";
   return "both";
 }
 

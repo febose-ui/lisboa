@@ -57,6 +57,8 @@ export interface TagusEnvironmentOptions {
   readonly renderer?: THREE.WebGLRenderer;
   readonly shadows?: boolean;
   readonly skyRadius?: number;
+  /** Clear-air haze for views that end at the currently streamed horizon. */
+  readonly minimumFogDensity?: number;
   readonly rain?: boolean | { readonly drops?: number; readonly radius?: number };
   readonly palette?: Partial<WaterPalette>;
 }
@@ -101,6 +103,7 @@ export class TagusEnvironment {
   private readonly loadedChunks = new Map<ChunkId, WorldChunk>();
   private readonly waterMeshes = new Map<ChunkId, THREE.Mesh>();
   private readonly previousFog: THREE.Scene["fog"];
+  private readonly moonlitAmbient = new THREE.Color("#8497c6");
   private readonly fog: THREE.FogExp2;
   private readonly previousExposure: number | undefined;
   private shoreDirty = true;
@@ -265,7 +268,9 @@ export class TagusEnvironment {
 
     const dayOfYear = dayOfYearFromClock(clock.day, this.options.startDayOfYear ?? 172);
     const solar = solarPosition(clock.timeOfDay, dayOfYear, this.solarOptions());
-    const resolved = resolveWeather(clock.weather, this.wetness, delta);
+    const weather = resolveWeather(clock.weather, this.wetness, delta);
+    const fogDensity = Math.max(weather.fogDensity, this.options.minimumFogDensity ?? 0);
+    const resolved = fogDensity === weather.fogDensity ? weather : { ...weather, fogDensity };
     this.wetness = resolved.wetness;
 
     const sun = sunLight(solar.altitude, resolved);
@@ -298,7 +303,7 @@ export class TagusEnvironment {
     this.hemisphere.color.copy(palette.zenith).lerp(palette.horizon, 0.55);
     this.hemisphere.groundColor.copy(palette.ground);
     this.hemisphere.intensity = 0.16 + 0.72 * palette.daylight + resolved.cloudCover * 0.12;
-    this.ambient.color.set("#22334f");
+    this.ambient.color.set("#22334f").lerp(this.moonlitAmbient, palette.night);
     this.ambient.intensity = 0.05 + 0.12 * palette.night;
 
     this.fog.color.copy(palette.fog);

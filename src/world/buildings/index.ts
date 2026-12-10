@@ -76,6 +76,7 @@ export {
   disposeBuildingsGroup,
 } from "./builder";
 export type {
+  BuildingPaint,
   BuildingsBuildOptions,
   BuildingsGroupResult,
   BuildingsMeshStats,

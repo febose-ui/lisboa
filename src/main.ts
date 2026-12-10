@@ -1,6 +1,6 @@
-import RAPIER from "@dimforge/rapier3d-compat";
 import { Vector3 } from "three";
-import { createPlayer, createVehicleSystem } from "./stubs/actors";
+import type { PlayerInput, Vec3 } from "./contracts";
+import { createPlayer, createVehicleSystem as createFixtureVehicles } from "./stubs/actors";
 import { createEventBus, createGameClock } from "./stubs/core";
 import { createStubScene } from "./stubs/scene";
 import { createChunkStreamer } from "./stubs/world";
@@ -13,50 +13,256 @@ async function boot() {
   const loading = document.querySelector<HTMLElement>("#loading");
   if (!game || !controls || !time || !loading) throw new Error("Missing game shell");
 
-  await RAPIER.init();
-  const physics = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
-  const ground = RAPIER.ColliderDesc.cuboid(125, 0.5, 125).setTranslation(125, -0.5, 125);
-  physics.createCollider(ground);
-  const playerBody = physics.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased());
-  physics.createCollider(RAPIER.ColliderDesc.capsule(0.52, 0.31), playerBody);
-
   const events = createEventBus();
   const clock = createGameClock(events);
-  const streamer = createChunkStreamer(events);
-  const player = createPlayer(events, { x: 118, y: 0, z: 113 }, -Math.PI / 2);
-  const vehicle = createVehicleSystem(events).spawn({
-    id: "prototype-car",
-    type: "hatchback",
-    position: { x: 120, y: 0, z: 111 },
-    heading: -Math.PI / 2,
-  });
+  const search = new URLSearchParams(location.search);
+  const worldMode = search.get("world");
+  const real = worldMode === "lisbon";
+  const streamed = real || worldMode === "streamed";
+  const [rapier, motion, walkers, motors] = await Promise.all([
+    import("@dimforge/rapier3d"),
+    real ? import("./stubs/lisbon-motion") : undefined,
+    real ? import("./player") : undefined,
+    real ? import("./vehicles") : undefined,
+  ]);
+  const physics = new rapier.World({ x: 0, y: -9.81, z: 0 });
+  const contacts = motion?.createStreetPhysics(rapier, physics);
+  const {
+    scene,
+    renderer,
+    camera,
+    fixture,
+    player: playerMesh,
+    car,
+    software,
+  } = createStubScene(real);
+  const world = streamed
+    ? await (
+        await import("./stubs/streamed-scene")
+      ).createStreamedScene(scene, renderer, real, contacts)
+    : undefined;
+  const streamer = world?.streamer ?? createChunkStreamer(events);
+  const terrain = world?.terrain ?? streamer;
+  fixture.visible = !streamed;
+  const spot = search.get("spot");
+  const bicaStart = real && spot === "bica";
+  const scenic =
+    real && world && spot && Object.hasOwn(world.scenicStarts, spot)
+      ? world.scenicStarts[spot]
+      : undefined;
+  const [crowd, bica] = real
+    ? await Promise.all([
+        import("./stubs/lisbon-people").then(({ createLisbonCrowd }) =>
+          createLisbonCrowd(scene, streamer, terrain),
+        ),
+        import("./stubs/lisbon-bica").then(async ({ createBica, loadBica }) => {
+          const line = await loadBica();
+          return line && createBica(scene, terrain, line, bicaStart);
+        }),
+      ])
+    : [];
+  const atBica = bicaStart && bica;
+  const spawn =
+    scenic?.position ??
+    (atBica ? atBica.start : real ? { x: -11, y: 0, z: 34 } : { x: 118, y: 0, z: 113 });
+  const heading =
+    scenic?.heading ?? (atBica ? atBica.state.heading + Math.PI / 2 : real ? 0.135 : -Math.PI / 2);
+  await streamer.update(spawn);
+  if (streamed && streamer.loaded.size === 0) throw new Error("No streamed tiles near the spawn");
+  function groundHeight(position: Vec3) {
+    return terrain.getHeightAt(position.x, position.z) ?? position.y;
+  }
 
-  await streamer.update(player.state.position);
-  const { scene, renderer, camera, player: playerMesh, car } = createStubScene();
+  const chase = walkers?.createThirdPersonCamera({
+    camera,
+    sampler: terrain,
+    obstacleProbe: contacts?.obstacleProbe,
+    yaw: heading,
+    pitch: atBica || spot === "monsanto" ? 0.26 : 0.12,
+  });
+  const walker = walkers?.createPlayerController({
+    position: spawn,
+    heading,
+    terrain,
+    physics: contacts?.character(terrain),
+    movementYaw: () => chase?.yaw ?? heading,
+    events,
+  });
+  const player = walker ?? createPlayer(events, spawn, heading);
+  const rig = walkers?.createPlayerRig();
+  const animator = walkers && new walkers.LocomotionAnimator();
+  const audio = real
+    ? (await import("./stubs/lisbon-audio")).createLisbonAudio(events, clock, game)
+    : undefined;
+  const mapButton = document.querySelector<HTMLButtonElement>("#road-map");
+  const roadMap:
+    ReturnType<(typeof import("./stubs/lisbon-road-map"))["createLisbonRoadMap"]> | undefined =
+    real && world && mapButton
+      ? (await import("./stubs/lisbon-road-map")).createLisbonRoadMap(
+          mapButton,
+          world.roadGraphUrl,
+          world.sources,
+          world.roadMetadata,
+          player.state.position,
+          heading,
+          setGamePaused,
+        )
+      : undefined;
+  const inputSource =
+    walkers &&
+    new walkers.PlayerInputSource({
+      element: renderer.domElement,
+      pointerLock: false,
+      managesPause: () => !roadMap?.ready,
+      onPauseToggle: (paused) => audio?.setPaused(paused),
+    });
+  function setGamePaused(paused: boolean) {
+    inputSource?.setPaused(paused);
+    audio?.setPaused(paused);
+  }
+  if (rig) scene.add(rig.group);
+  const motorPool = motors?.createVehicleSystem({ world: physics, physics: rapier, events });
+  const carStart = real
+    ? {
+        x: spawn.x + 2.8 * Math.cos(heading) - 0.6 * Math.sin(heading),
+        y: spawn.y,
+        z: spawn.z - 2.8 * Math.sin(heading) - 0.6 * Math.cos(heading),
+      }
+    : { x: spawn.x + 2, y: spawn.y, z: spawn.z - 2 };
+  const vehicleOptions = {
+    id: "prototype-car",
+    type: "hatchback" as const,
+    position: { ...carStart, y: groundHeight(carStart) },
+    heading,
+  };
+  const motor = motorPool?.spawn(vehicleOptions);
+  const vehicle = motor ?? createFixtureVehicles(events).spawn(vehicleOptions);
+  const motorVisual = motors?.createVehicleVisual(vehicleOptions.type);
+  if (motorVisual) {
+    scene.add(motorVisual.group);
+    car.visible = false;
+  }
+  const [traffic, missions] = await Promise.all([
+    motorPool &&
+      import("./stubs/lisbon-traffic").then(({ createLisbonTraffic }) =>
+        createLisbonTraffic(
+          scene,
+          streamer,
+          terrain,
+          motorPool,
+          clock,
+          world?.roadMetadata.restrictedWays,
+          world?.roadMetadata.directionalLanes,
+        ),
+      ),
+    real &&
+      import("./stubs/lisbon-missions").then(({ createLisbonMissions }) =>
+        createLisbonMissions(scene, events, terrain),
+      ),
+  ]);
+
   game.prepend(renderer.domElement);
+  const postModule = real ? await import("./stubs/lisbon-post") : undefined;
+  let storedQuality: string | null = null;
+  try {
+    storedQuality = localStorage.getItem("lisboa:graphics");
+  } catch {
+    storedQuality = null;
+  }
+  const graphicsQuality =
+    postModule?.parseGraphicsQuality(search.get("gfx")) ??
+    postModule?.parseGraphicsQuality(storedQuality) ??
+    (software ? "fast" : "cinematic");
+  const post = postModule?.createLisbonPost(renderer, scene, camera, graphicsQuality);
+  const graphicsMode = document.querySelector<HTMLSelectElement>("#graphics-mode");
+  if (post && postModule && graphicsMode) {
+    graphicsMode.hidden = false;
+    graphicsMode.value = post.quality;
+    graphicsMode.addEventListener("change", () => {
+      const next = postModule.parseGraphicsQuality(graphicsMode.value);
+      if (!next) return;
+      post.setQuality(next);
+      try {
+        localStorage.setItem("lisboa:graphics", next);
+      } catch {
+        // Private windows can refuse storage; the choice still applies now.
+      }
+    });
+  }
   const resize = () => {
     camera.aspect = game.clientWidth / Math.max(1, game.clientHeight);
     camera.updateProjectionMatrix();
     renderer.setSize(game.clientWidth, game.clientHeight, false);
+    post?.setSize(game.clientWidth, game.clientHeight);
   };
   window.addEventListener("resize", resize);
   resize();
 
+  let aerial = false;
+  const viewMode = document.querySelector<HTMLButtonElement>("#view-mode");
+  function toggleCamera() {
+    if (!real || !viewMode) return;
+    aerial = !aerial;
+    viewMode.setAttribute("aria-pressed", String(aerial));
+    viewMode.textContent = aerial ? "Street view" : "City view";
+  }
+  if (real && viewMode) {
+    viewMode.hidden = false;
+    viewMode.addEventListener("click", toggleCamera);
+  }
+  const timeMode = document.querySelector<HTMLSelectElement>("#time-mode");
+  if (real && timeMode) {
+    timeMode.hidden = false;
+    timeMode.addEventListener("change", () => clock.setTimeOfDay(Number(timeMode.value)));
+  }
+  const weatherMode = document.querySelector<HTMLSelectElement>("#weather-mode");
+  if (real && weatherMode) {
+    weatherMode.hidden = false;
+    weatherMode.addEventListener("change", () => {
+      const kind = (["clear", "cloudy", "rain", "fog"] as const).find(
+        (option) => option === weatherMode.value,
+      );
+      if (kind) clock.setWeather({ kind, cloudCover: 0, precipitation: 0, fog: 0 });
+    });
+  }
   const keys = new Set<string>();
   const pressed = (code: string) => Number(keys.has(code));
-  window.addEventListener("keydown", (event) => {
-    keys.add(event.code);
-    if (event.code !== "KeyE" || event.repeat) return;
+  let ridingBica = false;
+  function interactWithCar() {
+    if (ridingBica) return;
     if (vehicle.state.driverId) {
       const exit = vehicle.exit("player");
       if (exit) player.teleport(exit, vehicle.state.heading);
-      controls.textContent = "WASD walk · Shift run · E enter car";
+      if (chase) chase.yaw = player.state.heading;
       return;
     }
     const p = player.state.position;
     const v = vehicle.state.position;
-    if (Math.hypot(p.x - v.x, p.z - v.z) > 4) return;
-    if (vehicle.enter("player")) controls.textContent = "WASD drive · Space brake · E exit";
+    if (Math.hypot(p.x - v.x, p.z - v.z) <= 4) vehicle.enter("player");
+  }
+  window.addEventListener("keydown", (event) => {
+    if (roadMap?.keyboardOwned) return;
+    if (event.target instanceof Element && event.target.closest("input, select, textarea, summary"))
+      return;
+    keys.add(event.code);
+    if (event.code === "KeyV" && !event.repeat) toggleCamera();
+    if (event.repeat) return;
+    if (inputSource?.paused) return;
+    if (event.code === "KeyH" && vehicle.state.driverId === "player") audio?.honk();
+    if (event.code === "KeyC" && missions) missions.photo();
+    if (event.code === "KeyF" && bica && !vehicle.state.driverId) {
+      if (ridingBica) {
+        const exit = bica.alight();
+        if (exit) {
+          player.teleport(exit.position, exit.heading);
+          if (chase) chase.yaw = exit.heading;
+          ridingBica = false;
+        }
+      } else if (bica.nearby(player.state.position)) {
+        ridingBica = bica.board();
+      }
+    }
+    if (event.code === "KeyE") interactWithCar();
   });
   window.addEventListener("keyup", (event) => keys.delete(event.code));
   window.addEventListener("blur", () => keys.clear());
@@ -66,68 +272,231 @@ async function boot() {
   let elapsed = performance.now();
   let accumulator = 0;
   let frames = 0;
+  let lastStreamFocus = player.state.position;
+  let lastShadowRevision = -1;
+  const lastShadowFocus = new Vector3();
+  let lastShadowHour = -1;
+  let wasInteracting = false;
   const step = 1 / 60;
+  physics.timestep = step;
 
   function frame(now: number) {
     const frameSeconds = Math.min((now - elapsed) / 1000, 0.1);
     elapsed = now;
+    if (roadMap?.keyboardOwned) {
+      keys.clear();
+      inputSource?.mapper.clearHeld();
+      return;
+    }
+    const input = inputSource?.read(frameSeconds);
+    if (inputSource?.paused) {
+      if (controls!.textContent !== "Paused · Esc resume")
+        controls!.textContent = "Paused · Esc resume";
+      return;
+    }
     accumulator += frameSeconds;
+    if (input?.interact && !wasInteracting && !keys.has("KeyE")) interactWithCar();
+    wasInteracting = input?.interact ?? false;
     const driving = vehicle.state.driverId === "player";
-    const steer = pressed("KeyD") - pressed("KeyA");
-    const forward = pressed("KeyW") - pressed("KeyS");
+    const walking = !driving && !ridingBica;
+    const steer = input?.right ?? pressed("KeyD") - pressed("KeyA");
+    const forward = input?.forward ?? pressed("KeyW") - pressed("KeyS");
+    const braking = keys.has("Space") || Boolean(input?.jump);
     vehicle.setInputs({
       throttle: driving ? forward : 0,
       steering: steer,
-      brake: 0,
-      handbrake: keys.has("Space"),
+      brake: motor && (!driving || braking) ? 1 : 0,
+      handbrake: braking,
       horn: false,
     });
-    player.setInputs({
-      forward: driving ? 0 : forward,
-      right: 0,
-      lookX: driving ? 0 : steer * 1.8 * step,
+    const movement: PlayerInput = {
+      forward: walking ? forward : 0,
+      right: walking && input ? steer : 0,
+      lookX: walking && !input ? steer * 1.8 * step : 0,
       lookY: 0,
-      sprint: keys.has("ShiftLeft") || keys.has("ShiftRight"),
-      jump: false,
+      sprint: input?.sprint ?? (keys.has("ShiftLeft") || keys.has("ShiftRight")),
+      jump: walking && Boolean(input?.jump),
       interact: false,
-    });
+    };
+    player.setInputs(movement);
+    if (chase && input && walking && (input.lookX || input.lookY))
+      chase.look(input.lookX, input.lookY);
     while (accumulator >= step) {
       vehicle.step(step);
-      player.step(step);
-      const { x, y, z } = player.state.position;
-      playerBody.setNextKinematicTranslation({ x, y: y + 0.83, z });
-      physics.step();
+      if (walking) player.step(step);
+      traffic?.step(
+        step,
+        driving
+          ? vehicle.state.position
+          : bica && ridingBica
+            ? bica.state.position
+            : player.state.position,
+      );
+      if (motor) physics.step();
       clock.tick(step);
       accumulator -= step;
     }
 
-    const actor = driving ? vehicle.state : player.state;
-    void streamer.update(actor.position);
-    playerMesh.visible = !driving;
-    const body = playerBody.translation();
-    playerMesh.position.set(body.x, body.y, body.z);
-    const v = vehicle.state.position;
-    car.position.set(v.x, v.y, v.z);
-    car.rotation.y = vehicle.state.heading;
+    const actor = ridingBica && bica ? bica.state : driving ? vehicle.state : player.state;
     const p = actor.position;
-    target.set(p.x - Math.sin(actor.heading) * 2, p.y + 1.4, p.z - Math.cos(actor.heading) * 2);
-    cameraPosition.set(
-      p.x + Math.sin(actor.heading) * 8,
-      p.y + 5.2,
-      p.z + Math.cos(actor.heading) * 8,
+    roadMap?.update(p, actor.heading, driving ? vehicle.state.speedMps : 0, clock.state.timeOfDay);
+    audio?.update(frameSeconds, p, actor.heading, driving ? Math.abs(forward) : null);
+    if (Math.hypot(p.x - lastStreamFocus.x, p.z - lastStreamFocus.z) >= 5) {
+      lastStreamFocus = p;
+      void streamer.update(p);
+    }
+    playerMesh.visible = walking && !rig;
+    const body = player.state.position;
+    playerMesh.position.set(body.x, groundHeight(body) + 0.83, body.z);
+    if (rig && walker && animator && walkers) {
+      rig.group.visible = walking;
+      rig.group.position.set(body.x, body.y, body.z);
+      rig.group.rotation.y = player.state.heading;
+      animator.update(frameSeconds, walkers.animationSnapshotFromMotion(walker.motion));
+      walkers.applyPlayerPose(rig, animator.state);
+    }
+    const v = vehicle.state;
+    car.position.set(v.position.x, groundHeight(v.position), v.position.z);
+    car.rotation.y = v.heading;
+    const motorPose = motor?.pose;
+    if (motorPose && motors && motorVisual) motors.syncVehicleVisual(motorVisual, motorPose);
+    const roadTraffic = traffic?.draw();
+    if (missions) missions.step(frameSeconds, p);
+    bica?.step(frameSeconds, p);
+    const bicaState = bica?.state;
+    const crowdMetrics = crowd?.update(
+      frameSeconds,
+      p,
+      Math.abs(v.speedMps) > 2
+        ? [v.position, ...(roadTraffic?.hazards ?? [])]
+        : (roadTraffic?.hazards ?? []),
     );
-    if (frames === 0) camera.position.copy(cameraPosition);
-    else camera.position.lerp(cameraPosition, 1 - Math.exp(-6 * frameSeconds));
-    camera.lookAt(target);
+    let controlText = walker
+      ? "WASD walk · Shift run · Space jump · Drag to look · E enter car"
+      : "WASD walk · Shift run · E enter car";
+    if (driving)
+      controlText = audio
+        ? "WASD drive · Space brake · H horn · E exit"
+        : "WASD drive · Space brake · E exit";
+    if (ridingBica)
+      controlText = bicaState?.doorOpen ? "F get off Bica" : "Bica · Get off at the next stop";
+    else if (walking && bica?.nearby(p) && bicaState?.doorOpen)
+      controlText = "F board Bica · WASD walk";
+    if (controls!.textContent !== controlText) controls!.textContent = controlText;
+    const height = groundHeight(p);
+    const forwardX = -Math.sin(actor.heading);
+    const forwardZ = -Math.cos(actor.heading);
+    const cameraDistance = aerial ? 150 : 8;
+    const targetDistance = aerial ? 80 : 2;
+    target.set(p.x + forwardX * targetDistance, height + 1.4, p.z + forwardZ * targetDistance);
+    cameraPosition.set(
+      p.x - forwardX * cameraDistance,
+      height + (aerial ? 145 : 5.2),
+      p.z - forwardZ * cameraDistance,
+    );
+    if (chase && walking && !aerial) chase.update(frameSeconds, player.state);
+    else {
+      if (frames === 0) camera.position.copy(cameraPosition);
+      else camera.position.lerp(cameraPosition, 1 - Math.exp(-6 * frameSeconds));
+      camera.lookAt(target);
+    }
     const minutes = Math.floor(clock.state.timeOfDay * 60);
     time!.textContent = `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
-    renderer.render(scene, camera);
+    const environment = world?.environment?.update(clock.state, camera);
+    const details = world?.details?.update(environment?.daylight ?? 1);
+    const windowGlow = world?.updateBuildingLight(
+      environment?.daylight ?? 1,
+      environment?.sunset ?? 0,
+    );
+    if (
+      renderer.shadowMap.enabled &&
+      world &&
+      (world.revision !== lastShadowRevision ||
+        camera.position.distanceToSquared(lastShadowFocus) > 24 ** 2 ||
+        Math.abs(clock.state.timeOfDay - lastShadowHour) > 0.12)
+    ) {
+      renderer.shadowMap.needsUpdate = true;
+      lastShadowRevision = world.revision;
+      lastShadowFocus.copy(camera.position);
+      lastShadowHour = clock.state.timeOfDay;
+    }
+    if (post) post.render(environment?.night ?? 0, environment?.wetness ?? 0);
+    else renderer.render(scene, camera);
     game!.dataset.frame = String(++frames);
-    game!.dataset.mode = driving ? "vehicle" : "on-foot";
+    game!.dataset.mode = ridingBica ? "transit" : driving ? "vehicle" : "on-foot";
     game!.dataset.position = `${p.x.toFixed(2)},${p.z.toFixed(2)}`;
+    game!.dataset.chunks = String(streamer.loaded.size);
+    if (world) game!.dataset.buildings = String(world.buildingCount);
+    if (post) game!.dataset.graphics = post.quality;
+    if (world && real) game!.dataset.pitchedRoofs = String(world.pitchedRoofCount);
+    if (world && real) game!.dataset.roadSignals = String(world.signalCount);
+    if (walker) {
+      game!.dataset.grounded = String(walker.state.grounded);
+      game!.dataset.playerY = walker.state.position.y.toFixed(2);
+    }
+    if (motor) game!.dataset.vehicleSpeed = motor.state.speedMps.toFixed(2);
+    if (motorPose) {
+      game!.dataset.wheelsOnDeck = String(
+        motorPose.wheels.filter(
+          (wheel) =>
+            wheel.contact &&
+            wheel.contactColliderHandle !== undefined &&
+            contacts?.isDeck(wheel.contactColliderHandle),
+        ).length,
+      );
+    }
+    if (roadTraffic) {
+      game!.dataset.traffic = String(roadTraffic.population);
+      game!.dataset.trafficMoving = String(roadTraffic.moving);
+    }
+    if (crowdMetrics) game!.dataset.pedestrians = String(crowdMetrics.instances);
+    if (bicaState) {
+      game!.dataset.bicaDistance = bicaState.distanceM.toFixed(2);
+      game!.dataset.bicaDoors = bicaState.doorOpen ? "open" : "closed";
+    }
+    if (environment) {
+      game!.dataset.waterChunks = String(environment.waterChunks);
+      game!.dataset.sunElevation = environment.sun.altitude.toFixed(2);
+      game!.dataset.weather = clock.state.weather.kind;
+      game!.dataset.windowGlow = (windowGlow ?? 0).toFixed(2);
+    }
+    if (details) {
+      game!.dataset.arch = details.arch?.toFixed(2) ?? "";
+      game!.dataset.belem = details.belem?.toFixed(2) ?? "";
+      game!.dataset.trees = String(details.trees);
+      game!.dataset.lamps = String(details.lamps);
+      game!.dataset.streetTrees = String(details.streetTrees);
+      game!.dataset.streetLamps = String(details.streetLamps);
+      game!.dataset.lampGlow = details.lampGlow.toFixed(2);
+    }
   }
 
   loading.hidden = true;
+  const locationLabel = document.querySelector(".location span");
+  if (streamed && locationLabel) {
+    locationLabel.textContent =
+      scenic?.label ??
+      (atBica
+        ? "Largo do Calhariz, Lisboa"
+        : real
+          ? "Praça do Comércio, Lisboa"
+          : "Streamed world preview");
+  }
+  const credits = document.querySelector<HTMLElement>("#credits");
+  const creditSources = document.querySelector<HTMLElement>("#credit-sources");
+  if (real && world && credits && creditSources) {
+    game.dataset.world = "real";
+    game.dataset.roadTurnRules = String(world.roadMetadata.turns.length);
+    const qaHost = window as Window & { __lisboaQA?: Record<string, unknown> };
+    qaHost.__lisboaQA = { ...qaHost.__lisboaQA, captureRoadSurface: world.captureRoadSurface };
+    for (const source of world.sources) {
+      const link = document.createElement("a");
+      link.href = source.url;
+      link.textContent = source.attribution;
+      creditSources.append(link);
+    }
+    credits.hidden = false;
+  }
   game.dataset.state = "ready";
   renderer.setAnimationLoop(frame);
 }

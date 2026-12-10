@@ -5,6 +5,7 @@ import type { RoadClass, RoadEdge, RoadGraph, Vec2 } from "../contracts";
  *
  * - Traversal is delegated to `RoadGraph.outgoing`, so `forward`, `reverse`
  *   and `both` edges obey the graph's one-way rules.
+ * - An optional turn policy distinguishes arrivals at restricted junctions.
  * - Edge `points` are preserved in order (reversed only when driving an edge
  *   against its stored direction), so curved roads stay curved on the map.
  * - Cost is travel time in seconds; the heuristic is straight-line distance
@@ -34,6 +35,12 @@ export interface RoutePlan {
   readonly durationS: number;
 }
 
+export interface RouteTurnPolicy {
+  /** Whether turn permissions at this node depend on the arriving edge. */
+  tracksIncoming(nodeId: string): boolean;
+  allows(viaNodeId: string, incoming: RoadEdge, outgoing: RoadEdge): boolean;
+}
+
 export interface RouteOptions {
   /** Maximum distance from a requested point to the nearest road node. */
   readonly maxSnapDistanceM?: number;
@@ -41,6 +48,7 @@ export interface RouteOptions {
   readonly minSpeedKph?: number;
   /** Safety valve for pathological graphs. */
   readonly maxExpansions?: number;
+  readonly turnPolicy?: RouteTurnPolicy;
 }
 
 export const DEFAULT_SNAP_DISTANCE_M = 80;
@@ -121,7 +129,9 @@ function appendDistinct(target: Vec2[], points: readonly Vec2[]): void {
 }
 
 interface QueueEntry {
+  readonly key: string;
   readonly nodeId: string;
+  readonly incoming?: RoadEdge;
   readonly f: number;
   readonly h: number;
   readonly seq: number;
@@ -225,6 +235,7 @@ export function planRoute(
 ): RoutePlan {
   const maxSnap = options.maxSnapDistanceM ?? DEFAULT_SNAP_DISTANCE_M;
   const maxExpansions = options.maxExpansions ?? 100_000;
+  const turnPolicy = options.turnPolicy;
 
   const startNode = graph.nearestNode(requestedStart, maxSnap);
   const goalNode = graph.nearestNode(requestedGoal, maxSnap);
@@ -274,63 +285,86 @@ export function planRoute(
     return planarDistance(node.position, goalNode.position) / fastestMps;
   };
 
+  const stateKey = (nodeId: string, incoming?: RoadEdge): string => {
+    if (!turnPolicy) return nodeId;
+    return incoming ? JSON.stringify([nodeId, incoming.id]) : `node:${nodeId}`;
+  };
+  const startKey = stateKey(startNode.id);
   const queue = new RouteQueue();
-  const best = new Map<string, number>([[startNode.id, 0]]);
-  const cameFrom = new Map<string, { readonly nodeId: string; readonly edgeId: string }>();
+  const best = new Map<string, number>([[startKey, 0]]);
+  const cameFrom = new Map<string, { readonly key: string; readonly edgeId: string }>();
   const closed = new Set<string>();
   let sequence = 0;
+  const startHeuristic = heuristic(startNode.id);
   queue.push({
+    key: startKey,
     nodeId: startNode.id,
-    f: heuristic(startNode.id),
-    h: heuristic(startNode.id),
+    f: startHeuristic,
+    h: startHeuristic,
     seq: 0,
   });
 
-  let found = false;
+  let goalKey: string | undefined;
   let expansions = 0;
 
   while (queue.size > 0) {
     const current = queue.pop();
     if (!current) break;
-    if (closed.has(current.nodeId)) continue;
-    closed.add(current.nodeId);
+    if (closed.has(current.key)) continue;
+    closed.add(current.key);
     if (current.nodeId === goalNode.id) {
-      found = true;
+      goalKey = current.key;
       break;
     }
     if (expansions >= maxExpansions) break;
     expansions += 1;
 
-    const currentCost = best.get(current.nodeId);
+    const currentCost = best.get(current.key);
     if (currentCost === undefined) continue;
     for (const edge of graph.outgoing(current.nodeId)) {
       const neighborId =
         edge.from === current.nodeId ? edge.to : edge.to === current.nodeId ? edge.from : undefined;
-      if (!neighborId || neighborId === current.nodeId || closed.has(neighborId)) continue;
+      if (!neighborId || neighborId === current.nodeId) continue;
+      if (
+        turnPolicy &&
+        current.incoming &&
+        !turnPolicy.allows(current.nodeId, current.incoming, edge)
+      )
+        continue;
+      const incoming = turnPolicy?.tracksIncoming(neighborId) ? edge : undefined;
+      const neighborKey = stateKey(neighborId, incoming);
+      if (closed.has(neighborKey)) continue;
       const points = orientedEdgePoints(edge, current.nodeId, graph);
       const length = polylineLength(points);
       const tentative = currentCost + length / edgeSpeedMps(edge);
-      const previous = best.get(neighborId);
+      const previous = best.get(neighborKey);
       if (previous !== undefined && tentative >= previous) continue;
-      best.set(neighborId, tentative);
-      cameFrom.set(neighborId, { nodeId: current.nodeId, edgeId: edge.id });
+      best.set(neighborKey, tentative);
+      cameFrom.set(neighborKey, { key: current.key, edgeId: edge.id });
       const h = heuristic(neighborId);
       sequence += 1;
-      queue.push({ nodeId: neighborId, f: tentative + h, h, seq: sequence });
+      queue.push({
+        key: neighborKey,
+        nodeId: neighborId,
+        incoming,
+        f: tentative + h,
+        h,
+        seq: sequence,
+      });
     }
   }
 
-  if (!found) {
+  if (goalKey === undefined) {
     return emptyPlan("unreachable", requestedStart, requestedGoal, start, goal);
   }
 
   const reversedEdges: string[] = [];
-  let cursor = goalNode.id;
-  while (cursor !== startNode.id) {
+  let cursor = goalKey;
+  while (cursor !== startKey) {
     const parent = cameFrom.get(cursor);
     if (!parent) return emptyPlan("unreachable", requestedStart, requestedGoal, start, goal);
     reversedEdges.push(parent.edgeId);
-    cursor = parent.nodeId;
+    cursor = parent.key;
   }
   const edgeIds = reversedEdges.reverse();
 

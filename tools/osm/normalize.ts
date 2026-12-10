@@ -189,7 +189,7 @@ function buildRoad(element: OverpassElement): GeoRoad | null {
     points,
     class: roadClassValue,
     lanes: parseLanes(tags, roadClassValue),
-    oneway: parseOneway(tags, roadClassValue),
+    oneway: parseOneway(tags),
     speedKph: parseSpeedKph(tags, roadClassValue),
     layer: parseLayer(tags),
     bridge: isBridge(tags),
@@ -285,12 +285,15 @@ export function normalizeWorld(
   for (const element of all) {
     const tags = tagsOf(element);
     if (element.type === "way") {
-      const road = buildRoad(element);
-      if (road !== null) roads.push(road);
+      const highwayArea = tags["highway"] !== undefined && tags["area"] === "yes";
+      if (!highwayArea) {
+        const road = buildRoad(element);
+        if (road !== null) roads.push(road);
+      }
       const line = buildRail(element);
       if (line !== null) rail.push(line);
       if (isBuilding(tags)) addArea(element, buildings, minBuildingArea, false);
-      if (isLanduse(tags)) addArea(element, landuse, minArea, false);
+      if (highwayArea || isLanduse(tags)) addArea(element, landuse, minArea, false);
       if (isWater(tags)) addArea(element, water, minArea, true);
       if (isPoiWay(tags)) {
         const position = wayCentroid(element);

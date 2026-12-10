@@ -15,7 +15,48 @@
           <span>Phase 0 · Test scene</span>
           <output id="time">15:00</output>
         </div>
+        <button id="view-mode" type="button" aria-pressed="false" hidden>City view</button>
+        <button id="road-map" type="button" hidden>Map</button>
+        <select id="time-mode" aria-label="Time of day" hidden>
+          <option value="8">Morning</option>
+          <option value="15" selected>Afternoon</option>
+          <option value="20.5">Sunset</option>
+          <option value="23">Night</option>
+        </select>
+        <select id="weather-mode" aria-label="Weather" hidden>
+          <option value="clear" selected>Clear</option>
+          <option value="cloudy">Cloudy</option>
+          <option value="rain">Rain</option>
+          <option value="fog">Fog</option>
+        </select>
+        <select id="graphics-mode" aria-label="Graphics" hidden>
+          <option value="cinematic">Cinematic</option>
+          <option value="balanced">Balanced</option>
+          <option value="fast">Fast</option>
+        </select>
       </header>
+      <div class="hud-secondary">
+        <details id="mission-panel" hidden>
+          <summary>Missions</summary>
+          <select id="mission-list" aria-label="Mission"></select>
+          <div>
+            <button id="mission-start" type="button">Start</button>
+            <button id="mission-abandon" type="button" hidden>Abandon</button>
+            <button id="mission-save" type="button">Save</button>
+            <button id="mission-load" type="button">Load</button>
+          </div>
+          <output id="mission-status"></output>
+        </details>
+        <div id="sound-controls" hidden>
+          <button id="sound-toggle" type="button" aria-pressed="false" hidden>Enable sound</button>
+          <button id="radio-toggle" type="button" aria-pressed="false" hidden>Radio off</button>
+          <output id="radio-program" hidden></output>
+        </div>
+        <details id="credits" class="credits" hidden>
+          <summary>Map © OpenStreetMap contributors</summary>
+          <div id="credit-sources"></div>
+        </details>
+      </div>
       <p id="controls" class="controls">WASD walk · Shift run · E enter car</p>
       <p id="loading" class="loading" role="status">Loading simulation…</p>
     </main>

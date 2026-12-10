@@ -8,6 +8,7 @@ import { parseOverpassResponse } from "./osm-types";
 import { normalizeSources } from "./pipeline";
 import { buildPreview } from "./preview";
 import { syntheticRaster } from "./testing";
+import { parseOneway } from "./tag-mapping";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -17,6 +18,15 @@ function fixtureElements(): OverpassElement[] {
 }
 
 describe("OSM normalization", () => {
+  it("keeps explicit direction and implies it only on a motorway or true roundabout", () => {
+    expect(parseOneway({ highway: "motorway" })).toBe("forward");
+    expect(parseOneway({ highway: "motorway_link" })).toBe("both");
+    expect(parseOneway({ highway: "trunk" })).toBe("both");
+    expect(parseOneway({ junction: "circular" })).toBe("both");
+    expect(parseOneway({ junction: "roundabout" })).toBe("forward");
+    expect(parseOneway({ junction: "circular", oneway: "yes" })).toBe("forward");
+    expect(parseOneway({ highway: "motorway", oneway: "no" })).toBe("both");
+  });
   const normalized = normalizeSources({
     elements: fixtureElements(),
     raster: syntheticRaster(),
@@ -86,6 +96,23 @@ describe("OSM normalization", () => {
     const pond = world.water.find((area) => area.id === "relation/2002");
     expect(pond?.footprint.holes).toHaveLength(1);
     expect(world.landuse.some((area) => area.id === "way/1009")).toBe(false);
+  });
+
+  it("keeps explicitly mapped pedestrian areas as pavement, not graph edges", () => {
+    const closedWay = fixtureElements().find(({ id, type }) => type === "way" && id === 1006)!;
+    const plaza = {
+      ...closedWay,
+      id: 5010,
+      tags: { highway: "pedestrian", area: "yes", surface: "fine_gravel" },
+    };
+    const { world } = normalizeSources({
+      elements: [plaza],
+      raster: syntheticRaster(),
+      osmTimestamp: null,
+      stepMetres: 30,
+    });
+    expect(world.roads).toHaveLength(0);
+    expect(world.landuse[0]).toMatchObject({ id: "way/5010", tags: plaza.tags });
   });
 
   it("keeps rail lines and POIs, ignoring non-POI bus stops", () => {

@@ -2,14 +2,14 @@
   "contractVersion": "0.1.0",
   "name": "Alfama and Castelo",
   "source": {
-    "name": "NASA/USGS SRTM 1 arc-second (Skadi tiles)",
+    "name": "Mapzen Terrain Tiles (Skadi)",
     "url": "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N38/N38W010.hgt.gz",
-    "license": "Public domain (NASA/USGS)",
-    "attribution": "Elevation: NASA/USGS SRTM 1 arc-second, distributed as Skadi elevation tiles.",
-    "version": "SRTMGL1 v3"
+    "license": "https://github.com/tilezen/joerd/blob/master/docs/attribution.md",
+    "attribution": "Elevation: Mapzen Terrain Tiles. European terrain uses Copernicus EU-DEM data and information funded by the European Union. SRTM terrain courtesy of USGS, NASA and NGA.",
+    "version": "N38W010, 2016-04-24"
   },
   "horizontalCrs": "EPSG:32629",
-  "resample": "10 m bilinear from SRTM 30 m; per-tile grids include both edges",
+  "resample": "10 m bilinear from 1 arc-second Skadi samples; per-tile grids include both edges",
   "tiles": [
     {
       "id": "1,-3",

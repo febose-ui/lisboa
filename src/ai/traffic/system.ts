@@ -139,6 +139,8 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
   const clock = options.clock;
   const random = createSeededRandom(options.seed ?? 0x1a5b0a);
   const idPrefix = options.idPrefix ?? "traffic";
+  const directionalLanes = (edge: RoadEdge) =>
+    edge.oneway === "both" ? options.directionalLanes?.(edge) : undefined;
   const signalPlan: SignalPlan = buildSignalPlan(graph, config.signalTiming);
   const members = new Map<string, TrafficMember>();
   let idCounter = 0;
@@ -171,10 +173,11 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
   ): string | undefined {
     if (!isDrivableRoad(edge.class)) return undefined;
     if (!allowedDirections(edge).includes(direction)) return undefined;
-    const laneCount = laneCountFor(edge, direction);
+    const mapped = directionalLanes(edge);
+    const laneCount = laneCountFor(edge, direction, mapped);
     if (laneCount <= 0) return undefined;
     const laneIndex = clamp(Math.floor(lane), 0, laneCount - 1);
-    const path = createLanePath(edge, direction, laneIndex, config.laneWidthM);
+    const path = createLanePath(edge, direction, laneIndex, config.laneWidthM, mapped);
     if (path.lengthM < 1) return undefined;
     const distance = clamp(distanceM, 0, Math.max(0, path.lengthM - 0.05));
     const sample = sampleLane(path, distance);
@@ -275,9 +278,10 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     const leftover = Math.max(0, member.distanceM - member.path.lengthM);
     member.edge = next.edge;
     member.direction = next.direction;
-    const laneCount = laneCountFor(next.edge, next.direction);
+    const mapped = directionalLanes(next.edge);
+    const laneCount = laneCountFor(next.edge, next.direction, mapped);
     member.lane = laneCount > 0 ? Math.floor(random() * laneCount) : 0;
-    member.path = createLanePath(next.edge, next.direction, member.lane, config.laneWidthM);
+    member.path = createLanePath(next.edge, next.direction, member.lane, config.laneWidthM, mapped);
     member.exitNodeId = next.direction === "forward" ? next.edge.to : next.edge.from;
     member.distanceM = clamp(leftover, 0, Math.max(0, member.path.lengthM - 0.01));
   }
@@ -311,8 +315,9 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     for (const edge of [...edgeIds.values()].sort(byId)) {
       const distance = edgeDistanceToPoint(edge, focus);
       if (distance < config.spawnClearanceM || distance > config.spawnRadiusM) continue;
+      const mapped = directionalLanes(edge);
       for (const direction of allowedDirections(edge)) {
-        const laneCount = laneCountFor(edge, direction);
+        const laneCount = laneCountFor(edge, direction, mapped);
         for (let lane = 0; lane < laneCount; lane += 1) {
           candidates.push({ edge, direction, lane });
         }
@@ -341,6 +346,7 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
         candidate.direction,
         candidate.lane,
         config.laneWidthM,
+        directionalLanes(candidate.edge),
       );
       if (path.lengthM < 12) continue;
       const distance = 6 + random() * Math.max(0, path.lengthM - 12);
@@ -514,7 +520,7 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
       edgeId: member.edge.id,
       direction: member.direction,
       lane: member.lane,
-      laneCount: laneCountFor(member.edge, member.direction),
+      laneCount: member.path.laneCount,
       distanceM: member.distanceM,
       edgeLengthM: member.path.lengthM,
       remainingM: Math.max(0, member.path.lengthM - member.distanceM),

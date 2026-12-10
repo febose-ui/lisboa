@@ -229,7 +229,7 @@ function updateStats(force = false): void {
   const averageFrame = frameCount > 0 ? frameAccumulator / frameCount : 0;
   stats.textContent = [
     `region        ${fixture.name}`,
-    `source        ${fixture.source.name} (${fixture.source.license})`,
+    `source        ${fixture.source.name}`,
     `heights       ${fixture.minHeight.toFixed(1)}–${fixture.maxHeight.toFixed(1)} m`,
     `chunks        ${fixture.chunks.length} × 250 m`,
     `lod           ${lodMode}`,

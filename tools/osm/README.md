@@ -185,7 +185,7 @@ Offline and deterministic (`npm test`):
 
 ## Verification
 
-Recovery round, 2026-12-10, in a fresh isolated checkout with the source cache
+Historical recovery baseline, before the TIFF decoder correction, in a fresh isolated checkout with the source cache
 mounted read-only:
 
 - **W01 tests**: 5 files / 33 tests pass (`npx vitest run tools/osm tools/dem`),
@@ -198,6 +198,8 @@ mounted read-only:
   69,991,676 bytes, 8.2 s, 0 network requests.
 - **Demo**: `demo/data.html` loads the 24.5 MiB generated preview in headless
   Chromium with zero console or page errors and renders both source credits.
+
+The corrected decoder accumulates predictor 3 deltas across each full shuffled row and uses the PixelIsPoint tiepoint as a sample centre. The rebuilt 380 × 373 lattice ranges from −2.56 to 265.11 m with no missing samples. The decoder tests compare source raster values to independent libtiff readings. [GDAL PixelIsPoint reference](https://gdal.org/en/stable/development/rfc/rfc33_gtiff_pixelispoint.html)
 
 Frame, elevation and attribution recap: local metres in EPSG:32629 with the
 origin at Praça do Comércio (38.707616 N, −9.13649 E), +X east and +Z south;

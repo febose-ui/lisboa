@@ -1,7 +1,21 @@
-import type { GameClock, RoadGraph, Vec2, Vec3, VehicleSystem, VehicleType } from "../../contracts";
+import type {
+  GameClock,
+  RoadEdge,
+  RoadGraph,
+  Vec2,
+  Vec3,
+  VehicleSystem,
+  VehicleType,
+} from "../../contracts";
 
 /** Travel direction relative to the serialized edge geometry. */
 export type TrafficDirection = "forward" | "reverse";
+
+/** Mapped motor lanes in each direction of a serialized two-way edge. */
+export interface DirectionalLaneCounts {
+  readonly forward: number;
+  readonly reverse: number;
+}
 
 /** Why a vehicle is not at its cruise speed this tick. */
 export type TrafficWaitReason = "none" | "leader" | "signal" | "roundabout" | "intersection";
@@ -92,6 +106,8 @@ export const DEFAULT_TRAFFIC_CONFIG: TrafficConfig = {
 export interface TrafficSystemOptions {
   /** Navigation graph from the data pipeline. Traffic never mutates or fetches it. */
   readonly graph: RoadGraph;
+  /** Optional directional lane counts. Return undefined when a mapped split is unavailable. */
+  readonly directionalLanes?: (edge: RoadEdge) => DirectionalLaneCounts | undefined;
   /** Vehicle factory and registry owned by the game. */
   readonly vehicles: VehicleSystem;
   /** Shared clock. Traffic reads `state`; the caller owns ticking. */

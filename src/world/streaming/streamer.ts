@@ -218,12 +218,14 @@ export function createChunkStreamer(options: ChunkStreamerOptions): StreamingChu
 
     const promise = (async () => {
       try {
-        const chunk = await loader(entry, lod, controller.signal);
+        const chunk = await Promise.resolve().then(() => loader(entry, lod, controller.signal));
         if (disposed || controller.signal.aborted) return;
         const current = wanted.get(id);
         if (!current || current.lod !== lod) return;
-        if (chunk.id !== id) {
-          throw new Error(`Loader returned chunk ${chunk.id} for request ${id}`);
+        if (chunk.id !== id || chunk.lod !== lod) {
+          throw new Error(
+            `Loader returned chunk ${chunk.id} LOD ${chunk.lod} for ${id} LOD ${lod}`,
+          );
         }
         const previous = loaded.get(id);
         loaded.set(id, chunk);
@@ -310,7 +312,13 @@ export function createChunkStreamer(options: ChunkStreamerOptions): StreamingChu
     getHeightAt: terrainHeight,
     raycastGround(origin, direction, maxDistance) {
       const length = Math.hypot(direction.x, direction.y, direction.z);
-      if (length === 0 || !Number.isFinite(length) || maxDistance <= 0) return undefined;
+      if (
+        length === 0 ||
+        !Number.isFinite(length) ||
+        !Number.isFinite(maxDistance) ||
+        maxDistance <= 0
+      )
+        return undefined;
       const unit = { x: direction.x / length, y: direction.y / length, z: direction.z / length };
       const at = (distance: number) => ({
         x: origin.x + unit.x * distance,
@@ -319,21 +327,22 @@ export function createChunkStreamer(options: ChunkStreamerOptions): StreamingChu
       });
       const heightAtOrigin = terrainHeight(origin.x, origin.z);
       const originChunk = chunkAt(origin.x, origin.z);
-      if (heightAtOrigin !== undefined && origin.y <= heightAtOrigin) {
+      if (originChunk && heightAtOrigin !== undefined && origin.y <= heightAtOrigin) {
         return {
           position: { x: origin.x, y: heightAtOrigin, z: origin.z },
-          normal: originChunk
-            ? heightNormal(originChunk.terrain.heightmap, origin.x, origin.z)
-            : { x: 0, y: 1, z: 0 },
+          normal: heightNormal(originChunk.terrain.heightmap, origin.x, origin.z),
           distance: 0,
-          chunkId: chunkIdAt(origin),
+          chunkId: originChunk.id,
         };
       }
 
       let previousDistance = 0;
       let previousDifference = heightAtOrigin === undefined ? undefined : origin.y - heightAtOrigin;
-      const step = 1;
-      for (let distance = step; distance <= maxDistance; distance += step) {
+      for (
+        let distance = Math.min(1, maxDistance);
+        previousDistance < maxDistance;
+        distance = Math.min(distance + 1, maxDistance)
+      ) {
         const point = at(distance);
         const height = terrainHeight(point.x, point.z);
         if (height === undefined) {
@@ -362,7 +371,7 @@ export function createChunkStreamer(options: ChunkStreamerOptions): StreamingChu
               ? (heightNormal(chunk.terrain.heightmap, hitPoint.x, hitPoint.z) as Vec3)
               : { x: 0, y: 1, z: 0 },
             distance: high,
-            chunkId: chunkIdAt(hitPoint),
+            chunkId: chunk?.id ?? chunkIdAt(hitPoint),
           };
         }
         previousDistance = distance;

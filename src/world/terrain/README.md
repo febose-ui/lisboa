@@ -12,7 +12,7 @@ LOD meshes and a five-way surface splat. Everything here imports `src/contracts`
 | `mesh.ts`            | Build LOD 0/1/2 `BufferGeometry` for a `WorldChunk`, with optional skirts. |
 | `splat.ts`           | Classify asphalt, calçada, grass, forest floor and dirt per vertex.        |
 | `material.ts`        | `MeshStandardMaterial` that blends the five surfaces from `aSplat`.        |
-| `fixtures.ts`        | Real SRTM elevation fixtures and an authored demo overlay.                 |
+| `fixtures.ts`        | Real elevation fixtures and an authored demo overlay.                      |
 | `demo/main.ts`       | Terrain demo scene. Served at `/demo/terrain.html` by the Vite dev server. |
 
 ## Usage
@@ -83,9 +83,9 @@ continuous across tile seams. There are no external textures or assets.
 ## Elevation fixtures
 
 `fixtures/monsanto-2x2.json` and `fixtures/alfama-2x2.json` hold four 250 m tiles each, sampled
-at 10 m (26×26 including both edges) from NASA/USGS SRTM 1 arc-second. The source is public
-domain; attribution is stored in each JSON and shown in the demo. The HGT cache stays in
-`.cache/srtm` and is not committed. Regenerate with:
+at 10 m (26×26 including both edges) from the Mapzen Terrain Tiles Skadi tile N38W010. Attribution is stored in each JSON and shown in the demo. The HGT cache stays in `.cache/srtm` outside Git. See the [Tilezen dataset terms](https://github.com/tilezen/joerd/blob/master/docs/attribution.md).
+
+Regenerate with:
 
 ```sh
 node src/world/terrain/fixtures/generate.mjs
@@ -125,5 +125,5 @@ equality, triangle winding, skirt geometry, splat classification and material in
   demo uses one LOD for every tile so its surface is crack-free.
 - Splat classification only sees the current chunk's landuse and roads. W02 should include
   features that cross or touch a tile edge, as it does for the contract's road edges.
-- The elevation fixtures are resampled SRTM data for tests and the demo. Runtime data comes from
+- The elevation fixtures are resampled Skadi data for tests and the demo. Runtime data comes from
   W01/W02 and keeps its own source metadata.

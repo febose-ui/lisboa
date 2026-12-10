@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { readGeoTiffWindow, sampleBilinear } from "./geotiff";
+import { readGeoTiffWindow, sampleBilinear, undoFloatingPointPredictor } from "./geotiff";
 import { makeGeoTiff } from "./tiff-fixture";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -21,6 +21,32 @@ function fixtureValues(): Float32Array {
 }
 
 describe("GeoTIFF reader", () => {
+  it("accumulates predictor differences across byte-plane boundaries", () => {
+    const row = Buffer.from([0x3f, 0x01, 0x80, 0xc0, 0x80, 0x40, 0xc0, 0, 0, 0, 0, 0]);
+    expect(Array.from(undoFloatingPointPredictor(row, 3))).toEqual([1, 2, -3]);
+  });
+
+  it("uses the tiepoint as a sample centre for PixelIsPoint", () => {
+    const raster = readGeoTiffWindow(
+      makeGeoTiff({
+        width: 16,
+        height: 8,
+        tileWidth: 4,
+        tileHeight: 4,
+        values: fixtureValues(),
+        pixelIsPoint: true,
+      }),
+      {
+        minLon: -9.2505,
+        maxLon: -9.2345,
+        minLat: 38.7725,
+        maxLat: 38.7805,
+      },
+    );
+    expect(sampleBilinear(raster, -9.25, 38.78)).toBeCloseTo(0, 10);
+    expect(sampleBilinear(raster, -9.248, 38.779)).toBeCloseTo(102, 10);
+  });
+
   it("decodes deflate + floating point predictor tiles", () => {
     const width = 16;
     const height = 8;
@@ -148,5 +174,13 @@ describe("GeoTIFF reader", () => {
     expect(praca ?? -99).toBeGreaterThanOrEqual(-5);
     expect(praca ?? 999).toBeLessThan(30);
     expect(monsanto ?? -99).toBeGreaterThan(80);
+    // Independent libtiff readings at the same PixelIsPoint lattice samples.
+    for (const [column, row, height] of [
+      [3108, 1052, 2.98870349],
+      [2880, 1008, 163.44624329],
+      [2933, 975, 198.01010132],
+    ] as const) {
+      expect(sampleBilinear(raster, -10 + column / 3600, 39 - row / 3600)).toBeCloseTo(height, 4);
+    }
   });
 });

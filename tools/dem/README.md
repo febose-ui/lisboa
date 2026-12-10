@@ -8,7 +8,7 @@ used by W01.
   caches it in `.cache/dem/` with a SHA-256 sidecar.
 - `geotiff.ts` — parses classic TIFF IFDs, georeferencing tags, tiles/strips,
   Deflate compression and the floating-point predictor (predictor 3), and
-  samples elevations bilinearly. Only the requested lon/lat window is decoded.
+  samples elevations bilinearly. Predictor 3 accumulation spans the entire shuffled row. PixelIsPoint tiepoints are sample centres. The reader decodes only the requested lon/lat window.
 - `tiff-fixture.ts` — deterministic writer used by the tests (predictor 1/3,
   Deflate/uncompressed, WGS84 georeferencing, no-data).
 

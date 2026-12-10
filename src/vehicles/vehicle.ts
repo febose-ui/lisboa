@@ -34,6 +34,7 @@ export interface WheelPose {
   readonly index: number;
   readonly spec: VehicleWheelSpec;
   readonly contact: boolean;
+  readonly contactColliderHandle?: number;
   readonly suspensionLength: number;
   /** Raycast vehicle steering angle in radians. */
   readonly steering: number;
@@ -235,6 +236,7 @@ export class RapierVehicle implements VehicleHandle {
         index,
         spec: wheelSpec,
         contact: this.controller.wheelIsInContact(index),
+        contactColliderHandle: this.controller.wheelGroundObject?.(index)?.handle,
         suspensionLength:
           this.controller.wheelSuspensionLength(index) ?? this.spec.suspension.restLength,
         steering: this.controller.wheelSteering(index) ?? 0,

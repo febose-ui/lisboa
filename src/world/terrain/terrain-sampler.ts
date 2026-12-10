@@ -183,7 +183,9 @@ export function createTerrainSampler(
           if (t >= maxDistance) return undefined;
           continue;
         }
-        const above = origin.y + dy * t >= height;
+        const difference = origin.y + dy * t - height;
+        if (difference === 0) return hitAt(t);
+        const above = difference > 0;
         if (previousAbove !== undefined && previousAbove !== above) {
           let low = previousT;
           let high = t;
@@ -191,8 +193,8 @@ export function createTerrainSampler(
             const middle = (low + high) / 2;
             const middleHeight = sampleHeightAt(origin.x + dx * middle, origin.z + dz * middle);
             if (middleHeight === undefined) return undefined;
-            const middleAbove = origin.y + dy * middle >= middleHeight;
-            if (middleAbove) {
+            const middleAbove = origin.y + dy * middle > middleHeight;
+            if (middleAbove === previousAbove) {
               low = middle;
             } else {
               high = middle;
@@ -201,7 +203,7 @@ export function createTerrainSampler(
           const refined = (low + high) / 2;
           const hit = hitAt(refined);
           if (hit) return hit;
-          // Fall back to the last known above-surface sample.
+          // Fall back to the last known sample on the starting side.
           return hitAt(low);
         }
         previousAbove = above;

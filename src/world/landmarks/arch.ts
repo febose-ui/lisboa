@@ -546,10 +546,14 @@ export function buildArcoDaRuaAugusta(options: ArcoDaRuaAugustaOptions = {}): Bu
   const stone = new CarvedStone();
   const front = dims.frontZ;
 
-  // Stepped threshold and podium.
-  stone.box(dims.width + 0.55, 0.24, 1.24, { y: 0.12, z: front + 0.58 }, STONE.mid);
-  stone.box(dims.width + 0.25, 0.26, 0.84, { y: 0.35, z: front + 0.4 }, STONE.warm);
-  stone.box(dims.width - 0.1, 0.52, 0.5, { y: 0.72, z: front + 0.22 }, STONE.pale);
+  // The stepped podium belongs to the two piers. Keep the centre at street level.
+  const podium = dims.halfWidth - dims.openingHalf;
+  for (const side of [-1, 1]) {
+    const x = side * (dims.openingHalf + podium / 2);
+    stone.box(podium + 0.27, 0.24, 1.24, { x, y: 0.12, z: front + 0.58 }, STONE.mid);
+    stone.box(podium + 0.12, 0.26, 0.84, { x, y: 0.35, z: front + 0.4 }, STONE.warm);
+    stone.box(podium - 0.05, 0.52, 0.5, { x, y: 0.72, z: front + 0.22 }, STONE.pale);
+  }
 
   // Order: four columns in two pairs plus corner pilasters.
   const columnTop = 13.95;
@@ -763,10 +767,10 @@ export function buildArcoDaRuaAugusta(options: ArcoDaRuaAugustaOptions = {}): Bu
   // Shadowed passage: paved floor and three transverse ribs.
   stone.box(
     dims.openingHalf * 2 - 0.1,
-    0.14,
+    0.025,
     dims.blockDepth - 0.2,
     {
-      y: 0.07,
+      y: 0.0125,
       z: (dims.backZ + front) / 2,
     },
     STONE.mid,

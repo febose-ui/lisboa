@@ -58,7 +58,7 @@ export interface TerrainFixtureOptions {
 
 /**
  * Real elevation fixtures for the two Round 1 reference areas. Heights are NASA
- * SRTM 30 m samples resampled to a 10 m, 26x26 grid per 250 m tile, including
+ * Mapzen Skadi 1 arc-second samples resampled to a 10 m, 26x26 grid per 250 m tile, including
  * both edges so adjacent tile grids share their seam samples exactly.
  */
 export function loadTerrainFixture(

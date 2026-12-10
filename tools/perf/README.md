@@ -16,8 +16,8 @@ tools/perf/
   *.test.ts         Vitest coverage for tile maths and comparison primitives
 ```
 
-Both CLIs run on Node's built-in TypeScript type stripping (Node 22.18+, this workspace uses Node 24)
-because `topdown.mjs` imports `geo.ts` and the contract origin. They have no extra runtime dependency.
+Use the npm scripts below from the repository root. The top-down script enables Node's TypeScript
+type stripping to load the geography helpers on the project's supported Node versions.
 
 ## Performance overlay
 
@@ -88,37 +88,26 @@ honest, but the fps figure is not comparable to a 2020 laptop GPU and says nothi
 ## Top-down OSM comparison
 
 ```sh
-node tools/perf/topdown.mjs                       # blocked until the capture hook exists
-node tools/perf/topdown.mjs --bounds -300,-500,300,100 --zoom 17 --size 1024
-node tools/perf/topdown.mjs --self-test           # exercise the compare pipeline on a filtered OSM copy
+npm run perf:topdown -- --self-test
+npm run perf:topdown -- --streamed --bounds -300,-500,300,100 --size 1024 --reference ./osm-utm.png --require-capture
 ```
 
-The harness converts the game-space box to UTM 29N/WGS84 using the contract origin, fetches the
-matching `tile.openstreetmap.org` PNG tiles (cached under `.cache/osm-tiles`, never committed,
-User-Agent identifies the harness), and stitches them in Chromium. It then calls:
+Use a locally rendered OSM PNG with visible attribution and project it to EPSG:32629, north up. The
+PNG must match the game bounds and the requested image size. The harness reads the PNG from disk,
+uses the local game capture hook and reports geographic bounds, metrics and a diff image. Generate
+automated reference renders from OSM extracts or a tile source whose terms permit automation.
+See the [OpenStreetMap standard tile policy](https://operations.osmfoundation.org/policies/tiles/).
 
-```js
-window.__lisboaQA.captureTopDown({ minX, minZ, maxX, maxZ }, { size });
-```
+The capture hook returns a HUD-free PNG data URL in the same coordinate frame. A real comparison
+requires both the hook and `data-world="real"` or `window.__lisboaQA.world = "real"`. The tool
+reports `blocked` before integration. `--require-capture` makes any result other than a real
+comparison fail the command.
 
-which must return a north-up, orthographic, HUD-free PNG data URL with exactly that box. Exit codes:
-`0` for `blocked` (expected before integration), `1` for hard errors or `--require-capture` without
-a comparison.
+Outputs live under `test-results/perf/topdown`. Edge IoU, luma correlation and mean absolute luma
+difference are exploratory because styling differences affect all three.
 
-Outputs: `osm.png`, `game-topdown.png`, `diff.png`, `report.json`, `report.md`. Metrics are
-exploratory:
-
-- **Edge IoU** — overlap of Sobel edge masks between the game capture and OSM raster.
-- **Luma correlation** — Pearson correlation of luminance.
-- **Mean absolute luma difference** — 0..255.
-
-A provisional edge-IoU target of 0.3 is printed but not enforced. These numbers compare a stylized
-game map with OSM cartography under different projections (Web Mercator vs UTM 29N); they are a
-regression aid once the real map lands, not a geo-referencing guarantee. Tile data is
-© OpenStreetMap contributors, ODbL 1.0.
-
-`--self-test` compares a filtered copy of the OSM sheet with itself and reports `status: self-test`,
-which exercises capture/compare/diff without pretending to be a game result.
+The offline self-test draws two synthetic scenes and verifies the image comparison and diff
+pipeline. It records `status: self-test`, with no world-validation result.
 
 ## Integration requests
 

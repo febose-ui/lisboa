@@ -126,6 +126,18 @@ describe("TagusEnvironment", () => {
     env.dispose();
   });
 
+  it("uses the same optional haze floor for water and the streamed scene", () => {
+    const env = new TagusEnvironment(scene, { minimumFogDensity: 0.00155, shoreField: false });
+    const camera = cameraAt(100, 20, 300);
+    const clear = env.update(fixtureClock(13, { weatherKind: "clear" }), camera);
+    expect(clear.fogDensity).toBe(0.00155);
+    expect((scene.fog as THREE.FogExp2).density).toBe(clear.fogDensity);
+    expect(env.waterUniforms.uFogDensity.value).toBe(clear.fogDensity);
+    const fog = env.update(fixtureClock(13, { weatherKind: "fog" }), camera);
+    expect(fog.fogDensity).toBeGreaterThan(clear.fogDensity);
+    env.dispose();
+  });
+
   it("samples the shoreline field across the loaded set", () => {
     const fixture = loadEnvironmentFixture("tagus-bank");
     const env = new TagusEnvironment(scene, { shoreField: { cellSize: 6 } });

@@ -77,6 +77,7 @@ describe("Arco da Rua Augusta", () => {
     expect(opening.maxY).toBeGreaterThan(29);
     for (const x of [-3.4, 0, 3.4]) {
       expect(localHits(built.group, x, 6)).toBe(0);
+      expect(localHits(built.group, x, 0.2)).toBe(0);
     }
     // Piers and the attic block the same ray.
     expect(localHits(built.group, -6.6, 6)).toBeGreaterThan(0);

@@ -268,6 +268,9 @@ function classifyAreaTags(tags: Readonly<Record<string, string>>): TagSurface | 
     if (["cobblestone", "sett", "paving_stones", "unhewn_cobblestone"].includes(surface)) {
       return { weights: { ...GRASS, calcada: 1, grass: 0 }, priority: 5, strength: 0.95 };
     }
+    if (surface === "fine_gravel") {
+      return { weights: { ...GRASS, grass: 0, dirt: 1 }, priority: 5, strength: 0.98 };
+    }
     if (["grass", "ground", "earth", "dirt", "gravel", "compacted"].includes(surface)) {
       const weights = surface === "grass" ? { ...GRASS } : { ...GRASS, grass: 0.4, dirt: 0.6 };
       return { weights, priority: 5, strength: 0.9 };

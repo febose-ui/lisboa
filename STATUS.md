@@ -1,21 +1,77 @@
 # LISBOA status
 
-Phase 0 is verified on contract 0.1.0. Build, lint and format checks passed, Vitest passed 9 tests, and headless Chromium completed a 30-second smoke check with 281 frames and zero console or page errors. The test scene uses synthetic geography. M1 through M5 are pending.
+The playable real-data preview is served at `http://localhost:5173/?world=lisbon`. It opens at Praça do Comércio with street and city views. All 15 DeepSeek V4.1 Flash worker roles have been dispatched. M1 through M5 remain open.
 
-| Worker          | Branch            | Round 1 state      | Merged / blocker |
-| --------------- | ----------------- | ------------------ | ---------------- |
-| W01 Geo data    | `w01-data`        | Ready for dispatch | —                |
-| W02 Streaming   | `w02-streaming`   | Ready for dispatch | —                |
-| W03 Terrain     | `w03-terrain`     | Ready for dispatch | —                |
-| W04 Roads       | `w04-roads`       | Ready for dispatch | —                |
-| W05 Buildings   | `w05-buildings`   | Ready for dispatch | —                |
-| W06 Landmarks   | `w06-landmarks`   | Ready for dispatch | —                |
-| W07 Environment | `w07-environment` | Ready for dispatch | —                |
-| W08 Player      | `w08-player`      | Ready for dispatch | —                |
-| W09 Vehicles    | `w09-vehicles`    | Ready for dispatch | —                |
-| W10 Traffic     | `w10-traffic`     | Ready for dispatch | —                |
-| W11 Transit     | `w11-transit`     | Ready for dispatch | —                |
-| W12 Gameplay    | `w12-gameplay`    | Ready for dispatch | —                |
-| W13 UI          | `w13-ui`          | Ready for dispatch | —                |
-| W14 Audio       | `w14-audio`       | Ready for dispatch | —                |
-| W15 QA          | `w15-qa`          | Ready for dispatch | —                |
+| Worker          | Branch            | Round 1 state                      | Merged / blocker                                                                                                                                      |
+| --------------- | ----------------- | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| W01 Geo data    | `w01-data`        | Merged and used in real preview    | `9de6fc6`. The control capture imports, verifies and reproduces the live road release offline.                                                        |
+| W02 Streaming   | `w02-streaming`   | Merged and visible in real preview | `224a51b`. Seam-aware abutments and the connected A5 corridor. Road deck heights remain estimates.                                                    |
+| W03 Terrain     | `w03-terrain`     | Merged and visible in real preview | `ab678fb`. Copernicus GLO-30 is now live. Mixed-LOD skirts are in use.                                                                                |
+| W04 Roads       | `w04-roads`       | Merged and visible in real preview | Serialized deck levels, grade-checked collision and mapped lane widths. Clears smoke at the tested A5 overpass. Underpasses and tunnels remain open.  |
+| W05 Buildings   | `w05-buildings`   | Merged and visible in real preview | `46d0d01`. Building-local facades, night lighting and four pitched roof profiles from tags or footprint estimates.                                    |
+| W06 Landmarks   | `w06-landmarks`   | Merged and visible in real preview | Rua Augusta Arch, Belém Tower, mapped Praça paving, trees and freestanding municipal lamps. Castle, Cristo Rei and surveyed arcade wings are pending. |
+| W07 Environment | `w07-environment` | Merged and visible in real preview | `ec44009`. Tagus water, Lisbon solar lighting and weather. Ferries and city-light reflections are pending.                                            |
+| W08 Player      | `w08-player`      | Merged and visible in real preview | `9d5212a`. Animated locomotion, jump, wall collision and orbit camera.                                                                                |
+| W09 Vehicles    | `w09-vehicles`    | Merged and visible in real preview | `7afe656`. Rapier hatchback with streamed terrain, building and tested A5 deck contacts. Final fleet art is pending.                                  |
+| W10 Traffic     | `w10-traffic`     | Merged and visible in real preview | `6a530f2`. Bounded traffic, access filters and 302 mapped directional lane counts. Live signal phases still pending.                                  |
+| W11 Transit     | `w11-transit`     | Merged and visible in real preview | `80aaea8`. Local crowds and the Bica outdoor shuttle. 28E, Glória, Lavra and sidewalk stitching are pending.                                          |
+| W12 Gameplay    | `w12-gameplay`    | Merged and visible in real preview | `e9b7ab1`. Five fixture-verified briefs and local save/load. Real route playthroughs and live pursuit are pending.                                    |
+| W13 UI          | `w13-ui`          | Merged and visible in real preview | `fbffd94`. Lazily loaded map, minimap and motor GPS with mapped access and via-node turns.                                                            |
+| W14 Audio       | `w14-audio`       | Merged and audible in real preview | `8a5d755`. Optional sound, engine, horn and Rádio Vaga. Two stations and district-specific fado are pending.                                          |
+| W15 QA          | `w15-qa`          | Merged and verified                | `16f660f`. Source-independent road centreline audit and loaded 3D surface and A5 wheel-contact checks. Full-bbox top-down screenshot comparison open. |
+
+The production build now serves Rapier as a separate WASM file. Vite reports 1,372.50 kB gzip for the combined JavaScript and WASM, down from 1,805.58 kB for the inlined JavaScript bundle. These are build estimates for the Phase 0 fixture.
+
+The updated fixture passed lint, formatting, build, all 9 Vitest tests and the 30-second dev smoke with 141 rendered frames and zero console or page errors. A production Chromium boot also verified WebGL rendering and the WASM response MIME type. Vite still flags the 544.49 kB entry chunk. The Alfragide–Baixa drive and target-GPU performance remain open.
+
+Round 1 streaming integration passed lint, formatting, build and all 35 Vitest tests. The default and streamed Chromium smoke checks each ran for 30 seconds with zero console or page errors, rendering 536 and 708 frames respectively. In production the stream preview loaded four tiles totaling 42,421 bytes of tile data. The build finished without a chunk-size warning. The real bbox drive, OSM comparison and target GPU benchmark remain pending.
+
+Round 1 terrain integration passed build, lint, formatting and all 75 tests. The default and streamed Chromium smoke checks ran for 30 seconds with 622 and 485 frames respectively and no console or page errors. The terrain demo rendered the Monsanto and Alfama Mapzen elevation fixtures, switched LOD and measured 0.00000 m at the sampled seams. M1 still needs full-bbox OSM/Copernicus data, drivable roads and grey building massing.
+
+Round 1 QA passed four Playwright tests, with map and top-down gated. The strict fixture budget passed at 922 ms to ready and 1,360,570 bytes transferred. The offline top-down self-test passed, and the fixture could not satisfy the real-world comparison gate. These measurements do not establish M5.
+
+Road and grey building integration passed lint, formatting, build and 149 tests. The default and streamed 30-second smokes passed against the live preview server, rendering 411 and 274 frames respectively with zero console or page errors. The road demo verified 17.2 m clearance in the synthetic bridge fixture. The playable preview loaded two building masses at its starting point. The full-bbox data and Alfragide–Baixa drive remain open.
+
+The recovered baseline contained 52,395 road ways, 62,985 building footprints and 342 water polygons. Local regeneration from the cache produced the same SHA-256 with zero network requests. The current paving pass moves closed OSM highway areas into surface polygons and leaves 51,444 linear road ways. Published data contains 2,116 chunks at two LODs and is kept out of Git. The verified initial render loaded 20 tiles, displayed 1,105 building pieces and skipped the full road graph request.
+
+Latest build, lint, formatting and all 183 Vitest tests passed. Real-mode Chromium smoke exercised street/city views and walk, enter, drive and exit for 30 seconds with zero console or page errors. It rendered 62 frames on the software rasterizer. This is a liveness check. The integrated Alfragide–Baixa drive, real top-down comparison and 2020 GPU benchmark remain open.
+
+The real Lisbon preview uses W07’s tile-welded water, analytical sky reflections and clock-driven lighting and weather. It renders 15 nearby water tiles at the start. Chromium verified daytime, sunset, night, rain, fog and clear weather with zero console or page errors. Build, lint, formatting and all 234 tests passed. The 30-second smokes passed with 56 real-world frames and 300 fixture frames, with zero console or page errors in both runs.
+
+W11 live integration adds pedestrians from OSM walkways and paved areas, with a cap of 72 people in six nearby tiles and one instanced draw. The Bica preview follows 230.4 m of mapped outdoor track from Largo do Calhariz to the lower station portal. Chromium boarded, rode to the portal and alighted with zero console or page errors, rendering 239 frames during its 30-second ride sample. Build, lint, formatting and all 265 tests passed. The real Lisbon walk/drive smoke rendered 414 frames, and the fixture rendered 676 frames. Both ran for 30 seconds with zero console or page errors.
+
+The next merge round added W08, W09, W10 and W12. Chromium observed seven traffic cars and 28 pedestrians near Praça do Comércio. Cars use the streamed terrain and building colliders. Traffic reads loaded road tiles and the full 175 MB graph stays out of startup. All 436 tests, lint, formatting and build passed. The real Lisbon smoke verified jumping, acceleration, braking, moving traffic and mission save/load in 377 frames over its 30-second sample. The fixture rendered 1,104 frames in 30 seconds. The Bica regression verified the full ride and exit with 615 frames over 30 seconds. All three runs had zero console or page errors.
+
+The landmark and audio round restarted the local preview. The Rua Augusta model and Belém Tower replace their generic building masses. The arch approach and collision use a corrected pavement surface, Praça do Comércio has 24 lamps, and the Montes Claros view loaded 805 trees from mapped woodland. Rádio Vaga and the spatial mix start from the sound controls.
+
+The DEM decoder now accumulates TIFF predictor 3 differences across whole rows and georeferences PixelIsPoint samples at their centres. Warm-cache normalization and all 2,116 real chunks were regenerated. The normalized height range is −2.56 to 265.11 m with no missing samples. Montes Claros starts at 173.51 m in the corrected preview. Build, lint, formatting and all 501 tests passed, including independent libtiff sample comparisons.
+
+Chromium verified the arch passage, night lamps, Belém Tower, the corrected Monsanto height and woodland, audio with a gesture gate, and radio output. The same real-city run exercised jumping, driving, traffic and mission save/load, rendering 214 frames over 30 seconds with zero console or page errors.
+
+The fixture walk/drive smoke rendered 634 frames in 30 seconds. On the corrected terrain, Chromium boarded Bica, rode to the lower portal and alighted, with 190 frames in the 30-second ride sample. Both runs had zero console or page errors. The frame counts are headless smoke measurements.
+
+The road fidelity round rebuilt all 2,116 real chunks. The source audit independently projected 285,715 cached OSM coordinates with less than 0.8 mm deviation, then checked continuity and attributes across 253,802 graph pieces covering all 234,271 source segments. The release includes 990 seam-aware bridge ramp pieces, 2,461 mapped widths, 302 directional lane counts and 2,665 access-filtered ways. The OSM control snapshot added 2,052 signal markers and 1,536 matched single-node turn rules. Incomplete, conditional and via-way restrictions remain open.
+
+Chromium opened the lazily loaded map and displayed the motorway route from Alegro Alfragide to Rossio, 8,861.5 m with 2,501.1 m on the eastbound A5. The road test checked the streamed overpass mesh against mapped positions and drove the hatchback onto and off the deck with Rapier wheel contacts. Build, lint, formatting and all 565 tests passed. No full trip at the wheel has been signed off. Several modeled underpasses have insufficient clearance, and the precise deck, underpass and tunnel profiles are still required.
+
+The three 30-second Chromium smokes passed with zero console or page errors. The fixture rendered 450 frames, real Lisbon rendered 106 and the full Bica ride rendered 187 in its 30-second sample. These were headless checks. The DeepSeek road-source capture follow-up was restarted after a DNS failure. Its first pass was recovered from the isolated checkout and tested in the primary tree.
+
+The W01 capture follow-up merged in `9de6fc6`. The live release uses the OSM snapshot from 20:49:23 UTC on 10 December 2026. Its 1,077,495-byte raw response contains 2,052 signals and 1,616 restriction relations. Offline replay verified the raw checksum and reproduced the published road metadata and compressed graph byte-for-byte, including the 1,536 matched motor-vehicle turn rules. The capture guide documents explicit refresh and offline rebuilds.
+
+The extractor and CLI review fixes are committed in `8cba80c`. Build, lint, formatting and all 598 tests passed. The 30-second smoke rendered 507 frames with zero console or page errors. The road check reconfirmed the 8,861.5 m GPS route and drove across the mapped A5 overpass and both approaches with Rapier wheel contacts.
+
+The city detail pass anchors windows, stone trim, shopfronts and balcony patterns to the extruded building faces. A shared emissive uniform lights individual windows through the night with zero extra facade draw calls. Praça do Comércio uses OSM way/677181958 to classify its stone paving and preserves the mapped gravel areas inside it. The Portas do Sol start uses the OSM viewpoint in Alfama.
+
+The Lisbon CC0 inventories produce 987 supplemental tiles containing 63,856 mapped trees and 34,174 modeled freestanding lamp positions (1,880,041 bytes total). Offline regeneration reproduced every tile byte. The Rua Augusta view streamed 215 inventory trees and 157 lamps around 1,629 building pieces. Same-camera Chromium rendering measured 188 draws and 127,641 triangles versus 175 draws and 112,708 triangles before the pass. These counts are from SwiftShader. The 2020 GPU benchmark remains open.
+
+Build, lint, formatting and all 604 tests passed. The fixture and real-city smokes ran for 30 seconds with zero console or page errors, rendering 681 and 238 frames respectively. Chromium also verified the new Portas do Sol start, day and night facade lighting and keyboard-accessible source credits. [ASSETS.md](ASSETS.md) records the data and art provenance.
+
+The W05 roof merge `46d0d01` and review commit `5bda964` put gabled, hipped, pyramidal and skillion profiles in the real renderer. Roof ridges preserve resolved building heights. Approximate OSM bearings select the nearer footprint axis, and gable fills use plaster without the window pattern. Buildings with courtyards, seam-clipped footprints and unsupported shapes retain flat caps. Rectangular estimates can still slightly extend across small notches in some footprints.
+
+Chromium measured 563 pitched roofs among 1,629 loaded building pieces at Rua Augusta and 742 among 2,912 at Portas do Sol. The roof and facade tests passed, including tagged roof levels, orientation and gable coverage. Build, lint, formatting and all 625 tests passed. The 30-second real-city and fixture smokes rendered 237 and 751 frames respectively with zero console or page errors.
+
+The visual fidelity pass corrected the terrain and updated city rendering. `scripts/build-lisbon-bare-earth.mjs` subtracts blurred OSM building mass from the Copernicus surface model. It lowered 2,704,909 of 5,294,601 lattice samples by up to 32.1 m and rewrote all 4,232 chunk files from a reversible DSM backup. Rua Augusta now runs from 3 m at the Praça to about 10–15 m in mid-Baixa, down from 17–40 m. The building-shaped mounds along the streets are gone, and Monsanto and the hilltops changed by less than 5 m. Absolute Baixa heights are estimates until the DGT LiDAR MDT-2m replaces them, which needs a free DGT login.
+
+Hardware GPUs render through a Cinematic/Balanced/Fast pipeline: ambient occlusion, bloom, display grading and SMAA, 14 cm sun-shadow texels around the player, a 920 m stream radius and lighter haze. Facades use an authored Lisbon plaster palette with weathering, and the 265 surveyed `building:colour`/`roof:colour` tags. Those tags make the Praça do Comércio wings yellow. Calçada renders as pale limestone setts, and the Praça centre uses its mapped saibro. A night and dusk street-glow fill lights the streets. The D. José I monument replaces the OSM footprint that had been extruded as a roofed house.
+
+Chromium with a Metal GPU captured the Rua Augusta, Praça, Alfama, morning, sunset and night views at Cinematic with zero console warnings or errors. Build, lint, formatting and all 627 tests passed. The fixture, real-city and Bica smokes each ran for 30 seconds with zero console or page errors. They rendered 1,026, 84 and 401 frames, and a repeat real-city run rendered 357, so these headless counts are liveness checks only. Character and vehicle models, DGT orthophoto ground, LiDAR terrain and Overture footprints remain open.

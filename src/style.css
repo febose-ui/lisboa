@@ -56,6 +56,51 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+#view-mode,
+#time-mode,
+#weather-mode {
+  margin-top: 0.8rem;
+  padding: 0.35rem 0.65rem;
+  border: 1px solid #e39b6c;
+  background: #142a29;
+  color: inherit;
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.hud-secondary {
+  position: absolute;
+  z-index: 1;
+  top: 0.9rem;
+  right: 0.9rem;
+  display: grid;
+  justify-items: end;
+  gap: 0.5rem;
+  max-width: min(45ch, 43vw);
+}
+
+.credits {
+  padding: 0.45rem 0.6rem;
+  border-radius: 0.3rem;
+  background: #142a29d9;
+  font-size: 0.65rem;
+  line-height: 1.4;
+}
+
+.credits a {
+  display: block;
+  color: inherit;
+}
+
+.credits summary {
+  cursor: pointer;
+}
+
+.credits[open] summary {
+  margin-bottom: 0.35rem;
+}
+
 .controls,
 .loading {
   padding: 0.65rem 0.9rem;
@@ -72,4 +117,67 @@ body {
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
+}
+
+#mission-panel {
+  max-width: 100%;
+  padding: 0.75rem;
+  border-right: 3px solid #e39b6c;
+  background: #142a29;
+  font-size: 0.875rem;
+}
+
+#mission-panel summary {
+  cursor: pointer;
+}
+
+#mission-panel button,
+#mission-panel select {
+  margin-top: 0.5rem;
+  max-width: 100%;
+}
+
+#mission-status {
+  display: block;
+  margin-top: 0.5rem;
+}
+
+#mission-status:empty {
+  margin-top: 0;
+}
+
+#sound-controls {
+  padding: 0.45rem 0.6rem;
+  background: #142a29;
+  font-size: 0.75rem;
+}
+
+#radio-program:not([hidden]) {
+  display: block;
+  margin-top: 0.35rem;
+}
+
+#road-map {
+  margin-top: 0.8rem;
+  padding: 0.35rem 0.65rem;
+  border: 1px solid #e39b6c;
+  background: #142a29;
+  color: inherit;
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.lisboa-live-map .lisboa-minimap-frame {
+  top: auto;
+  right: auto;
+  bottom: 1rem;
+  left: 1rem;
+  width: min(160px, 30vw);
+}
+
+.lisboa-live-map .lisboa-bottom-left,
+.lisboa-live-map .lisboa-mission-card,
+.lisboa-live-map .lisboa-hint {
+  display: none;
 }

@@ -7,7 +7,7 @@
  * - `mesh` builds seam-aligned LOD geometry for a `WorldChunk`.
  * - `splat` classifies asphalt, calçada, grass, forest floor and dirt.
  * - `material` is the matching five-way splat shader.
- * - `fixtures` contains small real SRTM elevation fixtures for tests and demos.
+ * - `fixtures` contains small real Skadi elevation fixtures for tests and demos.
  */
 export * from "./height-grid";
 export * from "./terrain-sampler";

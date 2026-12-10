@@ -81,6 +81,7 @@ export interface WheelControllerLike {
   setWheelFrictionSlip(index: number, slip: number): void;
   setWheelSideFrictionStiffness(index: number, stiffness: number): void;
   wheelIsInContact(index: number): boolean;
+  wheelGroundObject?(index: number): ColliderLike | null;
   wheelSuspensionLength(index: number): number | null;
   wheelRotation(index: number): number | null;
   wheelSteering(index: number): number | null;

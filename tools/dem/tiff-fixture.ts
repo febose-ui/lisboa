@@ -15,6 +15,7 @@ export interface TiffFixtureOptions {
   readonly scaleY?: number;
   readonly tieLon?: number;
   readonly tieLat?: number;
+  readonly pixelIsPoint?: boolean;
   readonly noData?: number | null;
   readonly predictor?: 1 | 3;
   readonly compression?: 1 | 8;
@@ -75,30 +76,17 @@ function encodeTile(
     }
     return compression === 8 ? deflateSync(raw) : raw;
   }
-  const planes = [
-    Buffer.alloc(width),
-    Buffer.alloc(width),
-    Buffer.alloc(width),
-    Buffer.alloc(width),
-  ];
-  const floatBytes = new Uint8Array(4);
+  const floatBytes = Buffer.alloc(4);
   for (let y = 0; y < height; y += 1) {
+    const row = raw.subarray(y * width * 4, (y + 1) * width * 4);
     for (let x = 0; x < width; x += 1) {
-      const view = new DataView(floatBytes.buffer);
-      view.setFloat32(0, values[(y0 + y) * imageWidth + x0 + x] ?? 0, false);
+      floatBytes.writeFloatBE(values[(y0 + y) * imageWidth + x0 + x] ?? 0);
       for (let p = 0; p < 4; p += 1) {
-        const plane = planes[p];
-        if (plane !== undefined) plane[x] = floatBytes[p] ?? 0;
+        row[p * width + x] = floatBytes[p] ?? 0;
       }
     }
-    for (const plane of planes) {
-      for (let x = width - 1; x >= 1; x -= 1) {
-        plane[x] = ((plane[x] ?? 0) - (plane[x - 1] ?? 0)) & 0xff;
-      }
-    }
-    for (let p = 0; p < 4; p += 1) {
-      const plane = planes[p];
-      if (plane !== undefined) plane.copy(raw, y * width * 4 + p * width);
+    for (let i = row.length - 1; i >= 1; i -= 1) {
+      row[i] = ((row[i] ?? 0) - (row[i - 1] ?? 0)) & 0xff;
     }
   }
   return compression === 8 ? deflateSync(raw) : raw;
@@ -115,6 +103,7 @@ export function makeGeoTiff(options: TiffFixtureOptions): Buffer {
     scaleY = 0.001,
     tieLon = -9.25,
     tieLat = 38.78,
+    pixelIsPoint = false,
     noData = null,
     predictor = 3,
     compression = 8,
@@ -164,7 +153,24 @@ export function makeGeoTiff(options: TiffFixtureOptions): Buffer {
     entry(339, SHORT, [3]),
     entry(33550, DOUBLE, [scaleX, scaleY, 0]),
     entry(33922, DOUBLE, [0, 0, 0, tieLon, tieLat, 0]),
-    entry(34735, SHORT, [1, 1, 0, 3, 1024, 0, 1, 2, 1025, 0, 1, 1, 2048, 0, 1, 4326]),
+    entry(34735, SHORT, [
+      1,
+      1,
+      0,
+      3,
+      1024,
+      0,
+      1,
+      2,
+      1025,
+      0,
+      1,
+      pixelIsPoint ? 2 : 1,
+      2048,
+      0,
+      1,
+      4326,
+    ]),
   ];
   if (noData !== null) entries.push(entry(42113, ASCII, String(noData)));
 

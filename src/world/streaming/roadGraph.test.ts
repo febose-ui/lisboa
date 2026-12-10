@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { RoadEdge, RoadGraphData } from "../../contracts";
+import type { GeoRoad, RoadEdge, RoadGraphData } from "../../contracts";
 import {
   buildRoadGraph,
   buildWorld,
@@ -57,6 +57,43 @@ function reachable(data: RoadGraphData, start: string): ReadonlySet<string> {
 function edgesFor(data: RoadGraphData, roadId: string): readonly RoadEdge[] {
   return data.edges.filter((edge) => edge.id.startsWith(`${roadId}#`));
 }
+
+it("keeps an aligned one-way surface road connected through a mapped layer change", () => {
+  const approach = (
+    id: string,
+    from: string,
+    to: string,
+    startX: number,
+    endX: number,
+    layer: number,
+  ): GeoRoad => ({
+    id,
+    nodeIds: [from, to],
+    points: [
+      { x: startX, z: 100 },
+      { x: endX, z: 100 },
+    ],
+    tags: { name: "Duarte Pacheco" },
+    class: "trunk",
+    lanes: 2,
+    oneway: "forward",
+    speedKph: 70,
+    layer,
+    bridge: false,
+    tunnel: false,
+  });
+  const upper = approach("way/1", "west", "join", 80, 120, 1);
+  const lower = approach("way/2", "join", "east", 120, 190, 0);
+  const data = buildRoadGraph({ ...fixture, roads: [upper, lower] }).data;
+  expect(reachable(data, "n:west@1").has("n:east@0")).toBe(true);
+  expect(reachable(data, "n:east@0").has("n:west@1")).toBe(false);
+  expect(edgesFor(data, "way/1")[0]?.to).toBe("n:join@0");
+  const separate = buildRoadGraph({
+    ...fixture,
+    roads: [upper, { ...lower, tags: { name: "Side street" } }],
+  }).data;
+  expect(reachable(separate, "n:west@1").has("n:east@0")).toBe(false);
+});
 
 describe("bridge graph connectivity", () => {
   const graph = buildRoadGraph(fixture);

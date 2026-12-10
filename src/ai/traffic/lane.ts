@@ -1,5 +1,5 @@
 import type { RoadEdge, Vec2, Vec3 } from "../../contracts";
-import type { TrafficDirection } from "./types";
+import type { DirectionalLaneCounts, TrafficDirection } from "./types";
 
 const EPSILON = 1e-9;
 
@@ -9,14 +9,34 @@ export interface LanePath {
   readonly lane: number;
   readonly laneCount: number;
   readonly offsetM: number;
-  /** Lane centreline in travel order, offset to the right of the edge centreline. */
+  /** Lane centreline in travel order, with offset signed relative to the right of travel. */
   readonly points: readonly Vec3[];
   readonly cumulativeM: readonly number[];
   readonly lengthM: number;
 }
 
-/** Lanes available in one travel direction, from the serialized marked-lane count. */
-export function laneCountFor(edge: RoadEdge, direction: TrafficDirection): number {
+function validSplit(
+  edge: RoadEdge,
+  mapped?: DirectionalLaneCounts,
+): mapped is DirectionalLaneCounts {
+  return (
+    edge.oneway === "both" &&
+    mapped !== undefined &&
+    Number.isInteger(mapped.forward) &&
+    Number.isInteger(mapped.reverse) &&
+    mapped.forward > 0 &&
+    mapped.reverse > 0 &&
+    mapped.forward + mapped.reverse === edge.lanes
+  );
+}
+
+/** Lanes available in one travel direction, from the mapped split or marked-lane count. */
+export function laneCountFor(
+  edge: RoadEdge,
+  direction: TrafficDirection,
+  mapped?: DirectionalLaneCounts,
+): number {
+  if (validSplit(edge, mapped)) return mapped[direction];
   const marked = Math.max(0, Math.floor(edge.lanes));
   if (edge.oneway === "forward") return direction === "forward" ? Math.max(1, marked) : 0;
   if (edge.oneway === "reverse") return direction === "reverse" ? Math.max(1, marked) : 0;
@@ -26,19 +46,25 @@ export function laneCountFor(edge: RoadEdge, direction: TrafficDirection): numbe
 }
 
 /**
- * Lane centre offset from the edge centreline. On two-way roads each direction owns
- * the lanes to the right of its travel direction. One-way roads centre their lanes on
- * the centreline.
+ * Signed lane centre offset from the edge centreline in travel coordinates.
+ * A mapped split positions the divider between opposing lane groups within the
+ * full carriageway. One-way roads centre all their lanes on the centreline.
  */
 export function laneOffsetFor(
   edge: RoadEdge,
   direction: TrafficDirection,
   lane: number,
   laneWidthM: number,
+  mapped?: DirectionalLaneCounts,
 ): number {
-  const count = laneCountFor(edge, direction);
+  const count = laneCountFor(edge, direction, mapped);
   if (count <= 0) return 0;
   const index = Math.min(count - 1, Math.max(0, Math.floor(lane)));
+  if (validSplit(edge, mapped)) {
+    const opposingCount = direction === "forward" ? mapped.reverse : mapped.forward;
+    const dividerOffset = (opposingCount - (mapped.forward + mapped.reverse) / 2) * laneWidthM;
+    return dividerOffset + (index + 0.5) * laneWidthM;
+  }
   if (edge.oneway === "both") return (index + 0.5) * laneWidthM;
   return (index + 0.5 - count / 2) * laneWidthM;
 }
@@ -60,18 +86,18 @@ function travelPoints(edge: RoadEdge, direction: TrafficDirection): readonly Vec
 }
 
 /**
- * Builds the offset centreline a car follows for one lane. The lane is offset to the
- * right of travel, so reversing a two-way edge automatically keeps the car on the
- * opposite side of the road.
+ * Builds the offset centreline a car follows for one lane. The normal points to
+ * the right of travel, so both directions share the same physical carriageway.
  */
 export function createLanePath(
   edge: RoadEdge,
   direction: TrafficDirection,
   lane: number,
   laneWidthM: number,
+  mapped?: DirectionalLaneCounts,
 ): LanePath {
   const source = travelPoints(edge, direction);
-  const offset = laneOffsetFor(edge, direction, lane, laneWidthM);
+  const offset = laneOffsetFor(edge, direction, lane, laneWidthM, mapped);
   const points: Vec3[] = [];
   for (let index = 0; index < source.length; index += 1) {
     const point = source[index];
@@ -102,7 +128,7 @@ export function createLanePath(
     edgeId: edge.id,
     direction,
     lane: Math.max(0, Math.floor(lane)),
-    laneCount: laneCountFor(edge, direction),
+    laneCount: laneCountFor(edge, direction, mapped),
     offsetM: offset,
     points,
     cumulativeM,

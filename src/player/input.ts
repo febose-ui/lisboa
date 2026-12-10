@@ -35,6 +35,7 @@ export interface PlayerInputSourceOptions {
   readonly gamepadLookRate?: number;
   readonly invertLookY?: boolean;
   readonly pointerLock?: boolean;
+  readonly managesPause?: () => boolean;
   readonly onPauseToggle?: (paused: boolean) => void;
 }
 
@@ -241,6 +242,7 @@ export class PlayerInputSource {
   private readonly gamepadIndex: number;
   private readonly pointerLockEnabled: boolean;
   private readonly onPauseToggle: ((paused: boolean) => void) | undefined;
+  private readonly managesPause: (() => boolean) | undefined;
   private dragging = false;
   private disposed = false;
   private pausedValue = false;
@@ -252,6 +254,7 @@ export class PlayerInputSource {
     this.gamepadIndex = options.gamepadIndex ?? 0;
     this.pointerLockEnabled = options.pointerLock ?? true;
     this.onPauseToggle = options.onPauseToggle;
+    this.managesPause = options.managesPause;
     this.mapper = new PlayerInputMapper({
       sensitivity: options.sensitivity,
       gamepadLookRate: options.gamepadLookRate,
@@ -317,12 +320,16 @@ export class PlayerInputSource {
   }
 
   private readonly handleKeyDown = (event: KeyboardEvent): void => {
+    if (event.target instanceof Element) {
+      if (event.target.closest("input, select, textarea, [contenteditable=true]")) return;
+      if (event.code === "Space" && event.target.closest("button, a, summary")) return;
+    }
     if (event.code === "Escape") {
-      this.togglePause();
+      if (!event.repeat && (this.managesPause?.() ?? true)) this.togglePause();
       return;
     }
     if (this.pausedValue) return;
-    if (event.code === "Space" || event.code.startsWith("Arrow") || event.code === "Tab") {
+    if (event.code === "Space" || event.code.startsWith("Arrow")) {
       event.preventDefault();
     }
     this.mapper.keyDown(event.code);

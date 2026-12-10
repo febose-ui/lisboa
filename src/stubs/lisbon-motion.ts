@@ -1,0 +1,136 @@
+import { Mesh, Vector3, type BufferGeometry, type Matrix4, type Object3D } from "three";
+import type { ChunkId, TerrainSampler, Vec3 } from "../contracts";
+import { createTerrainPhysics, type CharacterPhysics } from "../player";
+
+export function createStreetPhysics(
+  rapier: typeof import("@dimforge/rapier3d"),
+  world: import("@dimforge/rapier3d").World,
+) {
+  const tiles = new Map<ChunkId, ReturnType<typeof world.createCollider>[]>();
+  const walls = new Set<number>();
+  const decks = new Set<number>();
+  const identity = { x: 0, y: 0, z: 0, w: 1 };
+  const isWall = (collider: { handle: number }) => walls.has(collider.handle);
+
+  function addMesh(geometry: BufferGeometry, indexCount?: number, transform?: Matrix4) {
+    const vertices = Float32Array.from(geometry.getAttribute("position").array);
+    if (transform) {
+      const point = new Vector3();
+      for (let i = 0; i < vertices.length; i += 3) {
+        point.fromArray(vertices, i).applyMatrix4(transform).toArray(vertices, i);
+      }
+    }
+    const index = geometry.getIndex();
+    const triangles = index
+      ? Uint32Array.from(index.array.subarray(0, indexCount ?? index.count))
+      : Uint32Array.from({ length: vertices.length / 3 }, (_, i) => i);
+    return world.createCollider(
+      rapier.ColliderDesc.trimesh(vertices, triangles, rapier.TriMeshFlags.FIX_INTERNAL_EDGES),
+    );
+  }
+
+  return {
+    add(
+      id: ChunkId,
+      ground: BufferGeometry,
+      surfaceIndexCount: number,
+      buildings?: BufferGeometry,
+      landmark?: Object3D,
+      elevatedRoad?: BufferGeometry | null,
+    ) {
+      const colliders = [addMesh(ground, surfaceIndexCount)];
+      if (elevatedRoad) {
+        const deck = addMesh(elevatedRoad);
+        colliders.push(deck);
+        decks.add(deck.handle);
+      }
+      if (buildings?.getAttribute("position").count) {
+        const collider = addMesh(buildings);
+        walls.add(collider.handle);
+        colliders.push(collider);
+      }
+      if (landmark) {
+        landmark.updateWorldMatrix(true, true);
+        landmark.traverse((object) => {
+          if (!(object instanceof Mesh) || !object.geometry.getAttribute("position").count) return;
+          if (landmark.name === "arco-da-rua-augusta" && object.name !== "arco:mass") return;
+          const collider = addMesh(object.geometry, undefined, object.matrixWorld);
+          walls.add(collider.handle);
+          colliders.push(collider);
+        });
+      }
+      tiles.set(id, colliders);
+    },
+    remove(id: ChunkId) {
+      for (const collider of tiles.get(id) ?? []) {
+        walls.delete(collider.handle);
+        decks.delete(collider.handle);
+        world.removeCollider(collider, true);
+      }
+      tiles.delete(id);
+    },
+    isDeck(handle: number) {
+      return decks.has(handle);
+    },
+    obstacleProbe(origin: Vec3, direction: Vec3, distance: number) {
+      const ray = new rapier.Ray(origin, direction);
+      return world.castRay(ray, distance, true, undefined, undefined, undefined, undefined, isWall)
+        ?.timeOfImpact;
+    },
+    character(sampler: TerrainSampler): CharacterPhysics {
+      const terrain = createTerrainPhysics(sampler);
+      const capsule = new rapier.Capsule(0.57, 0.32);
+      function sweep(from: Vec3, delta: Vec3) {
+        return world.castShape(
+          { x: from.x, y: from.y + 0.9, z: from.z },
+          identity,
+          delta,
+          capsule,
+          0.015,
+          1,
+          false,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          isWall,
+        );
+      }
+      return {
+        sampleGround: terrain.sampleGround,
+        move(from, displacement, options) {
+          const slope = terrain.move(from, displacement, options);
+          const delta = { x: slope.position.x - from.x, y: 0, z: slope.position.z - from.z };
+          if (Math.hypot(delta.x, delta.z) < 1e-5) return slope;
+          const hit = sweep(from, delta);
+          if (!hit) return slope;
+          const moveFraction = Math.max(0, hit.time_of_impact - 0.001);
+          const contact = {
+            x: from.x + delta.x * moveFraction,
+            y: from.y,
+            z: from.z + delta.z * moveFraction,
+          };
+          const nx = hit.normal1.x;
+          const nz = hit.normal1.z;
+          const normalLengthSquared = nx * nx + nz * nz;
+          if (normalLengthSquared < 1e-4)
+            return { position: contact, blocked: true, block: { kind: "obstacle", height: 2 } };
+          const tangent = (delta.x * nx + delta.z * nz) / normalLengthSquared;
+          const slide = {
+            x: (delta.x - tangent * nx) * (1 - moveFraction),
+            y: 0,
+            z: (delta.z - tangent * nz) * (1 - moveFraction),
+          };
+          const secondHit = sweep(contact, slide);
+          const slideFraction = secondHit ? Math.max(0, secondHit.time_of_impact - 0.001) : 1;
+          const position = terrain.move(
+            contact,
+            { x: slide.x * slideFraction, y: 0, z: slide.z * slideFraction },
+            options,
+          ).position;
+          return { position, blocked: true, block: { kind: "obstacle", height: 2 } };
+        },
+      };
+    },
+  };
+}

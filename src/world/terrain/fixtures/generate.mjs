@@ -1,13 +1,12 @@
 #!/usr/bin/env node
 /**
- * Regenerates the real-terrain fixtures from NASA/USGS SRTM 1 arc-second
- * (Skadi) data. Only this script and the resulting JSON fixtures are committed;
+ * Regenerates the real-terrain fixtures from Mapzen 1 arc-second
+ * Skadi terrain tiles. Only this script and the resulting JSON fixtures are committed;
  * the ~25 MB HGT sources stay in `.cache/srtm`.
  *
  * Usage: node src/world/terrain/fixtures/generate.mjs
  *
- * Licence: SRTM is public domain (NASA/USGS). Attribution is stored in each
- * fixture and shown by demo/terrain.html.
+ * See the Tilezen terms linked in the fixture metadata and the terrain demo.
  */
 import { createRequire } from "node:module";
 import { mkdirSync, existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -46,11 +45,12 @@ const REGIONS = [
 ];
 
 const SOURCE = {
-  name: "NASA/USGS SRTM 1 arc-second (Skadi tiles)",
+  name: "Mapzen Terrain Tiles (Skadi)",
   url: "https://s3.amazonaws.com/elevation-tiles-prod/skadi/N38/N38W010.hgt.gz",
-  license: "Public domain (NASA/USGS)",
-  attribution: "Elevation: NASA/USGS SRTM 1 arc-second, distributed as Skadi elevation tiles.",
-  version: "SRTMGL1 v3",
+  license: "https://github.com/tilezen/joerd/blob/master/docs/attribution.md",
+  attribution:
+    "Elevation: Mapzen Terrain Tiles. European terrain uses Copernicus EU-DEM data and information funded by the European Union. SRTM terrain courtesy of USGS, NASA and NGA.",
+  version: "N38W010, 2016-04-24",
 };
 
 function toLatLon(x, z) {
@@ -152,7 +152,7 @@ for (const region of REGIONS) {
     name: region.name,
     source: SOURCE,
     horizontalCrs: CRS,
-    resample: `${SAMPLE_SPACING} m bilinear from SRTM 30 m; per-tile grids include both edges`,
+    resample: `${SAMPLE_SPACING} m bilinear from 1 arc-second Skadi samples; per-tile grids include both edges`,
     tiles,
   };
   const out = join(here, region.file);

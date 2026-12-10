@@ -42,6 +42,18 @@ export interface BuildingsBuildOptions {
    * always keep the flat roof.
    */
   readonly pitchedRoofs?: boolean;
+  /**
+   * Optional surveyed paint for a building, usually from `building:colour` and
+   * `roof:colour`. Colours are linear RGB. Painted vertices are flagged in the
+   * `buildingPaint` attribute (1 = wall, 2 = roof, 3 = both) so styled
+   * materials can keep the surveyed colour instead of a procedural palette.
+   */
+  readonly paint?: (area: GeoArea) => BuildingPaint | undefined;
+}
+
+export interface BuildingPaint {
+  readonly wall?: readonly [number, number, number];
+  readonly roof?: readonly [number, number, number];
 }
 
 export interface BuildingsMeshStats {
@@ -373,6 +385,7 @@ export function buildChunkBuildingGeometry(
   let roofTriangles = 0;
   let pitchedRoofCount = 0;
   const gableStarts: number[] = [];
+  const paintRanges: [number, number, number][] = [];
   let seamEdgesSkipped = 0;
   let minY = Number.POSITIVE_INFINITY;
   let maxY = Number.NEGATIVE_INFINITY;
@@ -406,8 +419,11 @@ export function buildChunkBuildingGeometry(
       roofPlan = planPitchedRoof(area.footprint, validation.footprint, area.tags, resolved);
     }
 
-    const wallColor = tintForBuilding(area.id, resolved.district, "wall");
-    const roofColor = tintForBuilding(area.id, resolved.district, "roof");
+    const paint = options.paint?.(area);
+    const wallColor = paint?.wall ?? tintForBuilding(area.id, resolved.district, "wall");
+    const roofColor = paint?.roof ?? tintForBuilding(area.id, resolved.district, "roof");
+    const paintFlag = (paint?.wall ? 1 : 0) + (paint?.roof ? 2 : 0);
+    const firstVertex = positions.length / 3;
     const context: WallContext = {
       positions,
       normals,
@@ -461,6 +477,7 @@ export function buildChunkBuildingGeometry(
       );
     }
 
+    if (paintFlag) paintRanges.push([firstVertex, positions.length / 3, paintFlag]);
     accepted++;
     if (resolved.baseY < minY) minY = resolved.baseY;
     if (resolved.topY > maxY) maxY = resolved.topY;
@@ -475,6 +492,11 @@ export function buildChunkBuildingGeometry(
     const gables = new Uint8Array(vertices);
     for (const start of gableStarts) gables.fill(1, start, start + 3);
     geometry.setAttribute("buildingGable", new THREE.BufferAttribute(gables, 1));
+  }
+  if (paintRanges.length > 0) {
+    const painted = new Uint8Array(vertices);
+    for (const [start, end, flag] of paintRanges) painted.fill(flag, start, end);
+    geometry.setAttribute("buildingPaint", new THREE.BufferAttribute(painted, 1));
   }
   const indexArray = vertices > 65535 ? Uint32Array.from(indices) : Uint16Array.from(indices);
   geometry.setIndex(new THREE.BufferAttribute(indexArray, 1));

@@ -70,17 +70,15 @@ export const SURFACE_COLORS: Readonly<Record<RoadClass, number>> = {
   path: 0x6d6355,
 };
 
-export function roadProfile(edge: RoadEdge): RoadProfile {
+export function roadProfile(edge: RoadEdge, mappedWidth?: number): RoadProfile {
   const laneWidth = LANE_WIDTHS[edge.class];
-  const laneCount = Math.max(
-    DEFAULT_LANES[edge.class],
-    Number.isFinite(edge.lanes) ? Math.floor(edge.lanes) : 0,
-  );
+  const mappedCount = Number.isFinite(edge.lanes) ? Math.floor(edge.lanes) : 0;
+  const laneCount = mappedCount > 0 ? mappedCount : DEFAULT_LANES[edge.class];
   const rawWidth =
     edge.class === "pedestrian" || edge.class === "path"
       ? laneWidth * (edge.class === "path" ? 1 : 1.8)
       : laneCount * laneWidth;
-  const width = Math.min(MAX_WIDTHS[edge.class], Math.max(laneWidth, rawWidth));
+  const width = mappedWidth ?? Math.min(MAX_WIDTHS[edge.class], Math.max(laneWidth, rawWidth));
   return {
     width,
     laneWidth,

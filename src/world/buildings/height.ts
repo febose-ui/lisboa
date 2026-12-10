@@ -206,11 +206,6 @@ export function resolveBuildingHeight(
   const district = options.district ?? classifyDistrict(centre);
   const groundY = options.sampler ? (lowestGround(input.footprint, options.sampler) ?? 0) : 0;
 
-  const elevationAboveGround = Math.max(0, parseLengthTag(input.tags["min_height"]) ?? 0);
-  const foundationDepth =
-    elevationAboveGround > 0 ? 0 : Math.max(0, options.foundationDepth ?? DEFAULT_FOUNDATION_DEPTH);
-  const baseY = groundY + elevationAboveGround - foundationDepth;
-
   const groundFloorHeight = district.groundFloorHeight;
   const storeyHeight = district.storeyHeight;
   const roofLevelHeight = district.roofLevelHeight;
@@ -242,11 +237,15 @@ export function resolveBuildingHeight(
   const maxHeight = Math.max(minHeight, options.clampMaxHeight ?? DEFAULT_MAX_BUILDING_HEIGHT);
   const clamped = height < minHeight || height > maxHeight;
   height = Math.min(maxHeight, Math.max(minHeight, height));
+  const taggedBase = Math.max(0, parseLengthTag(input.tags["min_height"]) ?? 0);
+  const elevationAboveGround = taggedBase < height ? taggedBase : 0;
+  const foundationDepth =
+    elevationAboveGround > 0 ? 0 : Math.max(0, options.foundationDepth ?? DEFAULT_FOUNDATION_DEPTH);
 
   return {
-    baseY,
+    baseY: groundY + elevationAboveGround - foundationDepth,
     height,
-    topY: baseY + height,
+    topY: groundY + height,
     levels,
     district,
     source,

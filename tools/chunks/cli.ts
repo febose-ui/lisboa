@@ -15,6 +15,7 @@ export interface CliOptions {
   readonly output: string;
   readonly lod1Samples: number | null | undefined;
   readonly bridgeProfile?: string;
+  readonly bridgeClearance?: number;
   readonly json: boolean;
 }
 
@@ -34,6 +35,7 @@ export function parseCliArgs(argv: readonly string[]): CliOptions {
   let fixture = false;
   let lod1Samples: number | null | undefined;
   let bridgeProfile: string | undefined;
+  let bridgeClearance: number | undefined;
   let json = false;
 
   for (let index = 0; index < argv.length; index += 1) {
@@ -71,6 +73,13 @@ export function parseCliArgs(argv: readonly string[]): CliOptions {
         bridgeProfile = value;
         break;
       }
+      case "--bridge-clearance": {
+        const value = Number(argv[++index]);
+        if (!Number.isFinite(value) || value < 0)
+          throw new Error("--bridge-clearance needs non-negative metres");
+        bridgeClearance = value;
+        break;
+      }
       case "--json":
         json = true;
         break;
@@ -90,6 +99,7 @@ export function parseCliArgs(argv: readonly string[]): CliOptions {
     output,
     lod1Samples,
     ...(bridgeProfile === undefined ? {} : { bridgeProfile }),
+    ...(bridgeClearance === undefined ? {} : { bridgeClearance }),
     json,
   };
 }
@@ -108,6 +118,7 @@ export class HelpRequested extends Error {
         "  --lod1-samples <n>        Sample count per LOD1 edge (default 26)",
         "  --no-lod1                 Emit only LOD0",
         "  --bridge-profile <file>   Surveyed bridge deck Y profiles (JSON array)",
+        "  --bridge-clearance <m>    Minimum clearance for estimated decks (default 6)",
         "  --json                    Print the summary as JSON",
         "  --help                    Show this help",
       ].join("\n"),
@@ -147,6 +158,7 @@ export async function main(
   const build = buildWorld(data, {
     lod1Samples: options.lod1Samples,
     ...(bridgeProfiles === undefined ? {} : { bridgeProfiles }),
+    ...(options.bridgeClearance === undefined ? {} : { bridgeClearance: options.bridgeClearance }),
   });
   const bytes = worldBuildBytes(build);
 

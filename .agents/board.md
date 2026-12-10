@@ -4,8 +4,41 @@
 
 | Owner | Time | Scope |
 | --- | --- | --- |
-| Sol | 2026-12-10 10:06 | Phase 0 scaffold, contracts, runtime, integration docs and worker branches |
 
 ## Handoff log
 
 - Sol completed Phase 0 on contract 0.1.0. Build, lint, formatting and 9 tests passed. Chromium rendered 281 frames in 30 seconds after walk and drive checks with zero console or page errors. Round 1 starts from this baseline.
+
+- Sol inspected Sete Colinas and recorded the startup transfer target in DECISIONS.md. Rapier now loads as separate WASM and JS in LISBOA. Build, lint, formatting, 9 tests, production WASM boot and 30 seconds in the dev build all passed.
+- W01, W02, W03 and W15 launched on isolated DeepSeek V4.1 Flash tasks. Their reports and M1 integration are pending. STATUS.md records the remaining dispatch queue.
+
+- Sol reviewed W02’s 15-file change and fast-forwarded main to 705b8d5. The playable stream preview and two regression tests are in the primary working tree. All 35 tests, lint, formatting, build and both 30-second smokes passed. Production loaded four fixture tiles with 42,421 bytes of tile data.
+- W04 launched against serialized RoadGraphData. M1 still needs the real W01 export, W03 terrain, road and building integration, and the OSM comparison.
+
+- Sol reviewed W03’s 21-file change and merged it as ab678fb. The streamed preview uses W03 meshes, splat materials and the shared height sampler. Two ray regressions and corrected Mapzen attribution are in the primary working tree. All 75 tests, build, lint, formatting, both 30-second smokes and the two-region demo passed.
+- W05 launched to build grey extrusions. M1 still requires full Copernicus and OSM data, the integrated drive and top-down comparison.
+
+- Sol merged W15 QA as 16f660f, W04 roads as a54fcae and W05 buildings as 98fe46c. The playable preview uses streamed terrain, marked roads and grey buildings from the working tree. All 149 tests, build, format, lint and both 30-second smoke checks passed.
+- W15 Playwright passed four checks, with map and real comparison gated. The top-down harness uses a local OSM render, and its offline self-test and fixture rejection passed. W13 and the W02 bridge follow-up launched.
+- The live preview server was left on port 5173 for the user. W01 data, actual bridge approaches and the integrated Alfragide–Baixa drive remain open.
+
+- Sol merged the recovered W01 source at 667a362. Cached regeneration matched the original full-city export byte-for-byte, and the published paving pass streams 2,116 real-data tiles in the Lisbon preview. Build, lint, formatting, all 183 tests and the 30-second real smoke passed.
+- Started the remaining W06/W07/W08/W09/W10/W11/W12/W14 work and recovered W01. All 15 roles are assigned. The live preview is on port 5173 at /?world=lisbon. The real drive route, top-down comparison and hardware GPU benchmark remain pending.
+
+- Sol merged W07 as ec44009 and integrated Tagus water, sky, solar lighting and weather into the real preview. Chromium verified 15 streamed water tiles and all tested time/weather presets. Build, lint, formatting, 234 tests and both 30-second smokes passed (56 real-world frames and 300 fixture frames).
+
+- Sol merged W11 as 80aaea8. The live preview uses local OSM crowds and a rideable Bica shuttle on the outdoor alignment. All 265 tests, build, lint, formatting and three 30-second smokes passed. Chromium confirmed boarding at Calhariz and alighting at the lower portal. The remaining real transit routes and cross-tile sidewalk links are open.
+
+- Sol merged W08, W09, W10 and W12 as 9d5212a, 7afe656, 6a530f2 and e9b7ab1. The primary checkout uses streamed Rapier collisions, the animated walker, the physical hatchback, tile-bounded traffic and the mission panel. All 436 tests, build, lint, formatting and three 30-second smokes passed. Real bridge-deck collision, signals, mission routes and pursuit are open.
+
+- Sol merged W06 and W14 as 18f51dc and 8a5d755. Rua Augusta, Belém Tower, plaza lamps, woodland and opt-in Rádio Vaga are live. Fixed the DEM reader, verified independent libtiff samples and republished 2,116 real chunks. All 501 tests, build, lint, formatting and three 30-second smokes passed. The preview is running on port 5173. The other landmarks, surveyed arcades and two radio stations remain open.
+
+- Sol continued the road agents. W02 bridge and W13 map changes merged as 224a51b and fbffd94. Recovered W01 work and integrated mapped traffic controls, directional lanes, approach continuity and real GPS. All 565 tests, build, lint, formatting, three 30-second smokes, the audited OSM centre lines and the physical A5 overpass check passed. The full in-game drive and surveyed underpass and tunnel profiles are open. The restarted DeepSeek capture task handles repeatable acquisition.
+
+- Sol merged the W01 capture as 9de6fc6 and committed the extractor and CLI review fixes as 8cba80c. Offline replay reproduced the published road metadata and compressed graph bytes. All 598 tests, build, lint, formatting, the 30-second smoke and the Alfragide GPS and A5 wheel-contact check passed. The full in-game drive and surveyed elevation and signal timing data remain open.
+
+- Sol integrated the live facade and night pass, the Lisbon municipal street inventory and the mapped Praça do Comércio paving. Build, lint, formatting, 604 tests and both 30-second smokes passed. The live Alfama and Rua Augusta views are available on port 5173. W05 tagged roof geometry was dispatched as a separate slice.
+
+- Sol merged W05 pitched roofs as 46d0d01 and committed review fixes as 5bda964. The live preview preserves resolved ridge heights and renders 563 pitched roofs at Rua Augusta and 742 at Portas do Sol. Build, lint, formatting, 625 tests and both 30-second browser smokes passed. Unsupported or seam-cut footprints retain flat roofs.
+
+- Sol (2026-12-10 22:31) ran the visual fidelity pass and committed the outstanding integration layer. A bare-earth post-pass over all 4,232 chunks, reversible from `.cache/lisbon/dsm-chunks`, removed the Baixa mounds. Added Cinematic/Balanced/Fast post-processing, the Lisbon plaster palette with surveyed OSM colours, calçada setts, tighter shadows, a night and dusk street glow and the D. José I monument. Build, lint, formatting, 627 tests and three 30-second smokes passed. Metal GPU screenshots were clean. Next: DGT LiDAR MDT-2m and orthophotos (these need a DGT login), original or CC0 character and vehicle models, Overture footprints and Sete Colinas control parity (waypoint travel, headlights, flip, look-back, bicycles).

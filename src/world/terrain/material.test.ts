@@ -46,7 +46,10 @@ describe("terrain splat material", () => {
     expect(shader.fragmentShader).not.toContain("#include <roughnessmap_fragment>");
     expect(shader.uniforms.uTerrainAsphalt).toBeDefined();
     expect(shader.uniforms.uTerrainDetail?.value).toBeInstanceOf(THREE.DataTexture);
-    expect(material.customProgramCacheKey()).toBe("lisboa-terrain-splat-v1");
+    // Calcada setts and grout joints fade out by screen-space footprint.
+    expect(shader.fragmentShader).toContain("terrainSettJoint");
+    expect(shader.fragmentShader).toContain("fwidth(terrainSett.x)");
+    expect(material.customProgramCacheKey()).toBe("lisboa-terrain-splat-v2");
     disposeTerrainSplatMaterial(material);
   });
 

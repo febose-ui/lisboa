@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import { createRoadGraph } from "./graph";
 import { buildRoadMeshes } from "./build";
 import { createLayerCrossingFixture, createRoadsFixture, roadsFixtureHeight } from "./fixtures";
+import { createFixtureTerrainSampler, createTerrainHeights } from "./terrain";
+import { roadProfile } from "./profile";
 
 function positions(mesh: Mesh<BufferGeometry>): number[] {
   const attribute = mesh.geometry.getAttribute("position");
@@ -10,6 +12,33 @@ function positions(mesh: Mesh<BufferGeometry>): number[] {
 }
 
 describe("road meshes", () => {
+  it("keeps the mapped lane count and builds a serialized ramp collider only for a checked way", () => {
+    const { chunk, terrain } = createLayerCrossingFixture();
+    const source = chunk.roads.find(({ bridge }) => bridge)!;
+    const ramp = {
+      ...source,
+      id: "ramp:way/100:0@1",
+      lanes: 2,
+      class: "motorway" as const,
+      bridge: false,
+    };
+    expect(roadProfile(ramp).laneCount).toBe(2);
+    const fixture = { ...chunk, roads: [ramp] };
+    const checked = buildRoadMeshes(fixture, {
+      terrain,
+      gradeCheckedElevatedWays: new Set(["way/100"]),
+    });
+    const unchecked = buildRoadMeshes(fixture, { terrain });
+    try {
+      expect(unchecked.elevatedDriveSurface).toBeNull();
+      const positions = checked.elevatedDriveSurface?.getAttribute("position");
+      expect(positions?.count).toBeGreaterThan(0);
+      expect(positions?.getY(0)).toBeCloseTo(source.points[0]!.y + 0.06, 4);
+    } finally {
+      checked.dispose();
+      unchecked.dispose();
+    }
+  });
   it("builds surface, markings, kerbs and the roundabout island", () => {
     const fixture = createRoadsFixture();
     const graph = createRoadGraph(fixture.graphData);
@@ -98,6 +127,40 @@ describe("road meshes", () => {
     } finally {
       result.dispose();
     }
+  });
+
+  it("preserves a sloped deck already clear of the terrain at every point", () => {
+    const { chunk } = createLayerCrossingFixture();
+    const source = chunk.roads.find((edge) => edge.bridge)!;
+    const bridge = {
+      ...source,
+      points: [
+        { x: 20, y: 25, z: 125 },
+        { x: 220, y: 225, z: 125 },
+      ],
+    };
+    const result = buildRoadMeshes(
+      { ...chunk, roads: [bridge] },
+      {
+        terrain: createFixtureTerrainSampler((x) => x),
+        bridgeClearance: 4,
+      },
+    );
+    try {
+      const { min, max } = result.surface.geometry.boundingBox!;
+      expect(min.y).toBeCloseTo(25.06, 3);
+      expect(max.y).toBeCloseTo(225.06, 3);
+      expect(result.metrics.minBridgeClearance).toBeCloseTo(5, 3);
+    } finally {
+      result.dispose();
+    }
+  });
+
+  it("keeps fallback heights specific to each caller when no terrain is loaded", () => {
+    const { terrain } = createLayerCrossingFixture();
+    const heights = createTerrainHeights({ ...terrain, getHeightAt: () => undefined });
+    expect(heights.at(125, 125, 34)).toBe(34);
+    expect(heights.at(125, 125, 16)).toBe(16);
   });
 
   it("still infers junctions when only chunk roads are supplied", () => {
