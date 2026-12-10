@@ -71,9 +71,10 @@ The default is `false`, so every existing caller keeps byte-identical round-1 ma
 - Shapes: `roof:shape=gabled|hipped|pyramidal|skillion`, plus `skillion` aliases `shed` and
   `lean_to`. Missing shapes use a conservative default: gabled on long rectangles (aspect ≥ 1.15),
   hipped on square-ish ones.
-- Tags: `roof:height` sets the roof rise; otherwise `roof:levels` (through the height resolver),
+- Tags: `roof:height` sets the roof rise; otherwise `roof:levels`,
   `roof:angle`, or a 30° pitch scaled by the slope run. `roof:direction` is a compass bearing or
-  N/NE/… for the downhill direction; the ridge is perpendicular. `roof:orientation=along|across`
+  N/NE/… for the downhill direction. The planner selects the closest footprint axis for the ridge.
+  `roof:orientation=along|across`
   rotates the ridge relative to the long side when no direction is tagged.
 - Heights: the ridge always stays at `resolveBuildingHeight().topY`, so an explicitly tagged total
   height is preserved. Walls stop at the eave (`topY - roof rise`) and the roof occupies the
@@ -83,7 +84,7 @@ The default is `false`, so every existing caller keeps byte-identical round-1 ma
   unsupported shapes such as `mansard` and `gambrel`, and degenerate slivers.
 - LOD 0 and LOD 1 keep pitched roofs; LOD 2 is the flat solid block.
 - Roof planes are up-facing, gable and mono-pitch fills use the wall tint, all in the same chunk
-  mesh and draw call. No vertex attribute was added; the flat-shaded massing material needs none.
+  mesh and draw call. The optional `buildingGable` attribute marks the fills for the facade shader.
 
 `BuildingsMeshStats` adds `pitchedRoofs` and `roofGableTriangles`. `planPitchedRoof` and the tag
 parsers are exported for tests and future facade work.

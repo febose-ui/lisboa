@@ -319,6 +319,43 @@ describe("pitched roof planner", () => {
     expect(square.plan.shape).toBe("hipped");
   });
 
+  it("uses the nearest footprint axis for approximate tagged bearings", () => {
+    const area = rectArea(
+      "approximate-bearing",
+      { building: "yes", height: "18", "roof:shape": "gabled", "roof:direction": "ESE" },
+      100,
+      100,
+      140,
+      112,
+    );
+    const { plan } = planFor(area);
+    expect(roofPlanArea(plan)).toBeCloseTo(40 * 12, 6);
+    expect(plan.ridge?.start.x).toBeCloseTo(120, 6);
+    expect(plan.ridge?.end.x).toBeCloseTo(120, 6);
+    for (const { a, b, c } of plan.faces) {
+      for (const point of [a, b, c]) {
+        expect(point.x).toBeGreaterThanOrEqual(100);
+        expect(point.x).toBeLessThanOrEqual(140);
+        expect(point.z).toBeGreaterThanOrEqual(100);
+        expect(point.z).toBeLessThanOrEqual(112);
+      }
+    }
+  });
+
+  it("keeps the tagged total height when roof levels specify the roof rise", () => {
+    const area = rectArea(
+      "roof-storeys",
+      { building: "yes", height: "20", "roof:shape": "gabled", "roof:levels": "1" },
+      100,
+      100,
+      140,
+      112,
+    );
+    const { plan, resolved } = planFor(area);
+    expect(plan.roofHeight).toBeCloseTo(resolved.district.roofLevelHeight, 6);
+    expect(plan.ridgeY).toBeCloseTo(resolved.topY, 6);
+  });
+
   it("falls back to flat for unsupported tags, courtyards and non-rectangles", () => {
     const unsupported = (shape: string): GeoArea =>
       rectArea(
@@ -492,6 +529,9 @@ describe("pitched roofs in chunk massing", () => {
     expect(stats.pitchedRoofs).toBe(1);
     expect(stats.roofTriangles).toBe(4);
     expect(stats.roofGableTriangles).toBe(2);
+    expect(Array.from(geometry.getAttribute("buildingGable").array).filter(Boolean)).toHaveLength(
+      6,
+    );
     expect(stats.maxY).toBeCloseTo(resolved.topY, 6);
     expect(stats.minY).toBeCloseTo(resolved.baseY, 6);
     expect(stats.drawCalls).toBe(1);

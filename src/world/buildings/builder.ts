@@ -281,9 +281,9 @@ function addPitchedRoof(
   plan: PitchedRoofPlan,
   roofColor: readonly [number, number, number],
   wallColor: readonly [number, number, number],
-): { roofTriangles: number; gableTriangles: number } {
+): { roofTriangles: number; gableStarts: number[] } {
   let roofTriangles = 0;
-  let gableTriangles = 0;
+  const gableStarts: number[] = [];
   for (const face of plan.faces) {
     const abx = face.b.x - face.a.x;
     const aby = face.b.y - face.a.y;
@@ -338,9 +338,9 @@ function addPitchedRoof(
     );
     indices.push(a, b, c);
     if (face.kind === "roof") roofTriangles++;
-    else gableTriangles++;
+    else gableStarts.push(a);
   }
-  return { roofTriangles, gableTriangles };
+  return { roofTriangles, gableStarts };
 }
 
 /**
@@ -372,7 +372,7 @@ export function buildChunkBuildingGeometry(
   let wallQuads = 0;
   let roofTriangles = 0;
   let pitchedRoofCount = 0;
-  let roofGableTriangles = 0;
+  const gableStarts: number[] = [];
   let seamEdgesSkipped = 0;
   let minY = Number.POSITIVE_INFINITY;
   let maxY = Number.NEGATIVE_INFINITY;
@@ -446,7 +446,7 @@ export function buildChunkBuildingGeometry(
         wallColor,
       );
       roofTriangles += added.roofTriangles;
-      roofGableTriangles += added.gableTriangles;
+      gableStarts.push(...added.gableStarts);
       pitchedRoofCount++;
     } else {
       roofTriangles += addRoof(
@@ -471,6 +471,11 @@ export function buildChunkBuildingGeometry(
   geometry.setAttribute("position", new THREE.BufferAttribute(Float32Array.from(positions), 3));
   geometry.setAttribute("normal", new THREE.BufferAttribute(Float32Array.from(normals), 3));
   geometry.setAttribute("color", new THREE.BufferAttribute(Float32Array.from(colors), 3));
+  if (gableStarts.length > 0) {
+    const gables = new Uint8Array(vertices);
+    for (const start of gableStarts) gables.fill(1, start, start + 3);
+    geometry.setAttribute("buildingGable", new THREE.BufferAttribute(gables, 1));
+  }
   const indexArray = vertices > 65535 ? Uint32Array.from(indices) : Uint16Array.from(indices);
   geometry.setIndex(new THREE.BufferAttribute(indexArray, 1));
   geometry.setDrawRange(0, indices.length);
@@ -493,13 +498,15 @@ export function buildChunkBuildingGeometry(
     wallQuads,
     roofTriangles,
     pitchedRoofs: pitchedRoofCount,
-    roofGableTriangles,
+    roofGableTriangles: gableStarts.length,
     seamEdgesSkipped,
     vertices,
     triangles: indices.length / 3,
     drawCalls: indices.length > 0 ? 1 : 0,
     estimatedBytes:
-      (positions.length + normals.length + colors.length) * 4 + indices.length * bytesPerIndex,
+      (positions.length + normals.length + colors.length) * 4 +
+      indices.length * bytesPerIndex +
+      (gableStarts.length > 0 ? vertices : 0),
     minY: Number.isFinite(minY) ? minY : 0,
     maxY: Number.isFinite(maxY) ? maxY : 0,
     buildMs: performance.now() - started,

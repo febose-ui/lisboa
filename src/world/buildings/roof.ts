@@ -1,6 +1,6 @@
 import type { PolygonFootprint, Vec2, Vec3 } from "../../contracts";
 import { footprintCentroid, ringArea, type NormalizedFootprint } from "./footprint";
-import type { ResolvedBuildingHeight } from "./height";
+import { parseLevelsTag, type ResolvedBuildingHeight } from "./height";
 
 /**
  * Deliberately small pitched-roof vocabulary. OSM roof shapes outside this set
@@ -61,20 +61,28 @@ const SHAPE_ALIASES: Readonly<Record<string, RoofShape>> = {
 const COMPASS_DEGREES: Readonly<Record<string, number>> = {
   n: 0,
   north: 0,
+  nne: 22.5,
   ne: 45,
   northeast: 45,
+  ene: 67.5,
   e: 90,
   east: 90,
+  ese: 112.5,
   se: 135,
   southeast: 135,
+  sse: 157.5,
   s: 180,
   south: 180,
+  ssw: 202.5,
   sw: 225,
   southwest: 225,
+  wsw: 247.5,
   w: 270,
   west: 270,
+  wnw: 292.5,
   nw: 315,
   northwest: 315,
+  nnw: 337.5,
 };
 
 function normalizeKey(value: string): string {
@@ -88,7 +96,7 @@ export function parseRoofShape(value: string | undefined): ParsedRoofShape | und
   if (value === undefined) return undefined;
   const key = normalizeKey(value);
   if (key === "") return undefined;
-  return SHAPE_ALIASES[key] ?? "unsupported";
+  return Object.hasOwn(SHAPE_ALIASES, key) ? SHAPE_ALIASES[key] : "unsupported";
 }
 
 /** `roof:angle` in degrees, accepting a trailing degree symbol. */
@@ -103,14 +111,13 @@ export function parseRoofAngle(value: string | undefined): number | undefined {
 
 /**
  * `roof:direction` as a compass bearing in degrees. Accepts a number (0 = north,
- * 90 = east) or one of the eight compass names.
+ * 90 = east) or a compass abbreviation.
  */
 export function parseRoofDirection(value: string | undefined): number | undefined {
   if (value === undefined) return undefined;
   const text = value.trim().toLowerCase();
   if (text === "") return undefined;
-  const compass = COMPASS_DEGREES[text];
-  if (compass !== undefined) return compass;
+  if (Object.hasOwn(COMPASS_DEGREES, text)) return COMPASS_DEGREES[text];
   const match = /^([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*°?$/.exec(text);
   if (!match) return undefined;
   const degrees = Number(match[1]);
@@ -178,7 +185,6 @@ interface AlignedRect {
   readonly halfAlong: number;
   readonly halfAcross: number;
   readonly area: number;
-  readonly corners: readonly [Vec2, Vec2, Vec2, Vec2];
 }
 
 function rectForAxis(points: readonly Vec2[], rawAxis: Vec2): AlignedRect | undefined {
@@ -208,10 +214,6 @@ function rectForAxis(points: readonly Vec2[], rawAxis: Vec2): AlignedRect | unde
   };
   const halfAlong = (maxAlong - minAlong) / 2;
   const halfAcross = (maxAcross - minAcross) / 2;
-  const corner = (along: number, across: number): Vec2 => ({
-    x: centre.x + axis.x * along + perpendicular.x * across,
-    z: centre.z + axis.z * along + perpendicular.z * across,
-  });
   const area = (maxAlong - minAlong) * (maxAcross - minAcross);
   return {
     centre,
@@ -220,12 +222,6 @@ function rectForAxis(points: readonly Vec2[], rawAxis: Vec2): AlignedRect | unde
     halfAlong,
     halfAcross,
     area,
-    corners: [
-      corner(-halfAlong, -halfAcross),
-      corner(halfAlong, -halfAcross),
-      corner(halfAlong, halfAcross),
-      corner(-halfAlong, halfAcross),
-    ],
   };
 }
 
@@ -244,19 +240,15 @@ function minimumAreaRectangle(points: readonly Vec2[]): AlignedRect | undefined 
   return best;
 }
 
-function longAxisRect(rect: AlignedRect): AlignedRect {
-  if (rect.halfAcross > rect.halfAlong) {
-    return {
-      centre: rect.centre,
-      axis: rect.perpendicular,
-      perpendicular: rect.axis,
-      halfAlong: rect.halfAcross,
-      halfAcross: rect.halfAlong,
-      area: rect.area,
-      corners: rect.corners,
-    };
-  }
-  return rect;
+function rotateRect(rect: AlignedRect): AlignedRect {
+  return {
+    centre: rect.centre,
+    axis: rect.perpendicular,
+    perpendicular: { x: -rect.axis.x, z: -rect.axis.z },
+    halfAlong: rect.halfAcross,
+    halfAcross: rect.halfAlong,
+    area: rect.area,
+  };
 }
 
 function slopeDirection(bearingDegrees: number): Vec2 {
@@ -357,6 +349,9 @@ function taggedRise(
   defaultRise: number,
 ): number {
   if (resolved.roofHeight > 0) return resolved.roofHeight;
+  const roofLevels = parseLevelsTag(tags["roof:levels"]);
+  if (roofLevels && tags["roof:height"] === undefined)
+    return roofLevels * resolved.district.roofLevelHeight;
   const angle = parseRoofAngle(tags["roof:angle"]);
   if (angle !== undefined)
     return (
@@ -390,7 +385,7 @@ export function planPitchedRoof(
   if (!minRect) return undefined;
   const coverage = normalized.outerArea / minRect.area;
   const rectangleLike = Number.isFinite(coverage) && coverage >= RECTANGLE_COVERAGE;
-  const rect = longAxisRect(minRect);
+  const rect = minRect.halfAcross > minRect.halfAlong ? rotateRect(minRect) : minRect;
   const aspect = rect.halfAcross > 0 ? rect.halfAlong / rect.halfAcross : 0;
 
   let shape: Exclude<RoofShape, "flat">;
@@ -446,28 +441,27 @@ export function planPitchedRoof(
 
   const direction = parseRoofDirection(tags["roof:direction"]);
   const orientation = parseRoofOrientation(tags["roof:orientation"]);
-  let orientedRect = rect;
+  let across = orientation === "across";
   if (direction !== undefined) {
-    orientedRect = rectForAxis(convexHull(ring), ridgeDirection(direction)) ?? rect;
-  } else if (orientation === "across") {
-    orientedRect = {
-      centre: rect.centre,
-      axis: rect.perpendicular,
-      perpendicular: rect.axis,
-      halfAlong: rect.halfAcross,
-      halfAcross: rect.halfAlong,
-      area: rect.area,
-      corners: rect.corners,
-    };
+    // OSM bearings can be approximate. Pick the closer building axis so the
+    // tagged direction doesn't rotate the eaves beyond the footprint bounds.
+    const ridge = ridgeDirection(direction);
+    const longAlignment = Math.abs(ridge.x * rect.axis.x + ridge.z * rect.axis.z);
+    const shortAlignment = Math.abs(
+      ridge.x * rect.perpendicular.x + ridge.z * rect.perpendicular.z,
+    );
+    across = shortAlignment > longAlignment + 1e-9;
   }
 
+  const orientedRect = across ? rotateRect(rect) : rect;
   const { centre, axis, perpendicular, halfAlong, halfAcross } = orientedRect;
   if (halfAlong < 0.5 || halfAcross < 0.5) return undefined;
 
+  const slopeRun = shape === "skillion" ? 2 * halfAcross : halfAcross;
   const rise = taggedRise(
     tags,
     resolved,
-    halfAcross * Math.tan((DEFAULT_ROOF_PITCH_DEGREES * Math.PI) / 180),
+    slopeRun * Math.tan((DEFAULT_ROOF_PITCH_DEGREES * Math.PI) / 180),
   );
   const heights = resolveRoofHeights(totalHeight, rise, resolved.topY);
   if (!heights) return undefined;
