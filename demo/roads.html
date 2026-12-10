@@ -1,0 +1,503 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>LISBOA · W04 roads</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --ink: #e8eef6;
+        --muted: #93a4b8;
+        --panel: rgba(11, 18, 28, 0.88);
+        --line: rgba(147, 164, 184, 0.18);
+        --accent: #e8b84b;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #0a0f15;
+        color: var(--ink);
+        font:
+          13px/1.45 "SF Mono",
+          "Cascadia Mono",
+          ui-monospace,
+          monospace;
+      }
+      canvas {
+        display: block;
+        width: 100vw;
+        height: 100vh;
+        cursor: grab;
+      }
+      canvas:active {
+        cursor: grabbing;
+      }
+      .panel {
+        position: fixed;
+        top: 16px;
+        left: 16px;
+        width: 320px;
+        padding: 14px 16px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: var(--panel);
+        backdrop-filter: blur(10px);
+      }
+      h1 {
+        margin: 0 0 2px;
+        font-size: 15px;
+        letter-spacing: 0.04em;
+        font-weight: 600;
+      }
+      .sub {
+        margin: 0 0 12px;
+        color: var(--muted);
+        font-size: 11px;
+      }
+      dl {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 3px 10px;
+        margin: 0;
+      }
+      dt {
+        color: var(--muted);
+        font-weight: 400;
+      }
+      dd {
+        margin: 0;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+      .sep {
+        grid-column: 1 / -1;
+        margin: 8px 0 2px;
+        padding-top: 6px;
+        border-top: 1px solid var(--line);
+        color: var(--accent);
+        font-size: 10px;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+      .buttons {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 12px;
+      }
+      button {
+        flex: 1 1 46%;
+        padding: 6px 8px;
+        border: 1px solid var(--line);
+        border-radius: 7px;
+        background: rgba(90, 169, 255, 0.1);
+        color: var(--ink);
+        font: inherit;
+        font-size: 11px;
+        cursor: pointer;
+      }
+      button:hover {
+        background: rgba(90, 169, 255, 0.22);
+      }
+      button.on {
+        border-color: rgba(232, 184, 75, 0.55);
+        background: rgba(232, 184, 75, 0.18);
+      }
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 12px;
+        padding-top: 10px;
+        border-top: 1px solid var(--line);
+        color: var(--muted);
+        font-size: 11px;
+      }
+      .legend span::before {
+        content: "";
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        margin-right: 5px;
+        border-radius: 2px;
+        background: currentColor;
+        vertical-align: 1px;
+      }
+      .surface {
+        color: #6d7074;
+      }
+      .marking {
+        color: #f2efe2;
+      }
+      .kerb {
+        color: #9c988f;
+      }
+      .island {
+        color: #43583b;
+      }
+      .hint {
+        position: fixed;
+        right: 16px;
+        bottom: 14px;
+        color: var(--muted);
+        font-size: 11px;
+        text-align: right;
+      }
+      .error {
+        position: fixed;
+        right: 16px;
+        top: 16px;
+        max-width: 46ch;
+        padding: 10px 12px;
+        border: 1px solid rgba(232, 115, 75, 0.55);
+        border-radius: 8px;
+        background: rgba(40, 12, 12, 0.92);
+        color: #ffb9a6;
+        white-space: pre-wrap;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <section class="panel">
+      <h1>W04 · Road graph and meshes</h1>
+      <p class="sub">500 m synthetic Lisbon block · deck over the road below</p>
+      <dl>
+        <dt>Build</dt>
+        <dd id="build">–</dd>
+        <dt>Draw calls</dt>
+        <dd id="calls">0</dd>
+        <dt>Triangles</dt>
+        <dd id="triangles">0</dd>
+        <dt>Vertices</dt>
+        <dd id="vertices">0</dd>
+        <dt>Frame</dt>
+        <dd id="frame">–</dd>
+        <dt>FPS</dt>
+        <dd id="fps">–</dd>
+        <div class="sep">Graph</div>
+        <dt>Nodes / edges</dt>
+        <dd id="graph-size">0 / 0</dd>
+        <dt>Junctions</dt>
+        <dd id="junctions">0</dd>
+        <dt>One-way edges</dt>
+        <dd id="oneway">0</dd>
+        <dt>Roundabout rings</dt>
+        <dd id="rings">0</dd>
+        <dt>Roundabout edges</dt>
+        <dd id="ring-edges">0</dd>
+        <div class="sep">Bridge deck</div>
+        <dt>Deck edges</dt>
+        <dd id="bridge-edges">0</dd>
+        <dt>Deck clearance</dt>
+        <dd id="clearance">0 m</dd>
+        <dt>Approach gaps</dt>
+        <dd id="gaps">0</dd>
+        <dt>Landmarks</dt>
+        <dd id="landmarks">pending</dd>
+      </dl>
+      <div class="legend">
+        <span class="surface">asphalt</span>
+        <span class="marking">PT markings</span>
+        <span class="kerb">kerbs</span>
+        <span class="island">island</span>
+      </div>
+      <div class="buttons">
+        <button id="markings" class="on" type="button">Markings</button>
+        <button id="kerbs" class="on" type="button">Kerbs + piers</button>
+        <button id="islands" class="on" type="button">Islands</button>
+        <button id="rebuild" type="button">Rebuild</button>
+        <button id="overview" type="button">Overview</button>
+        <button id="bridge" type="button">Bridge</button>
+      </div>
+    </section>
+    <div class="hint">
+      drag to orbit · wheel to zoom · bridge deck sits 20 m over the lower road
+    </div>
+    <script type="module">
+      import * as THREE from "three";
+      import {
+        buildRoadMeshes,
+        createRoadsFixture,
+        createRoadGraph,
+        findBridgeApproachGaps,
+        findRoundaboutRings,
+        validateLisbonLandmarks,
+      } from "/src/world/roads/index.ts";
+
+      const canvas = document.querySelector("#view");
+      const hud = {
+        build: document.querySelector("#build"),
+        calls: document.querySelector("#calls"),
+        triangles: document.querySelector("#triangles"),
+        vertices: document.querySelector("#vertices"),
+        frame: document.querySelector("#frame"),
+        fps: document.querySelector("#fps"),
+        graphSize: document.querySelector("#graph-size"),
+        junctions: document.querySelector("#junctions"),
+        oneway: document.querySelector("#oneway"),
+        rings: document.querySelector("#rings"),
+        ringEdges: document.querySelector("#ring-edges"),
+        bridgeEdges: document.querySelector("#bridge-edges"),
+        clearance: document.querySelector("#clearance"),
+        gaps: document.querySelector("#gaps"),
+        landmarks: document.querySelector("#landmarks"),
+      };
+
+      const fixture = createRoadsFixture();
+      const graph = createRoadGraph(fixture.graphData);
+      const rings = findRoundaboutRings(graph);
+      const gaps = findBridgeApproachGaps(graph);
+      const landmarks = validateLisbonLandmarks(graph, fixture.terrain);
+      const oneWayCount = [...graph.edges.values()].filter((edge) => edge.oneway !== "both").length;
+
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight, false);
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.05;
+      renderer.setClearColor(0x0a0f15);
+
+      const scene = new THREE.Scene();
+      scene.fog = new THREE.Fog(0x0a0f15, 520, 1200);
+
+      const camera = new THREE.PerspectiveCamera(
+        52,
+        window.innerWidth / Math.max(1, window.innerHeight),
+        0.5,
+        2600,
+      );
+
+      scene.add(new THREE.HemisphereLight(0xbfd4ff, 0x3a3525, 1.5));
+      const sun = new THREE.DirectionalLight(0xffe7c2, 2.2);
+      sun.position.set(320, 520, 180);
+      scene.add(sun);
+      const rim = new THREE.DirectionalLight(0x7fa8ff, 0.6);
+      rim.position.set(-260, 220, -320);
+      scene.add(rim);
+
+      // Minimal local terrain for context. Terrain rendering itself belongs to W03.
+      function buildTerrain() {
+        const size = 500;
+        const segments = 100;
+        const positions = [];
+        const colors = [];
+        const indices = [];
+        const low = new THREE.Color(0x39462f);
+        const high = new THREE.Color(0x6d7250);
+        const roadbed = new THREE.Color(0x3b3a36);
+        for (let row = 0; row <= segments; row += 1) {
+          const z = (row / segments) * size;
+          for (let column = 0; column <= segments; column += 1) {
+            const x = (column / segments) * size;
+            const y = fixture.height(x, z) - 0.08;
+            positions.push(x, y, z);
+            const base = low.clone().lerp(high, Math.min(1, Math.max(0, (y - 8) / 26)));
+            const valley = Math.exp(-((z - 330) ** 2) / (2 * 70 ** 2));
+            base.lerp(roadbed, valley * 0.35);
+            colors.push(base.r, base.g, base.b);
+          }
+        }
+        for (let row = 0; row < segments; row += 1) {
+          for (let column = 0; column < segments; column += 1) {
+            const a = row * (segments + 1) + column;
+            const b = a + 1;
+            const c = a + segments + 1;
+            const d = c + 1;
+            indices.push(a, c, b, b, c, d);
+          }
+        }
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+        geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+        geometry.setIndex(indices);
+        geometry.computeVertexNormals();
+        const material = new THREE.MeshStandardMaterial({
+          vertexColors: true,
+          roughness: 1,
+          metalness: 0,
+        });
+        const mesh = new THREE.Mesh(geometry, material);
+        mesh.name = "fixture-terrain";
+        mesh.receiveShadow = true;
+        scene.add(mesh);
+        return mesh;
+      }
+
+      const terrain = buildTerrain();
+
+      let options = {
+        terrain: fixture.terrain,
+        graph,
+        markings: true,
+        kerbs: true,
+        roundaboutIslands: true,
+        crossings: true,
+        maxJunctionMarkings: 200,
+      };
+      let roads = buildRoadMeshes(fixture.chunk, options);
+      let lastBuildMs = roads.metrics.buildMs;
+      scene.add(roads.group);
+
+      function rebuild() {
+        scene.remove(roads.group);
+        roads.dispose();
+        const started = performance.now();
+        roads = buildRoadMeshes(fixture.chunk, options);
+        lastBuildMs = performance.now() - started;
+        scene.add(roads.group);
+        updateStats();
+      }
+
+      let azimuth = 0.82;
+      let polar = 0.92;
+      let radius = 640;
+      const target = new THREE.Vector3(250, 16, 255);
+
+      function updateCamera() {
+        const sinPolar = Math.sin(polar);
+        camera.position.set(
+          target.x + Math.sin(azimuth) * sinPolar * radius,
+          target.y + Math.cos(polar) * radius,
+          target.z + Math.cos(azimuth) * sinPolar * radius,
+        );
+        camera.lookAt(target);
+      }
+      updateCamera();
+
+      let dragging = false;
+      let lastX = 0;
+      let lastY = 0;
+      canvas.addEventListener("pointerdown", (event) => {
+        dragging = true;
+        lastX = event.clientX;
+        lastY = event.clientY;
+        canvas.setPointerCapture(event.pointerId);
+      });
+      canvas.addEventListener("pointerup", (event) => {
+        dragging = false;
+        canvas.releasePointerCapture(event.pointerId);
+      });
+      canvas.addEventListener("pointermove", (event) => {
+        if (!dragging) return;
+        azimuth -= (event.clientX - lastX) * 0.005;
+        polar = Math.min(1.45, Math.max(0.16, polar - (event.clientY - lastY) * 0.004));
+        lastX = event.clientX;
+        lastY = event.clientY;
+        updateCamera();
+      });
+      canvas.addEventListener(
+        "wheel",
+        (event) => {
+          event.preventDefault();
+          radius = Math.min(1300, Math.max(90, radius * (1 + event.deltaY * 0.001)));
+          updateCamera();
+        },
+        { passive: false },
+      );
+
+      function preset(name) {
+        if (name === "bridge") {
+          target.set(250, 20, 330);
+          azimuth = 0.6;
+          polar = 1.18;
+          radius = 180;
+        } else {
+          target.set(250, 16, 255);
+          azimuth = 0.82;
+          polar = 0.92;
+          radius = 640;
+        }
+        updateCamera();
+      }
+
+      document.querySelector("#overview").addEventListener("click", () => preset("overview"));
+      document.querySelector("#bridge").addEventListener("click", () => preset("bridge"));
+      document.querySelector("#rebuild").addEventListener("click", rebuild);
+
+      for (const [id, key] of [
+        ["markings", "markings"],
+        ["kerbs", "kerbs"],
+        ["islands", "roundaboutIslands"],
+      ]) {
+        const button = document.querySelector(`#${id}`);
+        button.addEventListener("click", () => {
+          options = { ...options, [key]: !options[key] };
+          button.classList.toggle("on", options[key]);
+          rebuild();
+        });
+      }
+
+      function updateStats() {
+        hud.build.textContent = `${lastBuildMs.toFixed(1)} ms`;
+        hud.calls.textContent = String(roads.metrics.drawCalls);
+        hud.triangles.textContent = roads.metrics.triangles.toLocaleString("en-GB");
+        hud.vertices.textContent = roads.metrics.vertices.toLocaleString("en-GB");
+        hud.graphSize.textContent = `${graph.nodes.size} / ${graph.edges.size}`;
+        hud.junctions.textContent = String(graph.junctions.size);
+        hud.oneway.textContent = String(oneWayCount);
+        hud.rings.textContent = String(rings.length);
+        hud.ringEdges.textContent = String(
+          rings.reduce((sum, ring) => sum + ring.edgeIds.length, 0),
+        );
+        hud.bridgeEdges.textContent = String(roads.metrics.bridgeEdges);
+        hud.clearance.textContent = `${roads.metrics.minBridgeClearance.toFixed(1)} m`;
+        hud.gaps.textContent = String(gaps.length + roads.bridgeGaps.length);
+        hud.landmarks.textContent = landmarks.pending ? "pending real data" : "validated";
+      }
+      updateStats();
+
+      function resize() {
+        camera.aspect = window.innerWidth / Math.max(1, window.innerHeight);
+        camera.updateProjectionMatrix();
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.setSize(window.innerWidth, window.innerHeight, false);
+      }
+      window.addEventListener("resize", resize);
+
+      const clock = new THREE.Clock();
+      let frameMs = 0;
+      let frames = 0;
+      let fpsAt = performance.now();
+      let statAt = performance.now();
+
+      function frame() {
+        const delta = clock.getDelta();
+        const started = performance.now();
+        if (!dragging) azimuth += delta * 0.035;
+        updateCamera();
+        renderer.render(scene, camera);
+        frameMs = frameMs * 0.9 + (performance.now() - started) * 0.1;
+        frames += 1;
+        const now = performance.now();
+        if (now - statAt > 250) {
+          statAt = now;
+          hud.frame.textContent = `${frameMs.toFixed(1)} ms`;
+          hud.calls.textContent = String(renderer.info.render.calls);
+          hud.triangles.textContent = renderer.info.render.triangles.toLocaleString("en-GB");
+        }
+        if (now - fpsAt > 1000) {
+          hud.fps.textContent = String(Math.round((frames * 1000) / (now - fpsAt)));
+          frames = 0;
+          fpsAt = now;
+        }
+        requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+
+      window.addEventListener("error", (event) => {
+        const banner = document.createElement("div");
+        banner.className = "error";
+        banner.textContent = String(event.error ?? event.message);
+        document.body.append(banner);
+      });
+    </script>
+  </body>
+</html>
