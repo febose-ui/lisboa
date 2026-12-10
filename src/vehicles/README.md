@@ -196,8 +196,9 @@ Round 1 results on this checkout:
 - Hatchback visual: **22 meshes/draw calls, 552 triangles** (no instancing; one
   car).
 - `vehicle.step` + `world.step` for one hatchback on the flat fixture:
-  **0.169 ms/step** over 600 steps (101.6 ms total) on this machine, including
-  the lead-owned world step. Controller update alone is a fraction of that.
+  **0.03–0.17 ms/step** over 600 steps (19–102 ms total) across runs on this
+  machine, including the lead-owned world step. Controller update alone is a
+  fraction of that.
 - Demo at 1280×800 in headless software Chromium: **37–39 draw calls, 732–756
   triangles** for the car plus the five-box mixed terrain, including the shadow
   pass. Headless frame rate is not a hardware performance claim.
