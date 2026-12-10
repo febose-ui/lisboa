@@ -193,7 +193,7 @@ Measured on 2026-12-10, Node 24.22.1, Apple silicon:
 
 | Metric                               | Value                                                           |
 | ------------------------------------ | --------------------------------------------------------------- |
-| Fixture build (36 chunks, 72 files)  | 20 ms core; ~41 ms CLI including Vite start                     |
+| Fixture build (36 chunks, 72 files)  | 20 ms core; ~41 ms warm CLI (169 ms cold)                       |
 | Bridge fixture (2 chunks, 4 files)   | 2–3 ms core; 18 edges, 22 nodes, 4 abutment ramps               |
 | Total tile bytes                     | 577,172 B (~564 KiB)                                            |
 | Total including manifest and graph   | 740,540 B (~723 KiB)                                            |
