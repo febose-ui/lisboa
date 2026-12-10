@@ -1,0 +1,837 @@
+<!doctype html>
+<html lang="pt-PT">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>LISBOA · W14 audio</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --ink: #f1e8d8;
+        --muted: #9fb0bd;
+        --bg: #07141c;
+        --panel: rgba(10, 29, 40, 0.86);
+        --panel-strong: #0c202c;
+        --line: rgba(159, 176, 189, 0.18);
+        --azul: #3d8bb5;
+        --azul-light: #7cc4e4;
+        --gold: #e0ad51;
+        --sand: #e8d9bd;
+        --danger: #d97b5f;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        min-height: 100%;
+        background:
+          radial-gradient(circle at 15% 10%, rgba(61, 139, 181, 0.18), transparent 42%),
+          radial-gradient(circle at 85% 90%, rgba(224, 173, 81, 0.1), transparent 45%), var(--bg);
+        color: var(--ink);
+        font:
+          14px/1.5 "Avenir Next",
+          "Segoe UI",
+          system-ui,
+          sans-serif;
+      }
+      button,
+      input,
+      select {
+        font: inherit;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        padding: 18px 24px 12px;
+        border-bottom: 1px solid var(--line);
+        flex-wrap: wrap;
+      }
+      header h1 {
+        margin: 0;
+        font-size: 20px;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--sand);
+      }
+      header p {
+        margin: 2px 0 0;
+        color: var(--muted);
+        font-size: 12.5px;
+      }
+      .badge {
+        margin-left: auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 12px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        color: var(--muted);
+        font-size: 12px;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+      }
+      .badge::before {
+        content: "";
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--danger);
+        box-shadow: 0 0 10px currentColor;
+      }
+      .badge[data-state="running"]::before {
+        background: var(--azul-light);
+      }
+      .badge[data-state="paused"]::before {
+        background: var(--gold);
+      }
+      main {
+        display: grid;
+        grid-template-columns: minmax(0, 1.55fr) minmax(320px, 0.85fr);
+        gap: 18px;
+        padding: 18px 24px 28px;
+        max-width: 1440px;
+        margin: 0 auto;
+      }
+      .stage,
+      .panel {
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        background: var(--panel);
+        backdrop-filter: blur(14px);
+      }
+      .stage {
+        display: flex;
+        flex-direction: column;
+        min-height: 560px;
+        overflow: hidden;
+      }
+      .scope-wrap {
+        position: relative;
+        flex: 1;
+        min-height: 280px;
+        background:
+          linear-gradient(180deg, rgba(61, 139, 181, 0.12), transparent 58%),
+          repeating-linear-gradient(90deg, transparent 0 39px, rgba(159, 176, 189, 0.06) 39px 40px),
+          repeating-linear-gradient(0deg, transparent 0 39px, rgba(159, 176, 189, 0.06) 39px 40px);
+      }
+      #scope {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      .scope-label {
+        position: absolute;
+        top: 12px;
+        left: 16px;
+        font-size: 11px;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      .meters {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 1px;
+        border-top: 1px solid var(--line);
+        background: var(--line);
+      }
+      .meter {
+        background: var(--panel-strong);
+        padding: 12px 16px;
+      }
+      .meter span {
+        display: block;
+        font-size: 10.5px;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      .meter strong {
+        display: block;
+        margin-top: 3px;
+        font-size: 22px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        color: var(--sand);
+      }
+      .meter small {
+        color: var(--muted);
+        font-size: 11px;
+      }
+      .program {
+        border-top: 1px solid var(--line);
+        padding: 16px 20px 18px;
+        background: linear-gradient(180deg, rgba(61, 139, 181, 0.08), transparent);
+      }
+      .program-head {
+        display: flex;
+        align-items: baseline;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .station {
+        font-size: 12px;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--gold);
+      }
+      .station b {
+        color: var(--sand);
+        font-weight: 600;
+      }
+      .program h2 {
+        margin: 6px 0 2px;
+        font-size: 24px;
+        letter-spacing: 0.01em;
+      }
+      .program p {
+        margin: 4px 0 0;
+        color: var(--muted);
+        max-width: 68ch;
+      }
+      .program .host {
+        display: inline-block;
+        margin-top: 8px;
+        color: var(--azul-light);
+        font-size: 12px;
+      }
+      .panel {
+        padding: 16px 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+      }
+      .group h3 {
+        margin: 0 0 8px;
+        font-size: 11px;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--muted);
+        font-weight: 600;
+      }
+      .row {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      button {
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        background: rgba(61, 139, 181, 0.12);
+        color: var(--ink);
+        padding: 9px 12px;
+        cursor: pointer;
+        transition:
+          background 140ms ease,
+          border-color 140ms ease,
+          transform 140ms ease;
+      }
+      button:hover {
+        background: rgba(61, 139, 181, 0.26);
+        border-color: rgba(124, 196, 228, 0.5);
+      }
+      button:active {
+        transform: translateY(1px);
+      }
+      button.primary {
+        background: var(--gold);
+        border-color: var(--gold);
+        color: #14222a;
+        font-weight: 700;
+      }
+      button.primary:hover {
+        background: #f0c169;
+      }
+      button[aria-pressed="true"] {
+        background: rgba(124, 196, 228, 0.28);
+        border-color: rgba(124, 196, 228, 0.6);
+      }
+      label.field {
+        display: block;
+        margin-top: 10px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      label.field .value {
+        float: right;
+        color: var(--sand);
+        font-variant-numeric: tabular-nums;
+      }
+      input[type="range"] {
+        width: 100%;
+        margin-top: 6px;
+        accent-color: var(--azul-light);
+      }
+      .hint {
+        margin: 0;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .station-list {
+        display: grid;
+        gap: 6px;
+        margin-top: 8px;
+      }
+      .station-chip {
+        display: flex;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 8px 10px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .station-chip.active {
+        border-color: rgba(224, 173, 81, 0.55);
+        color: var(--sand);
+      }
+      .station-chip em {
+        font-style: normal;
+        color: var(--azul-light);
+      }
+      footer {
+        max-width: 1440px;
+        margin: 0 auto;
+        padding: 0 24px 26px;
+        color: var(--muted);
+        font-size: 11.5px;
+        display: flex;
+        gap: 16px;
+        flex-wrap: wrap;
+      }
+      footer code {
+        color: var(--sand);
+      }
+      @media (max-width: 900px) {
+        main {
+          grid-template-columns: 1fr;
+        }
+        .stage {
+          min-height: 460px;
+        }
+        .meters {
+          grid-template-columns: repeat(2, 1fr);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <h1>LISBOA · Áudio</h1>
+        <p>Ambiente procedural da cidade, motor reactivo e Rádio Vaga 98.6</p>
+      </div>
+      <button class="primary" id="unlock">Activar som</button>
+      <span class="badge" id="audio-state" data-state="idle">bloqueado</span>
+    </header>
+
+    <main>
+      <section class="stage" aria-label="Audio monitor">
+        <div class="scope-wrap">
+          <span class="scope-label">Saída master</span>
+          <canvas id="scope"></canvas>
+        </div>
+        <div class="meters">
+          <div class="meter">
+            <span>Velocidade</span><strong id="speed">0</strong><small>km/h</small>
+          </div>
+          <div class="meter">
+            <span>Rotação</span><strong id="rpm">820</strong><small>rpm</small>
+          </div>
+          <div class="meter">
+            <span>Caixa</span><strong id="gear">1</strong><small>marcha</small>
+          </div>
+          <div class="meter">
+            <span>Carga</span><strong id="load">0%</strong><small>motor</small>
+          </div>
+        </div>
+        <div class="program">
+          <div class="program-head">
+            <span class="station"><b id="station-name">Rádio Vaga</b> · 98.6</span>
+            <span class="station" id="program-kind">em espera</span>
+          </div>
+          <h2 id="track">O rio está à escuta</h2>
+          <p id="lines">
+            Carregue em “Activar som” ou toque na página. O contexto só nasce do gesto.
+          </p>
+          <span class="host" id="host"></span>
+        </div>
+      </section>
+
+      <aside class="panel">
+        <div class="group">
+          <h3>Lisboa</h3>
+          <div class="row" id="scenes">
+            <button data-scene="cais">Cais do Sodré · 12:00</button>
+            <button data-scene="alfama">Alfama · 22:30</button>
+            <button data-scene="rain">Chuva · 17:00</button>
+            <button data-scene="night">Madrugada · 03:00</button>
+          </div>
+          <label class="field" for="hour"
+            >Hora local <span class="value" id="hour-value">12:00</span></label
+          >
+          <input id="hour" type="range" min="0" max="23.99" step="0.01" value="12" />
+          <label class="field" for="weather">Meteorologia</label>
+          <select id="weather">
+            <option value="clear">Céu limpo</option>
+            <option value="cloudy">Nublado</option>
+            <option value="rain">Chuva</option>
+            <option value="fog">Nevoeiro</option>
+          </select>
+        </div>
+
+        <div class="group">
+          <h3>Carro</h3>
+          <div class="row">
+            <button id="enter-car">Entrar no carro</button>
+            <button id="horn">Buzina</button>
+          </div>
+          <label class="field" for="throttle"
+            >Acelerador <span class="value" id="throttle-value">0%</span></label
+          >
+          <input id="throttle" type="range" min="0" max="1" step="0.01" value="0" />
+          <p class="hint">
+            No carro, o motor e a rádio sobem; a rua, o rio e as gaivotas ficam abafados.
+          </p>
+        </div>
+
+        <div class="group">
+          <h3>Rádio</h3>
+          <div class="row">
+            <button id="next-station">Mudar de estação</button>
+            <button id="pause">Pausa</button>
+          </div>
+          <div class="station-list" id="stations"></div>
+          <label class="field" for="radio-volume"
+            >Volume da rádio <span class="value" id="radio-volume-value">75%</span></label
+          >
+          <input id="radio-volume" type="range" min="0" max="1" step="0.01" value="0.75" />
+          <label class="field" for="master-volume"
+            >Volume geral <span class="value" id="master-volume-value">82%</span></label
+          >
+          <input id="master-volume" type="range" min="0" max="1" step="0.01" value="0.82" />
+        </div>
+
+        <div class="group">
+          <h3>Teclado</h3>
+          <p class="hint">
+            <code>W A S D</code> ou setas movem o ouvinte a pé. <code>E</code> entra e sai do carro.
+            <code>Espaço</code> pausa.
+          </p>
+        </div>
+      </aside>
+    </main>
+
+    <footer>
+      <span>Som original gerado em runtime · sem samples, música ou efeitos externos.</span>
+      <span id="graph-info">Nós: —</span>
+      <span id="error-info"></span>
+    </footer>
+
+    <script type="module">
+      import { createAudioSystem } from "/src/audio/index.ts";
+
+      const $ = (id) => document.getElementById(id);
+      const unlockButton = $("unlock");
+      const stateBadge = $("audio-state");
+      const scope = $("scope");
+      const ctx2d = scope.getContext("2d");
+
+      // Minimal event bus matching src/contracts/event.ts; the real game passes
+      // the shared bus, this demo emits the same events from its own loop.
+      function createBus() {
+        const target = new EventTarget();
+        return {
+          on(name, listener) {
+            const wrapped = (event) => listener(event.detail);
+            target.addEventListener(name, wrapped);
+            return () => target.removeEventListener(name, wrapped);
+          },
+          emit(name, detail) {
+            target.dispatchEvent(new CustomEvent(name, { detail }));
+          },
+        };
+      }
+
+      const bus = createBus();
+      const weatherPresets = {
+        clear: { kind: "clear", cloudCover: 0, precipitation: 0, fog: 0 },
+        cloudy: { kind: "cloudy", cloudCover: 0.7, precipitation: 0, fog: 0.05 },
+        rain: { kind: "rain", cloudCover: 0.92, precipitation: 0.75, fog: 0.18 },
+        fog: { kind: "fog", cloudCover: 0.5, precipitation: 0, fog: 0.8 },
+      };
+
+      let clockState = {
+        day: 1,
+        timeOfDay: 12,
+        elapsedSeconds: 0,
+        weather: weatherPresets.clear,
+      };
+      const clock = {
+        get state() {
+          return clockState;
+        },
+        tick() {
+          return clockState;
+        },
+        setTimeOfDay() {},
+        setWeather() {},
+      };
+      bus.emit("clock:tick", clockState);
+
+      const car = {
+        id: "demo-taxi",
+        type: "taxi",
+        position: { x: 8, y: 0, z: 9 },
+        heading: 0,
+        speedMps: 0,
+        velocity: { x: 0, y: 0, z: 0 },
+        integrity: 1,
+        driverId: null,
+      };
+      const player = { position: { x: 0, y: 0, z: 0 }, heading: 0 };
+
+      const audio = createAudioSystem({
+        events: bus,
+        clock,
+        seed: "lisboa-w14-demo",
+        origin: { x: 0, y: 0, z: 0 },
+        radioVolume: 0.75,
+        masterVolume: 0.82,
+      });
+      window.__lisboaAudio = audio;
+
+      const setState = () => {
+        stateBadge.dataset.state = audio.state;
+        stateBadge.textContent =
+          audio.state === "running"
+            ? "em directo"
+            : audio.state === "paused"
+              ? "em pausa"
+              : audio.state === "starting"
+                ? "a abrir"
+                : audio.state === "disposed"
+                  ? "fechado"
+                  : "bloqueado";
+        unlockButton.textContent = audio.state === "running" ? "Som activo" : "Activar som";
+      };
+      setState();
+      const poll = setInterval(() => {
+        setState();
+        renderStations();
+        $("graph-info").textContent = audio.analyser
+          ? "Nós: ~" + (audio.isInVehicle ? 74 : 46) + " activos (estimativa)"
+          : "Nós: 0";
+      }, 400);
+
+      async function unlock() {
+        const ok = await audio.unlock();
+        setState();
+        if (!ok) $("error-info").textContent = "Web Audio indisponível neste navegador.";
+        else $("error-info").textContent = "";
+      }
+      unlockButton.addEventListener("click", () => {
+        void unlock();
+      });
+
+      function emitClock() {
+        bus.emit("clock:tick", clockState);
+        const minutes = Math.floor(clockState.timeOfDay * 60);
+        $("hour-value").textContent =
+          String(Math.floor(minutes / 60)).padStart(2, "0") +
+          ":" +
+          String(minutes % 60).padStart(2, "0");
+        $("hour").value = String(clockState.timeOfDay);
+      }
+
+      function setHour(hour) {
+        clockState = { ...clockState, timeOfDay: ((hour % 24) + 24) % 24 };
+        emitClock();
+      }
+
+      function setWeather(kind) {
+        clockState = { ...clockState, weather: weatherPresets[kind] ?? weatherPresets.clear };
+        bus.emit("weather:change", clockState.weather);
+        $("weather").value = kind;
+      }
+
+      function emitVehicle() {
+        bus.emit("vehicle:state", { ...car, velocity: { ...car.velocity } });
+      }
+
+      function enterCar(enter) {
+        if (enter && !car.driverId) {
+          car.driverId = "player";
+          bus.emit("vehicle:enter", { actorId: "player", vehicleId: car.id });
+          $("enter-car").textContent = "Sair do carro";
+        } else if (!enter && car.driverId) {
+          car.driverId = null;
+          car.speedMps = 0;
+          car.velocity = { x: 0, y: 0, z: 0 };
+          bus.emit("vehicle:exit", { actorId: "player", vehicleId: car.id });
+          $("enter-car").textContent = "Entrar no carro";
+          player.position = { ...car.position };
+          bus.emit("player:move", { position: player.position, heading: player.heading });
+        }
+        emitVehicle();
+      }
+      $("enter-car").addEventListener("click", () => enterCar(!car.driverId));
+
+      $("horn").addEventListener("click", () => {
+        if (!car.driverId) enterCar(true);
+        void unlock().then(() => audio.honk());
+        $("horn").animate(
+          [{ transform: "scale(1)" }, { transform: "scale(0.94)" }, { transform: "scale(1)" }],
+          { duration: 180 },
+        );
+      });
+
+      const throttleInput = $("throttle");
+      throttleInput.addEventListener("input", () => {
+        $("throttle-value").textContent = Math.round(Number(throttleInput.value) * 100) + "%";
+      });
+
+      $("hour").addEventListener("input", (event) => {
+        setHour(Number(event.target.value));
+      });
+      $("weather").addEventListener("change", (event) => setWeather(event.target.value));
+
+      document.querySelectorAll("[data-scene]").forEach((button) => {
+        button.addEventListener("click", () => {
+          const scene = button.dataset.scene;
+          if (scene === "cais") {
+            setHour(12);
+            setWeather("clear");
+          } else if (scene === "alfama") {
+            setHour(22.5);
+            setWeather("clear");
+          } else if (scene === "rain") {
+            setHour(17);
+            setWeather("rain");
+          } else {
+            setHour(3);
+            setWeather("clear");
+          }
+          for (const other of document.querySelectorAll("[data-scene]")) {
+            other.setAttribute("aria-pressed", String(other === button));
+          }
+        });
+      });
+      document.querySelector('[data-scene="cais"]').setAttribute("aria-pressed", "true");
+
+      $("radio-volume").addEventListener("input", (event) => {
+        const value = Number(event.target.value);
+        audio.setRadioVolume(value);
+        $("radio-volume-value").textContent = Math.round(value * 100) + "%";
+      });
+      $("master-volume").addEventListener("input", (event) => {
+        const value = Number(event.target.value);
+        audio.setMasterVolume(value);
+        $("master-volume-value").textContent = Math.round(value * 100) + "%";
+      });
+      $("next-station").addEventListener("click", () => audio.nextRadioStation());
+
+      async function togglePause() {
+        if (audio.state === "paused") await audio.resume();
+        else await audio.pause();
+        setState();
+      }
+      $("pause").addEventListener("click", () => {
+        void togglePause();
+      });
+
+      function renderStations() {
+        const deck = audio.radio;
+        const list = $("stations");
+        const stations = deck?.stations ?? [];
+        const activeId = deck?.currentStation?.id ?? null;
+        const markup = stations
+          .map(
+            (station) =>
+              '<div class="station-chip ' +
+              (station.id === activeId ? "active" : "") +
+              '"><span>' +
+              station.name +
+              "</span><em>" +
+              station.frequencyMhz.toFixed(1) +
+              "</em></div>",
+          )
+          .join("");
+        const placeholder =
+          '<div class="station-chip"><span>Mais duas estações em preparação</span><em>—</em></div>';
+        list.innerHTML = markup + placeholder;
+      }
+
+      let lastProgramId = null;
+      function renderProgram() {
+        const segment = audio.nowPlaying;
+        if (!segment || segment.id === lastProgramId) return;
+        lastProgramId = segment.id;
+        $("program-kind").textContent =
+          segment.kind === "song" ? "música" : segment.kind === "ad" ? "publicidade" : "estúdio";
+        $("track").textContent = segment.title;
+        $("lines").textContent = segment.lines.join(" ");
+        $("host").textContent = segment.host ? "Com " + segment.host : "";
+      }
+
+      const keys = new Set();
+      window.addEventListener("keydown", (event) => {
+        keys.add(event.code);
+        if (event.code === "Space") {
+          event.preventDefault();
+          void togglePause();
+          return;
+        }
+        if (event.code === "KeyE") {
+          enterCar(!car.driverId);
+          return;
+        }
+        if (
+          !car.driverId &&
+          [
+            "KeyW",
+            "KeyA",
+            "KeyS",
+            "KeyD",
+            "ArrowUp",
+            "ArrowDown",
+            "ArrowLeft",
+            "ArrowRight",
+          ].includes(event.code)
+        ) {
+          event.preventDefault();
+          if (!event.repeat) walk();
+        }
+      });
+      window.addEventListener("keyup", (event) => keys.delete(event.code));
+      window.addEventListener("blur", () => keys.clear());
+
+      function walk() {
+        const step = 8;
+        const forward = keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0;
+        const back = keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0;
+        const left = keys.has("KeyA") || keys.has("ArrowLeft") ? 1 : 0;
+        const right = keys.has("KeyD") || keys.has("ArrowRight") ? 1 : 0;
+        const dx = right - left;
+        const dz = back - forward;
+        player.position = {
+          x: Math.max(-140, Math.min(140, player.position.x + dx * step)),
+          y: 0,
+          z: Math.max(-140, Math.min(180, player.position.z + dz * step)),
+        };
+        player.heading = Math.atan2(-dx, -dz);
+        bus.emit("player:move", { position: player.position, heading: player.heading });
+      }
+
+      let last = performance.now();
+      let elapsed = 0;
+      let lastScope = 0;
+      function frame(now) {
+        const dt = Math.min((now - last) / 1000, 0.05);
+        last = now;
+        elapsed += dt;
+
+        if (elapsed > 0.5) {
+          clockState = {
+            ...clockState,
+            elapsedSeconds: clockState.elapsedSeconds + elapsed,
+            timeOfDay: (clockState.timeOfDay + elapsed * 0.02) % 24,
+          };
+          elapsed = 0;
+          emitClock();
+        }
+
+        if (car.driverId) {
+          const throttle = Number(throttleInput.value);
+          audio.setEngineThrottle(throttle);
+          const drag = 0.9 + Math.abs(car.speedMps) * 0.06;
+          car.speedMps = Math.max(0, car.speedMps + (throttle * 15 - drag) * dt);
+          car.velocity = {
+            x: -Math.sin(car.heading) * car.speedMps,
+            y: 0,
+            z: -Math.cos(car.heading) * car.speedMps,
+          };
+          car.position = {
+            x: car.position.x + car.velocity.x * dt,
+            y: 0,
+            z: car.position.z + car.velocity.z * dt,
+          };
+          if (car.position.z < -90 || car.position.z > 160) {
+            car.position = { x: 8, y: 0, z: 9 };
+            car.speedMps = 0;
+          }
+          emitVehicle();
+        } else {
+          audio.setEngineThrottle(0);
+        }
+
+        audio.update(dt);
+        renderProgram();
+        updateMeters();
+        if (now - lastScope > 33) {
+          lastScope = now;
+          drawScope();
+        }
+        requestAnimationFrame(frame);
+      }
+
+      function updateMeters() {
+        const telemetry = audio.engineTelemetry;
+        $("speed").textContent = Math.round(Math.abs(telemetry.speedKph));
+        $("rpm").textContent = Math.round(telemetry.rpm);
+        $("gear").textContent = telemetry.gear < 0 ? "R" : telemetry.gear;
+        $("load").textContent = Math.round(telemetry.load * 100) + "%";
+      }
+
+      const scopeData = new Uint8Array(1024);
+      function drawScope() {
+        const width = scope.clientWidth * devicePixelRatio;
+        const height = scope.clientHeight * devicePixelRatio;
+        if (scope.width !== width || scope.height !== height) {
+          scope.width = width;
+          scope.height = height;
+        }
+        ctx2d.clearRect(0, 0, width, height);
+        const analyser = audio.analyser;
+        ctx2d.lineWidth = 2 * devicePixelRatio;
+        ctx2d.strokeStyle = analyser ? "#7cc4e4" : "rgba(159,176,189,0.35)";
+        ctx2d.beginPath();
+        if (analyser) {
+          analyser.getByteTimeDomainData(scopeData);
+          for (let index = 0; index < scopeData.length; index += 1) {
+            const x = (index / (scopeData.length - 1)) * width;
+            const sample = scopeData[index] / 128;
+            const y = height / 2 + (sample - 1) * height * 0.42;
+            if (index === 0) ctx2d.moveTo(x, y);
+            else ctx2d.lineTo(x, y);
+          }
+        } else {
+          ctx2d.moveTo(0, height / 2);
+          ctx2d.lineTo(width, height / 2);
+        }
+        ctx2d.stroke();
+        ctx2d.fillStyle = "rgba(224,173,81,0.5)";
+        ctx2d.fillRect(
+          0,
+          height - 2 * devicePixelRatio,
+          width * (audio.isInVehicle ? Math.min(1, audio.engineTelemetry.load) : 0),
+          2 * devicePixelRatio,
+        );
+      }
+
+      window.addEventListener("beforeunload", () => {
+        clearInterval(poll);
+        void audio.dispose();
+      });
+
+      bus.emit("player:move", { position: player.position, heading: player.heading });
+      bus.emit("clock:tick", clockState);
+      requestAnimationFrame(frame);
+    </script>
+  </body>
+</html>
