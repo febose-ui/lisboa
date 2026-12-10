@@ -427,7 +427,7 @@ async function main() {
       git: {
         commit: git(["rev-parse", "HEAD"]),
         branch: git(["rev-parse", "--abbrev-ref", "HEAD"]),
-        dirty: Boolean(git(["status", "--porcelain"])),
+        dirty: Boolean(git(["status", "--porcelain", "--untracked-files=no"])),
       },
       environment: {
         serverMode: options.mode,

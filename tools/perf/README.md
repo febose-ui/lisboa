@@ -16,6 +16,9 @@ tools/perf/
   *.test.ts         Vitest coverage for tile maths and comparison primitives
 ```
 
+Both CLIs run on Node's built-in TypeScript type stripping (Node 22.18+, this workspace uses Node 24)
+because `topdown.mjs` imports `geo.ts` and the contract origin. They have no extra runtime dependency.
+
 ## Performance overlay
 
 Plain script, no build step:
