@@ -1,0 +1,75 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: #fff3d9;
+  background: #e7d6bc;
+  color-scheme: dark;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+}
+
+#game {
+  height: 100dvh;
+  isolation: isolate;
+}
+
+#game canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.hud,
+.controls,
+.loading {
+  position: absolute;
+  z-index: 1;
+  background: #142a29;
+}
+
+.hud {
+  top: clamp(0.75rem, 3vw, 2rem);
+  left: clamp(0.75rem, 3vw, 2rem);
+  padding: 1rem 1.25rem;
+  border-left: 3px solid #e39b6c;
+}
+
+.hud h1 {
+  margin: 0;
+  font:
+    500 2.75rem / 1 Georgia,
+    serif;
+  letter-spacing: 0.08em;
+}
+
+.location {
+  display: flex;
+  gap: 1.25rem;
+  margin-top: 0.6rem;
+  font-size: 0.75rem;
+  color: #f3d9b7;
+}
+
+#time {
+  font-variant-numeric: tabular-nums;
+}
+
+.controls,
+.loading {
+  padding: 0.65rem 0.9rem;
+  margin: 0;
+  font-size: 0.8rem;
+}
+
+.controls {
+  right: 1rem;
+  bottom: 1rem;
+}
+
+.loading {
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}

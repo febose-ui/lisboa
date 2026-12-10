@@ -1,0 +1,9 @@
+# LISBOA decisions
+
+| ID   | Decision                                                                                                                          | Rationale                                                                                                        |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| D001 | Use the prompt as the provisional spec and record it in `SPEC.md`.                                                                | The configured workspace was empty and searches found no LISBOA copy of the referenced file.                     |
+| D002 | Pin the geographic origin at 38.707616° N, 9.136490° W with UTM 29N, X east, Y up, Z south.                                       | Uses the national heritage record and a right-handed world aligned with the Three.js camera.                     |
+| D003 | Use contract 0.1.0, an explicit serialized road graph, 250 m half-open chunk footprints and seam-shared inclusive height samples. | The data pipeline, chunk builder, terrain renderer and AI can agree without depending on each other's internals. |
+| D004 | Use a synthetic, one-tile boot fixture with a walkable avatar and a driveable car.                                                | The contracts and game loop can be exercised before world tiles arrive.                                          |
+| D005 | Start each worker from the same commit with separate T3-managed checkouts and assigned acceptance criteria.                       | Merges remain reviewable and isolated from other workers.                                                        |

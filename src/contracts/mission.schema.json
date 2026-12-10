@@ -1,0 +1,56 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:lisboa:mission:v1",
+  "title": "LISBOA mission",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "id", "title", "description", "objectives", "rewardEur"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "id": { "$ref": "#/definitions/id" },
+    "title": { "$ref": "#/definitions/localized" },
+    "description": { "$ref": "#/definitions/localized" },
+    "objectives": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/definitions/objective" }
+    },
+    "rewardEur": { "type": "number", "minimum": 0 }
+  },
+  "definitions": {
+    "id": { "type": "string", "minLength": 1 },
+    "localized": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pt-PT", "en"],
+      "properties": {
+        "pt-PT": { "type": "string", "minLength": 1 },
+        "en": { "type": "string", "minLength": 1 }
+      }
+    },
+    "position": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y", "z"],
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "z": { "type": "number" }
+      }
+    },
+    "objective": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "label", "position", "radiusM"],
+      "properties": {
+        "id": { "$ref": "#/definitions/id" },
+        "type": { "enum": ["reach", "pickup", "deliver", "checkpoint", "escape", "photograph"] },
+        "label": { "$ref": "#/definitions/localized" },
+        "position": { "$ref": "#/definitions/position" },
+        "radiusM": { "type": "number", "exclusiveMinimum": 0 },
+        "timeLimitSeconds": { "type": "number", "exclusiveMinimum": 0 },
+        "targetId": { "$ref": "#/definitions/id" }
+      }
+    }
+  }
+}

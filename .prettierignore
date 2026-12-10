@@ -1,0 +1,6 @@
+dist/
+coverage/
+.cache/
+test-results/
+playwright-report/
+.agents/board.md
