@@ -254,7 +254,10 @@ function deckPlanFor(
 
   const first = points[0];
   const last = points[points.length - 1];
-  const clearance = Math.max(0, options.bridgeClearance ?? DEFAULT_BRIDGE_CLEARANCE);
+  const requestedClearance = options.bridgeClearance ?? DEFAULT_BRIDGE_CLEARANCE;
+  const clearance = Number.isFinite(requestedClearance)
+    ? Math.max(0, requestedClearance)
+    : DEFAULT_BRIDGE_CLEARANCE;
   // The deck starts and ends at the abutment elevations. If that line would cut
   // through terrain under the span, lift the whole line (keeping it straight) by
   // the smallest amount that restores the requested clearance.
@@ -385,7 +388,10 @@ export function buildRoadGraph(
     const plan = deckPlanFor(road, data, options, lookup);
     if (plan) decks.set(road.id, plan);
   }
-  const rampLength = Math.max(0, options.approachRampLength ?? DEFAULT_APPROACH_RAMP_LENGTH);
+  const requestedRampLength = options.approachRampLength ?? DEFAULT_APPROACH_RAMP_LENGTH;
+  const rampLength = Number.isFinite(requestedRampLength)
+    ? Math.max(0, requestedRampLength)
+    : DEFAULT_APPROACH_RAMP_LENGTH;
 
   for (const road of data.roads) {
     const originalPoints = road.points;
