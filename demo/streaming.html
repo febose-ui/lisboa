@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>LISBOA · W02 chunk streaming</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --ink: #e8eef6;
+        --muted: #93a4b8;
+        --panel: rgba(11, 18, 28, 0.86);
+        --line: rgba(147, 164, 184, 0.18);
+        --lod0: #47d18a;
+        --lod1: #e8b84b;
+        --lod2: #e8734b;
+        --loading: #5aa9ff;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #070b11;
+        color: var(--ink);
+        font:
+          13px/1.45 "SF Mono",
+          "Cascadia Mono",
+          ui-monospace,
+          monospace;
+      }
+      canvas {
+        display: block;
+        width: 100vw;
+        height: 100vh;
+        cursor: crosshair;
+      }
+      .panel {
+        position: fixed;
+        top: 16px;
+        left: 16px;
+        width: 306px;
+        padding: 14px 16px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: var(--panel);
+        backdrop-filter: blur(10px);
+      }
+      h1 {
+        margin: 0 0 2px;
+        font-size: 15px;
+        letter-spacing: 0.04em;
+        font-weight: 600;
+      }
+      .sub {
+        margin: 0 0 12px;
+        color: var(--muted);
+        font-size: 11px;
+      }
+      dl {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 3px 10px;
+        margin: 0;
+      }
+      dt {
+        color: var(--muted);
+        font-weight: 400;
+      }
+      dd {
+        margin: 0;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 12px;
+        padding-top: 10px;
+        border-top: 1px solid var(--line);
+        color: var(--muted);
+        font-size: 11px;
+      }
+      .legend span::before {
+        content: "";
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        margin-right: 5px;
+        border-radius: 2px;
+        background: currentColor;
+        vertical-align: 1px;
+      }
+      .l0 {
+        color: var(--lod0);
+      }
+      .l1 {
+        color: var(--lod1);
+      }
+      .l2 {
+        color: var(--lod2);
+      }
+      .load {
+        color: var(--loading);
+      }
+      .buttons {
+        display: flex;
+        gap: 8px;
+        margin-top: 12px;
+      }
+      button {
+        flex: 1;
+        padding: 7px 9px;
+        border: 1px solid var(--line);
+        border-radius: 7px;
+        background: rgba(90, 169, 255, 0.12);
+        color: var(--ink);
+        font: inherit;
+        cursor: pointer;
+      }
+      button:hover {
+        background: rgba(90, 169, 255, 0.24);
+      }
+      .hint {
+        position: fixed;
+        right: 16px;
+        bottom: 16px;
+        color: var(--muted);
+        font-size: 11px;
+        text-align: right;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <section class="panel">
+      <h1>W02 · ChunkStreamer</h1>
+      <p class="sub">250 m tiles · synthetic fixture · click to steer</p>
+      <dl>
+        <dt>Loaded tiles</dt>
+        <dd id="loaded">0</dd>
+        <dt>In flight / queued</dt>
+        <dd id="flight">0 / 0</dd>
+        <dt>Requests</dt>
+        <dd id="requests">0</dd>
+        <dt>Transferred</dt>
+        <dd id="bytes">0 KiB</dd>
+        <dt>Of full world</dt>
+        <dd id="fraction">0%</dd>
+        <dt>Build time</dt>
+        <dd id="build">0 ms</dd>
+        <dt>Last update</dt>
+        <dd id="update">0 ms</dd>
+        <dt>Peak concurrent</dt>
+        <dd id="peak">0 / 2</dd>
+        <dt>Unload events</dt>
+        <dd id="unloads">0</dd>
+      </dl>
+      <div class="legend">
+        <span class="l0">LOD0</span>
+        <span class="l1">LOD1</span>
+        <span class="l2">LOD2 fallback</span>
+        <span class="load">loading</span>
+      </div>
+      <div class="buttons">
+        <button id="toggle" type="button">Pause</button>
+        <button id="reset" type="button">Reset</button>
+      </div>
+    </section>
+    <div class="hint">
+      focus moves around the 1.5 km fixture · view radius 480 m · 2 requests max
+    </div>
+    <script type="module">
+      import {
+        buildWorld,
+        createChunkStreamer,
+        createMemoryChunkLoader,
+        resolveManifestAsset,
+        TileDecodeError,
+      } from "/src/world/streaming/index.ts";
+      import { createMultiTileFixture } from "/tools/chunks/fixture.ts";
+
+      const canvas = document.querySelector("#view");
+      const context = canvas.getContext("2d");
+      const hud = {
+        loaded: document.querySelector("#loaded"),
+        flight: document.querySelector("#flight"),
+        requests: document.querySelector("#requests"),
+        bytes: document.querySelector("#bytes"),
+        fraction: document.querySelector("#fraction"),
+        build: document.querySelector("#build"),
+        update: document.querySelector("#update"),
+        peak: document.querySelector("#peak"),
+        unloads: document.querySelector("#unloads"),
+      };
+
+      const buildStart = performance.now();
+      const fixture = createMultiTileFixture();
+      const build = buildWorld(fixture);
+      const buildMs = performance.now() - buildStart;
+      const assets = new Map(build.tiles.map((tile) => [tile.path, tile.bytes]));
+      const totalBytes = [...assets.values()].reduce((sum, bytes) => sum + bytes.byteLength, 0);
+      const baseLoader = createMemoryChunkLoader(assets);
+
+      let transferred = 0;
+      let requestCount = 0;
+      let unloadCount = 0;
+
+      const loader = async (entry, lod, signal) => {
+        const asset = resolveManifestAsset(entry, lod);
+        const bytes = asset ? (assets.get(asset.url)?.byteLength ?? 0) : 0;
+        requestCount += 1;
+        transferred += bytes;
+        await new Promise((resolve) => setTimeout(resolve, 40 + Math.random() * 110));
+        if (signal.aborted) throw new DOMException("Chunk load aborted", "AbortError");
+        return baseLoader(entry, lod, signal);
+      };
+
+      const streamer = createChunkStreamer({
+        manifest: build.result.manifest,
+        loader,
+        viewDistance: 480,
+        unloadDistance: 700,
+        lod0Distance: 320,
+        lod1Distance: 640,
+        concurrency: 2,
+      });
+      streamer.onUnload(() => {
+        unloadCount += 1;
+      });
+
+      const VIEW = { width: 0, height: 0, scale: 1, offsetX: 0, offsetY: 0 };
+      function resize() {
+        const ratio = window.devicePixelRatio || 1;
+        VIEW.width = window.innerWidth;
+        VIEW.height = window.innerHeight;
+        canvas.width = Math.floor(VIEW.width * ratio);
+        canvas.height = Math.floor(VIEW.height * ratio);
+        canvas.style.width = `${VIEW.width}px`;
+        canvas.style.height = `${VIEW.height}px`;
+        context.setTransform(ratio, 0, 0, ratio, 0, 0);
+        VIEW.scale = Math.min(VIEW.width / 1750, VIEW.height / 1750);
+        VIEW.offsetX = (VIEW.width - 1500 * VIEW.scale) / 2;
+        VIEW.offsetY = (VIEW.height - 1500 * VIEW.scale) / 2;
+      }
+      window.addEventListener("resize", resize);
+      resize();
+
+      const toScreen = (x, z) => ({
+        x: VIEW.offsetX + x * VIEW.scale,
+        y: VIEW.offsetY + z * VIEW.scale,
+      });
+
+      let focus = { x: 625, z: 625 };
+      let auto = true;
+      let angle = -Math.PI / 2;
+      let busy = false;
+      let lastUpdateMs = 0;
+      let lastUpdateAt = 0;
+
+      async function update() {
+        if (busy) return;
+        busy = true;
+        const started = performance.now();
+        try {
+          await streamer.update(focus);
+        } catch (error) {
+          console.error(error);
+        } finally {
+          lastUpdateMs = performance.now() - started;
+          busy = false;
+        }
+      }
+
+      function draw() {
+        context.clearRect(0, 0, VIEW.width, VIEW.height);
+        context.fillStyle = "#070b11";
+        context.fillRect(0, 0, VIEW.width, VIEW.height);
+
+        // Manifest grid.
+        for (const entry of build.result.manifest.chunks) {
+          const topLeft = toScreen(entry.bounds.minX, entry.bounds.minZ);
+          const size = 250 * VIEW.scale;
+          const chunk = streamer.loaded.get(entry.id);
+          context.fillStyle = "#101823";
+          context.fillRect(topLeft.x + 1, topLeft.y + 1, size - 2, size - 2);
+          if (chunk) {
+            context.fillStyle =
+              chunk.lod === 0
+                ? "rgba(71, 209, 138, 0.30)"
+                : chunk.lod === 1
+                  ? "rgba(232, 184, 75, 0.28)"
+                  : "rgba(232, 115, 75, 0.28)";
+            context.fillRect(topLeft.x + 1, topLeft.y + 1, size - 2, size - 2);
+            context.strokeStyle =
+              chunk.lod === 0 ? "rgba(71, 209, 138, 0.9)" : "rgba(232, 184, 75, 0.85)";
+            context.lineWidth = 1;
+            context.strokeRect(topLeft.x + 1.5, topLeft.y + 1.5, size - 3, size - 3);
+          }
+          if (!chunk) {
+            const wanted = Math.hypot(
+              (entry.bounds.minX + entry.bounds.maxX) / 2 - focus.x,
+              (entry.bounds.minZ + entry.bounds.maxZ) / 2 - focus.z,
+            );
+            if (wanted <= 480) {
+              context.fillStyle = "rgba(90, 169, 255, 0.14)";
+              context.fillRect(topLeft.x + 1, topLeft.y + 1, size - 2, size - 2);
+            }
+          }
+        }
+
+        // View and unload radii.
+        const center = toScreen(focus.x, focus.z);
+        context.beginPath();
+        context.arc(center.x, center.y, 480 * VIEW.scale, 0, Math.PI * 2);
+        context.strokeStyle = "rgba(90, 169, 255, 0.55)";
+        context.setLineDash([5, 5]);
+        context.stroke();
+        context.setLineDash([]);
+        context.beginPath();
+        context.arc(center.x, center.y, 700 * VIEW.scale, 0, Math.PI * 2);
+        context.strokeStyle = "rgba(147, 164, 184, 0.20)";
+        context.stroke();
+
+        context.beginPath();
+        context.arc(center.x, center.y, 4, 0, Math.PI * 2);
+        context.fillStyle = "#e8eef6";
+        context.fill();
+
+        // Roads from the serialized graph, for orientation.
+        context.strokeStyle = "rgba(147, 164, 184, 0.28)";
+        context.lineWidth = 1;
+        for (const edge of build.result.roadGraph.edges) {
+          const from = edge.points[0];
+          const to = edge.points.at(-1);
+          if (!from || !to) continue;
+          const a = toScreen(from.x, from.z);
+          const b = toScreen(to.x, to.z);
+          context.beginPath();
+          context.moveTo(a.x, a.y);
+          context.lineTo(b.x, b.y);
+          context.stroke();
+        }
+      }
+
+      function updateHud() {
+        const diagnostics = streamer.diagnostics;
+        hud.loaded.textContent = String(diagnostics.loaded);
+        hud.flight.textContent = `${diagnostics.inFlight} / ${diagnostics.queued}`;
+        hud.requests.textContent = String(requestCount);
+        hud.bytes.textContent = `${Math.round(transferred / 1024)} KiB`;
+        hud.fraction.textContent = `${((transferred / totalBytes) * 100).toFixed(1)}%`;
+        hud.build.textContent = `${buildMs.toFixed(1)} ms`;
+        hud.update.textContent = `${lastUpdateMs.toFixed(1)} ms`;
+        hud.peak.textContent = `${diagnostics.peakInFlight} / 2`;
+        hud.unloads.textContent = String(unloadCount);
+      }
+
+      let lastFocusUpdate = performance.now();
+      function frame(now) {
+        const delta = Math.min((now - lastFocusUpdate) / 1000, 0.1);
+        lastFocusUpdate = now;
+        if (auto) {
+          angle += delta * 0.16;
+          focus = { x: 750 + Math.cos(angle) * 520, z: 750 + Math.sin(angle) * 520 };
+          if (now - lastUpdateAt > 120) {
+            lastUpdateAt = now;
+            void update();
+          }
+        }
+        draw();
+        updateHud();
+        requestAnimationFrame(frame);
+      }
+
+      canvas.addEventListener("pointerdown", (event) => {
+        const bounds = canvas.getBoundingClientRect();
+        focus = {
+          x: (event.clientX - bounds.left - VIEW.offsetX) / VIEW.scale,
+          z: (event.clientY - bounds.top - VIEW.offsetY) / VIEW.scale,
+        };
+        void update();
+      });
+
+      document.querySelector("#toggle").addEventListener("click", () => {
+        auto = !auto;
+        document.querySelector("#toggle").textContent = auto ? "Pause" : "Resume";
+      });
+      document.querySelector("#reset").addEventListener("click", () => {
+        transferred = 0;
+        requestCount = 0;
+        unloadCount = 0;
+      });
+
+      try {
+        await update();
+      } catch (error) {
+        if (!(error instanceof TileDecodeError)) console.error(error);
+      }
+      requestAnimationFrame(frame);
+    </script>
+  </body>
+</html>
