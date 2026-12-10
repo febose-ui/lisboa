@@ -50,6 +50,8 @@ any origin and served with a plain static server.
   road layer (`n:<osm-node>@<layer>`), so a bridge does not merge with the road
   underneath it. Original OSM node ids stay stable, which keeps junctions
   connected across seams.
+- See [Bridge approaches and deck elevation](#bridge-approaches-and-deck-elevation)
+  for the abutment connectors and the serialized deck profile.
 - `road-graph.json` is deterministic, sorted `RoadGraphData`: nodes, edges,
   junctions (degree ≥ 3 or roundabout) and traffic lights. W04 reads it with
   `parseRoadGraphData` or its own reader; no builder internals are required.
@@ -64,6 +66,76 @@ id, column/row, LOD, bounds, heightmap as `f32` samples (NaN = missing DEM),
 roads, polygons, props and nav data. Decoding rejects wrong magic, version,
 length, checksum and trailing bytes. A tile is self-describing; `decodeWorldChunk`
 needs no manifest.
+
+## Bridge approaches and deck elevation
+
+Layer-qualified node ids keep a deck from merging into the road below, but a real
+bridge must still connect where its way shares an OSM node with an approach road.
+The builder handles that in two parts.
+
+**Abutment connectors.** For each terminal of a `bridge: true` way, the builder
+looks for a non-bridge way on a lower layer that contains the _same original OSM
+node id_. If it finds one, it emits a short connector `RoadEdge`:
+
+- the ground node (`n:<osm-node>@<ground-layer>`) on one end;
+- a deck node (`n:abut:<road-id>:<osm-node>@<deck-layer>`) offset 12 m into the
+  span on the other end;
+- the bridge class, lanes and speed, `bridge: false`, and the deck layer;
+- the legal travel direction, so a `oneway=forward` bridge gets ground → deck at
+  the start and deck → ground at the end, `oneway=reverse` is inverted, and
+  `both` stays two-way.
+
+The horizontal offset is at least 1 µm and at most 25% of the way length, so no
+connector is a zero-length drive edge. Ways that only _coincide_ at the same XZ
+coordinate but have different OSM node ids are never joined. A shared node in the
+middle of a bridge (an overpass crossing) is not a terminal and remains
+disconnected, which is the desired layered crossing.
+
+**Deck elevation.** `RoadEdge.points[].y` and every bridge/deck node position now
+carry a deck elevation instead of the DEM sample under the span. The profile is
+computed once per way before tiles are split, so both sides of a seam receive the
+same value. Two sources are supported:
+
+1. A supplied profile, which is labelled `surveyed` in `BuiltRoadGraph.decks`.
+   Match by `roadId` (the `GeoRoad.id`) or by OSM `name`:
+
+   ```json
+   [
+     { "roadId": "way/123456", "startY": 72.4, "endY": 74.1 },
+     { "name": "Ponte 25 de Abril", "startY": 70.0 }
+   ]
+   ```
+
+   ```sh
+   node tools/chunks/run.mjs --input normalized-world.json \
+     --bridge-profile bridges.json --output dist/world
+   ```
+
+   `startY` and `endY` are orthometric metres at the first and last point;
+   `endY` defaults to `startY` for a level deck. A name match applies the same
+   profile to every way with that name; if a named bridge is split into several
+   OSM ways, supply only `startY` (a level deck) or match each way by `roadId`
+   so the ends meet. The file may also be `{ "profiles": [ ... ] }`.
+   `parseBridgeDeckProfiles` validates it.
+
+2. No profile: the builder draws a straight deck line through the two abutment
+   elevations. If that line would sit less than 6 m above any terrain sample
+   under the span, the whole line is lifted by the smallest amount that restores
+   the clearance, so it stays straight and meets both abutments where possible.
+   `bridgeClearance` changes the 6 m guard (set it to 0 for a deck that may sit
+   flush with the ground); `BuiltRoadGraph.decks` labels the result `estimated`
+   and reports the way, edge ids and lifted end elevations.
+
+**Limitations and provenance.** The estimate is a game-model height derived from
+the input DEM and the abutment nodes. It is not a surveyed profile, not a
+navigational clearance, and not evidence that a real bridge has been validated.
+For the 25 de Abril deck in particular, the DEM is mostly the Tagus surface and
+the banks; without real elevation or a surveyed profile (or W01 supplying one),
+the emitted deck is only an estimate and must be reported as such. Do not claim
+real-world validation from synthetic fixtures or from this estimate. The
+`BridgeDeckSummary` list in `BuiltRoadGraph.decks` is the machine-readable
+provenance for a build; it is intentionally not added to the contract
+`RoadGraphData`, so W04 sees only the serialized points.
 
 ## Streamer
 
@@ -111,15 +183,21 @@ streamer.raycastGround(origin, direction, 60);
 elevation lattice with a missing-sample patch, five ways crossing every seam
 (including a seam-crossing diagonal and a layer-1 bridge that shares an OSM node
 with the ground road), clipped buildings, a holed building, park, water, POIs
-and rail. The fixture is CC0 and contains no real geodata.
+and rail. `createBridgeApproachFixture()` is a second CC0 fixture: two bridges
+with shared-terminal abutments (one `oneway=forward`, one `oneway=reverse`), a
+bridge deck crossing the 250 m seam, a layered underpass with no shared OSM node,
+and a coincident ground node with a different OSM id. Neither fixture contains
+real geodata.
 
 Measured on 2026-12-10, Node 24.22.1, Apple silicon:
 
 | Metric                               | Value                                                           |
 | ------------------------------------ | --------------------------------------------------------------- |
-| Fixture build (36 chunks, 72 files)  | 13–16 ms core; ~52 ms CLI including Vite start                  |
+| Fixture build (36 chunks, 72 files)  | 20 ms core; ~41 ms CLI including Vite start                     |
+| Bridge fixture (2 chunks, 4 files)   | 2–3 ms core; 18 edges, 22 nodes, 4 abutment ramps               |
 | Total tile bytes                     | 577,172 B (~564 KiB)                                            |
-| Total including manifest and graph   | 740,593 B (~723 KiB)                                            |
+| Total including manifest and graph   | 740,540 B (~723 KiB)                                            |
+| Bridge fixture, estimate/profile     | 49,190 B / 49,148 B including manifest and graph                |
 | Initial 9-tile load, demo settings   | 5 LOD0 + 4 LOD1, 77,749 B (~76 KiB), 13.5% of tile bytes        |
 | Initial load, test settings (450 m)  | 1 LOD0 + 8 LOD1, < 80 KiB                                       |
 | First request                        | centre tile `2,2`, LOD0                                         |
@@ -130,6 +208,22 @@ Measured on 2026-12-10, Node 24.22.1, Apple silicon:
 
 The demo reports the live transferred bytes, request count, peak concurrency and
 update milliseconds in its HUD.
+
+## Checks
+
+```sh
+npx vitest run src/world/streaming tools/chunks
+npm run lint
+npm run format:check
+npm run build
+npm test
+npm run smoke
+```
+
+The streaming tests cover a seam junction, seam-shared nodes, the multi-tile
+fixture and, in `src/world/streaming/roadGraph.test.ts`, a connected bridge
+approach, a disconnected layered crossing, a coincident-but-unrelated ground
+node, and a deck profile across two tiles.
 
 ## Demo
 
