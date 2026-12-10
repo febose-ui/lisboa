@@ -101,13 +101,14 @@ tests and the demo, not a runtime replacement.
 
 ### Measured cost
 
-Benchmark on this checkout (Node 24.22, Vitest 5.1, Apple silicon), 600 updates after a 3 s
-warm-up, 5×5 grid, focus at the centre, includes the fixture vehicle kinematics:
+Benchmark on this checkout (Node 24.22, Vitest 5.1, Apple silicon), 300 updates after a 2 s
+warm-up, 5×5 grid, focus at the centre, includes the fixture vehicle kinematics. Three isolated
+runs gave:
 
 | Density      | Active vehicles | CPU per update |
 | ------------ | --------------- | -------------- |
-| 48 (default) | 48              | 0.26 ms        |
-| 120 (stress) | 120             | 1.10 ms        |
+| 48 (default) | 48              | 0.24–0.40 ms   |
+| 120 (stress) | 120             | 0.95–1.71 ms   |
 
 Rendering, Rapier vehicle steps and chunk streaming are excluded. The benchmark is
 `src/ai/traffic/perf.test.ts`; it asserts generous ceilings so it stays useful on slower CI.
