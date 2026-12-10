@@ -1,0 +1,75 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:lisboa:gameplay-save:v1",
+  "title": "LISBOA gameplay save",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "savedAt",
+    "moneyEur",
+    "health",
+    "mission",
+    "objectiveRemainingSeconds",
+    "completedMissionIds",
+    "failedMissionIds",
+    "wanted"
+  ],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "savedAt": { "type": "string", "minLength": 1 },
+    "moneyEur": { "type": "number", "minimum": 0 },
+    "health": { "type": "number", "minimum": 0, "maximum": 100 },
+    "mission": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status"],
+          "properties": { "status": { "const": "inactive" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "missionId", "objectiveIndex"],
+          "properties": {
+            "status": { "const": "active" },
+            "missionId": { "type": "string", "minLength": 1 },
+            "objectiveIndex": { "type": "integer", "minimum": 0 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "missionId"],
+          "properties": {
+            "status": { "enum": ["completed", "failed"] },
+            "missionId": { "type": "string", "minLength": 1 }
+          }
+        }
+      ]
+    },
+    "objectiveRemainingSeconds": {
+      "type": ["number", "null"],
+      "minimum": 0
+    },
+    "completedMissionIds": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "failedMissionIds": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "wanted": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["heat", "secondsSinceCrime", "incidents"],
+      "properties": {
+        "heat": { "type": "number", "minimum": 0, "maximum": 1 },
+        "secondsSinceCrime": { "type": "number", "minimum": 0 },
+        "incidents": { "type": "integer", "minimum": 0 }
+      }
+    }
+  }
+}
