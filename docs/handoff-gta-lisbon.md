@@ -1166,11 +1166,17 @@ New tests:
 Lint, format, build and 779 unit tests (1 skip) passed. The fixture smoke ran 1338 frames, Lisbon
 306 and Bica 638, all with zero browser errors.
 
-**Open.**
+**Follow-up fixes** (same day, after the C6 commit `1aa51ec`):
 
-- Grass shows on the arcade gallery floor: the C4 open-ground splat reaches under the set-back
-  ground floor.
-- Café chairs and a bench clip into a bin and a table at the west wing.
+- **Grass on the gallery floor.** The ground under a lifted mass often lies in no landuse polygon.
+  The west wing sits in the military Arsenal da Marinha, so its floor fell back to the splat's
+  default grass. `createSplatContext` now collects footprints with `min_height` ≥ 2 m, and
+  `splatWeightsAt` paves the ground under them with worn calçada.
+- **Café chairs in a bin and a bench.** `planTerraces` takes the Praça furniture and keeps every
+  table 1.15 m plus the furniture's radius clear of it.
+- [West gallery, before → after](screenshots/r7/c6-gallery-floor-before-after.jpg).
+- Lint, format, build and 781 unit tests (1 skip) passed. Smokes ran 1291, 312 and 566 frames with
+  zero errors.
 
 ## Performance baselines
 

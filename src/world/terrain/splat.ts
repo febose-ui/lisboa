@@ -44,6 +44,12 @@ interface SplatArea {
 export interface SplatContext {
   readonly roads: readonly SplatRoad[];
   readonly areas: readonly SplatArea[];
+  /**
+   * Footprints of building masses lifted off the ground (`min_height`), such as
+   * the Praça arcade galleries. The ground under them is seen and walked on, and
+   * often lies in no landuse polygon at all, which used to leave it as grass.
+   */
+  readonly lifted?: readonly { readonly ring: readonly Vec2[]; readonly box: Box2 }[];
 }
 
 const GRASS: TerrainSplatWeights = {
@@ -428,7 +434,35 @@ export function createSplatContext(
   }
   // Stable order also preserves the source winner when two polygons tie.
   areas.sort((a, b) => b.surface.priority - a.surface.priority || a.size - b.size);
-  return { roads, areas };
+  const lifted = (chunk.buildings ?? [])
+    .filter(
+      (building) =>
+        building.footprint.outer.length >= 3 &&
+        Number.parseFloat(building.tags.min_height ?? "0") >= LIFTED_MIN_HEIGHT_M,
+    )
+    .map((building) => ({
+      ring: building.footprint.outer,
+      box: pointsBox(building.footprint.outer),
+    }));
+  return { roads, areas, lifted };
+}
+
+/** A mass this far off the ground leaves a paved floor under it, not ground to green. */
+const LIFTED_MIN_HEIGHT_M = 2;
+/** Worn limestone under a gallery: calçada with a little grime. */
+const GALLERY_FLOOR: TerrainSplatWeights = {
+  asphalt: 0,
+  calcada: 0.9,
+  grass: 0,
+  forest: 0,
+  dirt: 0.1,
+};
+
+function underLiftedMass(context: SplatContext, x: number, z: number) {
+  for (const { ring, box } of context.lifted ?? []) {
+    if (boxContains(box, x, z) && pointInFootprint(ring, [], x, z)) return true;
+  }
+  return false;
 }
 
 function hash2(x: number, z: number): number {
@@ -447,6 +481,7 @@ export function splatWeightsAt(
   z: number,
   normal: Vec3 = { x: 0, y: 1, z: 0 },
 ): TerrainSplatWeights {
+  if (underLiftedMass(context, x, z)) return GALLERY_FLOOR;
   let weights = GRASS;
   let open: TerrainSplatWeights | undefined;
 

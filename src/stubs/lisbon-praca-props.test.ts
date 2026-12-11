@@ -106,6 +106,17 @@ describe("Praça props placement", () => {
     expect(tables.some((table) => table.parasol)).toBe(true);
   });
 
+  it("keeps café tables and chairs clear of benches and bins (R7 C6)", () => {
+    const free = planTerraces([arcade, eastBlock], roads, chunks);
+    const bench = { x: free.tables[2]!.x + 0.8, z: free.tables[2]!.z, radius: 1.3 };
+    const bin = { x: free.tables[4]!.x, z: free.tables[4]!.z - 0.5, radius: 0.6 };
+    const { tables } = planTerraces([arcade, eastBlock], roads, chunks, [bench, bin]);
+    expect(tables.length).toBeLessThan(free.tables.length);
+    for (const table of tables)
+      for (const f of [bench, bin])
+        expect(Math.hypot(table.x - f.x, table.z - f.z)).toBeGreaterThan(f.radius + 1.1);
+  });
+
   it("puts market stalls on open paving only", () => {
     const walkable = pracaWalkable(plaza, roads, chunks, pracaFurnitureProps());
     const stalls = planStalls(walkable);

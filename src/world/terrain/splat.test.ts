@@ -194,6 +194,30 @@ describe("terrain surface splat", () => {
     expect(weightsFor(depot, 60, 160).calcada).toBeGreaterThan(0.4);
   });
 
+  it("paves the ground under a lifted mass such as an arcade gallery (R7 C6)", () => {
+    const wing = makeArea("wing", { building: "yes", min_height: "6.4" }, 40, 130, 120, 160);
+    const block = makeChunk(
+      "0,0",
+      { bounds, columns: 2, rows: 2, samples: [0, 0, 0, 0] },
+      {
+        roads: [
+          makeRoad("street", [
+            { x: 0, z: 100 },
+            { x: 250, z: 100 },
+          ]),
+        ],
+        landuse: [makeArea("city", { landuse: "residential" }, 0, 0, 250, 250)],
+        buildings: [wing],
+      },
+    );
+    const under = weightsFor(block, 60, 150);
+    expect(under.calcada).toBeGreaterThan(0.8);
+    expect(under.grass + under.forest).toBe(0);
+    // The same distance from the street outside the building still greens.
+    const garden = weightsFor(block, 160, 150);
+    expect(garden.grass + garden.forest).toBeGreaterThan(0.6);
+  });
+
   it("adds forest floor and dirt on steep ground away from roads", () => {
     const chunk = makeChunk("0,0", {
       bounds,

@@ -18,7 +18,7 @@ import { createVehicleVisual } from "../vehicles/visual";
 import { vehicleSpec } from "../vehicles/specs";
 import type { PracaProp } from "./lisbon-praca";
 import type { PracaSeat } from "./lisbon-praca-life";
-import { PRACA_TILES } from "./lisbon-praca";
+import { PRACA_TILES, pracaFurnitureProps } from "./lisbon-praca";
 import { DOM_JOSE_STATUE } from "./lisbon-statue";
 
 /**
@@ -227,10 +227,14 @@ interface Terrace {
 }
 
 /** Café tables in front of the arcades, set back from the facade and clear of roads. */
+const TABLE_REACH_M = 1.15;
+
 export function planTerraces(
   buildings: Iterable<GeoArea>,
   roads: readonly RoadEdge[],
   chunks: readonly WorldChunk[],
+  /** Benches, bins, lamps and kiosks: a table and its chairs keep clear of them. */
+  furniture: readonly { x: number; z: number; radius: number }[] = [],
 ): { tables: Terrace[]; seats: PracaSeat[] } {
   const tables: Terrace[] = [];
   const seats: PracaSeat[] = [];
@@ -250,6 +254,9 @@ export function planTerraces(
         const out = 3.4 + (k % 2) * 2.3;
         const p = { x: a.x + ux * along + normal.x * out, z: a.z + uz * along + normal.z * out };
         if (nearRoad(p, roads, 1.2) || insideBuilding(chunks, p, 1.2)) continue;
+        // Chairs reach about a metre from the table's centre.
+        if (furniture.some((f) => Math.hypot(f.x - p.x, f.z - p.z) < f.radius + TABLE_REACH_M))
+          continue;
         tables.push({ ...p, yaw, parasol: k % 2 === 0 ? colour : undefined });
         for (const side of [-1, 1]) {
           seats.push({
@@ -667,7 +674,7 @@ export function createPracaProps(
       group.add(mesh);
     }
     stripCount = strips.length;
-    const terraces = planTerraces(buildings, roads, chunks);
+    const terraces = planTerraces(buildings, roads, chunks, pracaFurnitureProps());
     seats = terraces.seats;
     if (terraces.tables.length) {
       const geometry = buildTerraceGeometry(terraces.tables, height);
