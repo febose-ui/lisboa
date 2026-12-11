@@ -54,3 +54,11 @@ historic yellow and cream palette and stepped body. [Lisbon municipal Baixa surv
 The Tagus wave slopes, moving cloud fields and actor contact shadows use original procedural
 textures. The river follows the mapped water geometry and borrows cloud colours and sunlight from
 the in-game atmosphere.
+
+The stone sills, cornices and iron balconies use original modelled geometry. Painted shutters,
+window reveals, glazed azulejos, terracotta roof courses and limestone paving use original
+procedural materials. Grass geometry and its green and dry turf variation are original. Mapped
+OpenStreetMap landuse limits where grass grows, and mapped footprints and colour tags guide the
+buildings. The municipal surveys informed the architectural features and the scale of the paving.
+[Baixa building typologies](https://informacao.lisboa.pt/fileadmin/portal/temas/urbanismo/planos_pormenor/baixa_pombalina/pecas_escritas/relatorio_anexos/pp_baixa_pombalina_relatorio_07_tipologias_arquitetonicas_construtivas.pdf#page=2) ·
+[Lisbon public-space pavement specification](https://informacoeseservicos.lisboa.pt/fileadmin/download_center/normativas/regulamentos/espaco_publico/RInfraEspaPub_DR18_Av14828_2015.pdf#page=15)

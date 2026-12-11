@@ -31,7 +31,7 @@ describe("terrain splat material", () => {
       vertexShader:
         "void main() {\n#include <common>\n#include <begin_vertex>\n#include <project_vertex>\n}",
       fragmentShader:
-        "void main() {\n#include <common>\n#include <color_fragment>\n#include <roughnessmap_fragment>\n#include <lights_physical_fragment>\n}",
+        "void main() {\n#include <common>\n#include <color_fragment>\n#include <roughnessmap_fragment>\n#include <normal_fragment_maps>\n#include <lights_physical_fragment>\n}",
     } as unknown as THREE.WebGLProgramParametersWithUniforms;
 
     material.onBeforeCompile(shader, {} as THREE.WebGLRenderer);
@@ -49,7 +49,8 @@ describe("terrain splat material", () => {
     expect(shader.fragmentShader).toContain(
       "textureGrad(uTerrainDetail, stoneUV, stoneDx, stoneDy).a",
     );
-    expect(material.customProgramCacheKey()).toBe("lisboa-terrain-splat-v3");
+    expect(shader.fragmentShader).toContain("surfaceRelief(normal, -vViewPosition, terrainRelief)");
+    expect(material.customProgramCacheKey()).toBe("lisboa-terrain-splat-v4");
     disposeTerrainSplatMaterial(material);
   });
 

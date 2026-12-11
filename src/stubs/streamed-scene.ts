@@ -26,6 +26,7 @@ import { createChunkStreamer, createFetchChunkLoader, loadChunkManifest } from "
 import { createWorkerChunkLoader } from "../world/streaming/worker-loader";
 import {
   buildTerrainMesh,
+  createTerrainDetailTexture,
   createTerrainSampler,
   createTerrainSplatMaterial,
   createSplatContext,
@@ -40,6 +41,8 @@ import {
   createLisbonBuildingMaterial,
   surveyedBuildingPaint,
 } from "./lisbon-style";
+import { createLisbonGrass } from "./lisbon-grass";
+import { createLisbonStonework } from "./lisbon-stonework";
 import type { createStreetPhysics } from "./lisbon-motion";
 import { createLisbonDetails, prepareLisbonLandmarkChunk, scenicStarts } from "./lisbon-landmarks";
 import type { MappedTurn } from "./lisbon-road-map";
@@ -137,9 +140,11 @@ export async function createStreamedScene(
   const details = real
     ? createLisbonDetails(scene, terrain, streamer, !!streetInventory)
     : undefined;
+  const groundDetail = real ? createTerrainDetailTexture() : undefined;
   const groundMaterial = createTerrainSplatMaterial(
     real
       ? {
+          detailTexture: groundDetail,
           palette: {
             asphalt: "#3e4042",
             calcada: "#dcd7ca",
@@ -151,7 +156,9 @@ export async function createStreamedScene(
       : {},
   );
   if (pracaPaving) applyPracaMosaic(groundMaterial);
-  const buildingStyle = real ? createLisbonBuildingMaterial() : undefined;
+  const buildingStyle =
+    groundDetail && createLisbonBuildingMaterial(groundDetail, renderer.shadowMap.enabled);
+  const stonework = real && renderer.shadowMap.enabled ? createLisbonStonework(scene) : undefined;
   // Night fill: moonlit sky above, warm sodium bounce from lamps and windows below.
   const streetGlow = real ? new HemisphereLight("#4a5c86", "#b08260", 0) : undefined;
   if (streetGlow) {
@@ -161,7 +168,7 @@ export async function createStreamedScene(
   const buildingMaterial = buildingStyle?.material ?? createBuildingMassingMaterial();
   const distantMaterial = createBuildingMassingMaterial();
   const impostors = real ? createBuildingImpostors() : undefined;
-  const roadMaterials = createRoadMaterials(real);
+  const roadMaterials = createRoadMaterials(real, groundDetail);
   const environment = real
     ? new TagusEnvironment(scene, {
         renderer,
@@ -202,9 +209,7 @@ export async function createStreamedScene(
     }
   >();
   const groundSurfaces = new WeakMap<WorldChunk, SplatContext>();
-  function surfaceWeights(point: Vec2) {
-    const chunk = streamer.loaded.get(chunkIdAt(point));
-    if (!chunk) return;
+  function surfaceContext(chunk: WorldChunk) {
     let context = groundSurfaces.get(chunk);
     if (!context) {
       context = createSplatContext(chunk, {
@@ -219,8 +224,16 @@ export async function createStreamedScene(
       });
       groundSurfaces.set(chunk, context);
     }
-    return splatWeightsAt(context, point.x, point.z);
+    return context;
   }
+  function surfaceWeights(point: Vec2) {
+    const chunk = streamer.loaded.get(chunkIdAt(point));
+    if (chunk) return splatWeightsAt(surfaceContext(chunk), point.x, point.z);
+  }
+  const grass =
+    real && renderer.shadowMap.enabled
+      ? createLisbonGrass(scene, terrain, surfaceContext)
+      : undefined;
   function tyreGrip(point: Vec2, collider: number | undefined): number {
     const wet = environment?.state.wetness ?? 0;
     if (collider !== undefined && physics?.isDeck(collider)) return asphaltGrip(wet);
@@ -293,7 +306,10 @@ export async function createStreamedScene(
     if (roads) group.add(roads.group);
     if (roads && !near) roads.surface.receiveShadow = false;
     if (buildings) {
-      if (buildingStyle && near) addLisbonFacadeCoordinates(buildings.geometry);
+      if (buildingStyle && near) {
+        addLisbonFacadeCoordinates(buildings.geometry);
+        stonework?.add(chunk.id, chunk.bounds, buildings.geometry);
+      }
       if (!near) {
         buildings.mesh.castShadow = false;
         buildings.mesh.receiveShadow = false;
@@ -356,6 +372,7 @@ export async function createStreamedScene(
       buildingCount -= tile.buildings.stats.accepted;
       pitchedRoofCount -= tile.buildings.stats.pitchedRoofs;
     }
+    stonework?.remove(id);
     if (tile.impostors) {
       buildingCount -= tile.impostors.count;
       tile.impostors.dispose();
@@ -370,16 +387,21 @@ export async function createStreamedScene(
       streamer.dispose();
       workerLoader?.dispose();
       details?.dispose();
+      grass?.dispose();
       impostors?.dispose();
       buildingMaterial.dispose();
+      stonework?.dispose();
       distantMaterial.dispose();
       roadMaterials.dispose();
       disposeTerrainSplatMaterial(groundMaterial);
+      groundDetail?.dispose();
     }
   });
 
   function updateDistantVisibility(camera: Camera) {
     if (!real) return;
+    grass?.update(camera.position, revision);
+    stonework?.update(camera.position);
     camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(
       viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),

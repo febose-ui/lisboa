@@ -1,16 +1,18 @@
 import {
   BufferAttribute,
+  type BufferGeometry,
   Color,
   DataTexture,
   LinearFilter,
   LinearMipmapLinearFilter,
   MeshStandardMaterial,
   RedFormat,
-  type BufferGeometry,
+  type Texture,
 } from "three";
 import type { GeoArea } from "../contracts";
 import { footprintCentroid, type BuildingPaint } from "../world/buildings";
 import { districtAt } from "../world/districts";
+import { SURFACE_RELIEF_GLSL } from "../world/terrain/material";
 
 const surveyedColour = new Color();
 
@@ -133,14 +135,27 @@ export function addLisbonFacadeCoordinates(geometry: BufferGeometry) {
   return wallTriangles;
 }
 
+// Keep the stonework in register with the openings painted by the wall shader.
+export const FACADE_LAYOUT = {
+  bayWidth: 2.45,
+  maxGroundHeight: 3.9,
+  groundShare: 0.59,
+  floorHeight: 3.15,
+  sillHeight: 0.17,
+  balcony: { minHeight: 6.2, maxHeight: 26.0, maxWidth: 56.0, minBay: 1.65, fade: 22.0 },
+} as const;
+
 const facadeHelpers = /* glsl */ `
   varying vec3 vMasonryPosition;
   varying vec2 vMasonryAlong;
   varying vec4 vLisbonFacade;
   varying float vLisbonPaint;
   varying vec2 vLisbonDistrict;
+  varying vec2 vLisbonRoofSlope;
   uniform float lisbonWindowsAtNight;
+  uniform float lisbonGeometricBalconies;
   uniform sampler2D lisbonAzulejos;
+  uniform sampler2D lisbonMasonry;
 
   vec3 lisbonLinear(vec3 c) { return pow(c, vec3(2.2)); }
 
@@ -171,105 +186,183 @@ const facadeHelpers = /* glsl */ `
 
 const facadeColor = /* glsl */ `
   float lisbonWarmWindow = 0.0;
+  float lisbonGloss = 0.0;
+  float lisbonRelief = 0.0;
   float lisbonTint = fract(diffuseColor.r * 27.9);
   bool lisbonWallPainted = mod(vLisbonPaint + 0.5, 2.0) >= 1.0;
   bool lisbonRoofPainted = vLisbonPaint > 1.5;
   vec3 plaster = lisbonWallPainted
     ? diffuseColor.rgb
-    : lisbonPlaster(lisbonTint) * (0.93 + 0.09 * fract(lisbonTint * 7.31));
-  // District character: whitewash in Alfama and Belém, Pombaline colour in the Baixa.
+    : lisbonPlaster(lisbonTint) * (0.90 + 0.1 * fract(lisbonTint * 7.31));
   if (!lisbonWallPainted)
     plaster = mix(plaster, lisbonLinear(vec3(0.94, 0.93, 0.89)),
       vLisbonDistrict.y * step(fract(lisbonTint * 5.17), 0.75));
+
   vec3 masonry = vMasonryPosition;
-  if (vLisbonFacade.z < 0.0) {
-    diffuseColor.rgb = plaster;
-  } else if (vLisbonFacade.z == 0.0) {
-    vec2 tile = masonry.xz * vec2(3.2, 2.4);
-    tile.x += mod(floor(tile.y), 2.0) * 0.5;
-    float tileDetail = 1.0 - smoothstep(0.20, 0.65, max(fwidth(tile.x), fwidth(tile.y)));
-    float grooves = smoothstep(0.00, 0.19, abs(fract(tile.x) - 0.5));
-    float edges = smoothstep(0.02, 0.14, fract(tile.y));
-    vec3 clay = lisbonRoofPainted
-      ? diffuseColor.rgb
-      : mix(vec3(0.29, 0.079, 0.035), vec3(0.50, 0.185, 0.081), lisbonTint);
-    diffuseColor.rgb = clay * mix(1.0, 0.80 + 0.20 * grooves * edges, tileDetail);
+  if (vLisbonFacade.z == 0.0) {
+    float pitch = length(vLisbonRoofSlope);
+    vec2 downhill = pitch > 0.001 ? vLisbonRoofSlope / pitch : vec2(0.0, 1.0);
+    vec2 across = vec2(downhill.y, -downhill.x);
+    vec2 roofUV = vec2(dot(masonry.xz, across), dot(masonry.xz, downhill));
+    vec2 weather = texture2D(lisbonMasonry, roofUV * 0.34).rg;
+    // Curved overlapping Portuguese barrel tiles follow the actual fall line.
+    vec2 courses = roofUV * vec2(4.7, 3.2);
+    float tileDetail = 1.0 - smoothstep(0.12, 0.62, max(fwidth(courses.x), fwidth(courses.y)));
+    float roll = abs(fract(courses.x) - 0.5) * 2.0;
+    float barrel = 1.0 - smoothstep(0.21, 0.99, roll);
+    float overlap = smoothstep(0.01, 0.17, fract(courses.y));
+    float height = barrel * (0.59 + 0.41 * overlap);
+    float shade = lisbonHash(floor(courses));
+    float tiles = smoothstep(0.01, 0.17, pitch);
+    vec3 clay = mix(vec3(0.24, 0.066, 0.037), vec3(0.44, 0.147, 0.079), lisbonTint);
+    vec3 flatRoof = mix(vec3(0.32, 0.29, 0.25), vec3(0.49, 0.45, 0.39), lisbonTint);
+    vec3 roof = lisbonRoofPainted ? diffuseColor.rgb : mix(flatRoof, clay, tiles);
+    float fired = 0.73 + 0.23 * height + 0.16 * shade;
+    diffuseColor.rgb = roof * (0.70 + 0.52 * weather.x) * mix(1.0, fired, tiles * tileDetail);
+    lisbonRelief = (weather.y - 0.5) * 0.010 + height * tiles * tileDetail * 0.026;
   } else {
-    vec2 wall = vLisbonFacade.xy;
-    vec2 dimensions = vLisbonFacade.zw;
-    float bays = clamp(floor(dimensions.x / 2.45 + 0.5), 1.0, 32.0);
-    float groundHeight = min(3.9, dimensions.y * 0.59);
-    float upperHeight = dimensions.y - groundHeight;
-    float upperFloors = max(1.0, floor(upperHeight / 3.15 + 0.42));
-    bool street = wall.y < groundHeight;
-    float row = street ? wall.y / groundHeight : (wall.y - groundHeight) * upperFloors / upperHeight;
-    vec2 grid = vec2(wall.x * bays / dimensions.x, row);
-    vec2 feather = clamp(fwidth(grid), vec2(0.006), vec2(0.22));
-    vec2 cell = fract(grid) - vec2(0.5, 0.53);
-    float detail = 1.0 - smoothstep(0.12, 0.36, max(feather.x, feather.y));
-    float windowRoom = smoothstep(0.95, 1.55, dimensions.x) * smoothstep(1.4, 2.55, dimensions.y);
-    float trim = lisbonBox(cell, vec2(0.290, 0.333), feather) * detail * windowRoom;
-    float glass = lisbonBox(cell, vec2(0.218, 0.271), feather) * detail * windowRoom;
-    float bars = max(1.0 - smoothstep(0.014, 0.025 + feather.x, abs(cell.x)),
-      1.0 - smoothstep(0.013, 0.025 + feather.y, abs(cell.y + 0.04)));
-    float bands = 1.0 - smoothstep(0.045, 0.09 + fwidth(wall.y), abs(wall.y - groundHeight));
-    float sill = lisbonBox(cell + vec2(0., 0.342), vec2(0.313, 0.036), feather) * detail * windowRoom;
-    float cornice = smoothstep(dimensions.y - 0.40, dimensions.y - 0.13, wall.y);
-    float plinth = 1.0 - smoothstep(0.32, 0.56, wall.y);
-    // Azulejo cladding, more common in the old hill bairros (see districts.ts).
-    float tiledWall = lisbonWallPainted ? 0.0 : step(fract(lisbonTint * 41.3), vLisbonDistrict.x) * detail;
-    // Rain staining under cornices and sills, and grime near the pavement.
-    float streak = lisbonHash(vec2(floor(wall.x * 1.7), floor(lisbonTint * 97.0)));
-    float stain = smoothstep(0.55, 1.0, streak) * smoothstep(dimensions.y * 0.35, dimensions.y, wall.y);
-    plaster *= (1.0 - 0.10 * stain) * mix(0.84, 1.0, smoothstep(0.2, 2.6, wall.y));
-    float glazeDetail = 1.0 - smoothstep(0.07, 0.24, max(fwidth(wall.x), fwidth(wall.y)));
-    vec2 tileScale = vec2(32.0 * 6.5) / vec2(144.0, 36.0);
-    vec2 tileDx = dFdx(wall) * tileScale;
-    vec2 tileDy = dFdy(wall) * tileScale;
-    if (tiledWall > 0.0) {
-      float pattern = fract(lisbonTint * 17.9);
-      float slot = step(0.45, pattern) + step(0.70, pattern) + step(0.85, pattern);
-      vec2 tileUV = (fract(wall * 6.5) * 32.0 + vec2(2.0 + slot * 36.0, 2.0)) / vec2(144.0, 36.0);
-      float motif = textureGrad(lisbonAzulejos, tileUV, tileDx, tileDy).r * glazeDetail;
-      vec3 ink = pattern < 0.45 ? vec3(0.18, 0.38, 0.63)
-        : pattern < 0.7 ? vec3(0.16, 0.40, 0.29)
-        : pattern < 0.85 ? vec3(0.64, 0.46, 0.12)
-        : vec3(0.12, 0.25, 0.52);
-      plaster = mix(plaster, mix(vec3(0.80, 0.82, 0.80), ink, motif), tiledWall);
+    vec2 wall = vLisbonFacade.z < 0.0
+      ? masonry.yx + vec2(masonry.z, 0.0) : vLisbonFacade.xy;
+    vec3 grain = texture2D(lisbonMasonry, wall * vec2(0.32, 0.22)).rgb;
+    float pores = texture2D(lisbonMasonry, wall * 3.8).b;
+    plaster *= (0.77 + 0.29 * grain.r + 0.14 * grain.g) * (0.94 + 0.12 * pores);
+    lisbonRelief = 0.0025 * grain.b + 0.0011 * pores;
+    diffuseColor.rgb = plaster;
+    if (vLisbonFacade.z > 0.0) {
+      vec2 dimensions = vLisbonFacade.zw;
+      float bays = clamp(floor(dimensions.x / ${FACADE_LAYOUT.bayWidth.toFixed(2)} + 0.5), 1.0, 32.0);
+      float groundHeight = min(${FACADE_LAYOUT.maxGroundHeight.toFixed(2)}, dimensions.y * ${FACADE_LAYOUT.groundShare.toFixed(2)});
+      float upperHeight = dimensions.y - groundHeight;
+      float upperFloors = max(1.0, floor(upperHeight / ${FACADE_LAYOUT.floorHeight.toFixed(2)} + 0.42));
+      bool street = wall.y < groundHeight;
+      float storey = street ? groundHeight : upperHeight / upperFloors;
+      float row = street ? wall.y / groundHeight : (wall.y - groundHeight) / storey;
+      vec2 grid = vec2(wall.x * bays / dimensions.x, row);
+      vec2 feather = clamp(fwidth(grid), vec2(0.004), vec2(0.22));
+      float detail = 1.0 - smoothstep(0.11, 0.33, max(feather.x, feather.y));
+      float windowRoom = detail * smoothstep(0.95, 1.65, dimensions.x)
+        * smoothstep(1.4, 3.0, dimensions.y);
+      vec2 cell = fract(grid) - vec2(0.5, 0.53);
+      vec2 bayCentre = masonry.xz - vMasonryAlong * (cell.x * dimensions.x / bays);
+      vec2 rowId = vec2(floor(grid.x), floor(row) + (street ? 0.0 : 1.0));
+      float household = lisbonHash(floor(bayCentre) * 0.23 + rowId * vec2(3.3, 5.1));
+      float architecture = fract(lisbonTint * 17.9);
+      bool door = street && (rowId.x == floor(bays * 0.5) || architecture > 0.75);
+      bool arch = door && architecture > 0.44;
+      bool tall = !street && floor(row) < 1.0;
+      bool shuttered = !street && architecture > 0.62 && dimensions.x / bays > 1.78;
+      cell.y += door ? 0.17 : 0.0;
+      vec2 opening = vec2(door ? 0.24 : 0.20 + architecture * 0.045, door ? 0.31 : (tall ? 0.31 : 0.263));
+      vec2 lintelCell = cell;
+      if (arch) lintelCell.y += pow(abs(cell.x) / 0.31, 2.0) * max(0.0, cell.y) * 0.43;
+      float trim = lisbonBox(lintelCell, opening + vec2(0.055, 0.048), feather) * windowRoom;
+      float cavity = lisbonBox(lintelCell, opening, feather) * windowRoom;
+      vec3 eye = normalize(cameraPosition - masonry);
+      float facing = max(0.19, dot(eye.xz, vec2(vMasonryAlong.y, -vMasonryAlong.x)));
+      vec2 skew = vec2(dot(eye.xz, vMasonryAlong) * bays / dimensions.x, eye.y / storey) / facing;
+      vec2 joinery = cell - clamp(skew * (door ? 0.065 : 0.16), vec2(-0.15), vec2(0.15));
+      float frame = lisbonBox(joinery, opening - vec2(0.020, 0.026), feather) * cavity;
+      float infill = lisbonBox(joinery, opening - vec2(0.041, 0.046), feather) * frame;
+      float rail = max(1.0 - smoothstep(0.009, 0.019 + feather.x, abs(joinery.x)),
+        1.0 - smoothstep(0.009, 0.019 + feather.y, abs(joinery.y - 0.027)));
+      float woodPaint = step(0.37, architecture);
+      vec3 wood = mix(vec3(0.47, 0.435, 0.34),
+        mix(vec3(0.085, 0.126, 0.097), vec3(0.15, 0.087, 0.063), step(0.76, architecture)), woodPaint);
+      vec3 reveal = mix(vec3(0.096, 0.088, 0.077), vec3(0.30, 0.263, 0.214),
+        smoothstep(-0.24, 0.27, cell.y - abs(cell.x) * 0.58));
+
+      float bands = 1.0 - smoothstep(0.04, 0.078 + fwidth(wall.y), abs(wall.y - groundHeight));
+      float sills = lisbonBox(cell + vec2(0.0, 0.53 - ${FACADE_LAYOUT.sillHeight.toFixed(2)}),
+        vec2(0.29, 0.021), feather) * windowRoom * (door ? 0.0 : 1.0);
+      float cornice = smoothstep(dimensions.y - 0.27, dimensions.y - 0.10, wall.y);
+      float plinth = 1.0 - smoothstep(0.44, 0.60, wall.y);
+      float streak = smoothstep(0.65, 0.90, grain.g + grain.r * 0.38);
+      float sillRunoff = (1.0 - smoothstep(0.08, 0.23, abs(cell.x)))
+        * (1.0 - smoothstep(0.12, 0.25, fract(row))) * streak;
+      plaster *= (1.0 - 0.13 * max(streak * 0.6, sillRunoff)) * mix(0.72, 1.0, smoothstep(0.16, 2.8, wall.y));
+      // Glazed 15 cm azulejos have pale grout and small variations in the firing.
+      float tiledWall = lisbonWallPainted ? 0.0 : step(fract(lisbonTint * 41.3), vLisbonDistrict.x) * detail;
+      vec2 tileScale = vec2(32.0 * 6.5) / vec2(144.0, 36.0);
+      vec2 tileDx = dFdx(wall) * tileScale;
+      vec2 tileDy = dFdy(wall) * tileScale;
+      float glazeDetail = 1.0 - smoothstep(0.055, 0.20, max(fwidth(wall.x), fwidth(wall.y)));
+      if (tiledWall > 0.0) {
+        float slot = step(0.45, architecture) + step(0.70, architecture) + step(0.85, architecture);
+        vec2 tileCell = fract(wall * 6.5);
+        vec2 tileUV = (tileCell * 32.0 + vec2(2.0 + slot * 36.0, 2.0)) / vec2(144.0, 36.0);
+        float motif = textureGrad(lisbonAzulejos, tileUV, tileDx, tileDy).r * glazeDetail;
+        vec3 ink = architecture < 0.45 ? vec3(0.15, 0.29, 0.48)
+          : architecture < 0.7 ? vec3(0.14, 0.35, 0.26)
+          : architecture < 0.85 ? vec3(0.53, 0.39, 0.092) : vec3(0.086, 0.17, 0.41);
+        float tileBody = lisbonBox(tileCell - 0.5, vec2(0.485), vec2(0.027));
+        vec3 ceramic = mix(vec3(0.66, 0.66, 0.59), ink, motif) * (0.91 + 0.14 * grain.b);
+        ceramic = mix(ceramic, vec3(0.43, 0.45, 0.39), (1.0 - tileBody) * glazeDetail * 0.55);
+        plaster = mix(plaster, ceramic, tiledWall);
+        lisbonRelief = mix(lisbonRelief, 0.00055 * grain.b + tileBody * glazeDetail * 0.0014, tiledWall);
+      }
+
+      vec3 stone = vec3(0.61, 0.548, 0.438) * (0.82 + 0.30 * grain.g + 0.11 * pores);
+      float bevel = smoothstep(0.234, 0.305, abs(cell.x)) * smoothstep(-0.38, 0.24, cell.y);
+      vec3 facade = mix(plaster, stone * (1.0 - 0.16 * bevel * trim), max(max(bands, sills), max(trim, cornice)));
+      float blocks = 1.0 - smoothstep(0.013, 0.034 + fwidth(wall.x), abs(fract(wall.x * 0.63) - 0.5));
+      facade = mix(facade, stone * (0.76 - 0.20 * blocks), plinth * (1.0 - cavity));
+      facade = mix(facade, reveal, cavity);
+      float sky = clamp(0.50 + joinery.y * 1.4 + eye.y * 0.36, 0.0, 1.0);
+      vec3 glass = mix(vec3(0.025, 0.039, 0.040), vec3(0.19, 0.257, 0.291), sky);
+      float curtains = smoothstep(0.047, 0.11, abs(joinery.x + (household - 0.5) * 0.13))
+        * smoothstep(0.58, 0.88, household);
+      glass = mix(glass, vec3(0.31, 0.255, 0.19) * (0.68 + 0.32 * grain.r), curtains);
+      float closed = step(0.76, household) * step(0.50, architecture);
+      float louvers = smoothstep(0.25, 0.69, fract(joinery.y * storey * 19.0))
+        * (1.0 - smoothstep(0.021, 0.059, fwidth(joinery.y * storey)));
+      float panels = lisbonBox(vec2(abs(joinery.x) - 0.102, fract(joinery.y * 3.4) - 0.5),
+        vec2(0.063, 0.37), feather * vec2(1.0, 3.4));
+      vec3 timber = wood * (0.55 + 0.21 * grain.g + 0.24 * (door ? panels : louvers));
+      float glazing = infill * (1.0 - rail) * (door ? step(0.14, joinery.y) * step(0.42, architecture) : 1.0 - closed);
+      facade = mix(facade, wood, frame);
+      facade = mix(facade, timber, infill * (door ? 1.0 : closed));
+      facade = mix(facade, glass, glazing);
+      if (shuttered && closed < 0.5) {
+        vec2 shutter = vec2(abs(cell.x) - (opening.x + 0.076), cell.y);
+        float leaves = lisbonBox(shutter, vec2(0.076, opening.y - 0.012), feather) * windowRoom;
+        facade = mix(facade, timber * (0.73 + 0.27 * smoothstep(0.015, 0.06, abs(shutter.x))), leaves);
+      }
+      if (tall || (!street && architecture > 0.42)) {
+        // The iron stands in front of the glazing, so it shifts the other way at an oblique angle.
+        vec2 ironCell = cell + clamp(skew * 0.12, vec2(-0.075), vec2(0.075));
+        float surround = lisbonBox(ironCell + vec2(0.0, 0.257), vec2(0.277, 0.105), feather);
+        float stems = 1.0 - smoothstep(0.046, 0.098 + feather.x * 8.0,
+          abs(fract(ironCell.x * 9.0) - 0.5 + 0.055 * sin(ironCell.y * 87.0)));
+        float bars = max(1.0 - smoothstep(0.007, 0.017 + feather.y, abs(ironCell.y + 0.156)),
+          1.0 - smoothstep(0.007, 0.017 + feather.y, abs(ironCell.y + 0.351)));
+        float hardwareRail = lisbonGeometricBalconies * float(tall &&
+          dimensions.y >= ${FACADE_LAYOUT.balcony.minHeight.toFixed(2)} &&
+          dimensions.y <= ${FACADE_LAYOUT.balcony.maxHeight.toFixed(2)} &&
+          dimensions.x <= ${FACADE_LAYOUT.balcony.maxWidth.toFixed(2)} &&
+          dimensions.x / bays >= ${FACADE_LAYOUT.balcony.minBay.toFixed(2)});
+        float fade = smoothstep(14.0, ${FACADE_LAYOUT.balcony.fade.toFixed(2)}, distance(cameraPosition, masonry));
+        float iron = surround * max(stems, bars) * windowRoom * mix(1.0, fade, hardwareRail);
+        facade = mix(facade, vec3(0.028, 0.036, 0.031), iron);
+        glazing *= 1.0 - iron;
+      }
+      diffuseColor.rgb = facade;
+      lisbonGloss = max(tiledWall * 0.59 * (1.0 - trim), glazing * 0.79);
+      lisbonRelief *= 1.0 - cavity;
+      lisbonWarmWindow = glazing * step(0.60, household) * lisbonWindowsAtNight;
     }
-    vec3 stone = vec3(0.85, 0.80, 0.68);
-    vec3 facade = mix(plaster, stone, max(max(bands, sill), max(trim, cornice)));
-    facade = mix(facade, vec3(0.41, 0.43, 0.39), plinth);
-    if (street) {
-      float lintel = lisbonBox(cell - vec2(0.0, 0.30), vec2(0.38, 0.045), feather);
-      facade = mix(facade, vec3(0.19, 0.33, 0.27), lintel * detail * windowRoom * step(0.35, lisbonTint));
-    } else {
-      float rail = lisbonBox(cell + vec2(0., 0.220), vec2(0.285, 0.093), feather);
-      float iron = 1.0 - smoothstep(0.06, 0.14 + feather.x * 4.0, abs(fract(cell.x * 11.0) - 0.5));
-      float trimRail = 1.0 - smoothstep(0.01, 0.025 + feather.y, abs(cell.y + 0.137));
-      facade = mix(facade, vec3(0.062, 0.079, 0.069), rail * max(iron, trimRail) * detail * windowRoom);
-      glass *= 1.0 - rail * max(iron, trimRail);
-    }
-    float glazing = glass * (1.0 - bars * 0.88);
-    vec2 bayCentre = masonry.xz - vMasonryAlong * (cell.x * dimensions.x / bays);
-    float household = lisbonHash(floor(bayCentre * 0.13) + floor(grid) * vec2(3.3, 5.1));
-    vec3 reflection = mix(vec3(0.055, 0.074, 0.082), vec3(0.18, 0.23, 0.25), smoothstep(-0.27, 0.27, cell.y));
-    float curtain = step(0.73, household) * smoothstep(0.03, 0.20, abs(cell.x)) * detail;
-    reflection = mix(reflection, vec3(0.42, 0.36, 0.29), curtain * 0.74);
-    float glassReveal = trim * (1.0 - glass) * smoothstep(-0.24, 0.26, cell.y) * 0.27;
-    diffuseColor.rgb = mix(facade * (1.0 - glassReveal), reflection, glazing);
-    lisbonWarmWindow = glazing * step(0.56, household) * lisbonWindowsAtNight;
   }
 `;
 
-export function createLisbonBuildingMaterial() {
+export function createLisbonBuildingMaterial(masonry: Texture, geometricBalconies: boolean) {
   const material = new MeshStandardMaterial({ vertexColors: true, roughness: 0.87 });
   const azulejos = createAzulejoAtlas();
   const night = { value: 0 };
   material.name = "lisbon:painted-masonry";
   material.onBeforeCompile = (shader) => {
     shader.uniforms.lisbonWindowsAtNight = night;
+    shader.uniforms.lisbonGeometricBalconies = { value: Number(geometricBalconies) };
     shader.uniforms.lisbonAzulejos = { value: azulejos };
+    shader.uniforms.lisbonMasonry = { value: masonry };
     shader.vertexShader = shader.vertexShader
       .replace(
         "#include <common>",
@@ -281,25 +374,36 @@ export function createLisbonBuildingMaterial() {
         varying vec3 vMasonryPosition;
         varying vec2 vMasonryAlong;
         varying vec4 vLisbonFacade;
-        varying vec2 vLisbonDistrict;`,
+        varying vec2 vLisbonDistrict;
+        varying vec2 vLisbonRoofSlope;`,
       )
       .replace(
         "#include <begin_vertex>",
         `#include <begin_vertex>
         vMasonryPosition = (modelMatrix * vec4(transformed, 1.0)).xyz;
         vMasonryAlong = vec2(-normal.z, normal.x);
+        vLisbonRoofSlope = normal.xz;
         vLisbonFacade = lisbonFacade;
         vLisbonPaint = buildingPaint;
         vLisbonDistrict = lisbonDistrictStyle;`,
       );
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", `#include <common>\n${facadeHelpers}`)
+      .replace("#include <common>", `#include <common>\n${facadeHelpers}${SURFACE_RELIEF_GLSL}`)
       .replace("#include <color_fragment>", `#include <color_fragment>\n${facadeColor}`)
+      .replace(
+        "#include <roughnessmap_fragment>",
+        "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.21, lisbonGloss);",
+      )
+      .replace(
+        "#include <normal_fragment_maps>",
+        "#include <normal_fragment_maps>\nnormal = surfaceRelief(normal, -vViewPosition, lisbonRelief);",
+      )
       .replace(
         "#include <emissivemap_fragment>",
         "#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.10, 0.56, 0.21) * lisbonWarmWindow;",
       );
   };
+  material.customProgramCacheKey = () => "lisbon-masonry-v2";
   material.addEventListener("dispose", () => azulejos.dispose());
   return { material, night };
 }

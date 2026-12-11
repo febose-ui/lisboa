@@ -58,7 +58,7 @@ function sampleLattice(values: Float32Array, size: number, u: number, v: number)
 
 /**
  * Deterministic, tileable RGBA detail texture. R is broad noise, G a mid-scale
- * grain, B a fine speckle and A the limestone surface.
+ * grain, B a fine speckle and A the height of hand-cut limestone setts.
  */
 export function createTerrainDetailTexture(size = 256, seed = 0x15b0a): THREE.DataTexture {
   const dimension = Math.max(32, Math.min(1024, Math.floor(size)));
@@ -66,7 +66,7 @@ export function createTerrainDetailTexture(size = 256, seed = 0x15b0a): THREE.Da
   const broad = lattice(8, random);
   const mid = lattice(16, random);
   const fine = lattice(64, random);
-  const settRows = 16;
+  const settRows = 24;
   const shades = lattice(settRows, random);
   const offsets = Array.from({ length: settRows }, () => random());
   const data = new Uint8Array(dimension * dimension * 4);
@@ -84,18 +84,19 @@ export function createTerrainDetailTexture(size = 256, seed = 0x15b0a): THREE.Da
       data[index] = Math.round(r * 255);
       data[index + 1] = Math.round(g * 255);
       data[index + 2] = Math.round(b * 255);
-      // Slightly offset courses of hand-cut, irregular 12 cm stone blocks.
-      const course = v * settRows + (r - 0.5) * 0.23 + (b - 0.5) * 0.1;
+      // Staggered courses with chipped, slightly rounded 8 cm setts.
+      const course = v * settRows + (r - 0.5) * 0.38 + (b - 0.5) * 0.12;
       const row = (Math.floor(course) + settRows) % settRows;
-      const column = u * settRows + offsets[row]! + (g - 0.5) * 0.29;
+      const column = u * settRows + offsets[row]! + (g - 0.5) * 0.38;
       const stone = shades[row * settRows + ((Math.floor(column) + settRows) % settRows)]!;
       const localX = column - Math.floor(column) - 0.5;
       const localY = course - Math.floor(course) - 0.5;
-      const edge = Math.max(Math.abs(localX), Math.abs(localY));
-      const bevel = Math.min(1, Math.max(0, (0.5 - edge) * 17));
-      const surface = 0.45 + (stone - 0.5) * 0.27 + (b - 0.5) * 0.16;
-      const bevelTone = 0.16 - Math.max(localX, localY) * 0.15;
-      data[index + 3] = Math.round((bevelTone + (surface - bevelTone) * bevel) * 255);
+      const edge =
+        Math.max(Math.abs(localX), Math.abs(localY)) +
+        Math.min(Math.abs(localX), Math.abs(localY)) ** 4;
+      const bevel = Math.min(1, Math.max(0, (0.485 - edge) * 14));
+      const surface = 0.59 + (stone - 0.5) * 0.28 + (b - 0.5) * 0.1;
+      data[index + 3] = Math.round((0.07 + (surface - 0.07) * bevel) * 255);
     }
   }
   const texture = new THREE.DataTexture(data, dimension, dimension, THREE.RGBAFormat);
@@ -130,7 +131,20 @@ uniform vec3 uTerrainCalcada;
 uniform vec3 uTerrainGrass;
 uniform vec3 uTerrainForest;
 uniform vec3 uTerrainDirt;
-uniform float uTerrainGrain;
+`;
+
+/** Apply filtered height relief in view space without needing a tangent attribute. */
+export const SURFACE_RELIEF_GLSL = /* glsl */ `
+vec3 surfaceRelief(vec3 surfaceNormal, vec3 viewPosition, float height) {
+  vec3 dx = dFdx(viewPosition);
+  vec3 dy = dFdy(viewPosition);
+  vec3 tangentX = cross(dy, surfaceNormal);
+  vec3 tangentY = cross(surfaceNormal, dx);
+  float facing = dot(dx, tangentX);
+  vec3 gradient = dFdx(height) * tangentX + dFdy(height) * tangentY;
+  vec3 adjusted = max(abs(facing), 1e-8) * surfaceNormal - sign(facing) * gradient;
+  return normalize(adjusted);
+}
 `;
 
 const SPLAT_ALBEDO = `
@@ -143,28 +157,36 @@ const SPLAT_ALBEDO = `
   terrainWeights /= terrainTotal;
   terrainDirt /= terrainTotal;
 
-  float terrainMacro = texture2D(uTerrainDetail, vTerrainWorld.xz * 0.021).r;
-  float terrainMeso = texture2D(uTerrainDetail, vTerrainWorld.xz * 0.19).r;
-  vec4 terrainGrain = texture2D(uTerrainDetail, vTerrainWorld.xz * 1.7);
+  vec2 groundXZ = vTerrainWorld.xz;
+  vec2 terrainMacro = texture2D(uTerrainDetail, groundXZ * 0.024).rg;
+  vec2 terrainMeso = texture2D(uTerrainDetail, groundXZ * 0.20).rg;
+  vec3 terrainGrain = texture2D(uTerrainDetail, groundXZ * vec2(2.2, 1.65)).rgb;
   float terrainMicro = terrainGrain.r;
   float terrainSpeckle = terrainGrain.b;
 
   vec3 terrainAsphalt =
-    uTerrainAsphalt * (0.76 + 0.48 * terrainMeso) * (0.94 + 0.12 * terrainMicro);
-  vec3 terrainCalcada = uTerrainCalcada * (0.90 + 0.20 * terrainMeso);
-  vec2 stoneUV = vTerrainWorld.xz * 0.5;
+    uTerrainAsphalt * (0.82 + 0.32 * terrainMeso.x) * (0.91 + 0.18 * terrainMicro);
+  vec3 terrainCalcada = uTerrainCalcada * (0.86 + 0.28 * terrainMeso.x);
+  vec2 stoneUV = mat2(0.956, 0.293, -0.293, 0.956) * groundXZ * 0.5;
   vec2 stoneDx = dFdx(stoneUV);
   vec2 stoneDy = dFdy(stoneUV);
+  float sett = 0.40;
   if (terrainWeights.y > 0.01) {
-    float sett = textureGrad(uTerrainDetail, stoneUV, stoneDx, stoneDy).a;
-    terrainCalcada *= 0.68 + 0.82 * sett;
+    sett = textureGrad(uTerrainDetail, stoneUV, stoneDx, stoneDy).a;
+    float joint = 1.0 - smoothstep(0.12, 0.37, sett);
+    vec3 limestone = terrainCalcada * (0.65 + 0.66 * sett + 0.13 * terrainSpeckle);
+    terrainCalcada = mix(limestone, terrainCalcada * vec3(0.50, 0.46, 0.41), joint * 0.58);
   }
-  vec3 terrainGrass =
-    uTerrainGrass * (0.74 + 0.5 * terrainMeso) * (0.85 + 0.3 * terrainMicro);
-  vec3 terrainForest =
-    uTerrainForest * (0.7 + 0.56 * terrainMeso) * (0.86 + 0.28 * terrainSpeckle);
+  float dryGrass = smoothstep(0.43, 0.72, terrainMacro.x * 0.57 + terrainMeso.y * 0.43);
+  float leaves = smoothstep(0.29, 0.73, terrainGrain.g);
+  vec3 terrainGrass = mix(uTerrainGrass * (0.70 + 0.54 * terrainMeso.x),
+    uTerrainGrass * vec3(1.46, 1.13, 0.66), dryGrass * 0.78);
+  terrainGrass *= 0.71 + 0.32 * leaves + 0.25 * terrainSpeckle;
+  vec3 terrainForest = mix(uTerrainForest * (0.71 + 0.49 * terrainMeso.x),
+    uTerrainDirt * vec3(0.47, 0.42, 0.36), dryGrass * 0.45)
+    * (0.78 + 0.44 * terrainSpeckle);
   vec3 terrainDirtColor =
-    uTerrainDirt * (0.89 + 0.23 * terrainMeso) * (0.82 + 0.36 * terrainSpeckle);
+    uTerrainDirt * (0.81 + 0.38 * terrainMeso.x) * (0.71 + 0.54 * terrainSpeckle);
 
   vec3 terrainAlbedo =
     terrainAsphalt * terrainWeights.x +
@@ -172,18 +194,20 @@ const SPLAT_ALBEDO = `
     terrainGrass * terrainWeights.z +
     terrainForest * terrainWeights.w +
     terrainDirtColor * terrainDirt;
-  terrainAlbedo *= 0.9 + 0.2 * terrainMacro;
+  terrainAlbedo *= 0.91 + 0.18 * terrainMacro.y;
   diffuseColor.rgb = terrainAlbedo;
+  float terrainRelief = (sett - 0.40) * 0.0065 * terrainWeights.y
+    + terrainSpeckle * (0.0007 + 0.0024 * (terrainWeights.z + terrainWeights.w + terrainDirt));
 `;
 
 const SPLAT_ROUGHNESS = `
   float terrainRoughness =
     0.82 * terrainWeights.x +
-    0.72 * terrainWeights.y +
+    mix(0.88, 0.62, smoothstep(0.20, 0.72, sett)) * terrainWeights.y +
     0.94 * terrainWeights.z +
     0.97 * terrainWeights.w +
     0.9 * terrainDirt;
-  float roughnessFactor = clamp(terrainRoughness + uTerrainGrain * 0.04, 0.0, 1.0);
+  float roughnessFactor = clamp(terrainRoughness + (terrainMicro - 0.5) * 0.09, 0.0, 1.0);
 `;
 
 /**
@@ -221,18 +245,21 @@ export function createTerrainSplatMaterial(
     shader.uniforms.uTerrainGrass = { value: colors.grass };
     shader.uniforms.uTerrainForest = { value: colors.forest };
     shader.uniforms.uTerrainDirt = { value: colors.dirt };
-    shader.uniforms.uTerrainGrain = { value: 1 };
 
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>${SPLAT_VERTEX_HEAD}`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>${SPLAT_VERTEX_MAIN}`);
 
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", `#include <common>${SPLAT_FRAGMENT_HEAD}`)
+      .replace("#include <common>", `#include <common>${SPLAT_FRAGMENT_HEAD}${SURFACE_RELIEF_GLSL}`)
       .replace("#include <color_fragment>", `#include <color_fragment>${SPLAT_ALBEDO}`)
-      .replace("#include <roughnessmap_fragment>", SPLAT_ROUGHNESS);
+      .replace("#include <roughnessmap_fragment>", SPLAT_ROUGHNESS)
+      .replace(
+        "#include <normal_fragment_maps>",
+        "#include <normal_fragment_maps>\nnormal = surfaceRelief(normal, -vViewPosition, terrainRelief);",
+      );
   };
-  material.customProgramCacheKey = () => "lisboa-terrain-splat-v3";
+  material.customProgramCacheKey = () => "lisboa-terrain-splat-v4";
   material.userData.terrainSplat = { detailTexture, ownsTexture };
   return material;
 }

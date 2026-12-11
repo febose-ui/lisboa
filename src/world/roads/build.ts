@@ -6,6 +6,7 @@ import {
   Group,
   Mesh,
   MeshStandardMaterial,
+  type Texture,
 } from "three";
 import type {
   BoundsXZ,
@@ -56,10 +57,10 @@ export interface RoadMeshOptions {
   readonly materials?: RoadMaterials;
 }
 
-export function createRoadMaterials(surfacePaint = false) {
+export function createRoadMaterials(surfacePaint = false, detail?: Texture) {
   const surface = new MeshStandardMaterial({ vertexColors: true, roughness: 0.93 });
   surface.name = "road-surface";
-  if (surfacePaint) applyRoadPaint(surface);
+  if (surfacePaint) applyRoadPaint(surface, detail);
   const markings = new MeshStandardMaterial({
     color: 0xf2efe2,
     roughness: 0.7,
@@ -671,7 +672,11 @@ export function buildRoadMeshes(chunk: WorldChunk, options: RoadMeshOptions): Ro
     const markedLanes = sourceWay && options.noLaneMarkings?.has(sourceWay) ? 0 : profile.laneCount;
     if (materials.surfacePaint) {
       for (let i = firstCoordinate; i < surfaceData.positions.length; i += 3)
-        paint.push(marked ? profile.width : 0, marked ? markedLanes : 0);
+        paint.push(
+          marked ? profile.width : 0,
+          marked ? markedLanes : 0,
+          Number(profile.surface === "calcada"),
+        );
     }
     if (
       !edge.tunnel &&
@@ -725,7 +730,7 @@ export function buildRoadMeshes(chunk: WorldChunk, options: RoadMeshOptions): Ro
   group.name = `roads:${chunk.id}`;
   const roadGeometry = surfaceData.toGeometry(true);
   if (materials.surfacePaint)
-    roadGeometry.setAttribute("roadPaint", new Float32BufferAttribute(paint, 2));
+    roadGeometry.setAttribute("roadPaint", new Float32BufferAttribute(paint, 3));
   const surface = new Mesh(roadGeometry, materials.surface);
   const elevatedDriveSurface = elevatedPositions.length
     ? new BufferGeometry().setAttribute(
