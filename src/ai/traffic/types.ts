@@ -29,6 +29,11 @@ export interface TrafficObstacle {
   readonly kind: "player" | "tram" | "parked" | "pedestrian";
   readonly halfLength: number;
   readonly halfWidth: number;
+  /**
+   * Facing of the obstacle's long axis (heading 0 faces −Z). A car parked across a
+   * lane is long across it, not wide; without a heading the box is axis-free.
+   */
+  readonly heading?: number;
 }
 
 export interface SignalTiming {

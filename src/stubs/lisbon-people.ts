@@ -5,7 +5,8 @@ import { loadPracaPaving } from "./lisbon-plaza";
 import { createPracaHost, type PracaLifeHost } from "./lisbon-praca";
 import type { PracaHazard } from "./lisbon-praca-life";
 import type { BirdThreat } from "./lisbon-birds";
-import { createPracaProps, type StaticColliderHost } from "./lisbon-praca-props";
+import { createPracaProps, type ParkedCar, type StaticColliderHost } from "./lisbon-praca-props";
+import { vehicleSpec } from "../vehicles/specs";
 import { districtAt } from "../world/districts";
 import { vehicleHitSpeed } from "../game/vehicle-hit";
 import type { VehicleHandle } from "../vehicles";
@@ -14,6 +15,7 @@ import {
   createPedestrianSystem,
   type PedestrianSimulation,
 } from "../ai/peds";
+import type { PedestrianObstacle } from "../ai/peds/system";
 import type { ChunkId, ChunkStreamer, GameClock, TerrainSampler, Vec2, Vec3 } from "../contracts";
 
 export function createLisbonCrowd(
@@ -49,6 +51,8 @@ export function createLisbonCrowd(
     return Math.round(4 + day * (busy ? 24 : quiet ? 5 : 13));
   }
   let praca: PracaLifeHost | undefined;
+  let parkedSource: readonly ParkedCar[] = [];
+  let parkedBoxes: PedestrianObstacle[] = [];
   void loadPracaPaving(new URL(`${import.meta.env.BASE_URL}lisbon/manifest.json`, location.href))
     .then((plaza) => {
       if (!plaza) return;
@@ -134,6 +138,13 @@ export function createLisbonCrowd(
           return { pedestrianId: walker.id, position: walker.position };
       }
       return undefined;
+    },
+    /** A horn: people near the car get out of its way, the square's crowd too. */
+    honk(position: Vec3) {
+      let startled = 0;
+      for (const crowd of crowds.values()) startled += crowd.reactTo(position, 11);
+      startled += praca?.life?.reactTo(position, 13) ?? 0;
+      return startled;
     },
     strike(position: Vec3, heading: number) {
       let victim: { crowd: PedestrianSimulation; id: string; position: Vec3 } | undefined;
@@ -323,8 +334,24 @@ export function createLisbonCrowd(
           }
         }
       }
+      // Every car near the crowd, moving or parked, is a footprint to walk round.
+      const parkedCars = praca?.props?.parked ?? [];
+      if (parkedCars !== parkedSource) {
+        parkedSource = parkedCars;
+        parkedBoxes = parkedCars.map((car) => {
+          const { halfExtents } = vehicleSpec(car.type);
+          return {
+            position: { x: car.x, y: terrain.getHeightAt(car.x, car.z) ?? 0, z: car.z },
+            heading: car.heading,
+            halfLength: halfExtents.z,
+            halfWidth: halfExtents.x,
+          };
+        });
+      }
+      const obstacles = parkedBoxes.length ? [...vehicles, ...parkedBoxes] : vehicles;
       for (const crowd of crowds.values()) {
         crowd.setHazards(hazards);
+        crowd.setObstacles(obstacles);
         crowd.update(deltaSeconds);
       }
     },

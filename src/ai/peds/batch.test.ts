@@ -1,12 +1,23 @@
 import { PerspectiveCamera } from "three";
 import { describe, expect, it } from "vitest";
-import { createPedestrianBatch, createPedestrianGeometry } from "./batch";
+import { Color, SRGBColorSpace } from "three";
+import { PEDESTRIAN_PALETTE, createPedestrianBatch, createPedestrianGeometry } from "./batch";
 import { createPlazaFixture } from "./fixtures";
 import { createPedestrianSystem } from "./system";
 
 const fixture = createPlazaFixture();
 
 describe("pedestrian batch rendering hook", () => {
+  it("keeps red-family tops to a small share of the palette (R7 C6)", () => {
+    const hsl = { h: 0, s: 0, l: 0 };
+    const reds = PEDESTRIAN_PALETTE.filter((hex) => {
+      new Color(hex).getHSL(hsl, SRGBColorSpace);
+      return (hsl.h < 0.05 || hsl.h > 0.95) && hsl.s > 0.3;
+    });
+    expect(PEDESTRIAN_PALETTE.length).toBeGreaterThanOrEqual(12);
+    expect(reds.length / PEDESTRIAN_PALETTE.length).toBeLessThanOrEqual(0.15);
+  });
+
   it("builds an original single-draw geometry", () => {
     const geometry = createPedestrianGeometry();
     const position = geometry.getAttribute("position");

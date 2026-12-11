@@ -29,6 +29,64 @@ export interface PedestrianSystemOptions {
   readonly canCross?: (point: Vec3) => boolean;
 }
 
+/**
+ * A car footprint pedestrians must keep out of: centre, heading (0 faces −Z)
+ * and half extents in metres.
+ */
+export interface PedestrianObstacle {
+  readonly position: Vec3;
+  readonly heading: number;
+  readonly halfLength: number;
+  readonly halfWidth: number;
+}
+
+/** Body radius kept clear of a car's bodywork. */
+export const PEDESTRIAN_CLEARANCE_M = 0.4;
+/** Seconds spent pressed against a car before a walker gives up the route. */
+const BLOCKED_REROUTE_SECONDS = 2.2;
+
+/**
+ * Push a point out of every obstacle footprint grown by `clearance`, along the
+ * axis of least penetration. Returns the corrected point, or undefined when
+ * the point was already clear.
+ */
+export function clearOfObstacles(
+  point: Vec3,
+  obstacles: readonly PedestrianObstacle[],
+  clearance = PEDESTRIAN_CLEARANCE_M,
+): Vec3 | undefined {
+  let x = point.x;
+  let z = point.z;
+  let moved = false;
+  // Two passes settle a point squeezed between two parked cars.
+  for (let pass = 0; pass < 2; pass++) {
+    for (const car of obstacles) {
+      if (Math.abs(car.position.y - point.y) > 2.5) continue;
+      const dx = x - car.position.x;
+      const dz = z - car.position.z;
+      const reach = car.halfLength + car.halfWidth + clearance;
+      if (dx * dx + dz * dz > reach * reach) continue;
+      const fx = -Math.sin(car.heading);
+      const fz = -Math.cos(car.heading);
+      const along = dx * fx + dz * fz;
+      const across = dx * -fz + dz * fx;
+      const hl = car.halfLength + clearance;
+      const hw = car.halfWidth + clearance;
+      const outAlong = hl - Math.abs(along);
+      const outAcross = hw - Math.abs(across);
+      if (outAlong <= 0 || outAcross <= 0) continue;
+      let a = along;
+      let c = across;
+      if (outAcross <= outAlong) c = Math.sign(across || 1) * (hw + 1e-3);
+      else a = Math.sign(along || 1) * (hl + 1e-3);
+      x = car.position.x + a * fx + c * -fz;
+      z = car.position.z + a * fz + c * fx;
+      moved = true;
+    }
+  }
+  return moved ? { x, y: point.y, z } : undefined;
+}
+
 export interface PedestrianMetrics {
   readonly population: number;
   readonly walking: number;
@@ -56,6 +114,8 @@ export interface PedestrianSimulation extends PedestrianSystem {
   strike(id: string, from: Vec3): boolean;
   /** Cars, trams or other moving hazards near the crowd. */
   setHazards(positions: readonly Vec3[]): void;
+  /** Car footprints, moving or parked, that walkers must go around. */
+  setObstacles(obstacles: readonly PedestrianObstacle[]): void;
   setRiding(id: string, riding: boolean, position?: Vec3): boolean;
   spawnCrowd(count: number, options?: { readonly wander?: boolean }): readonly Pedestrian[];
   /** Places a deterministic waiting group, for example at a tram stop. */
@@ -98,7 +158,9 @@ class LocalPedestrian implements Pedestrian {
   private readonly reactionSeconds: number;
   private readonly wanderIdleSeconds: number;
   private readonly canCross: NonNullable<PedestrianSystemOptions["canCross"]>;
+  private readonly obstacles: () => readonly PedestrianObstacle[];
   private pathsRequested = 0;
+  private blockedSeconds = 0;
 
   constructor(
     spawn: PedestrianSpawn,
@@ -111,6 +173,7 @@ class LocalPedestrian implements Pedestrian {
       readonly reactionSeconds: number;
       readonly wanderIdleSeconds: number;
       readonly canCross: NonNullable<PedestrianSystemOptions["canCross"]>;
+      readonly obstacles?: () => readonly PedestrianObstacle[];
     },
   ) {
     this.id = spawn.id;
@@ -122,6 +185,7 @@ class LocalPedestrian implements Pedestrian {
     this.reactionSeconds = options.reactionSeconds;
     this.wanderIdleSeconds = options.wanderIdleSeconds;
     this.canCross = options.canCross;
+    this.obstacles = options.obstacles ?? (() => []);
     this.current = {
       id: spawn.id,
       position: { x: spawn.position.x, y: spawn.position.y, z: spawn.position.z },
@@ -232,6 +296,32 @@ class LocalPedestrian implements Pedestrian {
   }
 
   step(deltaSeconds: number): void {
+    const before = this.current.position;
+    this.advance(deltaSeconds);
+    if (this.riding) return;
+    const obstacles = this.obstacles();
+    if (!obstacles.length) return;
+    const clear = clearOfObstacles(this.current.position, obstacles);
+    if (!clear) {
+      this.blockedSeconds = 0;
+      return;
+    }
+    // Slide round the car; if that makes no headway the route runs through it
+    // (a car parked across the path), so drop the route and pick another.
+    this.current = { ...this.current, position: clear };
+    const progress = Math.hypot(clear.x - before.x, clear.z - before.z);
+    const dt = Math.max(0, finite(deltaSeconds, 0));
+    this.blockedSeconds = progress < 0.25 * dt ? this.blockedSeconds + dt : 0;
+    if (this.blockedSeconds > BLOCKED_REROUTE_SECONDS && this.waypoints.length > 0) {
+      this.blockedSeconds = 0;
+      this.waypoints = [];
+      this.crossing = undefined;
+      this.idleRemaining = 0.3 + this.random() * 0.6;
+      this.current = { ...this.current, activity: "idle", velocity: { ...ZERO_VELOCITY } };
+    }
+  }
+
+  private advance(deltaSeconds: number): void {
     const dt = Math.max(0, finite(deltaSeconds, 0));
     if (dt <= 0) return;
     this.hazardCooldown = Math.max(0, this.hazardCooldown - dt);
@@ -455,6 +545,8 @@ export function createPedestrianSystem(
   const random = createSeededRandom(options.seed ?? 0x11_2026);
   const agentsById = new Map<string, LocalPedestrian>();
   let hazards: readonly Vec3[] = [];
+  let obstacles: readonly PedestrianObstacle[] = [];
+  const currentObstacles = () => obstacles;
   let reactions = 0;
   let updates = 0;
   let lastUpdateMs = 0;
@@ -468,6 +560,7 @@ export function createPedestrianSystem(
       reactionSeconds,
       wanderIdleSeconds,
       canCross,
+      obstacles: currentObstacles,
     });
     agentsById.set(agent.id, agent);
     return agent;
@@ -609,6 +702,17 @@ export function createPedestrianSystem(
     setHazards(positions) {
       hazards = positions.map((position) => ({ x: position.x, y: position.y, z: position.z }));
     },
+    setObstacles(list) {
+      // Only cars near this crowd's graph matter; keep the per-agent scan short.
+      const { minX, maxX, minZ, maxZ } = nav.bounds;
+      obstacles = list.filter(
+        ({ position: p, halfLength }) =>
+          p.x > minX - halfLength - 2 &&
+          p.x < maxX + halfLength + 2 &&
+          p.z > minZ - halfLength - 2 &&
+          p.z < maxZ + halfLength + 2,
+      );
+    },
     setRiding(id, riding, position) {
       const agent = agentsById.get(id);
       if (!agent) return false;
@@ -651,6 +755,7 @@ export function createPedestrianSystem(
     clear() {
       agentsById.clear();
       hazards = [];
+      obstacles = [];
       reactions = 0;
       updates = 0;
       lastUpdateMs = 0;

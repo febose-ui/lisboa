@@ -226,7 +226,10 @@ async function boot() {
     physics: rapier,
     events,
     gripAt: world?.tyreGrip,
-    onHorn: (source) => audio?.honk(source.state.position),
+    onHorn: (source) => {
+      audio?.honk(source.state.position);
+      crowd?.honk(source.state.position);
+    },
   });
   const carStart = real
     ? {
@@ -1249,6 +1252,7 @@ async function boot() {
           velocity: state.velocity,
           halfWidth: motor.spec.halfExtents.x,
           halfLength: motor.spec.halfExtents.z,
+          heading: state.heading,
         });
       } else if (walking) {
         const state = player.state;
@@ -1268,6 +1272,7 @@ async function boot() {
           velocity: state.velocity,
           halfWidth: motor.spec.halfExtents.x,
           halfLength: motor.spec.halfExtents.z,
+          heading: state.heading,
         });
       }
       traffic?.step(

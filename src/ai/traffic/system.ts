@@ -28,6 +28,31 @@ import {
   type SignalPlan,
 } from "./signals";
 import { assessTrafficHazards } from "./reactions";
+
+/** Half body widths for the hazard sweep, matching the vehicle specs. */
+const TRAFFIC_HALF_WIDTH_M: Readonly<Record<VehicleType, number>> = {
+  hatchback: 0.84,
+  taxi: 0.86,
+  van: 1,
+  motorbike: 0.32,
+  bus: 1.25,
+  police: 0.88,
+};
+
+/** Lane pose `distanceM` along the path, carried straight on past its end. */
+function laneAhead(path: LanePath, distanceM: number) {
+  if (distanceM <= path.lengthM) {
+    const sample = sampleLane(path, distanceM);
+    return { x: sample.position.x, z: sample.position.z, heading: sample.heading };
+  }
+  const end = sampleLane(path, path.lengthM);
+  const extra = distanceM - path.lengthM;
+  return {
+    x: end.position.x - Math.sin(end.heading) * extra,
+    z: end.position.z - Math.cos(end.heading) * extra,
+    heading: end.heading,
+  };
+}
 import {
   DEFAULT_TRAFFIC_CONFIG,
   type TrafficConfig,
@@ -559,6 +584,13 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
       state,
       profile.lengthM,
       order?.contact ? obstacles.filter(({ kind }) => kind !== "player") : obstacles,
+      {
+        halfWidth: TRAFFIC_HALF_WIDTH_M[member.type],
+        at: (ahead) =>
+          ahead <= 0
+            ? { x: state.position.x, z: state.position.z, heading: state.heading }
+            : laneAhead(member.path, member.distanceM + ahead),
+      },
     );
     let desired = hazard.closeBehind ? cruise * 1.14 : cruise;
     if (order) desired = order.mode === "search" ? cruise * 0.75 : Math.max(12, cruise * 1.4);
@@ -677,6 +709,8 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     let brake = 0;
     if (desired > speed + 0.1) throttle = Math.min(1, (desired - speed) * config.throttleGain);
     else if (desired < speed - 0.1) brake = Math.min(1, (speed - desired) * config.brakeGain);
+    // Held at a stop: without it a car waiting on one of Lisbon's slopes rolls back.
+    if (desired < 0.2 && speed < 0.6) brake = 1;
 
     vehicle.setInputs({
       throttle,

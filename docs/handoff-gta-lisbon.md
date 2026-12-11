@@ -95,8 +95,8 @@ Checks (all must pass before a commit): `npm run lint`, `npm run format:check`, 
 | C2 Living Praça do Comércio           | done  | `8e25e1f` |
 | C3 Ground and calçada readability     | done  | `9a8abb9` |
 | C4 Landmarks at the spawn             | done  | `2e08afd` |
-| C5 Arcades, façades and light         | done  | see C5    |
-| C6 Characters and reactions           | open  |           |
+| C5 Arcades, façades and light         | done  | `b6961c2` |
+| C6 Characters and reactions           | done  | see C6    |
 | C7 HUD cleanup                        | open  |           |
 | C8 Onboarding and first ten minutes   | open  |           |
 | C9–C14                                | open  |           |
@@ -1110,6 +1110,68 @@ Lint, format, build and 773 unit tests (1 skip) passed. The fixture smoke ran 10
 - Café tables stay outside the gallery; a row under the arches would suit the Martinho-style
   terraces.
 
+## R7 C6: characters and reactions (2026-12-11)
+
+**What was wrong.**
+
+- Pedestrians walked straight through cars: the player's car left on a pavement, the Praça's
+  parked cars and stopped traffic.
+- Too many red tops: 4 of the 16 shirt colours in the palette were red-family.
+- People ignored the horn.
+- Found while checking the fix: a traffic car rammed the player's car left across a Baixa street at
+  8 m/s, shoved it 12 m and stayed jammed against it.
+
+**Causes and fixes.**
+
+- **Walking round cars** (`src/ai/peds/system.ts`).
+  - Each crowd now gets a list of car footprints: moving and stopped traffic, the player's car and
+    the Praça's parked cars (`setObstacles`, fed from `lisbon-people.ts` using each car's
+    `vehicleSpec` half-extents).
+  - After every step, `clearOfObstacles` pushes a walker out of any footprint plus 0.4 m, along
+    the axis of least penetration.
+  - A walker that makes no progress for 2.2 s drops its route and idles briefly, then picks
+    another.
+- **Palette** (`PEDESTRIAN_PALETTE` in `batch.ts`). There are now 16 Lisbon street colours: navy,
+  charcoal, greys, cream, sand, tan, denim, olive, teal, mustard, sage and brown. Burgundy and
+  terracotta are the only red-family tops (2 of 16). A test measures the red share in sRGB.
+- **Horn.** `onHorn` also calls `crowd.honk`, which startles walkers within 11 m and the square's
+  crowd within 13 m.
+- **Traffic sees a car across its lane** (`sweepContact` in `src/ai/traffic/reactions.ts`).
+  - The hazard check used to cast a straight ray along the car's heading. It also treated every
+    obstacle as long along the lane.
+  - Each traffic car now also sweeps its own body along its lane path (`laneAhead`, carried straight
+    on past the edge's end).
+  - The obstacle's footprint is oriented by its `heading`, which the player's car now reports
+    whether driven or parked.
+  - A car stopped with a zero target holds its brake, so it no longer rolls back on a slope.
+
+**Verified** in Metal Chromium at 12:00:
+
+- With the player's car stopped in a Baixa street, 3,168 pedestrian samples over 20 s came no
+  closer than 3.15 m to the car's centre. None were inside it.
+- [Traffic, before → after](screenshots/r7/c6-traffic-before-after.jpg). Before, traffic-14 hit
+  the player's car. After, it stops 3 m short and holds.
+- [Crowd at the Praça](screenshots/r7/c6-crowd.jpg).
+
+`perf-lisbon.mjs balanced` held 60 fps at all four spots (Praça 165 draws).
+
+New tests:
+
+- footprint push-out, and a walker never crossing a car parked across its path
+  (`system.test.ts`);
+- the palette's red share (`batch.test.ts`);
+- traffic braking for a car across a bending lane, ignoring it once the lane bends away, and
+  driving off from rear contact (`reactions.test.ts`).
+
+Lint, format, build and 779 unit tests (1 skip) passed. The fixture smoke ran 1338 frames, Lisbon
+306 and Bica 638, all with zero browser errors.
+
+**Open.**
+
+- Grass shows on the arcade gallery floor: the C4 open-ground splat reaches under the set-back
+  ground floor.
+- Café chairs and a bench clip into a bin and a table at the west wing.
+
 ## Performance baselines
 
 Fixture budget (`npm run perf:budget -- --skip-build`, SwiftShader, before any G11 work): ready
@@ -1138,7 +1200,6 @@ numbers to drive down for a 2020-class laptop GPU.
 - Bbox south edge is z = 3090 (38.68° N): the bridge's south end (z ≈ 3118) and Cristo Rei
   (z ≈ 3212) are just outside the streamed terrain. The bridge is bounded by a closed toll barrier
   at z ≈ 3078; Cristo Rei stands on an authored headland block.
-- Santa Justa reads as a dark silhouette when backlit.
 - Trams on single-track sections can overlap a tram running the other way (both directions use
   their own mapped track where OSM has two). Transit retains its slow fallback when a traffic car obstructs a shared track.
 - Elevador da Glória is shown in service; OSM marks it out of use since the 3 Sep 2025 accident.

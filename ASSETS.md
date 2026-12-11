@@ -93,3 +93,5 @@ The flag on the castle keep is a simple two-field banner.
 
 The R7 Praça arcade gallery (arches, soffit, shopfronts, lanterns) and the lamp light pools are
 original procedural geometry and textures. The gallery follows the mapped OSM wing footprints.
+
+The R7 pedestrian clothing palette is an original choice of flat colours.

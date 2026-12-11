@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createPedestrianSystem } from "./system";
+import { PEDESTRIAN_CLEARANCE_M, clearOfObstacles, createPedestrianSystem } from "./system";
 import { createPlazaFixture } from "./fixtures";
 
 const fixture = createPlazaFixture();
@@ -31,6 +31,50 @@ describe("PedestrianSystem", () => {
     expect(distance(pedestrian.state.position, goal.position)).toBeLessThan(0.01);
     expect(distance(pedestrian.state.position, goal.position)).toBeLessThan(initial);
     expect(system.metrics().pathsRequested).toBeGreaterThan(0);
+  });
+
+  it("pushes a point out of a car footprint along its shortest way out (R7 C6)", () => {
+    const car = { position: { x: 0, y: 0, z: 0 }, heading: 0, halfLength: 2.2, halfWidth: 0.9 };
+    // Heading 0 faces −Z, so the car's length lies along z and its width along x.
+    const side = clearOfObstacles({ x: 0.5, y: 0, z: 0.3 }, [car])!;
+    expect(side.x).toBeCloseTo(0.9 + PEDESTRIAN_CLEARANCE_M, 2);
+    expect(side.z).toBeCloseTo(0.3);
+    const nose = clearOfObstacles({ x: 0.1, y: 0, z: -2.3 }, [car])!;
+    expect(nose.z).toBeCloseTo(-(2.2 + PEDESTRIAN_CLEARANCE_M), 2);
+    expect(clearOfObstacles({ x: 3, y: 0, z: 0 }, [car])).toBeUndefined();
+    // A car on a deck above does not block the street below.
+    expect(clearOfObstacles({ x: 0, y: -6, z: 0 }, [car])).toBeUndefined();
+  });
+
+  it("never walks through a car parked across the path (R7 C6)", () => {
+    const system = createPedestrianSystem({ navData: fixture.navData, maxPedestrians: 8 });
+    const start = fixture.spawnPoints[0]!;
+    const goal = fixture.spawnPoints[fixture.spawnPoints.length - 1]!;
+    const walker = system.spawn({ ...start, id: "blocked", position: { ...start.position } });
+    walker.setDestination(goal.position);
+    // Park across the first leg, a few metres ahead of the walker.
+    walker.step(0.5);
+    const p = walker.state.position;
+    const v = walker.state.velocity;
+    const speed = Math.hypot(v.x, v.z) || 1;
+    const centre = { x: p.x + (v.x / speed) * 4, y: p.y, z: p.z + (v.z / speed) * 4 };
+    const heading = Math.atan2(-v.z / speed, v.x / speed);
+    const car = { position: centre, heading, halfLength: 2.3, halfWidth: 1 };
+    system.setObstacles([car]);
+    let deepest = Infinity;
+    for (let i = 0; i < 30 * 40; i++) {
+      system.update(1 / 30);
+      const q = walker.state.position;
+      const fx = -Math.sin(heading);
+      const fz = -Math.cos(heading);
+      const dx = q.x - centre.x;
+      const dz = q.z - centre.z;
+      const along = Math.abs(dx * fx + dz * fz) - car.halfLength;
+      const across = Math.abs(dx * -fz + dz * fx) - car.halfWidth;
+      deepest = Math.min(deepest, Math.max(along, across));
+    }
+    // Never closer to the bodywork than the clearance (minus float slack).
+    expect(deepest).toBeGreaterThan(PEDESTRIAN_CLEARANCE_M - 0.01);
   });
 
   it("uses the contract heading convention: zero faces -Z", () => {

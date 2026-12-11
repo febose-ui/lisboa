@@ -77,8 +77,15 @@ C5 opens the arcades and lights the square:
 
 All four perf spots hold 60 fps at Balanced, by day and at 22:00.
 
-The unit baseline is 773 passing tests plus one skip.
-[R7 report](docs/handoff-gta-lisbon.md#r7-c5-arcades-façades-and-light-2026-12-11)
+C6 keeps people and cars apart:
+
+- pedestrians walk round traffic, the player's car and the Praça's parked cars, and step aside
+  for the horn;
+- red-family shirt colours are down from 4 of 16 to 2 of 16;
+- traffic now brakes for a car left across a curving lane instead of ramming it.
+
+The unit baseline is 779 passing tests plus one skip.
+[R7 report](docs/handoff-gta-lisbon.md#r7-c6-characters-and-reactions-2026-12-11)
 
 | Worker          | Branch            | Round 1 state                      | Merged / blocker                                                                                                                                                                              |
 | --------------- | ----------------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

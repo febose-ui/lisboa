@@ -59,8 +59,15 @@ export interface PedestrianBatch {
   dispose(): void;
 }
 
+/**
+ * Coat and top colours, weighted like a Lisbon street rather than a uniform:
+ * mostly navy, black, greys, denim, cream and camel, with a few greens and
+ * only two warm reds (R7 C6: the old nine-colour set put a third of people in
+ * red).
+ */
 export const PEDESTRIAN_PALETTE = [
-  0x2f4858, 0x7a3b2e, 0xc9a227, 0x3c6e71, 0x8c5e58, 0xd9c5b2, 0x4c5b5e, 0xa44a3f, 0x5c6b73,
+  0x1f2a3a, 0x2b2b2e, 0x4a4f55, 0x8a8f94, 0xe7e3da, 0xcdbb9a, 0x9a8463, 0x3e5872, 0x6f8fae,
+  0x55603f, 0x2f5a57, 0xc9a227, 0x7d2f33, 0x9fb0a0, 0x5a3e36, 0xb46a55,
 ] as const;
 
 function hashId(id: string): number {
