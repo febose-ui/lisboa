@@ -570,7 +570,7 @@ Verification on this worktree (Apple M4, Chromium + Metal for the live consequen
   console or page errors. These Lisbon/Bica runs used the smoke tool's software renderer on a loaded
   machine, so their frame counts are not GPU performance measurements.
 
-### Police emergency street access (R6 follow-up)
+### Police emergency street access (R6 follow-up, `554e770`)
 
 - Pedestrian streets are part of the streamed traffic navigation graph, but only dispatched police
   (or a police car already leaving one) may use them. Civilian spawning and routing still reject

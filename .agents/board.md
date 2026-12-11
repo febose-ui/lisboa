@@ -11,6 +11,8 @@
 
 ## Handoff log
 
+- Overnight lead R6 police access `554e770` let dispatched police use pedestrian streets and cautious emergency contraflow while civilians keep access rules; unmarked single lanes are now centred. 727 tests plus one skip, lint, format, build, live consequences and three smokes passed. Next: choose another post-G12 gameplay/visual/performance improvement.
+
 - Overnight lead R6 police consequences `45842a7` finished the carried police slice: patrol cars deploy wall-following foot officers, close arrest leads to real PSP release, severe injury leads to hospital discharge, and pursuit lane-end behaviour is fixed. 725 tests plus one skip, lint, format, build, live browser consequences and three smokes passed. Next: improve long-range police routing and continue post-G12 gameplay polish.
 
 - Overnight lead R4 G11 `a2aacce` moved binary tile decoding to a worker and reduced distant rendering work. Apple M4 Balanced, both fixture budget runs and the matched Baixa road masks are documented in the handoff. G12 covers the camera, weather, recovery and onboarding.
