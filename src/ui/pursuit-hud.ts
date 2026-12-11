@@ -7,7 +7,7 @@ import { translate } from "./game-shell";
 export interface RadarBlip {
   readonly x: number;
   readonly z: number;
-  readonly kind: "car" | "police" | "mission" | "waypoint";
+  readonly kind: "car" | "police" | "mission" | "waypoint" | "garage";
 }
 
 interface HudStatus {
@@ -34,6 +34,7 @@ const BLIP_COLOURS: Readonly<Record<RadarBlip["kind"], string>> = {
   police: "#5aa8ff",
   mission: "#ffd785",
   waypoint: "#f08a5d",
+  garage: "#c7a0ff",
 };
 /** Radar zoom in pixels per metre: close on foot, wider at speed. */
 const WALK_SCALE = 1.4;
@@ -197,7 +198,8 @@ export function createPursuitHud(game: HTMLElement, graph: RoadGraph, radar: Rad
         let x = dx * cos - dz * sin;
         let y = dx * sin + dz * cos;
         const out = Math.hypot(x, y);
-        const pinned = blip.kind === "mission" || blip.kind === "waypoint";
+        const pinned =
+          blip.kind === "mission" || blip.kind === "waypoint" || blip.kind === "garage";
         if (out > rim) {
           if (!pinned) continue;
           x = (x / out) * rim;
@@ -222,6 +224,8 @@ export function createPursuitHud(game: HTMLElement, graph: RoadGraph, radar: Rad
           context.closePath();
         } else if (blip.kind === "car") {
           context.roundRect(half + x - 7 * u, half + y - 5 * u, 14 * u, 10 * u, 3 * u);
+        } else if (blip.kind === "garage") {
+          context.rect(half + x - 6 * u, half + y - 6 * u, 12 * u, 12 * u);
         } else if (blip.kind === "police") {
           context.arc(half + x, half + y, 6 * u, 0, 2 * Math.PI);
         } else {

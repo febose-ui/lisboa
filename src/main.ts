@@ -16,6 +16,7 @@ import {
   type Outcome,
 } from "./gameplay/consequences";
 import { districtAt } from "./world/districts";
+import { createDistrictHeat } from "./gameplay/heat";
 import { createStubScene } from "./stubs/scene";
 import { createChunkStreamer } from "./stubs/world";
 import {
@@ -312,6 +313,28 @@ async function boot() {
         )
       : undefined,
   ]);
+  // District heat (R7 C10): notoriety lives in the save's stats as `heat:<district>`.
+  const districtHeat = missions
+    ? createDistrictHeat((point) => districtAt(point).id, {
+        keys: () =>
+          [...missions.stats.keys()]
+            .filter((key) => key.startsWith("heat:"))
+            .map((key) => key.slice(5)),
+        get: (id) => missions.stat(`heat:${id}`),
+        set: (id, value) => missions.setStat(`heat:${id}`, value),
+      })
+    : undefined;
+  // Repaint garages (R7 C10): doors are fitted to façades as their tiles stream in.
+  const garageSites = real
+    ? await import("./stubs/lisbon-garages").then(({ createGarages }) =>
+        createGarages(scene, streamer, terrain),
+      )
+    : undefined;
+  const garageService = garageSites
+    ? await import("./gameplay/garages").then(({ createGarageService }) =>
+        createGarageService(() => garageSites.garages),
+      )
+    : undefined;
   const [police, pursuitHud, officers] =
     traffic && missions && contacts
       ? await Promise.all([
@@ -320,6 +343,7 @@ async function boot() {
               wanted: missions,
               traffic,
               probe: contacts.obstacleProbe,
+              heat: districtHeat,
               *civilians() {
                 for (const { state } of crowd?.agents() ?? []) {
                   if (state.activity !== "ride") yield state.position;
@@ -835,9 +859,67 @@ async function boot() {
     const kerb = { x: -40.9, y: 0, z: -61.9 };
     motor.reset({ ...kerb, y: groundHeight(kerb) }, 1.867);
   }
+  /** Repaint garages (R7 C10): out of sight, a paid repaint clears the heat. */
+  function repaintGarage(
+    delta: number,
+    position: Vec3,
+    driving: boolean,
+    speedMps: number,
+    observed: boolean,
+  ) {
+    if (!garageService || !missions) return;
+    const event = garageService.update(
+      delta,
+      {
+        position,
+        driving,
+        speedMps,
+        observed,
+        wantedLevel: police?.state.level ?? 0,
+        moneyEur: missions.snapshot.moneyEur,
+      },
+      motorVisual?.paintColour?.(),
+    );
+    if (event.kind === "none") return;
+    const name = event.garage.name;
+    if (event.kind === "hint") {
+      const cost = event.garage.costEur;
+      flash(
+        event.reason === "watched"
+          ? tr(`${name}: not while the police can see you`, `${name}: não com a polícia a ver`)
+          : event.reason === "money"
+            ? tr(`${name}: a repaint costs €${cost}`, `${name}: a pintura custa ${cost} €`)
+            : event.reason === "slow"
+              ? tr(`${name}: stop in the doorway`, `${name}: pare à porta`)
+              : tr(
+                  `${name} · repaints for cars the police are after`,
+                  `${name} · pinta carros procurados pela polícia`,
+                ),
+      );
+    } else if (event.kind === "working") {
+      const percent = Math.round(event.progress * 100);
+      flash(tr(`${name}: repainting… ${percent}%`, `${name}: a pintar… ${percent}%`));
+    } else {
+      missions.charge(event.costEur);
+      missions.clearWanted();
+      motorVisual?.setPaint?.(event.colour);
+      missions.setStat("garage:repaints", (missions.stat("garage:repaints") ?? 0) + 1);
+      missions.autosave();
+      flash(
+        tr(
+          `Repainted · −€${event.costEur} · the police lost the description`,
+          `Pintado · −${event.costEur} € · a polícia perdeu a descrição`,
+        ),
+      );
+    }
+  }
   /** The player's parked car, police cars while wanted, and the map waypoint. */
   function radarBlips(driving: boolean, wanted: number) {
     const blips: RadarBlip[] = [];
+    // While wanted, the repaint garages show on the radar rim.
+    if (wanted > 0)
+      for (const garage of garageSites?.garages ?? [])
+        blips.push({ x: garage.door.x, z: garage.door.z, kind: "garage" });
     if (!driving && motor) blips.push({ ...motor.state.position, kind: "car" });
     if (wanted > 0)
       for (const car of traffic?.snapshots ?? [])
@@ -1510,6 +1592,8 @@ async function boot() {
         heading: actor.heading,
         speedMps: driving ? Math.abs(v.speedMps) : walking ? (walker?.motion.speed ?? 0) : 0,
         driving,
+        // Among the passengers of a tram, a patrol cannot pick the suspect out.
+        hidden: ride?.kind === "tram",
       },
       () => {
         const limit = nearestRoad(streamer.loaded.values(), p, { maxDistance: 12 })?.edge.speedKph;
@@ -1552,7 +1636,10 @@ async function boot() {
           ),
         },
         observed,
+        districtHeat?.tuning(p),
       );
+      districtHeat?.step(frameSeconds);
+      if (garageService) repaintGarage(frameSeconds, p, driving, Math.abs(v.speedMps), !!observed);
     }
     let detaining = 0;
     let arrestNear = Infinity;
@@ -1918,6 +2005,7 @@ async function boot() {
       },
       /** Streams the destination, then places the player (and car when driving). */
       async teleport(x: number, z: number, heading = 0, drive = false) {
+        if (![x, z, heading].every(Number.isFinite)) throw new Error("teleport needs finite x, z");
         travelling = true;
         try {
           await streamer.update({ x, z });
@@ -2186,7 +2274,26 @@ async function boot() {
       },
       /** Reports a witnessed crime of `severity` heat (0.09 speeding … 0.34 collision). */
       crime(severity: number) {
-        return missions?.reportCrime(severity).level;
+        const at = actorPosition();
+        return missions?.reportCrime(districtHeat ? districtHeat.crime(at, severity) : severity)
+          .level;
+      },
+      /** Repaint garages fitted so far and district notoriety (R7 C10). */
+      get garages() {
+        return garageSites?.garages ?? [];
+      },
+      get districtHeat() {
+        return districtHeat?.save() ?? {};
+      },
+      get repaints() {
+        return missions?.stat("garage:repaints") ?? 0;
+      },
+      get money() {
+        return missions?.snapshot.moneyEur ?? 0;
+      },
+      addMoney(amountEur: number) {
+        missions?.pay(amountEur);
+        return missions?.snapshot.moneyEur;
       },
       injure(amount: number) {
         missions?.injure(amount);
@@ -2217,6 +2324,7 @@ async function boot() {
           z: +pose.position.z.toFixed(2),
           speed: +(motor?.state.speedMps ?? 0).toFixed(2),
           contacts: pose.wheels.filter((wheel) => wheel.contact).length,
+          colour: motorVisual?.paintColour?.(),
           onDeck: Number(game!.dataset.wheelsOnDeck ?? 0),
         };
       },

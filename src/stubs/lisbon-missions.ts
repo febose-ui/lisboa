@@ -11,6 +11,7 @@ import {
 import type { EventBus, TerrainSampler, Vec3 } from "../contracts";
 import { createGameplaySystem, createMissionBriefs } from "../gameplay";
 import type { GameLanguage } from "../ui/game-settings";
+import type { WantedStepTuning } from "../gameplay/wanted";
 import {
   AZULEJO_TILES,
   LISBON_STORY,
@@ -281,6 +282,14 @@ export function createLisbonMissions(
     },
     reportCrime: system.reportCrime,
     clearWanted: () => system.clearWanted(),
+    /** Numeric progress kept in the save, such as district notoriety. */
+    stat: (key: string) => system.stat(key),
+    setStat: (key: string, value: number | undefined) => system.setStat(key, value),
+    get stats() {
+      return system.stats;
+    },
+    /** Writes the autosave now, for example after a paid repaint. */
+    autosave,
     get health() {
       return system.snapshot.health;
     },
@@ -293,6 +302,11 @@ export function createLisbonMissions(
     /** Takes a fine or bill from the wallet and saves the result. */
     charge(amountEur: number) {
       if (amountEur > 0) system.addMoney(-amountEur);
+      autosave();
+    },
+    /** Adds earnings to the wallet and saves the result. */
+    pay(amountEur: number) {
+      if (amountEur > 0) system.addMoney(amountEur);
       autosave();
     },
     failActive: () => system.fail(),
@@ -319,7 +333,7 @@ export function createLisbonMissions(
       system.updatePosition(currentFrame.position);
       system.takePhoto(objective.targetId);
     },
-    step(delta: number, frame: MissionFrame, observedByPolice = false) {
+    step(delta: number, frame: MissionFrame, observedByPolice = false, heat?: WantedStepTuning) {
       if (restoring) return;
       currentFrame = frame;
       sinceDamage += delta;
@@ -328,7 +342,7 @@ export function createLisbonMissions(
         sinceDamageS: sinceDamage,
       });
       if (regained > 0) system.heal(regained);
-      system.step(delta, observedByPolice);
+      system.step(delta, observedByPolice, heat);
       enterStage(frame);
       updateStoryObjective(system, frame);
       enterStage(frame);

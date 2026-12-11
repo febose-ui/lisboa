@@ -23,6 +23,10 @@ export interface VehicleVisual {
   /** Lamp glow: 0 off, 1 dipped beam. Brake lamps brighten with `braking`. */
   setLights(headlights: number, braking?: boolean): void;
   setBeacon?(time: number | undefined): void;
+  /** Repaints the body and roof panels (R7 C10 repaint garages). */
+  setPaint?(colour: number): void;
+  /** Current body colour as 0xRRGGBB. */
+  paintColour?(): number;
   updateDamage(vehicle: VehicleHandle, delta: number): void;
   dispose(): void;
 }
@@ -336,6 +340,13 @@ export function createVehicleVisual(
     wheels,
     updateDamage: damage.update,
     setBeacon: beacon,
+    setPaint(colour: number) {
+      paint.body.color.setHex(colour);
+      paint.roof.color.setHex(colour);
+    },
+    paintColour() {
+      return paint.body.color.getHex();
+    },
     setLights(headlights: number, braking = false) {
       paint.headlight.emissiveIntensity = 0.05 + 2.6 * headlights;
       paint.taillight.emissiveIntensity = braking ? 2.4 : 0.08 + 0.9 * headlights;

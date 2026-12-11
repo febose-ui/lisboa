@@ -106,8 +106,21 @@ C9 gives the city a daily rhythm:
 It also fixes the missing traffic in Baixa and Chiado. A 10-minute soak (`tools/play/soak-lisbon.mjs`)
 runs eight district-and-hour stops with no deadlocks.
 
-The unit baseline is 805 passing tests plus one skip (110 files).
-[R7 report](docs/handoff-gta-lisbon.md#r7-c9-living-city-systems-2026-12-11)
+C10 deepens the chase:
+
+- heat now depends on the district: the Baixa, the Avenida and Belém press harder, while Alfama,
+  Mouraria and the Castelo lanes let go sooner; repeat trouble in one district builds notoriety that
+  is saved with the game;
+- escapes are about sight: breaking line of sight in the lanes, riding inside a 28E tram, or walking
+  calmly instead of running;
+- three invented back-street repaint garages: drive into the bay out of sight, pay €150, and the car
+  leaves another colour with the heat cleared.
+
+A scripted chase (`tools/play/chase.mjs`) reaches five stars in the Baixa, loses the police in
+Alfama and repaints at a garage. There are no helicopters or river police (D097).
+
+The unit baseline is 824 passing tests plus one skip (114 files).
+[R7 report](docs/handoff-gta-lisbon.md#r7-c10-deeper-crime-and-police-play-2026-12-11)
 
 | Worker          | Branch            | Round 1 state                      | Merged / blocker                                                                                                                                                                              |
 | --------------- | ----------------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -99,8 +99,9 @@ Checks (all must pass before a commit): `npm run lint`, `npm run format:check`, 
 | C6 Characters and reactions           | done  | `1aa51ec` |
 | C7 HUD cleanup                        | done  | `930c691` |
 | C8 Onboarding and first ten minutes   | done  | `7cfe4da` |
-| C9 Living city systems                | done  | see C9    |
-| C10–C14                               | open  |           |
+| C9 Living city systems                | done  | `76839b7` |
+| C10 Deeper crime and police play      | done  | see C10   |
+| C11–C14                               | open  |           |
 
 ## G1 play audit (2026-12-10, Apple M4, Chromium + Metal, 1280×720 and 1920×1080)
 
@@ -1356,6 +1357,82 @@ beyond 420 m. The run ends with a viewport screenshot at each stop:
 
 **Checks.** Lint, format, build, 805 unit tests (one skip) and the three smokes passed.
 
+## R7 C10: deeper crime and police play (2026-12-11)
+
+**What was missing.** Heat rose and fell the same way everywhere: a crash on the Avenida and one
+in an Alfama lane cost the same, and the only way out was to stay unseen for six seconds anywhere.
+A tram ride gave no cover, walking calmly past a patrol was as visible as sprinting, and there was
+nothing to do with money while wanted.
+
+**What changed.**
+
+- **District heat** (`src/gameplay/heat.ts`):
+  - Each district has a police presence: Baixa 1.35, Avenida and Marquês 1.3, Belém 1.2, Chiado
+    1.15, ordinary 1, Bairro Alto and Bica 0.75, Castelo 0.7, Mouraria 0.65, Alfama 0.6, Monsanto
+    0.45.
+  - Presence multiplies a reported crime's heat and the cool-off, and divides the decay, so the busy
+    centre presses and the old lanes let go.
+  - Every crime adds notoriety to its district (0–1, fading over about ten minutes). Notoriety makes
+    the next crime there hotter and the heat stickier.
+  - Notoriety is saved with the game as `heat:<district>` entries in a new numeric `stats` map in
+    the gameplay save (schema and parser updated; bad values are dropped with a warning).
+  - The radar's search circle grows with presence.
+- **Line-of-sight escapes** (`src/gameplay/police.ts`):
+  - The probe already blocked sight through buildings, so Alfama's turns break a chase on their own.
+  - Riding inside a 28E tram hides the player from patrols (`hidden`).
+  - On foot, a patrol picks out a calm walker only within 40 % of its usual sight radius; running
+    is seen at 80 %, driving at full range.
+- **Repaint garages** (`src/gameplay/garages.ts`, `src/stubs/lisbon-garages.ts`):
+  - Three invented back-street businesses: Oficina do Chafariz (Alfama), Pinturas Martim
+    (Mouraria) and Garagem Boa Hora (Santos).
+  - When an anchor's tile loads, the door is fitted to the nearest building wall that faces a
+    drivable street. The roller door, blue posts, lamp and painted sign go on that façade, and a bay
+    is marked on the near lane in front of it.
+  - Stop in the bay while wanted and out of every patrol's sight, and the crew repaints the car in
+    2.5 s for €150. The heat clears and the car takes a clearly different colour. One job per visit.
+  - Notices say why a garage refuses (seen, no money, not stopped, not wanted), in PT and EN.
+  - While wanted, the garages show as purple squares pinned to the radar rim.
+- **No helicopters or river police** (D097): a helicopter would cancel the lane escape, and the
+  river has no pursuit play yet.
+- **QA hooks:** `garages`, `districtHeat`, `repaints`, `money`, `addMoney`, and `car.colour`. The QA
+  `crime` now goes through district heat. `teleport` rejects non-finite coordinates (a script bug
+  sent NaN and blanked the world).
+
+**Pursuit tests** (`src/gameplay/pursuit.test.ts`, six scripted chases against the real police
+response and wanted system):
+
+- three witnessed crashes reach four stars in the Baixa; in sight, three units pursue and intercept;
+  out of sight in Alfama they switch to search and the heat clears in under 45 s;
+- the same heat clears in under 60 % of the time in Alfama compared with the Baixa;
+- presence and notoriety scale reported crimes;
+- a tram hides the suspect even in a patrol's line of sight;
+- a calm walker is not seen at 40 m where a runner is;
+- a garage refuses while watched and repaints once sight is lost.
+
+**Scripted chase in the real game** (`node tools/play/chase.mjs [dir]`, dev build, Apple M4,
+Chromium + Metal, 1280×800):
+
+```
+heat: level 5
+response: 3 units (pursuit, blockade, blockade)
+hiding on Rua de Santiago
+alleys: lost them in 62 s
+garages fitted: Oficina do Chafariz, Pinturas Martim
+Oficina do Chafariz: repainted and clear
+paint: 3043176 → 13218428
+```
+
+Over three runs the Alfama escape took 53, 57 and 62 s, counted from leaving the Baixa (about
+750 m of driving in short hops, then lying low). The garage run also checks that the job costs
+exactly €150 and that the heat reads zero afterwards.
+
+![Scripted chase: five stars, lying low in Alfama, repainted](screenshots/r7/c10-chase-grid.jpg)
+
+**Known issue seen in shot 1:** at Rua da Prata (−60, −250) a traffic-signal head sits between
+the chase camera and the car. This was not changed by C10 and is listed under Known issues.
+
+**Checks.** Lint, format, build, 824 unit tests (one skip) and the three smokes passed.
+
 ## Performance baselines
 
 Fixture budget (`npm run perf:budget -- --skip-build`, SwiftShader, before any G11 work): ready
@@ -1388,6 +1465,8 @@ numbers to drive down for a 2020-class laptop GPU.
   their own mapped track where OSM has two). Transit retains its slow fallback when a traffic car obstructs a shared track.
 - Elevador da Glória is shown in service; OSM marks it out of use since the 3 Sep 2025 accident.
   It is presented as everyday heritage transport only — no mission or destruction involves it.
+- A traffic-signal head can sit between the chase camera and the car on Rua da Prata near
+  (−60, −250) (seen in the R7 C10 chase); camera collision ignores signal geometry.
 - Lisbon smoke frame counts vary 130–260 on SwiftShader depending on machine load; G11 measures
   on the GPU instead.
 

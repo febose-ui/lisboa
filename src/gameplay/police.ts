@@ -1,5 +1,6 @@
 import type { PoliceOrder, TrafficVehicleSnapshot } from "../ai/traffic";
 import type { Vec2, Vec3 } from "../contracts";
+import type { HeatTuning } from "./heat";
 import type { WantedState } from "./wanted";
 
 export const CRIMES = { speeding: 0.09, assault: 0.18, theft: 0.26, collision: 0.34 };
@@ -36,6 +37,11 @@ interface Options {
   readonly traffic: PoliceTraffic;
   readonly probe: SightProbe;
   readonly civilians: () => Iterable<Vec3>;
+  /** District heat: scales reported crimes and the search by where they happen. */
+  readonly heat?: {
+    crime(point: Vec2, baseHeat: number): number;
+    tuning(point: Vec2): HeatTuning;
+  };
 }
 
 interface Subject {
@@ -43,9 +49,24 @@ interface Subject {
   readonly heading: number;
   readonly speedMps: number;
   readonly driving: boolean;
+  /**
+   * Out of every patrol's sight regardless of line of sight: riding inside a
+   * tram among the passengers, or inside a garage with the door down.
+   */
+  readonly hidden?: boolean;
 }
 
-export function createPoliceResponse({ wanted, traffic, probe, civilians }: Options) {
+/**
+ * How far a patrol can pick the suspect out. On foot, walking calmly blends
+ * into the crowd; running or driving stands out.
+ */
+export function sightRadius(level: number, subject: Pick<Subject, "driving" | "speedMps">) {
+  const base = 72 + 9 * level;
+  if (subject.driving) return base;
+  return base * (Math.abs(subject.speedMps) < 2.2 ? 0.4 : 0.8);
+}
+
+export function createPoliceResponse({ wanted, traffic, probe, civilians, heat }: Options) {
   let lastKnown: Vec3 | undefined;
   let observed = false;
   let observationTimer = 0;
@@ -53,6 +74,7 @@ export function createPoliceResponse({ wanted, traffic, probe, civilians }: Opti
   let speedingTimer = 0;
   let waitForDispatch = 0;
   let level = 0;
+  let search = 1;
   const dispatched = new Set<string>();
   const assignments = new Map<string, PoliceOrder>();
 
@@ -83,7 +105,7 @@ export function createPoliceResponse({ wanted, traffic, probe, civilians }: Opti
       if (!witnessed) return false;
     }
     const previousLevel = wanted.wanted.level;
-    level = wanted.reportCrime(CRIMES[kind]).level;
+    level = wanted.reportCrime(heat ? heat.crime(at, CRIMES[kind]) : CRIMES[kind]).level;
     lastKnown = at;
     responseTimer = 8;
     if (previousLevel === 0) waitForDispatch = 0;
@@ -134,13 +156,17 @@ export function createPoliceResponse({ wanted, traffic, probe, civilians }: Opti
       for (const id of assignments.keys()) {
         if (!alive.has(id)) dismiss(id);
       }
+      const radius = sightRadius(level, subject);
       const seen = new Set(
-        police
-          .filter(({ position }) => canWitness(position, subject.position, 72 + 9 * level, probe))
-          .map(({ id }) => id),
+        subject.hidden
+          ? []
+          : police
+              .filter(({ position }) => canWitness(position, subject.position, radius, probe))
+              .map(({ id }) => id),
       );
       observed = seen.size > 0;
       if (observed) lastKnown = subject.position;
+      search = heat ? heat.tuning(lastKnown).search : 1;
 
       const cover = police
         .filter(({ id }) => assignments.get(id)?.mode === "blockade")
@@ -192,7 +218,10 @@ export function createPoliceResponse({ wanted, traffic, probe, civilians }: Opti
       return {
         level,
         observed,
-        search: level && lastKnown ? { center: lastKnown, radius: 52 + level * 17 } : undefined,
+        search:
+          level && lastKnown
+            ? { center: lastKnown, radius: (52 + level * 17) * search }
+            : undefined,
         units: [...assignments].map(([id, order]) => ({ id, mode: order.mode })),
       };
     },
