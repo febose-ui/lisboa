@@ -49,6 +49,28 @@ describe("officer squad", () => {
     for (const { state } of squad.officers) expect(blocked(state.position)).toBe(false);
   });
 
+  it("follows a street route around a U-shaped block that traps wall-following", () => {
+    // A block from x 8–22, z −20–20 with a courtyard open towards the patrol car.
+    const blocked = ({ x, z }: { x: number; z: number }) =>
+      x > 8 && x < 22 && Math.abs(z) < 20 && !(x > 12 && Math.abs(z) < 14);
+    const street = [
+      { x: 30, z: 0 },
+      { x: 30, z: 26 },
+      { x: 0, z: 26 },
+      { x: 0, z: 0 },
+    ];
+    let requests = 0;
+    const route = (from: { x: number; z: number }, to: { x: number; z: number }) => {
+      requests += 1;
+      return [from, ...street, to];
+    };
+    const squad = createOfficerSquad({ blocked, route });
+    const closest = run(squad, 30);
+    expect(closest).toBeLessThan(1.5);
+    expect(requests).toBeGreaterThan(0);
+    for (const { state } of squad.officers) expect(blocked(state.position)).toBe(false);
+  });
+
   it("stands down when the wanted level clears and caps the squad size", () => {
     const squad = createOfficerSquad({ maxOfficers: 3 });
     run(squad, 0.2, {

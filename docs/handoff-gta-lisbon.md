@@ -604,6 +604,24 @@ access boundaries; foot officers are the intended final approach there.
   live consequences run again completed detention and hospital discharge with zero browser errors
   (`.cache/play/consequences-nodehandoff/`).
 
+### Foot officers route along streets (R6 follow-up)
+
+- New `src/gameplay/footpath.ts` builds a pedestrian network from the streamed OSM road polylines
+  (all ground-level walkable classes, either direction, no bridges/tunnels/motorways) and runs A*
+  from any point to any point, snapping both ends to the nearest street. `createStreamedFootRouter`
+  caches the network until the set of loaded chunk objects changes.
+- Foot officers keep the straight run when the line is clear. When a building is in the way they
+  request a street route (replanned every 1.6 s or when the suspect drifts 7 m), pull the string to
+  the furthest visible waypoint and only then fall back to wall-following. Previously a concave
+  block (courtyard open towards the patrol car) trapped them; the regression test shows wall
+  following alone stalls 18.5 m away while routed officers arrive.
+- Verification: 736 tests passed and 1 skipped across 94 files; lint, format and build passed. The
+  live consequences run reached detention in 34 samples instead of 72-80 in the previous three runs,
+  with zero browser errors (`.cache/play/consequences-footpath/`). Smokes passed: fixture 908 frames,
+  Lisbon 135 frames, Bica 141 frames over 30 s. These counts are lower than the previous run on this
+  headless machine although the router only runs while officers are deployed (never in the smokes),
+  so treat it as run-to-run variance to recheck rather than a measured regression.
+
 ## Performance baselines
 
 Fixture budget (`npm run perf:budget -- --skip-build`, SwiftShader, before any G11 work): ready

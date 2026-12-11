@@ -2,8 +2,10 @@ import type { PedestrianActivity, Vec2, Vec3 } from "../contracts";
 
 /**
  * Officers who leave a stopped patrol car and run the suspect down on foot.
- * Movement is a straight run that sidesteps building footprints; the caller
- * supplies the footprint test and ground height so this stays engine free.
+ * Movement is a straight run when the line is clear. Otherwise officers follow
+ * a street route from the optional `route` callback (pulling the string to the
+ * furthest visible waypoint) and fall back to wall-following. The caller
+ * supplies footprint, ground and routing so this stays engine free.
  */
 
 export interface OfficerState {
@@ -38,6 +40,8 @@ export interface SquadOptions {
   readonly blocked?: (point: Vec2) => boolean;
   readonly ground?: (point: Vec2) => number | undefined;
   readonly maxOfficers?: number;
+  /** Walkable route between two points, usually along mapped streets. */
+  readonly route?: (from: Vec2, to: Vec2) => readonly Vec2[] | undefined;
 }
 
 export interface OfficerHit {
@@ -53,6 +57,11 @@ const STEER_INTERVAL_S = 0.25;
 const STEER_TURNS = [1.15, 1.45, 1.75, 2.05, 2.35];
 const WALL_PROBE_M = 3.4;
 const STUMBLE_SECONDS = 2.4;
+/** Replan a street route at most this often, or sooner when the suspect moves away from its goal. */
+const REPLAN_S = 1.6;
+const REPLAN_DRIFT_M = 7;
+const WAYPOINT_REACHED_M = 1.3;
+const LOOKAHEAD_WAYPOINTS = 8;
 
 type TrackedOfficer = Officer & {
   steer: number;
@@ -60,6 +69,10 @@ type TrackedOfficer = Officer & {
   stumble: number;
   /** Wall-following side while the direct line is inside a building. */
   avoid: number;
+  /** Remaining street waypoints while the direct line is blocked. */
+  waypoints: Vec2[];
+  routeGoal: Vec2 | undefined;
+  routeAge: number;
 };
 
 function horizontalSpeed(velocity: Vec3): number {
@@ -126,6 +139,43 @@ export function createOfficerSquad(options: SquadOptions = {}) {
       }
     }
     return best;
+  }
+
+  function routedTarget(officer: TrackedOfficer, suspect: Vec3): Vec3 | undefined {
+    if (!options.route) return undefined;
+    const from = officer.state.position;
+    const goal = officer.routeGoal;
+    if (
+      officer.waypoints.length === 0 ||
+      officer.routeAge >= REPLAN_S ||
+      !goal ||
+      Math.hypot(goal.x - suspect.x, goal.z - suspect.z) > REPLAN_DRIFT_M
+    ) {
+      const route = options.route({ x: from.x, z: from.z }, { x: suspect.x, z: suspect.z });
+      officer.routeAge = 0;
+      officer.routeGoal = { x: suspect.x, z: suspect.z };
+      officer.waypoints = route ? route.slice(1).map(({ x, z }) => ({ x, z })) : [];
+    }
+    while (
+      officer.waypoints.length > 1 &&
+      Math.hypot(officer.waypoints[0]!.x - from.x, officer.waypoints[0]!.z - from.z) <
+        WAYPOINT_REACHED_M
+    )
+      officer.waypoints.shift();
+    if (officer.waypoints.length === 0) return undefined;
+    // Pull the string: aim at the furthest nearby waypoint with a clear line.
+    let target = 0;
+    const limit = Math.min(officer.waypoints.length, LOOKAHEAD_WAYPOINTS);
+    for (let index = limit - 1; index > 0; index -= 1) {
+      const point = officer.waypoints[index]!;
+      if (directLineClear(from, { x: point.x, y: from.y, z: point.z })) {
+        target = index;
+        break;
+      }
+    }
+    if (target > 0) officer.waypoints.splice(0, target);
+    const point = officer.waypoints[0]!;
+    return { x: point.x, y: from.y, z: point.z };
   }
 
   function removeOfficer(id: string) {
@@ -226,6 +276,9 @@ export function createOfficerSquad(options: SquadOptions = {}) {
             heading,
             stumble: 0,
             avoid: 0,
+            waypoints: [],
+            routeGoal: undefined,
+            routeAge: REPLAN_S,
             state: {
               id,
               position: { x: at.x, y, z: at.z },
@@ -271,9 +324,16 @@ export function createOfficerSquad(options: SquadOptions = {}) {
 
         if (state.activity !== "stumble") closest = Math.min(closest, distance);
         officer.steer -= delta;
+        officer.routeAge += delta;
         if (officer.steer <= 0) {
           officer.steer = STEER_INTERVAL_S;
-          const next = chooseHeading(state.position, suspect, officer.avoid);
+          const direct = directLineClear(state.position, suspect);
+          const target = (!direct && routedTarget(officer, suspect)) || suspect;
+          if (direct) {
+            officer.waypoints = [];
+            officer.routeGoal = undefined;
+          }
+          const next = chooseHeading(state.position, target, officer.avoid);
           if (next !== undefined) {
             officer.heading = next.heading;
             officer.avoid = next.avoid;

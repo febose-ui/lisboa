@@ -8,7 +8,7 @@ hospitals with a bill, and crash injury/health regeneration are wired through mi
 verification baseline is 725 passing tests plus one skip, with fixture, Lisbon and Bica browser
 smokes green. A follow-up keeps civilians off pedestrian streets while allowing dispatched police
 low-speed emergency access and cautious one-way contraflow; unmarked single-lane traffic is now
-centred correctly. The test baseline is 728 passing plus one skip, including a traffic intersection handoff regression.
+centred correctly. The test baseline is 736 passing plus one skip, including a traffic intersection handoff regression. Foot officers now follow streamed street routes around blocks instead of only wall-following.
 
 | Worker          | Branch            | Round 1 state                      | Merged / blocker                                                                                                                                                                              |
 | --------------- | ----------------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

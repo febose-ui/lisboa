@@ -308,11 +308,13 @@ async function boot() {
           import("./ui/pursuit-hud").then(({ createPursuitHud }) =>
             createPursuitHud(game, traffic.graph),
           ),
-          import("./stubs/lisbon-officers").then(({ createLisbonOfficers }) =>
-            createLisbonOfficers(scene, {
-              blocked: (point) => insideBuilding(streamer.loaded.values(), point, 0.25),
-              ground: (point) => terrain.getHeightAt(point.x, point.z),
-            }),
+          Promise.all([import("./stubs/lisbon-officers"), import("./gameplay/footpath")]).then(
+            ([{ createLisbonOfficers }, { createStreamedFootRouter }]) =>
+              createLisbonOfficers(scene, {
+                blocked: (point) => insideBuilding(streamer.loaded.values(), point, 0.25),
+                ground: (point) => terrain.getHeightAt(point.x, point.z),
+                route: createStreamedFootRouter(() => streamer.loaded.values()),
+              }),
           ),
         ])
       : [];
