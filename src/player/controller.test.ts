@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { EventBus, GameEvents, PlayerInput } from "../contracts";
 import { createPlayerController, type PlayerControllerHandle } from "./controller";
-import { createAnalyticTerrain } from "./physics";
+import { createAnalyticTerrain, createTerrainPhysics, type AabbObstacle } from "./physics";
 import { baixaAlfamaHeight, createBaixaAlfamaFixture } from "./fixtures";
 
 const WALK: PlayerInput = {
@@ -197,6 +197,51 @@ describe("PlayerController", () => {
     expect(player.state.position.x).toBeGreaterThan(0.2);
     expect(player.state.position.y).toBeCloseTo(0.9, 2);
     expect(player.state.grounded).toBe(true);
+  });
+
+  function wallRun(wallHeight: number, jump: boolean, thickness = 0.3) {
+    const wall: AabbObstacle = {
+      min: { x: 1, y: 0, z: -3 },
+      max: { x: 1 + thickness, y: wallHeight, z: 3 },
+    };
+    const physics = createTerrainPhysics(
+      createAnalyticTerrain(() => 0),
+      { obstacles: [wall] },
+    );
+    const player = createPlayerController({
+      physics,
+      position: { x: 0, y: 0, z: 0 },
+      heading: -Math.PI / 2,
+    });
+    let climbing = false;
+    let peak = 0;
+    let frame = 0;
+    simulate(player, input(), 3, () => {
+      frame += 1;
+      // Tap jump once the body is against the wall.
+      player.setInputs(input({ jump: jump && frame >= 30 && frame < 34 }));
+      if (player.motion.climbing) climbing = true;
+      peak = Math.max(peak, player.state.position.y);
+    });
+    return { player, climbing, peak };
+  }
+
+  it("vaults a low wall when jumping into it and lands clear on the far side", () => {
+    const { player, climbing, peak } = wallRun(1.2, true);
+    expect(climbing).toBe(true);
+    expect(peak).toBeGreaterThan(1.2);
+    expect(player.state.position.x).toBeGreaterThan(1.3 + 0.32);
+    expect(player.state.position.y).toBeCloseTo(0, 3);
+    expect(player.state.grounded).toBe(true);
+  });
+
+  it("does not vault without a jump, or over a wall taller than 1.7 m", () => {
+    const walked = wallRun(1.2, false);
+    expect(walked.climbing).toBe(false);
+    expect(walked.player.state.position.x).toBeLessThan(1);
+    const tall = wallRun(2.4, true);
+    expect(tall.climbing).toBe(false);
+    expect(tall.player.state.position.x).toBeLessThan(1);
   });
 
   it("blocks a wall taller than the climb height", () => {

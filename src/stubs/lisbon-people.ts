@@ -45,13 +45,33 @@ function walkNetwork(chunk: WorldChunk, terrain: TerrainSampler): NavData {
   for (const road of chunk.roads) {
     if (road.layer !== 0 || road.bridge || road.tunnel) continue;
     if (road.class !== "pedestrian" && road.class !== "path") continue;
+    // Subdivide so long pedestrian streets (Rua Augusta) get people along their
+    // whole length rather than only at the sparse OSM vertices; park paths stay sparser.
+    const spacingM = road.class === "pedestrian" ? 6 : 12;
     let previous: Vec2 | undefined;
     for (const point of road.points) {
-      if (previous) link(previous, point);
+      if (previous) {
+        const length = Math.hypot(point.x - previous.x, point.z - previous.z);
+        const pieces = Math.max(1, Math.round(length / spacingM));
+        let from = previous;
+        for (let i = 1; i <= pieces; i++) {
+          const t = i / pieces;
+          const to =
+            i === pieces
+              ? point
+              : {
+                  x: previous.x + (point.x - previous.x) * t,
+                  z: previous.z + (point.z - previous.z) * t,
+                };
+          link(from, to);
+          from = to;
+        }
+      }
       previous = point;
     }
   }
-  const spacing = 8;
+  // Squares get a coarser grid so they do not soak up every spawn in the tile.
+  const spacing = 12;
   for (const { footprint, tags } of chunk.landuse) {
     if (tags.highway !== "pedestrian") continue;
     const { outer, holes } = footprint;
@@ -80,7 +100,8 @@ function walkNetwork(chunk: WorldChunk, terrain: TerrainSampler): NavData {
 
 export function createLisbonCrowd(scene: Scene, streamer: ChunkStreamer, terrain: TerrainSampler) {
   const crowds = new Map<ChunkId, PedestrianSimulation>();
-  const peoplePerTile = 12;
+  // Pedestrian streets like Rua Augusta fill up; quiet tiles stay sparse.
+  const peoplePerTile = 120;
   const maxTiles = 6;
   const batch = createPedestrianBatch(
     {
@@ -124,7 +145,7 @@ export function createLisbonCrowd(scene: Scene, streamer: ChunkStreamer, terrain
               maxPedestrians: peoplePerTile,
               spawnIdPrefix: chunk.id,
             });
-            crowd.spawnCrowd(Math.min(peoplePerTile, Math.ceil(navData.nodes.length / 5)));
+            crowd.spawnCrowd(Math.min(peoplePerTile, Math.ceil(navData.nodes.length / 1.5)));
             crowds.set(chunk.id, crowd);
           }
           keep.add(chunk.id);
@@ -136,7 +157,27 @@ export function createLisbonCrowd(scene: Scene, streamer: ChunkStreamer, terrain
         crowd.setHazards(hazards);
         crowd.update(deltaSeconds);
       }
-      return batch.update(focus);
+      return batch.update(focus, deltaSeconds);
+    },
+    /** Punch or shove: knocks the nearest person in front down; onlookers flee. */
+    strike(from: Vec3, direction: { x: number; z: number }, reach = 1.4) {
+      for (const crowd of crowds.values()) {
+        const id = crowd.strike(from, direction, reach);
+        if (!id) continue;
+        let witnesses = 0;
+        for (const other of crowds.values()) witnesses += other.reactTo(from, 16);
+        return { id, witnesses };
+      }
+      return undefined;
+    },
+    /** People within `radius` metres of a crime or crash run from it. */
+    scare(at: Vec3, radius: number) {
+      let count = 0;
+      for (const crowd of crowds.values()) count += crowd.reactTo(at, radius);
+      return count;
+    },
+    agents() {
+      return Array.from(crowds.values(), (crowd) => [...crowd.agents()]).flat();
     },
   };
 }

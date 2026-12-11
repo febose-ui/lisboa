@@ -82,17 +82,29 @@ async function boot() {
     yaw: heading,
     pitch: atBica || spot === "monsanto" ? 0.26 : 0.12,
   });
+  const walkerPhysics = contacts?.character(terrain);
   const walker = walkers?.createPlayerController({
     position: spawn,
     heading,
     terrain,
-    physics: contacts?.character(terrain),
+    physics: walkerPhysics,
     movementYaw: () => chase?.yaw ?? heading,
     events,
   });
   const player = walker ?? createPlayer(events, spawn, heading);
   const rig = walkers?.createPlayerRig();
   const animator = walkers && new walkers.LocomotionAnimator();
+  /** Punch, cover, stagger and knock-downs layered over walking (G5). */
+  const actions = walkers && new walkers.OnFootActions();
+  let landingSpeed = 0;
+  /** Keys pressed since the last action update, so a tap shorter than a frame still counts. */
+  const tapped = new Set<string>();
+  let shove = { x: 0, z: 0 };
+  let downFor = 0;
+  /** Crimes the player committed, for the wanted level (G7) and QA. */
+  const crimes: { kind: "assault"; x: number; z: number; witnesses: number; time: number }[] = [];
+  let punchesLanded = 0;
+  let knockdowns = 0;
   const audio = real
     ? (await import("./stubs/lisbon-audio")).createLisbonAudio(events, clock, game)
     : undefined;
@@ -310,6 +322,7 @@ async function boot() {
   let ride: import("./transit/lisbon").TransitRide | undefined;
   function interactWithCar() {
     if (ridingBica || ride) return;
+    if (actions && !actions.canInteract && vehicle.state.driverId !== "player") return;
     if (vehicle.state.driverId) {
       const exit = vehicle.exit("player");
       if (exit) player.teleport(exit, vehicle.state.heading);
@@ -597,6 +610,139 @@ async function boot() {
         recoverPlayer("Back on the street");
     }
   }
+  /** Nearest wall around the player within reach, for cover (Rapier world only). */
+  function probeWall(
+    reach = 1.4,
+  ): { normalX: number; normalZ: number; distance: number } | undefined {
+    if (!contacts) return undefined;
+    const p = player.state.position;
+    let best: { normalX: number; normalZ: number; distance: number } | undefined;
+    for (let i = 0; i < 12; i++) {
+      const angle = (i / 12) * Math.PI * 2;
+      const dx = Math.sin(angle);
+      const dz = Math.cos(angle);
+      const hit = contacts.obstacleProbe(
+        { x: p.x, y: p.y + 0.9, z: p.z },
+        { x: dx, y: 0, z: dz },
+        reach,
+      );
+      if (hit !== undefined && (!best || hit < best.distance))
+        best = { normalX: -dx, normalZ: -dz, distance: hit };
+    }
+    return best;
+  }
+  /** Moving cars that hit the walking player knock them over. */
+  function carHitsPlayer(): { dirX: number; dirZ: number; speed: number } | undefined {
+    if (!motorPool) return undefined;
+    const p = player.state.position;
+    for (const car of motorPool.values()) {
+      const { position, heading, speedMps } = car.state;
+      if (Math.abs(speedMps) < 3 || Math.abs(position.y - p.y) > 2.5) continue;
+      const dx = p.x - position.x;
+      const dz = p.z - position.z;
+      if (dx * dx + dz * dz > 36) continue;
+      const fx = -Math.sin(heading);
+      const fz = -Math.cos(heading);
+      const along = dx * fx + dz * fz;
+      const side = dx * -fz + dz * fx;
+      const half = car.spec.halfExtents;
+      if (Math.abs(along) > half.z + 0.35 || Math.abs(side) > half.x + 0.35) continue;
+      const sign = Math.sign(speedMps);
+      return { dirX: fx * sign, dirZ: fz * sign, speed: Math.abs(speedMps) };
+    }
+    return undefined;
+  }
+  function updateActions(seconds: number, jump: boolean) {
+    if (!actions || !walker) return;
+    const p = player.state.position;
+    const heading = player.state.heading;
+    const facingX = -Math.sin(heading);
+    const facingZ = -Math.cos(heading);
+    const coverHeld =
+      keys.has("ControlLeft") ||
+      keys.has("ControlRight") ||
+      tapped.has("ControlLeft") ||
+      tapped.has("ControlRight");
+    const punchHeld = keys.has("KeyQ") || tapped.has("KeyQ");
+    tapped.clear();
+    const wantsWall = coverHeld || actions.state === "cover";
+    if (actions.state !== "down" && actions.state !== "getup") {
+      const hit = carHitsPlayer();
+      if (hit) {
+        actions.knockDown(hit.dirX, hit.dirZ, facingX, facingZ, hit.speed, 3.5 * (hit.speed - 2));
+        shove = { x: hit.dirX * hit.speed * 0.6, z: hit.dirZ * hit.speed * 0.6 };
+        crowd?.scare(p, 12);
+      }
+    }
+    const happened = actions.update(
+      seconds,
+      {
+        punch: punchHeld,
+        cover: coverHeld,
+        jump,
+        moveX: 0,
+        moveZ: 0,
+      },
+      {
+        grounded: player.state.grounded,
+        landingSpeed,
+        wall: wantsWall ? probeWall() : undefined,
+      },
+    );
+    landingSpeed = 0;
+    if (happened.struck) {
+      const reach = { x: p.x + facingX * 0.3, y: p.y, z: p.z + facingZ * 0.3 };
+      const struck = crowd?.strike(reach, { x: facingX, z: facingZ }, 1.3);
+      audio?.crash(reach, struck ? 0.12 : 0.04);
+      if (struck) {
+        punchesLanded++;
+        crimes.push({
+          kind: "assault",
+          x: +p.x.toFixed(1),
+          z: +p.z.toFixed(1),
+          witnesses: struck.witnesses,
+          time: +clock.state.timeOfDay.toFixed(3),
+        });
+        if (struck.witnesses > 0)
+          flash(
+            struck.witnesses === 1 ? "Someone saw that" : `${struck.witnesses} people saw that`,
+          );
+      }
+    }
+    if (happened.knockedDown) {
+      knockdowns++;
+      if (happened.damage > 0) audio?.crash(p, 0.35);
+    }
+    // Slide along the ground after being hit, against the same walls as walking.
+    const shoveSpeed = Math.hypot(shove.x, shove.z);
+    if (shoveSpeed > 0.05) {
+      const target = { x: p.x + shove.x * seconds, y: p.y, z: p.z + shove.z * seconds };
+      const physicsMove = walkerPhysics;
+      const moved = physicsMove
+        ? physicsMove.move(
+            p,
+            { x: target.x - p.x, y: 0, z: target.z - p.z },
+            {
+              radius: 0.32,
+              height: 1.78,
+              stepHeight: 0.38,
+              grounded: true,
+            },
+          ).position
+        : target;
+      player.teleport({ ...moved, y: groundHeight(moved) }, heading);
+      const decay = Math.max(0, 1 - (6 * seconds) / shoveSpeed);
+      shove = { x: shove.x * decay, z: shove.z * decay };
+    } else shove = { x: 0, z: 0 };
+    if (actions.dead) {
+      downFor += seconds;
+      if (downFor > 3.5) {
+        downFor = 0;
+        actions.revive();
+        recoverPlayer("You came round. A passer-by called for help and patched you up");
+      }
+    } else downFor = 0;
+  }
   /** Rights the car in place, as when it has rolled onto its roof or side. */
   function flipCar() {
     const v = vehicle.state;
@@ -616,6 +762,7 @@ async function boot() {
     if (event.target instanceof Element && event.target.closest("input, select, textarea, summary"))
       return;
     keys.add(event.code);
+    tapped.add(event.code);
     if (event.code === "KeyV" && !event.repeat) toggleCamera();
     if (event.repeat) return;
     if (inputSource?.paused) return;
@@ -739,13 +886,27 @@ async function boot() {
       horn: false,
     });
     if (ride?.cab?.driving) ride.cab.throttle(forward);
+    let walkForward = forward;
+    let walkRight = steer;
+    if (actions && walking) {
+      // Cover slides along the wall, punches slow the feet and a knock-down stops them.
+      const yaw = chase?.yaw ?? player.state.heading;
+      const c = Math.cos(yaw);
+      const sn = Math.sin(yaw);
+      const right = input ? steer : 0;
+      const worldX = c * right - sn * forward;
+      const worldZ = -sn * right - c * forward;
+      const moved = actions.constrainMove(worldX, worldZ);
+      walkRight = c * moved.x - sn * moved.z;
+      walkForward = -sn * moved.x - c * moved.z;
+    }
     const movement: PlayerInput = {
-      forward: walking ? forward : 0,
-      right: walking && input ? steer : 0,
+      forward: walking ? walkForward : 0,
+      right: walking && input ? walkRight : 0,
       lookX: walking && !input ? steer * 1.8 * step : 0,
       lookY: 0,
       sprint: input?.sprint ?? (keys.has("ShiftLeft") || keys.has("ShiftRight")),
-      jump: walking && Boolean(input?.jump),
+      jump: walking && Boolean(input?.jump) && (actions?.canJump ?? true),
       interact: false,
     };
     player.setInputs(movement);
@@ -759,7 +920,11 @@ async function boot() {
     while (accumulator >= step) {
       vehicle.step(step);
       for (const car of parked) car.vehicle.step(step);
-      if (walking) player.step(step);
+      if (walking) {
+        player.step(step);
+        if (walker?.motion.landedThisStep)
+          landingSpeed = Math.max(landingSpeed, walker.motion.landingSpeed);
+      }
       traffic?.step(
         step,
         driving
@@ -776,6 +941,7 @@ async function boot() {
     }
 
     watchdog(frameSeconds, driving);
+    if (actions && walker && walking) updateActions(frameSeconds, input?.jump ?? false);
     locationTimer += frameSeconds;
     if (real && streamed && locationTimer > 0.5) {
       locationTimer = 0;
@@ -821,9 +987,12 @@ async function boot() {
     if (rig && walker && animator && walkers) {
       rig.group.visible = walking;
       rig.group.position.set(body.x, body.y, body.z);
-      rig.group.rotation.y = player.state.heading;
+      // In cover the body keeps its back to the wall while sliding along it.
+      const wall = actions?.cover;
+      rig.group.rotation.y = wall ? Math.atan2(-wall.normalX, -wall.normalZ) : player.state.heading;
       animator.update(frameSeconds, walkers.animationSnapshotFromMotion(walker.motion));
       walkers.applyPlayerPose(rig, animator.state);
+      if (actions) walkers.applyActionPose(rig, actions.pose());
     }
     const v = vehicle.state;
     car.position.set(v.position.x, groundHeight(v.position), v.position.z);
@@ -891,8 +1060,12 @@ async function boot() {
         : (roadTraffic?.hazards ?? []),
     );
     let controlText = walker
-      ? "WASD walk · Shift run · Space jump · Drag to look · E enter car"
+      ? "WASD walk · Shift run · Space jump/climb · Q punch · Ctrl cover · E enter car"
       : "WASD walk · Shift run · E enter car";
+    if (walking && actions?.state === "cover")
+      controlText = "In cover · A/D move along the wall · Q punch · Ctrl leave";
+    else if (walking && actions && (actions.state === "down" || actions.state === "getup"))
+      controlText = actions.dead ? "Knocked out…" : "Knocked down · getting up";
     if (driving)
       controlText = audio
         ? "WASD drive · Space handbrake · H horn · L lights · X look back · B reset · E exit"
@@ -986,6 +1159,10 @@ async function boot() {
     if (walker) {
       game!.dataset.grounded = String(walker.state.grounded);
       game!.dataset.playerY = walker.state.position.y.toFixed(2);
+    }
+    if (actions) {
+      game!.dataset.action = actions.state;
+      game!.dataset.health = actions.health.toFixed(0);
     }
     if (motor) game!.dataset.vehicleSpeed = motor.state.speedMps.toFixed(2);
     if (motorPose) {
@@ -1154,6 +1331,88 @@ async function boot() {
         motor?.repair();
       },
       /** Traffic vehicles near the player: id, type, distance, speed. */
+      /** On-foot action state (G5). */
+      get onFoot() {
+        if (!actions) return undefined;
+        const pose = actions.pose();
+        return {
+          action: actions.state,
+          health: +actions.health.toFixed(1),
+          fallAngle: +pose.fallAngle.toFixed(3),
+          punch: +pose.punch.toFixed(2),
+          cover: actions.cover,
+          punchesLanded,
+          knockdowns,
+          crimes: crimes.slice(),
+          clip: animator?.state.clip,
+          climbing: walker?.motion.climbing ?? false,
+        };
+      },
+      /** Knocks the player down as if hit by a car at `speed` m/s from the front. */
+      knockPlayer(speed = 8) {
+        if (!actions) return false;
+        const heading = player.state.heading;
+        const fx = -Math.sin(heading);
+        const fz = -Math.cos(heading);
+        actions.knockDown(-fx, -fz, fx, fz, speed, 3.5 * Math.max(0, speed - 2));
+        shove = { x: -fx * speed * 0.6, z: -fz * speed * 0.6 };
+        return true;
+      },
+      /** People near the player: id, distance, activity and how far down they are. */
+      crowdNear(radius = 30) {
+        const p = player.state.position;
+        return (crowd?.agents() ?? [])
+          .map((agent) => {
+            const { position, activity, id } = agent.state;
+            const down = (agent as { downAmount?: number }).downAmount ?? 0;
+            return {
+              id,
+              activity,
+              down: +down.toFixed(2),
+              x: +position.x.toFixed(1),
+              z: +position.z.toFixed(1),
+              distance: +Math.hypot(position.x - p.x, position.z - p.z).toFixed(1),
+            };
+          })
+          .filter((agent) => agent.distance <= radius)
+          .sort((a, b) => a.distance - b.distance);
+      },
+      /** Terrain height at a point (undefined where no tile is loaded). */
+      groundAt(x: number, z: number) {
+        return terrain.getHeightAt(x, z);
+      },
+      /** Turns the walking player (and camera) to `heading` without moving them. */
+      faceHeading(heading: number) {
+        const p = player.state.position;
+        player.teleport(p, heading);
+        if (chase) chase.yaw = heading;
+        return heading;
+      },
+      /** Nearest wall within `reach` m: its normal (towards the player) and distance. */
+      wallNear(reach = 8) {
+        return probeWall(reach);
+      },
+      /** Stands the player 0.9 m from the nearest standing person, facing them. */
+      faceNearestPerson(radius = 40) {
+        const p = player.state.position;
+        let best: { x: number; y: number; z: number; d: number } | undefined;
+        for (const agent of crowd?.agents() ?? []) {
+          const { position, activity } = agent.state;
+          if (activity === "ride" || ((agent as { downAmount?: number }).downAmount ?? 0) > 0)
+            continue;
+          const d = Math.hypot(position.x - p.x, position.z - p.z);
+          if (d <= radius && (!best || d < best.d)) best = { ...position, d };
+        }
+        if (!best) return undefined;
+        const dx = p.x - best.x;
+        const dz = p.z - best.z;
+        const length = Math.hypot(dx, dz) || 1;
+        const at = { x: best.x + (dx / length) * 0.9, y: 0, z: best.z + (dz / length) * 0.9 };
+        const heading = Math.atan2(dx / length, dz / length);
+        player.teleport({ ...at, y: groundHeight(at) }, heading);
+        if (chase) chase.yaw = heading;
+        return { x: +at.x.toFixed(1), z: +at.z.toFixed(1), heading: +heading.toFixed(3) };
+      },
       trafficNear(radius = 60) {
         const p = player.state.position;
         return [...(motorPool?.values() ?? [])]

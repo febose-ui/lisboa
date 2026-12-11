@@ -1,6 +1,12 @@
 import { Mesh, Vector3, type BufferGeometry, type Matrix4, type Object3D } from "three";
 import type { ChunkId, TerrainSampler, Vec3 } from "../contracts";
-import { createTerrainPhysics, type CharacterPhysics } from "../player";
+import {
+  VAULT_MAX_DROP,
+  VAULT_MAX_HEIGHT,
+  createTerrainPhysics,
+  type CharacterPhysics,
+  type VaultTarget,
+} from "../player";
 
 export function createStreetPhysics(
   rapier: typeof import("@dimforge/rapier3d"),
@@ -154,6 +160,62 @@ export function createStreetPhysics(
           isWall,
         );
       }
+      function ray(origin: Vec3, direction: Vec3, length: number) {
+        return world.castRay(
+          new rapier.Ray(origin, direction),
+          length,
+          true,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          isWall,
+        )?.timeOfImpact;
+      }
+      /** Low wall ahead with a clear standing spot behind it, or undefined. */
+      function vaultTarget(from: Vec3, displacement: Vec3): VaultTarget | undefined {
+        const length = Math.hypot(displacement.x, displacement.z);
+        if (length < 1e-6) return undefined;
+        const dir = { x: displacement.x / length, y: 0, z: displacement.z / length };
+        const feet = terrain.sampleGround(from.x, from.z)?.height ?? from.y;
+        const near = ray({ x: from.x, y: feet + 0.55, z: from.z }, dir, 1.2);
+        if (near === undefined) return undefined;
+        const clearance = feet + VAULT_MAX_HEIGHT + 0.25;
+        if (ray({ x: from.x, y: clearance, z: from.z }, dir, near + 2.6) !== undefined)
+          return undefined;
+        const probe = {
+          x: from.x + dir.x * (near + 0.12),
+          y: clearance,
+          z: from.z + dir.z * (near + 0.12),
+        };
+        const down = ray(probe, { x: 0, y: -1, z: 0 }, clearance - feet);
+        const top = down !== undefined ? clearance - down : feet + VAULT_MAX_HEIGHT;
+        if (top - feet < 0.45) return undefined;
+        for (let reach = near + 0.15; reach <= near + 2.4; reach += 0.1) {
+          const x = from.x + dir.x * reach;
+          const z = from.z + dir.z * reach;
+          const ground = terrain.sampleGround(x, z)?.height;
+          if (ground === undefined) continue;
+          if (ground < feet - VAULT_MAX_DROP || ground > top) return undefined;
+          const centre = { x, y: ground + 0.9, z };
+          const touching = world.intersectionWithShape(
+            centre,
+            identity,
+            capsule,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            isWall,
+          );
+          if (touching) continue;
+          if (ray({ x, y: ground + 0.3, z }, { x: 0, y: 1, z: 0 }, 2) !== undefined) continue;
+          const back = { x: -dir.x, y: 0, z: -dir.z };
+          if (ray({ x, y: ground + 0.55, z }, back, reach - near + 0.05) === undefined) continue;
+          return { top, landing: { x, y: ground, z } };
+        }
+        return undefined;
+      }
       return {
         sampleGround: terrain.sampleGround,
         move(from, displacement, options) {
@@ -162,6 +224,8 @@ export function createStreetPhysics(
           if (Math.hypot(delta.x, delta.z) < 1e-5) return slope;
           const hit = sweep(from, delta);
           if (!hit) return slope;
+          const vault = options.probeVault ? vaultTarget(from, displacement) : undefined;
+          const block = { kind: "obstacle" as const, height: 2, ...(vault ? { vault } : {}) };
           const moveFraction = Math.max(0, hit.time_of_impact - 0.001);
           const contact = {
             x: from.x + delta.x * moveFraction,
@@ -171,8 +235,7 @@ export function createStreetPhysics(
           const nx = hit.normal1.x;
           const nz = hit.normal1.z;
           const normalLengthSquared = nx * nx + nz * nz;
-          if (normalLengthSquared < 1e-4)
-            return { position: contact, blocked: true, block: { kind: "obstacle", height: 2 } };
+          if (normalLengthSquared < 1e-4) return { position: contact, blocked: true, block };
           const tangent = (delta.x * nx + delta.z * nz) / normalLengthSquared;
           const slide = {
             x: (delta.x - tangent * nx) * (1 - moveFraction),
@@ -186,7 +249,7 @@ export function createStreetPhysics(
             { x: slide.x * slideFraction, y: 0, z: slide.z * slideFraction },
             options,
           ).position;
-          return { position, blocked: true, block: { kind: "obstacle", height: 2 } };
+          return { position, blocked: true, block };
         },
       };
     },

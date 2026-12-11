@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { ActionPose } from "./actions";
 import type { AnimationState, PlayerAnimationClip } from "./animation";
 
 export interface PlayerRigParts {
@@ -62,6 +63,10 @@ function emptyPose(): Pose {
     headY: 0,
     torsoY: 0,
   };
+}
+
+function lerp(from: number, to: number, amount: number): number {
+  return from + (to - from) * amount;
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -510,4 +515,51 @@ export function applyPlayerPose(rig: PlayerRig, state: AnimationState): void {
     1.2,
     -pose.legRightX * 0.55 + pose.crouch * 1.4 + ankleRight * 0.6,
   );
+}
+
+/**
+ * Layers an on-foot action (punch, guard, cover crouch, knock-down) over the
+ * locomotion pose. Call after `applyPlayerPose` each frame.
+ */
+export function applyActionPose(rig: PlayerRig, action: ActionPose): void {
+  const { parts } = rig;
+  if (action.guard > 0 || action.punch > 0) {
+    const strikeLeft = action.punchHand < 0 ? action.punch : 0;
+    const strikeRight = action.punchHand > 0 ? action.punch : 0;
+    const guard = clamp(action.guard, 0, 1);
+    parts.leftArm.rotation.x = lerp(parts.leftArm.rotation.x, 0.95 + strikeLeft * 0.6, guard);
+    parts.rightArm.rotation.x = lerp(parts.rightArm.rotation.x, 0.95 + strikeRight * 0.6, guard);
+    parts.leftArm.rotation.z = lerp(parts.leftArm.rotation.z, -0.12, guard);
+    parts.rightArm.rotation.z = lerp(parts.rightArm.rotation.z, 0.12, guard);
+    if (parts.leftForearm) parts.leftForearm.rotation.x = 1.9 * (1 - strikeLeft) + 0.05;
+    if (parts.rightForearm) parts.rightForearm.rotation.x = 1.9 * (1 - strikeRight) + 0.05;
+    parts.torso.rotation.y += (strikeRight - strikeLeft) * 0.35;
+  }
+  if (action.crouch > 0) {
+    parts.hips.position.y -= action.crouch;
+    parts.leftLeg.rotation.x += action.crouch * 1.4;
+    parts.rightLeg.rotation.x += action.crouch * 1.4;
+    if (parts.leftShin) parts.leftShin.rotation.x -= action.crouch * 2.8;
+    if (parts.rightShin) parts.rightShin.rotation.x -= action.crouch * 2.8;
+    parts.torso.rotation.x -= action.crouch * 0.5;
+  }
+  const fall = action.fallAngle;
+  if (fall !== 0) {
+    // Pivot the whole body about the feet: the hips swing down and out.
+    const amount = Math.abs(fall);
+    const sign = Math.sign(fall);
+    parts.hips.rotation.x = fall;
+    parts.hips.position.y = 0.16 + (HIPS_HEIGHT - 0.16) * Math.cos(amount);
+    parts.hips.position.z = sign * HIPS_HEIGHT * Math.sin(amount);
+    // Limbs go loose as the body lands.
+    const slack = Math.min(1, amount / (Math.PI / 2));
+    parts.leftArm.rotation.z = -0.4 - slack * 0.9;
+    parts.rightArm.rotation.z = 0.4 + slack * 0.9;
+    parts.leftArm.rotation.x = slack * 0.6 * sign;
+    parts.rightArm.rotation.x = slack * 0.3 * sign;
+    parts.leftLeg.rotation.z = -slack * 0.18;
+    parts.rightLeg.rotation.z = slack * 0.22;
+  } else {
+    parts.hips.position.z = 0;
+  }
 }

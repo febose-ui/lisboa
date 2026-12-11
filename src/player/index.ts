@@ -9,6 +9,7 @@
  * - `animation` is a pure locomotion state machine; `rig` renders it.
  * - `fixtures` supplies a deterministic Baixa–Alfama terrain and route.
  */
+export * from "./actions";
 export * from "./animation";
 export * from "./camera";
 export * from "./controller";

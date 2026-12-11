@@ -52,6 +52,17 @@ export interface PedestrianSimulation extends PedestrianSystem {
   reactTo(position: Vec3, radius?: number): number;
   /** Cars, trams or other moving hazards near the crowd. */
   setHazards(positions: readonly Vec3[]): void;
+  /**
+   * Knocks down the nearest agent within `reach` in front of `from` (inside a
+   * 100° cone around `direction`). Returns its id, or undefined if none was hit.
+   */
+  strike(
+    from: Vec3,
+    direction: { readonly x: number; readonly z: number },
+    reach?: number,
+  ): string | undefined;
+  /** Knocks a specific agent down, falling away from `source`. */
+  knockDown(id: string, source: Vec3, seconds?: number): boolean;
   setRiding(id: string, riding: boolean, position?: Vec3): boolean;
   spawnCrowd(count: number, options?: { readonly wander?: boolean }): readonly Pedestrian[];
   /** Places a deterministic waiting group, for example at a tram stop. */
@@ -83,6 +94,10 @@ class LocalPedestrian implements Pedestrian {
   private idleRemaining = 0;
   private riding = false;
   private hazardCooldown = 0;
+  private downRemaining = 0;
+  private downTotal = 0;
+  private downSource: Vec3 | undefined;
+  private fallSign = 1;
   private readonly wander: boolean;
   private readonly nav: LocalNavGraph;
   private readonly random: () => number;
@@ -143,7 +158,42 @@ class LocalPedestrian implements Pedestrian {
   }
 
   canAutoReact(): boolean {
-    return !this.riding && this.hazardCooldown <= 0 && this.reactRemaining <= 0;
+    return !this.riding && this.hazardCooldown <= 0 && this.reactRemaining <= 0 && !this.isDown;
+  }
+
+  get isDown(): boolean {
+    return this.downRemaining > 0;
+  }
+
+  /** 0 standing, 1 lying flat; eases down over 0.35 s and back up over the last 0.6 s. */
+  get downAmount(): number {
+    if (this.downRemaining <= 0) return 0;
+    const fallen = this.downTotal - this.downRemaining;
+    const falling = Math.min(1, fallen / 0.35);
+    const rising = Math.min(1, this.downRemaining / 0.6);
+    const eased = Math.min(falling * falling, rising);
+    return Math.max(0, Math.min(1, eased));
+  }
+
+  /** +1 falls backwards, −1 forwards. */
+  get fallDirection(): number {
+    return this.fallSign;
+  }
+
+  knockDown(source: Vec3, seconds: number): void {
+    if (this.riding) return;
+    const dx = this.current.position.x - source.x;
+    const dz = this.current.position.z - source.z;
+    const facingX = -Math.sin(this.current.heading);
+    const facingZ = -Math.cos(this.current.heading);
+    // Pushed along +away; falling backwards means the head moves against facing.
+    this.fallSign = dx * facingX + dz * facingZ > 0 ? -1 : 1;
+    this.downTotal = Math.max(0.8, seconds);
+    this.downRemaining = this.downTotal;
+    this.downSource = { x: source.x, y: source.y, z: source.z };
+    this.waypoints = [];
+    this.reactRemaining = 0;
+    this.current = { ...this.current, activity: "idle", velocity: { ...ZERO_VELOCITY } };
   }
 
   setDestination(destination: Vec3 | null): void {
@@ -159,7 +209,7 @@ class LocalPedestrian implements Pedestrian {
   }
 
   reactTo(position: Vec3, cooldownSeconds = 0.9): void {
-    if (this.riding) return;
+    if (this.riding || this.isDown) return;
     const dx = this.current.position.x - position.x;
     const dz = this.current.position.z - position.z;
     const distance = Math.hypot(dx, dz);
@@ -215,6 +265,14 @@ class LocalPedestrian implements Pedestrian {
           velocity: { ...ZERO_VELOCITY },
         };
       }
+      return;
+    }
+    if (this.downRemaining > 0) {
+      this.downRemaining = Math.max(0, this.downRemaining - dt);
+      if (this.downRemaining > 0) return;
+      const source = this.downSource;
+      this.downSource = undefined;
+      if (source) this.reactTo(source, 3);
       return;
     }
     if (this.reactRemaining > 0) {
@@ -538,6 +596,37 @@ export function createPedestrianSystem(
     },
     setHazards(positions) {
       hazards = positions.map((position) => ({ x: position.x, y: position.y, z: position.z }));
+    },
+    strike(from, direction, reach = 1.4) {
+      const length = Math.hypot(direction.x, direction.z);
+      if (length < EPSILON) return undefined;
+      const dirX = direction.x / length;
+      const dirZ = direction.z / length;
+      let best: LocalPedestrian | undefined;
+      let bestDistance = Number.POSITIVE_INFINITY;
+      for (const agent of agentsById.values()) {
+        if (agent.isRiding || agent.isDown) continue;
+        const { position } = agent.state;
+        const dx = position.x - from.x;
+        const dz = position.z - from.z;
+        const distance = Math.hypot(dx, dz);
+        if (distance > reach || Math.abs(position.y - from.y) > 1.6) continue;
+        if (distance > 0.25 && (dx * dirX + dz * dirZ) / distance < Math.cos((50 * Math.PI) / 180))
+          continue;
+        if (distance < bestDistance) {
+          bestDistance = distance;
+          best = agent;
+        }
+      }
+      if (!best) return undefined;
+      best.knockDown(from, 2.6);
+      return best.id;
+    },
+    knockDown(id, source, seconds = 2.6) {
+      const agent = agentsById.get(id);
+      if (!agent || agent.isRiding) return false;
+      agent.knockDown(source, seconds);
+      return true;
     },
     setRiding(id, riding, position) {
       const agent = agentsById.get(id);

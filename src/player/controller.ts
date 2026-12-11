@@ -113,6 +113,8 @@ interface ClimbState {
   readonly from: Vec3;
   readonly to: Vec3;
   readonly duration: number;
+  /** Height the arc must clear (vaults over walls); mantles use a small hop. */
+  readonly apex?: number;
   elapsed: number;
 }
 
@@ -377,6 +379,7 @@ class ThirdPersonPlayer implements PlayerControllerHandle {
     let positionY = state.position.y;
 
     if (Math.hypot(desiredX, desiredZ) > 1e-6) {
+      const vaulting = jumped || (!grounded && vertical > 0);
       const result = this.physics.move(
         state.position,
         { x: desiredX, y: 0, z: desiredZ },
@@ -385,6 +388,7 @@ class ThirdPersonPlayer implements PlayerControllerHandle {
           height: config.height,
           stepHeight: config.stepHeight,
           grounded,
+          probeVault: vaulting && magnitude > 0.15,
         },
       );
       positionX = result.position.x;
@@ -393,6 +397,25 @@ class ThirdPersonPlayer implements PlayerControllerHandle {
       if (result.blocked) {
         const block = result.block;
         const wantsForward = magnitude > 0.15;
+        if (block?.vault && wantsForward && vaulting) {
+          const { landing, top } = block.vault;
+          const height = top - Math.min(state.position.y, landing.y);
+          this.climb = {
+            from: { x: state.position.x, y: state.position.y, z: state.position.z },
+            to: { x: landing.x, y: landing.y + 0.02, z: landing.z },
+            elapsed: 0,
+            duration: clamp(0.36 + height * 0.2, 0.45, 0.8),
+            apex: top + 0.12,
+          };
+          this.stateValue = {
+            ...state,
+            heading,
+            velocity: { x: velocityX, y: 0, z: velocityZ },
+            grounded: false,
+          };
+          this.refreshMotion(ground, magnitude * config.walkSpeed, false, 0, false, true);
+          return;
+        }
         if (
           block?.kind === "terrain" &&
           grounded &&
@@ -492,7 +515,10 @@ class ThirdPersonPlayer implements PlayerControllerHandle {
     climb.elapsed += dt;
     const t = clamp(climb.elapsed / climb.duration, 0, 1);
     const ease = t * t * (3 - 2 * t);
-    const arc = Math.sin(Math.PI * t) * 0.12;
+    const middle = (climb.from.y + climb.to.y) / 2;
+    const arc =
+      Math.sin(Math.PI * t) *
+      (climb.apex === undefined ? 0.12 : Math.max(0.12, climb.apex - middle));
     const finished = t >= 1;
     const position = finished
       ? { ...climb.to }

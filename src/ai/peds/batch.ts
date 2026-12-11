@@ -4,19 +4,34 @@ import {
   Color,
   DynamicDrawUsage,
   Float32BufferAttribute,
+  InstancedBufferAttribute,
   InstancedMesh,
-  MeshLambertMaterial,
   Object3D,
 } from "three";
 import type { Pedestrian, Vec2 } from "../../contracts";
+import {
+  LEG_COLOURS,
+  TOP_COLOURS,
+  createFigureGeometry,
+  createFigureMaterial,
+  figureLook,
+  type FigureLook,
+} from "./figure";
 
 /**
- * One batched draw call for a bounded crowd. Geometry is an original low-poly
- * figure assembled from three boxes, so the demo ships no external art. Agents in
- * the `ride` activity (inside a tram or funicular) are hidden until they alight.
+ * One batched draw call for a bounded crowd. Geometry is an original jointed
+ * low-poly figure posed in the vertex shader from a per-instance gait, so walk,
+ * run, idle and fall cost no extra draws. Agents in the `ride` activity (inside
+ * a tram or funicular) are hidden until they alight.
  */
 export interface PedestrianSource {
   agents(): Iterable<Pedestrian>;
+}
+
+/** Optional extras a pedestrian may expose for the fall pose. */
+interface FallingPedestrian {
+  readonly downAmount?: number;
+  readonly fallDirection?: number;
 }
 
 export interface PedestrianBatchOptions {
@@ -28,7 +43,7 @@ export interface PedestrianBatchOptions {
   readonly scale?: number;
   readonly castShadow?: boolean;
   readonly receiveShadow?: boolean;
-  /** Original CC0 coat palette. */
+  /** Original CC0 coat palette (top colours). */
   readonly colors?: readonly number[];
 }
 
@@ -44,7 +59,7 @@ export interface PedestrianBatch {
   readonly object3D: InstancedMesh;
   readonly capacity: number;
   readonly baseTriangles: number;
-  update(focus?: Vec2): PedestrianBatchMetrics;
+  update(focus?: Vec2, deltaSeconds?: number): PedestrianBatchMetrics;
   metrics(): PedestrianBatchMetrics;
   setVisible(visible: boolean): void;
   dispose(): void;
@@ -93,14 +108,19 @@ function mergeBoxes(
   return geometry;
 }
 
-/** Original figure: two legs, torso and head, 60 triangles. */
-export function createPedestrianGeometry(): BufferGeometry {
+/** Original block figure: two legs, torso and head, 60 triangles (kept for demos). */
+export function createBlockPedestrianGeometry(): BufferGeometry {
   return mergeBoxes([
     { width: 0.16, height: 0.46, depth: 0.2, x: -0.11, y: 0.23, z: 0 },
     { width: 0.16, height: 0.46, depth: 0.2, x: 0.11, y: 0.23, z: 0 },
     { width: 0.44, height: 0.62, depth: 0.27, x: 0, y: 0.78, z: 0 },
     { width: 0.25, height: 0.25, depth: 0.25, x: 0, y: 1.23, z: 0 },
   ]);
+}
+
+/** Jointed low-poly figure posed on the GPU (see `figure.ts`). */
+export function createPedestrianGeometry(): BufferGeometry {
+  return createFigureGeometry();
 }
 
 function hashId(id: string): number {
@@ -120,9 +140,21 @@ export function createPedestrianBatch(
   const cullDistance = options.cullDistance ?? Number.POSITIVE_INFINITY;
   const yOffset = options.yOffset ?? 0;
   const baseScale = Math.max(0.1, options.scale ?? 1);
-  const palette = (options.colors ?? PEDESTRIAN_PALETTE).map((color) => new Color(color));
-  const geometry = createPedestrianGeometry();
-  const material = new MeshLambertMaterial({ color: 0xffffff, flatShading: true });
+  const tops = (options.colors ?? TOP_COLOURS).map((color) => new Color(color));
+  const legs = LEG_COLOURS.map((color) => new Color(color));
+  const geometry = createFigureGeometry();
+  const gait = new InstancedBufferAttribute(new Float32Array(capacity * 4), 4);
+  const shape = new InstancedBufferAttribute(new Float32Array(capacity * 4), 4);
+  const top = new InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
+  const leg = new InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
+  const look = new InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
+  for (const attribute of [gait, shape, top, leg, look]) attribute.setUsage(DynamicDrawUsage);
+  geometry.setAttribute("aGait", gait);
+  geometry.setAttribute("aShape", shape);
+  geometry.setAttribute("aTop", top);
+  geometry.setAttribute("aLegs", leg);
+  geometry.setAttribute("aLook", look);
+  const material = createFigureMaterial();
   material.name = "pedestrians:batch";
   const mesh = new InstancedMesh(geometry, material, capacity);
   mesh.name = "pedestrians:instanced";
@@ -132,12 +164,10 @@ export function createPedestrianBatch(
   mesh.frustumCulled = false;
   mesh.count = 0;
 
-  const baseTriangles =
-    geometry.getIndex() !== null
-      ? (geometry.getIndex()?.count ?? 0) / 3
-      : (geometry.getAttribute("position")?.count ?? 0) / 3;
+  const baseTriangles = (geometry.getAttribute("position")?.count ?? 0) / 3;
   const helper = new Object3D();
-  const color = new Color();
+  const walkers = new Map<string, { phase: number; look: FigureLook; seen: number }>();
+  let tick = 0;
   let instances = 0;
   let visible = true;
 
@@ -153,12 +183,14 @@ export function createPedestrianBatch(
     object3D: mesh,
     capacity,
     baseTriangles: Math.round(baseTriangles),
-    update(focus) {
+    update(focus, deltaSeconds = 1 / 60) {
       if (!visible) {
         mesh.count = 0;
         instances = 0;
         return metrics();
       }
+      const dt = Math.min(0.25, Math.max(0, deltaSeconds));
+      tick += 1;
       let used = 0;
       for (const pedestrian of source.agents()) {
         if (used >= capacity) break;
@@ -168,23 +200,52 @@ export function createPedestrianBatch(
           const distance = Math.hypot(state.position.x - focus.x, state.position.z - focus.z);
           if (distance > cullDistance) continue;
         }
-        const scale = baseScale * (0.94 + (hashId(state.id) % 11) * 0.012);
+        let walker = walkers.get(state.id);
+        if (!walker) {
+          const seed = hashId(state.id);
+          walker = { phase: (seed % 628) / 100, look: figureLook(seed), seen: tick };
+          walkers.set(state.id, walker);
+        }
+        walker.seen = tick;
+        const { look: figure } = walker;
+        const speed = Math.hypot(state.velocity.x, state.velocity.z);
+        const running = state.activity === "react" || speed > 2.6 ? 1 : 0;
+        const runBlend = running * Math.min(1, Math.max(0, (speed - 1.6) / 1.4));
+        const amp = Math.min(1, speed / 1.2);
+        const stride = figure.stride * (1 + runBlend * 0.55);
+        walker.phase += speed > 0.05 ? (speed / stride) * Math.PI * 2 * dt : dt * 1.7;
+        if (walker.phase > 1000) walker.phase -= Math.PI * 2 * 150;
+        const falling = pedestrian as Pedestrian & FallingPedestrian;
+        const down = falling.downAmount ?? 0;
+
+        const scale = baseScale;
         helper.position.set(state.position.x, state.position.y + yOffset, state.position.z);
         helper.rotation.set(0, state.heading, 0);
         helper.scale.set(scale, scale, scale);
         helper.updateMatrix();
         mesh.setMatrixAt(used, helper.matrix);
-        const tint = palette[hashId(state.id) % palette.length] ?? palette[0];
-        if (tint) {
-          color.copy(tint);
-          mesh.setColorAt(used, color);
-        }
+        gait.setXYZW(used, walker.phase, down > 0 ? 0 : amp, runBlend, down);
+        shape.setXYZW(
+          used,
+          figure.height,
+          figure.girth,
+          figure.variant,
+          (falling.fallDirection ?? 1) < 0 ? -1 : 1,
+        );
+        const topColour = tops[figure.top % tops.length] ?? tops[0]!;
+        top.setXYZ(used, topColour.r, topColour.g, topColour.b);
+        const legColour = legs[figure.legs % legs.length] ?? legs[0]!;
+        leg.setXYZ(used, legColour.r, legColour.g, legColour.b);
+        look.setXYZ(used, figure.skin, figure.hair, figure.accent);
         used += 1;
+      }
+      if (walkers.size > capacity * 3) {
+        for (const [id, walker] of walkers) if (tick - walker.seen > 120) walkers.delete(id);
       }
       mesh.count = used;
       instances = used;
       mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      for (const attribute of [gait, shape, top, leg, look]) attribute.needsUpdate = true;
       return metrics();
     },
     metrics,

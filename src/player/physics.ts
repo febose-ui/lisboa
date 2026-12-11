@@ -14,11 +14,25 @@ export interface AabbObstacle {
   readonly max: Vec3;
 }
 
+/** Where a vault over a low wall lands, reported only when asked for. */
+export interface VaultTarget {
+  /** World height of the wall top. */
+  readonly top: number;
+  /** Clear standing point on the far side, on the ground. */
+  readonly landing: Vec3;
+}
+
+/** Walls up to this height above the ground can be vaulted. */
+export const VAULT_MAX_HEIGHT = 1.7;
+/** Vaults never land more than this far below the take-off ground. */
+export const VAULT_MAX_DROP = 3;
+
 export interface MoveBlock {
   readonly kind: "terrain" | "obstacle";
   /** Obstruction height above the current feet position, in metres. */
   readonly height: number;
   readonly obstacle?: AabbObstacle;
+  readonly vault?: VaultTarget;
 }
 
 export interface HorizontalMoveResult {
@@ -33,6 +47,8 @@ export interface CharacterMoveOptions {
   readonly height: number;
   readonly stepHeight: number;
   readonly grounded: boolean;
+  /** Ask for a `vault` target when a low wall blocks the move (the player jumped). */
+  readonly probeVault?: boolean;
 }
 
 /**
@@ -140,10 +156,14 @@ export function createTerrainPhysics(
     let block: MoveBlock | null = null;
 
     if (obstacle) {
+      const vault = moveOptions.probeVault
+        ? vaultOver(start, displacement, obstacle, moveOptions)
+        : undefined;
       block = {
         kind: "obstacle",
         height: Math.max(0, obstacle.max.y - from.y),
         obstacle,
+        ...(vault ? { vault } : {}),
       };
       // Slide along axis-aligned walls: try each component separately.
       const xOnly = { x: target.x, y: from.y, z: from.z };
@@ -172,6 +192,45 @@ export function createTerrainPhysics(
       blocked: block !== null,
       block,
     } satisfies HorizontalMoveResult;
+  }
+
+  function vaultOver(
+    from: Vec3,
+    displacement: Vec3,
+    box: AabbObstacle,
+    moveOptions: CharacterMoveOptions,
+  ): VaultTarget | undefined {
+    const length = Math.hypot(displacement.x, displacement.z);
+    if (length < EPSILON) return undefined;
+    const dirX = displacement.x / length;
+    const dirZ = displacement.z / length;
+    const takeoff = heightOr(from.x, from.z, from.y);
+    if (box.max.y - takeoff > VAULT_MAX_HEIGHT) return undefined;
+    // Far side of the radius-expanded box along the move direction.
+    const radius = moveOptions.radius;
+    let exit = Number.POSITIVE_INFINITY;
+    for (const [origin, dir, min, max] of [
+      [from.x, dirX, box.min.x - radius, box.max.x + radius],
+      [from.z, dirZ, box.min.z - radius, box.max.z + radius],
+    ] as const) {
+      if (Math.abs(dir) < EPSILON) continue;
+      const far = ((dir > 0 ? max : min) - origin) / dir;
+      exit = Math.min(exit, far);
+    }
+    if (!Number.isFinite(exit) || exit > 3) return undefined;
+    const reach = exit + 0.08;
+    const landingX = from.x + dirX * reach;
+    const landingZ = from.z + dirZ * reach;
+    const ground = sampleGround(landingX, landingZ);
+    if (!ground || ground.height < takeoff - VAULT_MAX_DROP) return undefined;
+    if (ground.height > box.max.y) return undefined;
+    const landing = { x: landingX, y: ground.height, z: landingZ };
+    for (const other of obstacles) {
+      if (other === box) continue;
+      if (!overlapsVertically(landing, other, moveOptions)) continue;
+      if (insideExpandedBox(landing.x, landing.z, other, radius)) return undefined;
+    }
+    return { top: box.max.y, landing };
   }
 
   return { sampleGround, move };

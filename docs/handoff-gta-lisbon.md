@@ -49,6 +49,12 @@ Checks (all must pass before a commit): `npm run lint`, `npm run format:check`, 
 - `__lisboaQA.routeTo(x, z)` plans the GPS route; `trafficNear(r)`, `interact()` (E: enter/exit or
   take the nearest car), `damageCar(n)`, `repairCar()`, `setRain(p)`; `car` now also reports type,
   integrity, impacts, dents, wrecked, grip, surface, wetness, slip and parked cars.
+- `tools/play/on-foot.mjs <outDir>` — G5 check on a Metal browser: Rua Augusta crowd shots (street,
+  eye level, above), walk/run clips, punching the nearest person, a car knock-down and getting up,
+  and taking cover against the nearest wall; writes `summary.json` and fails nothing silently.
+- `__lisboaQA.onFoot` (action, health, fall angle, punch, cover, punches landed, knock-downs, crimes,
+  clip, climbing), `knockPlayer(speed)`, `crowdNear(r)`, `faceNearestPerson(r)`, `faceHeading(h)`,
+  `wallNear(reach)` and `groundAt(x, z)`.
 - `node tools/osm/build-lisbon-surfaces.mjs` regenerates `src/vehicles/lisbon/surfaces.json` (stone
   vs asphalt grip grid) from `.cache/osm`.
 - `node tools/osm/build-lisbon-lines.mjs` regenerates `src/transit/lisbon/lines.json` (28E loop,
@@ -62,7 +68,8 @@ Checks (all must pass before a commit): `npm run lint`, `npm run format:check`, 
 | G2 Landmarks               | done  | see git log (`G2:`) |
 | G3 Lisbon character        | done  | see git log (`G3:`) |
 | G4 Driving feel            | done  | see git log (`G4:`) |
-| G5 On foot                 | next  |                     |
+| G5 On foot                 | done  | see git log (`G5:`) |
+| G6 Traffic and NPC life    | next  |                     |
 
 ## G1 play audit (2026-12-10, Apple M4, Chromium + Metal, 1280×720 and 1920×1080)
 
@@ -257,6 +264,48 @@ frames over 30 s (fixture, Lisbon, Bica); `npm run test:e2e` 4 passed. The Lisbo
 to 15 s for the car to pass 0.5 m/s instead of reading after a fixed 500 ms: under SwiftShader it
 renders about two frames a second, so one cold run had sampled before the car moved.
 
+## G5 On foot (2026-12-11)
+
+Controls on foot: WASD walk, Shift run, Space jump — and climb: jumping into a wall up to 1.7 m tall
+vaults it and lands clear on the far side — Q punch (press again late in a punch for the other
+hand), Ctrl cover against the nearest wall (A/D slide along it, Ctrl, Space or pulling away leaves).
+
+- **Crowd figure** (`src/ai/peds/figure.ts`): an original jointed low-poly person (563 triangles:
+  hips, knees, shoulders, elbows, head) posed in the vertex shader from a per-instance gait (phase,
+  amplitude, run blend, fall), so walk, run, idle breathing and lying down cost no extra draws — the
+  whole crowd is still one instanced draw. Outfits come deterministically from the agent id: 14 top
+  colours, 8 trouser colours, 6 skin tones, 6 hair colours (grey for elders), and skirt, long coat,
+  long hair, cap, shoulder bag and backpack variants, height 0.9–1.06 and build 0.9–1.18; stride
+  follows height (elders shorter). Fleeing people run with bent elbows and lean.
+- **Density**: pedestrian ways are subdivided every 6 m (paths 12 m, squares a 12 m grid) so long
+  pedestrian streets such as Rua Augusta get people along their length; busy tiles hold up to 120.
+  Measured 282 pedestrians around Rua Augusta at 58.5 fps (Metal, 1280×720, Cinematic).
+- **Actions** (`src/player/actions.ts`, pure, 11 tests): free → punch (strike event at 0.13 s,
+  0.36 s, combo to the other hand) / cover (wall within 1.05 m; movement projected on the wall
+  tangent at 0.45) / stagger (landing 11–14 m/s: (v − 11) × 7 damage) / down (landing over 14 m/s
+  or a car; topples as a rigid body θ'' = (3g/2L) sin θ with a small bounce, lies 1.5 s) → getup
+  (0.8 s). Health 100, regenerates 2/s after 8 s; at 0 the player stays down and comes round 3.5 s
+  later at the nearest street.
+- **Climbing** (`src/player/physics.ts`, `src/stubs/lisbon-motion.ts`, controller): moves blocked
+  while jumping ask the physics for a vault target. The AABB solver uses the box; the Rapier adapter
+  rays the wall (low face hit, clear above 1.95 m, top from a down ray), then walks beyond it for a
+  spot where the capsule fits, under open sky and no more than 3 m lower. The climb arcs over the
+  top. Tested in both solvers (1.1–1.2 m walls cleared, 2.4–2.6 m walls refused, no vault without a
+  jump).
+- **Hits**: a punch knocks the nearest person in a 100° cone within 1.3 m down (they fall away
+  from the player, lie 2.6 s, get up and run); everyone within 16 m flees and the crime is logged
+  with its witness count for G7. A moving car (≥ 3 m/s) whose footprint touches the walking player
+  knocks them down, shoves them along the car's travel against walls and costs 3.5 × (v − 2).
+- **Rig** (`applyActionPose`): guard and straight punches with torso twist, cover crouch with the
+  back to the wall, and the fall pivoting about the feet with loose arms.
+
+Verified in Chromium/Metal with `node tools/play/on-foot.mjs` (summary in `docs/qa/g5-on-foot.json`):
+34 people within 60 m on Rua Augusta; walk and run clips; one punch landed (person down 1.0, then
+fleeing; 4 witnesses); car knock-down reached π/2 and got up at 75.5 health; cover taken 0.5 m from
+a Baixa facade and slid along it; zero console errors. Screenshots checked: Rua Augusta at eye level
+and from above towards the arch, the punched person lying in the street, the player knocked down,
+and the player crouched in cover.
+
 ## Performance baselines
 
 Fixture budget (`npm run perf:budget -- --skip-build`, SwiftShader, before any G11 work): ready
@@ -285,6 +334,10 @@ numbers to drive down for a 2020-class laptop GPU.
 - Bbox south edge is z = 3090 (38.68° N): the bridge's south end (z ≈ 3118) and Cristo Rei
   (z ≈ 3212) are just outside the streamed terrain. The bridge is bounded by a closed toll barrier
   at z ≈ 3078; Cristo Rei stands on an authored headland block.
+- Crowds walk the OSM pedestrian centre lines and square grids, not yet the pavements of ordinary
+  streets, so Rua Augusta is busy but most streets are empty on foot (G6).
+- Low walls in Lisbon are only those in the collision set (landmark walls, kiosks…); OSM
+  `barrier=wall` is not imported yet, so most vaults happen at landmarks and props.
 - The player on foot follows the terrain sampler only, so they cannot walk on bridge decks (cars
   can). Santa Justa reads as a dark silhouette when backlit; it is cast iron in reality too.
 - Trams on single-track sections can overlap a tram running the other way (both directions use
@@ -299,5 +352,6 @@ numbers to drive down for a 2020-class laptop GPU.
 
 ## Next
 
-G5: on foot — low-poly humans with walk/run/idle and variety; player sprint, jump, climb low walls,
-punch, cover, ragdoll-ish fall; state-machine tests; Rua Augusta crowd screenshots.
+G6: traffic and NPC life — live signals, lanes, give way, honking, reacting to the player;
+pedestrians on pavements and crossings who react (and get knocked down by cars) and ride trams;
+density by time and district; sim tests; a 10-minute headless sim with no deadlocks.
