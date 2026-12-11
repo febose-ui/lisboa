@@ -30,6 +30,7 @@ import { loadStreetInventory, type StreetInventoryTile } from "./lisbon-street-i
 import { addPracaPaving, loadPracaPaving } from "./lisbon-plaza";
 import { prepareLandmarkChunk } from "../world/landmarks/lisbon/registry";
 import { asphaltGrip, surfaceGrip } from "../vehicles/grip";
+import type { FootSurface } from "../audio";
 
 export async function createStreamedScene(
   scene: Scene,
@@ -167,12 +168,11 @@ export async function createStreamedScene(
       signals?: ReturnType<typeof createSignalTile>;
     }
   >();
-  const tyreSurfaces = new WeakMap<WorldChunk, SplatContext>();
-  function tyreGrip(point: Vec2, collider: number | undefined): number {
-    const wet = environment?.state.wetness ?? 0;
+  const groundSurfaces = new WeakMap<WorldChunk, SplatContext>();
+  function surfaceWeights(point: Vec2) {
     const chunk = streamer.loaded.get(chunkIdAt(point));
-    if (!chunk || (collider !== undefined && physics?.isDeck(collider))) return asphaltGrip(wet);
-    let context = tyreSurfaces.get(chunk);
+    if (!chunk) return;
+    let context = groundSurfaces.get(chunk);
     if (!context) {
       context = createSplatContext(chunk, {
         carriageway: (road) => {
@@ -184,10 +184,21 @@ export async function createStreamedScene(
           };
         },
       });
-      tyreSurfaces.set(chunk, context);
+      groundSurfaces.set(chunk, context);
     }
-    const weights = splatWeightsAt(context, point.x, point.z);
-    return surfaceGrip(weights, wet);
+    return splatWeightsAt(context, point.x, point.z);
+  }
+  function tyreGrip(point: Vec2, collider: number | undefined): number {
+    const wet = environment?.state.wetness ?? 0;
+    if (collider !== undefined && physics?.isDeck(collider)) return asphaltGrip(wet);
+    const weights = surfaceWeights(point);
+    return weights ? surfaceGrip(weights, wet) : asphaltGrip(wet);
+  }
+  function footSurface(point: Vec2): FootSurface {
+    const weights = surfaceWeights(point);
+    if (!weights) return "soft";
+    if (weights.calcada >= 0.3 && weights.calcada >= weights.asphalt) return "calcada";
+    return weights.asphalt >= 0.35 ? "asphalt" : "soft";
   }
   let buildingCount = 0;
   let pitchedRoofCount = 0;
@@ -334,6 +345,7 @@ export async function createStreamedScene(
     roadGraphUrl,
     roadMetadata,
     tyreGrip,
+    footSurface,
     captureRoadSurface,
     environment,
     updateSignals(display: (point: Vec2) => SignalDisplay | undefined, focus: Vec2) {

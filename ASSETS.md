@@ -31,3 +31,8 @@ Mission placements use the streamed Lisbon roads, transit routes and landmark al
 
 The title screen uses the live Praça do Comércio scene. The HUD artwork and title and
 menu layout are original LISBOA assets.
+
+The engine, tyres, impacts, horns, sirens, tram motors, Tagus wash, gulls, crowd,
+weather and calçada footsteps are synthesised LISBOA effects. Rádio Vaga 98.6,
+Rádio Mirante 91.3 and Linha Noite 104.2 use original compositions, station names,
+advertisements and DJ copy generated in the browser. The game ships no audio samples.

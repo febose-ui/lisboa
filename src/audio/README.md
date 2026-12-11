@@ -16,7 +16,7 @@ const audio = createAudioSystem({
 });
 
 // Once per rendered frame, after the simulation step:
-audio.update(deltaSeconds);
+audio.update(deltaSeconds, streetAudioFrame);
 
 // From the existing gesture handler, or rely on the automatic
 // pointerdown/keydown gate:
@@ -26,7 +26,7 @@ await audio.unlock();
 await audio.dispose();
 ```
 
-The system subscribes to `vehicle:state`, `vehicle:enter`, `vehicle:exit`,
+The system subscribes to `vehicle:state`, `vehicle:enter`, `vehicle:exit`, `vehicle:impact`,
 `player:move`, `clock:tick`, `weather:change` and `ui:pause` and unsubscribes on
 dispose. It is safe to construct before the first gesture: no `AudioContext`
 exists until `unlock()`.
@@ -40,53 +40,47 @@ Useful extras for the lead / W09 / W13:
 - `audio.honk()` for the vehicle horn.
 - `audio.radio` / `audio.nowPlaying` for the UI; `radio.onProgram` reports the
   current song, ad or DJ link with its text.
-- `audio.setRadioStation("vaga")`, `audio.nextRadioStation()`,
+- `audio.setRadioEnabled(true)`, `audio.setRadioStation("mirante")`, `audio.nextRadioStation()`,
   `audio.setRadioVolume(0..1)`, `audio.setMasterVolume(0..1)`.
 
 ## Layers
 
-Continuous: Tagus wash, street hiss, traffic rumble, crowd murmur, rain, wind and
-a seeded night fado guitar. One-shots: gull clusters, tram pass with bell, car
-and ferry horns, crowd voices, fado phrases. `ambience-plan.ts` owns the pure
-day/night/weather/vehicle mix and the deterministic cue cadence.
+The continuous bed mixes Tagus wash, street hiss, traffic rumble, crowd murmur,
+rain and wind. `ambience-plan.ts` owns the hour, weather, shoreline and vehicle
+mix and schedules gull clusters, horns, crowd voices and evening fado. The
+simulation frame supplies the closest audible siren and tram positions and
+the current footstep surface. Actual transit and AI events trigger bells and
+driver horns. Vehicle impacts and grounded steps have their own short voices.
 
 `engine-model.ts` maps speed and load to a six-speed automatic gearbox with
 hysteresis; `engine-audio.ts` turns rpm into firing frequency, two detuned saws,
 a sub, intake, exhaust, tyre and wind noise. Load, gear changes and shift dips
-are audible.
+are audible. Lateral slip and hard braking raise the tyre hiss and squeal.
 
-## Adding the other two radio stations
+## Radio stations
 
-`radio.ts` defines `RadioStation` and `RadioStationFactory`. A station is a small
-port: create nodes in `start(context, destination, startAt)`, call `update(now)`
-to schedule ahead, report `nowPlaying` and release everything in `dispose()`.
-The included `VAGA_STATION` is a fully procedural example. Register two more:
+Rádio Vaga 98.6 plays synth music, Rádio Mirante 91.3 plays acoustic fado-inspired
+instrumentals and Linha Noite 104.2 plays club tracks. The names, music, DJ copy
+and programme metadata are generated from each station's authored playlist.
 
-```ts
-import { RadioDeck, VAGA_STATION } from "./audio";
-
-deck.register(VAGA_STATION);
-deck.register(mySecondStationFactory);
-deck.register(myThirdStationFactory);
-deck.play("vaga");
-```
-
+The audio system registers all three `RadioStationFactory` instances at unlock.
 `RadioDeck` crossfades stations, cycles with `next()`, and forwards program text.
-A recorded CC0 station can use the same interface and a decoded buffer.
+Each station creates nodes in `start`, schedules ahead in `update` and releases
+its voices in `dispose`.
 
 ## Cost
 
-Static graph: about 46 nodes with the radio on foot, about 74 while driving
-(engine usually adds one panner, four oscillators, four noise loops and their
-filters/gains). One-shots add 2–6 nodes for well under a second. The radio
-schedules a 1.2 s lookahead, roughly 10–20 short-lived notes at a time. The
-ambience planner emits at most 48 cues per update, normally fewer than one cue
-per second. The only per-frame work is parameter smoothing on ~15 params, the
-Web Audio graph itself and one analyser read for the demo.
+Engine, siren, tram and ambience loops share a fixed graph. Footsteps and other
+short effects add temporary voices. The radio schedules a 1.2 s lookahead and
+releases the old station after its fade. The ambience planner emits at most
+48 cues per update and usually fewer than one per second. The game samples the
+shoreline, police and tram sources about five times per second while sound is on.
 
 ## Tests
 
 `npm test` covers the gearbox mapping and hysteresis, day/night/weather layer
 mix, deterministic cue scheduling, program rotation and note bounds, plus the
-gesture gate, pause/resume and disposal lifecycle. The audible check is
-`demo/audio.html` in `npm run dev`.
+gesture gate, pause/resume and disposal lifecycle. Run `node tools/play/audio.mjs`
+against the dev server for live sound and station controls, plus offline rendering
+of each station and the street voices using Chromium Web Audio. The standalone
+audio demo is available at `demo/audio.html`.

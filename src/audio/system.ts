@@ -11,10 +11,11 @@ import { EngineAudio } from "./engine-audio";
 import { EngineModel, idleEngineTelemetry } from "./engine-model";
 import type { EngineTelemetry } from "./engine-model";
 import { AudioLifecycle } from "./lifecycle";
-import { RadioDeck, VAGA_STATION } from "./radio";
+import { RADIO_STATIONS, RadioDeck, VAGA_STATION } from "./radio";
 import type { RadioSegment } from "./radio-program";
 import { clamp, clamp01 } from "./random";
 import { setListenerTransform } from "./synth";
+import { StreetAudio, type StreetAudioFrame } from "./street-audio";
 
 export interface AudioSystemOptions {
   readonly events: EventBus;
@@ -40,6 +41,7 @@ interface AudioGraph {
   readonly analysisSink: GainNode;
   readonly ambience: Ambience;
   readonly engine: EngineAudio;
+  readonly street: StreetAudio;
   readonly deck: RadioDeck;
 }
 
@@ -130,6 +132,10 @@ export class AudioSystem {
         this.vehicleState = null;
         this.applyRadioVolume();
       }),
+      bus.on("vehicle:impact", ({ position, severity }) => {
+        if (this.lifecycle.state === "running" && severity > 0.02)
+          this.graph?.street.impact(position, severity);
+      }),
       bus.on("player:move", ({ position, heading }) => {
         if (this.inVehicle) return;
         this.listener = position;
@@ -175,9 +181,9 @@ export class AudioSystem {
       origin: options.origin,
     });
     const engine = new EngineAudio(context, master, { seed });
+    const street = new StreetAudio(context, master);
     const deck = new RadioDeck(context, master, { volume: 0, fadeSeconds: 0.8 });
-    deck.register(VAGA_STATION);
-    deck.play(VAGA_STATION.id);
+    for (const station of RADIO_STATIONS) deck.register(station);
 
     this.graph = {
       context,
@@ -187,10 +193,12 @@ export class AudioSystem {
       analysisSink,
       ambience,
       engine,
+      street,
       deck,
     };
     setListenerTransform(context, this.listener, this.listenerHeading);
     this.applyRadioVolume();
+    if (this.radioVolume > 0) deck.next();
   }
 
   private applyRadioVolume(): void {
@@ -205,6 +213,7 @@ export class AudioSystem {
     this.graph = null;
     graph.ambience.dispose();
     graph.engine.dispose();
+    graph.street.dispose();
     graph.deck.dispose();
     graph.master.disconnect();
     graph.compressor.disconnect();
@@ -257,6 +266,13 @@ export class AudioSystem {
   setRadioVolume(value: number): void {
     this.radioVolume = clamp01(value);
     this.applyRadioVolume();
+  }
+
+  setRadioEnabled(enabled: boolean, stationId = VAGA_STATION.id): void {
+    const deck = this.graph?.deck;
+    if (!deck) return;
+    if (enabled && !deck.currentStation) deck.play(stationId);
+    if (!enabled) deck.stop();
   }
 
   setRadioStation(id: string): boolean {
@@ -317,7 +333,7 @@ export class AudioSystem {
   }
 
   /** Call once per frame after the simulation step. */
-  update(deltaSeconds: number): void {
+  update(deltaSeconds: number, street?: StreetAudioFrame): void {
     const graph = this.graph;
     if (!graph || this.lifecycle.state !== "running") return;
     const now = graph.context.currentTime;
@@ -328,7 +344,7 @@ export class AudioSystem {
       {
         speedMps,
         throttle: this.engineThrottle ?? undefined,
-        brake: 0,
+        brake: street?.tyreSlip ?? 0,
       },
       dt,
     );
@@ -337,7 +353,8 @@ export class AudioSystem {
     const heading = this.inVehicle && vehicle ? vehicle.heading : this.listenerHeading;
     setListenerTransform(graph.context, position, heading);
     graph.engine.setPosition(vehicle?.position ?? position);
-    graph.engine.update(now, this.telemetry);
+    graph.engine.update(now, this.telemetry, street?.tyreSlip);
+    graph.street.update(dt, now, street ?? {});
 
     graph.ambience.update(now, {
       timeOfDay: this.clockState.timeOfDay,
@@ -345,6 +362,8 @@ export class AudioSystem {
       inVehicle: this.inVehicle,
       listener: position,
       speedMps: this.inVehicle ? Math.abs(speedMps) : 0,
+      shore: street?.shore,
+      crowdDensity: street?.crowdDensity,
     });
 
     graph.deck.update(now);

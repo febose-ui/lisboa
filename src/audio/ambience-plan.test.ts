@@ -64,6 +64,22 @@ describe("ambience layer mix", () => {
     const inside = layerMix(ambienceLayerMixes(context(18, clear, true)), "crowd");
     expect(inside).toBeLessThan(outside);
   });
+
+  it("keeps river wash and gull cues near water and follows street demand", () => {
+    const inland = { ...context(13), shore: null, crowdDensity: 0.3 };
+    const quays = { ...context(13), shore: { x: 25, y: 1, z: 0 }, crowdDensity: 1.4 };
+    const inlandMix = ambienceLayerMixes(inland);
+    const quaysMix = ambienceLayerMixes(quays);
+    expect(layerMix(inlandMix, "river")).toBe(0);
+    expect(layerMix(quaysMix, "river")).toBeGreaterThan(0.3);
+    expect(layerMix(quaysMix, "crowd")).toBeGreaterThan(layerMix(inlandMix, "crowd"));
+    expect(collect(new AmbiencePlanner("shore"), inland).some(({ kind }) => kind === "gull")).toBe(
+      false,
+    );
+    expect(collect(new AmbiencePlanner("shore"), quays).some(({ kind }) => kind === "gull")).toBe(
+      true,
+    );
+  });
 });
 
 describe("ambience cue scheduler", () => {

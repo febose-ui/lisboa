@@ -8,12 +8,14 @@ import {
   createNoiseBuffer,
   createPanner,
   noiseSource,
+  setPannerPosition,
 } from "./synth";
 import type { Vec3 } from "../contracts";
 
 interface LayerVoice {
   readonly gain: GainNode;
   readonly panner: PannerNode;
+  readonly swell?: GainNode;
 }
 
 export interface AmbienceOptions {
@@ -108,21 +110,25 @@ export class Ambience {
     const gain = this.context.createGain();
     gain.gain.value = 0;
     const panner = createPanner(this.context, position);
-    source.connect(filter).connect(gain).connect(panner).connect(this.bus);
+    const swell = id === "river" || id === "traffic" ? this.context.createGain() : undefined;
+    source.connect(filter);
+    if (swell) filter.connect(swell).connect(gain);
+    else filter.connect(gain);
+    gain.connect(panner).connect(this.bus);
     panner.connect(this.send);
-    this.layers.set(id, { gain, panner });
+    this.layers.set(id, { gain, panner, swell });
     this.sources.push(source);
   }
 
   private addSwell(id: AmbienceLayerId, rate: number, depth: number): void {
-    const voice = this.layers.get(id);
-    if (!voice) return;
+    const swell = this.layers.get(id)?.swell;
+    if (!swell) return;
     const lfo = this.context.createOscillator();
     lfo.type = "sine";
     lfo.frequency.value = rate;
     const amount = this.context.createGain();
     amount.gain.value = depth;
-    lfo.connect(amount).connect(voice.gain.gain);
+    lfo.connect(amount).connect(swell.gain);
     lfo.start(0);
     this.oscillators.push(lfo);
   }
@@ -130,15 +136,19 @@ export class Ambience {
   /** Update layer gains and schedule any one-shot cues that fall in the window. */
   update(now: number, context: AmbienceContext, horizon = 1): void {
     if (this.disposed) return;
+    if (context.shore !== undefined) {
+      for (const [id, voice] of this.layers) {
+        const point = id === "river" ? context.shore : context.listener;
+        if (point) setPannerPosition(voice.panner, point, now, 0.2);
+      }
+    }
     const mixes = ambienceLayerMixes(context);
     for (const mix of mixes) {
       const voice = this.layers.get(mix.id);
       if (!voice) continue;
       voice.gain.gain.setTargetAtTime(clamp01(mix.gain), now, 0.35);
     }
-    for (const cue of this.planner.cues(now, horizon, context)) {
-      this.scheduleCue(cue, now);
-    }
+    for (const cue of this.planner.cues(now, horizon, context)) this.scheduleCue(cue, now);
   }
 
   private scheduleCue(cue: AmbienceCue, now: number): void {

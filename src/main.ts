@@ -16,7 +16,36 @@ import {
   type GameSettings,
 } from "./ui/game-settings";
 import type { GameShell } from "./ui/game-shell";
+import type { MovingSound } from "./audio";
 import "./style.css";
+
+const SHORE_PROBES = Array.from({ length: 8 }, (_, index) => {
+  const heading = (index * Math.PI) / 4;
+  return { x: Math.cos(heading), z: Math.sin(heading) };
+});
+
+function nearestSound<T extends { readonly position: Vec3 }>(
+  candidates: readonly T[],
+  listener: Vec3,
+  range: number,
+  audible: (candidate: T) => boolean,
+) {
+  let nearest: T | undefined;
+  let distance = range;
+  for (const candidate of candidates) {
+    if (!audible(candidate)) continue;
+    const { position } = candidate;
+    const next = Math.hypot(
+      position.x - listener.x,
+      position.y - listener.y,
+      position.z - listener.z,
+    );
+    if (next >= distance) continue;
+    nearest = candidate;
+    distance = next;
+  }
+  return nearest;
+}
 
 async function boot() {
   const game = document.querySelector<HTMLElement>("#game");
@@ -763,6 +792,7 @@ async function boot() {
     if (event.repeat) return;
     if (inputSource?.paused) return;
     if (event.code === "KeyH" && vehicle.state.driverId === "player") audio?.honk();
+    if (event.code === "KeyR") audio?.nextStation();
     if (event.code === "KeyL" && vehicle.state.driverId === "player") {
       headlampMode = headlampMode === "auto" ? "on" : headlampMode === "on" ? "off" : "auto";
     }
@@ -843,6 +873,10 @@ async function boot() {
   let lookingBack = false;
   let carLook = 0;
   let carPitch = 0;
+  let nextSoundUpdate = -1;
+  let soundShore: Vec3 | null = null;
+  let soundSiren: MovingSound | undefined;
+  let soundTram: MovingSound | undefined;
   const step = 1 / 60;
   physics.timestep = step;
 
@@ -998,7 +1032,34 @@ async function boot() {
     }
     landmarks?.update(focus, frameSeconds);
     roadMap?.update(p, actor.heading, driving ? vehicle.state.speedMps : 0, clock.state.timeOfDay);
-    audio?.update(frameSeconds, p, actor.heading, driving ? Math.abs(forward) : null);
+    if (audio?.enabled && now >= nextSoundUpdate) {
+      nextSoundUpdate = now + 190;
+      const shore = world?.environment?.shoreField;
+      soundShore = null;
+      if (shore) {
+        shoreSearch: for (const radius of [10, 28, 54, 92, 136]) {
+          for (const direction of SHORE_PROBES) {
+            const x = p.x + radius * direction.x;
+            const z = p.z + radius * direction.z;
+            if (shore.isWater(x, z)) {
+              soundShore = { x, y: 1, z };
+              break shoreSearch;
+            }
+          }
+        }
+      }
+      soundSiren = nearestSound(
+        traffic?.snapshots ?? [],
+        p,
+        125,
+        (car) => car.policeMode !== undefined,
+      );
+      const tram = nearestSound(transitTraffic, p, 85, ({ station }) => !station);
+      soundTram = tram && {
+        position: tram.position,
+        speedMps: Math.hypot(tram.velocity.x, tram.velocity.z),
+      };
+    }
     // While a teleport awaits its destination tiles, re-streaming the old spot
     // would unload them again; travel owns the streamer until it lands.
     if (!travelling && Math.hypot(focus.x - lastStreamFocus.x, focus.z - lastStreamFocus.z) >= 5) {
@@ -1028,6 +1089,30 @@ async function boot() {
     car.position.set(v.position.x, groundHeight(v.position), v.position.z);
     car.rotation.y = v.heading;
     const motorPose = motor?.pose;
+    if (audio?.enabled) {
+      const speed = Math.abs(v.speedMps);
+      const grounded = motorPose?.wheels.some((wheel) => wheel.contact) ?? false;
+      const sideSpeed = motorPose
+        ? Math.abs(v.velocity.x * motorPose.right.x + v.velocity.z * motorPose.right.z)
+        : 0;
+      const tyreSlip =
+        driving && grounded
+          ? Math.min(1, sideSpeed / 4 + (handbrake ? speed / 10 : braking ? speed / 50 : 0))
+          : 0;
+      const foot = walking ? walker?.motion : undefined;
+      audio.update(frameSeconds, p, actor.heading, driving ? Math.abs(forward) : null, {
+        tyreSlip,
+        shore: soundShore,
+        crowdDensity: crowd?.streetDemand(p),
+        siren: soundSiren,
+        tram: soundTram,
+        walk: foot && {
+          speedMps: foot.speed,
+          grounded: foot.grounded && foot.action !== "knockdown",
+          surface: foot.grounded && foot.speed >= 0.7 ? (world?.footSurface(p) ?? "soft") : "soft",
+        },
+      });
+    }
     if (motor && motorPose && motors && motorVisual) {
       motors.syncVehicleVisual(motorVisual, motorPose);
       motorVisual.updateDamage(motor, frameSeconds);

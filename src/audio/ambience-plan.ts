@@ -23,6 +23,9 @@ export interface AmbienceContext {
   readonly listener: Vec3;
   /** Absolute speed, used for the wind layer. */
   readonly speedMps?: number;
+  /** Nearest loaded river cell; null means the listener is inland. */
+  readonly shore?: Vec3 | null;
+  readonly crowdDensity?: number;
 }
 
 export type AmbienceCueKind = "gull" | "tram-pass" | "horn" | "crowd-voice" | "fado-note";
@@ -86,17 +89,30 @@ function layerGain(
   const rain = clamp01(context.weather.precipitation);
   const fog = clamp01(context.weather.fog);
   const inside = context.inVehicle ? 0.42 : 1;
+  const river =
+    context.shore === undefined
+      ? 1
+      : context.shore
+        ? clamp01(
+            1 -
+              Math.hypot(
+                context.shore.x - context.listener.x,
+                context.shore.z - context.listener.z,
+              ) /
+                160,
+          )
+        : 0;
   switch (id) {
     case "river":
-      return clamp01((0.5 + 0.12 * (1 - values.day)) * inside);
+      return clamp01((0.5 + 0.12 * (1 - values.day)) * inside * river);
     case "street":
       return clamp01((0.26 + values.traffic * 0.28) * inside);
     case "traffic":
       return clamp01((0.2 + values.traffic * 0.5) * (context.inVehicle ? 0.55 : 1));
     case "crowd":
-      return clamp01((0.1 + values.crowd * 0.6) * inside);
+      return clamp01((0.1 + values.crowd * 0.6) * inside * (context.crowdDensity ?? 1));
     case "gulls":
-      return clamp01(values.gulls * (1 - fog * 0.6) * inside);
+      return clamp01(values.gulls * (1 - fog * 0.6) * inside * river);
     case "rain":
       return clamp01(rain * 0.7);
     case "wind":
@@ -236,7 +252,7 @@ export class AmbiencePlanner {
       this.nextGull = Math.max(this.nextGull ?? now, now + 2);
     }
 
-    if ((this.nextTram ?? Infinity) <= end) {
+    if (context.shore === undefined && (this.nextTram ?? Infinity) <= end) {
       const at = this.nextTram ?? now;
       push({
         kind: "tram-pass",
@@ -253,7 +269,7 @@ export class AmbiencePlanner {
 
     if (trafficGain > 0.22 && (this.nextHorn ?? Infinity) <= end) {
       const at = this.nextHorn ?? now;
-      const ferry = this.horn.chance(0.24);
+      const ferry = context.shore !== null && this.horn.chance(0.24);
       push({
         kind: "horn",
         at,

@@ -1,5 +1,5 @@
 import type { RadioNote, RadioSegment } from "./radio-program";
-import { RADIO_STATION, RadioProgram } from "./radio-program";
+import { RADIO_FORMATS, RadioProgram } from "./radio-program";
 import { clamp, clamp01, midiToFrequency } from "./random";
 import { createNoiseBuffer } from "./synth";
 
@@ -48,18 +48,17 @@ function sustainEnvelope(
 }
 
 /**
- * Rádio Vaga 98.6 — an original procedural station. Music, ads and DJ stings
+ * An original procedural station. Music, ads and DJ stings
  * are synthesised note by note; no recorded music or voice samples are used.
  */
-class VagaStation implements RadioStation {
-  readonly id = RADIO_STATION.id;
-  readonly name = RADIO_STATION.name;
-  readonly frequencyMhz = RADIO_STATION.frequencyMhz;
-  readonly tagline = RADIO_STATION.tagline;
+class SynthStation implements RadioStation {
+  readonly id: string;
+  readonly name: string;
+  readonly frequencyMhz: number;
+  readonly tagline: string;
   private readonly program: RadioProgram;
   private readonly listeners = new Set<(segment: RadioSegment) => void>();
   private readonly activeSources = new Set<AudioScheduledSourceNode>();
-  private readonly seed: string | number;
   private context: BaseAudioContext | null = null;
   private output: GainNode | null = null;
   private delay: DelayNode | null = null;
@@ -71,9 +70,12 @@ class VagaStation implements RadioStation {
   private disposed = false;
   private playing = false;
 
-  constructor(seed: string | number = RADIO_STATION.id) {
-    this.seed = seed;
-    this.program = new RadioProgram({ seed, startAt: 0 });
+  constructor(format: (typeof RADIO_FORMATS)[number]) {
+    this.id = format.id;
+    this.name = format.name;
+    this.frequencyMhz = format.frequencyMhz;
+    this.tagline = format.tagline;
+    this.program = new RadioProgram({ format });
   }
 
   get nowPlaying(): RadioSegment | null {
@@ -116,7 +118,7 @@ class VagaStation implements RadioStation {
     this.delaySend = send;
 
     const bed = context.createBufferSource();
-    bed.buffer = createNoiseBuffer(context, 3, "pink", `${this.seed}-vinyl`);
+    bed.buffer = createNoiseBuffer(context, 3, "pink", `${this.id}-vinyl`);
     bed.loop = true;
     const bedFilter = context.createBiquadFilter();
     bedFilter.type = "lowpass";
@@ -220,6 +222,32 @@ class VagaStation implements RadioStation {
         if (this.delaySend) gain.connect(this.delaySend);
         break;
       }
+      case "pluck": {
+        const filter = context.createBiquadFilter();
+        filter.type = "lowpass";
+        filter.frequency.setValueAtTime(4900, at);
+        filter.frequency.exponentialRampToValueAtTime(500, at + duration);
+        const gain = context.createGain();
+        gain.gain.setValueAtTime(0, at);
+        gain.gain.linearRampToValueAtTime(gainValue, at + 0.006);
+        gain.gain.exponentialRampToValueAtTime(0.0001, at + duration);
+        filter.connect(gain).connect(output);
+        if (this.delaySend) gain.connect(this.delaySend);
+        for (const [type, cents] of [
+          ["triangle", -4],
+          ["sawtooth", 4],
+        ] as const) {
+          const oscillator = context.createOscillator();
+          oscillator.type = type;
+          oscillator.frequency.value = frequency;
+          oscillator.detune.value = cents;
+          oscillator.connect(filter);
+          oscillator.start(at);
+          oscillator.stop(at + duration + 0.01);
+          this.track(oscillator);
+        }
+        break;
+      }
       case "bell": {
         for (const [partial, level] of [
           [1, 1],
@@ -277,7 +305,7 @@ class VagaStation implements RadioStation {
 
   private noiseBuffer(context: BaseAudioContext): AudioBuffer {
     if (!this.sharedNoise) {
-      this.sharedNoise = createNoiseBuffer(context, 1, "white", `${this.seed}-percussion`);
+      this.sharedNoise = createNoiseBuffer(context, 1, "white", `${this.id}-percussion`);
     }
     return this.sharedNoise;
   }
@@ -314,13 +342,14 @@ class VagaStation implements RadioStation {
 }
 
 /** Factory intended for `RadioDeck.register`. */
-export const VAGA_STATION: RadioStationFactory = {
-  id: RADIO_STATION.id,
-  name: RADIO_STATION.name,
-  frequencyMhz: RADIO_STATION.frequencyMhz,
-  tagline: RADIO_STATION.tagline,
-  create: () => new VagaStation(),
-};
+export const RADIO_STATIONS = RADIO_FORMATS.map((format): RadioStationFactory => ({
+  id: format.id,
+  name: format.name,
+  frequencyMhz: format.frequencyMhz,
+  tagline: format.tagline,
+  create: () => new SynthStation(format),
+}));
+export const VAGA_STATION = RADIO_STATIONS[0]!;
 
 export interface RadioDeckOptions {
   readonly fadeSeconds?: number;
@@ -330,12 +359,13 @@ export interface RadioDeckOptions {
 interface Slot {
   readonly station: RadioStation;
   readonly gain: GainNode;
+  readonly unsubscribe: () => void;
   disposeAt: number;
 }
 
 /**
  * Holds up to any number of stations, crossfades between them and forwards the
- * current program metadata. Register two more factories to reach three stations.
+ * current program metadata.
  */
 export class RadioDeck {
   private readonly context: BaseAudioContext;
@@ -344,7 +374,6 @@ export class RadioDeck {
   private slots: Slot[] = [];
   private active: Slot | null = null;
   private readonly listeners = new Set<(segment: RadioSegment) => void>();
-  private readonly unsubscribe: (() => void)[] = [];
   private readonly fadeSeconds: number;
   private volumeValue: number;
   private disposed = false;
@@ -395,15 +424,13 @@ export class RadioDeck {
     gain.gain.setValueAtTime(0, now);
     gain.gain.linearRampToValueAtTime(1, now + this.fadeSeconds);
     gain.connect(this.master);
-    station.start(this.context, gain, now);
-    this.unsubscribe.push(
-      station.onProgram((segment) => {
-        for (const listener of this.listeners) listener(segment);
-      }),
-    );
-    const slot: Slot = { station, gain, disposeAt: Number.POSITIVE_INFINITY };
+    const unsubscribe = station.onProgram((segment) => {
+      for (const listener of this.listeners) listener(segment);
+    });
+    const slot: Slot = { station, gain, unsubscribe, disposeAt: Number.POSITIVE_INFINITY };
     this.slots.push(slot);
     this.active = slot;
+    station.start(this.context, gain, now);
     return true;
   }
 
@@ -443,6 +470,7 @@ export class RadioDeck {
   }
 
   private fadeOut(slot: Slot, now: number): void {
+    slot.unsubscribe();
     const param = slot.gain.gain;
     if (typeof param.cancelAndHoldAtTime === "function") {
       param.cancelAndHoldAtTime(now);
@@ -457,9 +485,8 @@ export class RadioDeck {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
-    for (const unsubscribe of this.unsubscribe) unsubscribe();
-    this.unsubscribe.length = 0;
     for (const slot of this.slots) {
+      slot.unsubscribe();
       slot.station.dispose();
       slot.gain.disconnect();
     }

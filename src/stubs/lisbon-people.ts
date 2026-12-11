@@ -56,6 +56,9 @@ export function createLisbonCrowd(
     empty.delete(id);
   });
   return {
+    streetDemand(point: Vec2) {
+      return demand(point) / 10;
+    },
     *agents() {
       for (const crowd of crowds.values()) yield* crowd.agents();
     },

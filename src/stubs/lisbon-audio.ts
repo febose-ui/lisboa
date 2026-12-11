@@ -1,12 +1,13 @@
-import { createAudioSystem, RADIO_STATION } from "../audio";
+import { createAudioSystem, type StreetAudioFrame } from "../audio";
 import type { EventBus, GameClock, Vec3 } from "../contracts";
 import type { GameLanguage } from "../ui/game-settings";
 
 export function createLisbonAudio(events: EventBus, clock: GameClock, game: HTMLElement) {
   const soundButton = document.querySelector<HTMLButtonElement>("#sound-toggle");
   const radioButton = document.querySelector<HTMLButtonElement>("#radio-toggle");
+  const tuneButton = document.querySelector<HTMLButtonElement>("#radio-next");
   const program = document.querySelector<HTMLOutputElement>("#radio-program");
-  if (!soundButton || !radioButton || !program) return;
+  if (!soundButton || !radioButton || !tuneButton || !program) return;
 
   const audio = createAudioSystem({
     events,
@@ -20,6 +21,7 @@ export function createLisbonAudio(events: EventBus, clock: GameClock, game: HTML
   let paused = false;
   let volume = 0.68;
   let language: GameLanguage = "en";
+  let stationId: string | null = null;
   function localize() {
     soundButton!.textContent =
       language === "pt-PT"
@@ -37,6 +39,14 @@ export function createLisbonAudio(events: EventBus, clock: GameClock, game: HTML
         : radioOn
           ? "Radio on"
           : "Radio off";
+    tuneButton!.textContent = language === "pt-PT" ? "Próxima estação" : "Next station";
+  }
+  function syncRadioControls() {
+    tuneButton!.hidden = program!.hidden = !(enabled && radioOn);
+  }
+  function nextStation() {
+    if (!enabled || !radioOn || paused) return;
+    stationId = audio.nextRadioStation();
   }
   document.querySelector<HTMLElement>("#sound-controls")?.removeAttribute("hidden");
   soundButton.hidden = false;
@@ -65,17 +75,23 @@ export function createLisbonAudio(events: EventBus, clock: GameClock, game: HTML
     radioButton.disabled = !enabled;
     localize();
     soundButton.setAttribute("aria-pressed", String(enabled));
-    program.hidden = !(enabled && radioOn);
+    syncRadioControls();
   });
   radioButton.addEventListener("click", () => {
     radioOn = !radioOn;
     audio.setRadioVolume(radioOn ? 0.68 : 0);
+    audio.setRadioEnabled(radioOn, stationId ?? undefined);
     radioButton.setAttribute("aria-pressed", String(radioOn));
     localize();
-    program.hidden = !radioOn;
+    syncRadioControls();
   });
+  tuneButton.addEventListener("click", nextStation);
 
   return {
+    get enabled() {
+      return enabled && !paused;
+    },
+    nextStation,
     setVolume(value: number) {
       volume = value;
       if (enabled) audio.setMasterVolume(volume);
@@ -94,14 +110,22 @@ export function createLisbonAudio(events: EventBus, clock: GameClock, game: HTML
     bell(position: Vec3) {
       if (enabled && !paused) audio.bell(position);
     },
-    update(delta: number, position: Vec3, heading: number, throttle: number | null) {
+    update(
+      delta: number,
+      position: Vec3,
+      heading: number,
+      throttle: number | null,
+      street?: StreetAudioFrame,
+    ) {
       if (!enabled) return;
       audio.setListener(position, heading);
       audio.setEngineThrottle(throttle);
-      audio.update(delta);
+      audio.update(delta, street);
       if (radioOn) {
+        const current = audio.radio?.currentStation;
+        if (!current) return;
         const detail = audio.nowPlaying?.title;
-        const station = `${RADIO_STATION.name} ${RADIO_STATION.frequencyMhz}`;
+        const station = `${current.name} ${current.frequencyMhz}`;
         const text = detail ? `${station} · ${detail}` : station;
         if (program.textContent !== text) program.textContent = text;
       }

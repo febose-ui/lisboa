@@ -31,6 +31,7 @@ const WORDS: Readonly<Record<string, Copy>> = {
   action: ["Jump / brake", "Saltar / travar"],
   sprint: ["Sprint / handbrake", "Correr / travão de mão"],
   menu: ["Pause / map", "Pausa / mapa"],
+  tune: ["Next radio station", "Próxima estação de rádio"],
   drag: ["Drag", "Arrastar"],
   leftStick: ["Left stick", "Analógico esquerdo"],
   rightStick: ["Right stick", "Analógico direito"],
@@ -101,6 +102,7 @@ export function createGameShell(options: Options) {
           <div><dt data-copy="action"></dt><dd><span data-copy="space"></span> · A</dd></div>
           <div><dt data-copy="sprint"></dt><dd>Shift · RB / RT</dd></div>
           <div><dt data-copy="menu"></dt><dd>Esc / M · <span data-copy="startMap"></span></dd></div>
+          <div><dt data-copy="tune"></dt><dd>R</dd></div>
         </dl>
         <div class="game-city-settings" hidden><h3 data-copy="city"></h3></div>
       </section>

@@ -8,6 +8,7 @@ const origin = existingOrigin ?? "http://127.0.0.1:4173";
 const bica = process.argv.includes("--bica");
 const lisbon = bica || process.argv.includes("--lisbon");
 const streamed = lisbon || process.argv.includes("--streamed");
+const metal = process.platform === "darwin" && process.argv.includes("--gpu");
 const server = existingOrigin
   ? undefined
   : spawn("npm", ["run", "dev", "--", "--host", "127.0.0.1", "--port", "4173", "--strictPort"], {
@@ -32,7 +33,11 @@ async function waitForServer() {
 
 try {
   await waitForServer();
-  browser = await chromium.launch({ args: ["--enable-unsafe-swiftshader"] });
+  browser = await chromium.launch({
+    args: metal
+      ? ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"]
+      : ["--enable-unsafe-swiftshader"],
+  });
   const page = await browser.newPage({
     viewport: bica ? { width: 800, height: 450 } : { width: 1280, height: 720 },
   });
