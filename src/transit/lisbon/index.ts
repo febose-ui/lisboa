@@ -150,6 +150,11 @@ export function createLisbonTransit(
 
   const tramPath = polylinePath(TRAM_28E.points);
   const tramStations: LineStation[] = TRAM_28E.stations;
+  const tramPlatforms = tramStations.map(({ distance }) => {
+    const point = tramPath.at(distance);
+    const side = TRAM_HALF_WIDTH + 2.4;
+    return { x: point.x - point.tz * side, z: point.z + point.tx * side };
+  });
   const tramLength = tramPath.length;
   const tram: Line = {
     key: "tram-28e",
@@ -374,6 +379,7 @@ export function createLisbonTransit(
 
   return {
     lines: linesList,
+    tramPlatforms,
     get tramCars() {
       return tram.service.cars;
     },
@@ -450,13 +456,24 @@ export function createLisbonTransit(
     ride(): TransitRide | undefined {
       return ride ? rideView() : undefined;
     },
-    /** Positions occupied by transit vehicles, for traffic and crowds to avoid. */
-    obstacles(): Vec2[] {
-      const out: Vec2[] = [];
-      for (const line of linesList)
-        if (line.kind !== "ferry")
-          for (const v of line.vehicles) out.push({ x: v.car.x, z: v.car.z });
-      return out;
+    /** Street-running trams, including boarding state and their traffic footprint. */
+    streetVehicles(visibleOnly = true) {
+      return tram.vehicles
+        .filter((vehicle) => !visibleOnly || vehicle.group.visible)
+        .map(({ car, y }) => ({
+          id: car.id,
+          position: { x: car.x, y, z: car.z },
+          velocity: {
+            x: -Math.sin(car.heading) * car.speed,
+            y: 0,
+            z: -Math.cos(car.heading) * car.speed,
+          },
+          kind: "tram" as const,
+          halfLength: tram.halfLength,
+          halfWidth: tram.halfWidth,
+          station: car.station?.id,
+          heading: car.heading,
+        }));
     },
     dispose() {
       for (const line of linesList) for (const v of line.vehicles) v.body?.remove();

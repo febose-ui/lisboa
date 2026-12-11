@@ -25,7 +25,7 @@ import {
 import type { createStreetPhysics } from "./lisbon-motion";
 import { createLisbonDetails, prepareLisbonLandmarkChunk, scenicStarts } from "./lisbon-landmarks";
 import type { MappedTurn } from "./lisbon-road-map";
-import { createSignalTile } from "./lisbon-signals";
+import { createSignalTile, type SignalDisplay } from "./lisbon-signals";
 import { loadStreetInventory, type StreetInventoryTile } from "./lisbon-street-inventory";
 import { addPracaPaving, loadPracaPaving } from "./lisbon-plaza";
 import { prepareLandmarkChunk } from "../world/landmarks/lisbon/registry";
@@ -336,6 +336,16 @@ export async function createStreamedScene(
     tyreGrip,
     captureRoadSurface,
     environment,
+    updateSignals(display: (point: Vec2) => SignalDisplay | undefined, focus: Vec2) {
+      for (const [id, tile] of tiles) {
+        if (!tile.signals) continue;
+        const bounds = streamer.loaded.get(id)?.bounds;
+        if (!bounds) continue;
+        const dx = Math.max(bounds.minX - focus.x, 0, focus.x - bounds.maxX);
+        const dz = Math.max(bounds.minZ - focus.z, 0, focus.z - bounds.maxZ);
+        if (Math.hypot(dx, dz) < 450) tile.signals.update(display);
+      }
+    },
     updateBuildingLight(daylight: number, sunset = 0) {
       if (!buildingStyle) return 0;
       buildingStyle.night.value = Math.max(0, 1 - daylight) ** 2;

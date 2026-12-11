@@ -1,5 +1,10 @@
 import type { Scene } from "three";
-import { createTrafficSystem } from "../ai/traffic";
+import {
+  createTrafficSystem,
+  mapTrafficJunctions,
+  type SignalFace,
+  type TrafficObstacle,
+} from "../ai/traffic";
 import type {
   ChunkStreamer,
   GameClock,
@@ -7,6 +12,7 @@ import type {
   RoadGraph,
   RoadNode,
   TerrainSampler,
+  Vec2,
   Vec3,
 } from "../contracts";
 import {
@@ -17,6 +23,7 @@ import {
   type VehicleVisual,
 } from "../vehicles";
 import { createRoadGraph } from "../world/roads";
+import { districtAt } from "../world/districts";
 
 export function createLisbonTraffic(
   scene: Scene,
@@ -26,10 +33,13 @@ export function createLisbonTraffic(
   clock: GameClock,
   restrictedWays: ReadonlySet<string> = new Set(),
   laneDirections: ReadonlyMap<string, { forward: number; reverse: number }> = new Map(),
+  signals: Readonly<Record<string, readonly Vec2[]>> = {},
 ) {
   const visuals = new Map<string, VehicleVisual>();
   const released = new Set<string>();
   let dirty = true;
+  let signalFaces = new Map<Vec2, SignalFace>();
+  let crossingNodes: { position: Vec2; ids: readonly string[] }[] = [];
   let index = createRoadGraph({ nodes: [], edges: [], junctions: [], trafficLights: [] });
   streamer.onLoad(() => {
     dirty = true;
@@ -44,8 +54,12 @@ export function createLisbonTraffic(
     get edges() {
       return index.edges;
     },
-    junctions: index.junctions,
-    trafficLights: index.trafficLights,
+    get junctions() {
+      return index.junctions;
+    },
+    get trafficLights() {
+      return index.trafficLights;
+    },
     nearestNode: (point, distance) => index.nearestNode(point, distance),
     outgoing: (id) => index.outgoing(id),
   };
@@ -56,7 +70,14 @@ export function createLisbonTraffic(
       const way = /^(?:ramp:)?(way\/\d+)/u.exec(edge.id)?.[1];
       return way ? laneDirections.get(way) : undefined;
     },
-    config: { maxVehicles: 10, spawnsPerUpdate: 1, spawnClearanceM: 30, spawnRadiusM: 150 },
+    config: {
+      maxVehicles: 13,
+      spawnsPerUpdate: 1,
+      spawnClearanceM: 34,
+      spawnRadiusM: 165,
+      spawnIntervalSeconds: 0.3,
+      signalTiming: { greenSeconds: 12, amberSeconds: 3, allRedSeconds: 4 },
+    },
     vehicles: {
       get: (id) => vehicles.get(id),
       spawn(spawn) {
@@ -83,7 +104,9 @@ export function createLisbonTraffic(
   function rebuildGraph() {
     const nodes = new Map<string, RoadNode>();
     const edges = new Map<string, RoadEdge>();
+    const markers: Vec2[] = [];
     for (const chunk of streamer.loaded.values()) {
+      markers.push(...(signals[chunk.id] ?? []));
       for (const edge of chunk.roads) {
         const way = /^(?:ramp:)?(way\/\d+)/u.exec(edge.id)?.[1];
         if (
@@ -104,19 +127,56 @@ export function createLisbonTraffic(
         edges.set(edge.id, edge);
       }
     }
+    const mapped = mapTrafficJunctions(nodes, edges.values(), markers);
     index = createRoadGraph({
       nodes: [...nodes.values()],
       edges: [...edges.values()],
-      junctions: [],
-      trafficLights: [],
+      junctions: mapped.junctions,
+      trafficLights: mapped.lights,
     });
+    signalFaces = mapped.faces;
+    crossingNodes = [...mapped.controlled.entries()].map(([nodeId, ids]) => ({
+      position: nodes.get(nodeId)!.position,
+      ids,
+    }));
+    traffic.refreshSignals();
     dirty = false;
   }
 
   return {
-    step(delta: number, focus: Vec3, current?: VehicleHandle) {
+    step(
+      delta: number,
+      focus: Vec3,
+      current?: VehicleHandle,
+      hazards: readonly TrafficObstacle[] = [],
+    ) {
       if (dirty) rebuildGraph();
-      traffic.update(delta, focus);
+      const district = districtAt(focus).id;
+      traffic.setDensityMultiplier(
+        district === "baixa" ||
+          district === "cais-do-sodre" ||
+          district === "avenida" ||
+          district === "marques"
+          ? 1.15
+          : district === "alfama" || district === "monsanto" || district === "mouraria"
+            ? 0.56
+            : 0.86,
+      );
+      const parked: TrafficObstacle[] = [];
+      for (const id of released) {
+        const vehicle = vehicles.get(id);
+        if (!vehicle || vehicle === current) continue;
+        const state = vehicle.state;
+        if (Math.hypot(state.position.x - focus.x, state.position.z - focus.z) > 160) continue;
+        parked.push({
+          position: state.position,
+          velocity: state.velocity,
+          kind: "parked",
+          halfLength: vehicle.spec.halfExtents.z,
+          halfWidth: vehicle.spec.halfExtents.x,
+        });
+      }
+      traffic.update(delta, focus, parked.length ? [...hazards, ...parked] : hazards);
       for (const id of released) {
         const vehicle = vehicles.get(id);
         if (!vehicle) continue;
@@ -132,6 +192,29 @@ export function createLisbonTraffic(
         vehicles.despawn(id);
         released.delete(id);
       }
+    },
+    signalFace(marker: Vec2) {
+      const face = signalFaces.get(marker);
+      return face && { yaw: face.yaw, aspect: traffic.aspect(face.id) };
+    },
+    signalStates() {
+      return [...signalFaces].map(([position, { id, yaw }]) => ({
+        position,
+        id,
+        yaw,
+        aspect: traffic.aspect(id),
+      }));
+    },
+    crossingOpen(point: Vec2) {
+      let closest: (typeof crossingNodes)[number] | undefined;
+      let distance = 15;
+      for (const candidate of crossingNodes) {
+        const next = Math.hypot(candidate.position.x - point.x, candidate.position.z - point.z);
+        if (next >= distance) continue;
+        closest = candidate;
+        distance = next;
+      }
+      return !closest || closest.ids.every((id) => traffic.aspect(id) === "red");
     },
     claim(vehicle: VehicleHandle) {
       if (!traffic.release(vehicle.id)) return false;

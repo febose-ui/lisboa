@@ -23,12 +23,16 @@ import {
   buildSignalPlan,
   isRoundaboutNode,
   junctionAt,
+  signalAspect,
   type SignalPlan,
 } from "./signals";
+import { assessTrafficHazards } from "./reactions";
 import {
   DEFAULT_TRAFFIC_CONFIG,
   type TrafficConfig,
   type TrafficDirection,
+  type TrafficObstacle,
+  type TrafficReaction,
   type TrafficSpawnRequest,
   type TrafficState,
   type TrafficSystem,
@@ -62,6 +66,10 @@ interface TrafficMember {
   exitNodeId: string;
   targetSpeedMps: number;
   waitReason: TrafficWaitReason;
+  reaction: TrafficReaction;
+  hazardSeconds: number;
+  hornCooldown: number;
+  readonly impatient: boolean;
   stuckSeconds: number;
   /** Explicit spawns are not recycled by the density target; they are still bounded by focus. */
   readonly manual: boolean;
@@ -141,10 +149,11 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
   const idPrefix = options.idPrefix ?? "traffic";
   const directionalLanes = (edge: RoadEdge) =>
     edge.oneway === "both" ? options.directionalLanes?.(edge) : undefined;
-  const signalPlan: SignalPlan = buildSignalPlan(graph, config.signalTiming);
+  let signalPlan: SignalPlan = buildSignalPlan(graph, config.signalTiming);
   const members = new Map<string, TrafficMember>();
   let idCounter = 0;
   let densityMultiplier = 1;
+  let spawnCooldown = 0;
   let disposed = false;
 
   function nextVehicleId(): string {
@@ -200,6 +209,10 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
       exitNodeId: direction === "forward" ? edge.to : edge.from,
       targetSpeedMps: 0,
       waitReason: "none",
+      reaction: "normal",
+      hazardSeconds: 0,
+      hornCooldown: 0,
+      impatient: idCounter % 4 === 1,
       stuckSeconds: 0,
       manual,
     };
@@ -425,6 +438,7 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     elapsedSeconds: number,
     weatherFactor: number,
     deltaSeconds: number,
+    obstacles: readonly TrafficObstacle[],
   ): void {
     const vehicle = member.vehicle;
     const state = vehicle.state;
@@ -434,7 +448,8 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     const speed = Math.max(0, state.speedMps);
     const cruise = cruiseSpeedMps(member.edge, member.type, weatherFactor);
     const profile = vehicleProfile(member.type);
-    let desired = cruise;
+    const hazard = assessTrafficHazards(state, profile.lengthM, obstacles);
+    let desired = hazard.closeBehind ? cruise * 1.14 : cruise;
     let reason: TrafficWaitReason = "none";
     const limit = (value: number, why: TrafficWaitReason) => {
       if (value < desired - 1e-6) {
@@ -481,15 +496,34 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
       limit(stopSpeedMps(Math.max(0, remaining - 2), config.followDecelMps2), "intersection");
     }
 
+    const beingBlocked = hazard.pace < desired && hazard.brakeFor !== undefined;
+    limit(hazard.pace, "hazard");
+    const playerInWay = beingBlocked && hazard.brakeFor?.kind === "player";
+    member.hazardSeconds = playerInWay ? member.hazardSeconds + deltaSeconds : 0;
+    member.hornCooldown = Math.max(0, member.hornCooldown - deltaSeconds);
+    const angry = playerInWay && member.impatient && member.hazardSeconds > 1.3;
+    const shouldHonk =
+      playerInWay && member.hornCooldown === 0 && member.hazardSeconds > (angry ? 1.3 : 2.5);
+    if (shouldHonk) member.hornCooldown = angry ? 1.8 : 5;
+    member.reaction = angry
+      ? "angry"
+      : beingBlocked
+        ? hazard.swerve !== 0
+          ? "swerve"
+          : "yield"
+        : hazard.closeBehind
+          ? "flee"
+          : "normal";
     member.targetSpeedMps = desired;
     member.waitReason = reason !== "none" && desired < cruise - 0.15 ? reason : "none";
 
     const lookahead = Math.min(18, config.lookaheadBaseM + speed * config.lookaheadPerSpeed);
     const targetDistance = Math.min(member.path.lengthM - 0.05, member.distanceM + lookahead);
     const target = sampleLane(member.path, Math.max(0, targetDistance));
+    const sideShift = beingBlocked && remaining > 8 ? hazard.swerve : 0;
     const desiredHeading = Math.atan2(
-      -(target.position.x - state.position.x),
-      -(target.position.z - state.position.z),
+      -(target.position.x + Math.cos(target.heading) * sideShift - state.position.x),
+      -(target.position.z - Math.sin(target.heading) * sideShift - state.position.z),
     );
     const steering = clamp(-wrapAngle(desiredHeading - state.heading) * config.steerGain, -1, 1);
     let throttle = 0;
@@ -497,7 +531,7 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     if (desired > speed + 0.1) throttle = Math.min(1, (desired - speed) * config.throttleGain);
     else if (desired < speed - 0.1) brake = Math.min(1, (speed - desired) * config.brakeGain);
 
-    vehicle.setInputs({ throttle, steering, brake, handbrake: false, horn: false });
+    vehicle.setInputs({ throttle, steering, brake, handbrake: false, horn: shouldHonk });
     vehicle.step(deltaSeconds);
 
     const projection = projectOnLane(member.path, vehicle.state.position);
@@ -529,6 +563,7 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
       position: state.position,
       heading: state.heading,
       waitReason: member.waitReason,
+      reaction: member.reaction,
     };
   }
 
@@ -543,7 +578,11 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     };
   }
 
-  function update(deltaSeconds: number, focus: Vec2): TrafficUpdateReport {
+  function update(
+    deltaSeconds: number,
+    focus: Vec2,
+    obstacles: readonly TrafficObstacle[] = [],
+  ): TrafficUpdateReport {
     if (disposed || !(deltaSeconds > 0) || !Number.isFinite(deltaSeconds)) {
       return report(0, 0);
     }
@@ -588,7 +627,9 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
       if (removeMember(id)) despawned += 1;
     }
 
-    if (members.size < target) {
+    spawnCooldown = Math.max(0, spawnCooldown - delta);
+    if (members.size < target && spawnCooldown === 0) {
+      spawnCooldown = config.spawnIntervalSeconds;
       const candidates = collectSpawnCandidates(focus);
       const budget = Math.min(config.spawnsPerUpdate, target - members.size);
       for (let index = 0; index < budget; index += 1) {
@@ -609,7 +650,7 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
       const member = members.get(id);
       if (!member) continue;
       const laneMembers = byLane.get(laneKey(member.edge.id, member.direction, member.lane)) ?? [];
-      controlMember(member, laneMembers, elapsedSeconds, weatherFactor, delta);
+      controlMember(member, laneMembers, elapsedSeconds, weatherFactor, delta, obstacles);
     }
 
     return report(spawned, despawned);
@@ -627,6 +668,12 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
       };
     },
     update,
+    refreshSignals() {
+      signalPlan = buildSignalPlan(graph, config.signalTiming);
+    },
+    aspect(activeLightId) {
+      return signalAspect(signalPlan, activeLightId, clock.state.elapsedSeconds);
+    },
     spawn(request: TrafficSpawnRequest): string | undefined {
       if (disposed) return undefined;
       const edge = graph.edges.get(request.edgeId);

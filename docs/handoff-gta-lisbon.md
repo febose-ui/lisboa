@@ -1,7 +1,8 @@
 # LISBOA overnight handoff — "GTA, but only Lisbon"
 
-Current branch: `overnight/gta-lisbon-dec11-r3`. The overnight work started at `c19e9f2` and
-inherits `overnight/gta-lisbon-dec11` and `overnight/gta-lisbon-dec11-r2`. A later thread should
+Current branch: `overnight/gta-lisbon-dec11-r4`. The overnight work started at `c19e9f2` and
+inherits `overnight/gta-lisbon-dec11`, `overnight/gta-lisbon-dec11-r2` and
+`overnight/gta-lisbon-dec11-r3`. A later thread should
 merge the current branch into its new local branch and use this file to pick up the work.
 
 ## How to run the game
@@ -12,13 +13,13 @@ npx playwright install chromium
 # Generated Lisbon data is gitignored. Clone it from the primary checkout (APFS clone, no copy cost):
 cp -cR /Users/ops/.t3/scratch/2026-12-10-role-you-are-the-lead-dd1d9757/public/lisbon public/
 cp -cR /Users/ops/.t3/scratch/2026-12-10-role-you-are-the-lead-dd1d9757/public/world public/
-npx vite --host 127.0.0.1 --port 5183 --strictPort
-open "http://127.0.0.1:5183/?world=lisbon"
+npx vite --host 127.0.0.1 --port 5194 --strictPort
+open "http://127.0.0.1:5194/?world=lisbon"
 ```
 
-Use port 5183 for this worktree. For the smoke variants set
-`LISBOA_SMOKE_ORIGIN=http://127.0.0.1:5183` or stop the dev server to let the smoke start its own
-on port 4173. The older play tools default to port 5181; set `LISBOA_ORIGIN=http://127.0.0.1:5183`
+Use port 5194 for this worktree. For the smoke variants set
+`LISBOA_SMOKE_ORIGIN=http://127.0.0.1:5194` or stop the dev server to let the smoke start its own
+on port 4173. The older play tools default to port 5181. Set `LISBOA_ORIGIN=http://127.0.0.1:5194`
 when running them against this checkout.
 
 Checks (all must pass before a commit): `npm run lint`, `npm run format:check`, `npm run build`,
@@ -57,7 +58,8 @@ Checks (all must pass before a commit): `npm run lint`, `npm run format:check`, 
 | G3 Lisbon character        | done  | `324bef4` |
 | G4 Driving feel            | done  | `9d63a73` |
 | G5 On foot                 | done  | `416513e` |
-| G6 Traffic and NPC life    | next  |           |
+| G6 Traffic and NPC life    | done  |           |
+| G7 Police and wanted       | next  |           |
 
 ## G1 play audit (2026-12-10, Apple M4, Chromium + Metal, 1280×720 and 1920×1080)
 
@@ -258,6 +260,35 @@ and Bica smokes passed with 417, 77 and 108 frames respectively and no console o
 errors. The smoke harness now waits for movement and the minimum vehicle speed before
 releasing the drive input, so it remains valid at low software-rendering frame rates.
 
+## G6 Traffic and NPC life
+
+- Signal heads use the live traffic controller. Mapped posts face their inferred approach.
+  Opposing approaches share a green, perpendicular approaches wait, and an all-red interval
+  opens pedestrian crossings. Phase durations are authored.
+- Drivers slow for people in the road, parked cars and 28E trams. Drivers yield or steer
+  around a player in the lane, accelerate away from fast tailgating and honk when held up.
+  Traffic demand follows time of day and district.
+- Crowds use tile-local pavement and crossing links built from streamed streets and open
+  pedestrian areas. Nearby traffic makes walkers move away from danger. Up to three
+  pedestrians can board each 28E tram and alight into the crowd at a subsequent streamed stop.
+  Where a platform meets the local walk network, commuters wait for a tram.
+
+The fixed-step headless district simulation passed 600 simulated seconds at 60 Hz with
+11 active vehicles at peak and 686 edge changes. All traffic stopped together for at most
+one second, and the longest individual stop was 22 seconds. Vitest passed 681 tests with
+one skipped across 86 files. Playwright passed four checks with two optional captures
+skipped. Lint, formatting and build passed.
+
+Chromium with Metal showed the same mapped head switching from green to amber near Praça do
+Comércio. The local canvas captures are `.cache/play/g6/r4-signal-green.png` and
+`.cache/play/g6/r4-signal-amber.png`. At Calhariz a waiting commuter boarded 28E car 6.
+The passenger unit test verified alighting after an intervening unloaded stop.
+
+The fixture and Bica smokes passed with 591 and 181 frames in their 30-second samples.
+The Lisbon smoke passed with 128 frames before the platform queues were added. The queues
+were then verified in the Calhariz browser check. All three passing smokes reported zero
+console or page errors.
+
 ## Performance baselines
 
 Fixture budget (`npm run perf:budget -- --skip-build`, SwiftShader, before any G11 work): ready
@@ -289,7 +320,7 @@ numbers to drive down for a 2020-class laptop GPU.
 - The player on foot follows the terrain sampler only, so they cannot walk on bridge decks (cars
   can). Santa Justa reads as a dark silhouette when backlit; it is cast iron in reality too.
 - Trams on single-track sections can overlap a tram running the other way (both directions use
-  their own mapped track where OSM has two). Traffic does not yet yield to trams.
+  their own mapped track where OSM has two). Transit retains its slow fallback when a traffic car obstructs a shared track.
 - Elevador da Glória is shown in service; OSM marks it out of use since the 3 Sep 2025 accident.
   It is presented as everyday heritage transport only — no mission or destruction involves it.
 - Lisbon smoke frame counts vary 130–260 on SwiftShader depending on machine load; G11 measures
@@ -297,5 +328,4 @@ numbers to drive down for a 2020-class laptop GPU.
 
 ## Next
 
-G6 traffic and NPC life. Wire mapped junction phases into the live road graph, make cars
-react to hazards, extend the pavement network and crossings, and let crowds board trams.
+G7 police and wanted system. Connect witnessed crimes to patrol response, pursuit and escape.

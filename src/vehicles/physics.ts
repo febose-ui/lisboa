@@ -60,6 +60,7 @@ export interface RigidBodyLike {
   setRotation(rotation: RotationLike, wakeUp: boolean): void;
   setLinvel(velocity: Vec3Like, wakeUp: boolean): void;
   setAngvel(velocity: Vec3Like, wakeUp: boolean): void;
+  setEnabled(enabled: boolean): void;
   applyTorqueImpulse(impulse: Vec3Like, wakeUp: boolean): void;
   wakeUp(): void;
   isSleeping(): boolean;

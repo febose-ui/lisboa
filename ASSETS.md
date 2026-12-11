@@ -19,3 +19,6 @@ coefficients over the streamed carriageways and paving classes.
 Crowd models, clothing palettes, gait animation and the player's vault, cover, punch and
 knockdown poses are original procedural assets. Rua Augusta crowd paths follow the mapped
 pedestrian street.
+
+Traffic signal posts use mapped OpenStreetMap coordinates. Signal meshes, lens colours,
+phase timings, driver horn sounds and simulated pavement links are original to LISBOA.

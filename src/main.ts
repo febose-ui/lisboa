@@ -1,5 +1,6 @@
 import { SpotLight, Vector3 } from "three";
 import type { PlayerInput, Vec3 } from "./contracts";
+import type { TrafficObstacle } from "./ai/traffic";
 import { createPlayer, createVehicleSystem as createFixtureVehicles } from "./stubs/actors";
 import { createEventBus, createGameClock } from "./stubs/core";
 import { insideBuilding, nearestRoad, safeGroundPoint } from "./game/placement";
@@ -56,7 +57,7 @@ async function boot() {
   const [crowd, bica] = real
     ? await Promise.all([
         import("./stubs/lisbon-people").then(({ createLisbonCrowd }) =>
-          createLisbonCrowd(scene, streamer, terrain),
+          createLisbonCrowd(scene, streamer, terrain, clock, world?.roadMetadata.mappedWidths),
         ),
         import("./stubs/lisbon-bica").then(async ({ createBica, loadBica }) => {
           const line = await loadBica();
@@ -129,6 +130,7 @@ async function boot() {
     physics: rapier,
     events,
     gripAt: world?.tyreGrip,
+    onHorn: (source) => audio?.honk(source.state.position),
   });
   const carStart = real
     ? {
@@ -199,6 +201,7 @@ async function boot() {
           clock,
           world?.roadMetadata.restrictedWays,
           world?.roadMetadata.directionalLanes,
+          world?.roadMetadata.signals,
         ),
       ),
     real &&
@@ -336,6 +339,7 @@ async function boot() {
   }
   function interactWithCar() {
     if (ridingBica || ride) return;
+    if (walker?.motion.action === "knockdown" || walker?.motion.climbing) return;
     if (vehicle.state.driverId) {
       let exit = vehicle.exit("player");
       if (motor) motor.setInputs(parked);
@@ -648,6 +652,7 @@ async function boot() {
   let lastShadowRevision = -1;
   const lastShadowFocus = new Vector3();
   let lastShadowHour = -1;
+  let lastSignalTime = -1;
   let wasInteracting = false;
   let lookingBack = false;
   const step = 1 / 60;
@@ -674,6 +679,21 @@ async function boot() {
     const driving = vehicle.state.driverId === "player";
     if (ride) ride = transit?.ride();
     const walking = !driving && !ridingBica && !ride;
+    const transitTraffic = transit?.streetVehicles() ?? [];
+    const crossings: TrafficObstacle[] = [...(crowd?.crossers() ?? [])].map((person) => ({
+      kind: "pedestrian",
+      position: person.state.position,
+      velocity: person.state.velocity,
+      halfLength: 0.35,
+      halfWidth: 0.35,
+    }));
+    if (starter) {
+      const at = starter.state.position;
+      const focus = actorPosition();
+      starter.setActive(
+        (starter === motor && driving) || Math.hypot(at.x - focus.x, at.z - focus.z) < 280,
+      );
+    }
     let steer = input?.right ?? pressed("KeyD") - pressed("KeyA");
     let forward = input?.forward ?? pressed("KeyW") - pressed("KeyS");
     let braking = keys.has("Space") || Boolean(input?.jump);
@@ -709,6 +729,36 @@ async function boot() {
       vehicle.step(step);
       if (starter && motor !== starter) starter.step(step);
       if (walking) player.step(step);
+      const obstacles: TrafficObstacle[] = [...transitTraffic, ...crossings];
+      if (driving && motor) {
+        const state = motor.state;
+        obstacles.push({
+          kind: "player",
+          position: state.position,
+          velocity: state.velocity,
+          halfWidth: motor.spec.halfExtents.x,
+          halfLength: motor.spec.halfExtents.z,
+        });
+      } else if (walking) {
+        const state = player.state;
+        obstacles.push({
+          kind: "player",
+          position: state.position,
+          velocity: state.velocity,
+          halfWidth: 0.3,
+          halfLength: 0.3,
+        });
+      }
+      if (!driving && motor) {
+        const state = motor.state;
+        obstacles.push({
+          kind: "parked",
+          position: state.position,
+          velocity: state.velocity,
+          halfWidth: motor.spec.halfExtents.x,
+          halfLength: motor.spec.halfExtents.z,
+        });
+      }
       traffic?.step(
         step,
         driving
@@ -719,6 +769,7 @@ async function boot() {
               ? ride.position
               : player.state.position,
         motor,
+        obstacles,
       );
       if (motor) physics.step();
       if (walking) checkPlayerHit();
@@ -748,6 +799,10 @@ async function boot() {
     const p = actor.position;
     // The QA camera override streams around its eye instead of the actor.
     const focus = cameraOverride ? { x: cameraOverride.eye[0], y: 0, z: cameraOverride.eye[2] } : p;
+    if (traffic && clock.state.elapsedSeconds - lastSignalTime > 0.23) {
+      world?.updateSignals(traffic.signalFace, focus);
+      lastSignalTime = clock.state.elapsedSeconds;
+    }
     landmarks?.update(focus, frameSeconds);
     roadMap?.update(p, actor.heading, driving ? vehicle.state.speedMps : 0, clock.state.timeOfDay);
     audio?.update(frameSeconds, p, actor.heading, driving ? Math.abs(forward) : null);
@@ -810,6 +865,9 @@ async function boot() {
       Math.abs(v.speedMps) > 2
         ? [v.position, ...(roadTraffic?.hazards ?? [])]
         : (roadTraffic?.hazards ?? []),
+      traffic?.crossingOpen,
+      transit?.streetVehicles(false),
+      transit?.tramPlatforms,
     );
     let controlText = walker
       ? "WASD walk · Shift sprint · Space jump · Q punch · X cover · Drag to look"
@@ -822,8 +880,6 @@ async function boot() {
       const nearby = nearestEnterable(p);
       if (nearby) controlText = `E enter ${nearby.spec.label} · WASD walk · Shift sprint`;
     }
-    if (walking && walker?.motion.action === "cover")
-      controlText = "In cover · Move along the wall · X leave cover";
     if (roadMap && !ridingBica && !ride) controlText += " · M map · T travel";
     const offer = walking && transit && !bica?.nearby(p) ? transit.boardable(p) : undefined;
     if (ride)
@@ -839,6 +895,9 @@ async function boot() {
     else if (walking && bica?.nearby(p) && bicaState?.doorOpen)
       controlText = "F board Bica · WASD walk";
     if (ride?.kind === "tram") controlText += cabView ? " · Q exterior view" : " · Q cab view";
+    if (walking && walker?.motion.action === "cover")
+      controlText = "In cover · Move along the wall · X leave cover";
+    if (walking && walker?.motion.action === "knockdown") controlText = "Getting back up…";
     if (now < noticeUntil && !ridingBica) controlText = notice;
     if (controls!.textContent !== controlText) controls!.textContent = controlText;
     const height = ride ? ride.position.y - 1 : groundHeight(p);
@@ -1072,8 +1131,14 @@ async function boot() {
       get trafficVehicles() {
         return traffic?.snapshots ?? [];
       },
+      get signals() {
+        return traffic?.signalStates() ?? [];
+      },
       get pedestrians() {
         return [...(crowd?.agents() ?? [])].map((agent) => agent.state);
+      },
+      get tramPassengers() {
+        return crowd?.passengers;
       },
       /** Tram 28E cars and the current ride, for transit audits. */
       get transit() {

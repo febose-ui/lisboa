@@ -23,6 +23,7 @@ export interface LocalNavEdge {
   readonly from: string;
   readonly to: string;
   readonly length: number;
+  readonly crossing?: boolean;
 }
 
 export interface LocalNavOptions {
@@ -181,7 +182,13 @@ export function createLocalNavGraph(data: NavData, options: LocalNavOptions = {}
     if (!from || !to) continue;
     const length = Math.hypot(to.position.x - from.position.x, to.position.z - from.position.z);
     if (length < 1e-3) continue;
-    const edge: LocalNavEdge = { id, from: link.from, to: link.to, length };
+    const edge: LocalNavEdge = {
+      id,
+      from: link.from,
+      to: link.to,
+      length,
+      ...(link.crossing ? { crossing: true } : {}),
+    };
     edges.push(edge);
     const fromList = adjacency.get(link.from);
     if (fromList) fromList.push(edge);

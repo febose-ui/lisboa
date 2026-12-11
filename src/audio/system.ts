@@ -264,16 +264,26 @@ export class AudioSystem {
   }
 
   /** Manually trigger the player horn; W09 can call this from its horn input. */
-  honk(): void {
+  honk(position?: Vec3): void {
     const graph = this.graph;
     if (!graph) return;
-    graph.ambience.honk(graph.context.currentTime + 0.01);
+    if (!position) {
+      graph.ambience.honk(graph.context.currentTime + 0.01);
+    } else {
+      const { pan, gain } = this.spatialCue(position);
+      graph.ambience.honk(graph.context.currentTime + 0.01, pan, gain * 0.75);
+    }
   }
 
   /** A tram bell at a world position, panned and attenuated from the listener. */
   bell(position: Vec3): void {
     const graph = this.graph;
     if (!graph) return;
+    const { pan, gain } = this.spatialCue(position);
+    graph.ambience.bell(graph.context.currentTime + 0.01, pan, gain);
+  }
+
+  private spatialCue(position: Vec3) {
     const listener = this.listener;
     const dx = position.x - listener.x;
     const dz = position.z - listener.z;
@@ -282,7 +292,7 @@ export class AudioSystem {
     const rightZ = -Math.sin(this.listenerHeading);
     const pan = distance > 0.1 ? (dx * rightX + dz * rightZ) / distance : 0;
     const gain = 0.7 / (1 + distance / 12);
-    graph.ambience.bell(graph.context.currentTime + 0.01, pan, gain);
+    return { pan, gain };
   }
 
   nextRadioStation(): string | null {

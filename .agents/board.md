@@ -5,8 +5,14 @@
 | Owner | Time | Scope |
 | --- | --- | --- |
 | Overnight lead (Opus, branch `overnight/gta-lisbon-dec11`) | 2026-12-10 23:16 | Whole worktree on this branch only (G1–G12 gameplay pass); not `main` |
+| Overnight lead (R3, `overnight/gta-lisbon-dec11-r3`) | 2026-12-11 01:25 | R3 worktree only, G4–G12 integration, entry point, gameplay, QA and milestone docs |
+| Overnight lead (R4, `overnight/gta-lisbon-dec11-r4`) | 2026-12-11 02:20 | R4 worktree, G6 onward, gameplay, entry point, QA and milestone docs |
 
 ## Handoff log
+
+- Overnight lead R4 G6 added mapped traffic phases, hazard-aware drivers and tile-local pavement and tram trips. The 600-second simulation and the Chromium signal and boarding checks passed. G7 covers witnessed crimes and patrol pursuit.
+- Overnight lead R3 G5 `416513e` added animated crowds, Rua Augusta foot traffic, vaults, cover, punches and vehicle knockdown. 676 tests and the three smokes passed. G6 covers traffic signals, yielding, crossings and tram riders.
+- Overnight lead R3 G4 `9d63a73` added per-wheel wet grip, hill starts, collision damage, traffic takeover and the 28E cab camera. 670 tests passed and three smokes passed. The 6.55 km recorded Baixa to Belém drive had zero recoveries. G5 covers on-foot gameplay.
 
 - Overnight lead G1 (branch `overnight/gta-lisbon-dec11`): play audit in `docs/handoff-gta-lisbon.md`; fixed the teleport/fast-travel streaming race, fall-through and stuck-in-building recovery (`src/game/placement.ts`, `src/main.ts`) and the shore texture resize warning. 633 tests, lint, format, build and three smokes passed. Next: G2 landmarks.
 - Overnight lead G2 (2026-12-10 23:57, branch `overnight/gta-lisbon-dec11`): original landmark models in `src/world/landmarks/lisbon/` (drivable 25 de Abril bridge verified end to end with deck wheel contact, castle, Jerónimos, Padrão, Cristo Rei, Santa Justa, Praça arcades), OSM placement tests, height-aware building watchdog. 652 tests, lint, format, build and three smokes passed. Next: G3 Lisbon character.

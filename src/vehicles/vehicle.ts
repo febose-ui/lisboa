@@ -72,6 +72,7 @@ export interface VehicleHandle extends Vehicle {
   readonly horn: boolean;
   readonly disposed: boolean;
   readonly dents: Readonly<Record<ImpactSide, number>>;
+  setActive(active: boolean): void;
   /** Reduces integrity by `amount`; returns the new 0..1 value. */
   damage(amount: number): number;
   repair(): void;
@@ -135,6 +136,7 @@ export class RapierVehicle implements VehicleHandle {
   private integrity = 1;
   private stateAccumulator = 0;
   private disposedFlag = false;
+  private active = true;
   private lastSteerAngle = 0;
   private hillHold = 0;
   private beforeWorldStep: Vec3 | undefined;
@@ -312,8 +314,15 @@ export class RapierVehicle implements VehicleHandle {
     if (hornStarted) this.onHorn?.(this);
   }
 
+  setActive(active: boolean): void {
+    if (this.disposedFlag || active === this.active) return;
+    this.active = active;
+    this.body.setEnabled(active);
+    this.beforeWorldStep = undefined;
+  }
+
   step(deltaSeconds: number): void {
-    if (this.disposedFlag || !(deltaSeconds > 0)) return;
+    if (this.disposedFlag || !this.active || !(deltaSeconds > 0)) return;
     // A long frame (tab restore) must not explode the raycast suspension. The
     // world owner should clamp its fixed step to the same range.
     const dt = Math.min(deltaSeconds, 0.05);

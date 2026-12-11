@@ -7,6 +7,7 @@ import type {
   VehicleSystem,
   VehicleType,
 } from "../../contracts";
+import type { SignalAspect } from "./signals";
 
 /** Travel direction relative to the serialized edge geometry. */
 export type TrafficDirection = "forward" | "reverse";
@@ -18,7 +19,17 @@ export interface DirectionalLaneCounts {
 }
 
 /** Why a vehicle is not at its cruise speed this tick. */
-export type TrafficWaitReason = "none" | "leader" | "signal" | "roundabout" | "intersection";
+export type TrafficWaitReason =
+  "none" | "leader" | "signal" | "roundabout" | "intersection" | "hazard";
+export type TrafficReaction = "normal" | "yield" | "swerve" | "flee" | "angry";
+
+export interface TrafficObstacle {
+  readonly position: Vec3;
+  readonly velocity: Vec3;
+  readonly kind: "player" | "tram" | "parked" | "pedestrian";
+  readonly halfLength: number;
+  readonly halfWidth: number;
+}
 
 export interface SignalTiming {
   /** Green time per phase, in seconds. */
@@ -77,6 +88,8 @@ export interface TrafficConfig {
   /** Brake gain, per m/s of speed error. */
   readonly brakeGain: number;
   readonly signalTiming: SignalTiming;
+  /** Cool-off between additional spawns. Useful with a streamed graph. */
+  readonly spawnIntervalSeconds: number;
 }
 
 export const DEFAULT_TRAFFIC_CONFIG: TrafficConfig = {
@@ -101,6 +114,7 @@ export const DEFAULT_TRAFFIC_CONFIG: TrafficConfig = {
   throttleGain: 0.45,
   brakeGain: 1.2,
   signalTiming: DEFAULT_SIGNAL_TIMING,
+  spawnIntervalSeconds: 0,
 };
 
 export interface TrafficSystemOptions {
@@ -144,6 +158,7 @@ export interface TrafficVehicleSnapshot {
   readonly position: Vec3;
   readonly heading: number;
   readonly waitReason: TrafficWaitReason;
+  readonly reaction: TrafficReaction;
 }
 
 export interface TrafficState {
@@ -173,7 +188,13 @@ export interface TrafficUpdateReport {
 export interface TrafficSystem {
   readonly state: TrafficState;
   /** Advances signals, planning, control and despawn/respawn. `focus` is the player position. */
-  update(deltaSeconds: number, focus: Vec2): TrafficUpdateReport;
+  update(
+    deltaSeconds: number,
+    focus: Vec2,
+    obstacles?: readonly TrafficObstacle[],
+  ): TrafficUpdateReport;
+  refreshSignals(): void;
+  aspect(lightId: string): SignalAspect;
   /** Places a specific vehicle, for tests, missions or staged gameplay. */
   spawn(request: TrafficSpawnRequest): string | undefined;
   /** Removes a traffic vehicle by id. Returns false when this system does not own it. */

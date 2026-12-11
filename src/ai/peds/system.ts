@@ -25,6 +25,8 @@ export interface PedestrianSystemOptions {
   readonly hazardCooldownSeconds?: number;
   readonly wanderIdleSeconds?: number;
   readonly spawnIdPrefix?: string;
+  /** Called at the kerb, before a pedestrian enters a marked graph crossing. */
+  readonly canCross?: (point: Vec3) => boolean;
 }
 
 export interface PedestrianMetrics {
@@ -46,6 +48,7 @@ export interface PedestrianSimulation extends PedestrianSystem {
   readonly population: number;
   readonly bounds: LocalNavGraph["bounds"];
   agents(): Iterable<Pedestrian>;
+  crossers(): Iterable<Pedestrian>;
   /** Advances every agent and the hazard reaction check in one call. */
   update(deltaSeconds: number): void;
   /** Startles every agent inside the radius; returns how many reacted. */
@@ -71,6 +74,7 @@ export interface PedestrianSimulation extends PedestrianSystem {
 
 const ZERO_VELOCITY: Vec3 = Object.freeze({ x: 0, y: 0, z: 0 });
 const EPSILON = 1e-6;
+type WalkStep = Vec3 & { readonly crossing?: Vec3 };
 
 function finite(value: number, fallback: number): number {
   return Number.isFinite(value) ? value : fallback;
@@ -79,7 +83,8 @@ function finite(value: number, fallback: number): number {
 class LocalPedestrian implements Pedestrian {
   readonly id: string;
   private current: PedestrianState;
-  private waypoints: Vec3[] = [];
+  private waypoints: WalkStep[] = [];
+  private crossing: WalkStep | undefined;
   private reactRemaining = 0;
   private staggerRemaining = 0;
   private idleRemaining = 0;
@@ -92,6 +97,7 @@ class LocalPedestrian implements Pedestrian {
   private readonly runSpeed: number;
   private readonly reactionSeconds: number;
   private readonly wanderIdleSeconds: number;
+  private readonly canCross: NonNullable<PedestrianSystemOptions["canCross"]>;
   private pathsRequested = 0;
 
   constructor(
@@ -104,6 +110,7 @@ class LocalPedestrian implements Pedestrian {
       readonly runSpeed: number;
       readonly reactionSeconds: number;
       readonly wanderIdleSeconds: number;
+      readonly canCross: NonNullable<PedestrianSystemOptions["canCross"]>;
     },
   ) {
     this.id = spawn.id;
@@ -114,6 +121,7 @@ class LocalPedestrian implements Pedestrian {
     this.runSpeed = options.runSpeed;
     this.reactionSeconds = options.reactionSeconds;
     this.wanderIdleSeconds = options.wanderIdleSeconds;
+    this.canCross = options.canCross;
     this.current = {
       id: spawn.id,
       position: { x: spawn.position.x, y: spawn.position.y, z: spawn.position.z },
@@ -144,8 +152,12 @@ class LocalPedestrian implements Pedestrian {
     return this.reactRemaining > 0;
   }
 
+  get isCrossing(): boolean {
+    return this.crossing !== undefined && this.crossing === this.waypoints[0];
+  }
+
   canAutoReact(): boolean {
-    return !this.riding && this.hazardCooldown <= 0 && this.reactRemaining <= 0;
+    return !this.riding && !this.isCrossing && this.hazardCooldown <= 0 && this.reactRemaining <= 0;
   }
 
   setDestination(destination: Vec3 | null): void {
@@ -273,6 +285,13 @@ class LocalPedestrian implements Pedestrian {
       guard += 1;
       const target = this.waypoints[0];
       if (!target) break;
+      if (target.crossing && target !== this.crossing) {
+        if (!this.canCross(target.crossing)) {
+          this.current = { ...this.current, activity: "idle", velocity: ZERO_VELOCITY };
+          return;
+        }
+        this.crossing = target;
+      }
       const dx = target.x - this.current.position.x;
       const dz = target.z - this.current.position.z;
       const distance = Math.hypot(dx, dz);
@@ -325,6 +344,7 @@ class LocalPedestrian implements Pedestrian {
 
   beginRide(): void {
     this.riding = true;
+    this.crossing = undefined;
     this.waypoints = [];
     this.reactRemaining = 0;
     this.staggerRemaining = 0;
@@ -367,10 +387,28 @@ class LocalPedestrian implements Pedestrian {
       return;
     }
     this.pathsRequested += 1;
-    const waypoints: Vec3[] = [];
-    for (const nodeId of path.slice(1)) {
+    const waypoints: WalkStep[] = [];
+    for (let i = 1; i < path.length; i++) {
+      const previousId = path[i - 1]!;
+      const nodeId = path[i]!;
       const position = this.nav.nodePosition(nodeId);
-      if (position) waypoints.push({ ...position });
+      if (!position) continue;
+      const edge = this.nav
+        .neighbours(previousId)
+        .find((link) => link.crossing && (link.from === nodeId || link.to === nodeId));
+      const previous = edge && this.nav.nodePosition(previousId);
+      waypoints.push(
+        previous
+          ? {
+              ...position,
+              crossing: {
+                x: (previous.x + position.x) / 2,
+                y: (previous.y + position.y) / 2,
+                z: (previous.z + position.z) / 2,
+              },
+            }
+          : position,
+      );
     }
     const final = goal.position;
     const last = waypoints[waypoints.length - 1];
@@ -413,6 +451,7 @@ export function createPedestrianSystem(
   const hazardCooldownSeconds = Math.max(0, options.hazardCooldownSeconds ?? 1.2);
   const wanderIdleSeconds = Math.max(0.2, options.wanderIdleSeconds ?? 4.5);
   const spawnPrefix = options.spawnIdPrefix ?? "ped";
+  const canCross = options.canCross ?? (() => true);
   const random = createSeededRandom(options.seed ?? 0x11_2026);
   const agentsById = new Map<string, LocalPedestrian>();
   let hazards: readonly Vec3[] = [];
@@ -428,6 +467,7 @@ export function createPedestrianSystem(
       runSpeed,
       reactionSeconds,
       wanderIdleSeconds,
+      canCross,
     });
     agentsById.set(agent.id, agent);
     return agent;
@@ -443,6 +483,9 @@ export function createPedestrianSystem(
       return nav.bounds;
     },
     agents: () => agentsById.values(),
+    *crossers() {
+      for (const agent of agentsById.values()) if (agent.isCrossing) yield agent;
+    },
     spawn(spawn) {
       if (!spawn || typeof spawn.id !== "string" || spawn.id.length === 0) {
         throw new Error("Pedestrian needs a non-empty id");
@@ -531,7 +574,7 @@ export function createPedestrianSystem(
           for (const hazard of hazards) {
             const state = agent.state;
             const distance = Math.hypot(state.position.x - hazard.x, state.position.z - hazard.z);
-            if (distance > reactionRadius) continue;
+            if (distance > reactionRadius || Math.abs(state.position.y - hazard.y) > 2) continue;
             agent.reactTo(hazard, hazardCooldownSeconds);
             reactions += 1;
             break;
