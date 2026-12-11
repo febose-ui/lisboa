@@ -11,6 +11,8 @@
 
 ## Handoff log
 
+- Overnight lead R6 police consequences `45842a7` finished the carried police slice: patrol cars deploy wall-following foot officers, close arrest leads to real PSP release, severe injury leads to hospital discharge, and pursuit lane-end behaviour is fixed. 725 tests plus one skip, lint, format, build, live browser consequences and three smokes passed. Next: improve long-range police routing and continue post-G12 gameplay polish.
+
 - Overnight lead R4 G11 `a2aacce` moved binary tile decoding to a worker and reduced distant rendering work. Apple M4 Balanced, both fixture budget runs and the matched Baixa road masks are documented in the handoff. G12 covers the camera, weather, recovery and onboarding.
 
 - Overnight lead R4 G10 `cfbd177` added spatial sirens, tram motors, impacts, footsteps and tyre slip, plus three original radio stations. The real browser and offline graph checks passed. G11 covers city performance.

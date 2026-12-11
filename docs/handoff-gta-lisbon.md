@@ -537,7 +537,7 @@ Checks: lint, format and build passed. Vitest 704 passed, 1 skipped (90 files). 
 the 5194 server: fixture 758 frames (SwiftShader), Lisbon 1,800 frames (Metal), Bica 1,800 frames
 (Metal), all with zero console or page errors.
 
-## After G12 — police consequences and foot officers (R6)
+## After G12 — police consequences and foot officers (R6, `45842a7`)
 
 - **Foot officers.** Stopped patrol cars within 48 m now deploy up to two uniformed officers each
   (squad cap four). Officers run at 4.6 m/s, hold outside the suspect's car door instead of clipping
