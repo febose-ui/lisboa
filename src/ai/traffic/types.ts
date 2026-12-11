@@ -145,6 +145,8 @@ export interface PoliceOrder {
   readonly position: Vec2;
   readonly mode: "pursuit" | "intercept" | "search" | "blockade";
   readonly contact?: boolean;
+  /** Suspect speed when last seen; a slow suspect is approached and boxed in rather than rammed. */
+  readonly suspectSpeedMps?: number;
 }
 
 export interface TrafficVehicleSnapshot {

@@ -607,3 +607,51 @@ body {
 #mission-bank {
   color: #f3d9b7;
 }
+
+.outcome-card {
+  position: absolute;
+  z-index: 4;
+  top: 34%;
+  left: 50%;
+  box-sizing: border-box;
+  width: min(26rem, calc(100% - 2rem));
+  padding: 1.2rem 1.4rem 1.1rem;
+  border-top: 3px solid #efbc82;
+  color: #fff4dc;
+  background: #0f2729ee;
+  box-shadow: 0 1rem 3rem #050d0e99;
+  text-align: center;
+  transform: translate(-50%, -50%);
+  animation: outcome-in 380ms ease-out;
+}
+
+.outcome-card[data-kind="hospital"] {
+  border-top-color: #e4877a;
+}
+
+.outcome-card h2 {
+  margin: 0;
+  font:
+    500 2.1rem / 1.15 Georgia,
+    serif;
+  letter-spacing: 0.04em;
+}
+
+.outcome-card p {
+  margin: 0.55rem 0 0;
+  color: #f0dfc7;
+  font-size: 0.92rem;
+}
+
+@keyframes outcome-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -42%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .outcome-card {
+    animation: none;
+  }
+}

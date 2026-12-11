@@ -1,3 +1,4 @@
+import { healthRegeneration } from "../gameplay/consequences";
 import {
   BoxGeometry,
   CanvasTexture,
@@ -217,9 +218,13 @@ export function createLisbonMissions(
     }
   });
   document.querySelector("#mission-load")?.addEventListener("click", () => loadProgress(false));
-  events.on("player:vehicle-hit", ({ speedMps }) => {
-    system.damage(Math.min(60, speedMps * 2.7));
-  });
+  let sinceDamage = Infinity;
+  function injure(amount: number) {
+    if (!(amount > 0)) return;
+    sinceDamage = 0;
+    system.damage(amount);
+  }
+  events.on("player:vehicle-hit", ({ speedMps }) => injure(Math.min(60, speedMps * 2.7)));
 
   return {
     startDelivery() {
@@ -275,6 +280,22 @@ export function createLisbonMissions(
       return system.snapshot;
     },
     reportCrime: system.reportCrime,
+    clearWanted: () => system.clearWanted(),
+    get health() {
+      return system.snapshot.health;
+    },
+    injure,
+    /** Restores full health after a hospital stay. */
+    revive() {
+      sinceDamage = Infinity;
+      system.heal(100);
+    },
+    /** Takes a fine or bill from the wallet and saves the result. */
+    charge(amountEur: number) {
+      if (amountEur > 0) system.addMoney(-amountEur);
+      autosave();
+    },
+    failActive: () => system.fail(),
     nearbyTile,
     collectTile(position: Vec3) {
       const tile = nearbyTile(position);
@@ -301,6 +322,12 @@ export function createLisbonMissions(
     step(delta: number, frame: MissionFrame, observedByPolice = false) {
       if (restoring) return;
       currentFrame = frame;
+      sinceDamage += delta;
+      const regained = healthRegeneration(delta, {
+        health: system.snapshot.health,
+        sinceDamageS: sinceDamage,
+      });
+      if (regained > 0) system.heal(regained);
       system.step(delta, observedByPolice);
       enterStage(frame);
       updateStoryObjective(system, frame);

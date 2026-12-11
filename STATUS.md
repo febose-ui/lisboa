@@ -2,6 +2,12 @@
 
 The playable real-data preview is served at `http://localhost:5173/?world=lisbon`. It opens at Praça do Comércio with street and city views. All 15 DeepSeek V4.1 Flash worker roles have been dispatched. M1 through M5 remain open.
 
+Overnight R6 update: police consequences are live. Patrol cars deploy foot officers who can detain
+the player; detention releases at real PSP stations with a fine, severe injury discharges at real
+hospitals with a bill, and crash injury/health regeneration are wired through missions. The current
+verification baseline is 725 passing tests plus one skip, with fixture, Lisbon and Bica browser
+smokes green.
+
 | Worker          | Branch            | Round 1 state                      | Merged / blocker                                                                                                                                                                              |
 | --------------- | ----------------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | W01 Geo data    | `w01-data`        | Merged and used in real preview    | `9de6fc6`. The control capture imports, verifies and reproduces the live road release offline.                                                                                                |

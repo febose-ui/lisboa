@@ -1,8 +1,9 @@
 # LISBOA overnight handoff — "GTA, but only Lisbon"
 
-Current branch: `overnight/gta-lisbon-dec11-r5`. The overnight work started at `c19e9f2` and
+Current branch: `overnight/gta-lisbon-dec11-r6`. The overnight work started at `c19e9f2` and
 inherits `overnight/gta-lisbon-dec11`, `overnight/gta-lisbon-dec11-r2`,
-`overnight/gta-lisbon-dec11-r3` and `overnight/gta-lisbon-dec11-r4`. A later thread should
+`overnight/gta-lisbon-dec11-r3`, `overnight/gta-lisbon-dec11-r4` and
+`overnight/gta-lisbon-dec11-r5`. A later thread should
 merge the current branch into its new local branch and use this file to pick up the work.
 
 ## How to run the game
@@ -536,6 +537,42 @@ Checks: lint, format and build passed. Vitest 704 passed, 1 skipped (90 files). 
 the 5194 server: fixture 758 frames (SwiftShader), Lisbon 1,800 frames (Metal), Bica 1,800 frames
 (Metal), all with zero console or page errors.
 
+## After G12 — police consequences and foot officers (R6)
+
+- **Foot officers.** Stopped patrol cars within 48 m now deploy up to two uniformed officers each
+  (squad cap four). Officers run at 4.6 m/s, hold outside the suspect's car door instead of clipping
+  through the chassis, can be punched or knocked down by a vehicle, slide with the blow and recover.
+  Their building avoidance keeps one wall-following side until the line to the suspect clears and
+  slides along obstacle faces rather than vibrating in place (`src/gameplay/officers.ts`,
+  `src/stubs/lisbon-officers.ts`).
+- **Pursuit behaviour.** Police traffic can turn from the node nearest a suspect onto the street the
+  suspect is actually using when the routable network ends, and a patrol car behind a slow suspect
+  pulls up rather than driving through them. Lane projections now expose whether a point lies beyond
+  the lane end, so a suspect around a corner no longer brakes a patrol car on the wrong street.
+- **Consequences.** `src/gameplay/consequences.ts` has real OSM-derived PSP stations and hospitals,
+  an arrest meter, crash injuries and quiet-period health regeneration. Detention fails the active
+  mission, clears the wanted level, charges a capped fine, exits the car and releases the player on
+  foot outside the nearest police station. Hospitalisation similarly charges a capped bill and
+  discharges the player at hospital with health restored. Stopped cars hold their brakes on hills.
+- **QA.** `window.__lisboaQA` exposes officers, enriched police-unit positions, `crime`, `injure` and
+  `health`; `tools/play/consequences.mjs` performs the live browser acceptance run.
+
+Verification on this worktree (Apple M4, Chromium + Metal for the live consequences run):
+
+- `LISBOA_ORIGIN=http://127.0.0.1:5196 node tools/play/consequences.mjs .cache/play/consequences-r6`:
+  officers deployed, minimum officer distance 2.7 m, detention completed, release was on foot at
+  wanted level 0 outside 2.ª Esquadra – Baixa Pombalina; a 150-point injury produced the hospital
+  outcome and discharge at health 100. Browser errors: none. Screenshots: `boxed-in.png`,
+  `detained.png`, `hospital.png` under `.cache/play/consequences-r6/`.
+- `npm run lint`, `npm run format:check` and `npm run build` passed.
+- `npm test`: 725 passed, 1 skipped across 93 files.
+- Smokes: fixture 1,174 frames, Lisbon 187 frames and Bica 276 frames over 30 s each, all with zero
+  console or page errors. These Lisbon/Bica runs used the smoke tool's software renderer on a loaded
+  machine, so their frame counts are not GPU performance measurements.
+
+Known limitation: patrol cars can still loiter or queue on the wider road network while foot officers
+complete a close-range arrest; their long-range routing remains a police-traffic improvement target.
+
 ## Performance baselines
 
 Fixture budget (`npm run perf:budget -- --skip-build`, SwiftShader, before any G11 work): ready
@@ -575,5 +612,5 @@ numbers to drive down for a 2020-class laptop GPU.
 
 ## Next
 
-G1–G12 are done. R5 continues with the highest-impact improvements it can find; see the
-"After G12" section once it exists.
+G1–G12 are done. R6 completed the police-consequences slice above and continues with the
+highest-impact improvements it can find.

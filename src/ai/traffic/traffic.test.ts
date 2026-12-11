@@ -195,6 +195,54 @@ describe("traffic system right of way", () => {
   });
 });
 
+describe("police pursuit control", () => {
+  it("pulls up behind a slow suspect on the same lane instead of driving through them", () => {
+    const { system, clock } = fixtureSystem("straight", { config: { maxVehicles: 0 } });
+    const id = system.spawn({
+      edgeId: "straight:road",
+      direction: "forward",
+      lane: 0,
+      distanceM: 10,
+      type: "police",
+    })!;
+    const start = system.state.vehicles.find((vehicle) => vehicle.id === id)!;
+    const suspect = { x: start.position.x, z: -85 };
+    system.setPoliceOrder(id, {
+      mode: "pursuit",
+      position: suspect,
+      suspectSpeedMps: 0,
+    });
+
+    step(system, clock, 7, { x: 0, z: -60 });
+    const unit = system.state.vehicles.find((vehicle) => vehicle.id === id)!;
+    expect(unit.position.z).toBeGreaterThan(suspect.z);
+    expect(unit.position.z).toBeLessThan(-64);
+    expect(Math.hypot(unit.position.x - suspect.x, unit.position.z - suspect.z)).toBeGreaterThan(3);
+    expect(unit.speedMps).toBeLessThan(4);
+  });
+
+  it("turns from the closest node onto the street the suspect is actually on", () => {
+    const { system, clock } = fixtureSystem("grid", { seed: 31, config: { maxVehicles: 0 } });
+    const id = system.spawn({
+      edgeId: "grid:h:0:1",
+      direction: "forward",
+      lane: 0,
+      distanceM: 52,
+      type: "police",
+    })!;
+    system.setPoliceOrder(id, {
+      mode: "search",
+      position: { x: 60, z: 70 },
+      suspectSpeedMps: 0,
+    });
+
+    step(system, clock, 4, { x: 60, z: 60 });
+    const unit = system.state.vehicles.find((vehicle) => vehicle.id === id);
+    expect(unit?.edgeId).toBe("grid:v:1:1");
+    expect(unit?.direction).toBe("forward");
+  });
+});
+
 describe("traffic density and lifecycle", () => {
   it("scales the population with the shared clock and stays within bounds", () => {
     const { system, clock } = fixtureSystem("grid", {

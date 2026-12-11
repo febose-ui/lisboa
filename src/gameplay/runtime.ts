@@ -110,6 +110,8 @@ export interface GameplaySystem extends MissionSystem {
   addMoney(amountEur: number): number;
   collect(id: string, rewardEur: number): boolean;
   reportCrime(severity: CrimeSeverity | number): WantedState;
+  /** Ends the pursuit outright, as after an arrest or a hospital stay. */
+  clearWanted(): WantedState;
   save(): GameplaySaveV1;
   serializeSave(): string;
   load(save: unknown): GameplayLoadResult;
@@ -466,6 +468,11 @@ export function createGameplaySystem(options: GameplaySystemOptions = {}): Gamep
     },
     reportCrime(severity) {
       return wanted.report(severity);
+    },
+    clearWanted() {
+      const cleared = wanted.clear();
+      emit();
+      return cleared;
     },
     save,
     serializeSave() {

@@ -168,6 +168,7 @@ export function createPoliceResponse({ wanted, traffic, probe, civilians }: Opti
           mode: observed ? (intercept ? "intercept" : "pursuit") : "search",
           position: intercept ? ahead : target,
           contact: seen.has(unit.id) && subject.driving,
+          suspectSpeedMps: observed ? subject.speedMps : 0,
         });
       }
 

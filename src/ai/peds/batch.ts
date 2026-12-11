@@ -1,5 +1,5 @@
 import { Color, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, Object3D } from "three";
-import type { Pedestrian, Vec2 } from "../../contracts";
+import type { PedestrianState, Vec2 } from "../../contracts";
 import { createPedestrianGeometry, createPedestrianMaterial } from "./model";
 
 export { createPedestrianGeometry } from "./model";
@@ -8,8 +8,12 @@ export { createPedestrianGeometry } from "./model";
  * One batched draw call for a bounded crowd of animated original low-poly humans. Agents in
  * the `ride` activity (inside a tram or funicular) are hidden until they alight.
  */
+export interface PedestrianVisual {
+  readonly state: PedestrianState;
+}
+
 export interface PedestrianSource {
-  agents(): Iterable<Pedestrian>;
+  agents(): Iterable<PedestrianVisual>;
 }
 
 export interface PedestrianBatchOptions {

@@ -6,6 +6,13 @@ import { createEventBus, createGameClock } from "./stubs/core";
 import { insideBuilding, nearestRoad, safeGroundPoint } from "./game/placement";
 import { vehicleHitSpeed } from "./game/vehicle-hit";
 import type { MissionFrame } from "./gameplay/lisbon-story";
+import {
+  crashInjury,
+  createArrestMeter,
+  nearestFacility,
+  outcomeCharge,
+  type Outcome,
+} from "./gameplay/consequences";
 import { districtAt } from "./world/districts";
 import { createStubScene } from "./stubs/scene";
 import { createChunkStreamer } from "./stubs/world";
@@ -283,7 +290,7 @@ async function boot() {
         )
       : undefined,
   ]);
-  const [police, pursuitHud] =
+  const [police, pursuitHud, officers] =
     traffic && missions && contacts
       ? await Promise.all([
           import("./gameplay/police").then(({ createPoliceResponse }) =>
@@ -300,6 +307,12 @@ async function boot() {
           ),
           import("./ui/pursuit-hud").then(({ createPursuitHud }) =>
             createPursuitHud(game, traffic.graph),
+          ),
+          import("./stubs/lisbon-officers").then(({ createLisbonOfficers }) =>
+            createLisbonOfficers(scene, {
+              blocked: (point) => insideBuilding(streamer.loaded.values(), point, 0.25),
+              ground: (point) => terrain.getHeightAt(point.x, point.z),
+            }),
           ),
         ])
       : [];
@@ -572,12 +585,83 @@ async function boot() {
     notice = text;
     noticeUntil = performance.now() + 2600;
   }
-  events.on("vehicle:impact", ({ vehicleId }) => {
-    if (motor?.id === vehicleId && motor.state.driverId === "player" && motor.state.integrity === 0)
-      flash("Vehicle wrecked · E exit");
+  events.on("vehicle:impact", ({ vehicleId, severity }) => {
+    if (motor?.id !== vehicleId || motor.state.driverId !== "player") return;
+    missions?.injure(crashInjury(severity));
+    if (motor.state.integrity === 0)
+      flash(tr("Vehicle wrecked · E exit", "Veículo destruído · E sair"));
   });
+
+  const arrest = createArrestMeter();
+  let outcomePending = false;
+  const outcomeCard = document.createElement("section");
+  outcomeCard.className = "outcome-card";
+  outcomeCard.setAttribute("role", "status");
+  outcomeCard.hidden = true;
+  outcomeCard.innerHTML = "<h2></h2><p></p>";
+  game!.append(outcomeCard);
+  let outcomeTimer: ReturnType<typeof setTimeout> | undefined;
+  function showOutcome(kind: Outcome, place: string, charge: number) {
+    outcomeCard.dataset.kind = kind;
+    outcomeCard.querySelector("h2")!.textContent =
+      kind === "detained" ? tr("Detained", "Detido") : tr("Hospitalised", "Hospitalizado");
+    const where =
+      kind === "detained"
+        ? tr(`Released from ${place}`, `Libertado da ${place}`)
+        : tr(`Discharged from ${place}`, `Alta do ${place}`);
+    const cost =
+      kind === "detained"
+        ? tr(`Fine €${charge}`, `Multa €${charge}`)
+        : tr(`Bill €${charge}`, `Conta €${charge}`);
+    outcomeCard.querySelector("p")!.textContent = `${where} · ${cost}`;
+    outcomeCard.hidden = false;
+    game!.dataset.outcome = kind;
+    clearTimeout(outcomeTimer);
+    outcomeTimer = setTimeout(() => {
+      outcomeCard.hidden = true;
+      delete game!.dataset.outcome;
+    }, 5200);
+  }
+  /** Custody or a hospital stay: clear the pursuit, charge, and restart on foot outside. */
+  async function resolveOutcome(kind: Outcome) {
+    if (outcomePending || travelling || !missions) return;
+    outcomePending = true;
+    const here =
+      vehicle.state.driverId === "player" ? vehicle.state.position : player.state.position;
+    const facility = nearestFacility(kind, here);
+    const charge = outcomeCharge(kind, missions.snapshot.moneyEur);
+    missions.failActive();
+    missions.clearWanted();
+    arrest.reset();
+    officers?.clear();
+    if (kind === "hospital") missions.revive();
+    missions.charge(charge);
+    autopilot = undefined;
+    if (vehicle.state.driverId === "player") {
+      vehicle.exit("player");
+      motor?.setInputs(parked);
+    }
+    showOutcome(kind, facility.name, charge);
+    travelling = true;
+    try {
+      await streamer.update(facility.position);
+    } catch {
+      flash(tr("Could not load the street", "Não foi possível carregar a rua"));
+    } finally {
+      travelling = false;
+    }
+    const safe = safeGroundPoint(streamer.loaded.values(), facility.position, 0);
+    const spot = { x: safe.x, y: 0, z: safe.z };
+    lastStreamFocus = spot;
+    player.teleport({ ...spot, y: groundHeight(spot) }, safe.heading);
+    if (chase) {
+      chase.yaw = safe.heading;
+      chase.snap(player.state);
+    }
+    outcomePending = false;
+  }
   events.on("player:punch", ({ position, heading }) => {
-    const struck = crowd?.strike(position, heading);
+    const struck = officers?.strike(position, heading) ?? crowd?.strike(position, heading);
     if (struck) events.emit("pedestrian:struck", struck);
   });
   function checkPlayerHit() {
@@ -1029,7 +1113,11 @@ async function boot() {
     vehicle.setInputs({
       throttle: driving ? forward : 0,
       steering: steer,
-      brake: motor && (!driving || braking) ? 1 : 0,
+      // Automatic hold: a stopped car with no pedal input stays put on Lisbon's hills.
+      brake:
+        motor && (!driving || braking || (forward === 0 && Math.abs(vehicle.state.speedMps) < 0.8))
+          ? 1
+          : 0,
       handbrake: driving && handbrake,
       horn: false,
     });
@@ -1094,7 +1182,7 @@ async function boot() {
       if (motor) physics.step();
       if (walking) checkPlayerHit();
       if (driving && motor && police) {
-        const hit = crowd?.checkVehicleHit(motor);
+        const hit = officers?.checkVehicleHit(motor) ?? crowd?.checkVehicleHit(motor);
         if (hit) events.emit("pedestrian:vehicle-hit", hit);
       }
       clock.tick(step);
@@ -1241,11 +1329,26 @@ async function boot() {
     }
     const observed = police?.update(
       frameSeconds,
-      { position: p, heading: actor.heading, speedMps: Math.abs(v.speedMps), driving },
+      {
+        position: p,
+        heading: actor.heading,
+        speedMps: driving ? Math.abs(v.speedMps) : walking ? (walker?.motion.speed ?? 0) : 0,
+        driving,
+      },
       () => {
         const limit = nearestRoad(streamer.loaded.values(), p, { maxDistance: 12 })?.edge.speedKph;
         return limit && limit > 0 ? limit / 3.6 : undefined;
       },
+    );
+    const officerProximity = officers?.update(
+      frameSeconds,
+      {
+        level: police?.state.level ?? 0,
+        suspect: p,
+        units: (traffic?.snapshots ?? []).filter(({ type }) => type === "police"),
+        standoffM: driving ? 2.6 : 1,
+      },
+      p,
     );
     if (missions) {
       missions.step(
@@ -1274,6 +1377,38 @@ async function boot() {
         },
         observed,
       );
+    }
+    let detaining = 0;
+    let arrestNear = Infinity;
+    if (police && missions && !ride && !ridingBica && !outcomePending) {
+      let nearestPoliceM = Infinity;
+      let policeSpeedMps = 0;
+      for (const unit of traffic?.snapshots ?? []) {
+        if (unit.type !== "police") continue;
+        const distance = Math.hypot(unit.position.x - p.x, unit.position.z - p.z);
+        if (distance >= nearestPoliceM) continue;
+        nearestPoliceM = distance;
+        policeSpeedMps = Math.abs(unit.speedMps);
+      }
+      const held = arrest.update(frameSeconds, {
+        level: police.state.level,
+        nearestPoliceM,
+        policeSpeedMps,
+        nearestOfficerM: officerProximity?.distanceM,
+        officerSpeedMps: officerProximity?.speedMps,
+        playerSpeedMps: Math.abs(driving ? v.speedMps : (walker?.motion.speed ?? 0)),
+        driving,
+      });
+      detaining = held.progress;
+      arrestNear = nearestPoliceM;
+      if (held.arrested) void resolveOutcome("detained");
+      else if (missions.health <= 0) void resolveOutcome("hospital");
+    }
+    if (search.has("qa")) {
+      game!.dataset.arrest = detaining.toFixed(2);
+      game!.dataset.arrestNear = arrestNear.toFixed(1);
+      game!.dataset.officers = String(officers?.count ?? 0);
+      game!.dataset.officerNear = (officerProximity?.distanceM ?? Infinity).toFixed(1);
     }
     if (police) {
       const state = police.state;
@@ -1359,6 +1494,10 @@ async function boot() {
     if (walking && walker?.motion.action === "knockdown")
       controlText = tr("Getting back up…", "A levantar-se…");
     if (now < noticeUntil && !ridingBica && !pursuitHud) controlText = notice;
+    if (detaining > 0.12)
+      controlText = driving
+        ? tr("Police are boxing you in · Drive away!", "A polícia está a cercá-lo · Fuja!")
+        : tr("Police are detaining you · Run!", "A polícia está a detê-lo · Fuja!");
     if (controls!.textContent !== controlText) controls!.textContent = controlText;
     const height = ride
       ? ride.position.y - 1
@@ -1645,7 +1784,16 @@ async function boot() {
         return traffic?.snapshots ?? [];
       },
       get police() {
-        return police?.state;
+        const state = police?.state;
+        if (!state) return undefined;
+        const snapshots = traffic?.snapshots ?? [];
+        return {
+          ...state,
+          units: state.units.map((unit) => {
+            const snapshot = snapshots.find(({ id }) => id === unit.id);
+            return { ...unit, position: snapshot?.position, speedMps: snapshot?.speedMps };
+          }),
+        };
       },
       get mission() {
         return missions?.snapshot;
@@ -1682,6 +1830,12 @@ async function boot() {
       },
       get pedestrians() {
         return [...(crowd?.agents() ?? [])].map((agent) => agent.state);
+      },
+      get officers() {
+        return [...(officers?.officers ?? [])].map((officer) => ({
+          ...officer.state,
+          unitId: officer.unitId,
+        }));
       },
       get tramPassengers() {
         return crowd?.passengers;
@@ -1725,7 +1879,17 @@ async function boot() {
         const q = polylinePath(TRAM_28E.points).at(distance);
         return { x: q.x - q.tz * side, z: q.z + q.tx * side, heading: Math.atan2(-q.tx, -q.tz) };
       },
-      /** Car chassis position, speed and wheel contacts for drive audits. */
+      /** Reports a witnessed crime of `severity` heat (0.09 speeding … 0.34 collision). */
+      crime(severity: number) {
+        return missions?.reportCrime(severity).level;
+      },
+      injure(amount: number) {
+        missions?.injure(amount);
+        return missions?.health;
+      },
+      get health() {
+        return missions?.health;
+      },
       get camera() {
         const { x, y, z } = camera.position;
         return {
@@ -1735,6 +1899,7 @@ async function boot() {
           fov: +camera.fov.toFixed(1),
         };
       },
+      /** Car chassis position, speed and wheel contacts for drive audits. */
       get car() {
         const pose = motor?.pose;
         if (!pose) return undefined;

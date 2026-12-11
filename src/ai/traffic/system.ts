@@ -271,6 +271,21 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
         const edge = candidates.find(({ id }) => id === route.edgeIds[0]);
         const direction = edge && directionFromNode(edge, nodeId);
         if (edge && direction) return { edge, direction };
+        // Already at the node closest to the suspect: turn into the street they are on.
+        if (route.edgeIds.length === 0) {
+          const target = member.policeOrder.position;
+          let best: { edge: RoadEdge; direction: TrafficDirection } | undefined;
+          let bestDistance = 60;
+          for (const candidate of candidates) {
+            const way = directionFromNode(candidate, nodeId);
+            if (!way) continue;
+            const distance = distanceToPolyline(candidate.points, target);
+            if (distance >= bestDistance) continue;
+            best = { edge: candidate, direction: way };
+            bestDistance = distance;
+          }
+          if (best) return best;
+        }
       }
     }
     const withoutUturn = candidates.filter((edge) => edge.id !== member.edge.id);
@@ -571,6 +586,20 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     )
       desired = Math.min(desired, 4);
     if (order?.mode === "blockade") desired = 0;
+    // Pull up a car length behind a suspect on this lane instead of overtaking them.
+    if (
+      order &&
+      order.mode !== "intercept" &&
+      order.mode !== "blockade" &&
+      (order.suspectSpeedMps ?? 0) < 4
+    ) {
+      const suspect = projectOnLane(member.path, order.position);
+      const ahead = suspect.distanceM - member.distanceM;
+      const sameLane =
+        Math.abs(suspect.outsideM) < 0.2 && Math.abs(suspect.lateralM) < config.laneWidthM * 1.4;
+      if (sameLane && ahead > -3 && ahead < 40)
+        limit(stopSpeedMps(Math.max(0, ahead - 6.5), config.followDecelMps2), "hazard");
+    }
     const playerInWay = beingBlocked && hazard.brakeFor?.kind === "player";
     member.hazardSeconds = playerInWay ? member.hazardSeconds + deltaSeconds : 0;
     member.hornCooldown = Math.max(0, member.hornCooldown - deltaSeconds);
@@ -810,4 +839,21 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
       for (const id of [...members.keys()]) removeMember(id);
     },
   };
+}
+
+function distanceToPolyline(points: readonly Vec2[], target: Vec2): number {
+  let best = Infinity;
+  for (let index = 1; index < points.length; index += 1) {
+    const a = points[index - 1]!;
+    const b = points[index]!;
+    const vx = b.x - a.x;
+    const vz = b.z - a.z;
+    const lengthSq = vx * vx + vz * vz;
+    const t =
+      lengthSq > 0
+        ? Math.min(1, Math.max(0, ((target.x - a.x) * vx + (target.z - a.z) * vz) / lengthSq))
+        : 0;
+    best = Math.min(best, Math.hypot(target.x - (a.x + vx * t), target.z - (a.z + vz * t)));
+  }
+  return best;
 }

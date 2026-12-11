@@ -176,12 +176,15 @@ export interface LaneProjection {
   readonly distanceM: number;
   /** Signed offset to the right of travel; positive means right of the lane centre. */
   readonly lateralM: number;
+  /** Signed metres before the start (negative) or beyond the end (positive); zero inside the lane. */
+  readonly outsideM: number;
 }
 
 /** Closest-point projection in XZ, used to recover route progress from the vehicle state. */
 export function projectOnLane(path: LanePath, position: Vec2): LaneProjection {
   let bestDistanceSq = Number.POSITIVE_INFINITY;
   let bestDistance = 0;
+  let bestRawDistance = 0;
   let bestLateral = 0;
   for (let index = 0; index < path.points.length - 1; index += 1) {
     const start = path.points[index];
@@ -191,10 +194,8 @@ export function projectOnLane(path: LanePath, position: Vec2): LaneProjection {
     const vz = end.z - start.z;
     const lengthSq = vx * vx + vz * vz;
     if (lengthSq < EPSILON) continue;
-    const t = Math.min(
-      1,
-      Math.max(0, ((position.x - start.x) * vx + (position.z - start.z) * vz) / lengthSq),
-    );
+    const rawT = ((position.x - start.x) * vx + (position.z - start.z) * vz) / lengthSq;
+    const t = Math.min(1, Math.max(0, rawT));
     const x = start.x + vx * t;
     const z = start.z + vz * t;
     const dx = position.x - x;
@@ -203,13 +204,18 @@ export function projectOnLane(path: LanePath, position: Vec2): LaneProjection {
     if (distanceSq >= bestDistanceSq) continue;
     const length = Math.sqrt(lengthSq);
     bestDistanceSq = distanceSq;
-    bestDistance = (path.cumulativeM[index] ?? 0) + length * t;
+    bestRawDistance = (path.cumulativeM[index] ?? 0) + length * rawT;
+    bestDistance = Math.min(path.lengthM, Math.max(0, bestRawDistance));
     bestLateral = (-vz / length) * dx + (vx / length) * dz;
   }
   if (!Number.isFinite(bestDistanceSq)) {
-    return { distanceM: 0, lateralM: 0 };
+    return { distanceM: 0, lateralM: 0, outsideM: 0 };
   }
-  return { distanceM: bestDistance, lateralM: bestLateral };
+  return {
+    distanceM: bestDistance,
+    lateralM: bestLateral,
+    outsideM: bestRawDistance - bestDistance,
+  };
 }
 
 export function laneKey(edgeId: string, direction: TrafficDirection, lane: number): string {
