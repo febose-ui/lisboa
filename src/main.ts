@@ -17,6 +17,8 @@ import {
 } from "./gameplay/consequences";
 import { districtAt } from "./world/districts";
 import { createDistrictHeat } from "./gameplay/heat";
+import { HIRE_RANKS } from "./gameplay/lisbon-jobs";
+import { fitRankSpot } from "./stubs/lisbon-ranks";
 import { createStubScene } from "./stubs/scene";
 import { createChunkStreamer } from "./stubs/world";
 import {
@@ -255,6 +257,12 @@ async function boot() {
   }
   const starterVisual = motors?.createVehicleVisual(vehicleOptions.type, { castShadow: !software });
   let motorVisual = starterVisual;
+  /** Vehicles the game owns besides traffic: the starter and the hire ranks (R7 C11). */
+  const owned = new Map<
+    string,
+    { handle: NonNullable<typeof starter>; visual: NonNullable<typeof starterVisual> }
+  >();
+  if (starter && starterVisual) owned.set(starter.id, { handle: starter, visual: starterVisual });
   /** Headlamp mode for the player's car: automatic at dusk, or forced by L. */
   let headlampMode: "auto" | "on" | "off" = "auto";
   // One unshadowed beam for the player's car; software renderers skip it.
@@ -600,7 +608,7 @@ async function boot() {
   function selectMotor(next: NonNullable<typeof motor>) {
     motor = next;
     vehicle = next;
-    motorVisual = next === starter ? starterVisual : traffic?.visual(next.id);
+    motorVisual = owned.get(next.id)?.visual ?? traffic?.visual(next.id);
     if (headlampBeam && motorVisual) {
       headlampBeam.position.z = -next.spec.halfExtents.z - 0.18;
       motorVisual.group.add(headlampBeam, headlampBeam.target);
@@ -858,6 +866,27 @@ async function boot() {
     if (!motor || motor !== starter || vehicle.state.driverId) return;
     const kerb = { x: -40.9, y: 0, z: -61.9 };
     motor.reset({ ...kerb, y: groundHeight(kerb) }, 1.867);
+  }
+  /** Parks the rank taxi and tuk-tuk at their kerbs once their streets load (R7 C11). */
+  function spawnRanks(focus: Vec3) {
+    if (!motorPool || !motors) return;
+    for (const rank of HIRE_RANKS) {
+      if (owned.has(rank.id)) continue;
+      if (Math.hypot(rank.anchor.x - focus.x, rank.anchor.z - focus.z) > 260) continue;
+      const spot = fitRankSpot(rank.anchor, streamer.loaded.values());
+      if (!spot) continue;
+      const y = terrain.getHeightAt(spot.x, spot.z);
+      if (y === undefined) continue;
+      const handle = motorPool.spawn({
+        id: rank.id,
+        type: rank.type,
+        position: { x: spot.x, y: y + 0.2, z: spot.z },
+        heading: spot.heading,
+      });
+      const visual = motors.createVehicleVisual(rank.type, { castShadow: !software });
+      scene.add(visual.group);
+      owned.set(rank.id, { handle, visual });
+    }
   }
   /** Repaint garages (R7 C10): out of sight, a paid repaint clears the heat. */
   function repaintGarage(
@@ -1316,11 +1345,12 @@ async function boot() {
       halfLength: 0.35,
       halfWidth: 0.35,
     }));
-    if (starter) {
-      const at = starter.state.position;
+    if (real && motorPool && motors) spawnRanks(actorPosition());
+    for (const { handle } of owned.values()) {
+      const at = handle.state.position;
       const focus = actorPosition();
-      starter.setActive(
-        (starter === motor && driving) || Math.hypot(at.x - focus.x, at.z - focus.z) < 280,
+      handle.setActive(
+        (handle === motor && driving) || Math.hypot(at.x - focus.x, at.z - focus.z) < 280,
       );
     }
     let steer = input?.right ?? pressed("KeyD") - pressed("KeyA");
@@ -1360,7 +1390,7 @@ async function boot() {
       chase.look(input.lookX, input.lookY);
     while (accumulator >= step) {
       vehicle.step(step);
-      if (starter && motor !== starter) starter.step(step);
+      for (const { handle } of owned.values()) if (handle !== motor) handle.step(step);
       if (walking) {
         previousWalker = player.state;
         player.step(step);
@@ -1389,14 +1419,18 @@ async function boot() {
           halfLength: 0.3,
         });
       }
-      if (!driving && motor) {
-        const state = motor.state;
+      // The car the player left, and any other game-owned car (starter, ranks) nearby.
+      const focus = actorPosition();
+      for (const parked of new Set([motor, ...[...owned.values()].map(({ handle }) => handle)])) {
+        if (!parked || (driving && parked === motor)) continue;
+        const state = parked.state;
+        if (Math.hypot(state.position.x - focus.x, state.position.z - focus.z) > 200) continue;
         obstacles.push({
           kind: "parked",
           position: state.position,
           velocity: state.velocity,
-          halfWidth: motor.spec.halfExtents.x,
-          halfLength: motor.spec.halfExtents.z,
+          halfWidth: parked.spec.halfExtents.x,
+          halfLength: parked.spec.halfExtents.z,
           heading: state.heading,
         });
       }
@@ -1573,10 +1607,11 @@ async function boot() {
     motors?.setVehicleReflections(0.12 + 0.88 * daylightNow);
     const headlamps = headlampMode === "on" ? 1 : headlampMode === "off" || !driving ? 0 : lamps;
     motorVisual?.setLights(headlamps, driving && (braking || handbrake));
-    if (starter && starter !== motor && motors && starterVisual) {
-      motors.syncVehicleVisual(starterVisual, starter.pose);
-      starterVisual.updateDamage(starter, frameSeconds);
-      starterVisual.setLights(lamps);
+    for (const { handle, visual } of owned.values()) {
+      if (handle === motor || !motors) continue;
+      motors.syncVehicleVisual(visual, handle.pose);
+      visual.updateDamage(handle, frameSeconds);
+      visual.setLights(lamps);
     }
     if (headlampBeam) headlampBeam.intensity = 45 * headlamps;
     const roadTraffic = traffic?.draw(lamps, frameSeconds, motor);
@@ -1617,8 +1652,8 @@ async function boot() {
           position: p,
           heading: actor.heading,
           mode: driving
-            ? motor?.type === "taxi"
-              ? "taxi"
+            ? motor?.type === "taxi" || motor?.type === "tuktuk"
+              ? motor.type
               : "drive"
             : ride?.kind === "tram" || ride?.kind === "ferry"
               ? ride.kind
@@ -2284,6 +2319,27 @@ async function boot() {
       },
       get districtHeat() {
         return districtHeat?.save() ?? {};
+      },
+      /** Rank vehicles parked so far (R7 C11). */
+      get ranks() {
+        return [...owned.values()]
+          .filter(({ handle }) => handle !== starter)
+          .map(({ handle }) => ({
+            id: handle.id,
+            type: handle.type,
+            x: +handle.state.position.x.toFixed(2),
+            z: +handle.state.position.z.toFixed(2),
+            heading: +handle.state.heading.toFixed(3),
+            driver: handle.state.driverId,
+          }));
+      },
+      /** Puts the walking player into an owned vehicle by id (rank taxi or tuk-tuk). */
+      enterVehicle(id: string) {
+        const target = owned.get(id)?.handle;
+        if (!target || vehicle.state.driverId === "player" || ride || ridingBica) return false;
+        if (!target.enter("player")) return false;
+        selectMotor(target);
+        return true;
       },
       get repaints() {
         return missions?.stat("garage:repaints") ?? 0;

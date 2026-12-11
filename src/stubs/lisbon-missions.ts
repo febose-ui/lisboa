@@ -12,6 +12,7 @@ import type { EventBus, TerrainSampler, Vec3 } from "../contracts";
 import { createGameplaySystem, createMissionBriefs } from "../gameplay";
 import type { GameLanguage } from "../ui/game-settings";
 import type { WantedStepTuning } from "../gameplay/wanted";
+import { LISBON_JOBS } from "../gameplay/lisbon-jobs";
 import {
   AZULEJO_TILES,
   LISBON_STORY,
@@ -73,11 +74,12 @@ export function createLisbonMissions(
     return;
 
   const story = LISBON_STORY.map(({ mission }) => mission);
+  const jobs = LISBON_JOBS.map(({ mission }) => mission);
   const activities = createMissionBriefs().map(({ mission }) => mission);
   let language: GameLanguage = "en";
   const tr = (en: string, pt: string) => (language === "pt-PT" ? pt : en);
   const system = createGameplaySystem({
-    missions: [...story, ...activities],
+    missions: [...story, ...jobs, ...activities],
     events,
     wanted: { cooloffSeconds: 9 },
   });
@@ -110,6 +112,7 @@ export function createLisbonMissions(
 
   for (const [label, group] of [
     ["Story missions", story],
+    ["Jobs around Lisbon", jobs],
     ["Side activities", activities],
   ] as const) {
     const options = document.createElement("optgroup");
@@ -253,8 +256,9 @@ export function createLisbonMissions(
     },
     setLanguage(value: GameLanguage) {
       language = value;
-      const [storyGroup, sideGroup] = menu.querySelectorAll("optgroup");
+      const [storyGroup, jobsGroup, sideGroup] = menu.querySelectorAll("optgroup");
       if (storyGroup) storyGroup.label = tr("Story missions", "Missões da história");
+      if (jobsGroup) jobsGroup.label = tr("Jobs around Lisbon", "Trabalhos pela cidade");
       if (sideGroup) sideGroup.label = tr("Side activities", "Atividades secundárias");
       for (const option of menu.options)
         option.textContent =

@@ -100,8 +100,9 @@ Checks (all must pass before a commit): `npm run lint`, `npm run format:check`, 
 | C7 HUD cleanup                        | done  | `930c691` |
 | C8 Onboarding and first ten minutes   | done  | `7cfe4da` |
 | C9 Living city systems                | done  | `76839b7` |
-| C10 Deeper crime and police play      | done  | see C10   |
-| C11–C14                               | open  |           |
+| C10 Deeper crime and police play      | done  | `0d291fe` |
+| C11 More missions and side activities | done  | see C11   |
+| C12–C14                               | open  |           |
 
 ## G1 play audit (2026-12-10, Apple M4, Chromium + Metal, 1280×720 and 1920×1080)
 
@@ -1432,6 +1433,74 @@ exactly €150 and that the heat reads zero afterwards.
 the chase camera and the car. This was not changed by C10 and is listed under Known issues.
 
 **Checks.** Lint, format, build, 824 unit tests (one skip) and the three smokes passed.
+
+## R7 C11: more missions and side activities (2026-12-11)
+
+**What was missing.** The game had eight story chapters and five fixture activities. Fares needed a
+taxi the player had to find in traffic, and there was no tuk-tuk work, tram trial, miradouro
+challenge or azulejo hunt.
+
+**What changed.** Ten new missions: two story chapters and eight jobs, listed under a new "Jobs
+around Lisbon" group in the Missions menu (PT: "Trabalhos pela cidade"). All text is in EN and
+PT-PT, and every business is invented.
+
+| Mission                              | Kind       | Legs                                                                                  | Reward |
+| ------------------------------------ | ---------- | ------------------------------------------------------------------------------------- | ------ |
+| A New Coat                           | story      | drive through Martim Moniz (raises the alert), repaint at Pinturas Martim             | €160   |
+| Fado at Midnight                     | story      | Chafariz de Dentro, walk calmly to the fado house, lose the watchers at Portas do Sol | €180   |
+| Taxi fare: Rossio to Cais do Sodré   | fare       | rank taxi at Rossio, to the ferry in 240 s                                            | €55    |
+| Tuk-tuk tour: Sé to Senhora do Monte | fare       | rank tuk-tuk at the Sé, via Portas do Sol                                             | €70    |
+| Street race: the Avenida sprint      | race       | Restauradores, round the Marquês, back, 80 s per leg                                  | €90    |
+| Tram time trial: Graça to the Sé     | tram trial | board the 28E to Prazeres at Graça, Portas do Sol, Sé, timed                          | €60    |
+| Photo challenge: three miradouros    | photo      | Santa Luzia, Senhora do Monte, São Pedro de Alcântara                                 | €75    |
+| Azulejo hunt: the lanes of Alfama    | hunt       | four hidden tiles on foot (12 m radius)                                               | €80    |
+| Delivery: pastries from Belém        | delivery   | a Belém bakery to the Praça arcade in 420 s                                           | €65    |
+| Delivery: market to Bairro Alto      | delivery   | load by car at the Ribeira market, carry it up Rua da Barroca                         | €50    |
+
+- **Hire ranks** (`src/stubs/lisbon-ranks.ts`): a taxi waits at Rossio and a tuk-tuk at the Sé, parked
+  at the kerb of the nearest ordinary street once it loads. Fares need that vehicle type on every
+  leg (`tuktuk` is a new travel mode; a tuk-tuk also counts as driving).
+- **Owned vehicles** in `src/main.ts`: the starter car and the rank vehicles share one list for
+  activation, stepping, visuals and traffic avoidance. Traffic now avoids every parked game-owned car,
+  not only the last one the player drove.
+- **Collectibles:** three more azulejos (Mouraria, Bairro Alto, Cais do Sodré), eight in all.
+- **Mission kit** (`src/gameplay/mission-kit.ts`): the stage, chapter, text and position helpers moved
+  out of `lisbon-story.ts` so the jobs can share them (`lisbon-jobs.ts`).
+- Every objective spot was probed in the browser: points inside a block were moved to the street the
+  teleport snaps to (four tiles, the bakery, the market, the kitchen and the fado house).
+- **QA hooks:** `ranks` and `enterVehicle(id)`.
+
+**Automated playthroughs.**
+
+- Unit (`src/gameplay/lisbon-story.test.ts`): every story chapter and job is played objective by
+  objective with a save/load round trip at each step. The tests also check rewards, that fares
+  refuse other vehicles, that a slow sprint times out, and that all eight jobs survive a save.
+- Browser (`node tools/play/jobs.mjs [dir]`, dev build, Apple M4, Chromium + Metal): all ten new
+  missions are played through the Missions panel in the real game. This includes boarding the real
+  28E and getting the repaint at the fitted Pinturas Martim door. The run then saves, reloads the
+  page and loads:
+
+```
+Completed fare-rossio-cais · €55
+Completed fare-tuktuk-graca · €125
+Completed race-avenida · €215
+Completed trial-28e · €275
+Completed photo-miradouros · €350
+Completed azulejo-hunt-alfama · €430
+Completed delivery-belem-pastries · €495
+Completed delivery-market-bairro-alto · €545
+Completed a-new-coat · €555      (€150 repaint, €160 reward)
+Completed fado-at-midnight · €735
+Saved and reloaded: 10 completed, €735
+```
+
+![C11 jobs](screenshots/r7/c11-jobs-grid.jpg)
+
+**Limits.** "Fado at Midnight" does not force the hour. The browser playthrough moves between legs
+with QA teleports; it checks rules, vehicles, transit and saves, not driving skill. Timeouts were set
+from the leg lengths: the Avenida sprint allows 80 s for about 1.3 km per leg.
+
+**Checks.** Lint, format, build, 837 unit tests (one skip) and the three smokes passed.
 
 ## Performance baselines
 

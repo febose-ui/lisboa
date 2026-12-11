@@ -8,10 +8,12 @@ import {
   type MissionFrame,
   updateStoryObjective,
 } from "./lisbon-story";
+import { HIRE_RANKS, LISBON_JOBS } from "./lisbon-jobs";
 import { createGameplaySystem } from "./runtime";
 
 const missions = [
   ...LISBON_STORY.map(({ mission }) => mission),
+  ...LISBON_JOBS.map(({ mission }) => mission),
   ...createMissionBriefs().map(({ mission }) => mission),
 ];
 
@@ -21,7 +23,7 @@ function session() {
 
 function frame(missionId: string, objective: MissionObjective): MissionFrame {
   const { requirement, destination } = missionRule(missionId, objective.id);
-  const modes = new Set(["taxi", "drive", "ferry", "tram"]);
+  const modes = new Set(["taxi", "tuktuk", "drive", "ferry", "tram"]);
   return {
     position: objective.position,
     heading: 0,
@@ -34,7 +36,7 @@ function frame(missionId: string, objective: MissionObjective): MissionFrame {
 }
 
 describe("Lisbon story playthroughs", () => {
-  for (const { mission } of LISBON_STORY) {
+  for (const { mission } of [...LISBON_STORY, ...LISBON_JOBS]) {
     it(`completes ${mission.title.en} and restores its checkpoints and reward`, () => {
       let game = session();
       expect(game.startById(mission.id)).toBe(true);
@@ -117,5 +119,68 @@ describe("Lisbon story playthroughs", () => {
     expect(restored.collect(AZULEJO_TILES[0].id, 20)).toBe(false);
     expect(restored.snapshot.collectibleIds).toEqual([AZULEJO_TILES[0].id]);
     expect(restored.snapshot.moneyEur).toBe(34);
+  });
+
+  it("has ten new R7 C11 missions with unique ids, rewards and bilingual text", () => {
+    expect(LISBON_STORY).toHaveLength(10);
+    expect(LISBON_JOBS).toHaveLength(8);
+    const ids = missions.map(({ id }) => id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const { mission } of [...LISBON_STORY.slice(8), ...LISBON_JOBS]) {
+      expect(mission.rewardEur).toBeGreaterThan(0);
+      expect(mission.title["pt-PT"]).not.toBe(mission.title.en);
+      for (const objective of mission.objectives)
+        expect(objective.label["pt-PT"]).not.toBe(objective.label.en);
+    }
+    expect(AZULEJO_TILES).toHaveLength(8);
+  });
+
+  it("needs the rank vehicle on every leg of a fare", () => {
+    expect(HIRE_RANKS.map(({ type }) => type).sort()).toEqual(["taxi", "tuktuk"]);
+    for (const [id, mode] of [
+      ["fare-rossio-cais", "taxi"],
+      ["fare-tuktuk-graca", "tuktuk"],
+    ] as const) {
+      const game = session();
+      game.startById(id);
+      while (game.currentObjective) {
+        const pose = frame(id, game.currentObjective);
+        expect(pose.mode).toBe(mode);
+        expect(updateStoryObjective(game, { ...pose, mode: "drive" }).kind).toBe("none");
+        expect(updateStoryObjective(game, { ...pose, mode: "walk" }).kind).toBe("none");
+        expect(updateStoryObjective(game, pose).kind).toMatch(/complete$/);
+      }
+      expect(game.snapshot.mission.status).toBe("completed");
+    }
+  });
+
+  it("times out a slow Avenida sprint and keeps every completed job across a save", () => {
+    const game = session();
+    game.startById("race-avenida");
+    const race = LISBON_JOBS.find(({ mission }) => mission.id === "race-avenida")!.mission;
+    updateStoryObjective(game, frame(race.id, race.objectives[0]!));
+    game.step(81);
+    expect(game.snapshot.mission.status).toBe("failed");
+
+    const done = session();
+    for (const { mission } of LISBON_JOBS) {
+      expect(done.startById(mission.id)).toBe(true);
+      for (const objective of mission.objectives) {
+        const pose = frame(mission.id, objective);
+        if (objective.type === "photograph") {
+          updateStoryObjective(done, pose);
+          done.takePhoto(objective.targetId);
+        } else updateStoryObjective(done, pose);
+      }
+      expect(done.snapshot.mission.status).toBe("completed");
+    }
+    const restored = session();
+    expect(restored.load(done.serializeSave()).ok).toBe(true);
+    expect([...restored.snapshot.completedMissionIds].sort()).toEqual(
+      LISBON_JOBS.map(({ mission }) => mission.id).sort(),
+    );
+    expect(restored.snapshot.moneyEur).toBe(
+      LISBON_JOBS.reduce((sum, { mission }) => sum + mission.rewardEur, 0),
+    );
   });
 });

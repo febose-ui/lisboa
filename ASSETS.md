@@ -100,7 +100,10 @@ The R7 radar is drawn at runtime from the streamed OpenStreetMap data (ODbL).
 
 The R7 C10 repaint garages ("Oficina do Chafariz", "Garagem Boa Hora", "Pinturas Martim") are
 invented businesses. Their roller doors, posts, lamp and painted sign boards are original geometry and
-canvas text built in code; the repaint palette is a set of plain flat colours. It carries an
+canvas text built in code; the repaint palette is a set of plain flat colours.
+
+The R7 C11 jobs use invented businesses (a Belém bakery, a Bairro Alto kitchen, a postcard printer, a
+fado house) and real public places from OpenStreetMap (ODbL): street names, miradouros and 28E stops. It carries an
 "© OpenStreetMap" line under it, and the full source list is in Pause → Credits.
 
 The R7 tuk-tuk, scooter riders, delivery boxes, street musicians (guitar, accordion, open case) and

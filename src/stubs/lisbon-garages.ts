@@ -16,7 +16,7 @@ import {
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { ChunkStreamer, RoadEdge, TerrainSampler, Vec2, WorldChunk } from "../contracts";
-import type { Garage } from "../gameplay/garages";
+import { GARAGE_ANCHORS, type Garage } from "../gameplay/garages";
 
 /**
  * The repaint garages in the streamed city (R7 C10). Each is an invented
@@ -34,9 +34,24 @@ export interface GarageSite {
 
 /** Invented names; anchors on side streets off the main chase routes. */
 export const GARAGE_SITES: readonly GarageSite[] = [
-  { id: "oficina-alfama", name: "Oficina do Chafariz", anchor: { x: 700, z: -330 }, costEur: 150 },
-  { id: "oficina-santos", name: "Garagem Boa Hora", anchor: { x: -1150, z: -40 }, costEur: 150 },
-  { id: "oficina-mouraria", name: "Pinturas Martim", anchor: { x: 60, z: -800 }, costEur: 150 },
+  {
+    id: "oficina-alfama",
+    name: "Oficina do Chafariz",
+    anchor: GARAGE_ANCHORS["oficina-alfama"],
+    costEur: 150,
+  },
+  {
+    id: "oficina-santos",
+    name: "Garagem Boa Hora",
+    anchor: GARAGE_ANCHORS["oficina-santos"],
+    costEur: 150,
+  },
+  {
+    id: "oficina-mouraria",
+    name: "Pinturas Martim",
+    anchor: GARAGE_ANCHORS["oficina-mouraria"],
+    costEur: 150,
+  },
 ];
 
 const DRIVABLE = new Set([

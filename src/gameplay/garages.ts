@@ -23,6 +23,16 @@ export interface Garage {
   readonly costEur: number;
 }
 
+/**
+ * Where the city's repaint garages are, before their doors are fitted to a
+ * façade (within 90 m of the anchor). Missions point here.
+ */
+export const GARAGE_ANCHORS = {
+  "oficina-alfama": { x: 700, y: 0, z: -330 },
+  "oficina-santos": { x: -1150, y: 0, z: -40 },
+  "oficina-mouraria": { x: 60, y: 0, z: -800 },
+} as const;
+
 export interface GarageFrame {
   readonly position: Vec2;
   readonly driving: boolean;

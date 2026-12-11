@@ -1,85 +1,21 @@
-import type { LocalizedText, Mission, MissionObjective, Vec3 } from "../contracts";
 import { bridgeAlignment } from "../world/landmarks/lisbon/bridge";
-import { geoToLocal } from "../world/geo";
-import { polylinePath } from "../transit/lisbon/line-service";
-import lines from "../transit/lisbon/lines.json";
+import {
+  chapter,
+  ground,
+  near,
+  stage,
+  type StoryRule,
+  text,
+  tramStop,
+  miradouro,
+  type MissionFrame,
+} from "./mission-kit";
+import { GARAGE_ANCHORS } from "./garages";
+import { LISBON_JOBS } from "./lisbon-jobs";
+import type { MissionObjective } from "../contracts";
 import type { GameplaySystem } from "./runtime";
 
-type TravelMode = "walk" | "drive" | "taxi" | "tram" | "ferry" | "transit";
-type Requirement = TravelMode | "cover" | "quiet" | "escape";
-export interface MissionFrame {
-  readonly position: Vec3;
-  readonly heading: number;
-  readonly mode: TravelMode;
-  readonly covering?: boolean;
-  readonly sprinting?: boolean;
-  readonly destination?: string;
-  readonly onDeck?: boolean;
-}
-
-interface StoryRule {
-  readonly requirement?: Requirement;
-  readonly alert?: number;
-  readonly heightToleranceM?: number;
-  readonly timeout?: number;
-  readonly photoTarget?: string;
-  readonly destination?: string;
-}
-
-interface Stage {
-  readonly objective: MissionObjective;
-  readonly rule: StoryRule;
-}
-
-function text(en: string, pt: string): LocalizedText {
-  return { en, "pt-PT": pt };
-}
-
-function ground(x: number, z: number): Vec3 {
-  return { x, y: 0, z };
-}
-
-function near(latitude: number, longitude: number): Vec3 {
-  return { ...geoToLocal(latitude, longitude), y: 0 };
-}
-
-function stage(
-  id: string,
-  type: MissionObjective["type"],
-  position: Vec3,
-  radiusM: number,
-  label: LocalizedText,
-  rule: StoryRule = {},
-): Stage {
-  const objective: MissionObjective = {
-    id,
-    type,
-    position,
-    radiusM,
-    label,
-    ...(rule.timeout ? { timeLimitSeconds: rule.timeout } : {}),
-    ...(rule.photoTarget ? { targetId: rule.photoTarget } : {}),
-  };
-  return { objective, rule };
-}
-
-function chapter(
-  id: string,
-  title: LocalizedText,
-  description: LocalizedText,
-  rewardEur: number,
-  stages: readonly Stage[],
-) {
-  const mission: Mission = {
-    schemaVersion: 1,
-    id,
-    title,
-    description,
-    rewardEur,
-    objectives: stages.map(({ objective }) => objective),
-  };
-  return { mission, rules: new Map(stages.map(({ objective, rule }) => [objective.id, rule])) };
-}
+export type { MissionFrame } from "./mission-kit";
 
 const quay = ground(-801, 269);
 const cacilhas = ground(-985, 2150);
@@ -91,14 +27,10 @@ const belem = near(38.69179, -9.21604);
 const padrao = near(38.69435, -9.20554);
 const santaCatarina = near(38.70917, -9.14752);
 const graca = near(38.71645, -9.13232);
-
-const tram = polylinePath(lines.tram28.points);
-function tramStop(id: string) {
-  const station = lines.tram28.stations.find((candidate) => candidate.id === id);
-  if (!station) throw new Error(`Missing 28E mission stop ${id}`);
-  const point = tram.at(station.distance);
-  return ground(point.x, point.z);
-}
+const martimMoniz = near(38.71625, -9.13605);
+const chafarizDeDentro = near(38.71118, -9.12807);
+const fadoHouse = ground(639.3, -401.9);
+const portasDoSol = miradouro("portas-do-sol");
 
 const bridge = bridgeAlignment();
 const bridgeRace = [80, 650, bridge.northTower, bridge.southTower, bridge.length - 48];
@@ -355,15 +287,93 @@ export const LISBON_STORY = [
       ),
     ],
   ),
+  chapter(
+    "a-new-coat",
+    text("A New Coat", "Pintura Nova"),
+    text(
+      "Every patrol in the Baixa knows Rui’s hatchback by now. Drive it past Martim Moniz, then get it repainted at Pinturas Martim before anyone reads the plate.",
+      "Todas as patrulhas da Baixa já conhecem o carro do Rui. Passe pelo Martim Moniz e mande-o pintar na Pinturas Martim antes que alguém leia a matrícula.",
+    ),
+    160,
+    [
+      stage(
+        "martim-moniz",
+        "checkpoint",
+        martimMoniz,
+        45,
+        text("Drive through Martim Moniz", "Passe de carro pelo Martim Moniz"),
+        { requirement: "drive", alert: 0.5, timeout: 200 },
+      ),
+      stage(
+        "repaint",
+        "escape",
+        GARAGE_ANCHORS["oficina-mouraria"],
+        // The door is fitted within 90 m of the anchor; the bay sits a lane out.
+        110,
+        text(
+          "Lose the description: repaint the car at Pinturas Martim",
+          "Perca a descrição: pinte o carro na Pinturas Martim",
+        ),
+        { requirement: "escape", timeout: 300 },
+      ),
+    ],
+  ),
+  chapter(
+    "fado-at-midnight",
+    text("Fado at Midnight", "Fado à Meia-Noite"),
+    text(
+      "Inês’s cousin sings in a small fado house below the castle and kept a copy of the ledger. Walk in quietly, and leave by the lanes before the street wakes up.",
+      "A prima da Inês canta numa pequena casa de fado por baixo do castelo e guardou uma cópia do manifesto. Entre em silêncio e saia pelas vielas antes que a rua acorde.",
+    ),
+    180,
+    [
+      stage(
+        "chafariz",
+        "reach",
+        chafarizDeDentro,
+        30,
+        text("Meet her at Chafariz de Dentro", "Encontre-a no Chafariz de Dentro"),
+        { requirement: "walk" },
+      ),
+      stage(
+        "fado-house",
+        "pickup",
+        fadoHouse,
+        22,
+        text(
+          "Walk calmly to the fado house on Rua de São Miguel",
+          "Vá com calma até à casa de fado na Rua de São Miguel",
+        ),
+        { requirement: "quiet", timeout: 150 },
+      ),
+      stage(
+        "portas-do-sol",
+        "escape",
+        portasDoSol,
+        40,
+        text(
+          "Climb to Portas do Sol and lose anyone following",
+          "Suba às Portas do Sol e despiste quem o segue",
+        ),
+        { requirement: "escape", alert: 0.3, timeout: 240 },
+      ),
+    ],
+  ),
 ] as const;
 
-const rules = new Map(LISBON_STORY.map(({ mission, rules }) => [mission.id, rules]));
+const rules = new Map(
+  [...LISBON_STORY, ...LISBON_JOBS].map(({ mission, rules }) => [mission.id, rules]),
+);
 const tiles = [
   { id: "azulejo-arcades", position: ground(-40, -8), name: "Praça arcades" },
   { id: "azulejo-santa-luzia", position: near(38.71162, -9.13068), name: "Santa Luzia" },
   { id: "azulejo-chiado", position: ground(-525, -347), name: "Chiado" },
   { id: "azulejo-belem", position: near(38.69198, -9.21498), name: "Belém" },
   { id: "azulejo-graca", position: graca, name: "Graça" },
+  // R7 C11: three more hidden in plain sight.
+  { id: "azulejo-mouraria", position: near(38.71557, -9.13456), name: "Mouraria" },
+  { id: "azulejo-bairro-alto", position: ground(-767.8, -536.7), name: "Bairro Alto" },
+  { id: "azulejo-cais-sodre", position: near(38.70661, -9.14389), name: "Cais do Sodré" },
 ] as const;
 
 export const AZULEJO_TILES = tiles;
@@ -396,7 +406,7 @@ export function meetsMissionRule(
     case "escape":
       return wantedLevel === 0;
     case "drive":
-      return frame.mode === "drive" || frame.mode === "taxi";
+      return frame.mode === "drive" || frame.mode === "taxi" || frame.mode === "tuktuk";
     default:
       return frame.mode === rule.requirement && (objective.type !== "escape" || wantedLevel === 0);
   }

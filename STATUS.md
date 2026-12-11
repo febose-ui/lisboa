@@ -119,8 +119,14 @@ C10 deepens the chase:
 A scripted chase (`tools/play/chase.mjs`) reaches five stars in the Baixa, loses the police in
 Alfama and repaints at a garage. There are no helicopters or river police (D097).
 
-The unit baseline is 824 passing tests plus one skip (114 files).
-[R7 report](docs/handoff-gta-lisbon.md#r7-c10-deeper-crime-and-police-play-2026-12-11)
+C11 adds ten missions: two story chapters ("A New Coat", which ends in a repaint, and "Fado at
+Midnight") and eight jobs around Lisbon. The jobs are a taxi fare from the Rossio rank, a tuk-tuk
+tour from the Sé, the Avenida street race, a 28E time trial, a three-miradouro photo challenge, an
+Alfama azulejo hunt and two deliveries. Three more azulejos are hidden. `tools/play/jobs.mjs`
+completes all ten in the real game and checks they survive save, reload and load.
+
+The unit baseline is 837 passing tests plus one skip (114 files).
+[R7 report](docs/handoff-gta-lisbon.md#r7-c11-more-missions-and-side-activities-2026-12-11)
 
 | Worker          | Branch            | Round 1 state                      | Merged / blocker                                                                                                                                                                              |
 | --------------- | ----------------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
