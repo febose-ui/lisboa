@@ -10,6 +10,8 @@
 
 ## Handoff log
 
+- Overnight lead R4 G11 `a2aacce` moved binary tile decoding to a worker and reduced distant rendering work. Apple M4 Balanced, both fixture budget runs and the matched Baixa road masks are documented in the handoff. G12 covers the camera, weather, recovery and onboarding.
+
 - Overnight lead R4 G10 `cfbd177` added spatial sirens, tram motors, impacts, footsteps and tyre slip, plus three original radio stations. The real browser and offline graph checks passed. G11 covers city performance.
 
 - Overnight lead R4 G9 `0df7e2b` added the title and pause flow, persistent driving HUD and GPS, bilingual settings and controller navigation. The browser check covers loading, title, settings, pause and map. G10 covers original audio.

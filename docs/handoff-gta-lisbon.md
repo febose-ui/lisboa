@@ -64,7 +64,8 @@ Checks (all must pass before a commit): `npm run lint`, `npm run format:check`, 
 | G8 Missions and story      | done  | `5fc748b` |
 | G9 HUD and UI              | done  | `0df7e2b` |
 | G10 Audio                  | done  | `cfbd177` |
-| G11 Performance            | next  |           |
+| G11 Performance            | done  | `a2aacce` |
+| G12 Polish                 | next  |           |
 
 ## G1 play audit (2026-12-10, Apple M4, Chromium + Metal, 1280×720 and 1920×1080)
 
