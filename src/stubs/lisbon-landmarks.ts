@@ -4,6 +4,7 @@ import {
   type BoundsXZ,
   type ChunkId,
   type ChunkStreamer,
+  type GeoArea,
   type RoadEdge,
   type TerrainSampler,
   type Vec2,
@@ -39,6 +40,7 @@ import {
   type StreetInventoryTile,
 } from "./lisbon-street-inventory";
 import { DOM_JOSE_STATUE, buildDomJoseStatue } from "./lisbon-statue";
+import { buildPiers, isPillar } from "./lisbon-piers";
 
 const arch = surveyDefinition(ARCO_DA_RUA_AUGUSTA);
 const archTile = chunkIdAt(arch.centre);
@@ -54,8 +56,23 @@ const modelIds = new Set<string>([
 const archPavementY = 4.3;
 const belemPlatformY = 1.2;
 
+/** Free-standing arcade columns per tile, built as piers rather than houses. */
+const tilePillars = new Map<ChunkId, GeoArea[]>();
+/** The arch model carries its own piers; OSM's columns inside it are dropped. */
+const ARCH_PIER_RADIUS = 26;
+
 export function prepareLisbonLandmarkChunk(chunk: WorldChunk): WorldChunk {
-  const buildings = chunk.buildings.filter(({ id }) => !modelIds.has(id));
+  const pillars: GeoArea[] = [];
+  const buildings = chunk.buildings.filter((area) => {
+    if (modelIds.has(area.id)) return false;
+    if (!isPillar(area)) return true;
+    const p = area.footprint.outer[0];
+    if (p && Math.hypot(p.x - arch.centre.x, p.z - arch.centre.z) > ARCH_PIER_RADIUS)
+      pillars.push(area);
+    return false;
+  });
+  if (pillars.length) tilePillars.set(chunk.id, pillars);
+  else tilePillars.delete(chunk.id);
   const { bounds, rows, columns, samples } = chunk.terrain.heightmap;
   if (bounds.maxX < -70 || bounds.minX > 10 || bounds.maxZ < -160 || bounds.minZ > -37) {
     return buildings.length === chunk.buildings.length ? chunk : { ...chunk, buildings };
@@ -119,6 +136,7 @@ export function createLisbonDetails(
       group: Group;
       landmark?: BuiltLandmark;
       statue?: ReturnType<typeof buildDomJoseStatue>;
+      piers?: ReturnType<typeof buildPiers>;
       furniture?: BuiltFurniture;
       trees?: BuiltVegetation;
       treeBounds?: BoundsXZ;
@@ -151,6 +169,9 @@ export function createLisbonDetails(
             )
           : undefined;
       if (statue) group.add(statue.group);
+      const pillars = tilePillars.get(chunk.id);
+      const piers = pillars && chunk.lod === 0 ? buildPiers(pillars, terrain) : undefined;
+      if (piers) group.add(piers.group);
       const wooded = chunk.landuse.filter(
         ({ tags }) => tags.natural === "wood" || tags.landuse === "forest",
       );
@@ -204,6 +225,7 @@ export function createLisbonDetails(
           group,
           landmark,
           statue,
+          piers,
           trees,
           treeBounds,
           near: chunk.lod === 0,
@@ -212,7 +234,7 @@ export function createLisbonDetails(
           inventory,
         });
       }
-      return landmark?.group ?? statue?.group;
+      return [landmark?.group, statue?.group, piers?.group].filter((part) => part !== undefined);
     },
     detach(id: ChunkId) {
       const tile = tiles.get(id);
@@ -220,6 +242,7 @@ export function createLisbonDetails(
       scene.remove(tile.group);
       if (tile.landmark) disposeLandmark(tile.landmark);
       tile.statue?.dispose();
+      tile.piers?.dispose();
       if (tile.furniture) disposePracaFurniture(tile.furniture);
       if (tile.trees) {
         treeCount -= tile.trees.stats.instances;

@@ -3,7 +3,7 @@ import type { PlayerInput, PlayerState, Vec3 } from "./contracts";
 import type { TrafficObstacle } from "./ai/traffic";
 import { createPlayer, createVehicleSystem as createFixtureVehicles } from "./stubs/actors";
 import { createEventBus, createGameClock } from "./stubs/core";
-import { insideBuilding, nearestRoad, safeGroundPoint } from "./game/placement";
+import { insideBuilding, nearestRoad, safeGroundPoint, stuckInBuilding } from "./game/placement";
 import { vehicleHitSpeed } from "./game/vehicle-hit";
 import { createRenderScale } from "./game/render-scale";
 import { renderPlayerPose } from "./game/render-motion";
@@ -884,6 +884,7 @@ async function boot() {
     else reset({ x: spot.x, y, z: spot.z }, player.state.heading);
   }
   let recoveries = 0;
+  const recoveryLog: { reason: string; x: number; y: number; z: number }[] = [];
   let locationTimer = 0;
   const actorPosition = () =>
     ride?.position ??
@@ -939,6 +940,7 @@ async function boot() {
   }
   let cameraOverride: { eye: [number, number, number]; look: [number, number, number] } | undefined;
   let missingGround = 0;
+  let wallStrikes = 0;
   let watchdogTimer = 0;
   const submerged = (position: Vec3, depth = 0.9) => {
     const environment = world?.environment;
@@ -972,15 +974,33 @@ async function boot() {
           contacts?.isDeck(wheel.contactColliderHandle),
       );
       const atStreet = ground !== undefined && pose.position.y < ground + 4 && !onDeck;
-      const inWall = driving && atStreet && insideBuilding(streamer.loaded.values(), pose.position);
+      // A footprint hit must persist across two checks (one second) so a car
+      // brushing a corner or crossing a mapped passage is never pulled out.
+      const inFootprint =
+        driving && atStreet && stuckInBuilding(streamer.loaded.values(), pose.position);
+      wallStrikes = inFootprint ? wallStrikes + 1 : 0;
+      const inWall = wallStrikes >= 2;
       const missingBelowMap = driving && ground === undefined && pose.position.y < -15;
       const water = driving && submerged(pose.position);
-      if ((fell && !tunnel) || missingBelowMap || water || (inWall && driving))
+      const reason =
+        fell && !tunnel
+          ? "fell"
+          : missingBelowMap
+            ? "missing-ground"
+            : water
+              ? "water"
+              : inWall
+                ? "building"
+                : undefined;
+      if (reason) {
+        recoveryLog.push({ reason, x: pose.position.x, y: pose.position.y, z: pose.position.z });
+        if (recoveryLog.length > 20) recoveryLog.shift();
+        wallStrikes = 0;
         recoverVehicle(tr("Recovered the car", "Veículo recuperado"));
-      else if (
+      } else if (
         driving &&
         !fell &&
-        !inWall &&
+        !inFootprint &&
         pose.up.y > 0.5 &&
         pose.wheels.filter((wheel) => wheel.contact).length >= 2
       )
@@ -1875,6 +1895,26 @@ async function boot() {
         }
         return result;
       },
+      /** Loaded landuse areas (parks, parking, squares) whose first vertex lies within `radius`. */
+      areasNear(x: number, z: number, radius = 200) {
+        const result = [];
+        for (const chunk of streamer.loaded.values()) {
+          for (const area of chunk.landuse) {
+            const ring = area.footprint.outer;
+            const cx = ring.reduce((sum, q) => sum + q.x, 0) / ring.length;
+            const cz = ring.reduce((sum, q) => sum + q.z, 0) / ring.length;
+            if (Math.hypot(cx - x, cz - z) < radius)
+              result.push({
+                id: area.id,
+                chunk: chunk.id,
+                tags: area.tags,
+                centre: [+cx.toFixed(1), +cz.toFixed(1)],
+                ring: ring.map((q) => [+q.x.toFixed(1), +q.z.toFixed(1)]),
+              });
+          }
+        }
+        return result;
+      },
       /** Drops the car below the terrain to exercise the fall-through watchdog. */
       sinkCar() {
         const v = vehicle.state;
@@ -1882,6 +1922,14 @@ async function boot() {
       },
       get recoveries() {
         return recoveries;
+      },
+      /** Restores the player's car to full integrity (QA crash runs). */
+      repairCar() {
+        motor?.repair();
+      },
+      /** Why the watchdog recovered the car, newest last. */
+      get recoveryLog() {
+        return [...recoveryLog];
       },
       get trafficVehicles() {
         return traffic?.snapshots ?? [];

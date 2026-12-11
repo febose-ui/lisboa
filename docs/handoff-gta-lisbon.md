@@ -1,9 +1,9 @@
 # LISBOA overnight handoff — "GTA, but only Lisbon"
 
-Current branch: `overnight/gta-lisbon-dec11-r6`. The overnight work started at `c19e9f2` and
+Current branch: `overnight/gta-lisbon-dec11-r7`. The overnight work started at `c19e9f2` and
 inherits `overnight/gta-lisbon-dec11`, `overnight/gta-lisbon-dec11-r2`,
-`overnight/gta-lisbon-dec11-r3`, `overnight/gta-lisbon-dec11-r4` and
-`overnight/gta-lisbon-dec11-r5`. A later thread should
+`overnight/gta-lisbon-dec11-r3`, `overnight/gta-lisbon-dec11-r4`,
+`overnight/gta-lisbon-dec11-r5` and `overnight/gta-lisbon-dec11-r6` (r7 started from r6 `885040d`). A later thread should
 merge the current branch into its new local branch and use this file to pick up the work.
 
 ## How to run the game
@@ -41,6 +41,14 @@ Checks (all must pass before a commit): `npm run lint`, `npm run format:check`, 
   Baixa → Belém drive unless `--quick`, and a Tagus sunset).
 - `node tools/play/canvas-views.mjs <outDir> '<json [{name, eye, look, time, weather, quality, car:[x,z,heading], wait}]>'`
   — game-canvas captures with time/weather/teleport per view (no page or desktop screenshots).
+- `node tools/play/run.mjs <scenario.mjs> [outDir] [--query=?world=lisbon&qa=1] [--size=WxH] [--video]`
+  (R7) — runs a scenario module (`export default async ({ page, canvas, shot, wait, hold, log, ready })`)
+  in Metal Chromium against the dev server, records page video with `--video`, and prints every console
+  error, warning and failed request. Do not edit modules the page imports while a run is going: Vite
+  reloads the page and the run fails.
+- `__lisboaQA.recoveryLog` (R7) lists why the watchdog recovered the car (`fell`, `missing-ground`,
+  `water`, `building`) with the position; `repairCar()` restores integrity between crash runs;
+  `areasNear(x, z, r)` lists loaded landuse areas.
 - `tools/play/geo.mjs name=lat,lon …` — WGS84 → game X/Z (mirrors `src/world/geo.ts`).
 - `window.__lisboaQA.teleport(x, z, heading, drive)` streams the destination first, refuses building
   interiors (snaps to the nearest ground road) and returns where it landed. `sinkCar()` and
@@ -71,6 +79,20 @@ Checks (all must pass before a commit): `npm run lint`, `npm run format:check`, 
 | G10 Audio                  | done  | `cfbd177` |
 | G11 Performance            | done  | `a2aacce` |
 | G12 Polish                 | done  | `bccd4a4` |
+
+### R7 goals (review fixes C1–C8, then C9–C14)
+
+| Goal                                  | State | Commit |
+| ------------------------------------- | ----- | ------ |
+| C1 False "Recovered the car" at Praça | done  | see C1 |
+| C2 Living Praça do Comércio           | open  |        |
+| C3 Ground and calçada readability     | open  |        |
+| C4 Landmarks at the spawn             | open  |        |
+| C5 Arcades, façades and light         | open  |        |
+| C6 Characters and reactions           | open  |        |
+| C7 HUD cleanup                        | open  |        |
+| C8 Onboarding and first ten minutes   | open  |        |
+| C9–C14                                | open  |        |
 
 ## G1 play audit (2026-12-10, Apple M4, Chromium + Metal, 1280×720 and 1920×1080)
 
@@ -803,6 +825,46 @@ fixture samples ran at 15 and 26 fps with the same nine draw calls and 828 trian
 Run `npm run dev` if needed and open [LISBOA](http://127.0.0.1:5173/). The
 [Monsanto start](http://127.0.0.1:5173/?world=lisbon&spot=monsanto) uses the same port.
 Matched run reports are in `.cache/street-audit/`.
+
+## R7 C1: the Praça do Comércio "Recovered the car" (2026-12-11)
+
+**Cause.** The Praça's west wing (`way/96315896`, the yellow government block) was never built.
+Tiles clip building footprints to 250 m squares with Sutherland–Hodgman, and clipping this concave
+wing left a ring that runs back and forth along the tile edge (z = 0, x −250…−100). The building
+builder rejected it as self-intersecting, so there were no walls and no collider, while the
+footprint stayed in the chunk data that placement and the fall-through watchdog read. Driving
+west across the square from the spawn took the car onto open ground "inside" that footprint
+(reproduced at (−95.9, 40) at 16 m/s, integrity untouched) and the watchdog pulled it out with
+"Recovered the car" and 0 km/h. 19 of 3,732 footprints around the centre were rejected the same
+way (among them the Igreja de Santo António).
+
+**Fixes.**
+
+- `splitClippedRing` (`src/world/buildings/footprint.ts`) drops the zero-width tile-edge edges and
+  reconnects the remaining chains along the tile rectangle in the ring's winding, giving simple
+  rings with the same area. `repairClippedBuildings` in the builder uses it for rings rejected as
+  self-intersecting, so the west wing now stands with walls, roof and collider. Genuine bow-ties
+  are still rejected with a warning.
+- The watchdog's building rule (`stuckInBuilding` in `src/game/placement.ts`) ignores mapped
+  ground roads that pass through a footprint (Arco Escuro, Arco das Portas do Mar, the wing
+  gateways) and needs two consecutive checks (1 s) before recovering.
+- OSM maps the Rua Augusta Arch's columns and the wings' corner columns as `building=pillar`;
+  they were extruded as little shuttered houses with doors standing in front of the arch. The
+  arch model already has its columns, so those are dropped; the others are built as plain
+  limestone piers with colliders (`src/stubs/lisbon-piers.ts`).
+
+**Verified.** `src/game/praca-recovery.test.ts` (the real clipped ring and gateway road: wing
+extruded, gateway not flagged, the wing interior still caught) and
+`src/world/buildings/clipped-ring.test.ts`. In Metal Chromium the crash runs (pillars, arch,
+statue, wing wall, both wing passages, the river edge) gave 0 recoveries; the wing wall now stops
+the car with damage. A recorded two-lap drive round the statue, all three arcade faces and the
+arch front at 10 and 15 m/s covered 1,368 m with 0 recoveries and no collisions
+([trace](screenshots/r7/c1-praca-loop-trace.json)). Before/after:
+[arch](screenshots/r7/c1-arch-before.jpg) → [arch](screenshots/r7/c1-arch-after.jpg),
+[west wing from above](screenshots/r7/c1-west-wing-before.jpg) →
+[west wing](screenshots/r7/c1-west-wing-after.jpg).
+Lint, format, build, 756 unit tests (1 skip) and the fixture (1,296 frames), Lisbon (336) and
+Bica (506) smokes passed with zero browser errors.
 
 ## Performance baselines
 

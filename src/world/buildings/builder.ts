@@ -8,7 +8,13 @@ import type {
   WorldChunk,
   WorldLod,
 } from "../../contracts";
-import { triangulateFootprint, validateFootprint } from "./footprint";
+import {
+  pointInRing,
+  ringSelfIntersects,
+  splitClippedRing,
+  triangulateFootprint,
+  validateFootprint,
+} from "./footprint";
 import {
   resolveBuildingHeight,
   tintForBuilding,
@@ -358,6 +364,38 @@ function addPitchedRoof(
 }
 
 /**
+ * Replaces footprints that tile clipping left self-overlapping with the simple
+ * rings they are made of, so the building is still extruded (see
+ * `splitClippedRing`). Courtyards go to the piece that contains them.
+ */
+export function repairClippedBuildings(
+  buildings: readonly GeoArea[],
+  bounds: BoundsXZ,
+): readonly GeoArea[] {
+  let result: GeoArea[] | undefined;
+  buildings.forEach((area, index) => {
+    const validation = validateFootprint(area.footprint);
+    if (validation.ok || validation.reason !== "self-intersecting") {
+      result?.push(area);
+      return;
+    }
+    const pieces = splitClippedRing(area.footprint.outer, bounds);
+    if (pieces.length === 0 || pieces.some(ringSelfIntersects)) {
+      result?.push(area);
+      return;
+    }
+    result ??= buildings.slice(0, index);
+    for (const outer of pieces) {
+      const holes = area.footprint.holes.filter(
+        (hole) => hole.length > 0 && pointInRing(hole[0]!, outer),
+      );
+      result.push({ ...area, footprint: { outer, holes } });
+    }
+  });
+  return result ?? buildings;
+}
+
+/**
  * Grey massing for one 250 m chunk: extruded outer walls, courtyard walls and a
  * flat roof, optionally replaced by supported pitched roofs. The mesh is
  * world-space, so its parent can stay at the origin.
@@ -393,7 +431,7 @@ export function buildChunkBuildingGeometry(
   let minY = Number.POSITIVE_INFINITY;
   let maxY = Number.NEGATIVE_INFINITY;
 
-  for (const area of chunk.buildings) {
+  for (const area of repairClippedBuildings(chunk.buildings, chunk.bounds)) {
     const validation = validateFootprint(area.footprint);
     if (!validation.ok) {
       rejected++;

@@ -124,6 +124,19 @@ export function insideBuilding(chunks: Iterable<WorldChunk>, point: Vec2, margin
 }
 
 /**
+ * True when `point` is inside a building footprint that no mapped ground road
+ * passes through near it. OSM routes streets through archways and gateways
+ * (Arco Escuro, the Praça do Comércio wing passages), so a car there is on the
+ * street, not stuck in the building.
+ */
+export function stuckInBuilding(chunks: Iterable<WorldChunk>, point: Vec2, passageWidth = 3.5) {
+  const list = [...chunks];
+  if (!insideBuilding(list, point)) return false;
+  const road = nearestRoad(list, point, { groundOnly: true, maxDistance: passageWidth });
+  return !road || !insideBuilding(list, road);
+}
+
+/**
  * Where to put a car (or a person) asked to stand at `point`: the point itself
  * when it is clear ground, otherwise the nearest ground-level drivable road.
  */

@@ -64,7 +64,7 @@ export function createStreetPhysics(
       ground: BufferGeometry,
       surfaceIndexCount: number,
       buildings?: BufferGeometry,
-      landmark?: Object3D,
+      landmarks: readonly Object3D[] = [],
       elevatedRoad?: BufferGeometry | null,
       buildingImpostors?: BufferGeometry,
     ) {
@@ -80,7 +80,7 @@ export function createStreetPhysics(
         walls.add(collider.handle);
         colliders.push(collider);
       }
-      if (landmark) {
+      for (const landmark of landmarks) {
         landmark.updateWorldMatrix(true, true);
         landmark.traverse((object) => {
           if (!(object instanceof Mesh) || !object.geometry.getAttribute("position").count) return;
