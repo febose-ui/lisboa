@@ -590,7 +590,7 @@ browser errors (`.cache/play/consequences-centred/`). `npm run lint`, `npm run f
 Baixa's pedestrian core can still leave patrol cars tens of metres from the suspect at physical
 access boundaries; foot officers are the intended final approach there.
 
-### Traffic intersection handoff (R6 follow-up)
+### Traffic intersection handoff (R6 follow-up, `5fcbb22`)
 
 - Traffic now hands a vehicle to its next edge when its centre is within 1.2 m of the lane end
   instead of requiring an exact projected endpoint. Physical cars no longer orbit or stall a few
