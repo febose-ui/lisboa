@@ -604,7 +604,7 @@ access boundaries; foot officers are the intended final approach there.
   live consequences run again completed detention and hospital discharge with zero browser errors
   (`.cache/play/consequences-nodehandoff/`).
 
-### Foot officers route along streets (R6 follow-up)
+### Foot officers route along streets (R6 follow-up, `2a20cdd`)
 
 - New `src/gameplay/footpath.ts` builds a pedestrian network from the streamed OSM road polylines
   (all ground-level walkable classes, either direction, no bridges/tunnels/motorways) and runs A*
