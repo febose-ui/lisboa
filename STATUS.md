@@ -19,7 +19,7 @@ samples reached 60 fps at 1080p with 8–22% fewer submitted triangles. The unit
 The R6 frame-pacing pass adds weather reflections, softer contact shadows, interpolated walking
 and paced tile attachment. Balanced adapts to sustained frame pressure on hardware. At the
 matched 1080p Tagus view on M4, the 99th-percentile frame interval improved from 33.2 to 16.8 ms.
-The unit baseline is 745 passing tests plus one skip. [Render captures and measurements](docs/handoff-gta-lisbon.md#r6-frame-pacing-and-tagus-rendering)
+The unit baseline is 745 passing tests plus one skip. [Render captures and measurements](docs/handoff-gta-lisbon.md#r6-frame-pacing-and-tagus-rendering-629f3ef)
 
 | Worker          | Branch            | Round 1 state                      | Merged / blocker                                                                                                                                                                              |
 | --------------- | ----------------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

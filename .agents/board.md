@@ -11,6 +11,8 @@
 
 ## Handoff log
 
+- R6 frame pacing `629f3ef` shipped the shared Tagus weather rendering, contact shadows, display interpolation, paced tile installation and adaptive hardware scaling. Metal waterfront p99 improved from 33.2 to 16.8 ms at 1080p. A 370 m moving sample averaged 59.9 fps. Lint, formatting, build, 745 unit tests, four browser tests, three smokes and the strict fixture budget passed. See the [handoff](../docs/handoff-gta-lisbon.md#r6-frame-pacing-and-tagus-rendering-629f3ef) for captures and software measurements.
+
 - R6 visual pass `ceceb97` added the skinned player, revised Lisbon materials, Bica entry and one preview port. Apple M4 at 1080p reached 60 fps in all four samples with about 12% fewer triangles overall. Lint, formatting, build, 739 unit tests, four browser tests, three smokes and the first-delivery playthrough passed. See the [handoff](../docs/handoff-gta-lisbon.md#r6-visual-and-performance-pass-ceceb97) for screenshots, skips and remaining hardware verification.
 
 - Overnight lead R6 foot routing `2a20cdd` gave foot officers an A* street router over streamed OSM roads with string pulling; live detention came in 34 samples vs 72-80. 736 tests plus one skip, lint, format, build, live consequences and three smokes passed. Smoke rerun confirmed frame counts at baseline. Next: continue post-G12 gameplay/visual/performance work.

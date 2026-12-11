@@ -670,6 +670,40 @@ fixture frames on SwiftShader, 1,802 Lisbon frames on Metal and 1,789 Bica frame
 All three recorded zero console or page errors. The hardware measurements cover the Apple M4.
 Extended gameplay sessions and the M5 hardware target are open.
 
+### R6 frame pacing and Tagus rendering (`629f3ef`)
+
+- The river, clouds and mist share an original mipmapped texture. Crossed swells, rain chop and
+  cloud reflections use a filtered wave normal. Fine waves fade toward the horizon and the sky
+  draws behind the opaque pass. A warmer sky bounce and surface-aligned shadows anchor the player
+  and active car.
+- The terrain builder classifies and sorts the mapped landuse polygons once per tile. The hardware
+  stream installs ready meshes and colliders across frame intervals after startup. A 24 m LOD band
+  keeps tiles from being rebuilt when adjacent frames put the player on opposite sides of a cutoff.
+- Walking and the chase camera interpolate between the fixed physics poses. Balanced and Fast
+  lower the 3D framebuffer only after sustained pressure on hardware, then recover resolution
+  when frames stabilise. Cinematic stays at its selected resolution.
+  The game-canvas captures show the new atmosphere and contact shadows. [Belém at sunset](screenshots/r6-frame-pacing/padrao-sunset.jpg) · [Rain over the Tagus](screenshots/r6-frame-pacing/tagus-rain.jpg) · [Praça do Comércio](screenshots/r6-frame-pacing/praca-contact.jpg)
+
+The matched Tagus viewpoint rendered 66,070 triangles on the M4 with Balanced at 1920 × 1080.
+Its 99th-percentile frame interval went from 33.2 ms to 16.8 ms. The final five-second sample
+had zero intervals over 25 ms and stayed at full resolution. With SwiftShader at the same
+1080 × 675 framebuffer used in the baseline, the same view went from 6.4 to 7.6 fps and from
+233.3 to 183.4 ms at the 95th percentile. Software-rendered street scenes are still slow.
+
+Chromium observed Balanced reducing and then restoring its scale after an induced slowdown.
+Cinematic rendered both the sunset and rain. The live first-drive check completed Dispatch at
+Dawn, escaped a police response and recovered from a staged fall-through, with zero browser
+errors. Measurements and scripts for this pass are under `.cache/render-pacing/`.
+Lint, formatting, build and 745 unit tests passed, with one unit skip. Playwright passed four
+scaffold cases with two gated skips. The 30-second smokes recorded 1,063 fixture frames on
+SwiftShader, 1,795 Lisbon frames on Metal and 1,800 Bica frames on Metal. All three reported
+zero console or page errors. The hardware measurements cover the Apple M4.
+A separate moving 1080p run covered 370 m on the Cais do Sodré waterfront in 27 seconds as
+49–53 tiles streamed. It averaged 59.9 fps at full scale, with a 16.8 ms p99, two intervals
+over 25 ms and zero recoveries. The first scripted run stalled near Praça do Comércio and
+was excluded from the moving sample. The strict production fixture budget passed at 338 ms
+ready, 1.34 MB cold transfer and 60 fps. The next GPU benchmark target is a 2020-class laptop.
+
 ## Performance baselines
 
 Fixture budget (`npm run perf:budget -- --skip-build`, SwiftShader, before any G11 work): ready
