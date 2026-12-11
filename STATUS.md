@@ -66,8 +66,19 @@ C4 brings the landmarks at the spawn up to standard:
 
 All four perf spots hold 60 fps at Balanced.
 
-The unit baseline is 766 passing tests plus one skip.
-[R7 report](docs/handoff-gta-lisbon.md#r7-c4-landmarks-at-the-spawn-2026-12-11)
+C5 opens the arcades and lights the square:
+
+- the Praça wings now have a real walk-through gallery with arches, a ribbed soffit, shopfronts and
+  lanterns;
+- 138 tile-clipped courtyard buildings that were never drawn are back, including both halves of the
+  arch block;
+- street and Praça lamps cast light pools after dark;
+- the Arco and Torre de Belém are floodlit.
+
+All four perf spots hold 60 fps at Balanced, by day and at 22:00.
+
+The unit baseline is 773 passing tests plus one skip.
+[R7 report](docs/handoff-gta-lisbon.md#r7-c5-arcades-façades-and-light-2026-12-11)
 
 | Worker          | Branch            | Round 1 state                      | Merged / blocker                                                                                                                                                                              |
 | --------------- | ----------------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

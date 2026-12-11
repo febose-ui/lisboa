@@ -41,7 +41,8 @@ import {
 } from "./lisbon-street-inventory";
 import { DOM_JOSE_STATUE, buildDomJoseStatue } from "./lisbon-statue";
 import { buildPiers, isPillar } from "./lisbon-piers";
-import { floodlightLevel } from "../world/landmarks/lisbon/kit";
+import { floodShaded, floodlightLevel } from "../world/landmarks/lisbon/kit";
+import { buildLampPools, setLampPoolGlow } from "./lisbon-lamp-pools";
 
 const arch = surveyDefinition(ARCO_DA_RUA_AUGUSTA);
 const archTile = chunkIdAt(arch.centre);
@@ -139,6 +140,7 @@ export function createLisbonDetails(
       statue?: ReturnType<typeof buildDomJoseStatue>;
       piers?: ReturnType<typeof buildPiers>;
       furniture?: BuiltFurniture;
+      pools?: ReturnType<typeof buildLampPools>;
       trees?: BuiltVegetation;
       treeBounds?: BoundsXZ;
       near: boolean;
@@ -162,7 +164,17 @@ export function createLisbonDetails(
           : chunk.id === belemTile
             ? buildTorreDeBelem({ groundY: belemPlatformY, foundationDepth: 1.8 })
             : undefined;
-      if (landmark) group.add(landmark.group);
+      if (landmark) {
+        group.add(landmark.group);
+        // Floodlit after dark like the real arch and tower: warm light on the
+        // limestone, shaded by face so the orders and attic keep their relief.
+        const { stone, carved } = landmark.materials;
+        stone.emissive.set("#d8b98c");
+        carved.emissive.set("#ffd2a0");
+        floodShaded(stone, false);
+        floodShaded(carved, true);
+        stone.emissiveIntensity = carved.emissiveIntensity = 0;
+      }
       const statue =
         chunk.id === statueTile
           ? buildDomJoseStatue(
@@ -245,6 +257,7 @@ export function createLisbonDetails(
       tile.statue?.dispose();
       tile.piers?.dispose();
       if (tile.furniture) disposePracaFurniture(tile.furniture);
+      tile.pools?.dispose();
       if (tile.trees) {
         treeCount -= tile.trees.stats.instances;
         streetTreeCount -= tile.streetTrees;
@@ -300,9 +313,19 @@ export function createLisbonDetails(
           },
         );
         praca.group.add(praca.furniture.group);
+        praca.pools = buildLampPools(lamps ?? [], terrain, 8.5);
+        if (praca.pools) praca.group.add(praca.pools.mesh);
       }
       praca?.furniture?.setLampGlow(lampGlow);
       tiles.get(statueTile)?.statue?.setNight(floodlightLevel(daylight));
+      setLampPoolGlow(floodlightLevel(daylight));
+      const flood = floodlightLevel(daylight);
+      for (const id of [archTile, belemTile]) {
+        const materials = tiles.get(id)?.landmark?.materials;
+        if (!materials) continue;
+        materials.stone.emissiveIntensity = flood * 0.26;
+        materials.carved.emissiveIntensity = flood * 0.3;
+      }
       return {
         arch: praca?.landmark?.group.position.y,
         belem: tiles.get(belemTile)?.landmark?.group.position.y,

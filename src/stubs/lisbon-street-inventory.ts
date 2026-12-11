@@ -10,6 +10,7 @@ import {
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { ChunkId, GeoSource, TerrainSampler, WorldChunk } from "../contracts";
+import { buildLampPools } from "./lisbon-lamp-pools";
 import type { TreeInstance, TreeSpecies } from "../world/props";
 
 type InventoryPoint = readonly [x: number, z: number, type: number];
@@ -152,11 +153,24 @@ export function createInventoryLamps() {
         mesh.setMatrixAt(index, pose.matrix);
       });
       group.add(mesh);
+      // Pools fall a little out from the pole, under the head.
+      const pools =
+        chunk.lod === 0
+          ? buildLampPools(
+              lampPositions.map(({ x, z }) => {
+                const yaw = (Math.abs(Math.round(x * 19 + z * 31)) % 4) * (Math.PI / 2);
+                return { x: x + Math.sin(yaw) * 1.4, z: z + Math.cos(yaw) * 1.4 };
+              }),
+              sampler,
+            )
+          : undefined;
+      if (pools) group.add(pools.mesh);
       return {
         group,
         count: lampPositions.length,
         dispose() {
           mesh.dispose();
+          pools?.dispose();
         },
       };
     },

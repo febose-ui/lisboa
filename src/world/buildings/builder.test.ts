@@ -13,6 +13,7 @@ import {
   buildChunkBuildingGeometry,
   buildChunkBuildings,
   disposeBuildingsGroup,
+  repairClippedBuildings,
 } from "./builder";
 import { createBuildingMassingMaterial } from "./material";
 import { createFixtureTerrainSampler, loadBuildingsFixture } from "./fixtures";
@@ -301,6 +302,39 @@ describe("chunk building geometry", () => {
     expect(noGround.stats.minY).toBeCloseTo(-0.5, 6);
     withGround.geometry.dispose();
     noGround.geometry.dispose();
+  });
+});
+
+describe("clipped courtyards (R7 C5)", () => {
+  it("keeps a tile-clipped courtyard block, dropping the courtyard the cut left outside", () => {
+    // A block cut at x = 0 whose courtyard straddles the cut: before, the whole
+    // piece was rejected as hole-outside and never drawn (the arch block beside
+    // the Arco da Rua Augusta among 138 such pieces in Lisbon).
+    const square = (x0: number, z0: number, x1: number, z1: number) => [
+      { x: x0, z: z0 },
+      { x: x1, z: z0 },
+      { x: x1, z: z1 },
+      { x: x0, z: z1 },
+    ];
+    const area: GeoArea = {
+      id: "relation/1",
+      tags: { building: "yes", height: "17" },
+      footprint: {
+        outer: square(0, -60, 40, -20),
+        holes: [square(-5, -45, 10, -35), square(20, -50, 30, -30), square(-30, -50, -20, -40)],
+      },
+    };
+    const bounds = { minX: 0, maxX: 250, minZ: -250, maxZ: 0 };
+    const [repaired] = repairClippedBuildings([area], bounds);
+    expect(repaired!.footprint.holes).toHaveLength(1);
+    const built = buildChunkBuildingGeometry({
+      id: "0,-1",
+      lod: 0,
+      bounds,
+      buildings: [area],
+    } as unknown as WorldChunk);
+    expect(built.warnings).toEqual([]);
+    expect(built.stats.buildings).toBe(1);
   });
 });
 

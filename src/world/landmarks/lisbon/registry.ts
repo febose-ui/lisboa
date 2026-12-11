@@ -17,6 +17,7 @@ import {
   buildJeronimos,
   buildPracaArcadeSkins,
   isCastlePart,
+  splitArcadedWing,
   pracaFacades,
 } from "./footprint-models";
 import { createKitMaterials } from "./kit";
@@ -65,7 +66,9 @@ const captured = {
  */
 export function prepareLandmarkChunk(chunk: WorldChunk): WorldChunk {
   const roads = chunk.roads.filter((edge) => !isBridgeEdge(edge.id));
-  const buildings = chunk.buildings.filter((area) => {
+  // The Praça wings become an upper mass over an open arcade gallery.
+  const split = chunk.buildings.flatMap(splitArcadedWing);
+  const buildings = split.filter((area) => {
     if (isCastlePart(area)) {
       captured.castle.set(`${area.id}@${chunk.id}`, area);
       return false;
@@ -82,7 +85,11 @@ export function prepareLandmarkChunk(chunk: WorldChunk): WorldChunk {
     }
     return !MONUMENT_IDS.has(area.id);
   });
-  if (roads.length === chunk.roads.length && buildings.length === chunk.buildings.length)
+  if (
+    roads.length === chunk.roads.length &&
+    buildings.length === chunk.buildings.length &&
+    buildings.every((area, i) => area === chunk.buildings[i])
+  )
     return chunk;
   return { ...chunk, roads, buildings };
 }
@@ -312,12 +319,14 @@ export function createLisbonLandmarkSet(
       // Sky-bounce fill by day; warm floodlights on the iron after dark.
       materials.iron.emissive.copy(IRON_DAY_FILL).lerp(IRON_FLOODLIT, Math.min(1, glow));
       materials.floodlit.emissiveIntensity = glow * 0.3;
+      materials.shop.emissiveIntensity = glow * 0.32;
     },
     dispose() {
       for (const key of [...live.keys()]) unload(key);
       materials.matte.dispose();
       materials.metal.dispose();
       materials.iron.dispose();
+      materials.shop.dispose();
       materials.floodlit.dispose();
       materials.glow.dispose();
     },

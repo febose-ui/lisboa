@@ -23,7 +23,8 @@ try {
     if (message.type() === "error") errors.push(message.text());
   });
   const t0 = Date.now();
-  await page.goto(`${origin}/?world=lisbon&gfx=${gfx}`);
+  // Extra query, e.g. LISBOA_PERF_QUERY="&qa=1&hour=22" for a night probe.
+  await page.goto(`${origin}/?world=lisbon&gfx=${gfx}${process.env.LISBOA_PERF_QUERY ?? ""}`);
   await page.waitForFunction(
     () => document.querySelector("#game")?.dataset.state === "ready",
     null,

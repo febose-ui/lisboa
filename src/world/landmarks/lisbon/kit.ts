@@ -331,6 +331,14 @@ export function createKitMaterials() {
       false,
     ),
     floodlit: floodlitMaterial({ roughness: 0.88, side: THREE.DoubleSide }),
+    // Lit shop windows: warm, but well under the lanterns so they do not bloom.
+    shop: new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.35,
+      metalness: 0.1,
+      emissive: "#ffcf8f",
+      emissiveIntensity: 0,
+    }),
     glow: new THREE.MeshStandardMaterial({
       vertexColors: true,
       roughness: 0.6,

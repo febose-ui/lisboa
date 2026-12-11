@@ -113,6 +113,9 @@ export function insideBuilding(chunks: Iterable<WorldChunk>, point: Vec2, margin
     )
       continue;
     for (const building of chunk.buildings) {
+      // A mass lifted on min_height (an arcade's upper floors, a covered
+      // passage) leaves the ground under it open.
+      if ((Number.parseFloat(building.tags.min_height ?? "0") || 0) >= 2.5) continue;
       const ring = building.footprint.outer;
       for (const probe of probes) {
         if (insideRing(probe, ring) && !building.footprint.holes.some((h) => insideRing(probe, h)))

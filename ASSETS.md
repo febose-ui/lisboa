@@ -90,3 +90,6 @@ compacted-gravel sections (`highway=pedestrian`, `surface=fine_gravel`).
 The R7 D. José I model, the castle plinth and weathering, and the night floodlight shading are
 original procedural geometry and shading. No photogrammetry, scans or third-party models are used.
 The flag on the castle keep is a simple two-field banner.
+
+The R7 Praça arcade gallery (arches, soffit, shopfronts, lanterns) and the lamp light pools are
+original procedural geometry and textures. The gallery follows the mapped OSM wing footprints.

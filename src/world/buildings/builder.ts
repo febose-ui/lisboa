@@ -375,6 +375,26 @@ export function repairClippedBuildings(
   let result: GeoArea[] | undefined;
   buildings.forEach((area, index) => {
     const validation = validateFootprint(area.footprint);
+    if (!validation.ok && validation.reason === "hole-outside") {
+      // Clipping a multipolygon at the tile edge keeps all its courtyards,
+      // including ones that now lie across or beyond the cut. Drop those
+      // (they belong to the neighbouring piece); any other stray hole still
+      // rejects the building.
+      const outer = area.footprint.outer;
+      const beyondCut = (hole: readonly Vec2[]) =>
+        hole.some(
+          (p) =>
+            p.x <= bounds.minX + CHUNK_SEAM_EPSILON ||
+            p.x >= bounds.maxX - CHUNK_SEAM_EPSILON ||
+            p.z <= bounds.minZ + CHUNK_SEAM_EPSILON ||
+            p.z >= bounds.maxZ - CHUNK_SEAM_EPSILON,
+        );
+      const holes = area.footprint.holes.filter((hole) => !beyondCut(hole));
+      const kept = { ...area, footprint: { outer, holes } };
+      result ??= buildings.slice(0, index);
+      result.push(validateFootprint(kept.footprint).ok ? kept : area);
+      return;
+    }
     if (validation.ok || validation.reason !== "self-intersecting") {
       result?.push(area);
       return;

@@ -94,8 +94,8 @@ Checks (all must pass before a commit): `npm run lint`, `npm run format:check`, 
 | C1 False "Recovered the car" at Praça | done  | `bff0f6b` |
 | C2 Living Praça do Comércio           | done  | `8e25e1f` |
 | C3 Ground and calçada readability     | done  | `9a8abb9` |
-| C4 Landmarks at the spawn             | done  | see C4    |
-| C5 Arcades, façades and light         | open  |           |
+| C4 Landmarks at the spawn             | done  | `2e08afd` |
+| C5 Arcades, façades and light         | done  | see C5    |
 | C6 Characters and reactions           | open  |           |
 | C7 HUD cleanup                        | open  |           |
 | C8 Onboarding and first ten minutes   | open  |           |
@@ -1036,8 +1036,79 @@ build and 766 unit tests (1 skip) passed. The fixture smoke ran 1055 frames, Lis
 
 **Open.**
 
-- The Arco da Rua Augusta is not floodlit yet; it belongs with C5 lighting.
+- The Arco da Rua Augusta is not floodlit yet; it belongs with C5 lighting (done in C5).
 - Seen from the river, the waterfront east of the Praça shows a grass field.
+
+## R7 C5: arcades, façades and light (2026-12-11)
+
+**What was wrong.**
+
+- The arcades were a skin: flat piers and a black panel on the wing's wall, with nothing to walk
+  into.
+- The arch block either side of the Arco was missing, so its cornice floated in the sky east of the
+  arch.
+- At night the square was dark: lamps glowed but lit nothing, the arch was unlit, and the landmark
+  glow material was never driven.
+
+**Causes and fixes.**
+
+- **A real gallery** (`splitArcadedWing`, `buildPracaArcadeSkins` in `footprint-models.ts`, applied
+  in `prepareLandmarkChunk`).
+  - OSM maps each yellow wing with the arcade front as its footprint edge.
+  - Each wing becomes an upper mass on `min_height` 6.4 m plus a ground-floor block set back 4.6 m
+    behind the square-facing edges (`insetEdges`). That leaves an open gallery inside the
+    footprint.
+  - The skin adds:
+    - full-height piers with plinths and imposts, which are also the gallery's colliders;
+    - round arches with a limestone archivolt, yellow spandrels and a stone intrados;
+    - a ribbed soffit on the lifted mass's resolved base, and pilasters on the back wall;
+    - a shopfront in every bay (surround, door, mullioned glazing that lights at night);
+    - a lantern in every other bay.
+  - `insideBuilding` ignores masses lifted at least 2.5 m, so people, props and spawns can use the
+    gallery.
+  - The cornice now sits at the eaves, not the hipped roof's ridge.
+- **Courtyard edges are not fronts.** `arcadeEdges` drops any square-facing edge that has the wing's
+  own front between it and the square.
+- **138 missing buildings.** Tile clipping kept every courtyard of a multipolygon on every piece, so
+  pieces failed validation with `hole-outside` and were never drawn. That included both halves of
+  the arch block (relation/3282309). `repairClippedBuildings` now drops holes that reach the tile
+  edge or lie beyond it. Across all 4,232 tiles, `hole-outside` rejections fell from 146 to 8;
+  stray holes inside a tile still reject.
+- **Night light.**
+  - `lisbon-lamp-pools.ts` lays a warm additive pool, tilted to the slope, under every street
+    lamp and Praça lamp. It costs one instanced draw per near tile and is hidden by day.
+  - The Arco and Torre de Belém stone get the floodlight shading from C4.
+  - The arcade lanterns and lit shop windows follow the same lamp ramp.
+
+**Verified** in Metal Chromium:
+
+- [arch block, before → after](screenshots/r7/c5-arch-block-before-after.jpg);
+- [east of the arch, before → after](screenshots/r7/c5-east-of-arch-before-after.jpg);
+- [arcade front](screenshots/r7/c5-arcade-before-after.jpg) (the after camera is 20 m further
+  west);
+- at 22:00, [arch](screenshots/r7/c5-night-arch-before-after.jpg) and
+  [arcade](screenshots/r7/c5-night-arcade-before-after.jpg), before → after;
+- [day](screenshots/r7/c5-day-grid.jpg) and [night](screenshots/r7/c5-night-grid.jpg) grids.
+
+`perf-lisbon.mjs balanced` on M4 held 60 fps at all four spots by day (Praça 165 draws) and at
+22:00 (Praça 182 draws). The night run used the new `LISBOA_PERF_QUERY="&qa=1&hour=22"`.
+
+New tests cover:
+
+- the clipped-courtyard repair (`builder.test.ts`);
+- courtyard-edge rejection, the wing split, the edge inset and the arcade skin
+  (`footprint-models.test.ts`);
+- open ground under a lifted mass (`placement.test.ts`);
+- lamp pools (`lisbon-lamp-pools.test.ts`).
+
+Lint, format, build and 773 unit tests (1 skip) passed. The fixture smoke ran 1086 frames, Lisbon
+252 and Bica 609, all with zero browser errors.
+
+**Open.**
+
+- The square's interior is still dim between lamps at night.
+- Café tables stay outside the gallery; a row under the arches would suit the Martinho-style
+  terraces.
 
 ## Performance baselines
 

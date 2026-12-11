@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { GeoArea, TerrainSampler, Vec2 } from "../../../contracts";
+import { resolveBuildingHeight } from "../../buildings/height";
 import { MeshKit, centroid, kitMesh, samePoint, signedArea, type KitMaterials } from "./kit";
 
 /**
@@ -328,92 +329,381 @@ export function buildJeronimos(
 }
 
 /**
- * Praça do Comércio arcades: ground-floor arch rows and an attic cornice laid
- * along the plaza-facing facades of the mapped yellow Pombaline wings.
+ * Praça do Comércio arcades. OpenStreetMap maps the yellow Pombaline wings with
+ * the arcade front as the footprint edge, so the gallery lies inside the
+ * footprint. `splitArcadedWing` turns each wing into an upper mass lifted on
+ * `min_height` plus a ground-floor block set back behind the gallery, which
+ * leaves a real walk-through arcade. `buildPracaArcadeSkins` adds the piers,
+ * arches, vaulted soffit and lanterns along the front.
  */
 export const PRACA_CENTRE: Vec2 = { x: -24.15, z: -9.15 };
+
+/** Gallery depth behind the arcade front, and its clear height, in metres. */
+export const ARCADE_DEPTH = 4.6;
+export const ARCADE_CLEAR = 6.4;
+const ARCADE_COLOUR = "#dbbe39";
+/** Tag marking the ground-floor block left behind an arcade gallery. */
+export const ARCADE_BASE_TAG = "lisboa:arcade-base";
 
 export interface ArcadeFacade {
   readonly a: Vec2;
   readonly b: Vec2;
   readonly normal: Vec2;
   readonly height: number;
+  /** The wing the facade belongs to. */
+  readonly building: GeoArea;
+}
+
+function segmentsCross(p: Vec2, q: Vec2, a: Vec2, b: Vec2) {
+  const d = (u: Vec2, v: Vec2, w: Vec2) => (v.x - u.x) * (w.z - u.z) - (v.z - u.z) * (w.x - u.x);
+  const d1 = d(a, b, p);
+  const d2 = d(a, b, q);
+  const d3 = d(p, q, a);
+  const d4 = d(p, q, b);
+  return d1 * d2 < 0 && d3 * d4 < 0;
+}
+
+/** Indices of the ring edges that face the square as the arcade front. */
+function arcadeEdges(ring: readonly Vec2[]): number[] {
+  const area = signedArea(ring);
+  const result: number[] = [];
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i]!;
+    const b = ring[(i + 1) % ring.length]!;
+    const len = Math.hypot(b.x - a.x, b.z - a.z);
+    if (len < 12) continue;
+    const mid = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
+    const toCentre = { x: PRACA_CENTRE.x - mid.x, z: PRACA_CENTRE.z - mid.z };
+    const distance = Math.hypot(toCentre.x, toCentre.z);
+    if (distance > 105 || distance < 40) continue;
+    const n = outwardNormal(a, b, area);
+    if ((n.x * toCentre.x + n.z * toCentre.z) / distance < 0.75) continue;
+    // Skip chunk-seam edges (exactly on a 250 m grid line).
+    const seam = (v: number) => Math.abs(v / 250 - Math.round(v / 250)) < 1e-4;
+    if ((seam(a.x) && seam(b.x)) || (seam(a.z) && seam(b.z))) continue;
+    // A courtyard or notch edge has the wing's own front between it and the
+    // square: it faces the centre but is not on the street.
+    const from = { x: mid.x + n.x * 0.3, z: mid.z + n.z * 0.3 };
+    const to = { x: mid.x + n.x * 60, z: mid.z + n.z * 60 };
+    let hidden = false;
+    for (let j = 0; j < ring.length && !hidden; j++) {
+      if (j === i) continue;
+      hidden = segmentsCross(from, to, ring[j]!, ring[(j + 1) % ring.length]!);
+    }
+    if (!hidden) result.push(i);
+  }
+  return result;
 }
 
 export function pracaFacades(buildings: Iterable<GeoArea>): ArcadeFacade[] {
   const result: ArcadeFacade[] = [];
   for (const building of buildings) {
-    if ((building.tags["building:colour"] ?? "").toLowerCase() !== "#dbbe39") continue;
+    if ((building.tags["building:colour"] ?? "").toLowerCase() !== ARCADE_COLOUR) continue;
+    if (building.tags[ARCADE_BASE_TAG]) continue;
     const ring = ringOf(building);
     const area = signedArea(ring);
     const height = Number.parseFloat(building.tags.height ?? "17") || 17;
-    for (let i = 0; i < ring.length; i++) {
+    for (const i of arcadeEdges(ring)) {
       const a = ring[i]!;
       const b = ring[(i + 1) % ring.length]!;
-      const len = Math.hypot(b.x - a.x, b.z - a.z);
-      if (len < 12) continue;
-      const mid = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
-      const toCentre = { x: PRACA_CENTRE.x - mid.x, z: PRACA_CENTRE.z - mid.z };
-      const distance = Math.hypot(toCentre.x, toCentre.z);
-      if (distance > 105 || distance < 40) continue;
-      const n = outwardNormal(a, b, area);
-      if ((n.x * toCentre.x + n.z * toCentre.z) / distance < 0.75) continue;
-      // Skip chunk-seam edges (exactly on a 250 m grid line).
-      const seam = (v: number) => Math.abs(v / 250 - Math.round(v / 250)) < 1e-4;
-      if ((seam(a.x) && seam(b.x)) || (seam(a.z) && seam(b.z))) continue;
-      result.push({ a, b, normal: n, height });
+      result.push({ a, b, normal: outwardNormal(a, b, area), height, building });
     }
   }
   return result;
+}
+
+/**
+ * The ring with the given edges moved inward by `depth`. Each vertex becomes
+ * the meeting point of its two (possibly moved) neighbouring edge lines.
+ */
+export function insetEdges(
+  ring: readonly Vec2[],
+  edges: ReadonlySet<number>,
+  depth: number,
+): Vec2[] {
+  const n = ring.length;
+  const area = signedArea(ring);
+  const line = (i: number) => {
+    const a = ring[i]!;
+    const b = ring[(i + 1) % n]!;
+    const normal = outwardNormal(a, b, area);
+    const shift = edges.has(i) ? -depth : 0;
+    return {
+      p: { x: a.x + normal.x * shift, z: a.z + normal.z * shift },
+      d: { x: b.x - a.x, z: b.z - a.z },
+      normal,
+      shift,
+    };
+  };
+  return ring.map((vertex, i) => {
+    const prev = line((i - 1 + n) % n);
+    const next = line(i);
+    if (!prev.shift && !next.shift) return vertex;
+    const cross = prev.d.x * next.d.z - prev.d.z * next.d.x;
+    const lengths = Math.hypot(prev.d.x, prev.d.z) * Math.hypot(next.d.x, next.d.z);
+    if (lengths < 1e-9 || Math.abs(cross) / lengths < 0.05) {
+      // Collinear or degenerate neighbour: slide along the moved edge's normal.
+      const moved = next.shift ? next : prev;
+      return {
+        x: vertex.x + moved.normal.x * moved.shift,
+        z: vertex.z + moved.normal.z * moved.shift,
+      };
+    }
+    const t = ((next.p.x - prev.p.x) * next.d.z - (next.p.z - prev.p.z) * next.d.x) / cross;
+    return { x: prev.p.x + prev.d.x * t, z: prev.p.z + prev.d.z * t };
+  });
+}
+
+/**
+ * Split a Praça wing into an upper mass on `min_height` and a ground-floor
+ * block set back behind the arcade, so the gallery is open space under the
+ * building. Other buildings pass through unchanged.
+ */
+export function splitArcadedWing(area: GeoArea): GeoArea[] {
+  if ((area.tags["building:colour"] ?? "").toLowerCase() !== ARCADE_COLOUR) return [area];
+  if (area.tags.min_height || area.tags[ARCADE_BASE_TAG]) return [area];
+  const ring = ringOf(area);
+  if (ring.length < 3) return [area];
+  const edges = arcadeEdges(ring);
+  if (!edges.length) return [area];
+  const upper: GeoArea = {
+    ...area,
+    tags: { ...area.tags, min_height: String(ARCADE_CLEAR) },
+  };
+  // The ground floor gets a flat top hidden inside the mass above it.
+  const rest = Object.fromEntries(
+    Object.entries(area.tags).filter(
+      ([key]) => !["roof:shape", "roof:height", "building:levels"].includes(key),
+    ),
+  );
+  const base: GeoArea = {
+    id: `${area.id}:arcade-base`,
+    tags: { ...rest, height: String(ARCADE_CLEAR + 0.4), [ARCADE_BASE_TAG]: "yes" },
+    footprint: {
+      outer: insetEdges(ring, new Set(edges), ARCADE_DEPTH),
+      holes: area.footprint.holes,
+    },
+  };
+  return [upper, base];
 }
 
 export function buildPracaArcadeSkins(
   facades: readonly ArcadeFacade[],
   sampler: TerrainSampler,
   materials: KitMaterials,
-): BuiltFootprintLandmark {
+): BuiltFootprintLandmark & { readonly lanterns: number } {
   const kit = new MeshKit();
-  for (const { a, b, normal: n } of facades) {
+  const walls = new MeshKit();
+  const lamps = new MeshKit();
+  const shops = new MeshKit();
+  const STONE = "#ebdfbf";
+  const STONE_SHADE = "#d6c8a2";
+  const SOFFIT = "#cdb98a";
+  let lanterns = 0;
+  for (const { a, b, normal: n, building } of facades) {
     const len = Math.hypot(b.x - a.x, b.z - a.z);
     const yaw = Math.atan2(b.x - a.x, b.z - a.z) - Math.PI / 2;
-    const ground = sampler.getHeightAt((a.x + b.x) / 2 + n.x * 3, (a.z + b.z) / 2 + n.z * 3) ?? 3;
-    const bay = 5.6;
-    const bays = Math.max(1, Math.floor(len / bay));
     const off = (t: number, out: number) => ({
       x: a.x + (b.x - a.x) * t + n.x * out,
       z: a.z + (b.z - a.z) * t + n.z * out,
     });
-    // Arcade gallery: piers with round arches, dark gallery behind.
-    const mid = off(0.5, 0.05);
-    kit.box(mid.x, ground + 3.1, mid.z, len / 2, 3.1, 0.04, yaw, "#3b352b");
+    const front = sampler.getHeightAt((a.x + b.x) / 2 + n.x * 2, (a.z + b.z) / 2 + n.z * 2) ?? 3;
+    // The soffit sits exactly on the lifted mass's base, wherever the builder put it.
+    const ceiling =
+      resolveBuildingHeight({ footprint: building.footprint, tags: building.tags }, { sampler })
+        .baseY + 0.02;
+    const clear = ceiling - front;
+    const bay = 5.6;
+    const bays = Math.max(1, Math.round(len / bay));
+    const step = len / bays;
+    const pier = Math.min(0.8, step * 0.15);
+    const half = step / 2 - pier;
+    const spring = Math.max(2.8, clear - half - 0.55);
+    const depthMid = -ARCADE_DEPTH / 2;
+    const along = { x: (b.x - a.x) / len, z: (b.z - a.z) / len };
+    const at = (t: number, u: number, out: number, y: number) => ({
+      x: a.x + (b.x - a.x) * t + along.x * u + n.x * out,
+      y,
+      z: a.z + (b.z - a.z) * t + along.z * u + n.z * out,
+    });
+    // Piers run full height to the soffit, with a plinth and an impost
+    // moulding at the springing; flat pilasters answer them on the shopfront.
     for (let k = 0; k <= bays; k++) {
-      const p = off(k / bays, 0.55);
-      kit.box(p.x, ground + 2.6, p.z, 0.75, 2.6, 0.55, yaw, "#e9dcb0");
+      const p = off(k / bays, -0.42);
+      kit.box(p.x, front + (clear - 1.2) / 2, p.z, pier, (clear + 1.2) / 2, 0.42, yaw, STONE);
+      kit.box(p.x, front + 0.25, p.z, pier + 0.1, 0.35, 0.52, yaw, STONE_SHADE);
+      kit.box(p.x, front + spring + 0.1, p.z, pier + 0.12, 0.12, 0.54, yaw, "#f3ead2");
+      walls.box(p.x, front + clear / 2, p.z, pier, clear / 2 + 0.6, 0.42, yaw, STONE);
+      const back = off(k / bays, -ARCADE_DEPTH + 0.18);
+      kit.box(
+        back.x,
+        front + (clear - 1.2) / 2,
+        back.z,
+        pier * 0.7,
+        (clear + 1.2) / 2,
+        0.2,
+        yaw,
+        STONE_SHADE,
+      );
     }
     for (let k = 0; k < bays; k++) {
-      const p = off((k + 0.5) / bays, 0.55);
-      // Stepped round arch head.
-      for (let s = 0; s < 4; s++) {
-        const w = (bay / 2 - 0.75) * Math.cos((s / 4) * (Math.PI / 2));
-        kit.box(p.x, ground + 5.25 + s * 0.42, p.z, bay / 2 - w, 0.21, 0.5, yaw, "#e9dcb0");
+      const t = (k + 0.5) / bays;
+      // Round arch: a stone archivolt ring and the yellow spandrel up to the
+      // soffit line on both faces, and the stone intrados between them.
+      const segments = 12;
+      const ring = 0.32;
+      const arc = (i: number, r: number) => {
+        const theta = Math.PI * (1 - i / segments);
+        return { u: Math.cos(theta) * r, y: front + spring + Math.sin(theta) * r };
+      };
+      for (const [out, flip] of [
+        [0.02, false],
+        [-0.86, true],
+      ] as const) {
+        for (let i = 0; i < segments; i++) {
+          const i0 = arc(i, half);
+          const i1 = arc(i + 1, half);
+          const o0 = arc(i, half + ring);
+          const o1 = arc(i + 1, half + ring);
+          const t0 = -step / 2 + (step * i) / segments;
+          const t1 = -step / 2 + (step * (i + 1)) / segments;
+          const quad = (
+            p: { u: number; y: number },
+            q: { u: number; y: number },
+            r: { u: number; y: number },
+            s2: { u: number; y: number },
+            colour: string,
+          ) => {
+            const v = [p, q, r, s2].map((w) => at(t, w.u, out, w.y));
+            if (flip) kit.quad(v[1]!, v[0]!, v[3]!, v[2]!, colour);
+            else kit.quad(v[0]!, v[1]!, v[2]!, v[3]!, colour);
+          };
+          quad(
+            i0,
+            i1,
+            o1,
+            o0,
+            i === segments / 2 || i === segments / 2 - 1 ? "#f7f0de" : "#efe5ca",
+          );
+          quad(o0, o1, { u: t1, y: front + clear }, { u: t0, y: front + clear }, ARCADE_COLOUR);
+          if (!flip) {
+            const f0 = at(t, i0.u, 0.02, i0.y);
+            const f1 = at(t, i1.u, 0.02, i1.y);
+            const b0 = at(t, i0.u, -0.86, i0.y);
+            const b1 = at(t, i1.u, -0.86, i1.y);
+            kit.quad(f0, b0, b1, f1, STONE_SHADE);
+          }
+        }
+      }
+      // Vaulted soffit: a shallow barrel per bay in three facets, plus a
+      // transverse rib over each pier line.
+      const centre = off(t, depthMid);
+      kit.box(centre.x, ceiling - 0.18, centre.z, step / 2, 0.06, ARCADE_DEPTH / 2, yaw, SOFFIT);
+      for (const side of [-1, 1]) {
+        const edge = off(t + (side * step * 0.36) / len, depthMid);
+        kit.box(
+          edge.x,
+          ceiling - 0.45,
+          edge.z,
+          step * 0.14,
+          0.3,
+          ARCADE_DEPTH / 2,
+          yaw,
+          STONE_SHADE,
+        );
+      }
+      // A shopfront in every bay on the gallery's back wall: a limestone
+      // surround, a timber door and warm shop glazing that lights at night.
+      const shopWidth = Math.min(3.4, step - pier * 1.4 - 0.7);
+      const shopHeight = Math.min(4.4, clear - 1.3);
+      if (shopWidth > 1.2 && shopHeight > 2.6) {
+        const wall = -ARCADE_DEPTH;
+        const frame = off(t, wall + 0.05);
+        kit.box(
+          frame.x,
+          front + shopHeight / 2 + 0.1,
+          frame.z,
+          shopWidth / 2 + 0.28,
+          shopHeight / 2 + 0.2,
+          0.06,
+          yaw,
+          "#efe6cf",
+        );
+        const glass = off(t, wall + 0.12);
+        shops.box(
+          glass.x,
+          front + 0.7 + (shopHeight - 0.6) / 2,
+          glass.z,
+          shopWidth / 2,
+          (shopHeight - 0.6) / 2,
+          0.02,
+          yaw,
+          k % 3 === 1 ? "#d8b47c" : "#caa775",
+        );
+        // Stall riser under the glass and the door on one side.
+        kit.box(glass.x, front + 0.38, glass.z, shopWidth / 2, 0.32, 0.03, yaw, "#7a6a52");
+        const door = off(t + (shopWidth / 2 - 0.62) / len, wall + 0.16);
+        kit.box(door.x, front + 1.25, door.z, 0.55, 1.15, 0.03, yaw, "#4a3426");
+        kit.box(door.x, front + 2.48, door.z, 0.6, 0.08, 0.035, yaw, "#efe6cf");
+        // Mullions over the glazing.
+        for (const f of [-0.33, 0.0, 0.33]) {
+          const m = off(t + (f * shopWidth) / len, wall + 0.15);
+          kit.box(
+            m.x,
+            front + 0.7 + (shopHeight - 0.6) / 2,
+            m.z,
+            0.04,
+            (shopHeight - 0.6) / 2,
+            0.02,
+            yaw,
+            "#3d3026",
+          );
+        }
+      }
+      // A lantern hangs in every other bay.
+      if (k % 2 === 0) {
+        const lantern = off(t, depthMid + 0.3);
+        kit.box(lantern.x, ceiling - 1.1, lantern.z, 0.015, 0.75, 0.015, 0, "#2b2a27");
+        lamps.box(lantern.x, ceiling - 2.05, lantern.z, 0.2, 0.28, 0.2, yaw, "#ffe2a8");
+        kit.box(lantern.x, ceiling - 1.72, lantern.z, 0.26, 0.05, 0.26, yaw, "#2b2a27");
+        lanterns++;
       }
     }
-    // Entablature over the arcade and a white cornice at the eaves.
-    const band = off(0.5, 0.6);
-    kit.box(band.x, ground + 7.3, band.z, len / 2, 0.55, 0.62, yaw, "#f1e7cc");
-    const cornice = off(0.5, 0.35);
-    kit.box(cornice.x, ground + 16.4, cornice.z, len / 2 + 0.3, 0.45, 0.5, yaw, "#f4ecd6");
+    // Entablature over the arcade and the cornice at the eaves.
+    const band = off(0.5, 0.18);
+    kit.box(band.x, ceiling + 0.3, band.z, len / 2, 0.3, 0.2, yaw, "#f4ecd6");
+    const cornice = off(0.5, 0.3);
+    // The cornice runs at the eaves: a pitched roof's tagged height sits above them.
+    const resolved = resolveBuildingHeight(
+      { footprint: building.footprint, tags: building.tags },
+      { sampler },
+    );
+    const pitched = (building.tags["roof:shape"] ?? "flat") !== "flat";
+    const roofHeight = pitched ? Number.parseFloat(building.tags["roof:height"] ?? "0") || 0 : 0;
+    const eaves = resolved.topY - Math.max(0, Math.min(roofHeight, resolved.topY - ceiling - 3));
+    kit.box(cornice.x, eaves - 0.35, cornice.z, len / 2 + 0.3, 0.42, 0.45, yaw, "#f4ecd6");
   }
   const group = new THREE.Group();
   group.name = "praca-arcades";
   const geometry = kit.build();
-  group.add(kitMesh(geometry, materials.matte, "praca:arcades"));
+  const lampGeometry = lamps.build();
+  const shopGeometry = shops.build();
+  group.add(
+    kitMesh(geometry, materials.matte, "praca:arcades"),
+    kitMesh(lampGeometry, materials.glow, "praca:lanterns", false),
+    kitMesh(shopGeometry, materials.shop, "praca:shopfronts", false),
+  );
+  const wallGeometry = walls.build();
   return {
     group,
-    walls: new THREE.BufferGeometry(),
+    walls: wallGeometry,
     parts: facades.length,
+    lanterns,
     dispose() {
       geometry.dispose();
+      lampGeometry.dispose();
+      shopGeometry.dispose();
+      wallGeometry.dispose();
     },
   };
 }
