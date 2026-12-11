@@ -166,7 +166,9 @@ const SPLAT_ALBEDO = `
 
   vec3 terrainAsphalt =
     uTerrainAsphalt * (0.82 + 0.32 * terrainMeso.x) * (0.91 + 0.18 * terrainMicro);
-  vec3 terrainCalcada = uTerrainCalcada * (0.86 + 0.28 * terrainMeso.x);
+  // Limestone is laid fresh and swept: keep its broad variation low so open squares
+  // do not read as sand or dirt from a few metres away.
+  vec3 terrainCalcada = uTerrainCalcada * (0.95 + 0.10 * terrainMeso.x);
   vec2 stoneUV = mat2(0.956, 0.293, -0.293, 0.956) * groundXZ * 0.5;
   vec2 stoneDx = dFdx(stoneUV);
   vec2 stoneDy = dFdy(stoneUV);
@@ -176,6 +178,18 @@ const SPLAT_ALBEDO = `
     float joint = 1.0 - smoothstep(0.12, 0.37, sett);
     vec3 limestone = terrainCalcada * (0.65 + 0.66 * sett + 0.13 * terrainSpeckle);
     terrainCalcada = mix(limestone, terrainCalcada * vec3(0.50, 0.46, 0.41), joint * 0.58);
+    // Laying pattern: courses of setts follow segmental arches 1.6 m wide. Individual
+    // setts blur out beyond ten metres or so; the course joints take over from there,
+    // so paving still reads as laid stone instead of a flat colour.
+    vec2 archP = mat2(0.956, 0.293, -0.293, 0.956) * groundXZ / vec2(1.6, 0.34);
+    float archU = fract(archP.x) * 2.0 - 1.0;
+    float course = archP.y - 1.3 * sqrt(max(0.0, 1.0 - archU * archU));
+    float courseWidth = fwidth(course);
+    float courseJoint = 1.0 - smoothstep(0.05, 0.05 + courseWidth * 1.2,
+      abs(fract(course + 0.5) - 0.5));
+    float settsPerPixel = (abs(stoneDx.x) + abs(stoneDx.y) + abs(stoneDy.x) + abs(stoneDy.y)) * 24.0;
+    float courseShow = smoothstep(0.25, 0.8, settsPerPixel) * (1.0 - smoothstep(0.22, 0.55, courseWidth));
+    terrainCalcada *= 1.0 - 0.2 * courseJoint * courseShow;
   }
   float dryGrass = smoothstep(0.43, 0.72, terrainMacro.x * 0.57 + terrainMeso.y * 0.43);
   float leaves = smoothstep(0.29, 0.73, terrainGrain.g);
@@ -185,8 +199,9 @@ const SPLAT_ALBEDO = `
   vec3 terrainForest = mix(uTerrainForest * (0.71 + 0.49 * terrainMeso.x),
     uTerrainDirt * vec3(0.47, 0.42, 0.36), dryGrass * 0.45)
     * (0.78 + 0.44 * terrainSpeckle);
+  // Compacted gravel: fine speckle, only gentle broad variation (no sand-dune blotches).
   vec3 terrainDirtColor =
-    uTerrainDirt * (0.81 + 0.38 * terrainMeso.x) * (0.71 + 0.54 * terrainSpeckle);
+    uTerrainDirt * (0.9 + 0.2 * terrainMeso.x) * (0.76 + 0.44 * terrainSpeckle);
 
   vec3 terrainAlbedo =
     terrainAsphalt * terrainWeights.x +
@@ -194,7 +209,7 @@ const SPLAT_ALBEDO = `
     terrainGrass * terrainWeights.z +
     terrainForest * terrainWeights.w +
     terrainDirtColor * terrainDirt;
-  terrainAlbedo *= 0.91 + 0.18 * terrainMacro.y;
+  terrainAlbedo *= mix(0.91 + 0.18 * terrainMacro.y, 0.97 + 0.06 * terrainMacro.y, terrainWeights.y);
   diffuseColor.rgb = terrainAlbedo;
   float terrainRelief = (sett - 0.40) * 0.0065 * terrainWeights.y
     + terrainSpeckle * (0.0007 + 0.0024 * (terrainWeights.z + terrainWeights.w + terrainDirt));
@@ -259,7 +274,7 @@ export function createTerrainSplatMaterial(
         "#include <normal_fragment_maps>\nnormal = surfaceRelief(normal, -vViewPosition, terrainRelief);",
       );
   };
-  material.customProgramCacheKey = () => "lisboa-terrain-splat-v4";
+  material.customProgramCacheKey = () => "lisboa-terrain-splat-v5";
   material.userData.terrainSplat = { detailTexture, ownsTexture };
   return material;
 }
@@ -270,4 +285,31 @@ export function disposeTerrainSplatMaterial(material: THREE.Material): void {
     { detailTexture: THREE.Texture; ownsTexture: boolean } | undefined;
   if (info?.ownsTexture) info.detailTexture.dispose();
   material.dispose();
+}
+
+let calcadaOverlay: THREE.MeshStandardMaterial | undefined;
+
+/**
+ * Street calçada for authored surfaces laid over the ground (miradouro terraces, the
+ * Praça's stone strips). It is the terrain shader, which samples world X/Z, drawn
+ * slightly in front of the terrain. Shared and never disposed.
+ */
+export function calcadaOverlayMaterial(): THREE.MeshStandardMaterial {
+  if (!calcadaOverlay) {
+    calcadaOverlay = createTerrainSplatMaterial({ palette: { calcada: "#dcd7ca" } });
+    calcadaOverlay.name = "calcada-overlay";
+    calcadaOverlay.polygonOffset = true;
+    calcadaOverlay.polygonOffsetFactor = -1;
+    calcadaOverlay.polygonOffsetUnits = -4;
+  }
+  return calcadaOverlay;
+}
+
+/** Marks every vertex of a geometry as pure calçada for the splat shader. */
+export function markCalcada(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
+  const count = geometry.getAttribute("position").count;
+  const splat = new Float32Array(count * 4);
+  for (let i = 0; i < count; i++) splat[i * 4 + 1] = 1;
+  geometry.setAttribute("aSplat", new THREE.BufferAttribute(splat, 4));
+  return geometry;
 }

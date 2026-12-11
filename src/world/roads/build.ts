@@ -638,7 +638,7 @@ export function buildRoadMeshes(chunk: WorldChunk, options: RoadMeshOptions): Ro
   const started = performance.now();
   const materials = options.materials ?? createRoadMaterials();
   const paint: number[] = [];
-  const terrain = createTerrainHeights(options.terrain);
+  const terrain = createTerrainHeights(options.terrain, chunk.bounds);
   const surfaceData = new GeometryData();
   const elevatedPositions: number[] = [];
   const markingData = new GeometryData();

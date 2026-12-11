@@ -82,3 +82,7 @@ original vehicle models. The black-and-green taxi follows the city's traditional
 and carries no operator marks. Bench, lamp and kiosk positions come from the existing
 `pracaFurnitureLayout`. The mapped OpenStreetMap paving polygon (`way/677181958`) bounds where
 people walk.
+
+The arched calçada laying pattern and the limestone strips on Praça do Comércio are original
+procedural shading. The strip layout follows the OpenStreetMap areas that map the square's
+compacted-gravel sections (`highway=pedestrian`, `surface=fine_gravel`).

@@ -50,7 +50,7 @@ describe("terrain splat material", () => {
       "textureGrad(uTerrainDetail, stoneUV, stoneDx, stoneDy).a",
     );
     expect(shader.fragmentShader).toContain("surfaceRelief(normal, -vViewPosition, terrainRelief)");
-    expect(material.customProgramCacheKey()).toBe("lisboa-terrain-splat-v4");
+    expect(material.customProgramCacheKey()).toBe("lisboa-terrain-splat-v5");
     disposeTerrainSplatMaterial(material);
   });
 

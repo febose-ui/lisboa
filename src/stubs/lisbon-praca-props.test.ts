@@ -4,7 +4,7 @@ import { insideBuilding } from "../game/placement";
 import { roadProfile } from "../world/roads/profile";
 import { pointInFootprint } from "../world/terrain/splat";
 import { pracaFurnitureProps, pracaWalkable } from "./lisbon-praca";
-import { planParking, planStalls, planTerraces } from "./lisbon-praca-props";
+import { planGravelStrips, planParking, planStalls, planTerraces } from "./lisbon-praca-props";
 
 // A simplified Praça: arcaded wing to the north, a street in front of it, the
 // open square south of the street and a second street down the east side.
@@ -118,5 +118,22 @@ describe("Praça props placement", () => {
         if (other !== stall)
           expect(Math.hypot(other.x - stall.x, other.z - stall.z)).toBeGreaterThan(3.5);
     }
+  });
+
+  it("draws one stone strip per gravel-section edge, skipping tile seams", () => {
+    const gravel = (id: string, outer: Vec2[]): GeoArea => ({
+      id,
+      tags: { highway: "pedestrian", area: "yes", surface: "fine_gravel" },
+      footprint: { outer, holes: [] },
+    });
+    // Two sections sharing the edge x = 10; the right one is clipped by the seam x = 20.
+    const tile = {
+      bounds: { minX: 0, maxX: 20, minZ: 0, maxZ: 20 },
+      landuse: [gravel("a", rect(0.5, 0.5, 10, 10)), gravel("b", rect(10, 0.5, 20, 10))],
+    } as unknown as WorldChunk;
+    const strips = planGravelStrips([tile]);
+    // a: 4 edges; b: 4 edges minus the shared one minus the seam edge.
+    expect(strips).toHaveLength(6);
+    expect(strips.some(([a, b]) => a.x === 20 && b.x === 20)).toBe(false);
   });
 });

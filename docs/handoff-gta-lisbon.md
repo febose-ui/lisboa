@@ -53,6 +53,9 @@ Checks (all must pass before a commit): `npm run lint`, `npm run format:check`, 
   square's population by role, how many are seated, `visible` (people in the camera frustum within
   120 m), birds (pigeons, airborne, scatters, gulls), props (terraces, parked, taxis, boats) and the
   parked cars.
+- `__lisboaQA.pick(fx, fy)` (R7) raycasts from the camera through a canvas fraction (0–1) and returns
+  the first hits' object paths (`mesh < group < Scene`), points, normals and distances. It is how
+  the road spike and the flat miradouro below were identified.
 - `tools/play/geo.mjs name=lat,lon …` — WGS84 → game X/Z (mirrors `src/world/geo.ts`).
 - `window.__lisboaQA.teleport(x, z, heading, drive)` streams the destination first, refuses building
   interiors (snaps to the nearest ground road) and returns where it landed. `sinkCar()` and
@@ -934,6 +937,55 @@ The square was a near-empty beige plane: at 15:00 two people were in view from t
   at the z = 0 tile seam, around (−76, 0).
 - C6: too many red tops in the pedestrian palette.
 - C5: night lighting is dim on the square.
+
+## R7 C3: ground and calçada readability (2026-12-11)
+
+**What was wrong.** From the spawn camera the Praça looked like blotchy sand. The Portas do Sol
+terrace was a flat untextured slab, and a dark triangular spike stood on the Praça's west service
+road. The paving shader was also losing its setts to mip blur a few metres from the camera.
+
+**Causes and fixes.**
+
+- **The Praça's real pattern was missing.** OSM maps the open field as 122 `highway=pedestrian`,
+  `surface=fine_gravel` sections in a lozenge grid round the statue. The game drew them all as one
+  dirt splat. `planGravelStrips` (`src/stubs/lisbon-praca-props.ts`) turns every shared or outer
+  section edge, skipping tile-seam edges, into a 0.6 m limestone strip drawn with the calçada
+  shader. The square now shows its diamond grid from eye level and from above.
+- **Sand-dune blotches.** Broad noise varied calçada albedo by ±14% and gravel by ±19%. Calçada now
+  varies ±5% and gravel ±10% (`src/world/terrain/material.ts`), keeping the fine speckle.
+- **Setts blur to a flat colour.** The ground detail texture now uses 8× anisotropic filtering on
+  hardware renderers. Once setts are under about a pixel, an arched laying pattern takes over:
+  courses follow segmental arches 1.6 m wide, so paving still reads as laid stone at mid-distance.
+- **Flat miradouro terraces.** The terrace top is now a calçada overlay (`calcadaOverlayMaterial`,
+  the terrain shader with polygon offset) at every miradouro.
+- **The road spike.** Road cross-sections at a tile seam reach into the neighbouring tile. If that
+  tile was not loaded yet, the terrain sample fell back to the edge's raw elevation (6.8 m against
+  3.6 m ground). `createTerrainHeights(sampler, home)` now clamps such samples into the home tile.
+- **Software renderers.** They skip anisotropy and simulate 40% of the Praça crowd.
+
+**Verified.** In Metal Chromium:
+
+- [Praça from the spawn camera](screenshots/r7/c3-praca-eye-before-after.jpg) and
+  [mid-square](screenshots/r7/c3-praca-mid-before-after.jpg), before → after;
+- [the grid from above](screenshots/r7/c3-praca-grid.jpg);
+- [Portas do Sol terrace](screenshots/r7/c3-miradouro-before-after.jpg);
+- [the seam spike](screenshots/r7/c3-seam-spike-before-after.jpg).
+
+`__lisboaQA.pick` confirmed the spike was `road-surface < roads:-1,0` and that it is gone.
+
+Tests: `build.test.ts` covers the seam clamp, and `lisbon-praca-props.test.ts` covers strip
+planning (shared edges once, seams skipped). `perf-lisbon.mjs balanced` on M4 gave 60 fps at all
+four spots: Praça 16.74 ms avg (162 draws), Baixa 16.67 (313), Alfama 16.74 (205), Belém 16.67
+(68).
+
+Lint, format, build and 764 unit tests (1 skip) passed, and the fixture (971 frames), Lisbon (52,
+then 131) and Bica (258) smokes passed with zero browser errors. The machine had just rebooted and
+load averages were 34–83, so the Lisbon SwiftShader counts are not comparable with earlier runs.
+One Bica run before the reboot exited with an uncaptured Node error and passed on two reruns.
+
+**Open.** An A/B of SwiftShader smoke frame counts against `bff0f6b` (pre-C2) on a quiet machine.
+The Lisbon smoke has ranged 52–336 since C1, and the new Praça crowd is the likeliest cost. The
+software crowd scale is the first mitigation.
 
 ## Performance baselines
 

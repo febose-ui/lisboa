@@ -45,8 +45,18 @@ square triggered 0 recoveries. C2 brings the square to life:
 - 28 kerbside parked cars and taxis;
 - boats on the Tagus.
 
-The Praça holds 59 fps at Balanced on M4. The unit baseline is 762 passing tests plus one skip.
-[R7 report](docs/handoff-gta-lisbon.md#r7-c2-a-living-praça-do-comércio-2026-12-11)
+The Praça holds 59 fps at Balanced on M4.
+
+C3 makes the ground readable:
+
+- the square's mapped lozenge grid of gravel sections is laid out in limestone strips;
+- blotchy noise on paving is removed, and setts stay sharp under anisotropic filtering;
+- an arched laying pattern takes over at mid-distance;
+- the miradouro terraces are paved;
+- a road spike at tile seams is fixed.
+
+The unit baseline is 764 passing tests plus one skip.
+[R7 report](docs/handoff-gta-lisbon.md#r7-c3-ground-and-calçada-readability-2026-12-11)
 
 | Worker          | Branch            | Round 1 state                      | Merged / blocker                                                                                                                                                                              |
 | --------------- | ----------------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

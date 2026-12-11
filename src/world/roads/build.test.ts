@@ -188,6 +188,23 @@ describe("road meshes", () => {
     expect(heights.at(125, 125, 16)).toBe(16);
   });
 
+  it("reads the home tile's edge, not the raw elevation, past an unloaded seam (R7 C3)", () => {
+    // Only the home tile (z ≥ 0) is loaded; its ground is at 3.6 m. The edge's own
+    // elevation at the seam is 6.8 m, which used to raise a spike in the road.
+    const { terrain } = createLayerCrossingFixture();
+    const heights = createTerrainHeights(
+      { ...terrain, getHeightAt: (_x, z) => (z >= 0 ? 3.6 : undefined) },
+      { minX: -250, maxX: 0, minZ: 0, maxZ: 250 },
+    );
+    expect(heights.at(-75, -1.4, 6.8)).toBe(3.6);
+    expect(heights.at(-75, 2, 6.8)).toBe(3.6);
+    const unbounded = createTerrainHeights({
+      ...terrain,
+      getHeightAt: (_x, z) => (z >= 0 ? 3.6 : undefined),
+    });
+    expect(unbounded.at(-75, -1.4, 6.8)).toBe(6.8);
+  });
+
   it("still infers junctions when only chunk roads are supplied", () => {
     const fixture = createRoadsFixture();
     const result = buildRoadMeshes(fixture.chunk, { terrain: fixture.terrain });

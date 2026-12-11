@@ -1,4 +1,4 @@
-import { Frustum, Matrix4, SpotLight, Vector3 } from "three";
+import { Frustum, Matrix4, type Object3D, Raycaster, SpotLight, Vector2, Vector3 } from "three";
 import type { PlayerInput, PlayerState, Vec3 } from "./contracts";
 import type { TrafficObstacle } from "./ai/traffic";
 import { createPlayer, createVehicleSystem as createFixtureVehicles } from "./stubs/actors";
@@ -139,6 +139,7 @@ async function boot() {
             physics: contacts,
             water: (x, z) => world?.environment?.shoreField?.isWater(x, z),
             waterLevel: () => world?.environment?.state.waterLevel ?? 0,
+            crowdScale: software ? 0.4 : 1,
           }),
         ),
         import("./stubs/lisbon-bica").then(async ({ createBica, loadBica }) => {
@@ -1839,6 +1840,25 @@ async function boot() {
     qaHost.__lisboaQA = {
       ...qaHost.__lisboaQA,
       captureRoadSurface: world.captureRoadSurface,
+      /** What the camera sees at a canvas fraction (0–1): object path, hit point and normal. */
+      pick(fx: number, fy: number) {
+        const raycaster = new Raycaster();
+        raycaster.setFromCamera(new Vector2(fx * 2 - 1, 1 - fy * 2), camera);
+        return raycaster
+          .intersectObjects(scene.children, true)
+          .filter((hit) => hit.object.visible)
+          .slice(0, 3)
+          .map((hit) => {
+            const path: string[] = [];
+            for (let o: Object3D | null = hit.object; o; o = o.parent) path.push(o.name || o.type);
+            return {
+              path: path.join(" < "),
+              point: hit.point.toArray().map((v) => +v.toFixed(2)),
+              normal: hit.face?.normal.toArray().map((v) => +v.toFixed(2)),
+              distance: +hit.distance.toFixed(2),
+            };
+          });
+      },
       /** Streams the destination, then places the player (and car when driving). */
       async teleport(x: number, z: number, heading = 0, drive = false) {
         travelling = true;

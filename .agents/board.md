@@ -12,6 +12,7 @@
 
 ## Handoff log
 
+- R7 C2 `8e25e1f` (living Praça) and C3: the Praça's mapped gravel lozenge grid is now drawn as limestone strips, blotchy paving noise is gone, setts stay sharp under anisotropy and an arched course pattern takes over at mid-distance. Miradouro terraces are paved and the tile-seam road spike is fixed. Lint, format, build, 764 unit tests and three smokes passed. Next: C4 landmarks. [Handoff](../docs/handoff-gta-lisbon.md#r7-c3-ground-and-calçada-readability-2026-12-11)
 - R7 C1 `bff0f6b` repaired tile-clipped buildings and the watchdog (0 recoveries over a 1,368 m Praça loop). C2 added the living Praça: a time-of-day crowd (31 people in view at 15:00, against 2 before), pigeons, terraces, stalls, 28 parked cars and taxis, and boats. The Praça held 59 fps at Balanced on M4. Lint, format, build, 762 unit tests and three smokes passed. Next: C3 (the road spike at the z = 0 seam on `way/678975996`) through C8. [Handoff](../docs/handoff-gta-lisbon.md#r7-c2-a-living-praça-do-comércio-2026-12-11)
 - R6 street audit `abfa0b9` fixed exits and walking on elevated decks, rebuilt tree crowns and branches, and reduced the software renderer's cost. The Monsanto views submitted about 13% fewer triangles at 1080p on M4. Lint, formatting, build, 747 unit tests, four browser tests, three smokes and the strict fixture budgets passed. [Handoff and game-canvas captures](../docs/handoff-gta-lisbon.md#r6-walkable-decks-trees-and-software-rendering-abfa0b9)
 

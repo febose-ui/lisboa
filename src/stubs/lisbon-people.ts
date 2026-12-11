@@ -26,6 +26,8 @@ export function createLisbonCrowd(
     physics?: StaticColliderHost;
     water?: (x: number, z: number) => boolean | undefined;
     waterLevel?: () => number;
+    /** Fraction of the Praça crowd to simulate. */
+    crowdScale?: number;
   } = {},
 ) {
   const crowds = new Map<ChunkId, PedestrianSimulation>();
@@ -51,7 +53,7 @@ export function createLisbonCrowd(
     .then((plaza) => {
       if (!plaza) return;
       const props = createPracaProps(scene, streamer, terrain, { plaza: () => plaza, ...square });
-      praca = createPracaHost(scene, streamer, terrain, plaza, props);
+      praca = createPracaHost(scene, streamer, terrain, plaza, props, square.crowdScale);
     })
     .catch(() => undefined);
   const batch = createPedestrianBatch(

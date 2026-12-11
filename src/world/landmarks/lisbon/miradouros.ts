@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { TerrainSampler, Vec2 } from "../../../contracts";
+import { calcadaOverlayMaterial, markCalcada } from "../../terrain/material";
 import { MeshKit, kitMesh, type KitMaterials } from "./kit";
 
 export interface MiradouroSite {
@@ -121,6 +122,20 @@ export function buildMiradouro(
   const half = 13;
   const terrace = at(-2, 0);
   kit.box(terrace.x, y - 0.4, terrace.z, half + 1, 0.45, 8, yaw, STONE_SHADE);
+  // The terrace top is laid calçada, like the streets around it.
+  const paving = new MeshKit();
+  const corner = (along: number, across: number) => {
+    const p = at(-2 + along, across);
+    return { x: p.x, y: y + 0.056, z: p.z };
+  };
+  const top = [
+    corner(-8, -half - 1),
+    corner(-8, half + 1),
+    corner(8, half + 1),
+    corner(8, -half - 1),
+  ];
+  paving.quad(top[0]!, top[1]!, top[2]!, top[3]!, STONE);
+  paving.quad(top[3]!, top[2]!, top[1]!, top[0]!, STONE);
   const rail = at(5.6, 0);
   kit.box(rail.x, y + 0.12, rail.z, half, 0.15, 0.35, yaw, STONE);
   kit.box(rail.x, y + 1.02, rail.z, half + 0.1, 0.08, 0.3, yaw, STONE);
@@ -198,6 +213,11 @@ export function buildMiradouro(
   const geometry = kit.build();
   const lights = glow.build();
   const walls = collision.build();
+  const pavingGeometry = markCalcada(paving.build());
+  const pavingMesh = new THREE.Mesh(pavingGeometry, calcadaOverlayMaterial());
+  pavingMesh.name = `${site.id}:paving`;
+  pavingMesh.receiveShadow = true;
+  group.add(pavingMesh);
   group.add(
     kitMesh(geometry, materials.matte, `${site.id}:stone`),
     kitMesh(lights, materials.glow, `${site.id}:lamps`, false),
@@ -213,6 +233,7 @@ export function buildMiradouro(
     eye: { x: eye.x, y: y + 7, z: eye.z },
     dispose() {
       geometry.dispose();
+      pavingGeometry.dispose();
       lights.dispose();
       walls.dispose();
       if (panel) {

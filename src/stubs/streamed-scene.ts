@@ -141,6 +141,11 @@ export async function createStreamedScene(
     ? createLisbonDetails(scene, terrain, streamer, !!streetInventory, renderer.shadowMap.enabled)
     : undefined;
   const groundDetail = real ? createTerrainDetailTexture() : undefined;
+  // Ground is seen at grazing angles: anisotropic filtering keeps setts and lane
+  // texture legible down the street instead of blurring to a flat colour.
+  // Software rasterisers (no shadow map) pay heavily for it, so they keep trilinear.
+  if (groundDetail && renderer.shadowMap.enabled)
+    groundDetail.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const groundMaterial = createTerrainSplatMaterial(
     real
       ? {

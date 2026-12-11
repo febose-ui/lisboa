@@ -12,6 +12,7 @@ import { insideBuilding } from "../game/placement";
 import { MeshKit } from "../world/landmarks/lisbon/kit";
 import { pracaFacades } from "../world/landmarks/lisbon/footprint-models";
 import { roadProfile } from "../world/roads/profile";
+import { calcadaOverlayMaterial, markCalcada } from "../world/terrain/material";
 import { pointInFootprint } from "../world/terrain/splat";
 import { createVehicleVisual } from "../vehicles/visual";
 import { vehicleSpec } from "../vehicles/specs";
@@ -327,6 +328,74 @@ function buildTerraceGeometry(
   return kit.build();
 }
 
+/**
+ * OSM maps the square's open field as ~120 compacted-gravel sections in a lozenge
+ * grid. The limestone strips between them are what make the pattern read, so each
+ * shared or outer edge becomes a strip. Tile-seam edges (from clipping) are skipped.
+ */
+export function planGravelStrips(chunks: readonly WorldChunk[]): [Vec2, Vec2][] {
+  const strips: [Vec2, Vec2][] = [];
+  const seen = new Set<string>();
+  const key = (p: Vec2) => `${Math.round(p.x * 5)},${Math.round(p.z * 5)}`;
+  for (const chunk of chunks) {
+    const { minX, maxX, minZ, maxZ } = chunk.bounds;
+    const onSeam = (a: Vec2, b: Vec2) =>
+      [minX, maxX].some((x) => Math.abs(a.x - x) < 0.05 && Math.abs(b.x - x) < 0.05) ||
+      [minZ, maxZ].some((z) => Math.abs(a.z - z) < 0.05 && Math.abs(b.z - z) < 0.05);
+    for (const area of chunk.landuse) {
+      if (area.tags.surface !== "fine_gravel" || area.tags.highway !== "pedestrian") continue;
+      const ring = area.footprint.outer;
+      for (let i = 0; i < ring.length; i++) {
+        const a = ring[i]!;
+        const b = ring[(i + 1) % ring.length]!;
+        if (Math.hypot(b.x - a.x, b.z - a.z) < 0.3 || onSeam(a, b)) continue;
+        const id = [key(a), key(b)].sort().join("|");
+        if (seen.has(id)) continue;
+        seen.add(id);
+        strips.push([a, b]);
+      }
+    }
+  }
+  return strips;
+}
+
+function buildStripGeometry(
+  strips: readonly [Vec2, Vec2][],
+  height: (x: number, z: number) => number,
+  width = 0.6,
+) {
+  const kit = new MeshKit();
+  for (const [a, b] of strips) {
+    const length = Math.hypot(b.x - a.x, b.z - a.z);
+    const ux = (b.x - a.x) / length;
+    const uz = (b.z - a.z) / length;
+    // Run past the corners by half a width so strips meet without notches.
+    const start = -width / 2;
+    const end = length + width / 2;
+    const steps = Math.max(1, Math.ceil((end - start) / 2));
+    const nx = -uz * (width / 2);
+    const nz = ux * (width / 2);
+    for (let k = 0; k < steps; k++) {
+      const t0 = start + ((end - start) * k) / steps;
+      const t1 = start + ((end - start) * (k + 1)) / steps;
+      const p0 = { x: a.x + ux * t0, z: a.z + uz * t0 };
+      const p1 = { x: a.x + ux * t1, z: a.z + uz * t1 };
+      const v = (p: Vec2, side: number) => {
+        const x = p.x + nx * side;
+        const z = p.z + nz * side;
+        return { x, y: height(x, z) + 0.03, z };
+      };
+      // Counter-clockwise seen from above.
+      kit.quad(v(p0, 1), v(p1, 1), v(p1, -1), v(p0, -1), "#ffffff");
+    }
+  }
+  const geometry = markCalcada(kit.build());
+  // Upward normals whatever the winding: the strips are flat on the ground.
+  const normals = geometry.getAttribute("normal");
+  for (let i = 0; i < normals.count; i++) normals.setXYZ(i, 0, 1, 0);
+  return geometry;
+}
+
 /** Plans a row of market stalls on clear paving east of the statue. */
 export function planStalls(
   walkable: (point: Vec2) => boolean,
@@ -573,6 +642,7 @@ export function createPracaProps(
   let props: PracaProp[] = [];
   let seats: PracaSeat[] = [];
   let parked: ParkedCar[] = [];
+  let stripCount = 0;
   const boats: (Boat & { mesh: THREE.Mesh; phase: number })[] = [];
   const geometries: THREE.BufferGeometry[] = [];
   const colliderKeys: string[] = [];
@@ -587,6 +657,16 @@ export function createPracaProps(
     const buildings = chunks.flatMap((chunk) => chunk.buildings);
     const plaza = options.plaza();
 
+    const strips = planGravelStrips(chunks);
+    if (strips.length) {
+      const geometry = buildStripGeometry(strips, height);
+      geometries.push(geometry);
+      const mesh = new THREE.Mesh(geometry, calcadaOverlayMaterial());
+      mesh.name = "praca:stone-strips";
+      mesh.receiveShadow = true;
+      group.add(mesh);
+    }
+    stripCount = strips.length;
     const terraces = planTerraces(buildings, roads, chunks);
     seats = terraces.seats;
     if (terraces.tables.length) {
@@ -730,6 +810,7 @@ export function createPracaProps(
         parked: parked.length,
         taxis: parked.filter((car) => car.type === "taxi").length,
         boats: boats.length,
+        strips: stripCount,
       };
     },
     get built() {
