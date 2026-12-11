@@ -56,7 +56,8 @@ Checks (all must pass before a commit): `npm run lint`, `npm run format:check`, 
 | G2 Landmarks               | done  | `cdde6f8` |
 | G3 Lisbon character        | done  | `324bef4` |
 | G4 Driving feel            | done  | `9d63a73` |
-| G5 On foot                 | next  |           |
+| G5 On foot                 | done  | `416513e` |
+| G6 Traffic and NPC life    | next  |           |
 
 ## G1 play audit (2026-12-10, Apple M4, Chromium + Metal, 1280×720 and 1920×1080)
 
@@ -231,6 +232,32 @@ console or page errors. The isolated Rapier tests cover dry and wet asphalt vers
 calçada stops from 50 km/h, holding and starting on a 10° ramp, scooter balance, wall impact
 damage, engine disable on wreck and traffic takeover retaining the same chassis.
 
+## G5 On foot
+
+- The instanced crowd has original human figures with faces, jackets, trousers and bags.
+  Body proportions, colours and gait vary by pedestrian. Idle, walk, run and stagger poses
+  run in the same instanced draw. Two lines of walkers on the mapped Rua Augusta pedestrian
+  route add activity in Baixa.
+- The player sprints with Shift and jumps with Space. Walking into a low obstacle vaults
+  it when the streamed collision geometry leaves room to land. X enters cover beside a
+  wall or bench and leaves it again. In cover, movement follows the wall. Q punches.
+  A strike staggers the closest pedestrian in reach and makes nearby people react.
+- A moving traffic chassis can knock the player off their feet. The character takes the
+  impact's momentum, tumbles, and gets back up. The motion uses the same fixed-step player
+  simulation that handles jumping and ledges.
+
+Chromium on the M4 verified the Rua Augusta crowd and a punch that staggered a pedestrian,
+cover and a vault at the Miradouro de Santa Catarina bench collider, and a knockdown and
+recovery after a hit from live traffic on Avenida da Ribeira das Naus. Canvas captures are
+under `.cache/play/g5/`: `rua-augusta.png`, `punch.png`, `cover.png`, `vault.png`, and
+`knockdown.png`.
+
+Lint, format and build passed. Vitest passed 676 tests with one skipped across 83 files.
+Playwright passed four checks with two optional captures skipped. The fixture, Lisbon
+and Bica smokes passed with 417, 77 and 108 frames respectively and no console or page
+errors. The smoke harness now waits for movement and the minimum vehicle speed before
+releasing the drive input, so it remains valid at low software-rendering frame rates.
+
 ## Performance baselines
 
 Fixture budget (`npm run perf:budget -- --skip-build`, SwiftShader, before any G11 work): ready
@@ -270,5 +297,5 @@ numbers to drive down for a 2020-class laptop GPU.
 
 ## Next
 
-G5 on foot. Give the Rua Augusta crowds original animated humans and add low-wall climbing,
-unarmed interaction, cover and vehicle-hit knockdown to the walk and sprint controls.
+G6 traffic and NPC life. Wire mapped junction phases into the live road graph, make cars
+react to hazards, extend the pavement network and crossings, and let crowds board trams.
