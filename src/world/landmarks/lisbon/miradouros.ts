@@ -115,6 +115,7 @@ export function buildMiradouro(
   const yaw = heading + Math.PI; // box() local +Z → world forward
   const kit = new MeshKit();
   const glow = new MeshKit();
+  const collision = new MeshKit();
   const y = ground;
   // Paved terrace and the balustrade along the drop.
   const half = 13;
@@ -123,6 +124,7 @@ export function buildMiradouro(
   const rail = at(5.6, 0);
   kit.box(rail.x, y + 0.12, rail.z, half, 0.15, 0.35, yaw, STONE);
   kit.box(rail.x, y + 1.02, rail.z, half + 0.1, 0.08, 0.3, yaw, STONE);
+  collision.box(rail.x, y + 0.52, rail.z, half, 0.55, 0.3, yaw, STONE);
   for (let a = -half + 0.25; a <= half - 0.25; a += 0.42) {
     const p = at(5.6, a);
     kit.box(p.x, y + 0.6, p.z, 0.09, 0.34, 0.09, yaw, STONE, 0.7);
@@ -137,6 +139,7 @@ export function buildMiradouro(
     kit.box(seat.x, y + 0.45, seat.z, 0.9, 0.05, 0.25, yaw, BENCH);
     const back = at(0.95, a);
     kit.box(back.x, y + 0.75, back.z, 0.9, 0.22, 0.04, yaw, BENCH);
+    collision.box(seat.x, y + 0.485, seat.z, 0.9, 0.485, 0.26, yaw, BENCH);
     for (const s of [-0.75, 0.75]) {
       const leg = at(1.2, a + s);
       kit.box(leg.x, y + 0.22, leg.z, 0.04, 0.22, 0.22, yaw, IRON);
@@ -194,6 +197,7 @@ export function buildMiradouro(
   group.name = `miradouro:${site.id}`;
   const geometry = kit.build();
   const lights = glow.build();
+  const walls = collision.build();
   group.add(
     kitMesh(geometry, materials.matte, `${site.id}:stone`),
     kitMesh(lights, materials.glow, `${site.id}:lamps`, false),
@@ -203,12 +207,14 @@ export function buildMiradouro(
   const eye = at(8, 0);
   return {
     group,
+    walls,
     heading,
     /** Camera spot for the panorama: at the balustrade, eye height. */
     eye: { x: eye.x, y: y + 7, z: eye.z },
     dispose() {
       geometry.dispose();
       lights.dispose();
+      walls.dispose();
       if (panel) {
         panel.geometry.dispose();
         (panel.material as THREE.Material).dispose();

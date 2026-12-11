@@ -50,6 +50,7 @@ export interface PedestrianSimulation extends PedestrianSystem {
   update(deltaSeconds: number): void;
   /** Startles every agent inside the radius; returns how many reacted. */
   reactTo(position: Vec3, radius?: number): number;
+  strike(id: string, from: Vec3): boolean;
   /** Cars, trams or other moving hazards near the crowd. */
   setHazards(positions: readonly Vec3[]): void;
   setRiding(id: string, riding: boolean, position?: Vec3): boolean;
@@ -80,6 +81,7 @@ class LocalPedestrian implements Pedestrian {
   private current: PedestrianState;
   private waypoints: Vec3[] = [];
   private reactRemaining = 0;
+  private staggerRemaining = 0;
   private idleRemaining = 0;
   private riding = false;
   private hazardCooldown = 0;
@@ -159,7 +161,7 @@ class LocalPedestrian implements Pedestrian {
   }
 
   reactTo(position: Vec3, cooldownSeconds = 0.9): void {
-    if (this.riding) return;
+    if (this.riding || this.staggerRemaining > 0) return;
     const dx = this.current.position.x - position.x;
     const dz = this.current.position.z - position.z;
     const distance = Math.hypot(dx, dz);
@@ -203,6 +205,20 @@ class LocalPedestrian implements Pedestrian {
     this.reactRemaining = this.reactionSeconds;
   }
 
+  strike(from: Vec3): boolean {
+    if (this.riding || this.staggerRemaining > 0) return false;
+    this.reactTo(from, 1.8);
+    this.staggerRemaining = 0.38;
+    const position = this.current.position;
+    this.current = {
+      ...this.current,
+      heading: Math.atan2(position.x - from.x, position.z - from.z),
+      activity: "stumble",
+      velocity: ZERO_VELOCITY,
+    };
+    return true;
+  }
+
   step(deltaSeconds: number): void {
     const dt = Math.max(0, finite(deltaSeconds, 0));
     if (dt <= 0) return;
@@ -216,6 +232,11 @@ class LocalPedestrian implements Pedestrian {
         };
       }
       return;
+    }
+    if (this.staggerRemaining > 0) {
+      this.staggerRemaining = Math.max(0, this.staggerRemaining - dt);
+      if (this.staggerRemaining > 0) return;
+      this.setActivity("react");
     }
     if (this.reactRemaining > 0) {
       this.reactRemaining = Math.max(0, this.reactRemaining - dt);
@@ -283,7 +304,7 @@ class LocalPedestrian implements Pedestrian {
           ...this.current,
           position: {
             x: this.current.position.x + dx * ratio,
-            y: this.current.position.y,
+            y: this.current.position.y + (target.y - this.current.position.y) * ratio,
             z: this.current.position.z + dz * ratio,
           },
         };
@@ -306,6 +327,7 @@ class LocalPedestrian implements Pedestrian {
     this.riding = true;
     this.waypoints = [];
     this.reactRemaining = 0;
+    this.staggerRemaining = 0;
     this.current = {
       ...this.current,
       activity: "ride",
@@ -535,6 +557,11 @@ export function createPedestrianSystem(
       }
       reactions += changed;
       return changed;
+    },
+    strike(id, from) {
+      const hit = agentsById.get(id)?.strike(from) ?? false;
+      if (hit) reactions += 1;
+      return hit;
     },
     setHazards(positions) {
       hazards = positions.map((position) => ({ x: position.x, y: position.y, z: position.z }));

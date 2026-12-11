@@ -12,6 +12,13 @@ export interface GameEvents {
   "entity:add": { readonly id: string };
   "entity:remove": { readonly id: string };
   "player:move": { readonly position: Vec3; readonly heading: number };
+  "player:punch": { readonly position: Vec3; readonly heading: number };
+  "player:vehicle-hit": {
+    readonly vehicleId: string;
+    readonly position: Vec3;
+    readonly speedMps: number;
+  };
+  "pedestrian:struck": { readonly pedestrianId: string; readonly position: Vec3 };
   "vehicle:enter": { readonly actorId: string; readonly vehicleId: string };
   "vehicle:exit": { readonly actorId: string; readonly vehicleId: string };
   "vehicle:state": VehicleState;

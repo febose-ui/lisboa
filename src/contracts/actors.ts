@@ -42,7 +42,7 @@ export interface VehicleSystem {
   despawn(id: string): boolean;
 }
 
-export type PedestrianActivity = "idle" | "walk" | "run" | "react" | "ride";
+export type PedestrianActivity = "idle" | "walk" | "run" | "react" | "ride" | "stumble";
 
 export interface PedestrianSpawn {
   readonly id: string;

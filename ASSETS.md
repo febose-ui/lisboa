@@ -15,3 +15,7 @@ Terrain heights are a bare-earth estimate derived from GLO-30 and OSM building m
 Crash deformation, the scooter body and bonnet smoke are procedural LISBOA assets. The
 coastal-drive reference route uses OSM road geometry. Tyre grip uses game-authored
 coefficients over the streamed carriageways and paving classes.
+
+Crowd models, clothing palettes, gait animation and the player's vault, cover, punch and
+knockdown poses are original procedural assets. Rua Augusta crowd paths follow the mapped
+pedestrian street.

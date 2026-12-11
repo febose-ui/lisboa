@@ -138,6 +138,18 @@ export function createStreetPhysics(
     character(sampler: TerrainSampler): CharacterPhysics {
       const terrain = createTerrainPhysics(sampler);
       const capsule = new rapier.Capsule(0.57, 0.32);
+      function wallRay(from: Vec3, direction: Vec3, distance: number) {
+        return world.castRayAndGetNormal(
+          new rapier.Ray(from, direction),
+          distance,
+          false,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          isWall,
+        );
+      }
       function sweep(from: Vec3, delta: Vec3) {
         return world.castShape(
           { x: from.x, y: from.y + 0.9, z: from.z },
@@ -156,6 +168,59 @@ export function createStreetPhysics(
       }
       return {
         sampleGround: terrain.sampleGround,
+        coverNormal(from, direction) {
+          const hit = wallRay({ ...from, y: from.y + 0.64 }, direction, 0.96);
+          if (!hit || hit.collider.parent()?.isKinematic()) return undefined;
+          const length = Math.hypot(hit.normal.x, hit.normal.z);
+          if (length < 0.82) return undefined;
+          return { x: hit.normal.x / length, y: 0, z: hit.normal.z / length };
+        },
+        vault(from, direction, maxRise) {
+          const wall = wallRay({ ...from, y: from.y + 0.36 }, direction, 0.68);
+          if (!wall || wall.collider.parent()?.isKinematic()) return undefined;
+          const inset = wall.timeOfImpact + 0.1;
+          const high = from.y + maxRise + 0.05;
+          const ray = new rapier.Ray(
+            { x: from.x + direction.x * inset, y: high, z: from.z + direction.z * inset },
+            { x: 0, y: -1, z: 0 },
+          );
+          const surface = world.castRay(
+            ray,
+            maxRise,
+            true,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            (collider) => collider.handle === wall.collider.handle,
+          );
+          if (!surface) return undefined;
+          const top = high - surface.timeOfImpact + 0.12;
+          if (top > from.y + maxRise || sweep({ ...from, y: top }, { x: 0, y: 0.01, z: 0 }))
+            return undefined;
+          for (let distance = 1.15; distance <= 2.2; distance += 0.3) {
+            const dx = direction.x * distance;
+            const dz = direction.z * distance;
+            if (sweep({ ...from, y: top }, { x: dx, y: 0, z: dz })) return undefined;
+            const x = from.x + dx;
+            const z = from.z + dz;
+            const ground = terrain.sampleGround(x, z);
+            if (!ground || Math.abs(ground.height - from.y) > maxRise || ground.normal.y < 0.71)
+              continue;
+            const blocked = world.intersectionWithShape(
+              { x, y: ground.height + 0.9, z },
+              identity,
+              capsule,
+              undefined,
+              undefined,
+              undefined,
+              undefined,
+              isWall,
+            );
+            if (!blocked) return { landing: { x, y: ground.height, z }, top };
+          }
+          return undefined;
+        },
         move(from, displacement, options) {
           const slope = terrain.move(from, displacement, options);
           const delta = { x: slope.position.x - from.x, y: 0, z: slope.position.z - from.z };

@@ -3,6 +3,7 @@ import type { PlayerInput, Vec3 } from "./contracts";
 import { createPlayer, createVehicleSystem as createFixtureVehicles } from "./stubs/actors";
 import { createEventBus, createGameClock } from "./stubs/core";
 import { insideBuilding, nearestRoad, safeGroundPoint } from "./game/placement";
+import { vehicleHitSpeed } from "./game/vehicle-hit";
 import { districtAt } from "./world/districts";
 import { createStubScene } from "./stubs/scene";
 import { createChunkStreamer } from "./stubs/world";
@@ -374,6 +375,26 @@ async function boot() {
     if (motor?.id === vehicleId && motor.state.driverId === "player" && motor.state.integrity === 0)
       flash("Vehicle wrecked · E exit");
   });
+  events.on("player:punch", ({ position, heading }) => {
+    const struck = crowd?.strike(position, heading);
+    if (struck) events.emit("pedestrian:struck", struck);
+  });
+  function checkPlayerHit() {
+    if (!walker || walker.motion.action === "knockdown") return;
+    const { position } = player.state;
+    for (const candidate of motorPool?.values() ?? []) {
+      const state = candidate.state;
+      const speedMps = vehicleHitSpeed(
+        position,
+        state,
+        candidate.spec.halfExtents,
+        candidate.spec.rideHeight,
+      );
+      if (!speedMps || !walker.knockDown(state.velocity)) continue;
+      events.emit("player:vehicle-hit", { vehicleId: state.id, position, speedMps });
+      break;
+    }
+  }
   let travelling = false;
   /** Fast travel to the map waypoint, streaming the destination before landing. */
   async function travelToWaypoint() {
@@ -608,6 +629,10 @@ async function boot() {
     }
     if (event.code === "KeyE") interactWithCar();
     if (event.code === "KeyQ" && ride?.kind === "tram") cabView = !cabView;
+    if (!vehicle.state.driverId && !ridingBica && !ride) {
+      if (event.code === "KeyQ") walker?.punch();
+      if (event.code === "KeyX") walker?.toggleCover();
+    }
     if (event.code === "KeyT" && roadMap) void travelToWaypoint();
     if (event.code === "KeyB" && motor) flipCar();
   });
@@ -696,6 +721,7 @@ async function boot() {
         motor,
       );
       if (motor) physics.step();
+      if (walking) checkPlayerHit();
       clock.tick(step);
       accumulator -= step;
     }
@@ -786,7 +812,7 @@ async function boot() {
         : (roadTraffic?.hazards ?? []),
     );
     let controlText = walker
-      ? "WASD walk · Shift run · Space jump · Drag to look · E enter car"
+      ? "WASD walk · Shift sprint · Space jump · Q punch · X cover · Drag to look"
       : "WASD walk · Shift run · E enter car";
     if (driving)
       controlText = audio
@@ -796,6 +822,8 @@ async function boot() {
       const nearby = nearestEnterable(p);
       if (nearby) controlText = `E enter ${nearby.spec.label} · WASD walk · Shift sprint`;
     }
+    if (walking && walker?.motion.action === "cover")
+      controlText = "In cover · Move along the wall · X leave cover";
     if (roadMap && !ridingBica && !ride) controlText += " · M map · T travel";
     const offer = walking && transit && !bica?.nearby(p) ? transit.boardable(p) : undefined;
     if (ride)
@@ -882,6 +910,8 @@ async function boot() {
     if (walker) {
       game!.dataset.grounded = String(walker.state.grounded);
       game!.dataset.playerY = walker.state.position.y.toFixed(2);
+      game!.dataset.playerAction =
+        walker.motion.action ?? (walker.motion.climbing ? "climb" : "move");
     }
     if (motor) {
       game!.dataset.vehicleSpeed = v.speedMps.toFixed(2);
@@ -1041,6 +1071,9 @@ async function boot() {
       },
       get trafficVehicles() {
         return traffic?.snapshots ?? [];
+      },
+      get pedestrians() {
+        return [...(crowd?.agents() ?? [])].map((agent) => agent.state);
       },
       /** Tram 28E cars and the current ride, for transit audits. */
       get transit() {

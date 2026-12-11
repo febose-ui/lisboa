@@ -28,6 +28,7 @@ export interface PlayerRig {
 interface Pose {
   bob: number;
   lean: number;
+  roll: number;
   crouch: number;
   armLeftX: number;
   armRightX: number;
@@ -40,6 +41,7 @@ interface Pose {
   headX: number;
   headY: number;
   torsoY: number;
+  strikeElbow: number | null;
 }
 
 const TWO_PI = Math.PI * 2;
@@ -49,6 +51,7 @@ function emptyPose(): Pose {
   return {
     bob: 0,
     lean: 0,
+    roll: 0,
     crouch: 0,
     armLeftX: 0,
     armRightX: 0,
@@ -61,6 +64,7 @@ function emptyPose(): Pose {
     headX: 0,
     headY: 0,
     torsoY: 0,
+    strikeElbow: null,
   };
 }
 
@@ -173,6 +177,49 @@ function poseForClip(state: AnimationState): Pose {
       pose.crouch = 0.1;
       break;
     }
+    case "punch": {
+      const progress = state.elapsed;
+      const reach =
+        clamp((progress - 0.09) / 0.1, 0, 1) * (1 - clamp((progress - 0.25) / 0.22, 0, 1));
+      pose.armRightX = 0.55 + reach * 1.03;
+      pose.armLeftX = 0.48;
+      pose.armRightZ = -0.22 + reach * 0.15;
+      pose.strikeElbow = 1.35 - reach * 1.3;
+      pose.torsoY = 0.32 - reach * 0.82;
+      pose.lean = 0.03 - reach * 0.23;
+      pose.crouch = 0.08;
+      pose.legLeftX = 0.15;
+      pose.legRightX = -0.3;
+      break;
+    }
+    case "cover": {
+      pose.crouch = 0.34;
+      pose.lean = -0.08;
+      pose.armLeftX = 0.52;
+      pose.armRightX = 0.48;
+      pose.legLeftX = 0.18 + swing * 0.26;
+      pose.legRightX = 0.18 + swingBack * 0.26;
+      pose.headY = 0.32;
+      break;
+    }
+    case "knockdown": {
+      const tumble = clamp(state.elapsed / 0.36, 0, 1);
+      const recover = 1 - clamp((state.elapsed - 1.07) / 0.56, 0, 1);
+      const sprawl = tumble * recover;
+      const side = state.impactSide ?? 1;
+      pose.roll = -side * sprawl * 1.5;
+      pose.lean = sprawl * 0.42;
+      pose.crouch = sprawl * 0.66;
+      pose.armLeftX = -0.4 * sprawl;
+      pose.armRightX = 0.83 * sprawl;
+      pose.armLeftZ = 0.1 + sprawl * 0.92;
+      pose.armRightZ = -0.1 - sprawl * 0.79;
+      pose.legLeftX = 0.51 * sprawl;
+      pose.legRightX = -0.3 * sprawl;
+      pose.legLeftZ = 0.36 * sprawl;
+      pose.legRightZ = -0.27 * sprawl;
+      break;
+    }
   }
   return pose;
 }
@@ -182,6 +229,7 @@ function blendPose(from: Pose, to: Pose, t: number): Pose {
   return {
     bob: lerp(from.bob, to.bob),
     lean: lerp(from.lean, to.lean),
+    roll: lerp(from.roll, to.roll),
     crouch: lerp(from.crouch, to.crouch),
     armLeftX: lerp(from.armLeftX, to.armLeftX),
     armRightX: lerp(from.armRightX, to.armRightX),
@@ -194,6 +242,7 @@ function blendPose(from: Pose, to: Pose, t: number): Pose {
     headX: lerp(from.headX, to.headX),
     headY: lerp(from.headY, to.headY),
     torsoY: lerp(from.torsoY, to.torsoY),
+    strikeElbow: to.strikeElbow,
   };
 }
 
@@ -476,6 +525,7 @@ export function applyPlayerPose(rig: PlayerRig, state: AnimationState): void {
   const { parts } = rig;
   parts.hips.position.y = HIPS_HEIGHT - pose.crouch + pose.bob;
   parts.hips.rotation.x = pose.lean * 0.35;
+  parts.hips.rotation.z = pose.roll;
   parts.torso.rotation.x = pose.lean * 0.65;
   parts.torso.rotation.y = pose.torsoY;
   parts.head.rotation.x = pose.headX - pose.lean * 0.45;
@@ -498,7 +548,8 @@ export function applyPlayerPose(rig: PlayerRig, state: AnimationState): void {
   if (parts.leftShin) parts.leftShin.rotation.x = -kneeLeft;
   if (parts.rightShin) parts.rightShin.rotation.x = -kneeRight;
   if (parts.leftForearm) parts.leftForearm.rotation.x = 0.22 + Math.max(0, pose.armLeftX) * 0.7;
-  if (parts.rightForearm) parts.rightForearm.rotation.x = 0.22 + Math.max(0, pose.armRightX) * 0.7;
+  if (parts.rightForearm)
+    parts.rightForearm.rotation.x = pose.strikeElbow ?? 0.22 + Math.max(0, pose.armRightX) * 0.7;
 
   const ankleLeft = parts.leftShin ? kneeLeft - pose.legLeftX : 0;
   const ankleRight = parts.rightShin ? kneeRight - pose.legRightX : 0;

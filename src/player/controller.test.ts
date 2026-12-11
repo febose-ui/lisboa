@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { EventBus, GameEvents, PlayerInput } from "../contracts";
+import { createEventBus } from "../stubs/core";
 import { createPlayerController, type PlayerControllerHandle } from "./controller";
-import { createAnalyticTerrain } from "./physics";
+import { createAnalyticTerrain, createTerrainPhysics } from "./physics";
 import { baixaAlfamaHeight, createBaixaAlfamaFixture } from "./fixtures";
 
 const WALK: PlayerInput = {
@@ -42,6 +43,85 @@ function flatPlayer(x = 0, z = 0, heading = 0): PlayerControllerHandle {
 }
 
 describe("PlayerController", () => {
+  it("hits once during a punch, blocks re-entry during recovery and regains movement", () => {
+    const events = createEventBus();
+    const hits: GameEvents["player:punch"][] = [];
+    events.on("player:punch", (event) => hits.push(event));
+    const player = createPlayerController({ terrain: createAnalyticTerrain(() => 0), events });
+    expect(player.punch()).toBe(true);
+    simulate(player, input(), 0.14);
+    expect(player.motion.action).toBe("punch");
+    expect(hits).toHaveLength(0);
+    expect(player.punch()).toBe(false);
+    simulate(player, input(), 0.18);
+    expect(hits).toHaveLength(1);
+    simulate(player, input(), 0.4);
+    expect(player.motion.action).toBeNull();
+    expect(player.motion.speed).toBeGreaterThan(2);
+  });
+
+  it("requires a wall for cover, moves along it and releases at the end", () => {
+    const terrain = createTerrainPhysics(createAnalyticTerrain(() => 0));
+    const player = createPlayerController({
+      physics: {
+        ...terrain,
+        coverNormal: (from, direction) =>
+          from.x < 1 && direction.z < -0.5 ? { x: 0, y: 0, z: 1 } : undefined,
+      },
+      movementYaw: () => 0,
+    });
+    expect(player.toggleCover()).toBe(true);
+    simulate(player, input({ forward: 1, right: 0.6 }), 0.5);
+    expect(player.motion.action).toBe("cover");
+    expect(player.state.position.x).toBeGreaterThan(0.2);
+    expect(player.state.position.z).toBeCloseTo(0, 5);
+    simulate(player, input({ forward: 0, right: 1 }), 1.4);
+    expect(player.state.position.x).toBeGreaterThan(1);
+    expect(player.motion.action).toBeNull();
+    expect(player.toggleCover()).toBe(false);
+  });
+
+  it("vaults across a low collider and returns to a walkable landing", () => {
+    const terrain = createTerrainPhysics(
+      createAnalyticTerrain(() => 0),
+      {
+        obstacles: [{ min: { x: -1, y: 0, z: -0.81 }, max: { x: 1, y: 0.95, z: -0.45 } }],
+      },
+    );
+    const player = createPlayerController({
+      physics: {
+        ...terrain,
+        vault: () => ({ top: 1.05, landing: { x: 0, y: 0, z: -1.42 } }),
+      },
+    });
+    let height = 0;
+    let climbed = false;
+    simulate(player, input(), 1.4, () => {
+      climbed ||= player.motion.climbing;
+      height = Math.max(height, player.state.position.y);
+    });
+    expect(climbed).toBe(true);
+    expect(height).toBeCloseTo(1.05);
+    expect(player.state.position.z).toBeLessThan(-1.4);
+    expect(player.state.grounded).toBe(true);
+  });
+
+  it("takes vehicle momentum, prevents input during knockdown and stands up", () => {
+    const player = flatPlayer();
+    expect(player.knockDown({ x: 10, y: 0, z: 0 })).toBe(true);
+    expect(player.knockDown({ x: 10, y: 0, z: 0 })).toBe(false);
+    simulate(player, input({ jump: true, sprint: true }), 0.65);
+    expect(player.motion.action).toBe("knockdown");
+    expect(player.motion.impactSide).toBe(1);
+    expect(player.state.position.x).toBeGreaterThan(0.9);
+    expect(player.state.position.z).toBeCloseTo(0, 4);
+    expect(player.punch()).toBe(false);
+    simulate(player, input({ forward: 0 }), 1.25);
+    expect(player.motion.action).toBeNull();
+    expect(player.state.grounded).toBe(true);
+    expect(player.punch()).toBe(true);
+  });
+
   it("spawns grounded on the supplied terrain", () => {
     const player = flatPlayer(3, -2);
     expect(player.state.position).toEqual({ x: 3, y: 4, z: -2 });

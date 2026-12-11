@@ -51,4 +51,27 @@ describe("pedestrian batch rendering hook", () => {
     expect(visible.instances).toBeGreaterThan(0);
     culled.dispose();
   });
+
+  it("updates a walking instance's gait while retaining the same clothes", () => {
+    const system = createPedestrianSystem({ navData: fixture.navData });
+    const [walker] = system.spawnCrowd(1, { wander: false });
+    const batch = createPedestrianBatch(system);
+    batch.update();
+    const motion = batch.object3D.geometry.attributes.pedMotion!;
+    const style = batch.object3D.geometry.attributes.pedStyle!;
+    const skin = style.getX(0);
+    expect(motion.getY(0)).toBe(0);
+    const target = fixture.navData.nodes.find(
+      ({ position }) =>
+        Math.hypot(position.x - walker!.state.position.x, position.z - walker!.state.position.z) >
+        10,
+    );
+    expect(target).toBeDefined();
+    walker!.setDestination(target!.position);
+    system.update(0.1);
+    batch.update(undefined, 0.1);
+    expect(motion.getY(0)).toBeGreaterThan(0);
+    expect(style.getX(0)).toBe(skin);
+    batch.dispose();
+  });
 });

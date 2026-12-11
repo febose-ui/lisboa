@@ -116,22 +116,31 @@ try {
   } else {
     const start = await game.getAttribute("data-position");
     await page.keyboard.down("KeyW");
-    await delay(250);
-    await page.keyboard.up("KeyW");
-    if ((await game.getAttribute("data-position")) === start)
-      throw new Error("Walking did not move the player.");
+    try {
+      await page.waitForFunction(
+        (position) => document.querySelector("#game")?.dataset.position !== position,
+        start,
+      );
+    } finally {
+      await page.keyboard.up("KeyW");
+    }
 
     await page.keyboard.press("KeyE");
     await page.waitForFunction(() => document.querySelector("#game")?.dataset.mode === "vehicle");
     const parked = await game.getAttribute("data-position");
     await page.keyboard.down("KeyW");
-    await delay(500);
-    await page.keyboard.up("KeyW");
-    if ((await game.getAttribute("data-position")) === parked)
-      throw new Error("Driving did not move the car.");
+    try {
+      await page.waitForFunction(
+        ({ position, checkSpeed }) => {
+          const state = document.querySelector("#game")?.dataset;
+          return state?.position !== position && (!checkSpeed || Number(state.vehicleSpeed) > 0.5);
+        },
+        { position: parked, checkSpeed: lisbon },
+      );
+    } finally {
+      await page.keyboard.up("KeyW");
+    }
     if (lisbon) {
-      if (Number(await game.getAttribute("data-vehicle-speed")) <= 0.5)
-        throw new Error("The Rapier car did not accelerate.");
       await page.keyboard.down("Space");
       await page.waitForFunction(
         () => Math.abs(Number(document.querySelector("#game")?.dataset.vehicleSpeed)) < 0.4,

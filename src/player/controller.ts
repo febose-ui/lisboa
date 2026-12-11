@@ -9,6 +9,7 @@ import type {
 import { createTerrainPhysics, type CharacterPhysics, type GroundSample } from "./physics";
 
 export type PlayerMode = PlayerState["mode"];
+export type PlayerAction = "punch" | "cover" | "knockdown";
 
 export interface PlayerConfig {
   readonly walkSpeed: number;
@@ -87,6 +88,9 @@ export interface PlayerMotion {
   readonly sprinting: boolean;
   /** Heading used as the input basis for this step. */
   readonly moveYaw: number;
+  readonly action: PlayerAction | null;
+  readonly actionTime: number;
+  readonly impactSide: number;
 }
 
 export interface PlayerControllerOptions {
@@ -107,18 +111,25 @@ export interface PlayerControllerHandle extends PlayerController {
   readonly config: Readonly<PlayerConfig>;
   setMovementYaw(getYaw: (() => number) | null): void;
   reset(position: Vec3, heading: number): void;
+  punch(): boolean;
+  toggleCover(): boolean;
+  knockDown(velocity: Vec3): boolean;
 }
 
 interface ClimbState {
   readonly from: Vec3;
   readonly to: Vec3;
   readonly duration: number;
+  readonly top?: number;
   elapsed: number;
 }
 
 const FIXED_STEP = 1 / 120;
 const MAX_STEPS = 12;
 const MAX_FRAME_SECONDS = 0.1;
+const PUNCH_CONTACT_SECONDS = 0.19;
+const PUNCH_DURATION_SECONDS = 0.48;
+const KNOCKDOWN_DURATION_SECONDS = 1.65;
 const ZERO: Vec3 = { x: 0, y: 0, z: 0 };
 
 const NEUTRAL_INPUT: PlayerInput = {
@@ -167,6 +178,10 @@ class ThirdPersonPlayer implements PlayerControllerHandle {
   private coyote = 0;
   private accumulator = 0;
   private climb: ClimbState | null = null;
+  private action: PlayerAction | null = null;
+  private actionTime = 0;
+  private coverNormal: Vec3 | undefined;
+  private impactSide = 1;
   private frameLanded = false;
   private frameLandingSpeed = 0;
   private frameJumped = false;
@@ -218,6 +233,55 @@ class ThirdPersonPlayer implements PlayerControllerHandle {
     this.movementYaw = getYaw;
   }
 
+  punch(): boolean {
+    if (this.action || this.climb || !this.stateValue.grounded) return false;
+    this.action = "punch";
+    this.actionTime = 0;
+    return true;
+  }
+
+  toggleCover(): boolean {
+    if (this.action === "cover") {
+      this.action = null;
+      this.coverNormal = undefined;
+      return true;
+    }
+    if (this.action || this.climb || !this.stateValue.grounded) return false;
+    const { position, heading } = this.stateValue;
+    const wall = this.physics.coverNormal?.(position, {
+      x: -Math.sin(heading),
+      y: 0,
+      z: -Math.cos(heading),
+    });
+    if (!wall) return false;
+    this.coverNormal = wall;
+    this.action = "cover";
+    this.actionTime = 0;
+    this.stateValue = { ...this.stateValue, heading: Math.atan2(-wall.x, -wall.z) };
+    return true;
+  }
+
+  knockDown(velocity: Vec3): boolean {
+    const speed = Math.hypot(velocity.x, velocity.z);
+    if (this.action === "knockdown" || !Number.isFinite(speed) || speed < 0.01) return false;
+    const { heading } = this.stateValue;
+    this.action = "knockdown";
+    this.actionTime = 0;
+    this.coverNormal = undefined;
+    this.climb = null;
+    this.jumpBuffer = this.coyote = 0;
+    this.impactSide =
+      Math.sign(velocity.x * Math.cos(heading) - velocity.z * Math.sin(heading)) || 1;
+    const scale = Math.min(7, speed * 0.55) / speed;
+    this.stateValue = {
+      ...this.stateValue,
+      grounded: false,
+      velocity: { x: velocity.x * scale, y: clamp(speed * 0.19, 0.85, 3.3), z: velocity.z * scale },
+    };
+    this.refreshMotion(undefined, speed * scale, false, 0, false, false);
+    return true;
+  }
+
   teleport(position: Vec3, heading: number): void {
     const ground = this.physics.sampleGround(position.x, position.z);
     this.stateValue = {
@@ -228,6 +292,9 @@ class ThirdPersonPlayer implements PlayerControllerHandle {
       mode: "on-foot",
     };
     this.climb = null;
+    this.action = null;
+    this.actionTime = 0;
+    this.coverNormal = undefined;
     this.accumulator = 0;
     this.jumpBuffer = 0;
     this.coyote = 0;
@@ -279,6 +346,8 @@ class ThirdPersonPlayer implements PlayerControllerHandle {
     const config = this.config;
     const state = this.stateValue;
     const input = this.input;
+    this.advanceAction(dt);
+    const knockingDown = this.action === "knockdown";
     let jumped = false;
     let landed = false;
     let landingSpeed = 0;
@@ -302,21 +371,28 @@ class ThirdPersonPlayer implements PlayerControllerHandle {
 
     const basisYaw = this.movementYaw ? this.movementYaw() : state.heading;
     // Heading 0 faces -Z; +X is east. Input is camera- or heading-relative.
-    const dirX = Math.cos(basisYaw) * right - Math.sin(basisYaw) * forward;
-    const dirZ = -Math.sin(basisYaw) * right - Math.cos(basisYaw) * forward;
+    let dirX = Math.cos(basisYaw) * right - Math.sin(basisYaw) * forward;
+    let dirZ = -Math.sin(basisYaw) * right - Math.cos(basisYaw) * forward;
+    if (this.coverNormal) {
+      const intoWall = dirX * this.coverNormal.x + dirZ * this.coverNormal.z;
+      dirX -= intoWall * this.coverNormal.x;
+      dirZ -= intoWall * this.coverNormal.z;
+    }
 
     const ground = this.physics.sampleGround(state.position.x, state.position.z);
     const slope = ground ? Math.acos(clamp(ground.normal.y, 0, 1)) : 0;
     const sliding = state.grounded && ground !== undefined && slope > config.maxSlope;
 
     let heading = state.heading;
-    if (magnitude > 0.05) {
+    if (!knockingDown && this.action !== "punch" && Math.hypot(dirX, dirZ) > 0.05) {
       const targetHeading = Math.atan2(-dirX, -dirZ);
       const turnRate = state.grounded ? config.turnSpeed : config.airTurnSpeed;
       heading = turnTowards(heading, targetHeading, turnRate * dt * Math.max(0.35, magnitude));
     }
 
-    const targetSpeed = (input.sprint ? config.runSpeed : config.walkSpeed) * magnitude;
+    const actionScale = this.action === "cover" ? 0.46 : this.action === "punch" ? 0.22 : 1;
+    const targetSpeed =
+      (input.sprint && !this.action ? config.runSpeed : config.walkSpeed) * magnitude * actionScale;
     let targetX = dirX * targetSpeed;
     let targetZ = dirZ * targetSpeed;
 
@@ -346,14 +422,18 @@ class ThirdPersonPlayer implements PlayerControllerHandle {
     const deltaZ = targetZ - velocityZ;
     const deltaLength = Math.hypot(deltaX, deltaZ);
     const maxDelta = acceleration * dt;
-    if (deltaLength <= maxDelta) {
+    if (knockingDown) {
+      const drag = Math.exp(-(state.grounded ? 6 : 1.4) * dt);
+      velocityX *= drag;
+      velocityZ *= drag;
+    } else if (deltaLength <= maxDelta) {
       velocityX = targetX;
       velocityZ = targetZ;
     } else if (deltaLength > 1e-6) {
       velocityX += (deltaX / deltaLength) * maxDelta;
       velocityZ += (deltaZ / deltaLength) * maxDelta;
     }
-    if (sliding && ground) {
+    if (!knockingDown && sliding && ground) {
       velocityX += ground.normal.x * config.slideAcceleration * dt;
       velocityZ += ground.normal.z * config.slideAcceleration * dt;
     }
@@ -361,7 +441,7 @@ class ThirdPersonPlayer implements PlayerControllerHandle {
     let vertical = state.velocity.y;
     let grounded = state.grounded;
 
-    if (this.jumpBuffer > 0 && (grounded || this.coyote > 0)) {
+    if (!this.action && this.jumpBuffer > 0 && (grounded || this.coyote > 0)) {
       vertical = config.jumpSpeed;
       grounded = false;
       this.jumpBuffer = 0;
@@ -392,7 +472,30 @@ class ThirdPersonPlayer implements PlayerControllerHandle {
 
       if (result.blocked) {
         const block = result.block;
-        const wantsForward = magnitude > 0.15;
+        const wantsForward = !this.action && magnitude > 0.15;
+        if (block?.kind === "obstacle" && grounded && wantsForward) {
+          const length = Math.hypot(dirX, dirZ);
+          const vault =
+            length > 0
+              ? this.physics.vault?.(
+                  state.position,
+                  { x: dirX / length, y: 0, z: dirZ / length },
+                  config.ledgeHeight,
+                )
+              : undefined;
+          if (vault) {
+            this.climb = {
+              from: state.position,
+              to: vault.landing,
+              top: vault.top,
+              elapsed: 0,
+              duration: 0.65,
+            };
+            this.stateValue = { ...state, heading, velocity: ZERO, grounded: false };
+            this.refreshMotion(ground, config.walkSpeed * 0.6, false, 0, false, true);
+            return;
+          }
+        }
         if (
           block?.kind === "terrain" &&
           grounded &&
@@ -486,19 +589,52 @@ class ThirdPersonPlayer implements PlayerControllerHandle {
     );
   }
 
+  private advanceAction(dt: number): void {
+    if (!this.action) return;
+    const previous = this.actionTime;
+    this.actionTime += dt;
+    if (this.action === "punch") {
+      if (previous < PUNCH_CONTACT_SECONDS && this.actionTime >= PUNCH_CONTACT_SECONDS)
+        this.events?.emit("player:punch", {
+          position: this.stateValue.position,
+          heading: this.stateValue.heading,
+        });
+      if (this.actionTime >= PUNCH_DURATION_SECONDS) this.action = null;
+    } else if (this.action === "knockdown") {
+      if (this.actionTime >= KNOCKDOWN_DURATION_SECONDS && this.stateValue.grounded)
+        this.action = null;
+    } else if (this.coverNormal) {
+      const { x, z } = this.coverNormal;
+      if (
+        this.input.jump ||
+        !this.physics.coverNormal?.(this.stateValue.position, { x: -x, y: 0, z: -z })
+      ) {
+        this.action = null;
+        this.coverNormal = undefined;
+      }
+    }
+  }
+
   private advanceClimb(dt: number): void {
     const climb = this.climb;
     if (!climb) return;
     climb.elapsed += dt;
     const t = clamp(climb.elapsed / climb.duration, 0, 1);
-    const ease = t * t * (3 - 2 * t);
+    const travel = climb.top === undefined ? t : clamp((t - 0.22) / 0.55, 0, 1);
+    const ease = travel * travel * (3 - 2 * travel);
     const arc = Math.sin(Math.PI * t) * 0.12;
     const finished = t >= 1;
+    let y = climb.from.y + (climb.to.y - climb.from.y) * ease + arc;
+    if (climb.top !== undefined) {
+      const rise = clamp(t / 0.22, 0, 1);
+      const descend = clamp((t - 0.77) / 0.23, 0, 1);
+      y = climb.from.y + (climb.top - climb.from.y) * rise + (climb.to.y - climb.top) * descend;
+    }
     const position = finished
       ? { ...climb.to }
       : {
           x: climb.from.x + (climb.to.x - climb.from.x) * ease,
-          y: climb.from.y + (climb.to.y - climb.from.y) * ease + arc,
+          y,
           z: climb.from.z + (climb.to.z - climb.from.z) * ease,
         };
     const support = this.physics.sampleGround(position.x, position.z);
@@ -547,6 +683,9 @@ class ThirdPersonPlayer implements PlayerControllerHandle {
       inputMagnitude: Math.hypot(this.input.forward, this.input.right),
       sprinting: this.input.sprint,
       moveYaw: this.movementYaw ? this.movementYaw() : state.heading,
+      action: this.action,
+      actionTime: this.action ? this.actionTime : 0,
+      impactSide: this.impactSide,
     };
   }
 

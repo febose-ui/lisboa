@@ -1,18 +1,11 @@
-import {
-  BoxGeometry,
-  BufferGeometry,
-  Color,
-  DynamicDrawUsage,
-  Float32BufferAttribute,
-  InstancedMesh,
-  MeshLambertMaterial,
-  Object3D,
-} from "three";
+import { Color, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, Object3D } from "three";
 import type { Pedestrian, Vec2 } from "../../contracts";
+import { createPedestrianGeometry, createPedestrianMaterial } from "./model";
+
+export { createPedestrianGeometry } from "./model";
 
 /**
- * One batched draw call for a bounded crowd. Geometry is an original low-poly
- * figure assembled from three boxes, so the demo ships no external art. Agents in
+ * One batched draw call for a bounded crowd of animated original low-poly humans. Agents in
  * the `ride` activity (inside a tram or funicular) are hidden until they alight.
  */
 export interface PedestrianSource {
@@ -44,7 +37,7 @@ export interface PedestrianBatch {
   readonly object3D: InstancedMesh;
   readonly capacity: number;
   readonly baseTriangles: number;
-  update(focus?: Vec2): PedestrianBatchMetrics;
+  update(focus?: Vec2, deltaSeconds?: number): PedestrianBatchMetrics;
   metrics(): PedestrianBatchMetrics;
   setVisible(visible: boolean): void;
   dispose(): void;
@@ -53,55 +46,6 @@ export interface PedestrianBatch {
 export const PEDESTRIAN_PALETTE = [
   0x2f4858, 0x7a3b2e, 0xc9a227, 0x3c6e71, 0x8c5e58, 0xd9c5b2, 0x4c5b5e, 0xa44a3f, 0x5c6b73,
 ] as const;
-
-function mergeBoxes(
-  parts: readonly {
-    readonly width: number;
-    readonly height: number;
-    readonly depth: number;
-    readonly x: number;
-    readonly y: number;
-    readonly z: number;
-  }[],
-): BufferGeometry {
-  const positions: number[] = [];
-  const normals: number[] = [];
-  const uvs: number[] = [];
-  for (const part of parts) {
-    const box = new BoxGeometry(part.width, part.height, part.depth);
-    box.translate(part.x, part.y, part.z);
-    const flat = box.toNonIndexed();
-    box.dispose();
-    const position = flat.getAttribute("position");
-    const normal = flat.getAttribute("normal");
-    const uv = flat.getAttribute("uv");
-    for (let index = 0; index < position.count; index += 1) {
-      positions.push(position.getX(index), position.getY(index), position.getZ(index));
-      if (normal) normals.push(normal.getX(index), normal.getY(index), normal.getZ(index));
-      if (uv) uvs.push(uv.getX(index), uv.getY(index));
-    }
-    flat.dispose();
-  }
-  const geometry = new BufferGeometry();
-  geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
-  if (normals.length > 0) {
-    geometry.setAttribute("normal", new Float32BufferAttribute(normals, 3));
-  }
-  if (uvs.length > 0) geometry.setAttribute("uv", new Float32BufferAttribute(uvs, 2));
-  geometry.computeBoundingSphere();
-  geometry.computeBoundingBox();
-  return geometry;
-}
-
-/** Original figure: two legs, torso and head, 60 triangles. */
-export function createPedestrianGeometry(): BufferGeometry {
-  return mergeBoxes([
-    { width: 0.16, height: 0.46, depth: 0.2, x: -0.11, y: 0.23, z: 0 },
-    { width: 0.16, height: 0.46, depth: 0.2, x: 0.11, y: 0.23, z: 0 },
-    { width: 0.44, height: 0.62, depth: 0.27, x: 0, y: 0.78, z: 0 },
-    { width: 0.25, height: 0.25, depth: 0.25, x: 0, y: 1.23, z: 0 },
-  ]);
-}
 
 function hashId(id: string): number {
   let hash = 2166136261;
@@ -122,8 +66,15 @@ export function createPedestrianBatch(
   const baseScale = Math.max(0.1, options.scale ?? 1);
   const palette = (options.colors ?? PEDESTRIAN_PALETTE).map((color) => new Color(color));
   const geometry = createPedestrianGeometry();
-  const material = new MeshLambertMaterial({ color: 0xffffff, flatShading: true });
-  material.name = "pedestrians:batch";
+  const material = createPedestrianMaterial();
+  const motion = new InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(
+    DynamicDrawUsage,
+  );
+  const styles = new InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(
+    DynamicDrawUsage,
+  );
+  geometry.setAttribute("pedMotion", motion);
+  geometry.setAttribute("pedStyle", styles);
   const mesh = new InstancedMesh(geometry, material, capacity);
   mesh.name = "pedestrians:instanced";
   mesh.instanceMatrix.setUsage(DynamicDrawUsage);
@@ -140,6 +91,8 @@ export function createPedestrianBatch(
   const color = new Color();
   let instances = 0;
   let visible = true;
+  let frame = 0;
+  const cycles = new Map<string, { phase: number; speed: number; frame: number }>();
 
   const metrics = (): PedestrianBatchMetrics => ({
     drawCalls: instances > 0 && visible ? 1 : 0,
@@ -153,7 +106,9 @@ export function createPedestrianBatch(
     object3D: mesh,
     capacity,
     baseTriangles: Math.round(baseTriangles),
-    update(focus) {
+    update(focus, deltaSeconds = 1 / 60) {
+      const dt = Math.max(0, Math.min(0.1, deltaSeconds));
+      frame++;
       if (!visible) {
         mesh.count = 0;
         instances = 0;
@@ -168,19 +123,51 @@ export function createPedestrianBatch(
           const distance = Math.hypot(state.position.x - focus.x, state.position.z - focus.z);
           if (distance > cullDistance) continue;
         }
-        const scale = baseScale * (0.94 + (hashId(state.id) % 11) * 0.012);
+        const hash = hashId(state.id);
+        const scale = baseScale * (0.9 + (hash % 23) * 0.008);
+        const build = 0.84 + ((hash >>> 10) % 17) * 0.02;
+        let cycle = cycles.get(state.id);
+        if (!cycle) {
+          cycle = { phase: ((hash % 360) * Math.PI) / 180, speed: 0, frame };
+          cycles.set(state.id, cycle);
+        }
+        cycle.frame = frame;
+        const speed =
+          state.activity === "idle" ? 0 : Math.hypot(state.velocity.x, state.velocity.z);
+        cycle.speed += (speed - cycle.speed) * (1 - Math.exp(-9 * dt));
+        const run = Math.min(1, Math.max(0, (cycle.speed - 1.8) / 1.5));
+        const amount = Math.min(1, cycle.speed / 1.2);
+        const rate = 1.65 * (1 - amount) + (2 * Math.PI * cycle.speed) / (1.38 + run * 0.58);
+        cycle.phase = (cycle.phase + rate * dt) % (2 * Math.PI);
+        const swing = Math.sin(cycle.phase);
+        if (state.activity === "stumble") motion.setXYZW(used, swing, 0.06, -1.35, -0.035);
+        else
+          motion.setXYZW(
+            used,
+            swing,
+            amount * (0.38 + run * 0.37),
+            run,
+            (1 - amount) * swing * 0.009 + amount * Math.abs(swing) * (0.025 + 0.065 * run),
+          );
+        styles.setXYZW(
+          used,
+          ((hash >>> 5) & 31) / 31,
+          ((hash >>> 11) & 31) / 31,
+          ((hash >>> 18) & 31) / 31,
+          ((hash >>> 25) & 31) / 31,
+        );
         helper.position.set(state.position.x, state.position.y + yOffset, state.position.z);
         helper.rotation.set(0, state.heading, 0);
-        helper.scale.set(scale, scale, scale);
+        helper.scale.set(scale * build, scale, scale);
         helper.updateMatrix();
         mesh.setMatrixAt(used, helper.matrix);
-        const tint = palette[hashId(state.id) % palette.length] ?? palette[0];
-        if (tint) {
-          color.copy(tint);
-          mesh.setColorAt(used, color);
-        }
+        const tint = palette[hash % palette.length] ?? palette[0];
+        if (tint) mesh.setColorAt(used, color.copy(tint));
         used += 1;
       }
+      for (const [id, cycle] of cycles) if (cycle.frame !== frame) cycles.delete(id);
+      motion.needsUpdate = true;
+      styles.needsUpdate = true;
       mesh.count = used;
       instances = used;
       mesh.instanceMatrix.needsUpdate = true;

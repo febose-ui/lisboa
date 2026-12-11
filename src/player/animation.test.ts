@@ -73,6 +73,19 @@ describe("LocomotionAnimator", () => {
     expect(animator.state.clip).toBe("slide");
   });
 
+  it("uses the action pose while a vehicle hit interrupts locomotion", () => {
+    const animator = new LocomotionAnimator();
+    run(
+      animator,
+      snapshot({ action: "knockdown", grounded: false, speed: 5, impactSide: -1 }),
+      0.1,
+    );
+    expect(animator.state.clip).toBe("knockdown");
+    expect(animator.state.impactSide).toBe(-1);
+    run(animator, snapshot(), 0.4);
+    expect(animator.state.clip).toBe("idle");
+  });
+
   it("advances phase with locomotion speed", () => {
     const animator = new LocomotionAnimator();
     run(animator, snapshot({ speed: 2.4 }), 0.25);
@@ -122,6 +135,9 @@ describe("LocomotionAnimator", () => {
       inputMagnitude: 1,
       sprinting: true,
       moveYaw: 0.5,
+      action: null,
+      actionTime: 0,
+      impactSide: 1,
     };
     expect(animationSnapshotFromMotion(motion)).toEqual({
       speed: 4,
@@ -131,6 +147,8 @@ describe("LocomotionAnimator", () => {
       sliding: false,
       climbing: false,
       landed: true,
+      action: null,
+      impactSide: 1,
     });
   });
 });

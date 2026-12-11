@@ -44,6 +44,8 @@ export interface CharacterMoveOptions {
 export interface CharacterPhysics {
   sampleGround(x: number, z: number): GroundSample | undefined;
   move(from: Vec3, displacement: Vec3, options: CharacterMoveOptions): HorizontalMoveResult;
+  coverNormal?(from: Vec3, direction: Vec3): Vec3 | undefined;
+  vault?(from: Vec3, direction: Vec3, maxRise: number): { landing: Vec3; top: number } | undefined;
 }
 
 export interface TerrainPhysicsOptions {
