@@ -58,7 +58,7 @@ Checks (all must pass before a commit): `npm run lint`, `npm run format:check`, 
 | G3 Lisbon character        | done  | `324bef4` |
 | G4 Driving feel            | done  | `9d63a73` |
 | G5 On foot                 | done  | `416513e` |
-| G6 Traffic and NPC life    | done  |           |
+| G6 Traffic and NPC life    | done  | `3a5a876` |
 | G7 Police and wanted       | next  |           |
 
 ## G1 play audit (2026-12-10, Apple M4, Chromium + Metal, 1280×720 and 1920×1080)
