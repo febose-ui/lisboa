@@ -19,6 +19,7 @@ export interface GameEvents {
     readonly speedMps: number;
   };
   "pedestrian:struck": { readonly pedestrianId: string; readonly position: Vec3 };
+  "pedestrian:vehicle-hit": { readonly pedestrianId: string; readonly position: Vec3 };
   "vehicle:enter": { readonly actorId: string; readonly vehicleId: string };
   "vehicle:exit": { readonly actorId: string; readonly vehicleId: string };
   "vehicle:state": VehicleState;

@@ -144,6 +144,10 @@ export function createLisbonTraffic(
   }
 
   return {
+    graph,
+    dispatchPolice: traffic.dispatchPolice,
+    setPoliceOrder: traffic.setPoliceOrder,
+    releasePolice: traffic.releasePolice,
     step(
       delta: number,
       focus: Vec3,
@@ -219,6 +223,7 @@ export function createLisbonTraffic(
     claim(vehicle: VehicleHandle) {
       if (!traffic.release(vehicle.id)) return false;
       released.add(vehicle.id);
+      visuals.get(vehicle.id)?.setBeacon?.(undefined);
       return true;
     },
     visual(id: string) {
@@ -236,6 +241,7 @@ export function createLisbonTraffic(
         if (!vehicle || vehicle === current) continue;
         syncVehicleVisual(visual, vehicle.pose);
         visual.setLights(lamps);
+        visual.setBeacon?.(traffic.hasPoliceOrder(id) ? clock.state.elapsedSeconds : undefined);
         visual.updateDamage(vehicle, delta);
         const { position, speedMps } = vehicle.state;
         if (!released.has(id)) positions.push(position);

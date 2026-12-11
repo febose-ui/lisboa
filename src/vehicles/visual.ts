@@ -22,6 +22,7 @@ export interface VehicleVisual {
   readonly wheels: readonly VehicleVisualWheel[];
   /** Lamp glow: 0 off, 1 dipped beam. Brake lamps brighten with `braking`. */
   setLights(headlights: number, braking?: boolean): void;
+  setBeacon?(time: number | undefined): void;
   updateDamage(vehicle: VehicleHandle, delta: number): void;
   dispose(): void;
 }
@@ -212,6 +213,7 @@ export function createVehicleVisual(
   group.name = `vehicle-${type}`;
   const paint = makePaint(spec);
   let body: SculptedBody | undefined;
+  let beacon: VehicleVisual["setBeacon"];
   const shell = new THREE.Group();
   if (type === "motorbike") {
     addMotorbikeBody(shell, spec, paint, options);
@@ -228,7 +230,7 @@ export function createVehicleVisual(
     body = buildSculptedBody(spec, style, paint);
     group.add(body.group);
     if (type === "taxi") addTaxiSign(body, paint);
-    if (type === "police") addPoliceBar(body, paint);
+    if (type === "police") beacon = addPoliceBar(body, paint, spec);
     if (type === "taxi" || type === "police") mergeByMaterial(body.group);
     body.group.traverse((object) => {
       if (object instanceof THREE.Mesh) {
@@ -252,6 +254,7 @@ export function createVehicleVisual(
     group,
     wheels,
     updateDamage: damage.update,
+    setBeacon: beacon,
     setLights(headlights: number, braking = false) {
       paint.headlight.emissiveIntensity = 0.05 + 2.6 * headlights;
       paint.taillight.emissiveIntensity = braking ? 2.4 : 0.08 + 0.9 * headlights;
@@ -285,18 +288,29 @@ function addTaxiSign(body: SculptedBody, paint: Paint): void {
   body.group.add(glow);
 }
 
-function addPoliceBar(body: SculptedBody, paint: Paint): void {
+function addPoliceBar(body: SculptedBody, paint: Paint, spec: VehicleSpec) {
   const bar = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.1, 0.26), paint.trim);
   bar.position.set(0, body.roofY + 0.07, 0.05);
   body.group.add(bar);
-  for (const side of [-1, 1]) {
-    const lamp = new THREE.Mesh(
-      new THREE.BoxGeometry(0.4, 0.11, 0.22),
-      side < 0 ? paint.accent : paint.headlight,
-    );
+  const lights = [-1, 1].map((side) => {
+    const material = new THREE.MeshStandardMaterial({
+      color: 0x1669bd,
+      emissive: 0x2488ff,
+      emissiveIntensity: 0.1,
+    });
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.11, 0.22), material);
     lamp.position.set(side * 0.3, body.roofY + 0.12, 0.05);
     body.group.add(lamp);
-  }
+    const stripe = box(0.025, 0.15, 1.48, paint.accent, side * spec.halfExtents.x, 0.02, 0.08);
+    body.group.add(stripe);
+    return material;
+  });
+  return (time: number | undefined) => {
+    const pulse = time === undefined ? -1 : Math.floor(time * 7) % 2;
+    lights.forEach((lamp, index) => {
+      lamp.emissiveIntensity = pulse === index ? 4.5 : 0.1;
+    });
+  };
 }
 
 /** Applies a physics pose to the visual group and its wheel pivots. */

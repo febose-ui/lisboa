@@ -181,3 +181,32 @@ body {
 .lisboa-live-map .lisboa-hint {
   display: none;
 }
+
+.pursuit-hud {
+  position: absolute;
+  z-index: 1;
+  bottom: 1rem;
+  left: 1rem;
+  display: grid;
+  gap: 0.25rem;
+  color: #fff4d8;
+  pointer-events: none;
+}
+
+.pursuit-hud[hidden] {
+  display: none;
+}
+
+.pursuit-hud canvas {
+  width: 10rem;
+  height: 10rem;
+  border: 1px solid #78c1ff;
+  border-radius: 50%;
+}
+
+.pursuit-stars {
+  padding: 0.3rem 0.55rem;
+  background: #0e2427;
+  font-size: 0.9rem;
+  text-align: center;
+}

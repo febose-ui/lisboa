@@ -141,6 +141,12 @@ export interface TrafficSpawnRequest {
   readonly type?: VehicleType;
 }
 
+export interface PoliceOrder {
+  readonly position: Vec2;
+  readonly mode: "pursuit" | "intercept" | "search" | "blockade";
+  readonly contact?: boolean;
+}
+
 export interface TrafficVehicleSnapshot {
   readonly id: string;
   readonly type: VehicleType;
@@ -159,6 +165,7 @@ export interface TrafficVehicleSnapshot {
   readonly heading: number;
   readonly waitReason: TrafficWaitReason;
   readonly reaction: TrafficReaction;
+  readonly policeMode?: PoliceOrder["mode"];
 }
 
 export interface TrafficState {
@@ -197,6 +204,10 @@ export interface TrafficSystem {
   aspect(lightId: string): SignalAspect;
   /** Places a specific vehicle, for tests, missions or staged gameplay. */
   spawn(request: TrafficSpawnRequest): string | undefined;
+  dispatchPolice(focus: Vec2, blockadeAt?: Vec2): string | undefined;
+  setPoliceOrder(id: string, order: PoliceOrder | undefined): void;
+  releasePolice(id: string): void;
+  hasPoliceOrder(id: string): boolean;
   /** Removes a traffic vehicle by id. Returns false when this system does not own it. */
   remove(id: string): boolean;
   /** Stops routing a vehicle and leaves its existing body under caller control. */

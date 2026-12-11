@@ -59,7 +59,8 @@ Checks (all must pass before a commit): `npm run lint`, `npm run format:check`, 
 | G4 Driving feel            | done  | `9d63a73` |
 | G5 On foot                 | done  | `416513e` |
 | G6 Traffic and NPC life    | done  | `3a5a876` |
-| G7 Police and wanted       | next  |           |
+| G7 Police and wanted       | done  |           |
+| G8 Missions and story      | next  |           |
 
 ## G1 play audit (2026-12-10, Apple M4, Chromium + Metal, 1280×720 and 1920×1080)
 
@@ -289,6 +290,36 @@ The Lisbon smoke passed with 128 frames before the platform queues were added. T
 were then verified in the Calhariz browser check. All three passing smokes reported zero
 console or page errors.
 
+## G7 Police and wanted
+
+- A patrol with a clear view can report speeding. Civilian and police witnesses can
+  report assaults, car theft and pedestrian collisions. Buildings interrupt sight.
+- Police patrol the streamed road graph, take the route toward the last reported
+  position and pursue when they see the player. A following unit can ram a car it
+  has caught. Intercept units drive ahead and slow to box the player in. Four stars
+  bring up to two stationary roadblocks on the approach.
+- The wanted minimap shows the last known search area. Break sight for nine seconds
+  to start losing heat. Police return to ordinary patrols once the search ends.
+  The chase cars have original blue flashes and blue-and-white bodywork.
+
+With the preview running, run `node tools/play/pursuit.mjs`. The Playwright script
+stages a punch and a traffic takeover near witnesses, then drives and escapes on
+foot using keyboard controls. When traffic blocks the escape route, the script can
+stage the final sight check at a nearby sheltered pavement within the search area.
+It checks three stars, active pursuit and the return to zero stars. Canvas captures
+and the run trace go to `.cache/play/g7/`.
+
+The Chromium/Metal run reached three stars with two pursuit units and an intercept
+unit in Baixa. Speeding raised the level to four and dispatched two roadblocks. The
+test used the sheltered-pavement fallback and the search cleared with no browser
+errors. An earlier browser run escaped to Praça do Comércio using driving and
+on-foot inputs after the two staged encounters.
+
+Lint, formatting and build passed. Vitest passed 685 tests with one skipped across
+87 files. The fixture, Lisbon and Bica Chromium smokes passed at 671, 132 and
+169 frames respectively in their 30-second samples. All three reported zero
+console or page errors.
+
 ## Performance baselines
 
 Fixture budget (`npm run perf:budget -- --skip-build`, SwiftShader, before any G11 work): ready
@@ -328,4 +359,4 @@ numbers to drive down for a 2020-class laptop GPU.
 
 ## Next
 
-G7 police and wanted system. Connect witnessed crimes to patrol response, pursuit and escape.
+G8 missions and story. Build eight Lisbon missions, checkpoint and reward progression, and side activities.

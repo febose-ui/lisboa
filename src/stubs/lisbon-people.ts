@@ -2,6 +2,8 @@ import type { Scene } from "three";
 import { walkNetwork } from "./lisbon-walk-network";
 import { createTramPassengers } from "./lisbon-passengers";
 import { districtAt } from "../world/districts";
+import { vehicleHitSpeed } from "../game/vehicle-hit";
+import type { VehicleHandle } from "../vehicles";
 import {
   createPedestrianBatch,
   createPedestrianSystem,
@@ -62,6 +64,26 @@ export function createLisbonCrowd(
     },
     get passengers() {
       return passengers.state;
+    },
+    checkVehicleHit(vehicle: VehicleHandle) {
+      const state = vehicle.state;
+      if (Math.abs(state.speedMps) < 4.5) return undefined;
+      for (const crowd of crowds.values()) {
+        for (const { state: person } of crowd.agents()) {
+          if (person.activity === "ride" || person.activity === "stumble") continue;
+          if (
+            vehicleHitSpeed(
+              person.position,
+              state,
+              vehicle.spec.halfExtents,
+              vehicle.spec.rideHeight,
+            ) &&
+            crowd.strike(person.id, state.position)
+          )
+            return { pedestrianId: person.id, position: person.position };
+        }
+      }
+      return undefined;
     },
     strike(position: Vec3, heading: number) {
       let victim: { crowd: PedestrianSimulation; id: string; position: Vec3 } | undefined;

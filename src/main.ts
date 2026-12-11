@@ -209,6 +209,29 @@ async function boot() {
         createLisbonMissions(scene, events, terrain),
       ),
   ]);
+  const [police, pursuitHud] =
+    traffic && missions && contacts
+      ? await Promise.all([
+          import("./gameplay/police").then(({ createPoliceResponse }) =>
+            createPoliceResponse({
+              wanted: missions,
+              traffic,
+              probe: contacts.obstacleProbe,
+              *civilians() {
+                for (const { state } of crowd?.agents() ?? []) {
+                  if (state.activity !== "ride") yield state.position;
+                }
+              },
+            }),
+          ),
+          import("./ui/pursuit-hud").then(({ createPursuitHud }) =>
+            createPursuitHud(game, traffic.graph),
+          ),
+        ])
+      : [];
+  events.on("vehicle:commandeer", ({ position }) => police?.report("theft", position));
+  events.on("pedestrian:struck", ({ position }) => police?.report("assault", position));
+  events.on("pedestrian:vehicle-hit", ({ position }) => police?.report("collision", position));
 
   game.prepend(renderer.domElement);
   const postModule = real ? await import("./stubs/lisbon-post") : undefined;
@@ -773,6 +796,10 @@ async function boot() {
       );
       if (motor) physics.step();
       if (walking) checkPlayerHit();
+      if (driving && motor && police) {
+        const hit = crowd?.checkVehicleHit(motor);
+        if (hit) events.emit("pedestrian:vehicle-hit", hit);
+      }
       clock.tick(step);
       accumulator -= step;
     }
@@ -856,7 +883,20 @@ async function boot() {
       if (walking) blockers.push(player.state.position);
       transit.update(frameSeconds, p, blockers, lamps, roadTraffic?.positions ?? []);
     }
-    if (missions) missions.step(frameSeconds, p);
+    const observed = police?.update(
+      frameSeconds,
+      { position: p, heading: actor.heading, speedMps: Math.abs(v.speedMps), driving },
+      () => {
+        const limit = nearestRoad(streamer.loaded.values(), p, { maxDistance: 12 })?.edge.speedKph;
+        return limit && limit > 0 ? limit / 3.6 : undefined;
+      },
+    );
+    if (missions) missions.step(frameSeconds, p, observed);
+    if (police) {
+      const state = police.state;
+      game!.dataset.wanted = String(state.level);
+      pursuitHud?.update(frameSeconds, p, actor.heading, state);
+    }
     bica?.step(frameSeconds, p);
     const bicaState = bica?.state;
     const crowdMetrics = crowd?.update(
@@ -1130,6 +1170,12 @@ async function boot() {
       },
       get trafficVehicles() {
         return traffic?.snapshots ?? [];
+      },
+      get police() {
+        return police?.state;
+      },
+      policeCanSee(position: Vec3) {
+        return police?.canSee(position) ?? false;
       },
       get signals() {
         return traffic?.signalStates() ?? [];

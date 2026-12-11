@@ -44,7 +44,7 @@ export interface WantedOptions {
 export interface WantedSystem {
   readonly state: WantedState;
   report(severity: CrimeSeverity | number): WantedState;
-  step(deltaSeconds: number): WantedState;
+  step(deltaSeconds: number, observed?: boolean): WantedState;
   clear(): WantedState;
   restore(save: WantedSave): void;
   save(): WantedSave;
@@ -59,7 +59,7 @@ function clampHeat(value: number): number {
   return Math.min(1, Math.max(0, value));
 }
 
-function derive(save: WantedSave, cooloffSeconds: number): WantedState {
+function derive(save: WantedSave, evading: boolean): WantedState {
   const heat = clampHeat(save.heat);
   const pursuit = heat > 0;
   return {
@@ -68,7 +68,7 @@ function derive(save: WantedSave, cooloffSeconds: number): WantedState {
     incidents: Math.max(0, Math.floor(save.incidents)),
     level: wantedLevelForHeat(heat),
     pursuit,
-    evading: pursuit && save.secondsSinceCrime >= cooloffSeconds,
+    evading: pursuit && evading,
   };
 }
 
@@ -80,7 +80,8 @@ export function createWantedSystem(options: WantedOptions = {}): WantedSystem {
     secondsSinceCrime: Math.max(0, options.initial?.secondsSinceCrime ?? 0),
     incidents: Math.max(0, Math.floor(options.initial?.incidents ?? 0)),
   };
-  let state = derive(save, cooloffSeconds);
+  let unseenSeconds = save.secondsSinceCrime;
+  let state = derive(save, unseenSeconds >= cooloffSeconds);
 
   function update(next: WantedSave): WantedState {
     save = {
@@ -88,7 +89,7 @@ export function createWantedSystem(options: WantedOptions = {}): WantedSystem {
       secondsSinceCrime: Math.max(0, next.secondsSinceCrime),
       incidents: Math.max(0, Math.floor(next.incidents)),
     };
-    state = derive(save, cooloffSeconds);
+    state = derive(save, unseenSeconds >= cooloffSeconds);
     return state;
   }
 
@@ -99,25 +100,29 @@ export function createWantedSystem(options: WantedOptions = {}): WantedSystem {
     report(severity) {
       const amount = typeof severity === "number" ? clampHeat(severity) : CRIME_HEAT[severity];
       if (!Number.isFinite(amount) || amount <= 0) return state;
+      unseenSeconds = 0;
       return update({
         heat: save.heat + amount,
         secondsSinceCrime: 0,
         incidents: save.incidents + 1,
       });
     },
-    step(deltaSeconds) {
+    step(deltaSeconds, observed = false) {
       if (!Number.isFinite(deltaSeconds) || deltaSeconds <= 0) return state;
       const secondsSinceCrime = save.secondsSinceCrime + deltaSeconds;
+      unseenSeconds = observed ? 0 : unseenSeconds + deltaSeconds;
       const heat =
-        state.pursuit && secondsSinceCrime >= cooloffSeconds
+        state.pursuit && unseenSeconds >= cooloffSeconds
           ? Math.max(0, save.heat - decayPerSecond * deltaSeconds)
           : save.heat;
       return update({ heat, secondsSinceCrime, incidents: save.incidents });
     },
     clear() {
+      unseenSeconds = 0;
       return update({ heat: 0, secondsSinceCrime: 0, incidents: save.incidents });
     },
     restore(next) {
+      unseenSeconds = Math.max(0, next.secondsSinceCrime);
       update(next);
     },
     save() {

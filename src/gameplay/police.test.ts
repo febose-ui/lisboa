@@ -1,0 +1,125 @@
+import { describe, expect, it } from "vitest";
+import { createTrafficSystem } from "../ai/traffic";
+import {
+  createCrossGraphData,
+  createFixtureClock,
+  createFixtureRoadGraph,
+  createFixtureVehicleSystem,
+  createGridGraphData,
+} from "../ai/traffic/fixtures";
+import type { TrafficVehicleSnapshot } from "../ai/traffic";
+import { canWitness, createPoliceResponse } from "./police";
+import { createWantedSystem } from "./wanted";
+
+const subject = { position: { x: 0, y: 1, z: 0 }, driving: true, speedMps: 0, heading: 0 };
+
+function patrol(id: string, z: number): TrafficVehicleSnapshot {
+  return {
+    id,
+    type: "police",
+    edgeId: "road",
+    direction: "forward",
+    lane: 0,
+    laneCount: 1,
+    distanceM: 0,
+    edgeLengthM: 120,
+    remainingM: 120,
+    targetSpeedMps: 0,
+    speedMps: 0,
+    position: { x: 0, y: 1, z },
+    heading: 0,
+    waitReason: "none",
+    reaction: "normal",
+  };
+}
+
+describe("police response", () => {
+  it("uses distance, level and walls to decide whether a crime has a witness", () => {
+    const suspect = { x: 8, y: 0, z: 8 };
+    const nearby = { x: 3, y: 1, z: 6 };
+    expect(canWitness(nearby, suspect, 18, () => undefined)).toBe(true);
+    expect(canWitness(nearby, suspect, 18, () => 1)).toBe(false);
+    expect(canWitness({ ...nearby, y: 12 }, suspect, 18, () => undefined)).toBe(false);
+  });
+
+  it("reaches three stars through reports, holds heat in sight and clears it after escape", () => {
+    const heat = createWantedSystem();
+    let behindWall = true;
+    const traffic = {
+      snapshots: [patrol("first", 16), patrol("second", 45)],
+      dispatchPolice: () => undefined,
+      setPoliceOrder: () => undefined,
+      releasePolice: () => undefined,
+    };
+    const response = createPoliceResponse({
+      wanted: {
+        get wanted() {
+          return heat.state;
+        },
+        reportCrime: heat.report,
+      },
+      traffic,
+      probe: () => (behindWall ? 1 : undefined),
+      civilians: () => [{ x: 2, y: 1, z: 3 }],
+    });
+    expect(response.report("theft", subject.position)).toBe(false);
+    behindWall = false;
+    expect(response.report("theft", subject.position)).toBe(true);
+    expect(response.report("assault", subject.position)).toBe(true);
+    expect(heat.state.level).toBe(3);
+    const step = (player = subject) => {
+      heat.step(
+        0.25,
+        response.update(0.25, player, () => undefined),
+      );
+    };
+    for (let i = 0; i < 80; i++) step();
+    expect(heat.state.level).toBe(3);
+    expect(response.state.units.map(({ mode }) => mode)).toEqual(["pursuit", "intercept"]);
+    behindWall = true;
+    const hidden = { ...subject, position: { x: 20, y: 1, z: 0 } };
+    for (let i = 0; i < 20; i++) step(hidden);
+    expect(heat.state.level).toBe(3);
+    expect(response.state.search?.center).toEqual(subject.position);
+    expect(response.state.units.every(({ mode }) => mode === "search")).toBe(true);
+    for (let i = 0; i < 48; i++) step(hidden);
+    expect(heat.state.level).toBe(0);
+    expect(response.state.units).toHaveLength(0);
+  });
+
+  it("steers a police car onto the road leading to the subject", () => {
+    const clock = createFixtureClock();
+    const traffic = createTrafficSystem({
+      graph: createFixtureRoadGraph(createCrossGraphData()),
+      vehicles: createFixtureVehicleSystem(),
+      clock,
+      config: { maxVehicles: 0 },
+    });
+    const id = traffic.spawn({ type: "police", edgeId: "cross:s", distanceM: 22 })!;
+    const target = { x: 40, z: 0 };
+    traffic.setPoliceOrder(id, { mode: "pursuit", contact: true, position: target });
+    for (let i = 0; i < 360; i++) {
+      clock.tick(1 / 60);
+      traffic.update(1 / 60, target);
+      if (traffic.state.vehicles[0]?.edgeId === "cross:e") break;
+    }
+    expect(traffic.state.vehicles[0]?.edgeId).toBe("cross:e");
+    expect(traffic.state.vehicles[0]?.policeMode).toBe("pursuit");
+  });
+
+  it("dispatches a roadblock ahead and keeps it stationary until released", () => {
+    const clock = createFixtureClock();
+    const traffic = createTrafficSystem({
+      graph: createFixtureRoadGraph(createGridGraphData()),
+      vehicles: createFixtureVehicleSystem(),
+      clock,
+      config: { maxVehicles: 0 },
+    });
+    const id = traffic.dispatchPolice({ x: 120, z: 120 }, { x: 120, z: 220 });
+    expect(id).toBeDefined();
+    for (let i = 0; i < 600; i++) traffic.update(1 / 60, { x: 120, z: 120 });
+    expect(traffic.state.vehicles[0]).toMatchObject({ id, speedMps: 0, policeMode: "blockade" });
+    traffic.releasePolice(id!);
+    expect(traffic.state.vehicles[0]?.policeMode).toBeUndefined();
+  });
+});

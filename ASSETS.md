@@ -22,3 +22,6 @@ pedestrian street.
 
 Traffic signal posts use mapped OpenStreetMap coordinates. Signal meshes, lens colours,
 phase timings, driver horn sounds and simulated pavement links are original to LISBOA.
+
+Police cars use original white and blue bodywork, stripe geometry and alternating blue
+beacons. The in-game search radar draws the streamed OpenStreetMap road centre lines.

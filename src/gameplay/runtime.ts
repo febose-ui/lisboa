@@ -9,7 +9,7 @@ import type {
 } from "../contracts";
 import type { MissionValidationError } from "./missions";
 import { parseMission, validateMission } from "./missions";
-import type { CrimeSeverity, WantedState } from "./wanted";
+import type { CrimeSeverity, WantedOptions, WantedState } from "./wanted";
 import { createWantedSystem } from "./wanted";
 import type { GameplaySaveV1 } from "./save";
 import {
@@ -90,6 +90,7 @@ export interface GameplaySystemOptions {
   readonly now?: () => Date;
   readonly health?: number;
   readonly moneyEur?: number;
+  readonly wanted?: WantedOptions;
 }
 
 export interface GameplaySystem extends MissionSystem {
@@ -102,7 +103,7 @@ export interface GameplaySystem extends MissionSystem {
   updatePosition(position: Vec3): MissionTransition;
   takePhoto(targetId?: string): MissionTransition;
   applyEvent(event: GameplayEvent): GameplayEventResult;
-  step(deltaSeconds: number): void;
+  step(deltaSeconds: number, observedByPolice?: boolean): void;
   damage(amount: number): number;
   heal(amount: number): number;
   addMoney(amountEur: number): number;
@@ -134,7 +135,7 @@ function withinRadius(objective: MissionObjective, position: Vec3): boolean {
 export function createGameplaySystem(options: GameplaySystemOptions = {}): GameplaySystem {
   const events = options.events;
   const now = options.now ?? (() => new Date());
-  const wanted = createWantedSystem();
+  const wanted = createWantedSystem(options.wanted);
   const registry = new Map<string, Mission>();
 
   let state: MissionState = { status: "inactive" };
@@ -290,9 +291,9 @@ export function createGameplaySystem(options: GameplaySystemOptions = {}): Gamep
     return failMission("health") ?? { kind: "none" };
   }
 
-  function step(deltaSeconds: number) {
+  function step(deltaSeconds: number, observedByPolice = false) {
     if (!Number.isFinite(deltaSeconds) || deltaSeconds < 0) return;
-    wanted.step(deltaSeconds);
+    wanted.step(deltaSeconds, observedByPolice);
     if (state.status !== "active" || remainingSeconds === null) return;
     remainingSeconds = Math.max(0, remainingSeconds - deltaSeconds);
     if (remainingSeconds === 0) failMission("timeout");

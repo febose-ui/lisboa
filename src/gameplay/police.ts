@@ -1,0 +1,195 @@
+import type { PoliceOrder, TrafficVehicleSnapshot } from "../ai/traffic";
+import type { Vec2, Vec3 } from "../contracts";
+import type { WantedState } from "./wanted";
+
+export const CRIMES = { speeding: 0.09, assault: 0.18, theft: 0.26, collision: 0.34 };
+export type Crime = keyof typeof CRIMES;
+export type SightProbe = (origin: Vec3, direction: Vec3, distance: number) => number | undefined;
+
+const distanceTo = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
+
+export function canWitness(origin: Vec3, subject: Vec3, radius: number, probe: SightProbe) {
+  const x = subject.x - origin.x;
+  const y = subject.y - origin.y;
+  const z = subject.z - origin.z;
+  const distance = Math.hypot(x, y, z);
+  if (distance > radius || Math.abs(y) > 5) return false;
+  if (distance < 0.5) return true;
+  return (
+    probe(
+      { ...origin, y: origin.y + 1.15 },
+      { x: x / distance, y: y / distance, z: z / distance },
+      distance - 0.3,
+    ) === undefined
+  );
+}
+
+interface PoliceTraffic {
+  readonly snapshots: readonly TrafficVehicleSnapshot[];
+  dispatchPolice(focus: Vec2, blockadeAt?: Vec2): string | undefined;
+  setPoliceOrder(id: string, order: PoliceOrder | undefined): void;
+  releasePolice(id: string): void;
+}
+
+interface Options {
+  readonly wanted: { readonly wanted: WantedState; reportCrime(amount: number): WantedState };
+  readonly traffic: PoliceTraffic;
+  readonly probe: SightProbe;
+  readonly civilians: () => Iterable<Vec3>;
+}
+
+interface Subject {
+  readonly position: Vec3;
+  readonly heading: number;
+  readonly speedMps: number;
+  readonly driving: boolean;
+}
+
+export function createPoliceResponse({ wanted, traffic, probe, civilians }: Options) {
+  let lastKnown: Vec3 | undefined;
+  let observed = false;
+  let observationTimer = 0;
+  let responseTimer = 0;
+  let speedingTimer = 0;
+  let waitForDispatch = 0;
+  let level = 0;
+  const dispatched = new Set<string>();
+  const assignments = new Map<string, PoliceOrder>();
+
+  function issue(id: string, order: PoliceOrder) {
+    traffic.setPoliceOrder(id, order);
+    assignments.set(id, order);
+  }
+
+  function dismiss(id: string) {
+    if (dispatched.delete(id)) traffic.releasePolice(id);
+    else traffic.setPoliceOrder(id, undefined);
+    assignments.delete(id);
+  }
+
+  function report(kind: Crime, at: Vec3, vehicles = traffic.snapshots) {
+    const policeWitness = vehicles.some(
+      ({ type, position }) => type === "police" && canWitness(position, at, 55, probe),
+    );
+    if (!policeWitness) {
+      if (kind === "speeding") return false;
+      let witnessed = false;
+      for (const civilian of civilians()) {
+        if (canWitness(civilian, at, 28, probe)) {
+          witnessed = true;
+          break;
+        }
+      }
+      if (!witnessed) return false;
+    }
+    const previousLevel = wanted.wanted.level;
+    level = wanted.reportCrime(CRIMES[kind]).level;
+    lastKnown = at;
+    responseTimer = 8;
+    if (previousLevel === 0) waitForDispatch = 0;
+    return true;
+  }
+
+  return {
+    report,
+    canSee(position: Vec3) {
+      return traffic.snapshots.some(
+        (unit) => unit.type === "police" && canWitness(unit.position, position, 85, probe),
+      );
+    },
+    update(delta: number, subject: Subject, speedLimit: () => number | undefined) {
+      observationTimer -= delta;
+      responseTimer = Math.max(0, responseTimer - delta);
+      waitForDispatch = Math.max(0, waitForDispatch - delta);
+      speedingTimer = Math.max(0, speedingTimer - delta);
+      if (observationTimer > 0) return observed;
+      observationTimer = 0.2;
+      if (wanted.wanted.level === 0 && !subject.driving && assignments.size === 0) return false;
+
+      const vehicles = traffic.snapshots;
+      const limitMps = subject.driving && subject.speedMps > 7 ? speedLimit() : undefined;
+      if (
+        subject.driving &&
+        limitMps !== undefined &&
+        subject.speedMps > limitMps + 3 &&
+        speedingTimer === 0 &&
+        report("speeding", subject.position, vehicles)
+      )
+        speedingTimer = 4;
+      level = wanted.wanted.level;
+      if (!level) {
+        for (const id of assignments.keys()) dismiss(id);
+        lastKnown = undefined;
+        observed = false;
+        return false;
+      }
+      lastKnown ??= subject.position;
+
+      const police = vehicles.filter(({ type }) => type === "police");
+      const alive = new Set(police.map(({ id }) => id));
+      for (const id of assignments.keys()) {
+        if (!alive.has(id)) dismiss(id);
+      }
+      const seen = new Set(
+        police
+          .filter(({ position }) => canWitness(position, subject.position, 72 + 9 * level, probe))
+          .map(({ id }) => id),
+      );
+      observed = seen.size > 0;
+      if (observed) lastKnown = subject.position;
+
+      const cover = police
+        .filter(({ id }) => assignments.get(id)?.mode === "blockade")
+        .map(({ id }) => id);
+      for (const id of cover) {
+        if (level < 4) dismiss(id);
+      }
+      const mobile = police
+        .filter(({ id }) => assignments.get(id)?.mode !== "blockade")
+        .sort((a, b) => distanceTo(a.position, lastKnown!) - distanceTo(b.position, lastKnown!))
+        .slice(0, level);
+      const active = new Set(mobile.map(({ id }) => id));
+      for (const [id, order] of assignments) {
+        if (order.mode !== "blockade" && !active.has(id)) dismiss(id);
+      }
+
+      const forwardX = -Math.sin(subject.heading);
+      const forwardZ = -Math.cos(subject.heading);
+      const lead = Math.min(42, subject.speedMps * 2.5);
+      const target = lastKnown;
+      const ahead = { x: target.x + forwardX * lead, z: target.z + forwardZ * lead };
+      for (const [index, unit] of mobile.entries()) {
+        const intercept = observed && subject.driving && level >= 2 && index % 2 !== 0;
+        issue(unit.id, {
+          mode: observed ? (intercept ? "intercept" : "pursuit") : "search",
+          position: intercept ? ahead : target,
+          contact: seen.has(unit.id) && subject.driving,
+        });
+      }
+
+      if (waitForDispatch === 0 && (observed || responseTimer > 0)) {
+        const blockadeNeeded = level >= 4 && subject.driving && cover.length < 2;
+        if (blockadeNeeded || mobile.length < level) {
+          const at = blockadeNeeded
+            ? { x: target.x + forwardX * 93, z: target.z + forwardZ * 93 }
+            : undefined;
+          const unit = traffic.dispatchPolice(target, at);
+          if (unit) {
+            dispatched.add(unit);
+            issue(unit, { mode: at ? "blockade" : "search", position: at ?? target });
+          }
+          waitForDispatch = unit ? 2 : 0.7;
+        }
+      }
+      return observed;
+    },
+    get state() {
+      return {
+        level,
+        observed,
+        search: level && lastKnown ? { center: lastKnown, radius: 52 + level * 17 } : undefined,
+        units: [...assignments].map(([id, order]) => ({ id, mode: order.mode })),
+      };
+    },
+  };
+}

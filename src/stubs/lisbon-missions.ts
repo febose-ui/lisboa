@@ -11,7 +11,7 @@ export function createLisbonMissions(scene: Scene, events: EventBus, terrain: Te
   if (!panel || !menu || !status || !start || !abandon) return;
 
   const missions = createMissionBriefs().map(({ mission }) => mission);
-  const system = createGameplaySystem({ missions, events });
+  const system = createGameplaySystem({ missions, events, wanted: { cooloffSeconds: 9 } });
   const pointer = new Mesh(
     new ConeGeometry(1.3, 2.4, 12),
     new MeshBasicMaterial({ color: 0xffc759 }),
@@ -51,12 +51,16 @@ export function createLisbonMissions(scene: Scene, events: EventBus, terrain: Te
     }
   });
   return {
+    get wanted() {
+      return system.snapshot.wanted;
+    },
+    reportCrime: system.reportCrime,
     photo() {
       const target = system.snapshot.objective?.targetId;
       if (target) system.takePhoto(target);
     },
-    step(delta: number, position: Vec3) {
-      system.step(delta);
+    step(delta: number, position: Vec3, observedByPolice = false) {
+      system.step(delta, observedByPolice);
       system.updatePosition(position);
       const { mission, missionId, objective, objectiveRemainingSeconds, moneyEur } =
         system.snapshot;
