@@ -42,6 +42,15 @@ Checks (all must pass before a commit): `npm run lint`, `npm run format:check`, 
   speed, wheel contacts and wheels on a deck collider.
 - `__lisboaQA.transit` lists the 28E cars (distance, speed, station, blocked, blocker, bells), the
   current ride and the boarding offer; `tramPoint(distance, side)` gives a spot beside the track.
+- `tools/play/route-drive.mjs <outDir> <fromX,fromZ> <toX,toZ> [speed] [summary.json]` — plans
+  the in-game GPS route, drives it on the autopilot (bend slowing, brakes for cars and trams,
+  overtakes a stopped car after 4 s), samples the car every 2 s, records a video and fails on
+  fall-through.
+- `__lisboaQA.routeTo(x, z)` plans the GPS route; `trafficNear(r)`, `interact()` (E: enter/exit or
+  take the nearest car), `damageCar(n)`, `repairCar()`, `setRain(p)`; `car` now also reports type,
+  integrity, impacts, dents, wrecked, grip, surface, wetness, slip and parked cars.
+- `node tools/osm/build-lisbon-surfaces.mjs` regenerates `src/vehicles/lisbon/surfaces.json` (stone
+  vs asphalt grip grid) from `.cache/osm`.
 - `node tools/osm/build-lisbon-lines.mjs` regenerates `src/transit/lisbon/lines.json` (28E loop,
   Glória, ferry terminals, miradouros) from `.cache/osm`.
 
@@ -52,7 +61,8 @@ Checks (all must pass before a commit): `npm run lint`, `npm run format:check`, 
 | G1 Baseline and play audit | done  | see git log (`G1:`) |
 | G2 Landmarks               | done  | see git log (`G2:`) |
 | G3 Lisbon character        | done  | see git log (`G3:`) |
-| G4 Driving feel            | next  |                     |
+| G4 Driving feel            | done  | see git log (`G4:`) |
+| G5 On foot                 | next  |                     |
 
 ## G1 play audit (2026-12-10, Apple M4, Chromium + Metal, 1280×720 and 1920×1080)
 
@@ -194,6 +204,59 @@ with repeated stop names and terminal dwell, traffic creep vs hard obstacles),
 Checks: lint, format, build, 666 tests (83 files), fixture smoke 700 frames, Lisbon smoke 195,
 Bica smoke 304, zero console errors.
 
+## G4 Driving feel (2026-12-11)
+
+- **Grip by surface and weather** (`src/vehicles/surface.ts`): 1,784 OSM ways tagged
+  `surface=sett/cobblestone/paving_stones` on drivable roads (Rua Augusta, Alfama, Chiado…) are
+  rasterised to an 8 m grid (37,094 cells, 62 kB, lazy-loaded). Grip: dry asphalt 1, wet asphalt
+  0.8, dry stone 0.8, wet stone 0.55. Roads wet within ~30 s of rain and dry over minutes.
+- **Braking** is grip-limited: 20 m/s → 0 in 26 m dry (7.6 m/s²), 33 m wet asphalt, 47 m wet stone.
+- **Weight transfer**: braking loads the front tyres and lightens the rear (up to 27 % of grip);
+  the nose dips under hard braking.
+- **Handbrake turns**: Space is now the handbrake (rear side grip ×0.3); S brakes then reverses.
+  From 14 m/s with full lock the car swings round > 90° in a second without rolling.
+- **Steering at speed**: a driver's steering winds on progressively (4.2/s, faster to centre,
+  slower at speed) and the lock narrows from 0.52 to 0.14 rad. AI cars steer directly.
+- **Hill starts**: hill hold keeps a stopped car still on a 10° slope (0.09 m creep, 0 m rollback
+  pulling away).
+- **Damage**: impacts are detected from the velocity change per step; integrity loss scales with
+  speed and mass (10 m/s wall hit −0.28, 18 m/s −0.57, kerbs 0). Each hit dents the body where it
+  struck (vertex deformation of the sculpted body; headlamps sink into a crushed nose). Below 40 %
+  the engine loses power and smokes grey; at 0 it is a wreck: dead engine, charred paint, black
+  smoke and flames. A synthesised crash thump/crunch/clank plays with strength.
+- **Vehicle types**: hatchback, black-and-green taxi, delivery van, police car, the restyled
+  step-through **scooter** (was "motorbike") and the **tram cab**: press **G** while riding a 28E
+  to take the controls (W power, S brake, H bell, G hand back). A safety interlock still stops it
+  for anything on the track; handing back resumes the timetable.
+- **Taking cars**: walk up to a stopped or slow traffic car and press **E** ("E take the taxi").
+  Traffic releases it (`release(id)`), the driver runs off, and your previous car stays parked
+  (physical, damage kept) until you are 400 m away (at most three). Police cars warn that it will
+  be noticed (wanted level is G7).
+
+Tests: `handling.test.ts` (12: braking distance dry and wet, understeer on wet stone, handbrake
+turn, progressive steering and narrowing lock, nose dip, hill hold and clean start, damage vs speed
+with front dent, kerbs score no impact, wreck after repeated crashes with a dead engine and repair,
+AI steering, determinism of a wet handbrake turn), `surface.test.ts` (4: run-length decoding, real
+Lisbon streets stone/asphalt, grip order, wetting/drying), `line-service.test.ts` +3 (cab throttle
+and doors, interlock, handing back).
+
+Verified in Chromium/Metal: took a stopped van on Avenida da Liberdade; crashed in the Baixa
+(one impact, integrity 0.28, stone grip 0.8) and saw the dented nose, then smoke and the wreck.
+Recorded Baixa→Belém drive (`node tools/play/route-drive.mjs`, summary in
+`docs/qa/g4-baixa-belem-drive.json`): 6,546 m GPS route from (−60, −250) to (−5990, 1060) driven by
+the QA autopilot in 540 s and arrived 50 m from the goal. 259 samples, 0 below the ground, never fewer
+than 2 wheel contacts, max 15.8 m/s, 17 % of samples on stone setts, 4 impacts (integrity 0.54). The
+two recoveries were the script's own B unsticks behind stopped traffic (Rua do Alecrim and Av. 24 de
+Julho); the fall-through watchdog never fired. Two fixes came out of the drive: building footprints
+that cross a through road for 8 m or more are no longer extruded (`src/game/road-clearance.ts`;
+way/708571908 sat across Rua do Alecrim), and the Almada and Alcântara district radii no longer label
+the Santos waterfront "Almada" (`src/world/districts.ts`). The summary JSON predates the district fix.
+
+Checks at the G4 commit: lint, format and build ok; 86 files / 689 tests pass; smokes 615, 55 and 118
+frames over 30 s (fixture, Lisbon, Bica); `npm run test:e2e` 4 passed. The Lisbon smoke now waits up
+to 15 s for the car to pass 0.5 m/s instead of reading after a fixed 500 ms: under SwiftShader it
+renders about two frames a second, so one cold run had sampled before the car moved.
+
 ## Performance baselines
 
 Fixture budget (`npm run perf:budget -- --skip-build`, SwiftShader, before any G11 work): ready
@@ -226,7 +289,9 @@ numbers to drive down for a 2020-class laptop GPU.
   can). Santa Justa reads as a dark silhouette when backlit; it is cast iron in reality too.
 - Trams on single-track sections can overlap a tram running the other way (both directions use
   their own mapped track where OSM has two). Traffic does not yet yield to trams.
-- Steep streets are physically steep (Rapier on the DEM) but driving feel on hills is G4 work.
+- AI traffic collides at junctions (front/side hits of 3–9 m/s seen in a minute on Avenida da
+  Liberdade) and can stall in narrow streets; with damage on, such cars dent and smoke. Give-way and
+  junction conflict handling is G6 work.
 - Elevador da Glória is shown in service; OSM marks it out of use since the 3 Sep 2025 accident.
   It is presented as everyday heritage transport only — no mission or destruction involves it.
 - Lisbon smoke frame counts vary 130–260 on SwiftShader depending on machine load; G11 measures
@@ -234,7 +299,5 @@ numbers to drive down for a 2020-class laptop GPU.
 
 ## Next
 
-G4: driving feel — weight transfer, wet calçada vs asphalt grip, handbrake turns, steering at
-speed, hill starts, damage (dents, smoke, wreck), vehicle types (hatchback, taxi, van, scooter,
-police, tram cab), stealing traffic cars; deterministic physics tests; recorded Baixa → Belém
-drive.
+G5: on foot — low-poly humans with walk/run/idle and variety; player sprint, jump, climb low walls,
+punch, cover, ragdoll-ish fall; state-machine tests; Rua Augusta crowd screenshots.

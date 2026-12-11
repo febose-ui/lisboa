@@ -181,3 +181,63 @@ describe("line service", () => {
     expect(blocked.cars[0]!.z).toBeLessThan(150 - 6);
   });
 });
+
+describe("driving a tram from the cab", () => {
+  const straight = polylinePath([
+    { x: 0, z: 0 },
+    { x: 0, z: -1000 },
+  ]);
+  const make = () =>
+    createLineService({
+      path: straight,
+      stations: [
+        { id: "a", name: "A", distance: 0 },
+        { id: "b", name: "B", distance: 300 },
+        { id: "c", name: "C", distance: 900 },
+      ],
+      cars: [{ id: "t", distance: 0, direction: 1 }],
+      cruiseMps: 6.5,
+      laneOffset: 0,
+    });
+
+  it("follows the driver's throttle and opens the doors where they stop", () => {
+    const service = make();
+    const car = service.cars[0]! as LineCar;
+    car.manual = 1;
+    for (let i = 0; i < 600; i++) service.step(0.1);
+    expect(car.speed).toBeGreaterThan(6.5); // faster than the timetable's cruise
+    expect(car.speed).toBeLessThanOrEqual(6.5 * 1.3 + 1e-6);
+    // Run on past B, stop short of C, then creep up to the platform.
+    while (car.distance < 870) service.step(0.1);
+    car.manual = -1;
+    for (let i = 0; i < 100 && car.speed > 0; i++) service.step(0.1);
+    expect(car.speed).toBe(0);
+    car.manual = 0.3;
+    while (car.distance < 897) service.step(0.1);
+    car.manual = -1;
+    for (let i = 0; i < 50; i++) service.step(0.1);
+    expect(car.station?.id).toBe("c");
+    expect(car.doorOpen).toBe(true);
+  });
+
+  it("keeps the safety interlock: the cab cannot run into the player", () => {
+    const service = make();
+    const car = service.cars[0]! as LineCar;
+    car.manual = 1;
+    const player = { x: 0, z: -200 };
+    for (let i = 0; i < 900; i++) service.step(0.1, [player]);
+    expect(car.distance).toBeLessThan(200);
+    expect(200 - car.distance).toBeGreaterThan(5);
+    expect(car.speed).toBeLessThan(0.1);
+  });
+
+  it("hands back to the timetable, which carries on to the next stop", () => {
+    const service = make();
+    const car = service.cars[0]! as LineCar;
+    car.manual = 1;
+    while (car.distance < 120) service.step(0.1);
+    car.manual = undefined;
+    for (let i = 0; i < 900 && car.station?.id !== "b"; i++) service.step(0.1);
+    expect(car.station?.id).toBe("b");
+  });
+});

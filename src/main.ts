@@ -1,5 +1,5 @@
 import { SpotLight, Vector3 } from "three";
-import type { PlayerInput, Vec3 } from "./contracts";
+import type { PlayerInput, Vec3, Vehicle } from "./contracts";
 import { createPlayer, createVehicleSystem as createFixtureVehicles } from "./stubs/actors";
 import { createEventBus, createGameClock } from "./stubs/core";
 import { insideBuilding, nearestRoad, safeGroundPoint } from "./game/placement";
@@ -137,13 +137,29 @@ async function boot() {
     position: { ...carStart, y: groundHeight(carStart) },
     heading,
   };
-  const motor = motorPool?.spawn(vehicleOptions);
-  const vehicle = motor ?? createFixtureVehicles(events).spawn(vehicleOptions);
+  /** The player's current car: the starting hatchback or one they took. */
+  let motor = motorPool?.spawn(vehicleOptions);
+  let vehicle: Vehicle = motor ?? createFixtureVehicles(events).spawn(vehicleOptions);
   if (real && motors) {
     const { createSkyReflection } = await import("./stubs/lisbon-reflections");
     motors.setVehicleEnvironment(createSkyReflection(renderer));
   }
-  const motorVisual = motors?.createVehicleVisual(vehicleOptions.type, { castShadow: !software });
+  let motorVisual = motors?.createVehicleVisual(vehicleOptions.type, { castShadow: !software });
+  type OwnedCar = {
+    vehicle: import("./vehicles").VehicleHandle;
+    visual: import("./vehicles").VehicleVisual;
+  };
+  /** Cars the player has left behind; kept physical until far away. */
+  const parked: OwnedCar[] = [];
+  const smoke = motors && real ? motors.createSmokeEmitter(scene) : undefined;
+  /** Stone/asphalt grid for tyre grip, loaded lazily (about 20 kB gzipped). */
+  let surfaces: import("./vehicles").SurfaceGrid | undefined;
+  if (real && motors)
+    void import("./vehicles/lisbon/surfaces.json").then(({ default: data }) => {
+      surfaces = motors.createSurfaceGrid(data);
+    });
+  let wetness = 0;
+  let lastImpactCount = 0;
   /** Headlamp mode for the player's car: automatic at dusk, or forced by L. */
   let headlampMode: "auto" | "on" | "off" = "auto";
   // One unshadowed beam for the player's car; software renderers skip it.
@@ -302,7 +318,54 @@ async function boot() {
     }
     const p = player.state.position;
     const v = vehicle.state.position;
-    if (Math.hypot(p.x - v.x, p.z - v.z) <= 4) vehicle.enter("player");
+    if (Math.hypot(p.x - v.x, p.z - v.z) <= 4) {
+      vehicle.enter("player");
+      return;
+    }
+    const left = parked.find(({ vehicle: car }) => {
+      const at = car.state.position;
+      return Math.hypot(p.x - at.x, p.z - at.z) <= 4;
+    });
+    if (left) {
+      parked.splice(parked.indexOf(left), 1);
+      takeCar(left);
+      return;
+    }
+    const target = traffic?.nearest(p, 4.5);
+    const taken = target && traffic?.steal(target.id);
+    if (taken) {
+      takeCar(taken);
+      flash(
+        taken.vehicle.type === "police"
+          ? "You took a police car. That will not go unnoticed."
+          : `You took the ${taken.vehicle.spec.label.toLowerCase()}. The driver runs off shouting.`,
+      );
+      game!.dataset.stolen = String(Number(game!.dataset.stolen ?? 0) + 1);
+    }
+  }
+  /** Makes `next` the player's car and parks the current one where it stands. */
+  function takeCar(next: OwnedCar) {
+    if (motor && motorVisual) parked.push({ vehicle: motor, visual: motorVisual });
+    motor = next.vehicle;
+    vehicle = next.vehicle;
+    motorVisual = next.visual;
+    lastImpactCount = next.vehicle.impactCount;
+    // Traffic visuals skip shadows; the player's car always casts one.
+    next.visual.group.traverse((object) => {
+      if ("isMesh" in object && object.isMesh) object.castShadow = !software;
+    });
+    if (headlampBeam) {
+      headlampBeam.position.set(0, 0.05, -(next.vehicle.spec.halfExtents.z + 0.25));
+      motorVisual.group.add(headlampBeam, headlampBeam.target);
+    }
+    next.vehicle.enter("player");
+    // Too many abandoned cars: the oldest is towed.
+    while (parked.length > 3) releaseParked(parked.shift()!);
+  }
+  function releaseParked(car: OwnedCar) {
+    scene.remove(car.visual.group);
+    car.visual.dispose();
+    motorPool?.despawn(car.vehicle.id);
   }
   let notice = "";
   let noticeUntil = 0;
@@ -383,7 +446,19 @@ async function boot() {
     (vehicle.state.driverId === "player" ? vehicle.state.position : player.state.position);
   /** QA autopilot: pure pursuit along a polyline at a target speed (m/s). */
   let autopilot:
-    { path: { x: number; z: number }[]; speed: number; offset: number; index: number } | undefined;
+    | {
+        path: { x: number; z: number }[];
+        speed: number;
+        offset: number;
+        index: number;
+        held?: boolean;
+        heldSince?: number;
+        overtakeUntil?: number;
+        /** Signed lateral offset of the last thing that held us (+ right). */
+        blockerSide?: number;
+        overtakeOffset?: number;
+      }
+    | undefined;
   function autopilotCommand(
     pilot: NonNullable<typeof autopilot>,
     state: { position: { x: number; z: number }; heading: number; speedMps: number },
@@ -401,7 +476,8 @@ async function boot() {
       }
     }
     pilot.index = best;
-    const lookahead = 10 + Math.abs(state.speedMps) * 0.9;
+    // Short enough not to cut the Baixa's tight corners through a building.
+    const lookahead = Math.min(18, 5 + Math.abs(state.speedMps) * 0.55);
     let travelled = 0;
     let target = path[Math.min(path.length - 1, best + 1)]!;
     let i = best;
@@ -413,9 +489,21 @@ async function boot() {
     const a = path[Math.max(0, i - 1)]!;
     const b = path[i]!;
     const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+    // Stuck behind a stopped car for 4 s: pull out to the left for 6 s.
+    const now = performance.now();
+    if (pilot.held) pilot.heldSince ??= now;
+    else pilot.heldSince = undefined;
+    if (pilot.heldSince !== undefined && now - pilot.heldSince > 4000) {
+      pilot.overtakeUntil = now + 6000;
+      pilot.heldSince = undefined;
+      // Pass on the side the stopped car leaves open.
+      pilot.overtakeOffset = (pilot.blockerSide ?? 0) > 0 ? -2.6 : 2.6;
+    }
+    const overtaking = (pilot.overtakeUntil ?? 0) > now;
+    const offset = overtaking ? (pilot.overtakeOffset ?? -2.6) : pilot.offset;
     const goal = {
-      x: target.x + (-(b.z - a.z) / l) * pilot.offset,
-      z: target.z + ((b.x - a.x) / l) * pilot.offset,
+      x: target.x + (-(b.z - a.z) / l) * offset,
+      z: target.z + ((b.x - a.x) / l) * offset,
     };
     const desired = Math.atan2(-(goal.x - p.x), -(goal.z - p.z));
     let diff = desired - state.heading;
@@ -423,10 +511,48 @@ async function boot() {
     while (diff < -Math.PI) diff += Math.PI * 2;
     const done = best >= path.length - 2;
     const speed = Math.abs(state.speedMps);
+    // Slow for the sharpest bend in the next 40 m.
+    let bend = 0;
+    let along = 0;
+    for (let j = best + 1; j < path.length - 1 && along < 40; j++) {
+      const ax = path[j]!.x - path[j - 1]!.x;
+      const az = path[j]!.z - path[j - 1]!.z;
+      const bx = path[j + 1]!.x - path[j]!.x;
+      const bz = path[j + 1]!.z - path[j]!.z;
+      along += Math.hypot(ax, az);
+      if (Math.hypot(bx, bz) < 0.5) continue;
+      bend = Math.max(bend, Math.abs(Math.atan2(ax * bz - az * bx, ax * bx + az * bz)));
+    }
+    let limit = pilot.speed * (1 - Math.min(0.7, bend / 1.2));
+    // Brake for anything in our lane ahead: traffic, parked cars, trams.
+    const fx = -Math.sin(state.heading);
+    const fz = -Math.cos(state.heading);
+    const reach = 7 + speed * 1.6;
+    const others = [
+      ...[...(motorPool?.values() ?? [])]
+        .filter((car) => car !== motor && !(overtaking && Math.abs(car.state.speedMps) < 0.5))
+        .map((car) => car.state.position),
+      ...(transit?.obstacles() ?? []),
+    ];
+    if (overtaking) limit = Math.min(limit, 5);
+    for (const o of others) {
+      const dx = o.x - p.x;
+      const dz = o.z - p.z;
+      const ahead = dx * fx + dz * fz;
+      const side = dx * -fz + dz * fx; // + to our right
+      if (ahead > 0 && ahead < reach && Math.abs(side) < 2.3) {
+        const brake = (ahead - 7) * 0.5;
+        if (brake < limit) pilot.blockerSide = side;
+        limit = Math.min(limit, brake);
+      }
+    }
+    pilot.held = limit < 0.5;
+    const slow = done || speed > limit + 1.5;
     return {
       steer: Math.max(-1, Math.min(1, -diff * 2.4)),
-      throttle: done ? 0 : speed < pilot.speed ? 1 : 0,
-      brake: done || speed > pilot.speed + 3,
+      // S brakes while rolling; at a standstill, no pedal lets hill hold keep it.
+      throttle: slow ? (speed > 0.5 ? -1 : 0) : speed < limit ? 1 : 0,
+      brake: false,
     };
   }
   let cameraOverride: { eye: [number, number, number]; look: [number, number, number] } | undefined;
@@ -521,6 +647,20 @@ async function boot() {
         }
       }
     }
+    if (event.code === "KeyG" && ride?.cab) {
+      ride.cab.toggle();
+      ride = transit?.ride();
+      flash(
+        ride?.cab?.driving
+          ? "You have the controls: W power · S brake · H bell · G hand back"
+          : "Back to the timetable",
+      );
+      return;
+    }
+    if (event.code === "KeyH" && ride?.cab?.driving && transit) {
+      audio?.bell(ride.position);
+      return;
+    }
     if (event.code === "KeyF" && landmarks && !vehicle.state.driverId && !ride && !ridingBica) {
       const view = landmarks.viewpoint(player.state.position);
       if (view) {
@@ -593,10 +733,12 @@ async function boot() {
     vehicle.setInputs({
       throttle: driving ? forward : 0,
       steering: steer,
-      brake: motor && (!driving || braking) ? 1 : 0,
+      // S brakes (and reverses once stopped); Space is the handbrake.
+      brake: motor && !driving ? 1 : 0,
       handbrake: braking,
       horn: false,
     });
+    if (ride?.cab?.driving) ride.cab.throttle(forward);
     const movement: PlayerInput = {
       forward: walking ? forward : 0,
       right: walking && input ? steer : 0,
@@ -609,8 +751,14 @@ async function boot() {
     player.setInputs(movement);
     if (chase && input && walking && (input.lookX || input.lookY))
       chase.look(input.lookX, input.lookY);
+    if (motor) {
+      const at = motor.state.position;
+      wetness = motors!.stepWetness(wetness, clock.state.weather.precipitation, frameSeconds);
+      motor.setGrip(motors!.surfaceGrip(surfaces?.at(at.x, at.z) ?? "asphalt", wetness));
+    }
     while (accumulator >= step) {
       vehicle.step(step);
+      for (const car of parked) car.vehicle.step(step);
       if (walking) player.step(step);
       traffic?.step(
         step,
@@ -682,11 +830,49 @@ async function boot() {
     car.rotation.y = v.heading;
     const motorPose = motor?.pose;
     if (motorPose && motors && motorVisual) motors.syncVehicleVisual(motorVisual, motorPose);
+    if (motor && motorPose && motorVisual) {
+      motorVisual.setDamage(motor.dents, motor.state.integrity);
+      if (motor.impactCount !== lastImpactCount) {
+        lastImpactCount = motor.impactCount;
+        const hit = motor.lastImpact;
+        if (hit) {
+          audio?.crash(motor.state.position, Math.min(1, hit.speed / 18));
+          if (motor.wrecked) flash("The car is wrecked. Get out and find another (E near a car)");
+          else if (motor.state.integrity < motors!.SMOKE_INTEGRITY)
+            flash("The engine is smoking: it is losing power");
+        }
+      }
+      const bonnet = motorPose.position;
+      const ahead = motor.spec.halfExtents.z * 0.6;
+      smoke?.emit(
+        motor.id,
+        {
+          x: bonnet.x + motorPose.forward.x * ahead,
+          y: bonnet.y + motorPose.up.y * (motor.spec.halfExtents.y + 0.2),
+          z: bonnet.z + motorPose.forward.z * ahead,
+        },
+        motor.state.integrity,
+        frameSeconds,
+      );
+    }
+    for (let i = parked.length - 1; i >= 0; i--) {
+      const car = parked[i]!;
+      const pose = car.vehicle.pose;
+      motors?.syncVehicleVisual(car.visual, pose);
+      car.visual.setDamage(car.vehicle.dents, car.vehicle.state.integrity);
+      car.visual.setLights(0);
+      smoke?.emit(car.vehicle.id, pose.position, car.vehicle.state.integrity, frameSeconds);
+      if (Math.hypot(pose.position.x - p.x, pose.position.z - p.z) > 400) {
+        parked.splice(i, 1);
+        releaseParked(car);
+      }
+    }
+    smoke?.update(frameSeconds);
     const daylightNow = world?.environment?.state.daylight ?? 1;
     const lamps = Math.min(1, Math.max(0, (0.5 - daylightNow) / 0.3));
     motors?.setVehicleReflections(0.12 + 0.88 * daylightNow);
     const headlamps = headlampMode === "on" ? 1 : headlampMode === "off" || !driving ? 0 : lamps;
-    motorVisual?.setLights(headlamps, driving && keys.has("Space"));
+    motorVisual?.setLights(headlamps, driving && (keys.has("Space") || forward < 0));
     if (headlampBeam) headlampBeam.intensity = 45 * headlamps;
     const roadTraffic = traffic?.draw(lamps);
     if (transit) {
@@ -709,14 +895,17 @@ async function boot() {
       : "WASD walk · Shift run · E enter car";
     if (driving)
       controlText = audio
-        ? "WASD drive · Space brake · H horn · L lights · X look back · B reset · E exit"
-        : "WASD drive · Space brake · L lights · X look back · B reset · E exit";
+        ? "WASD drive · Space handbrake · H horn · L lights · X look back · B reset · E exit"
+        : "WASD drive · Space handbrake · L lights · X look back · B reset · E exit";
     if (roadMap && !ridingBica && !ride) controlText += " · M map · T travel";
     const offer = walking && transit && !bica?.nearby(p) ? transit.boardable(p) : undefined;
-    if (ride)
+    if (ride?.cab?.driving)
+      controlText = `Driving the ${ride.label} · ${(ride.speedMps * 3.6).toFixed(0)} km/h · W power · S brake · H bell · G hand back${ride.canAlight ? " · F get off" : ""}`;
+    else if (ride)
       controlText = ride.canAlight
         ? `${ride.label} · F get off${ride.nextStop ? ` at ${ride.nextStop}` : ""}`
         : `${ride.label} · Next stop: ${ride.nextStop ?? "terminus"}`;
+    if (ride?.cab && !ride.cab.driving) controlText += " · G drive";
     else if (offer) controlText = `F board ${offer.label} · WASD walk`;
     else if (panorama) controlText = `${panorama.name} · F or W to look away`;
     else if (walking && landmarks?.viewpoint(p))
@@ -725,6 +914,12 @@ async function boot() {
       controlText = bicaState?.doorOpen ? "F get off Bica" : "Bica · Get off at the next stop";
     else if (walking && bica?.nearby(p) && bicaState?.doorOpen)
       controlText = "F board Bica · WASD walk";
+    else if (walking && motor && motorPool) {
+      const own = vehicle.state.position;
+      const nearOwn = Math.hypot(own.x - p.x, own.z - p.z) <= 4;
+      const target = nearOwn ? undefined : traffic?.nearest(p, 4.5);
+      if (target) controlText = `E take the ${target.spec.label.toLowerCase()} · WASD walk`;
+    }
     if (now < noticeUntil && !ridingBica) controlText = notice;
     if (controls!.textContent !== controlText) controls!.textContent = controlText;
     const height = ride ? ride.position.y - 1 : groundHeight(p);
@@ -847,8 +1042,8 @@ async function boot() {
     game.dataset.world = "real";
     game.dataset.roadTurnRules = String(world.roadMetadata.turns.length);
     const qaHost = window as Window & { __lisboaQA?: Record<string, unknown> };
-    qaHost.__lisboaQA = {
-      ...qaHost.__lisboaQA,
+    // Merge into any existing hooks by descriptor so getters stay live.
+    const qaHooks = {
       captureRoadSurface: world.captureRoadSurface,
       /** Streams the destination, then places the player (and car when driving). */
       async teleport(x: number, z: number, heading = 0, drive = false) {
@@ -889,6 +1084,21 @@ async function boot() {
       },
       get autopilotIndex() {
         return autopilot?.index ?? -1;
+      },
+      /** Building footprints dropped because a through road runs across them. */
+      async roadClearedBuildings() {
+        return (await import("./stubs/lisbon-landmarks")).roadClearance.removed;
+      },
+      /** Plans the GPS route from the player to a point; returns its polyline. */
+      async routeTo(x: number, z: number) {
+        roadMap?.update(actorPosition(), vehicle.state.heading, 0, clock.state.timeOfDay);
+        const plan = await roadMap?.planTo({ x, z });
+        if (!plan || plan.status !== "ok") return { status: plan?.status ?? "no-map", points: [] };
+        return {
+          status: plan.status,
+          lengthM: Math.round(plan.distanceM),
+          points: plan.points.map((q) => ({ x: +q.x.toFixed(1), z: +q.z.toFixed(1) })),
+        };
       },
       /** Deck centreline of the 25 de Abril bridge, north to south. */
       async bridgePath() {
@@ -935,6 +1145,53 @@ async function boot() {
           }
         }
         return result;
+      },
+      /** Damages the player's car, e.g. to check smoke and wreck visuals. */
+      damageCar(amount: number) {
+        return motor?.damage(amount);
+      },
+      repairCar() {
+        motor?.repair();
+      },
+      /** Traffic vehicles near the player: id, type, distance, speed. */
+      trafficNear(radius = 60) {
+        const p = player.state.position;
+        return [...(motorPool?.values() ?? [])]
+          .filter((car) => car !== motor && !parked.some((left) => left.vehicle === car))
+          .map((car) => ({
+            id: car.id,
+            type: car.type,
+            x: +car.state.position.x.toFixed(1),
+            z: +car.state.position.z.toFixed(1),
+            distance: +Math.hypot(car.state.position.x - p.x, car.state.position.z - p.z).toFixed(
+              1,
+            ),
+            speed: +car.state.speedMps.toFixed(2),
+            integrity: +car.state.integrity.toFixed(3),
+            impacts: car.impactCount,
+            hit: car.lastImpact && [
+              +car.lastImpact.speed.toFixed(2),
+              +car.lastImpact.time.toFixed(2),
+              +car.lastImpact.local.x.toFixed(2),
+              +car.lastImpact.local.z.toFixed(2),
+            ],
+          }))
+          .filter((car) => car.distance <= radius)
+          .sort((a, b) => a.distance - b.distance);
+      },
+      /** Presses E: enter, exit, or take the nearest car. */
+      interact() {
+        interactWithCar();
+      },
+      /** Sets the weather: rain wets the roads (precipitation 0–1). */
+      setRain(precipitation: number) {
+        const weather = clock.state.weather;
+        clock.setWeather({
+          ...weather,
+          kind: precipitation > 0.05 ? "rain" : weather.kind === "rain" ? "clear" : weather.kind,
+          precipitation,
+          cloudCover: Math.max(weather.cloudCover, precipitation),
+        });
       },
       /** Drops the car below the terrain to exercise the fall-through watchdog. */
       sinkCar() {
@@ -989,11 +1246,28 @@ async function boot() {
           y: +pose.position.y.toFixed(2),
           z: +pose.position.z.toFixed(2),
           speed: +(motor?.state.speedMps ?? 0).toFixed(2),
+          heading: +(motor?.state.heading ?? 0).toFixed(3),
+          type: motor?.type,
+          integrity: +(motor?.state.integrity ?? 1).toFixed(3),
+          impacts: motor?.impactCount ?? 0,
+          dents: motor?.dents.length ?? 0,
+          wrecked: motor?.wrecked ?? false,
+          grip: +(motor?.grip ?? 1).toFixed(2),
+          surface: surfaces?.at(pose.position.x, pose.position.z) ?? "asphalt",
+          wetness: +wetness.toFixed(2),
+          slip: +(motor?.slipMps ?? 0).toFixed(2),
+          driving: vehicle.state.driverId === "player",
+          parked: parked.length,
+          smoke: smoke?.active ?? 0,
           contacts: pose.wheels.filter((wheel) => wheel.contact).length,
           onDeck: Number(game!.dataset.wheelsOnDeck ?? 0),
         };
       },
     };
+    qaHost.__lisboaQA = Object.defineProperties(
+      qaHost.__lisboaQA ?? {},
+      Object.getOwnPropertyDescriptors(qaHooks),
+    );
     for (const source of world.sources) {
       const link = document.createElement("a");
       link.href = source.url;

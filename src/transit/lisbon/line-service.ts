@@ -70,6 +70,12 @@ export interface LineCar {
   creep: number;
   /** Increments each time the bell rings. */
   bells: number;
+  /**
+   * Set while the player drives this car from the cab: throttle −1..1. The
+   * timetable is suspended, but the safety interlock still stops the car for
+   * anything on the track.
+   */
+  manual: number | undefined;
   bellTimer: number;
   x: number;
   z: number;
@@ -110,6 +116,7 @@ export function createLineService(options: LineServiceOptions) {
     heldBySoft: 0,
     creep: 0,
     bells: 0,
+    manual: undefined,
     bellTimer: 0,
     x: 0,
     z: 0,
@@ -189,6 +196,10 @@ export function createLineService(options: LineServiceOptions) {
     const dt = Math.min(0.1, Math.max(0, seconds));
     if (!dt) return;
     for (const car of cars) {
+      if (car.manual !== undefined) {
+        driveManually(car, dt, obstacles, soft);
+        continue;
+      }
       if (car.dwell > 0) {
         car.dwell -= dt;
         car.speed = 0;
@@ -249,6 +260,58 @@ export function createLineService(options: LineServiceOptions) {
       } else car.bellTimer = 0;
       place(car);
     }
+  }
+
+  function driveManually(
+    car: LineCar,
+    dt: number,
+    obstacles: readonly Vec2[],
+    soft: readonly Vec2[],
+  ) {
+    car.dwell = 0;
+    const throttle = Math.max(-1, Math.min(1, car.manual ?? 0));
+    const top = cruiseMps * 1.3;
+    if (throttle > 0) {
+      const target = top * throttle;
+      car.speed =
+        car.speed < target
+          ? Math.min(target, car.speed + accelMps2 * 1.2 * dt)
+          : Math.max(target, car.speed - 0.4 * dt);
+    }
+    if (throttle < 0) car.speed = Math.max(0, car.speed + throttle * decelMps2 * 1.8 * dt);
+    if (throttle === 0) car.speed = Math.max(0, car.speed - 0.25 * dt); // coasting
+    const brakingDistance = (car.speed * car.speed) / (2 * decelMps2 * 1.6);
+    const lookahead = brakingDistance + stopGap + 12;
+    const hard = clearance(car, obstacles, lookahead);
+    // AI traffic holds the cab for three seconds, then it nudges through.
+    const yielding = car.creep <= 0 && soft.length ? clearance(car, soft, lookahead) : Infinity;
+    if (yielding < hard && yielding < 1 && car.speed < 0.2 && throttle > 0) car.heldBySoft += dt;
+    else if (yielding >= hard) car.heldBySoft = 0;
+    if (car.heldBySoft > 3) {
+      car.heldBySoft = 0;
+      car.creep = 15;
+    }
+    const free = Math.min(hard, yielding);
+    const interlock = Math.sqrt(2 * decelMps2 * 1.6 * Math.max(0, free - 0.2));
+    car.blocked = interlock < car.speed + 0.01 && free < brakingDistance + 4;
+    car.speed = Math.min(car.speed, interlock);
+    if (car.creep > 0) car.speed = Math.min(car.speed, 1.4);
+    const move = Math.min(car.speed * dt, Math.max(0, free));
+    if (car.creep > 0) car.creep -= move;
+    car.distance = loop
+      ? wrap(car.distance + move)
+      : Math.min(length, Math.max(0, car.distance + move * car.direction));
+    if (!loop && (car.distance <= 0 || car.distance >= length)) car.speed = 0;
+    // Doors open whenever the driver stops at a platform.
+    const at = stations.find(
+      (s) =>
+        Math.abs(forward(s.distance, car.distance)) < 4 ||
+        Math.abs(forward(car.distance, s.distance)) < 4,
+    );
+    car.station = car.speed < 0.3 ? at : undefined;
+    car.doorOpen = car.station !== undefined;
+    if (car.station) car.lastStation = car.station;
+    place(car);
   }
 
   return {

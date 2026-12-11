@@ -258,6 +258,51 @@ export class Ambience {
     }
   }
 
+  /**
+   * A collision: a low thump from filtered noise plus a short metallic
+   * clank, both scaled by `strength` (0–1).
+   */
+  crash(now: number, strength: number, pan = 0, gain = 0.8): void {
+    if (this.disposed) return;
+    const s = Math.max(0, Math.min(1, strength));
+    const panner = this.context.createStereoPanner();
+    panner.pan.value = Math.max(-1, Math.min(1, pan));
+    const level = this.context.createGain();
+    level.gain.value = gain * (0.35 + 0.65 * s);
+    level.connect(panner).connect(this.bus);
+    const thump = this.context.createBufferSource();
+    thump.buffer = this.rumbleNoise;
+    const low = this.context.createBiquadFilter();
+    low.type = "lowpass";
+    low.frequency.value = 180 + 500 * s;
+    const thumpGain = this.context.createGain();
+    applyEnvelope(thumpGain.gain, now, 1, 0.003, 0.25 + 0.35 * s);
+    thump.connect(low).connect(thumpGain).connect(level);
+    thump.start(now);
+    thump.stop(now + 0.8);
+    const crunch = this.context.createBufferSource();
+    crunch.buffer = this.voiceNoise;
+    const band = this.context.createBiquadFilter();
+    band.type = "bandpass";
+    band.frequency.value = 1800;
+    band.Q.value = 0.8;
+    const crunchGain = this.context.createGain();
+    applyEnvelope(crunchGain.gain, now, 0.5 * s, 0.002, 0.18 + 0.2 * s);
+    crunch.connect(band).connect(crunchGain).connect(level);
+    crunch.start(now);
+    crunch.stop(now + 0.6);
+    for (const frequency of [437, 611]) {
+      const clank = this.context.createOscillator();
+      clank.type = "square";
+      clank.frequency.value = frequency;
+      const clankGain = this.context.createGain();
+      applyEnvelope(clankGain.gain, now + 0.01, 0.05 * s, 0.002, 0.22);
+      clank.connect(clankGain).connect(level);
+      clank.start(now);
+      clank.stop(now + 0.4);
+    }
+  }
+
   /** One-shot horn for the player vehicle (car variant of the ambience horn). */
   honk(now: number, pan = 0, gain = 0.5): void {
     if (this.disposed) return;

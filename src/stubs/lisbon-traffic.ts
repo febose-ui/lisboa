@@ -12,6 +12,7 @@ import type {
 import {
   createVehicleVisual,
   syncVehicleVisual,
+  type VehicleHandle,
   type VehicleSystemHandle,
   type VehicleVisual,
 } from "../vehicles";
@@ -111,7 +112,33 @@ export function createLisbonTraffic(
     dirty = false;
   }
 
+  /** The nearest traffic vehicle within `radius` that is slow enough to take. */
+  function nearest(p: Vec3, radius: number) {
+    let best: { id: string; distance: number } | undefined;
+    for (const id of visuals.keys()) {
+      const vehicle = vehicles.get(id);
+      if (!vehicle || vehicle.state.driverId !== null) continue;
+      const { position, speedMps } = vehicle.state;
+      if (Math.abs(speedMps) > 4) continue;
+      const distance = Math.hypot(position.x - p.x, position.z - p.z);
+      if (distance <= radius && (!best || distance < best.distance)) best = { id, distance };
+    }
+    return best && vehicles.get(best.id);
+  }
+
   return {
+    nearest,
+    /**
+     * Hands a traffic vehicle and its visual to the caller (the player is
+     * stealing it): traffic stops driving it and will not despawn it.
+     */
+    steal(id: string): { vehicle: VehicleHandle; visual: VehicleVisual } | undefined {
+      const vehicle = vehicles.get(id);
+      const visual = visuals.get(id);
+      if (!vehicle || !visual || !traffic.release(id)) return undefined;
+      visuals.delete(id);
+      return { vehicle, visual };
+    },
     step(delta: number, focus: Vec3) {
       if (dirty) rebuildGraph();
       traffic.update(delta, focus);

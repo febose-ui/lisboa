@@ -1,0 +1,28 @@
+{
+  "from": [-60, -250],
+  "to": [-5990, 1060],
+  "routeM": 6546,
+  "seconds": 540,
+  "arrived": true,
+  "finalDistanceM": 50.4,
+  "samples": 259,
+  "belowGroundSamples": 0,
+  "minContacts": 2,
+  "recoveries": 2,
+  "unsticks": 2,
+  "impacts": 4,
+  "integrity": 0.542,
+  "maxSpeed": 15.8,
+  "districts": [
+    "baixa",
+    "cais-do-sodre",
+    "almada",
+    "santos",
+    "lapa",
+    "alcantara",
+    "lisboa",
+    "belem"
+  ],
+  "stoneShare": 0.17,
+  "errors": []
+}

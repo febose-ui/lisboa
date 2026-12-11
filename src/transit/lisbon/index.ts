@@ -31,6 +31,14 @@ export interface TransitRide {
   /** Chase-camera distance behind and height above the vehicle. */
   readonly camera: { readonly distance: number; readonly height: number };
   alight(): { position: Vec3; heading: number } | undefined;
+  /** Trams can be driven from the cab; undefined for other vehicles. */
+  readonly cab?: {
+    readonly driving: boolean;
+    /** Takes or hands back the controls. */
+    toggle(): void;
+    /** −1 brake … +1 full power. */
+    throttle(value: number): void;
+  };
 }
 
 export interface KinematicHost {
@@ -504,8 +512,22 @@ export function createLisbonTransit(
           : line.kind === "tram"
             ? { distance: 12, height: 5.5 }
             : { distance: 10, height: 5 },
+      cab:
+        line.kind === "tram"
+          ? {
+              driving: car.manual !== undefined,
+              toggle: () => {
+                car.manual = car.manual === undefined ? 0 : undefined;
+                if (car.manual === undefined) car.lastStation = car.station;
+              },
+              throttle: (value: number) => {
+                if (car.manual !== undefined) car.manual = value;
+              },
+            }
+          : undefined,
       alight: () => {
         if (car.speed >= 0.3) return undefined;
+        car.manual = undefined;
         if (line.kind === "ferry") {
           if (!car.station) return undefined;
           const land = line.landing?.get(car.station.id);

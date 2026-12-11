@@ -285,6 +285,25 @@ export class AudioSystem {
     graph.ambience.bell(graph.context.currentTime + 0.01, pan, gain);
   }
 
+  /** A collision at `position` with `strength` 0–1. */
+  crash(position: Vec3, strength: number): void {
+    const graph = this.graph;
+    if (!graph) return;
+    const listener = this.listener;
+    const dx = position.x - listener.x;
+    const dz = position.z - listener.z;
+    const distance = Math.hypot(dx, dz);
+    const rightX = Math.cos(this.listenerHeading);
+    const rightZ = -Math.sin(this.listenerHeading);
+    const pan = distance > 0.1 ? (dx * rightX + dz * rightZ) / distance : 0;
+    graph.ambience.crash(
+      graph.context.currentTime + 0.005,
+      strength,
+      pan,
+      0.9 / (1 + distance / 15),
+    );
+  }
+
   nextRadioStation(): string | null {
     return this.graph?.deck.next() ?? null;
   }

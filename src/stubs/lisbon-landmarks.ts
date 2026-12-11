@@ -1,3 +1,4 @@
+import { buildingsAcrossRoads } from "../game/road-clearance";
 import { Group, MathUtils, type Scene } from "three";
 import {
   chunkIdAt,
@@ -52,8 +53,14 @@ const modelIds = new Set<string>([
 const archPavementY = 4.3;
 const belemPlatformY = 1.2;
 
+/** Buildings dropped because a through road runs across them, for QA. */
+export const roadClearance = { removed: [] as string[] };
+
 export function prepareLisbonLandmarkChunk(chunk: WorldChunk): WorldChunk {
-  const buildings = chunk.buildings.filter(({ id }) => !modelIds.has(id));
+  const blocking = buildingsAcrossRoads(chunk.buildings, chunk.roads);
+  for (const id of blocking)
+    if (!roadClearance.removed.includes(id)) roadClearance.removed.push(id);
+  const buildings = chunk.buildings.filter(({ id }) => !modelIds.has(id) && !blocking.has(id));
   const { bounds, rows, columns, samples } = chunk.terrain.heightmap;
   if (bounds.maxX < -70 || bounds.minX > 10 || bounds.maxZ < -160 || bounds.minZ > -37) {
     return buildings.length === chunk.buildings.length ? chunk : { ...chunk, buildings };

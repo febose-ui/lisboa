@@ -219,6 +219,19 @@ export function createLisbonRoadMap(
     close() {
       ui?.openMap(false);
     },
+    /**
+     * Plans a driving route from the player to `goal` over the road graph
+     * (loading the map once, without opening it) and shows it as the GPS route.
+     */
+    async planTo(goal: Vec2) {
+      if (!ui) await open();
+      // `open` assigns `ui`; re-read it rather than trust the narrowed type.
+      const map = ui as MapUiHandle | undefined;
+      if (!map) return undefined;
+      map.openMap(false);
+      map.setPlayer(position, heading, speed);
+      return map.planTo(goal);
+    },
     /** Drops the route once the player has travelled to it. */
     clearWaypoint() {
       ui?.setRoute(null);

@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { Vec3, VehicleType } from "../contracts";
 import { buildSculptedBody, mergeByMaterial, type BodyStyle, type SculptedBody } from "./body";
 import { vehicleSpec, type VehicleSpec, type VehicleWheelSpec } from "./specs";
-import type { VehiclePose } from "./vehicle";
+import type { VehicleDent, VehiclePose } from "./vehicle";
 
 /**
  * Original low-poly vehicle art. The hatchback is the Round 1 car; the other
@@ -21,7 +21,68 @@ export interface VehicleVisual {
   readonly wheels: readonly VehicleVisualWheel[];
   /** Lamp glow: 0 off, 1 dipped beam. Brake lamps brighten with `braking`. */
   setLights(headlights: number, braking?: boolean): void;
+  /**
+   * Pushes the body panels in at each dent and chars the paint of a wreck.
+   * Cheap to call every frame: it only rebuilds when the dents change.
+   */
+  setDamage(dents: readonly VehicleDent[], integrity: number): void;
   dispose(): void;
+}
+
+const WRECK_COLOR = new THREE.Color(0x2b2725);
+/** Horizontal reach of a dent, metres. */
+const DENT_RADIUS = 1.05;
+
+/**
+ * Deforms every body mesh (not the wheels) of `root` from its original
+ * vertex positions. Mesh vertices are taken into the root's local frame,
+ * which is the chassis frame used by `VehicleDent`.
+ */
+function deformBody(
+  root: THREE.Object3D,
+  skip: ReadonlySet<THREE.Object3D>,
+  dents: readonly VehicleDent[],
+) {
+  root.updateMatrixWorld(true);
+  const toRoot = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const v = new THREE.Vector3();
+  const matrix = new THREE.Matrix4();
+  const inverse = new THREE.Matrix4();
+  const visit = (object: THREE.Object3D) => {
+    if (skip.has(object)) return;
+    if (object instanceof THREE.Mesh) {
+      const position = object.geometry.getAttribute("position") as
+        THREE.BufferAttribute | undefined;
+      if (position) {
+        const original =
+          (object.userData.restPositions as Float32Array | undefined) ??
+          (object.userData.restPositions = Float32Array.from(position.array as ArrayLike<number>));
+        matrix.multiplyMatrices(toRoot, object.matrixWorld);
+        inverse.copy(matrix).invert();
+        for (let i = 0; i < position.count; i++) {
+          v.set(original[i * 3]!, original[i * 3 + 1]!, original[i * 3 + 2]!).applyMatrix4(matrix);
+          for (const dent of dents) {
+            const d = Math.hypot(v.x - dent.x, v.z - dent.z);
+            if (d >= DENT_RADIUS) continue;
+            const fall = (1 - d / DENT_RADIUS) ** 2;
+            // Roof and sills crumple less than the panels at bumper height.
+            const height = 1 - Math.min(0.6, Math.abs(v.y - dent.y) * 0.5);
+            const push = dent.depth * fall * height;
+            v.x += dent.nx * push;
+            v.z += dent.nz * push;
+            v.y -= push * 0.25;
+          }
+          v.applyMatrix4(inverse);
+          position.setXYZ(i, v.x, v.y, v.z);
+        }
+        position.needsUpdate = true;
+        object.geometry.computeVertexNormals();
+        object.geometry.computeBoundingSphere();
+      }
+    }
+    for (const child of object.children) visit(child);
+  };
+  visit(root);
 }
 
 /**
@@ -146,13 +207,20 @@ function addMotorbikeBody(
   paint: Paint,
   options: VehicleVisualOptions,
 ): void {
+  // A step-through city scooter: low floorboard, a front leg shield with
+  // the headlamp, a rounded rear cowl under the seat and a top box.
   const { y: hy, z: hz } = spec.halfExtents;
-  group.add(box(0.26, 0.3, 1.2, paint.body, 0, hy * 0.35, 0));
-  group.add(box(0.44, 0.1, 0.36, paint.trim, 0, hy * 1.02, hz * 0.34));
-  group.add(box(0.22, 0.14, 0.7, paint.roof, 0, hy * 0.72, hz * 0.2));
-  group.add(box(0.7, 0.06, 0.06, paint.trim, 0, hy * 0.78, -hz * 0.62));
-  group.add(box(0.08, 0.34, 0.55, paint.trim, 0, hy * 0.2, -hz * 0.42));
-  group.add(box(0.16, 0.14, 0.05, paint.headlight, 0, hy * 0.5, -hz * 0.7));
+  group.add(box(0.3, 0.08, 0.72, paint.trim, 0, -hy * 0.35, -hz * 0.05)); // floorboard
+  group.add(box(0.42, 0.62, 0.08, paint.body, 0, hy * 0.25, -hz * 0.5, -0.22)); // leg shield
+  group.add(box(0.14, 0.5, 0.14, paint.body, 0, hy * 0.55, -hz * 0.62, -0.3)); // steering column
+  group.add(box(0.66, 0.05, 0.06, paint.chrome, 0, hy * 1.32, -hz * 0.7)); // handlebar
+  group.add(box(0.2, 0.12, 0.1, paint.body, 0, hy * 1.32, -hz * 0.66)); // headset
+  group.add(box(0.16, 0.12, 0.05, paint.headlight, 0, hy * 1.32, -hz * 0.73));
+  group.add(box(0.4, 0.34, 0.62, paint.body, 0, hy * 0.2, hz * 0.4)); // rear cowl
+  group.add(box(0.32, 0.1, 0.58, paint.trim, 0, hy * 0.73, hz * 0.32)); // seat
+  group.add(box(0.36, 0.26, 0.3, paint.roof, 0, hy * 1.0, hz * 0.82)); // top box
+  group.add(box(0.12, 0.05, 0.04, paint.taillight, 0, hy * 0.36, hz * 0.72));
+  group.add(box(0.3, 0.06, 0.4, paint.body, 0, -hy * 0.02, -hz * 0.66)); // front mudguard
   for (const mesh of group.children) {
     if (mesh instanceof THREE.Mesh) {
       mesh.castShadow = options.castShadow ?? false;
@@ -237,12 +305,42 @@ export function createVehicleVisual(
     group.add(visual.pivot);
     return visual;
   });
+  const wheelPivots = new Set<THREE.Object3D>(wheels.map((wheel) => wheel.pivot));
+  let dentKey = "";
+  let wrecked = false;
+  const paintColors = {
+    body: paint.body.color.clone(),
+    roof: paint.roof.color.clone(),
+  };
   return {
     group,
     wheels,
     setLights(headlights: number, braking = false) {
       paint.headlight.emissiveIntensity = 0.05 + 2.6 * headlights;
       paint.taillight.emissiveIntensity = braking ? 2.4 : 0.08 + 0.9 * headlights;
+    },
+    setDamage(dents, integrity) {
+      const key = dents
+        .map((d) => `${d.x.toFixed(2)},${d.z.toFixed(2)},${d.depth.toFixed(3)}`)
+        .join(";");
+      if (key !== dentKey) {
+        dentKey = key;
+        // Deform in the chassis frame: momentarily drop the world pose.
+        const position = group.position.clone();
+        const quaternion = group.quaternion.clone();
+        group.position.set(0, 0, 0);
+        group.quaternion.identity();
+        deformBody(group, wheelPivots, dents);
+        group.position.copy(position);
+        group.quaternion.copy(quaternion);
+      }
+      const isWreck = integrity <= 0;
+      if (isWreck !== wrecked) {
+        wrecked = isWreck;
+        paint.body.color.copy(paintColors.body).lerp(WRECK_COLOR, isWreck ? 0.8 : 0);
+        paint.roof.color.copy(paintColors.roof).lerp(WRECK_COLOR, isWreck ? 0.8 : 0);
+        paint.glass.color.setHex(isWreck ? 0x111111 : spec.glassColor);
+      }
     },
     dispose() {
       const geometries = new Set<THREE.BufferGeometry>();
