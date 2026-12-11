@@ -21,6 +21,12 @@ and paced tile attachment. Balanced adapts to sustained frame pressure on hardwa
 matched 1080p Tagus view on M4, the 99th-percentile frame interval improved from 33.2 to 16.8 ms.
 The unit baseline is 745 passing tests plus one skip. [Render captures and measurements](docs/handoff-gta-lisbon.md#r6-frame-pacing-and-tagus-rendering-629f3ef)
 
+The R6 street material pass adds projecting limestone sills and cornices, iron balconies, recessed
+window shading, terracotta roof courses, smaller calçada setts and wind-animated grass in mapped
+green spaces. Five matched 1080p Balanced views held approximately 60 fps on Apple M4, and the
+371 m waterfront drive averaged 59.7 fps with no recoveries. The unit baseline is 746 passing
+tests plus one skip. [Rendering report and captures](docs/handoff-gta-lisbon.md#r6-street-materials-and-façade-detail-c9f332a)
+
 | Worker          | Branch            | Round 1 state                      | Merged / blocker                                                                                                                                                                              |
 | --------------- | ----------------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | W01 Geo data    | `w01-data`        | Merged and used in real preview    | `9de6fc6`. The control capture imports, verifies and reproduces the live road release offline.                                                                                                |

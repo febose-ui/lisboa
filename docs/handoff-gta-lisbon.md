@@ -704,6 +704,56 @@ over 25 ms and zero recoveries. The first scripted run stalled near Praça do Co
 was excluded from the moving sample. The strict production fixture budget passed at 338 ms
 ready, 1.34 MB cold transfer and 60 fps. The next GPU benchmark target is a 2020-class laptop.
 
+### R6 street materials and façade detail (`c9f332a`)
+
+- The near building material uses viewer-dependent recessed glazing, timber doors and shutters,
+  stone reveals, grouted azulejos and weathered barrel tiles aligned with roof slopes. True
+  cornices, sills and short iron balconies come from two shared instanced batches. The modelled
+  detail follows the wall layout, has no physics bodies and fades into the surface material with
+  distance. Complex footprints that the roof planner cannot resolve retain flat caps.
+- Terrain, road ribbons and masonry share an original mipmapped detail texture. Pavement has
+  smaller limestone setts with irregular edges, darker joints and lighting relief. The road
+  surface finish is independent of lane paint. Praça do Comércio retains the central fine gravel.
+- Hardware views show short wind-animated grass in mapped parks, lawns and woodland. Stable
+  world-space placement avoids roads, buildings and water. One instance batch follows the camera,
+  and the turf shading spans the whole visible landscape. Software rendering uses the surface
+  material without the close grass and façade geometry.
+
+Canvas captures. [Bica façades](screenshots/r6-materials/bica-houses.jpg) ·
+[Bica rooftops](screenshots/r6-materials/bica-rooftops.jpg) ·
+[Calçada close-up](screenshots/r6-materials/limestone-close.jpg) ·
+[Belém lawn](screenshots/r6-materials/belem-lawn.jpg)
+
+The same five Balanced views ran in Chromium on Apple M4 Metal at 1920 × 1080 and full render
+scale. All samples were between 59.8 and 60.0 fps with a 16.8 ms 99th-percentile frame interval.
+The final geometry added 2,696–21,751 submitted triangles and one or two draw calls in these
+views. Measurements and scripts are under `.cache/material-fidelity/`.
+
+| View          | Triangles before → after | Draw calls before → after |
+| ------------- | -----------------------: | ------------------------: |
+| Bica          |        165,819 → 183,379 |                 173 → 175 |
+| Portas do Sol |        276,204 → 278,900 |                 169 → 170 |
+| Praça paving  |        135,431 → 141,827 |                   74 → 76 |
+| Monsanto      |        119,260 → 135,475 |                   80 → 81 |
+| Belém lawn    |        120,964 → 142,715 |                   92 → 93 |
+
+A 371 m Cais do Sodré drive averaged 59.7 fps with a 16.8 ms p99 while 49–53 tiles streamed.
+It recorded four frame intervals above 25 ms and zero recoveries. Cinematic rendered the Bica
+materials in rain at sunset. The live first-drive check completed Dispatch at Dawn for €75,
+escaped police and recovered from a staged fall-through. These Chromium runs recorded zero
+console or page errors.
+
+Lint, formatting, build and 746 unit tests passed, with one unit skip. Playwright passed four
+scaffold tests with two gated skips. The 30-second smokes recorded 997 fixture frames on
+SwiftShader, 1,801 Lisbon frames on Metal and 1,800 Bica frames on Metal. All three reported
+zero console or page errors. The strict production fixture budget passed twice at 649–766 ms
+ready, 1.34 MB cold transfer and 36–39 fps. SwiftShader rendered the real Bica scene in Fast
+at 960 × 540 and about 4.4 fps with zero reported errors. The hardware measurements cover the
+Apple M4.
+
+Run `npm run dev` and open [LISBOA](http://127.0.0.1:5173/). The
+[Bica start](http://127.0.0.1:5173/?world=lisbon&spot=bica) uses the same port.
+
 ## Performance baselines
 
 Fixture budget (`npm run perf:budget -- --skip-build`, SwiftShader, before any G11 work): ready

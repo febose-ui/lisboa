@@ -9,7 +9,10 @@
 | Overnight lead (R4, `overnight/gta-lisbon-dec11-r4`) | 2026-12-11 02:20 | R4 worktree, G6 onward, gameplay, entry point, QA and milestone docs |
 | Overnight lead (R6, `overnight/gta-lisbon-dec11-r6`) | 2026-12-11 05:47 | R6 worktree only, police consequences integration, gameplay, QA and milestone docs |
 
+
 ## Handoff log
+
+- R6 materials `c9f332a` shipped recessed window shading, instanced iron balconies and stonework, smaller limestone setts and mapped grass. The five 1080p M4 views held about 60 fps, and the 371 m drive averaged 59.7 fps with no recoveries. Lint, formatting, build, 746 unit tests, four browser tests, three smokes and the strict fixture budgets passed. [Handoff and game-canvas captures](../docs/handoff-gta-lisbon.md#r6-street-materials-and-façade-detail-c9f332a)
 
 - R6 frame pacing `629f3ef` shipped the shared Tagus weather rendering, contact shadows, display interpolation, paced tile installation and adaptive hardware scaling. Metal waterfront p99 improved from 33.2 to 16.8 ms at 1080p. A 370 m moving sample averaged 59.9 fps. Lint, formatting, build, 745 unit tests, four browser tests, three smokes and the strict fixture budget passed. See the [handoff](../docs/handoff-gta-lisbon.md#r6-frame-pacing-and-tagus-rendering-629f3ef) for captures and software measurements.
 
