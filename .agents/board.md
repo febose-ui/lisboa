@@ -13,6 +13,8 @@
 
 ## Handoff log
 
+- R8 (2026-12-11 23:10) C14 `87d4d2a`, D1 camera clearance. Recorded 4,443 frames on Prata, Augusta and Ouro with no obstruction, inside or missed frames. 862 unit passes (1 skipped), 4 E2E passes (2 gated), lint, format, build and smokes 1613/278/684 passed. Next D2 night and sunset.
+
 - R8 (2026-12-11 22:58) C13 `b57d5a1`, C14 split main (2619 → 1003 lines), archived reports, replaced three test-only stubs with production systems. 858 unit passes (1 skipped), 4 E2E passes (2 gated), lint, format, build, smokes 1632/369/406, interiors, jobs, chase, HUD and full polish passed. Next D1 signal at (-60,-250).
 
 - R8 (2026-12-11 22:39) C12 `6de9f64`, C13 automatic graphics, visibility, streaming, ground queries and resource lifetime. Recorded closed-road peak interval 133.3 → 49.9 ms. 30-minute memory check passed after furniture and tram rider fixes. Lint, format, build, 858 unit passes (one skipped), 4 E2E passes (2 gated), three smokes 308/351/700, chase and quality passed. Physical laptop still unmeasured. Next C14.

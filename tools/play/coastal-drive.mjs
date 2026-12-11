@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
-import { createWriteStream } from "node:fs";
+import { recordCanvas } from "./canvas-clip.mjs";
 import { mkdir, writeFile } from "node:fs/promises";
-import { finished } from "node:stream/promises";
 import { join } from "node:path";
 import { chromium } from "@playwright/test";
 import { planCoastalDrive } from "./coastal-route.mjs";
@@ -57,45 +56,7 @@ try {
   );
   const canvas = page.locator("#game canvas").first();
   await canvas.screenshot({ path: join(output, "baixa.png") });
-  if (video) {
-    recording = createWriteStream(join(output, "baixa-belem.webm"));
-    await page.exposeFunction(
-      "writeCoastalClip",
-      (bytes) =>
-        new Promise((resolve, reject) => {
-          recording.write(Buffer.from(bytes, "base64"), (error) =>
-            error ? reject(error) : resolve(),
-          );
-        }),
-    );
-    await canvas.evaluate((element) => {
-      const feed = element.captureStream(20);
-      const recorder = new MediaRecorder(feed, {
-        mimeType: "video/webm;codecs=vp8",
-        videoBitsPerSecond: 1_800_000,
-      });
-      let written = Promise.resolve();
-      recorder.ondataavailable = ({ data }) => {
-        written = written.then(async () => {
-          if (data.size === 0) return;
-          const bytes = new Uint8Array(await data.arrayBuffer());
-          let binary = "";
-          for (let i = 0; i < bytes.length; i += 8192)
-            binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
-          await window.writeCoastalClip(btoa(binary));
-        });
-      };
-      window.stopCoastalClip = () =>
-        new Promise((resolve, reject) => {
-          recorder.onstop = () => {
-            for (const track of feed.getTracks()) track.stop();
-            written.then(resolve, reject);
-          };
-          recorder.stop();
-        });
-      recorder.start(1500);
-    });
-  }
+  if (video) recording = await recordCanvas(page, canvas, join(output, "baixa-belem.webm"));
   if (benchmark) {
     await page.waitForTimeout(2000);
     await page.evaluate(() => {
@@ -207,11 +168,7 @@ try {
   console.log(`Arrived in Belém with zero recoveries across ${samples.length} samples`);
 } finally {
   try {
-    if (recording) {
-      await page.evaluate(() => window.stopCoastalClip?.());
-      recording.end();
-      await finished(recording);
-    }
+    await recording?.();
   } finally {
     await browser.close();
     await writeFile(

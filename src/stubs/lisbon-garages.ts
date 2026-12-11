@@ -254,7 +254,7 @@ export function createGarages(
   scene.add(root);
   const material = new MeshLambertMaterial({ vertexColors: true });
   const front = garageFrontGeometry();
-  const fitted = new Map<string, { garage: Garage; group: Group; dispose(): void }>();
+  const fitted = new Map<string, { garage: Garage; group: Group; sign: Mesh; dispose(): void }>();
 
   function fit() {
     for (const site of sites) {
@@ -297,6 +297,7 @@ export function createGarages(
       group.add(sign);
       root.add(group);
       fitted.set(site.id, {
+        sign,
         garage,
         group,
         dispose() {
@@ -312,6 +313,9 @@ export function createGarages(
   const offLoad = streamer.onLoad(() => fit());
 
   return {
+    visitSigns(visit: (object: Mesh) => void) {
+      for (const { sign } of fitted.values()) visit(sign);
+    },
     /** Garages whose doors have been fitted so far. */
     get garages(): Garage[] {
       return [...fitted.values()].map(({ garage }) => garage);

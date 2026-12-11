@@ -15,7 +15,7 @@ The title, pause, controls, story and job text support English and European Port
   player, police and previous graphics work.
 - [C1 through C12](history/lisbon-r7.md) covers the Praça, landmarks, HUD, onboarding, traffic,
   police, missions and interiors. [R8 audit captures](screenshots/r8/) include the first mission,
-  driving, night rain and the unresolved signal obstruction.
+  driving, night rain and the original signal obstruction.
 - [C13 performance](history/lisbon-performance.md) records the hardware, commands, limitations,
   before and after counts and memory diagnostics. [Canvas replay at 12×](screenshots/r8/c13/drive-12x.webm).
   Peak frame interval fell from 133.3 to 49.9 ms in the recorded closed-road benchmark.
@@ -50,6 +50,7 @@ node tools/play/jobs.mjs .cache/play/jobs
 node tools/play/chase.mjs .cache/play/chase
 node tools/play/polish.mjs .cache/play/polish
 node tools/play/quality.mjs
+node tools/play/camera-clearance.mjs .cache/play/camera
 ```
 
 [Browser tools and QA reference](history/lisbon-tools.md). The optional `--quick` flag on
@@ -90,7 +91,8 @@ Earlier gameplay checks and the separate five-star pursuit use live traffic.
 | C11 More missions and side activities | done  | `728c2ad` |
 | C12 Interiors and enterable places    | done  | `6de9f64` |
 | C13 Laptop performance                | done  | `b57d5a1` |
-| C14 Codebase health                   | done  | R8        |
+| C14 Codebase health                   | done  | `87d4d2a` |
+| D1 Driving camera clearance           | done  | R8        |
 
 ## C14 runtime structure
 
@@ -121,6 +123,30 @@ fall-through, then reached Belém with zero drive recoveries and full integrity 
 Lint, formatting, build, 858 unit passes (one skipped), 4 E2E passes (two gated) and all smokes passed
 (1,632/369/406 frames). The controller and PT settings survived reload.
 
+## D1 driving camera
+
+The requested Baixa point (−60, −250) is inside a building. The safe landing was
+(−51.95, −223.83), facing along the cross street. A signal at (−57.418, −222.173)
+was just 1.4 m from the eye. The apparent large red polygon was its lens.
+The wall and terrain boom now has a separate visibility check. A tapered box from
+the eye to the car masks individual signals, lenses, street lights, trees, Praça
+furniture and fitted door signs during the draw. Transforms return before simulation.
+This can pop a prop out briefly. It does not change traffic or collision physics.
+
+[Before](screenshots/r8/d1/before.jpg), [after](screenshots/r8/d1/after.jpg),
+[five stars](screenshots/r8/d1/pursuit.jpg), [4× canvas recording](screenshots/r8/d1/streets-4x.webm)
+and [frame counts](screenshots/r8/d1/results.json). The pursuit used live traffic.
+The three timed drives used empty roads with a separate start per street. Rua do Ouro
+is Rua Áurea in the graph. The QA probe tests camera height, solid walls, visible prop
+bounds, the centre ray and car projection. It does not measure pixel coverage or
+occlusion by other moving vehicles.
+
+Across 4,443 frames over approximately 1,083 m, the audit reported zero inside,
+obstructed, off-screen or missed frames and zero recoveries. It masked props on
+156 frames on Prata and 283 on Ouro. Lint, formatting, build, 862 unit tests
+(one skipped), four end-to-end tests (two gated) and fixture, Lisbon and Bica
+smokes passed with 1,613, 278 and 684 frames respectively.
+
 ## Known issues
 
 - Lisbon smoke on SwiftShader is CPU-starved when run right after another smoke; rerun passes.
@@ -131,8 +157,6 @@ Lint, formatting, build, 858 unit passes (one skipped), 4 E2E passes (two gated)
   their own mapped track where OSM has two). Transit retains its slow fallback when a traffic car obstructs a shared track.
 - Elevador da Glória is shown in service; OSM marks it out of use since the 3 Sep 2025 accident.
   It is presented as everyday heritage transport only — no mission or destruction involves it.
-- A traffic-signal head can sit between the chase camera and the car on Rua da Prata near
-  (−60, −250) (seen in the R7 C10 chase); camera collision ignores signal geometry.
 - Lisbon smoke frame counts vary 130–260 on SwiftShader depending on machine load; G11 measures
   on the GPU instead.
 
@@ -142,6 +166,6 @@ Lint, formatting, build, 858 unit passes (one skipped), 4 E2E passes (two gated)
 
 ## Next
 
-D1 camera clearance comes first, followed by D2 lighting, D3 Belém, D4 vehicles and characters,
+D2 lighting comes next, followed by D3 Belém, D4 vehicles and characters,
 D5 street life, D6 placement and onboarding, D7 story, D8 interactions, D9 weather, D10 audio,
 D11 Almada, D12 accessibility, D13 production and D14 playthrough automation.

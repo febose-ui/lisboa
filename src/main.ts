@@ -18,6 +18,7 @@ import { GAME_SETTINGS_KEY, readPreferences } from "./ui/game-settings";
 import type { GameShell } from "./ui/game-shell";
 import type { createOnboarding } from "./ui/onboarding";
 import { createDisplay } from "./game/display";
+import { createDrivingView } from "./game/camera-clearance";
 import { createGameCamera } from "./game/game-camera";
 import { createStreetAudio } from "./game/street-audio";
 import "./style.css";
@@ -149,6 +150,7 @@ async function boot() {
   const { shell, onboarding, post } = display;
   menu.shell = shell;
   menu.onboarding = onboarding;
+  const clearance = createDrivingView(runtime);
   const viewCamera = createGameCamera(runtime);
   const streetAudio = createStreetAudio(runtime);
   let aerial = false;
@@ -895,8 +897,13 @@ async function boot() {
     }
     world?.updateDistantVisibility(camera);
     const crowdMetrics = crowd?.render(p, frameSeconds, camera);
-    if (post) post.render(environment?.night ?? 0, environment?.wetness ?? 0);
-    else renderer.render(scene, camera);
+    try {
+      if (driving && !aerial && !indoors) clearance.prepare();
+      if (post) post.render(environment?.night ?? 0, environment?.wetness ?? 0);
+      else renderer.render(scene, camera);
+    } finally {
+      clearance.restore();
+    }
     game!.dataset.frame = String(++frames);
     game!.dataset.mode = play.ridingBica || play.ride ? "transit" : driving ? "vehicle" : "on-foot";
     game!.dataset.position = `${p.x.toFixed(2)},${p.z.toFixed(2)}`;

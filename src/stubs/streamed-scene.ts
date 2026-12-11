@@ -1,3 +1,4 @@
+import { tileDistanceSquared } from "../game/active-tiles";
 import { createFrameInstallation } from "../world/streaming/frame-installation";
 import {
   Box3,
@@ -7,6 +8,7 @@ import {
   Matrix4,
   Vector3,
   type Camera,
+  type Object3D,
   type InstancedMesh,
   type Mesh,
   type Scene,
@@ -517,6 +519,16 @@ export async function createStreamedScene(
     captureRoadSurface,
     environment,
     updateDistantVisibility,
+    visitStreetProps(eye: Vector3, centre: Vec2, visit: (object: Object3D) => void) {
+      const reach = 14 + Math.hypot(eye.x - centre.x, eye.z - centre.z);
+      details?.visitStreetProps(eye, reach, visit);
+      for (const [id, tile] of tiles) {
+        if (!tile.signals) continue;
+        const bounds = streamer.loaded.get(id)?.bounds;
+        if (bounds && tileDistanceSquared(eye, bounds) <= reach ** 2)
+          tile.signals.group.children.forEach(visit);
+      }
+    },
     updateSignals(display: (point: Vec2) => SignalDisplay | undefined, focus: Vec2) {
       for (const [id, tile] of tiles) {
         if (!tile.signals) continue;

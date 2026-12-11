@@ -1,4 +1,4 @@
-import { Group, MathUtils, type Scene } from "three";
+import { Group, MathUtils, type Object3D, type Scene } from "three";
 import {
   chunkIdAt,
   type BoundsXZ,
@@ -276,6 +276,15 @@ export function createLisbonDetails(
     dispose() {
       treeLibrary.dispose();
       lampModels?.dispose();
+    },
+    visitStreetProps(focus: Vec2, reach: number, visit: (object: Object3D) => void) {
+      // The Praça batch spans four chunks, owned by the arch tile.
+      tiles.get(archTile)?.furniture?.group.children.forEach(visit);
+      for (const { bounds, trees, streetLamps } of tiles.values()) {
+        if (tileDistanceSquared(focus, bounds) > reach ** 2) continue;
+        if (streetLamps?.group.visible) visit(streetLamps.mesh);
+        if (trees?.group.visible) trees.group.children.forEach(visit);
+      }
     },
     updateVegetation(focus: Vec2) {
       if (!treesDirty && Math.hypot(focus.x - treeFocus.x, focus.z - treeFocus.z) < 10) return;

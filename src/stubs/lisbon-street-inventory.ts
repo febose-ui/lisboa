@@ -167,6 +167,7 @@ export function createInventoryLamps() {
       if (pools) group.add(pools.mesh);
       return {
         group,
+        mesh,
         count: lampPositions.length,
         dispose() {
           mesh.dispose();

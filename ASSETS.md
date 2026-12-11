@@ -119,3 +119,6 @@ the streamed OpenStreetMap data (ODbL).
 R8 traffic at a distance uses a reduced mesh baked from the original LISBOA vehicle bodies
 and simple tyres. The C13 benchmark uses the existing OpenStreetMap road graph and game
 canvas. No external models, textures or audio were added.
+
+The D1 recordings show the game canvas and the existing OpenStreetMap signal placements.
+All camera tests use LISBOA geometry. No models or external footage were imported.

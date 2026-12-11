@@ -180,7 +180,7 @@ export function createInteriors({
   const sets = createInteriorSets(scene);
   const material = new MeshLambertMaterial({ vertexColors: true });
   const fronts = new Map<PlaceSite["kind"], BufferGeometry>();
-  const fitted = new Map<string, { place: InteriorPlace; dispose(): void }>();
+  const fitted = new Map<string, { place: InteriorPlace; sign: Mesh; dispose(): void }>();
 
   function fit() {
     for (const site of sites) {
@@ -233,6 +233,7 @@ export function createInteriors({
         heading: facade.heading,
       };
       fitted.set(site.id, {
+        sign,
         place,
         dispose() {
           root.remove(group);
@@ -294,6 +295,9 @@ export function createInteriors({
   }
 
   return {
+    visitSigns(visit: (object: Mesh) => void) {
+      for (const { sign } of fitted.values()) visit(sign);
+    },
     /** Places fitted so far, garages included. */
     get places() {
       return places();
