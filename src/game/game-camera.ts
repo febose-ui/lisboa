@@ -1,0 +1,188 @@
+import type { GameRuntime } from "./runtime";
+import { Vector3 } from "three";
+import type { PlayerState, Vec3 } from "../contracts";
+
+interface CameraFrame {
+  p: Vec3;
+  heading: number;
+  speedMps: number;
+  driving: boolean;
+  walking: boolean;
+  lookBack: boolean;
+  yawStep: number;
+  pitchStep: number;
+  aerial: boolean;
+  cabView: boolean;
+  visibleWalker: PlayerState;
+  indoors: NonNullable<GameRuntime["interiors"]>["inside"];
+  frameSeconds: number;
+  frames: number;
+}
+
+export function createGameCamera(runtime: GameRuntime) {
+  const {
+    play,
+    camera,
+    walkers,
+    contacts,
+    terrain,
+    groundHeight,
+    walker,
+    flash,
+    tr,
+    startOnTitle,
+    scenic,
+    atBica,
+    rig,
+    chase,
+  } = runtime;
+  /** Miradouro panorama: the camera stands at the balustrade and pans. */
+  let panorama:
+    | { name: string; eye: { x: number; y: number; z: number }; heading: number; t: number }
+    | undefined;
+  function startPanorama(
+    view: NonNullable<ReturnType<NonNullable<GameRuntime["landmarks"]>["viewpoint"]>>,
+  ) {
+    panorama = { name: view.name, eye: view.eye, heading: view.heading, t: 0 };
+    let found: string[] = [];
+    try {
+      found = JSON.parse(localStorage.getItem("lisboa:miradouros") ?? "[]") as string[];
+    } catch {
+      found = [];
+    }
+    if (!found.includes(view.id)) {
+      found.push(view.id);
+      try {
+        localStorage.setItem("lisboa:miradouros", JSON.stringify(found));
+      } catch {
+        // Private mode: discovery just is not remembered.
+      }
+      flash(
+        tr(
+          `${view.name} · miradouro ${found.length} of 5 found`,
+          `${view.name} · miradouro ${found.length} de 5 descobertos`,
+        ),
+      );
+    }
+  }
+  const target = new Vector3();
+  const cameraPosition = new Vector3();
+  const vehicleCameraPivot = new Vector3();
+  const vehicleCameraProbe = walkers?.composeCameraProbes(
+    contacts?.obstacleProbe,
+    walkers.createTerrainCameraProbe(terrain),
+  );
+  let lookingBack = false;
+  let carLook = 0;
+  let carPitch = 0;
+
+  function update({
+    p,
+    heading,
+    speedMps,
+    driving,
+    walking,
+    lookBack,
+    yawStep,
+    pitchStep,
+    aerial,
+    cabView,
+    visibleWalker,
+    indoors,
+    frameSeconds,
+    frames,
+  }: CameraFrame) {
+    const motorPose = play.motor?.pose;
+    const height = play.ride
+      ? play.ride.position.y - 1
+      : driving && play.motor && motorPose
+        ? motorPose.position.y - play.motor.spec.rideHeight
+        : walking && walker
+          ? p.y
+          : groundHeight(p);
+    const recenter = Math.exp(-5 * frameSeconds);
+    carLook = yawStep ? Math.max(-1.6, Math.min(1.6, carLook + yawStep)) : carLook * recenter;
+    carPitch = pitchStep
+      ? Math.max(-0.65, Math.min(0.65, carPitch + pitchStep))
+      : carPitch * recenter;
+    const facing = lookBack ? -1 : 1;
+    const viewHeading = heading + (driving && !lookBack ? carLook : 0);
+    const forwardX = -Math.sin(viewHeading) * facing;
+    const forwardZ = -Math.cos(viewHeading) * facing;
+    const speedCamera = driving ? Math.min(1, Math.abs(speedMps) / 30) : 0;
+    const cameraDistance = aerial ? 150 : (play.ride?.camera.distance ?? 7.1 + speedCamera * 1.4);
+    const targetDistance = aerial ? 80 : 2;
+    target.set(p.x + forwardX * targetDistance, height + 1.4, p.z + forwardZ * targetDistance);
+    cameraPosition.set(
+      p.x - forwardX * cameraDistance,
+      height +
+        (aerial
+          ? 145
+          : (play.ride?.camera.height ?? 4.1 + speedCamera * 0.8) + (driving ? carPitch * 4 : 0)),
+      p.z - forwardZ * cameraDistance,
+    );
+    let cameraShortened = false;
+    if (panorama) {
+      panorama.t += frameSeconds;
+      const yaw = panorama.heading + Math.sin(panorama.t * 0.3) * 0.6;
+      const { eye } = panorama;
+      camera.position.set(eye.x, eye.y, eye.z);
+      camera.lookAt(eye.x - Math.sin(yaw) * 80, eye.y - 14, eye.z - Math.cos(yaw) * 80);
+      if (panorama.t > 21) panorama = undefined;
+    } else if (play.cameraOverride) {
+      camera.position.set(...play.cameraOverride.eye);
+      camera.lookAt(...play.cameraOverride.look);
+    } else if (indoors) {
+      camera.position.copy(indoors.set.camera.eye);
+      camera.lookAt(indoors.set.camera.look);
+    } else if (frames === 0 && startOnTitle && !scenic && !atBica) {
+      camera.position.set(-49, 14, 57);
+      camera.lookAt(-46, 7, -73);
+      if (rig) rig.group.visible = false;
+    } else if (cabView && play.ride?.kind === "tram" && !aerial) {
+      const dx = -Math.sin(play.ride.heading);
+      const dz = -Math.cos(play.ride.heading);
+      camera.position.set(p.x + dx * 4.2, p.y + 1.15, p.z + dz * 4.2);
+      camera.lookAt(p.x + dx * 35, p.y + 0.85, p.z + dz * 35);
+    } else if (chase && walking && !aerial) chase.update(frameSeconds, visibleWalker);
+    else {
+      if (
+        frames === 0 ||
+        lookBack !== lookingBack ||
+        camera.position.distanceToSquared(cameraPosition) > 130 ** 2
+      )
+        camera.position.copy(cameraPosition);
+      else camera.position.lerp(cameraPosition, 1 - Math.exp(-7 * frameSeconds));
+      if (driving && !aerial) {
+        vehicleCameraPivot.set(p.x, height + 1.55, p.z);
+        cameraShortened =
+          walkers?.constrainCameraBoom(
+            camera.position,
+            vehicleCameraPivot,
+            vehicleCameraProbe,
+            0.38,
+          ) ?? false;
+      }
+      camera.lookAt(target);
+    }
+    const nextFov = 54 + (!play.cameraOverride && !aerial && !panorama ? speedCamera * 5 : 0);
+    const fov = camera.fov + (nextFov - camera.fov) * (1 - Math.exp(-4 * frameSeconds));
+    if (Math.abs(fov - camera.fov) > 0.025) {
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+    }
+    lookingBack = lookBack;
+
+    return cameraShortened;
+  }
+  return {
+    update,
+    startPanorama,
+    get panorama() {
+      return panorama;
+    },
+    cancelPanorama() {
+      panorama = undefined;
+    },
+  };
+}

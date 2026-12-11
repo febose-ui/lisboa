@@ -63,23 +63,44 @@ try {
   await notice("New game").click();
   await lesson("walk");
   await shot("first-drive");
-  await hold(["KeyD"], () => lesson("enter"));
-  await page.keyboard.press("KeyE", { delay: 75 });
+  // C8 starts the delivery immediately. Walk to the envelope, continue
+  // north to the arcade, then turn west to the kerb where the car waits.
+  const runUntil = async (key, predicate) => {
+    try {
+      await hold([key, "ShiftLeft"], () =>
+        page.waitForFunction(predicate, null, { timeout: 30000 }),
+      );
+    } catch (error) {
+      console.error("Missed approach", key, await page.evaluate(() => window.__lisboaQA.player));
+      await shot("missed-approach");
+      throw error;
+    }
+  };
+  // Aim at the envelope using the normal mouse drag, keeping clear of
+  // the eastern terrace. A sideways sprint can hit the fixed benches.
+  await page.mouse.move(700, 470);
+  await page.mouse.down();
+  await page.mouse.move(780, 470, { steps: 8 });
+  await page.mouse.up();
+  await runUntil("KeyW", () => window.__lisboaQA.mission.objectiveIndex === 1);
+  await lesson("enter");
+  await shot("dispatch-pickup");
+  await runUntil("KeyW", () => window.__lisboaQA.player.position.z <= -58.5);
+  await runUntil("KeyA", () => window.__lisboaQA.player.position.x <= -39);
+  await runUntil(
+    "KeyW",
+    () => window.__lisboaQA.player.position.z <= window.__lisboaQA.car.z + 2.4,
+  );
+  await page.keyboard.press("KeyE", { delay: 90 });
+  await attribute("mode", "vehicle");
+  assert.equal(await page.evaluate(() => window.__lisboaQA.car.id), "prototype-car");
   await lesson("drive");
   await hold(["KeyW"], () => lesson("brake"));
-  await hold(["Space"], () => lesson("mission"));
-  await notice("Start the delivery").click();
+  await hold(["Space"], () => lesson("menus"));
   await coach.waitFor({ state: "hidden" });
   assert.equal(await page.evaluate(() => localStorage.getItem("lisboa:first-drive")), "1");
-  await attribute("mode", "vehicle");
   await page.keyboard.press("KeyE", { delay: 80 });
   await attribute("mode", "on-foot");
-  await hold(["KeyW", "ShiftLeft"], () =>
-    page.waitForFunction(() => window.__lisboaQA.mission.objectiveIndex === 1, null, {
-      timeout: 20_000,
-    }),
-  );
-  await shot("dispatch-pickup");
   // Place the player on the print shop's approach, then walk through the live delivery trigger.
   await stage(-530, -314);
   await hold(["KeyW"], () =>
@@ -151,6 +172,10 @@ try {
   console.log("Rain, wet paving and fall-through recovery verified.");
 
   if (!quick) {
+    // Match the C13 streaming benchmark. Only the long drive gets a
+    // closed road. All earlier gameplay checks use live civilian traffic.
+    await page.goto(origin + "/?world=lisbon&qa=1&traffic=0");
+    await attribute("state", "ready", 120000);
     const route = await planCoastalDrive(page);
     await page.locator("#graphics-mode").selectOption("fast");
     const { x, z, heading } = route.entry;

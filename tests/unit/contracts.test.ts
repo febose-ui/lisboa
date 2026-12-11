@@ -11,10 +11,12 @@ import {
 } from "../../src/contracts";
 import type { Mission } from "../../src/contracts";
 import schema from "../../src/contracts/mission.schema.json";
-import { createPedestrianSystem, createPlayer, createVehicleSystem } from "../../src/stubs/actors";
+import { createPedestrianSystem } from "../../src/ai/peds";
+import { createPlayer, createVehicleSystem } from "../../src/stubs/actors";
 import { createEntityStore, createEventBus, createGameClock } from "../../src/stubs/core";
-import { createMissionSystem } from "../../src/stubs/missions";
-import { createChunkStreamer, createRoadGraph } from "../../src/stubs/world";
+import { createGameplaySystem } from "../../src/gameplay/runtime";
+import { createChunkStreamer } from "../../src/stubs/world";
+import { createRoadGraph } from "../../src/world/roads";
 
 const start = { x: 120, y: 0, z: 110 };
 const label = { "pt-PT": "Passeio", en: "Walk" };
@@ -47,7 +49,7 @@ describe("shared data", () => {
   });
 });
 
-describe("Phase 0 implementations", () => {
+describe("Runtime and fixture contracts", () => {
   it("notifies listeners on entity changes and supports unsubscribing", () => {
     const bus = createEventBus();
     const entities = createEntityStore(bus);
@@ -99,8 +101,20 @@ describe("Phase 0 implementations", () => {
     expect(streamer.loaded.size).toBe(0);
   });
 
-  it("exposes a bidirectional road and a distance-limited nearest-node lookup", () => {
-    const roads = createRoadGraph();
+  it("exposes a bidirectional road and a distance-limited nearest-node lookup", async () => {
+    const streamer = createChunkStreamer(createEventBus());
+    await streamer.update(start);
+    const edge = streamer.loaded.get("0,0")!.roads[0]!;
+    const roads = createRoadGraph({
+      nodes: [
+        { id: edge.from, position: edge.points[0]! },
+        { id: edge.to, position: edge.points.at(-1)! },
+      ],
+      edges: [edge],
+      junctions: [],
+      trafficLights: [],
+    });
+    streamer.dispose();
     expect(roads.outgoing("stub:west")).toEqual(roads.outgoing("stub:east"));
     expect(roads.outgoing("missing")).toEqual([]);
     expect(roads.nearestNode({ x: 10, z: 110 }, 10)?.id).toBe("stub:west");
@@ -134,7 +148,16 @@ describe("Phase 0 implementations", () => {
   });
 
   it("moves pedestrian fixtures and reacts to a nearby actor", () => {
-    const pedestrians = createPedestrianSystem();
+    const pedestrians = createPedestrianSystem({
+      walkSpeedMps: 1.4,
+      navData: {
+        nodes: [
+          { id: "start", position: start },
+          { id: "end", position: { ...start, x: start.x + 2 } },
+        ],
+        links: [{ from: "start", to: "end" }],
+      },
+    });
     const pedestrian = pedestrians.spawn({ id: "one", position: start, heading: 0 });
     pedestrian.setDestination({ ...start, x: start.x + 2 });
     pedestrian.step(1);
@@ -146,7 +169,7 @@ describe("Phase 0 implementations", () => {
 
   it("completes ordered mission objectives and publishes state", () => {
     const events = createEventBus();
-    const system = createMissionSystem(events);
+    const system = createGameplaySystem({ events, missions: [mission] });
     const changed = vi.fn();
     events.on("mission:change", changed);
     expect(system.start(mission)).toBe(true);

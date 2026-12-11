@@ -1,8 +1,5 @@
 import type {
   EventBus,
-  Pedestrian,
-  PedestrianState,
-  PedestrianSystem,
   PlayerController,
   PlayerInput,
   PlayerState,
@@ -95,57 +92,6 @@ export function createVehicleSystem(events: EventBus): VehicleSystem {
     },
     get: (id) => vehicles.get(id),
     despawn: (id) => vehicles.delete(id),
-  };
-}
-
-export function createPedestrianSystem(): PedestrianSystem {
-  const pedestrians = new Map<string, Pedestrian>();
-
-  return {
-    spawn(options) {
-      if (pedestrians.has(options.id)) throw new Error(`Pedestrian already exists: ${options.id}`);
-      let state: PedestrianState = { ...options, activity: "idle", velocity: zero };
-      let destination: Vec3 | null = null;
-      const pedestrian: Pedestrian = {
-        get state() {
-          return state;
-        },
-        setDestination(value) {
-          destination = value;
-          state = { ...state, activity: value ? "walk" : "idle", velocity: zero };
-        },
-        reactTo() {
-          destination = null;
-          state = { ...state, activity: "react", velocity: zero };
-        },
-        step(deltaSeconds) {
-          if (!destination) return;
-          const dx = destination.x - state.position.x;
-          const dz = destination.z - state.position.z;
-          const distance = Math.hypot(dx, dz);
-          const step = 1.4 * deltaSeconds;
-          if (step >= distance) {
-            state = { ...state, position: destination, activity: "idle", velocity: zero };
-            destination = null;
-            return;
-          }
-          state = {
-            ...state,
-            heading: Math.atan2(-dx, -dz),
-            velocity: { x: (dx * 1.4) / distance, y: 0, z: (dz * 1.4) / distance },
-            position: {
-              x: state.position.x + (dx * step) / distance,
-              y: state.position.y,
-              z: state.position.z + (dz * step) / distance,
-            },
-          };
-        },
-      };
-      pedestrians.set(state.id, pedestrian);
-      return pedestrian;
-    },
-    get: (id) => pedestrians.get(id),
-    despawn: (id) => pedestrians.delete(id),
   };
 }
 

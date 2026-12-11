@@ -90,6 +90,13 @@ try {
   await screenshot("pause");
   await controller(13);
   await controller(0);
+  await screen("missions");
+  await modal.locator("#mission-list").waitFor();
+  await controller(1);
+  await screen("pause");
+  await controller(13);
+  await controller(13);
+  await controller(0);
   await screen("settings");
   await screenshot("settings");
   await modal.getByLabel("Language", { exact: true }).selectOption("pt-PT");

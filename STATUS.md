@@ -8,7 +8,11 @@ The recorded 6.55 km closed-road run had zero intervals above 50 ms, down from t
 All four final 3× CPU probes reached 60 fps after earlier misses in Baixa. A physical 2020
 laptop remains unmeasured. The 30-minute memory run passed after releasing furniture instance
 buffers and evicted pedestrian networks on 28E. Unit baseline is 858 passing, one skipped.
-[Results and methodology](docs/handoff-gta-lisbon.md#r8-c13-performance)
+[Results and methodology](docs/history/lisbon-performance.md#r8-c13-performance)
+
+C14 split runtime setup, car interaction, travel, interiors, police outcomes, camera, audio,
+settings and QA from the frame loop. The entry point is now 1,003 lines, down from 2,619.
+See the [current handoff](docs/handoff-gta-lisbon.md) for checks and the archived reports.
 
 Overnight R6 update: police consequences are live. Patrol cars deploy foot officers who can detain
 the player; detention releases at real PSP stations with a fine, severe injury discharges at real
@@ -22,24 +26,24 @@ The R6 visual pass adds a single skinned player mesh, revised crowds, limestone 
 Bica cabin and a new title composition. Lane paint follows the road surface and Balanced loads a
 smaller post bundle. Dev, production preview and browser QA use port 5173. The four Apple M4
 samples reached 60 fps at 1080p with 8–22% fewer submitted triangles. The unit baseline is
-739 passing tests plus one skip. [Visual report and captures](docs/handoff-gta-lisbon.md#r6-visual-and-performance-pass-ceceb97)
+739 passing tests plus one skip. [Visual report and captures](docs/history/lisbon-g1-r6.md#r6-visual-and-performance-pass-ceceb97)
 
 The R6 frame-pacing pass adds weather reflections, softer contact shadows, interpolated walking
 and paced tile attachment. Balanced adapts to sustained frame pressure on hardware. At the
 matched 1080p Tagus view on M4, the 99th-percentile frame interval improved from 33.2 to 16.8 ms.
-The unit baseline is 745 passing tests plus one skip. [Render captures and measurements](docs/handoff-gta-lisbon.md#r6-frame-pacing-and-tagus-rendering-629f3ef)
+The unit baseline is 745 passing tests plus one skip. [Render captures and measurements](docs/history/lisbon-g1-r6.md#r6-frame-pacing-and-tagus-rendering-629f3ef)
 
 The R6 street material pass adds projecting limestone sills and cornices, iron balconies, recessed
 window shading, terracotta roof courses, smaller calçada setts and wind-animated grass in mapped
 green spaces. Five matched 1080p Balanced views held approximately 60 fps on Apple M4, and the
 371 m waterfront drive averaged 59.7 fps with no recoveries. The unit baseline is 746 passing
-tests plus one skip. [Rendering report and captures](docs/handoff-gta-lisbon.md#r6-street-materials-and-façade-detail-c9f332a)
+tests plus one skip. [Rendering report and captures](docs/history/lisbon-g1-r6.md#r6-street-materials-and-façade-detail-c9f332a)
 
 The R6 street audit fixes vehicle dismounts and walking on elevated decks, including the 25 de Abril
 bridge. Redrawn street and woodland trees use connected branches and lower-detail distant meshes.
 The Monsanto views submitted about 13% fewer triangles, and four Balanced views held about 60 fps on
 Apple M4 at 1080p. The software renderer uses a lower-cost building material and a framebuffer cap.
-[Street audit and captures](docs/handoff-gta-lisbon.md#r6-walkable-decks-trees-and-software-rendering-abfa0b9)
+[Street audit and captures](docs/history/lisbon-g1-r6.md#r6-walkable-decks-trees-and-software-rendering-abfa0b9)
 
 Overnight R7 (`overnight/gta-lisbon-dec11-r7`). C1 fixes the false "Recovered the car" at Praça do
 Comércio. The tile-clipped west wing is now repaired and built with walls and a collider, and the
@@ -144,7 +148,7 @@ Each visit fades to black and back. The doors sit on real façades, and the room
 city above them. `tools/play/interiors.mjs` enters and leaves each place with real key presses.
 
 The unit baseline is 845 passing tests plus one skip (115 files).
-[R7 report](docs/handoff-gta-lisbon.md#r7-c12-interiors-and-enterable-places-2026-12-11)
+[R7 report](docs/history/lisbon-r7.md#r7-c12-interiors-and-enterable-places-2026-12-11)
 
 | Worker          | Branch            | Round 1 state                      | Merged / blocker                                                                                                                                                                              |
 | --------------- | ----------------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -1,0 +1,436 @@
+import type { GameRuntime } from "./runtime";
+import type { Vec3 } from "../contracts";
+import { Frustum, Matrix4, type Object3D, Raycaster, Vector2, Vector3 } from "three";
+import { safeGroundPoint } from "./placement";
+import type { createRecovery } from "./recovery";
+import type { createTravel } from "./travel";
+import type { createVehicleInteraction } from "./vehicle-interaction";
+
+export function installQA(
+  runtime: GameRuntime,
+  {
+    recovery,
+    actorPosition,
+    selectMotor,
+    restoreMissionCheckpoint,
+  }: {
+    recovery: ReturnType<typeof createRecovery>;
+    actorPosition: () => Vec3;
+    selectMotor: ReturnType<typeof createVehicleInteraction>["selectMotor"];
+    restoreMissionCheckpoint: ReturnType<typeof createTravel>["restoreMissionCheckpoint"];
+  },
+) {
+  const {
+    play,
+    world,
+    camera,
+    scene,
+    streamer,
+    groundHeight,
+    player,
+    chase,
+    terrain,
+    clock,
+    crowd,
+    traffic,
+    police,
+    missions,
+    transit,
+    officers,
+    districtHeat,
+    garageSites,
+    owned,
+    starter,
+    interiors,
+    game,
+  } = runtime;
+  if (!world) return;
+  const qaHost = window as Window & { __lisboaQA?: Record<string, unknown> };
+  qaHost.__lisboaQA = {
+    ...qaHost.__lisboaQA,
+    captureRoadSurface: world.captureRoadSurface,
+    /** What the camera sees at a canvas fraction (0–1): object path, hit point and normal. */
+    pick(fx: number, fy: number) {
+      const raycaster = new Raycaster();
+      raycaster.setFromCamera(new Vector2(fx * 2 - 1, 1 - fy * 2), camera);
+      return raycaster
+        .intersectObjects(scene.children, true)
+        .filter((hit) => hit.object.visible)
+        .slice(0, 3)
+        .map((hit) => {
+          const path: string[] = [];
+          for (let o: Object3D | null = hit.object; o; o = o.parent) path.push(o.name || o.type);
+          return {
+            path: path.join(" < "),
+            point: hit.point.toArray().map((v) => +v.toFixed(2)),
+            normal: hit.face?.normal.toArray().map((v) => +v.toFixed(2)),
+            distance: +hit.distance.toFixed(2),
+          };
+        });
+    },
+    /** Streams the destination, then places the player (and car when driving). */
+    async teleport(x: number, z: number, heading = 0, drive = false) {
+      if (![x, z, heading].every(Number.isFinite)) throw new Error("teleport needs finite x, z");
+      play.travelling = true;
+      try {
+        await streamer.update({ x, z });
+      } finally {
+        play.travelling = false;
+      }
+      const safe = safeGroundPoint(streamer.loaded.values(), { x, z }, heading);
+      const goal = { x: safe.x, y: 0, z: safe.z };
+      play.lastStreamFocus = goal;
+      const ground = { ...goal, y: groundHeight(goal) };
+      if (drive && !play.vehicle.state.driverId) play.vehicle.enter("player");
+      if (play.vehicle.state.driverId === "player") play.motor?.reset(ground, safe.heading);
+      else player.teleport(ground, safe.heading);
+      if (chase) chase.yaw = safe.heading;
+      return { x: safe.x, z: safe.z, heading: safe.heading, snapped: safe.snapped };
+    },
+    /** Pins the camera at a world position looking at a target (screenshots); null releases it. */
+    async view(eye: [number, number, number] | null, look?: [number, number, number]) {
+      if (!eye || !look) {
+        play.cameraOverride = undefined;
+        return;
+      }
+      play.travelling = true;
+      try {
+        await streamer.update({ x: eye[0], z: eye[2] });
+      } finally {
+        play.travelling = false;
+      }
+      play.lastStreamFocus = { x: eye[0], y: 0, z: eye[2] };
+      play.cameraOverride = { eye, look };
+    },
+    /** Drives the player's car along `path` (game X/Z) at `speed` m/s, `offset` m right of it. */
+    autopilot(path: { x: number; z: number }[] | null, speed = 15, offset = 0) {
+      play.autopilot = path && path.length > 1 ? { path, speed, offset, index: 0 } : undefined;
+    },
+    get autopilotIndex() {
+      return play.autopilot?.index ?? -1;
+    },
+    /** Deck centreline of the 25 de Abril bridge, north to south. */
+    async bridgePath() {
+      const { bridgeAlignment } = await import("../world/landmarks/lisbon/bridge");
+      return bridgeAlignment().points.map((q) => ({ x: q.x, y: q.y, z: q.z }));
+    },
+    /** Terrain height (no decks) at a point, for landmark and spawn checks. */
+    height(x: number, z: number) {
+      return terrain.getHeightAt(x, z);
+    },
+    /** Loaded road edges within `radius` of a point, with their serialized heights. */
+    roadsNear(x: number, z: number, radius = 30) {
+      const result = [];
+      for (const chunk of streamer.loaded.values()) {
+        for (const edge of chunk.roads) {
+          if (edge.points.some((q) => Math.hypot(q.x - x, q.z - z) < radius))
+            result.push({
+              id: edge.id,
+              cls: edge.class,
+              bridge: edge.bridge,
+              layer: edge.layer,
+              name: edge.name,
+              points: edge.points.map((q) => [+q.x.toFixed(1), +q.y.toFixed(1), +q.z.toFixed(1)]),
+            });
+        }
+      }
+      return result;
+    },
+    /** Loaded building footprints whose centroid lies within `radius`. */
+    buildingsNear(x: number, z: number, radius = 60) {
+      const result = [];
+      for (const chunk of streamer.loaded.values()) {
+        for (const building of chunk.buildings) {
+          const ring = building.footprint.outer;
+          const cx = ring.reduce((sum, q) => sum + q.x, 0) / ring.length;
+          const cz = ring.reduce((sum, q) => sum + q.z, 0) / ring.length;
+          if (Math.hypot(cx - x, cz - z) < radius)
+            result.push({
+              id: building.id,
+              tags: building.tags,
+              centre: [+cx.toFixed(1), +cz.toFixed(1)],
+              ring: ring.map((q) => [+q.x.toFixed(1), +q.z.toFixed(1)]),
+            });
+        }
+      }
+      return result;
+    },
+    /** Loaded landuse areas (parks, parking, squares) whose first vertex lies within `radius`. */
+    areasNear(x: number, z: number, radius = 200) {
+      const result = [];
+      for (const chunk of streamer.loaded.values()) {
+        for (const area of chunk.landuse) {
+          const ring = area.footprint.outer;
+          const cx = ring.reduce((sum, q) => sum + q.x, 0) / ring.length;
+          const cz = ring.reduce((sum, q) => sum + q.z, 0) / ring.length;
+          if (Math.hypot(cx - x, cz - z) < radius)
+            result.push({
+              id: area.id,
+              chunk: chunk.id,
+              tags: area.tags,
+              centre: [+cx.toFixed(1), +cz.toFixed(1)],
+              ring: ring.map((q) => [+q.x.toFixed(1), +q.z.toFixed(1)]),
+            });
+        }
+      }
+      return result;
+    },
+    /** Drops the car below the terrain to exercise the fall-through watchdog. */
+    sinkCar() {
+      const v = play.vehicle.state;
+      play.motor?.reset({ ...v.position, y: v.position.y - 30 }, v.heading);
+    },
+    get recoveries() {
+      return recovery.count;
+    },
+    /** Restores the player's car to full integrity (QA crash runs). */
+    repairCar() {
+      play.motor?.repair();
+    },
+    /** Why the watchdog recovered the car, newest last. */
+    get recoveryLog() {
+      return [...recovery.log];
+    },
+    /** Jumps the clock to `hour` (0–24), for time-of-day soaks (R7 C9). */
+    setHour(hour: number) {
+      if (Number.isFinite(hour)) clock.setTimeOfDay(((hour % 24) + 24) % 24);
+    },
+    get riverGulls() {
+      return crowd?.riverGulls ?? 0;
+    },
+    get trafficVehicles() {
+      return traffic?.snapshots ?? [];
+    },
+    get police() {
+      const state = police?.state;
+      if (!state) return undefined;
+      const snapshots = traffic?.snapshots ?? [];
+      return {
+        ...state,
+        units: state.units.map((unit) => {
+          const snapshot = snapshots.find(({ id }) => id === unit.id);
+          return { ...unit, position: snapshot?.position, speedMps: snapshot?.speedMps };
+        }),
+      };
+    },
+    get mission() {
+      return missions?.snapshot;
+    },
+    /** Stages a checkpoint on the mapped bridge deck for the story route check. */
+    async stageBridge(x: number, y: number, z: number, heading: number) {
+      if (!play.motor) return false;
+      return restoreMissionCheckpoint({
+        position: { x, y: y + play.motor.spec.rideHeight, z },
+        heading,
+        mode: "drive",
+      });
+    },
+    /** Waits for real transit stops without waiting for the trip in wall-clock time. */
+    async advanceTransit(line: string, stop: string, destination?: string) {
+      if (play.travelling) return undefined;
+      const reached = transit?.advanceToStop(line, stop, destination);
+      if (!reached || !play.ride) return reached;
+      play.travelling = true;
+      try {
+        play.ride = transit?.ride();
+        await streamer.update(reached.position);
+        play.lastStreamFocus = reached.position;
+        return reached;
+      } finally {
+        play.travelling = false;
+      }
+    },
+    policeCanSee(position: Vec3) {
+      return police?.canSee(position) ?? false;
+    },
+    get signals() {
+      return traffic?.signalStates() ?? [];
+    },
+    get pedestrians() {
+      return [...(crowd?.agents() ?? [])].map((agent) => agent.state);
+    },
+    get officers() {
+      return [...(officers?.officers ?? [])].map((officer) => ({
+        ...officer.state,
+        unitId: officer.unitId,
+      }));
+    },
+    /** Street musicians on the loaded tiles (R7 C9). */
+    get buskers() {
+      return crowd?.buskers.spots ?? [];
+    },
+    get tramPassengers() {
+      return crowd?.passengers;
+    },
+    /** Praça do Comércio square life: people by role and pose, pigeons and gulls. */
+    get praca() {
+      const host = crowd?.praca;
+      if (!host) return undefined;
+      const people = [...(host.life?.agents() ?? [])];
+      const roles: Record<string, number> = {};
+      for (const person of people) roles[person.role] = (roles[person.role] ?? 0) + 1;
+      return {
+        population: people.length,
+        roles,
+        seated: people.filter((person) => person.pose.sit > 0.8).length,
+        /** People in the camera's view within 120 m. */
+        visible: (() => {
+          camera.updateMatrixWorld();
+          const frustum = new Frustum().setFromProjectionMatrix(
+            new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+          );
+          const point = new Vector3();
+          return people.filter(({ state }) => {
+            point.set(state.position.x, state.position.y + 1, state.position.z);
+            return point.distanceTo(camera.position) < 120 && frustum.containsPoint(point);
+          }).length;
+        })(),
+        cells: host.life?.cellCount ?? 0,
+        birds: host.birds,
+        props: host.props?.stats,
+        parked: host.props?.parked,
+        people: people.map(({ state, role }) => ({
+          id: state.id,
+          role,
+          x: +state.position.x.toFixed(2),
+          z: +state.position.z.toFixed(2),
+          activity: state.activity,
+        })),
+      };
+    },
+    get crowdTiles() {
+      return crowd?.tiles;
+    },
+    /** Tram 28E cars and the current ride, for transit audits. */
+    get transit() {
+      if (!transit) return undefined;
+      return {
+        trams: transit.tramCars.map((c) => ({
+          id: c.id,
+          x: +c.x.toFixed(1),
+          z: +c.z.toFixed(1),
+          distance: +c.distance.toFixed(1),
+          speed: +c.speed.toFixed(2),
+          direction: c.direction,
+          station: c.station?.id,
+          blocked: c.blocked,
+          blocker:
+            c.blocked && c.blocker ? [+c.blocker.x.toFixed(1), +c.blocker.z.toFixed(1)] : undefined,
+          bells: c.bells,
+        })),
+        ride: play.ride && {
+          label: play.ride.label,
+          nextStop: play.ride.nextStop,
+          canAlight: play.ride.canAlight,
+          x: +play.ride.position.x.toFixed(1),
+          z: +play.ride.position.z.toFixed(1),
+        },
+        offer: transit.boardable(player.state.position)?.label,
+      };
+    },
+    /** Kerb point beside the 28E track at a distance along the line. */
+    async tramPoint(distance: number, side = 4) {
+      const { polylinePath } = await import("../transit/lisbon/line-service");
+      const { TRAM_28E } = await import("../transit/lisbon");
+      const q = polylinePath(TRAM_28E.points).at(distance);
+      return { x: q.x - q.tz * side, z: q.z + q.tx * side, heading: Math.atan2(-q.tx, -q.tz) };
+    },
+    /** Reports a witnessed crime of `severity` heat (0.09 speeding … 0.34 collision). */
+    crime(severity: number) {
+      const at = actorPosition();
+      return missions?.reportCrime(districtHeat ? districtHeat.crime(at, severity) : severity)
+        .level;
+    },
+    /** Repaint garages fitted so far and district notoriety (R7 C10). */
+    get garages() {
+      return garageSites?.garages ?? [];
+    },
+    get districtHeat() {
+      return districtHeat?.save() ?? {};
+    },
+    /** Rank vehicles parked so far (R7 C11). */
+    get ranks() {
+      return [...owned.values()]
+        .filter(({ handle }) => handle !== starter)
+        .map(({ handle }) => ({
+          id: handle.id,
+          type: handle.type,
+          x: +handle.state.position.x.toFixed(2),
+          z: +handle.state.position.z.toFixed(2),
+          heading: +handle.state.heading.toFixed(3),
+          driver: handle.state.driverId,
+        }));
+    },
+    /** Puts the walking player into an owned vehicle by id (rank taxi or tuk-tuk). */
+    enterVehicle(id: string) {
+      const target = owned.get(id)?.handle;
+      if (!target || play.vehicle.state.driverId === "player" || play.ride || play.ridingBica)
+        return false;
+      if (!target.enter("player")) return false;
+      selectMotor(target);
+      return true;
+    },
+    /** The place the player is inside, and the doors fitted so far (R7 C12). */
+    get interior() {
+      const inside = interiors?.inside;
+      return inside ? { id: inside.place.id, kind: inside.place.kind } : undefined;
+    },
+    get places() {
+      return interiors?.places ?? [];
+    },
+    get fading() {
+      return interiors?.busy ?? false;
+    },
+    /** The walking player's position and heading. */
+    get player() {
+      const { position, heading } = player.state;
+      return { position: { ...position }, heading };
+    },
+    get hour() {
+      return clock.state.timeOfDay;
+    },
+    get repaints() {
+      return missions?.stat("garage:repaints") ?? 0;
+    },
+    get money() {
+      return missions?.snapshot.moneyEur ?? 0;
+    },
+    addMoney(amountEur: number) {
+      missions?.pay(amountEur);
+      return missions?.snapshot.moneyEur;
+    },
+    injure(amount: number) {
+      missions?.injure(amount);
+      return missions?.health;
+    },
+    get health() {
+      return missions?.health;
+    },
+    get camera() {
+      const { x, y, z } = camera.position;
+      return {
+        x: +x.toFixed(2),
+        y: +y.toFixed(2),
+        z: +z.toFixed(2),
+        fov: +camera.fov.toFixed(1),
+      };
+    },
+    /** Car chassis position, speed and wheel contacts for drive audits. */
+    get car() {
+      const pose = play.motor?.pose;
+      if (!pose) return undefined;
+      return {
+        id: play.motor?.id,
+        type: play.motor?.type,
+        integrity: play.motor?.state.integrity,
+        x: +pose.position.x.toFixed(2),
+        y: +pose.position.y.toFixed(2),
+        z: +pose.position.z.toFixed(2),
+        speed: +(play.motor?.state.speedMps ?? 0).toFixed(2),
+        contacts: pose.wheels.filter((wheel) => wheel.contact).length,
+        colour: play.motorVisual?.paintColour?.(),
+        onDeck: Number(game.dataset.wheelsOnDeck ?? 0),
+      };
+    },
+  };
+}
