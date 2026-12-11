@@ -754,6 +754,56 @@ Apple M4.
 Run `npm run dev` and open [LISBOA](http://127.0.0.1:5173/). The
 [Bica start](http://127.0.0.1:5173/?world=lisbon&spot=bica) uses the same port.
 
+### R6 walkable decks, trees and software rendering (`abfa0b9`)
+
+- Walking and jumping now use a short downward query against the existing Rapier drive-deck
+  collision. The query uses the player's feet elevation so someone on the street below an
+  overpass stays on that street. Vehicle exits try the other side if the first exit misses the
+  deck. The shoreline watchdog also returns a wading player from shallow mapped water.
+- The Monsanto and street trees have tapered trunks joined to the branches, textured bark and
+  foliage, gaps between cutout leaf clusters, and separate pine, eucalyptus,
+  broadleaf and jacaranda shapes. All tiers keep one instance batch per species in each tile,
+  with indexed geometry and lower detail away from the camera.
+- Software rendering uses cheaper diffuse façades and a smaller streaming radius. Its 3D
+  framebuffer is capped at 518,400 pixels. Balanced and Cinematic continue to smooth edges
+  in their post passes. The software renderer in dense streets remains slow.
+
+[Stone pines at Monsanto](screenshots/r6-street-audit/monsanto.jpg) ·
+[Street trees in Chiado](screenshots/r6-street-audit/carmo.jpg) ·
+[On foot on the 25 de Abril bridge](screenshots/r6-street-audit/bridge-on-foot.jpg)
+
+The same four Balanced views in Chromium on Apple M4 Metal held 59.7–60 fps at 1920 × 1080.
+All four had a 16.8 ms 99th-percentile frame interval.
+
+| Fixed view        | Triangles before → after | Draw calls before → after |
+| ----------------- | -----------------------: | ------------------------: |
+| Bica              |        184,695 → 184,928 |                 185 → 180 |
+| Monsanto hillside |        135,475 → 117,693 |                   81 → 81 |
+| Monsanto woodland |        131,698 → 113,916 |                   81 → 81 |
+| Chiado            |        235,137 → 237,352 |                 147 → 129 |
+
+The 960 × 540 software-rendered samples went from 2.0 to 3.8 fps in Bica and from 7.4 to
+13.2 fps in Monsanto. Bica still had a 517 ms 99th-percentile interval. These are short
+samples on SwiftShader. The browser bridge check started with the car supported by deck contacts,
+then exited, walked about 6 m, jumped and landed at about 61 m with zero recoveries. Before the
+fix, exiting at the same point put the player at sea level. The unit regression also checks
+street level under two stacked decks and removes one deck during play.
+
+A 343 m waterfront drive averaged 59.8 fps with a 16.8 ms p99 and zero recoveries. The
+live playthrough completed Dispatch at Dawn, escaped police, tested wet paving and recovered
+from a staged fall-through. The rerun reported zero console or page errors. The first run
+lost the existing dev server after the recovery check, so the rerun owned a fresh server on 5173.
+
+Lint, formatting, build and 747 unit tests passed, with one unit skip. Playwright passed four
+scaffold cases with two gated skips. The 30-second smokes recorded 979 fixture frames,
+1,800 Lisbon frames and 1,800 Bica frames with zero browser errors. The strict production
+fixture budget passed twice at 743–883 ms ready and 1.34 MB cold transfer. The software
+fixture samples ran at 15 and 26 fps with the same nine draw calls and 828 triangles.
+
+Run `npm run dev` if needed and open [LISBOA](http://127.0.0.1:5173/). The
+[Monsanto start](http://127.0.0.1:5173/?world=lisbon&spot=monsanto) uses the same port.
+Matched run reports are in `.cache/street-audit/`.
+
 ## Performance baselines
 
 Fixture budget (`npm run perf:budget -- --skip-build`, SwiftShader, before any G11 work): ready
@@ -782,8 +832,7 @@ numbers to drive down for a 2020-class laptop GPU.
 - Bbox south edge is z = 3090 (38.68° N): the bridge's south end (z ≈ 3118) and Cristo Rei
   (z ≈ 3212) are just outside the streamed terrain. The bridge is bounded by a closed toll barrier
   at z ≈ 3078; Cristo Rei stands on an authored headland block.
-- The player on foot follows the terrain sampler only, so they cannot walk on bridge decks (cars
-  can). Santa Justa reads as a dark silhouette when backlit; it is cast iron in reality too.
+- Santa Justa reads as a dark silhouette when backlit.
 - Trams on single-track sections can overlap a tram running the other way (both directions use
   their own mapped track where OSM has two). Transit retains its slow fallback when a traffic car obstructs a shared track.
 - Elevador da Glória is shown in service; OSM marks it out of use since the 3 Sep 2025 accident.

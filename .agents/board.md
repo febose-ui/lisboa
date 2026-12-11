@@ -9,8 +9,9 @@
 | Overnight lead (R4, `overnight/gta-lisbon-dec11-r4`) | 2026-12-11 02:20 | R4 worktree, G6 onward, gameplay, entry point, QA and milestone docs |
 | Overnight lead (R6, `overnight/gta-lisbon-dec11-r6`) | 2026-12-11 05:47 | R6 worktree only, police consequences integration, gameplay, QA and milestone docs |
 
-
 ## Handoff log
+
+- R6 street audit `abfa0b9` fixed exits and walking on elevated decks, rebuilt tree crowns and branches, and reduced the software renderer's cost. The Monsanto views submitted about 13% fewer triangles at 1080p on M4. Lint, formatting, build, 747 unit tests, four browser tests, three smokes and the strict fixture budgets passed. [Handoff and game-canvas captures](../docs/handoff-gta-lisbon.md#r6-walkable-decks-trees-and-software-rendering-abfa0b9)
 
 - R6 materials `c9f332a` shipped recessed window shading, instanced iron balconies and stonework, smaller limestone setts and mapped grass. The five 1080p M4 views held about 60 fps, and the 371 m drive averaged 59.7 fps with no recoveries. Lint, formatting, build, 746 unit tests, four browser tests, three smokes and the strict fixture budgets passed. [Handoff and game-canvas captures](../docs/handoff-gta-lisbon.md#r6-street-materials-and-façade-detail-c9f332a)
 

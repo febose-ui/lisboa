@@ -27,6 +27,12 @@ green spaces. Five matched 1080p Balanced views held approximately 60 fps on App
 371 m waterfront drive averaged 59.7 fps with no recoveries. The unit baseline is 746 passing
 tests plus one skip. [Rendering report and captures](docs/handoff-gta-lisbon.md#r6-street-materials-and-façade-detail-c9f332a)
 
+The R6 street audit fixes vehicle dismounts and walking on elevated decks, including the 25 de Abril
+bridge. Redrawn street and woodland trees use connected branches and lower-detail distant meshes.
+The Monsanto views submitted about 13% fewer triangles, and four Balanced views held about 60 fps on
+Apple M4 at 1080p. The software renderer uses a lower-cost building material and a framebuffer cap.
+[Street audit and captures](docs/handoff-gta-lisbon.md#r6-walkable-decks-trees-and-software-rendering-abfa0b9)
+
 | Worker          | Branch            | Round 1 state                      | Merged / blocker                                                                                                                                                                              |
 | --------------- | ----------------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | W01 Geo data    | `w01-data`        | Merged and used in real preview    | `9de6fc6`. The control capture imports, verifies and reproduces the live road release offline.                                                                                                |
