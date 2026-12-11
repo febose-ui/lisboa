@@ -95,3 +95,6 @@ The R7 Praça arcade gallery (arches, soffit, shopfronts, lanterns) and the lamp
 original procedural geometry and textures. The gallery follows the mapped OSM wing footprints.
 
 The R7 pedestrian clothing palette is an original choice of flat colours.
+
+The R7 radar is drawn at runtime from the streamed OpenStreetMap data (ODbL). It carries an
+"© OpenStreetMap" line under it, and the full source list is in Pause → Credits.

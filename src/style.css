@@ -201,7 +201,7 @@ body {
 }
 
 .drive-radar canvas {
-  width: clamp(100px, 13vw, 172px);
+  width: clamp(112px, 15.5vw, 206px);
   aspect-ratio: 1;
   border: 1px solid #c2d6c3;
   border-radius: 50%;
@@ -313,6 +313,42 @@ body {
   padding: 0.3rem 0.6rem;
 }
 
+#credits[data-moved] {
+  display: none;
+}
+
+.drive-attribution {
+  color: #dfe9dccc;
+  font-size: 0.6rem;
+  letter-spacing: 0.02em;
+  text-shadow: 0 1px 2px #071516;
+}
+
+.game-menu-sound #sound-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0;
+  background: none;
+  font-size: 0.85rem;
+}
+
+.game-menu #mission-panel {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 0.95rem;
+}
+
+.game-menu #mission-panel > summary {
+  display: none;
+}
+
+.game-menu #mission-panel select {
+  width: 100%;
+}
+
 #game[data-screen]:not([data-screen="play"]) .hud,
 #game[data-screen]:not([data-screen="play"]) .hud-secondary,
 #game[data-screen]:not([data-screen="play"]) .controls,
@@ -400,7 +436,8 @@ body {
 
 .game-menu[data-screen="pause"],
 .game-menu[data-screen="settings"],
-.game-menu[data-screen="credits"] {
+.game-menu[data-screen="credits"],
+.game-menu[data-screen="missions"] {
   place-items: center;
   padding: clamp(0.75rem, 4vh, 3rem);
   background: #0c2022b9;
@@ -415,7 +452,8 @@ body {
 
 .game-menu[data-screen="pause"] .game-menu-panel,
 .game-menu[data-screen="settings"] .game-menu-panel,
-.game-menu[data-screen="credits"] .game-menu-panel {
+.game-menu[data-screen="credits"] .game-menu-panel,
+.game-menu[data-screen="missions"] .game-menu-panel {
   box-sizing: border-box;
   padding: clamp(1.15rem, 4vw, 2rem);
   border-top: 2px solid #efbc82;

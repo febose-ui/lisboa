@@ -25,6 +25,7 @@ import {
   type GameSettings,
 } from "./ui/game-settings";
 import type { GameShell } from "./ui/game-shell";
+import type { RadarBlip } from "./ui/pursuit-hud";
 import type { createOnboarding } from "./ui/onboarding";
 import type { MovingSound } from "./audio";
 import type { GraphicsQuality } from "./stubs/lisbon-post";
@@ -287,7 +288,9 @@ async function boot() {
     audio?.bell(position);
     const p = player.state.position;
     if (Math.hypot(position.x - p.x, position.z - p.z) < 30)
-      flash("Tlim-tlim! The 28E wants its track back");
+      flash(
+        tr("Tlim-tlim! The 28E wants its track back", "Tlim-tlim! O 28E quer a linha de volta"),
+      );
   });
   const [traffic, missions] = await Promise.all([
     motorPool &&
@@ -324,8 +327,11 @@ async function boot() {
               },
             }),
           ),
-          import("./ui/pursuit-hud").then(({ createPursuitHud }) =>
-            createPursuitHud(game, traffic.graph),
+          Promise.all([import("./ui/pursuit-hud"), import("./stubs/lisbon-minimap")]).then(
+            ([{ createPursuitHud }, { createMinimapTiles }]) =>
+              createPursuitHud(game, traffic.graph, {
+                tiles: createMinimapTiles(() => streamer.loaded.values()),
+              }),
           ),
           Promise.all([import("./stubs/lisbon-officers"), import("./gameplay/footpath")]).then(
             ([{ createLisbonOfficers }, { createStreamedFootRouter }]) =>
@@ -554,7 +560,12 @@ async function boot() {
       } catch {
         // Private mode: discovery just is not remembered.
       }
-      flash(`${view.name} · miradouro ${found.length} of 5 found`);
+      flash(
+        tr(
+          `${view.name} · miradouro ${found.length} of 5 found`,
+          `${view.name} · miradouro ${found.length} de 5 descobertos`,
+        ),
+      );
     }
   }
   /** Tram 28E, Glória or a ferry the player is riding. */
@@ -776,11 +787,16 @@ async function boot() {
     const waypoint = roadMap?.waypoint;
     if (travelling || ridingBica || ride) return;
     if (!waypoint) {
-      flash("Set a waypoint on the map first (M, then click a street)");
+      flash(
+        tr(
+          "Set a waypoint on the map first (M, then click a street)",
+          "Marque primeiro um destino no mapa (M e depois clique numa rua)",
+        ),
+      );
       return;
     }
     travelling = true;
-    flash("Travelling…");
+    flash(tr("Travelling…", "A viajar…"));
     try {
       const goal = { x: waypoint.position.x, y: 0, z: waypoint.position.z };
       await streamer.update(goal);
@@ -802,10 +818,21 @@ async function boot() {
       }
       game!.dataset.travel = `${goal.x.toFixed(0)},${goal.z.toFixed(0)}`;
       roadMap?.clearWaypoint();
-      flash("Arrived at the waypoint");
+      flash(tr("Arrived at the waypoint", "Chegou ao destino"));
     } finally {
       travelling = false;
     }
+  }
+  /** The player's parked car, police cars while wanted, and the map waypoint. */
+  function radarBlips(driving: boolean, wanted: number) {
+    const blips: RadarBlip[] = [];
+    if (!driving && motor) blips.push({ ...motor.state.position, kind: "car" });
+    if (wanted > 0)
+      for (const car of traffic?.snapshots ?? [])
+        if (car.type === "police") blips.push({ ...car.position, kind: "police" });
+    const waypoint = roadMap?.waypoint;
+    if (waypoint) blips.push({ ...waypoint.position, kind: "waypoint" });
+    return blips;
   }
   let safeVehicle: { id: string; position: Vec3; heading: number; onDeck: boolean } | undefined;
   let safePlayer = player.state.position;
@@ -1080,7 +1107,11 @@ async function boot() {
           if (chase) chase.yaw = exit.heading;
           ride = undefined;
           cabView = false;
-        } else flash(`Wait for the next stop${ride.nextStop ? `: ${ride.nextStop}` : ""}`);
+        } else
+          flash(
+            tr("Wait for the next stop", "Espere pela próxima paragem") +
+              (ride.nextStop ? `: ${ride.nextStop}` : ""),
+          );
         return;
       }
       if (!bica?.nearby(player.state.position)) {
@@ -1552,6 +1583,7 @@ async function boot() {
         driving,
         route: roadMap?.route ?? [],
         missionPosition: progress?.objective?.position,
+        blips: radarBlips(driving, state.level),
         notice: now < noticeUntil ? notice : undefined,
       });
     }

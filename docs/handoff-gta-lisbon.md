@@ -96,8 +96,8 @@ Checks (all must pass before a commit): `npm run lint`, `npm run format:check`, 
 | C3 Ground and calçada readability     | done  | `9a8abb9` |
 | C4 Landmarks at the spawn             | done  | `2e08afd` |
 | C5 Arcades, façades and light         | done  | `b6961c2` |
-| C6 Characters and reactions           | done  | see C6    |
-| C7 HUD cleanup                        | open  |           |
+| C6 Characters and reactions           | done  | `1aa51ec` |
+| C7 HUD cleanup                        | done  | see C7    |
 | C8 Onboarding and first ten minutes   | open  |           |
 | C9–C14                                | open  |           |
 
@@ -1177,6 +1177,57 @@ Lint, format, build and 779 unit tests (1 skip) passed. The fixture smoke ran 13
 - [West gallery, before → after](screenshots/r7/c6-gallery-floor-before-after.jpg).
 - Lint, format, build and 781 unit tests (1 skip) passed. Smokes ran 1291, 312 and 566 frames with
   zero errors.
+
+## R7 C7: HUD cleanup (2026-12-11)
+
+**What was wrong.**
+
+- The radar drew only the tile-bounded traffic graph as thin lines. At the Praça it showed one
+  stroke on an empty disc, with no blocks, river, car or waypoint.
+- The top right of the screen stacked a Missions drawer, Enable sound / Radio off and an
+  expandable OSM credit on top of the game.
+- Several flash messages stayed in English when the game was set to Portuguese.
+
+**Fixes.**
+
+- **Radar** (`src/stubs/lisbon-minimap.ts`, `src/ui/pursuit-hud.ts`).
+  - Each streamed tile is painted once into a 1.2 px/m canvas:
+    - water, including the tile's `water` polygons;
+    - parks and cemeteries, squares and pedestrian areas, railway land;
+    - building footprints;
+    - streets at their profile width (at least 4 m), cased, coloured by class (motorway, main,
+      street, pedestrian).
+  - The radar draws the nearby tiles with one `drawImage` each, so it now redraws at 30 Hz
+    instead of 7.7 Hz. A 24-tile LRU caches them, and at most one new tile is painted per frame.
+  - Zoom eases from 1.4 px/m on foot to 0.75 px/m at speed.
+  - Blips:
+    - the parked player car;
+    - police cars while wanted;
+    - the mission objective and the map waypoint, which stay pinned to the rim as wedges when
+      off-radar.
+  - The route is drawn with a casing. The canvas is 340 px and shown at up to 206 px.
+  - A small "© OpenStreetMap" line under the radar replaces the HUD credit drawer. Full sources
+    stay in Pause → Credits.
+- **Pause menu** (`game-shell.ts`). In player sessions (no `qa`), Missions gets its own pause view
+  and sound and radio sit under the pause actions. Starting, retrying or loading a mission resumes
+  play. Developer and QA sessions keep the old on-screen panels, which the smokes drive.
+- **PT/EN.** The tram bell, miradouro, waypoint, travel and next-stop messages now follow the
+  language setting. The pause menu, mission view, radar labels and control hints were checked in
+  both languages.
+
+**Verified** in Metal Chromium, player mode:
+
+- [HUD grid](screenshots/r7/c7-hud-grid.jpg): on foot, Pause, Missions, and driving in Portuguese;
+- [radar close-up](screenshots/r7/c7-radar.jpg), with the mission blip, a police blip and the
+  search area.
+
+`perf-lisbon.mjs balanced` held 60 fps at all four spots (Praça 165 draws). Lint, format, build
+and 783 unit tests (1 skip) passed. Smokes ran 1156, 289 and 527 frames with zero errors.
+
+**Open, for C8.**
+
+- The player's car starts on the open Praça facing the crowd. Driving straight off hits people,
+  and both test drives reached five stars within about 4 s.
 
 ## Performance baselines
 

@@ -84,8 +84,15 @@ C6 keeps people and cars apart:
 - red-family shirt colours are down from 4 of 16 to 2 of 16;
 - traffic now brakes for a car left across a curving lane instead of ramming it.
 
-The unit baseline is 779 passing tests plus one skip.
-[R7 report](docs/handoff-gta-lisbon.md#r7-c6-characters-and-reactions-2026-12-11)
+C7 cleans up the HUD:
+
+- the radar shows blocks, streets by class, parks and the river, with blips for the car, the
+  mission, police and the waypoint, and zooms out with speed;
+- Missions, sound and radio moved into the pause menu, leaving the street view clear;
+- the remaining English-only messages follow the PT/EN setting.
+
+The unit baseline is 783 passing tests plus one skip.
+[R7 report](docs/handoff-gta-lisbon.md#r7-c7-hud-cleanup-2026-12-11)
 
 | Worker          | Branch            | Round 1 state                      | Merged / blocker                                                                                                                                                                              |
 | --------------- | ----------------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

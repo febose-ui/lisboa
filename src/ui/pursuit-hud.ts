@@ -3,6 +3,13 @@ import type { createPoliceResponse } from "../gameplay/police";
 import type { GameLanguage } from "./game-settings";
 import { translate } from "./game-shell";
 
+/** Something marked on the radar. Mission and waypoint blips stay on its rim when far. */
+export interface RadarBlip {
+  readonly x: number;
+  readonly z: number;
+  readonly kind: "car" | "police" | "mission" | "waypoint";
+}
+
 interface HudStatus {
   readonly language: GameLanguage;
   readonly health: number;
@@ -11,15 +18,34 @@ interface HudStatus {
   readonly driving: boolean;
   readonly route: readonly Vec2[];
   readonly missionPosition?: Vec2;
+  readonly blips?: readonly RadarBlip[];
   readonly notice?: string;
 }
 
-export function createPursuitHud(game: HTMLElement, graph: RoadGraph) {
+interface RadarOptions {
+  /** Paints the map under the route and blips, in world units. */
+  readonly tiles?: {
+    draw(context: CanvasRenderingContext2D, centre: Vec2, radiusM: number): void;
+  };
+}
+
+const BLIP_COLOURS: Readonly<Record<RadarBlip["kind"], string>> = {
+  car: "#7fd8c8",
+  police: "#5aa8ff",
+  mission: "#ffd785",
+  waypoint: "#f08a5d",
+};
+/** Radar zoom in pixels per metre: close on foot, wider at speed. */
+const WALK_SCALE = 1.4;
+const DRIVE_SCALE = 0.75;
+
+export function createPursuitHud(game: HTMLElement, graph: RoadGraph, radar: RadarOptions = {}) {
   const panel = document.createElement("aside");
   panel.className = "drive-hud";
   panel.innerHTML = `
     <div class="drive-radar">
-      <canvas width="250" height="250" aria-label="Minimap"></canvas>
+      <canvas width="340" height="340" aria-label="Minimap"></canvas>
+      <small class="drive-attribution">© OpenStreetMap</small>
       <output class="pursuit-hud pursuit-stars" aria-live="polite" hidden></output>
       <div class="drive-vitals">
         <meter min="0" max="100" value="100" aria-label="Health"></meter>
@@ -40,6 +66,7 @@ export function createPursuitHud(game: HTMLElement, graph: RoadGraph) {
   const notice = panel.querySelector<HTMLOutputElement>(".drive-notice")!;
   const context = canvas.getContext("2d");
   let nextDraw = 0;
+  let scale = WALK_SCALE;
   let language: GameLanguage | undefined;
   let currency: Intl.NumberFormat | undefined;
   return {
@@ -96,70 +123,129 @@ export function createPursuitHud(game: HTMLElement, graph: RoadGraph) {
       if (!context) return;
       nextDraw -= delta;
       if (nextDraw > 0) return;
-      nextDraw = 0.13;
+      nextDraw = 1 / 30;
       const size = canvas.width;
-      const scale = 0.81;
+      const half = size / 2;
+      // Zoom out with speed so the next junction is on the radar in time.
+      const target =
+        WALK_SCALE +
+        (DRIVE_SCALE - WALK_SCALE) * Math.min(1, Math.max(0, (Math.abs(status.speedMps) - 3) / 22));
+      scale += (target - scale) * Math.min(1, delta * 2.5);
+      const radiusM = half / scale;
       context.fillStyle = "#10282b";
       context.fillRect(0, 0, size, size);
       context.save();
-      context.translate(size / 2, size / 2);
+      context.translate(half, half);
       context.rotate(heading);
       context.scale(scale, scale);
       context.translate(-position.x, -position.z);
-      context.strokeStyle = "#829a91";
-      context.lineWidth = 2.4;
-      context.beginPath();
-      for (const { points } of graph.edges.values()) {
-        const first = points[0];
-        if (!first || Math.hypot(first.x - position.x, first.z - position.z) > 250) continue;
-        context.moveTo(first.x, first.z);
-        for (let i = 1; i < points.length; i++) {
-          const point = points[i]!;
-          context.lineTo(point.x, point.z);
+      if (radar.tiles) {
+        radar.tiles.draw(context, position, radiusM * 1.42);
+      } else {
+        context.strokeStyle = "#829a91";
+        context.lineWidth = 2.4 / scale;
+        context.beginPath();
+        for (const { points } of graph.edges.values()) {
+          if (!points.some((q) => Math.hypot(q.x - position.x, q.z - position.z) < radiusM * 1.5))
+            continue;
+          context.moveTo(points[0]!.x, points[0]!.z);
+          for (let i = 1; i < points.length; i++) context.lineTo(points[i]!.x, points[i]!.z);
         }
+        context.stroke();
       }
-      context.stroke();
       if (status.route.length > 1) {
         context.beginPath();
         context.lineJoin = "round";
         context.lineCap = "round";
-        context.strokeStyle = "#ffd785";
-        context.lineWidth = 5;
+        context.strokeStyle = "#1b2a26";
+        context.lineWidth = 9 / scale;
         for (const [index, point] of status.route.entries()) {
           if (index === 0) context.moveTo(point.x, point.z);
           else context.lineTo(point.x, point.z);
         }
         context.stroke();
-      }
-      if (status.missionPosition) {
-        context.fillStyle = "#ffd785";
-        context.beginPath();
-        context.arc(status.missionPosition.x, status.missionPosition.z, 7, 0, 2 * Math.PI);
-        context.fill();
+        context.strokeStyle = "#ffd785";
+        context.lineWidth = 5 / scale;
+        context.stroke();
       }
       if (response.search) {
         const { center, radius } = response.search;
         context.fillStyle = "#398cff35";
         context.strokeStyle = "#78c1ff";
-        context.lineWidth = 3;
-        context.setLineDash([6, 6]);
+        context.lineWidth = 3 / scale;
+        context.setLineDash([6 / scale, 6 / scale]);
         context.beginPath();
         context.arc(center.x, center.z, radius, 0, 2 * Math.PI);
         context.fill();
         context.stroke();
+        context.setLineDash([]);
       }
       context.restore();
+
+      // Blips are drawn in screen space so they keep their size at any zoom.
+      const blips: RadarBlip[] = [...(status.blips ?? [])];
+      if (status.missionPosition && !blips.some((blip) => blip.kind === "mission"))
+        blips.push({ ...status.missionPosition, kind: "mission" });
+      const cos = Math.cos(heading);
+      const sin = Math.sin(heading);
+      // Marker sizes were tuned on a 250 px canvas.
+      const u = size / 250;
+      const rim = half - 14 * u;
+      for (const blip of blips) {
+        const dx = (blip.x - position.x) * scale;
+        const dz = (blip.z - position.z) * scale;
+        let x = dx * cos - dz * sin;
+        let y = dx * sin + dz * cos;
+        const out = Math.hypot(x, y);
+        const pinned = blip.kind === "mission" || blip.kind === "waypoint";
+        if (out > rim) {
+          if (!pinned) continue;
+          x = (x / out) * rim;
+          y = (y / out) * rim;
+        }
+        context.fillStyle = BLIP_COLOURS[blip.kind];
+        context.strokeStyle = "#0b1715";
+        context.lineWidth = 2.5;
+        context.beginPath();
+        if (out > rim) {
+          // A wedge on the rim pointing at the off-radar target.
+          const angle = Math.atan2(y, x);
+          context.moveTo(half + x + Math.cos(angle) * 9 * u, half + y + Math.sin(angle) * 9 * u);
+          context.lineTo(
+            half + x + Math.cos(angle + 2.3) * 8 * u,
+            half + y + Math.sin(angle + 2.3) * 8 * u,
+          );
+          context.lineTo(
+            half + x + Math.cos(angle - 2.3) * 8 * u,
+            half + y + Math.sin(angle - 2.3) * 8 * u,
+          );
+          context.closePath();
+        } else if (blip.kind === "car") {
+          context.roundRect(half + x - 7 * u, half + y - 5 * u, 14 * u, 10 * u, 3 * u);
+        } else if (blip.kind === "police") {
+          context.arc(half + x, half + y, 6 * u, 0, 2 * Math.PI);
+        } else {
+          context.arc(half + x, half + y, 8.5 * u, 0, 2 * Math.PI);
+        }
+        context.fill();
+        context.stroke();
+      }
+
       context.fillStyle = "#fff4d8";
-      context.font = "bold 15px system-ui";
+      context.font = "bold 19px system-ui";
       context.textAlign = "center";
       context.textBaseline = "middle";
-      const r = size / 2 - 13;
-      context.fillText("N", size / 2 + Math.sin(heading) * r, size / 2 - Math.cos(heading) * r);
+      const r = half - 13 * u;
+      context.fillText("N", half + Math.sin(heading) * r, half - Math.cos(heading) * r);
+      context.strokeStyle = "#0b1715";
+      context.lineWidth = 2.5;
       context.beginPath();
-      context.moveTo(size / 2, size / 2 - 12);
-      context.lineTo(size / 2 + 8, size / 2 + 9);
-      context.lineTo(size / 2 - 8, size / 2 + 9);
+      context.moveTo(half, half - 12 * u);
+      context.lineTo(half + 8 * u, half + 9 * u);
+      context.lineTo(half, half + 4 * u);
+      context.lineTo(half - 8 * u, half + 9 * u);
       context.closePath();
+      context.stroke();
       context.fill();
     },
   };

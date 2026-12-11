@@ -6,7 +6,7 @@ import {
 } from "./game-settings";
 import type { GeoSource } from "../contracts";
 
-type Screen = "title" | "pause" | "settings" | "credits";
+type Screen = "title" | "pause" | "settings" | "credits" | "missions";
 type Copy = readonly [en: string, pt: string];
 
 const WORDS: Readonly<Record<string, Copy>> = {
@@ -40,6 +40,8 @@ const WORDS: Readonly<Record<string, Copy>> = {
   startMap: ["Start / Y", "Start / Y"],
   city: ["City", "Cidade"],
   credits: ["Credits", "Créditos"],
+  missions: ["Missions", "Missões"],
+  sound: ["Sound and radio", "Som e rádio"],
   artwork: [
     "Original LISBOA game, models, environments and music.",
     "Jogo, modelos, ambientes e música originais de LISBOA.",
@@ -83,9 +85,17 @@ export function createGameShell(options: Options) {
         <h2 data-copy="paused"></h2>
         <div class="game-menu-actions">
           <button type="button" data-action="resume" data-copy="resume"></button>
+          <button type="button" data-action="missions" data-copy="missions" hidden></button>
           <button type="button" data-action="settings" data-copy="settings"></button>
           <button type="button" data-action="credits" data-copy="credits"></button>
         </div>
+        <div class="game-menu-sound" hidden><h3 data-copy="sound"></h3></div>
+      </section>
+      <section data-view="missions" hidden>
+        <header class="game-settings-header">
+          <h2 data-copy="missions"></h2>
+          <button type="button" data-action="back" data-copy="back"></button>
+        </header>
       </section>
       <section data-view="settings" hidden>
         <header class="game-settings-header">
@@ -155,6 +165,24 @@ export function createGameShell(options: Options) {
       if (control) city.append(control);
     }
   }
+  // Players get a clean HUD: missions and sound live in the pause menu (R7 C7).
+  // Developer and QA sessions keep them on screen, where the smokes drive them.
+  if (options.game.dataset.developer === "false") {
+    const missions = document.getElementById("mission-panel");
+    const missionsView = panel.querySelector<HTMLElement>('[data-view="missions"]');
+    if (missions instanceof HTMLDetailsElement && missionsView) {
+      missions.open = true;
+      missionsView.append(missions);
+      panel.querySelector<HTMLElement>('[data-action="missions"]')?.removeAttribute("hidden");
+    }
+    const sound = document.getElementById("sound-controls");
+    const soundSlot = panel.querySelector<HTMLElement>(".game-menu-sound");
+    if (sound && soundSlot) {
+      soundSlot.append(sound);
+      soundSlot.hidden = false;
+    }
+    document.getElementById("credits")?.setAttribute("data-moved", "");
+  }
   let settings = options.initial;
   let screen: Screen | undefined;
   let menuReturn: Screen = "pause";
@@ -203,14 +231,27 @@ export function createGameShell(options: Options) {
   }
 
   function back() {
-    if (screen === "settings" || screen === "credits") show(menuReturn);
+    if (screen === "missions") show("pause");
+    else if (screen === "settings" || screen === "credits") show(menuReturn);
     else if (screen === "pause") show();
     else if (!screen && !options.closeMap()) show("pause");
   }
 
   panel.addEventListener("click", (event) => {
+    // Starting, retrying or loading a mission goes straight back to the street.
+    if (
+      screen === "missions" &&
+      event.target instanceof Element &&
+      event.target.closest("#mission-start, #mission-retry, #mission-load")
+    ) {
+      show();
+      return;
+    }
     const target = event.target instanceof Element ? event.target.closest("[data-action]") : null;
     switch (target?.getAttribute("data-action")) {
+      case "missions":
+        show("missions");
+        break;
       case "new":
       case "continue":
         options.onStart(target.getAttribute("data-action") === "continue");
