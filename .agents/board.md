@@ -10,6 +10,8 @@
 
 ## Handoff log
 
+- Overnight lead R4 G10 `cfbd177` added spatial sirens, tram motors, impacts, footsteps and tyre slip, plus three original radio stations. The real browser and offline graph checks passed. G11 covers city performance.
+
 - Overnight lead R4 G9 `0df7e2b` added the title and pause flow, persistent driving HUD and GPS, bilingual settings and controller navigation. The browser check covers loading, title, settings, pause and map. G10 covers original audio.
 
 - Overnight lead R4 G8 `5fc748b` added eight Lisbon story routes, a live mission card, retry checkpoints, taxi conditions and collectible azulejos. The scripted playthrough saves and reloads all eight completions. G9 covers the HUD, title and settings.
