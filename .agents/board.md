@@ -10,7 +10,7 @@
 
 ## Handoff log
 
-- Overnight lead R4 G7 wired witnessed crime, police routing and the search minimap. The scripted pursuit reached three stars and escaped on foot. G8 covers story missions, checkpoints and rewards.
+- Overnight lead R4 G7 `d38849f` wired witnessed crime, police routing and the search minimap. The scripted pursuit reached three stars and escaped on foot. G8 covers story missions, checkpoints and rewards.
 
 - Overnight lead R4 G6 `3a5a876` added mapped traffic phases, hazard-aware drivers and tile-local pavement and tram trips. The 600-second simulation and the Chromium signal and boarding checks passed. G7 covers witnessed crimes and patrol pursuit.
 - Overnight lead R3 G5 `416513e` added animated crowds, Rua Augusta foot traffic, vaults, cover, punches and vehicle knockdown. 676 tests and the three smokes passed. G6 covers traffic signals, yielding, crossings and tram riders.
