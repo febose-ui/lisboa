@@ -1,6 +1,7 @@
 import { Group, MathUtils, type Scene } from "three";
 import {
   chunkIdAt,
+  type BoundsXZ,
   type ChunkId,
   type ChunkStreamer,
   type RoadEdge,
@@ -107,6 +108,7 @@ export function createLisbonDetails(
   terrain: TerrainSampler,
   streamer: ChunkStreamer,
   streetInventoryAvailable: boolean,
+  hardware: boolean,
 ) {
   const lampModels = streetInventoryAvailable ? createInventoryLamps() : undefined;
   const treeLibrary = createVegetationLibrary();
@@ -119,6 +121,8 @@ export function createLisbonDetails(
       statue?: ReturnType<typeof buildDomJoseStatue>;
       furniture?: BuiltFurniture;
       trees?: BuiltVegetation;
+      treeBounds?: BoundsXZ;
+      near: boolean;
       streetTrees: number;
       streetLamps?: LampBatch;
       inventory?: StreetInventoryTile;
@@ -128,6 +132,8 @@ export function createLisbonDetails(
   let streetTreeCount = 0;
   let streetLampCount = 0;
   let lampGlow = 0;
+  let treesDirty = true;
+  let treeFocus: Vec2 = { x: Infinity, z: Infinity };
   return {
     attach(chunk: WorldChunk, inventory?: StreetInventoryTile) {
       const group = new Group();
@@ -162,22 +168,30 @@ export function createLisbonDetails(
               streetTrees.every(({ x, z }) => (x - tree.x) ** 2 + (z - tree.z) ** 2 > 6 ** 2),
           )
         : [];
-      const trees =
-        placements.length || streetTrees.length
-          ? buildVegetation([...streetTrees, ...placements], {
-              lod: chunk.lod === 0 ? (streetTrees.length ? 1 : 0) : 2,
-              library: treeLibrary,
-            })
-          : undefined;
+      const stems = [...streetTrees, ...placements];
+      const trees = stems.length
+        ? buildVegetation(stems, { lod: 2, library: treeLibrary })
+        : undefined;
+      let treeBounds: BoundsXZ | undefined;
       if (trees) {
-        if (streetTrees.length || chunk.lod > 0) {
-          trees.group.traverse((part) => {
-            part.castShadow = false;
-          });
+        let minX = Infinity,
+          minZ = Infinity,
+          maxX = -Infinity,
+          maxZ = -Infinity;
+        for (const { x, z } of stems) {
+          minX = Math.min(minX, x);
+          minZ = Math.min(minZ, z);
+          maxX = Math.max(maxX, x);
+          maxZ = Math.max(maxZ, z);
         }
+        treeBounds = { minX, minZ, maxX, maxZ };
+        trees.group.traverse((part) => {
+          part.castShadow = false;
+        });
         group.add(trees.group);
         treeCount += trees.stats.instances;
         streetTreeCount += streetTrees.length;
+        treesDirty = true;
       }
       const streetLamps = inventory && lampModels?.build(inventory.lamps, chunk, terrain);
       if (streetLamps) {
@@ -191,6 +205,8 @@ export function createLisbonDetails(
           landmark,
           statue,
           trees,
+          treeBounds,
+          near: chunk.lod === 0,
           streetTrees: streetTrees.length,
           streetLamps,
           inventory,
@@ -219,6 +235,28 @@ export function createLisbonDetails(
     dispose() {
       treeLibrary.dispose();
       lampModels?.dispose();
+    },
+    updateVegetation(focus: Vec2) {
+      if (!treesDirty && Math.hypot(focus.x - treeFocus.x, focus.z - treeFocus.z) < 10) return;
+      treesDirty = false;
+      treeFocus = { x: focus.x, z: focus.z };
+      for (const { trees, treeBounds, near, streetTrees } of tiles.values()) {
+        if (!near || !trees || !treeBounds) continue;
+        const dx = Math.max(treeBounds.minX - focus.x, 0, focus.x - treeBounds.maxX);
+        const dz = Math.max(treeBounds.minZ - focus.z, 0, focus.z - treeBounds.maxZ);
+        const distance = Math.hypot(dx, dz);
+        const lod =
+          hardware && distance < (trees.lod === 0 ? 54 : 42)
+            ? 0
+            : distance < (hardware ? 116 : 62) + (trees.lod === 1 ? 12 : 0)
+              ? 1
+              : 2;
+        if (lod === trees.lod) continue;
+        trees.setLod(lod);
+        trees.group.traverse((part) => {
+          part.castShadow = hardware && lod === 0 && !streetTrees;
+        });
+      }
     },
     update(daylight: number) {
       lampGlow = 1 - daylight;

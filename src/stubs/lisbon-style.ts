@@ -5,6 +5,7 @@ import {
   DataTexture,
   LinearFilter,
   LinearMipmapLinearFilter,
+  MeshLambertMaterial,
   MeshStandardMaterial,
   RedFormat,
   type Texture,
@@ -353,14 +354,73 @@ const facadeColor = /* glsl */ `
   }
 `;
 
-export function createLisbonBuildingMaterial(masonry: Texture, geometricBalconies: boolean) {
-  const material = new MeshStandardMaterial({ vertexColors: true, roughness: 0.87 });
+// CPU rasterizers keep tiled façades, stone surrounds and lit windows using a
+// diffuse lighting model and fewer texture reads and per-fragment operations.
+const facadeSoftware = /* glsl */ `
+  float lisbonWarmWindow = 0.0;
+  float tint = fract(diffuseColor.r * 27.9);
+  bool wallPainted = mod(vLisbonPaint + 0.5, 2.0) >= 1.0;
+  if (vLisbonFacade.z == 0.0) {
+    float slope = dot(vLisbonRoofSlope, vLisbonRoofSlope);
+    vec3 clay = mix(vec3(0.26, 0.080, 0.045), vec3(0.44, 0.16, 0.086), tint);
+    vec3 roof = slope > 0.002 ? clay : vec3(0.42, 0.37, 0.32);
+    float grain = texture2D(lisbonMasonry, vMasonryPosition.xz * 0.33).r;
+    diffuseColor.rgb = (vLisbonPaint > 1.5 ? diffuseColor.rgb : roof) * (0.82 + 0.33 * grain);
+  } else {
+    vec3 plaster = wallPainted ? diffuseColor.rgb
+      : mix(lisbonPlaster(tint), vec3(0.85, 0.82, 0.77), vLisbonDistrict.y * step(tint, 0.64));
+    diffuseColor.rgb = plaster;
+    if (vLisbonFacade.z > 0.0) {
+      vec2 wall = vLisbonFacade.xy;
+      vec2 dims = vLisbonFacade.zw;
+      float bays = clamp(floor(dims.x / ${FACADE_LAYOUT.bayWidth.toFixed(2)} + 0.5), 1.0, 32.0);
+      float ground = min(${FACADE_LAYOUT.maxGroundHeight.toFixed(2)}, dims.y * ${FACADE_LAYOUT.groundShare.toFixed(2)});
+      float floors = max(1.0, floor((dims.y - ground) / ${FACADE_LAYOUT.floorHeight.toFixed(2)} + 0.42));
+      bool street = wall.y < ground;
+      float row = street ? wall.y / ground : (wall.y - ground) * floors / (dims.y - ground);
+      vec2 grid = vec2(wall.x * bays / dims.x, row);
+      vec2 feather = clamp(fwidth(grid), vec2(0.006), vec2(0.22));
+      float room = smoothstep(0.95, 1.65, dims.x) * smoothstep(1.4, 3.0, dims.y)
+        * (1.0 - smoothstep(0.11, 0.33, max(feather.x, feather.y)));
+      vec2 cell = fract(grid) - vec2(0.5, 0.53);
+      float architecture = fract(tint * 17.9);
+      bool door = street && (floor(grid.x) == floor(bays * 0.5) || architecture > 0.75);
+      cell.y += door ? 0.16 : 0.0;
+      vec2 extent = vec2(0.223, door ? 0.31 : 0.27);
+      float surround = lisbonBox(cell, extent + 0.048, feather) * room;
+      float opening = lisbonBox(cell, extent, feather) * room;
+      vec2 tileScale = vec2(32.0 * 6.5) / vec2(144.0, 36.0);
+      vec2 du = dFdx(wall) * tileScale;
+      vec2 dv = dFdy(wall) * tileScale;
+      if (!wallPainted && fract(tint * 41.3) < vLisbonDistrict.x) {
+        float slot = step(0.45, architecture) + step(0.70, architecture) + step(0.85, architecture);
+        vec2 uv = (fract(wall * 6.5) * 32.0 + vec2(2.0 + slot * 36.0, 2.0)) / vec2(144.0, 36.0);
+        float motif = textureGrad(lisbonAzulejos, uv, du, dv).r;
+        plaster = mix(vec3(0.66, 0.66, 0.59), vec3(0.14, 0.29, 0.47), motif * 0.91);
+      }
+      float cornice = smoothstep(dims.y - 0.25, dims.y - 0.1, wall.y);
+      float sill = lisbonBox(cell + vec2(0.0, 0.31), vec2(0.28, 0.026), feather) * room;
+      vec3 wallColour = mix(plaster, vec3(0.64, 0.58, 0.49), max(cornice, max(sill, surround)));
+      float mullions = 1.0 - smoothstep(0.02, 0.02 + max(feather.x, feather.y), min(abs(cell.x), abs(cell.y - 0.03)));
+      vec3 glass = mix(vec3(0.037, 0.049, 0.053), vec3(0.14, 0.185, 0.202), smoothstep(-0.2, 0.23, cell.y));
+      vec3 joinery = door ? vec3(0.10, 0.075, 0.054) : mix(glass, vec3(0.35, 0.31, 0.25), mullions);
+      diffuseColor.rgb = mix(wallColour, joinery, opening);
+      lisbonWarmWindow = door ? 0.0
+        : opening * (1.0 - mullions) * step(0.56, lisbonHash(floor(grid))) * lisbonWindowsAtNight;
+    }
+  }
+`;
+
+export function createLisbonBuildingMaterial(masonry: Texture, hardware: boolean) {
+  const material = hardware
+    ? new MeshStandardMaterial({ vertexColors: true, roughness: 0.87 })
+    : new MeshLambertMaterial({ vertexColors: true });
   const azulejos = createAzulejoAtlas();
   const night = { value: 0 };
   material.name = "lisbon:painted-masonry";
   material.onBeforeCompile = (shader) => {
     shader.uniforms.lisbonWindowsAtNight = night;
-    shader.uniforms.lisbonGeometricBalconies = { value: Number(geometricBalconies) };
+    shader.uniforms.lisbonGeometricBalconies = { value: 1 };
     shader.uniforms.lisbonAzulejos = { value: azulejos };
     shader.uniforms.lisbonMasonry = { value: masonry };
     shader.vertexShader = shader.vertexShader
@@ -388,22 +448,32 @@ export function createLisbonBuildingMaterial(masonry: Texture, geometricBalconie
         vLisbonDistrict = lisbonDistrictStyle;`,
       );
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", `#include <common>\n${facadeHelpers}${SURFACE_RELIEF_GLSL}`)
-      .replace("#include <color_fragment>", `#include <color_fragment>\n${facadeColor}`)
       .replace(
-        "#include <roughnessmap_fragment>",
-        "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.21, lisbonGloss);",
+        "#include <common>",
+        `#include <common>\n${facadeHelpers}${hardware ? SURFACE_RELIEF_GLSL : ""}`,
       )
       .replace(
-        "#include <normal_fragment_maps>",
-        "#include <normal_fragment_maps>\nnormal = surfaceRelief(normal, -vViewPosition, lisbonRelief);",
+        "#include <color_fragment>",
+        `#include <color_fragment>\n${hardware ? facadeColor : facadeSoftware}`,
       )
       .replace(
         "#include <emissivemap_fragment>",
         "#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.10, 0.56, 0.21) * lisbonWarmWindow;",
       );
+    if (hardware) {
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          "#include <roughnessmap_fragment>",
+          "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.21, lisbonGloss);",
+        )
+        .replace(
+          "#include <normal_fragment_maps>",
+          "#include <normal_fragment_maps>\nnormal = surfaceRelief(normal, -vViewPosition, lisbonRelief);",
+        );
+    }
   };
-  material.customProgramCacheKey = () => "lisbon-masonry-v2";
+  material.customProgramCacheKey = () =>
+    hardware ? "lisbon-masonry-v2" : "lisbon-masonry-software";
   material.addEventListener("dispose", () => azulejos.dispose());
   return { material, night };
 }

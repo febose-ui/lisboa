@@ -1,4 +1,4 @@
-import { Mesh, Vector3, type BufferGeometry, type Matrix4, type Object3D } from "three";
+import { Mesh, Vector3, type Box3, type BufferGeometry, type Matrix4, type Object3D } from "three";
 import type { ChunkId, TerrainSampler, Vec3 } from "../contracts";
 import { createTerrainPhysics, type CharacterPhysics } from "../player";
 
@@ -9,9 +9,37 @@ export function createStreetPhysics(
   const tiles = new Map<ChunkId, ReturnType<typeof world.createCollider>[]>();
   const statics = new Map<string, ReturnType<typeof world.createCollider>[]>();
   const walls = new Set<number>();
-  const decks = new Set<number>();
+  const decks = new Map<number, Box3>();
   const identity = { x: 0, y: 0, z: 0, w: 1 };
   const isWall = (collider: { handle: number }) => walls.has(collider.handle);
+  const isDeck = (collider: { handle: number }) => decks.has(collider.handle);
+
+  function rememberDeck(collider: { handle: number }, geometry: BufferGeometry) {
+    if (!geometry.boundingBox) geometry.computeBoundingBox();
+    if (geometry.boundingBox && !geometry.boundingBox.isEmpty())
+      decks.set(collider.handle, geometry.boundingBox);
+  }
+
+  function deckSupport(x: number, z: number, feetY: number) {
+    const high = feetY + 0.45;
+    const low = feetY - 2;
+    for (const { min, max } of decks.values()) {
+      if (x < min.x || x > max.x || z < min.z || z > max.z || high < min.y || low > max.y) continue;
+      const hit = world.castRayAndGetNormal(
+        new rapier.Ray({ x, y: high, z }, { x: 0, y: -1, z: 0 }),
+        high - low,
+        false,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        isDeck,
+      );
+      if (hit && hit.normal.y > 0.62)
+        return { height: high - hit.timeOfImpact, normal: hit.normal };
+      return;
+    }
+  }
 
   function addMesh(geometry: BufferGeometry, indexCount?: number, transform?: Matrix4) {
     const vertices = Float32Array.from(geometry.getAttribute("position").array);
@@ -44,7 +72,7 @@ export function createStreetPhysics(
       if (elevatedRoad) {
         const deck = addMesh(elevatedRoad);
         colliders.push(deck);
-        decks.add(deck.handle);
+        rememberDeck(deck, elevatedRoad);
       }
       for (const wallsGeometry of [buildings, buildingImpostors]) {
         if (!wallsGeometry?.getAttribute("position").count) continue;
@@ -72,7 +100,7 @@ export function createStreetPhysics(
       const colliders = parts.map(({ geometry, kind }) => {
         const collider = addMesh(geometry);
         if (kind === "wall") walls.add(collider.handle);
-        if (kind === "deck") decks.add(collider.handle);
+        if (kind === "deck") rememberDeck(collider, geometry);
         return collider;
       });
       statics.set(key, colliders);
@@ -132,13 +160,14 @@ export function createStreetPhysics(
     isDeck(handle: number) {
       return decks.has(handle);
     },
+    deckSupport,
     obstacleProbe(origin: Vec3, direction: Vec3, distance: number) {
       const ray = new rapier.Ray(origin, direction);
       return world.castRay(ray, distance, true, undefined, undefined, undefined, undefined, isWall)
         ?.timeOfImpact;
     },
     character(sampler: TerrainSampler): CharacterPhysics {
-      const terrain = createTerrainPhysics(sampler);
+      const terrain = createTerrainPhysics(sampler, { elevatedSupport: deckSupport });
       const capsule = new rapier.Capsule(0.57, 0.32);
       function wallRay(from: Vec3, direction: Vec3, distance: number) {
         return world.castRayAndGetNormal(
@@ -206,7 +235,7 @@ export function createStreetPhysics(
             if (sweep({ ...from, y: top }, { x: dx, y: 0, z: dz })) return undefined;
             const x = from.x + dx;
             const z = from.z + dz;
-            const ground = terrain.sampleGround(x, z);
+            const ground = terrain.sampleGround(x, z, from.y);
             if (!ground || Math.abs(ground.height - from.y) > maxRise || ground.normal.y < 0.71)
               continue;
             const blocked = world.intersectionWithShape(

@@ -589,9 +589,24 @@ async function boot() {
       let exit = vehicle.exit("player");
       if (motor) motor.setInputs(parked);
       const { position, heading } = vehicle.state;
-      if (exit && insideBuilding(streamer.loaded.values(), exit)) {
-        const other = { x: 2 * position.x - exit.x, y: position.y, z: 2 * position.z - exit.z };
-        exit = { ...other, y: groundHeight(other) };
+      if (exit) {
+        const other = { x: 2 * position.x - exit.x, y: exit.y, z: 2 * position.z - exit.z };
+        const pose = motor?.pose;
+        const deck = pose && contacts?.deckSupport(position.x, position.z, pose.groundPosition.y);
+        if (deck) {
+          for (const point of [exit, other, pose.groundPosition]) {
+            const support = contacts?.deckSupport(point.x, point.z, deck.height);
+            if (support) {
+              exit = { ...point, y: support.height };
+              break;
+            }
+          }
+        } else if (
+          exit.y < groundHeight(exit) + 4 &&
+          insideBuilding(streamer.loaded.values(), exit)
+        ) {
+          exit = { ...other, y: groundHeight(other) };
+        }
       }
       if (exit) player.teleport(exit, heading);
       if (chase) chase.yaw = player.state.heading;
@@ -856,6 +871,11 @@ async function boot() {
       recoveries++;
       flash(message);
     };
+    const deck = contacts?.deckSupport(safePlayer.x, safePlayer.z, safePlayer.y);
+    if (deck && Math.hypot(safePlayer.x - p.x, safePlayer.z - p.z) < 18) {
+      reset({ ...safePlayer, y: deck.height }, player.state.heading);
+      return;
+    }
     const spot =
       nearestRoad(streamer.loaded.values(), p, { groundOnly: true, maxDistance: 300 }) ??
       safePlayer;
@@ -920,11 +940,11 @@ async function boot() {
   let cameraOverride: { eye: [number, number, number]; look: [number, number, number] } | undefined;
   let missingGround = 0;
   let watchdogTimer = 0;
-  const submerged = (position: Vec3) => {
+  const submerged = (position: Vec3, depth = 0.9) => {
     const environment = world?.environment;
     return (
       environment !== undefined &&
-      position.y < environment.state.waterLevel - 0.9 &&
+      position.y < environment.state.waterLevel - depth &&
       environment.shoreField?.isWater(position.x, position.z) === true
     );
   };
@@ -937,10 +957,12 @@ async function boot() {
     if (motor && pose) {
       const ground = terrain.getHeightAt(pose.position.x, pose.position.z);
       const fell = ground !== undefined && pose.position.y < ground - 5;
-      const tunnel = nearestRoad(streamer.loaded.values(), pose.position, {
-        maxDistance: 12,
-        filter: (edge) => edge.tunnel,
-      });
+      const tunnel =
+        fell &&
+        nearestRoad(streamer.loaded.values(), pose.position, {
+          maxDistance: 12,
+          filter: (edge) => edge.tunnel,
+        });
       // Only a car near street level can be stuck inside a footprint: a bridge
       // deck or viaduct legitimately passes over warehouses and houses.
       const onDeck = pose.wheels.some(
@@ -950,7 +972,7 @@ async function boot() {
           contacts?.isDeck(wheel.contactColliderHandle),
       );
       const atStreet = ground !== undefined && pose.position.y < ground + 4 && !onDeck;
-      const inWall = atStreet && insideBuilding(streamer.loaded.values(), pose.position);
+      const inWall = driving && atStreet && insideBuilding(streamer.loaded.values(), pose.position);
       const missingBelowMap = driving && ground === undefined && pose.position.y < -15;
       const water = driving && submerged(pose.position);
       if ((fell && !tunnel) || missingBelowMap || water || (inWall && driving))
@@ -974,7 +996,7 @@ async function boot() {
       const ground = terrain.getHeightAt(p.x, p.z);
       const inWall =
         ground !== undefined && p.y < ground + 4 && insideBuilding(streamer.loaded.values(), p);
-      if (inWall || submerged(p) || p.y < (ground ?? -10) - 5)
+      if (inWall || submerged(p, 0.25) || p.y < (ground ?? -10) - 5)
         recoverPlayer(tr("Back on the street", "De volta à rua"));
       else if (walker.motion.grounded && ground !== undefined) safePlayer = p;
     }
@@ -1572,7 +1594,9 @@ async function boot() {
       ? ride.position.y - 1
       : driving && motor && motorPose
         ? motorPose.position.y - motor.spec.rideHeight
-        : groundHeight(p);
+        : walking && walker
+          ? p.y
+          : groundHeight(p);
     const lookBack = driving && keys.has("KeyX");
     const yawStep = driving ? (input?.lookX ?? 0) : 0;
     const pitchStep = driving ? (input?.lookY ?? 0) : 0;

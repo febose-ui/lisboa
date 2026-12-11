@@ -42,7 +42,8 @@ export interface CharacterMoveOptions {
  * response, so injection only has to describe collision.
  */
 export interface CharacterPhysics {
-  sampleGround(x: number, z: number): GroundSample | undefined;
+  /** Feet elevation disambiguates stacked surfaces such as terrain and a bridge. */
+  sampleGround(x: number, z: number, feetY?: number): GroundSample | undefined;
   move(from: Vec3, displacement: Vec3, options: CharacterMoveOptions): HorizontalMoveResult;
   coverNormal?(from: Vec3, direction: Vec3): Vec3 | undefined;
   vault?(from: Vec3, direction: Vec3, maxRise: number): { landing: Vec3; top: number } | undefined;
@@ -53,6 +54,8 @@ export interface TerrainPhysicsOptions {
   readonly obstacles?: readonly AabbObstacle[];
   /** Finite-difference step for the surface normal. Defaults to 0.5 m. */
   readonly normalEpsilon?: number;
+  /** Nearby walkable surfaces above the height grid. */
+  readonly elevatedSupport?: (x: number, z: number, feetY: number) => GroundSample | undefined;
 }
 
 const EPSILON = 1e-5;
@@ -117,8 +120,19 @@ export function createTerrainPhysics(
     return height !== undefined && Number.isFinite(height) ? height : fallback;
   }
 
-  function sampleGround(x: number, z: number): GroundSample | undefined {
+  function supportAt(x: number, z: number, feetY?: number) {
     const height = terrain.getHeightAt(x, z);
+    const elevated = feetY === undefined ? undefined : options.elevatedSupport?.(x, z, feetY);
+    return {
+      height,
+      elevated:
+        elevated && (height === undefined || elevated.height >= height) ? elevated : undefined,
+    };
+  }
+
+  function sampleGround(x: number, z: number, feetY?: number): GroundSample | undefined {
+    const { height, elevated } = supportAt(x, z, feetY);
+    if (elevated) return elevated;
     if (height === undefined || !Number.isFinite(height)) return undefined;
     const east = heightOr(x + epsilon, z, height);
     const west = heightOr(x - epsilon, z, height);
@@ -161,9 +175,9 @@ export function createTerrainPhysics(
     }
 
     if (moveOptions.grounded) {
-      const ground = sampleGround(position.x, position.z);
-      const rise = ground ? ground.height - from.y : 0;
-      if (ground && rise > moveOptions.stepHeight + 1e-4) {
+      const { height, elevated } = supportAt(position.x, position.z, from.y);
+      const rise = (elevated?.height ?? height ?? from.y) - from.y;
+      if (rise > moveOptions.stepHeight + 1e-4) {
         block = block ?? { kind: "terrain", height: rise };
         position = start;
       }

@@ -133,12 +133,12 @@ export async function createStreamedScene(
     ...(real
       ? renderer.shadowMap.enabled
         ? { viewDistance: 920, unloadDistance: 1180, lod0Distance: 340, lodHysteresis: 24 }
-        : { viewDistance: 660, unloadDistance: 900, lod0Distance: 320, lodHysteresis: 24 }
+        : { viewDistance: 565, unloadDistance: 765, lod0Distance: 230, lodHysteresis: 24 }
       : {}),
   });
   const terrain = createTerrainSampler(streamer.loaded);
   const details = real
-    ? createLisbonDetails(scene, terrain, streamer, !!streetInventory)
+    ? createLisbonDetails(scene, terrain, streamer, !!streetInventory, renderer.shadowMap.enabled)
     : undefined;
   const groundDetail = real ? createTerrainDetailTexture() : undefined;
   const groundMaterial = createTerrainSplatMaterial(
@@ -400,6 +400,7 @@ export async function createStreamedScene(
 
   function updateDistantVisibility(camera: Camera) {
     if (!real) return;
+    details?.updateVegetation(camera.position);
     grass?.update(camera.position, revision);
     stonework?.update(camera.position);
     camera.updateMatrixWorld();

@@ -13,6 +13,7 @@ export function parseGraphicsQuality(
 
 const PIXEL_BUDGET = { fast: 1920 * 1080, balanced: 4_000_000, cinematic: Infinity };
 const MAX_DPR = { fast: 1, balanced: 1.25, cinematic: 1.5 };
+const SOFTWARE_PIXEL_BUDGET = 960 * 540;
 
 /** Limit the 3D framebuffer independently of the page's full-resolution UI. */
 export function renderPixelRatio(
@@ -22,7 +23,8 @@ export function renderPixelRatio(
   deviceRatio: number,
   software: boolean,
 ) {
-  const budgetRatio = Math.sqrt(PIXEL_BUDGET[quality] / Math.max(1, width * height));
+  const budget = software ? SOFTWARE_PIXEL_BUDGET : PIXEL_BUDGET[quality];
+  const budgetRatio = Math.sqrt(budget / Math.max(1, width * height));
   return Math.min(deviceRatio, software ? 0.75 : MAX_DPR[quality], budgetRatio);
 }
 

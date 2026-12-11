@@ -62,3 +62,9 @@ OpenStreetMap landuse limits where grass grows, and mapped footprints and colour
 buildings. The municipal surveys informed the architectural features and the scale of the paving.
 [Baixa building typologies](https://informacao.lisboa.pt/fileadmin/portal/temas/urbanismo/planos_pormenor/baixa_pombalina/pecas_escritas/relatorio_anexos/pp_baixa_pombalina_relatorio_07_tipologias_arquitetonicas_construtivas.pdf#page=2) ·
 [Lisbon public-space pavement specification](https://informacoeseservicos.lisboa.pt/fileadmin/download_center/normativas/regulamentos/espaco_publico/RInfraEspaPub_DR18_Av14828_2015.pdf#page=15)
+
+The tapered trunks, forked branches, lobed crowns, and shared bark and foliage atlas are original
+procedural assets. The municipal tree inventory supplies the mapped street positions and species
+classes. The tree guide informed the umbrella-shaped stone pines and the flowering jacarandas.
+[Lisbon tree guide, stone pine](https://cidadania.lisboa.pt/fileadmin/atualidade/publicacoes_periodicas/ambiente/Guia_das_25_arvores_de_Lisboa.pdf#page=27) ·
+[Lisbon tree guide, jacaranda](https://cidadania.lisboa.pt/fileadmin/atualidade/publicacoes_periodicas/ambiente/Guia_das_25_arvores_de_Lisboa.pdf#page=22)
