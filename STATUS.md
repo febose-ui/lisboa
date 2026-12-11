@@ -125,8 +125,18 @@ tour from the Sé, the Avenida street race, a 28E time trial, a three-miradouro 
 Alfama azulejo hunt and two deliveries. Three more azulejos are hidden. `tools/play/jobs.mjs`
 completes all ten in the real game and checks they survive save, reload and load.
 
-The unit baseline is 837 passing tests plus one skip (114 files).
-[R7 report](docs/handoff-gta-lisbon.md#r7-c11-more-missions-and-side-activities-2026-12-11)
+C12 opens three kinds of door, each with a job to do:
+
+- Casa da Inês, a safe house below the castle: hide there while wanted, sleep to save, heal and
+  clear the heat.
+- Café Ribeira Velha in the Baixa: a €1.50 bica heals, and the jobs board starts the next job.
+- The repaint garages: the car is now driven inside for the repaint.
+
+Each visit fades to black and back. The doors sit on real façades, and the rooms render without the
+city above them. `tools/play/interiors.mjs` enters and leaves each place with real key presses.
+
+The unit baseline is 845 passing tests plus one skip (115 files).
+[R7 report](docs/handoff-gta-lisbon.md#r7-c12-interiors-and-enterable-places-2026-12-11)
 
 | Worker          | Branch            | Round 1 state                      | Merged / blocker                                                                                                                                                                              |
 | --------------- | ----------------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -1,6 +1,6 @@
 # LISBOA overnight handoff — "GTA, but only Lisbon"
 
-Current branch: `overnight/gta-lisbon-dec11-r7`. The overnight work started at `c19e9f2` and
+Current branch: `overnight/gta-lisbon-dec11-r8` from R7 `728c2ad`. The overnight work started at `c19e9f2` and
 inherits `overnight/gta-lisbon-dec11`, `overnight/gta-lisbon-dec11-r2`,
 `overnight/gta-lisbon-dec11-r3`, `overnight/gta-lisbon-dec11-r4`,
 `overnight/gta-lisbon-dec11-r5` and `overnight/gta-lisbon-dec11-r6` (r7 started from r6 `885040d`). A later thread should
@@ -101,8 +101,9 @@ Checks (all must pass before a commit): `npm run lint`, `npm run format:check`, 
 | C8 Onboarding and first ten minutes   | done  | `7cfe4da` |
 | C9 Living city systems                | done  | `76839b7` |
 | C10 Deeper crime and police play      | done  | `0d291fe` |
-| C11 More missions and side activities | done  | see C11   |
-| C12–C14                               | open  |           |
+| C11 More missions and side activities | done  | `728c2ad` |
+| C12 Interiors and enterable places    | done  | see C12   |
+| C13–C14                               | open  |           |
 
 ## G1 play audit (2026-12-10, Apple M4, Chromium + Metal, 1280×720 and 1920×1080)
 
@@ -1502,6 +1503,100 @@ from the leg lengths: the Avenida sprint allows 80 s for about 1.3 km per leg.
 
 **Checks.** Lint, format, build, 837 unit tests (one skip) and the three smokes passed.
 
+## R7 C12: interiors and enterable places (2026-12-11)
+
+**What was missing.** No door in the city opened. The repaint garages worked on the street,
+hiding was only about breaking sight, and the only way to save, heal or pick up a job was the
+Missions panel.
+
+**What changed.** There are three kinds of enterable place, and each adds play:
+
+| Place                           | Where                                          | Inside                                                                                                                                                                |
+| ------------------------------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Casa da Inês (safe house)       | below the castle, between Mouraria and Castelo | Lie low: patrols cannot see you and heat decays 3× faster. **1 Sleep** wakes at the next 08:00 or 20:00 at least six hours on, heals fully, clears the heat and saves |
+| Café Ribeira Velha              | Baixa, near the Praça arcade                   | **1 Order a bica**: €1.50 for +25 health. **2 Read the jobs board**: starts the next job not yet done                                                                 |
+| The three repaint garages (C10) | Alfama, Santos, Mouraria                       | Stopping in the bay drives the car inside for the repaint. It comes back out in the new colour                                                                        |
+
+- **Rules** (`src/gameplay/interiors.ts`, 6 tests): the safe house refuses only a player who is driving
+  or being watched by a patrol. A wanted player out of sight may go in, which is the point of a safe
+  house. The café refuses anyone who is wanted. Waking time, coffee and the door reach are pure
+  functions. The fade switches the view exactly once at full black, and a long frame cannot skip
+  that black frame.
+- **Doors** (`src/stubs/lisbon-interiors.ts`): invented places with anchors on real streets.
+  `fitFacade` (generalised from the C10 garage fitter in `lisbon-garages.ts`) puts each door on the
+  nearest wall that faces a street, footways and squares included, once its tile streams in. The
+  door is drawn on the façade: a green panelled door with a limestone surround and number plate for
+  the safe house, and a glazed door, shop window, striped awning and sign board for the café.
+- **Sets** (`src/stubs/lisbon-interior-sets.ts`): closed rooms 320 m below the Praça, built the first
+  time they are entered. Each set is one merged mesh with the lamp light baked into vertex colours,
+  plus a few tiled panels (canvas azulejos and a chequered floor), all `MeshBasicMaterial`. Entering
+  adds no lights. While inside, the camera renders only layer 5: the set, the player's figure or car,
+  and the existing lights. The city above costs no draws and no shader is recompiled. The window
+  colour follows daylight.
+- **Wiring** (`src/main.ts`):
+  - F at a door goes in and F leaves onto the pavement in front of the door. 1 and 2 pick an action;
+    the gamepad's interact button works as F at a door. Other keys wait indoors, except the radio.
+  - Indoors the player is hidden from the police, cannot be detained, and hears no street crowd.
+  - The safe house's door shows on the radar while wanted, as a green house blip.
+- **Fixed on the way:** the police response kept its old star level when the heat was cleared on foot
+  with no unit assigned. The HUD then showed "★★★ Searching" after a night's sleep or a hospital stay.
+  The level now drops with the heat; there is a regression test in `pursuit.test.ts`.
+- **Missions:** `heal`, `saveGame` (the manual save, as the Save button) and `startNextJob`.
+- **QA hooks:** `interior`, `places`, `fading`, `hour` and `player`.
+
+**Enter and exit test.** `node tools/play/interiors.mjs [dir]` ran on the dev build (Apple M4,
+Chromium + Metal) with real key presses:
+
+```
+Café door at -54.2, -156.8
+enter cafe-ribeira-velha: 0.68 s, 39 frames, worst 33.3 ms
+Bica: health 60 → 85, €400 → €398.5
+Jobs board: fare-rossio-cais
+leave cafe-ribeira-velha: 0.66 s, 39 frames, worst 16.8 ms
+Café while wanted: refused (F enter Café Ribeira Velha · WASD walk)
+Safe house door at 226.2, -744.3
+sleep casa-ines: 0.67 s, 40 frames, worst 16.8 ms
+Slept: 14.11 h → 8.00 h, health 100, wanted 0, saved true
+leave casa-ines: 0.67 s, 39 frames, worst 16.8 ms
+repaint oficina-mouraria: 1.91 s, 115 frames, worst 16.8 ms
+Repaint: 3043176 → 13218428
+Interiors: all enter and exit checks passed
+```
+
+The test also checks that the player stays put indoors with W held, and lands within 2 m of the door
+on foot after leaving. After sleeping, the HUD's stars must clear. Each run's numbers are in
+`docs/screenshots/r7/c12-interiors.json`. The worst frame of a transition was 16.8–50 ms across
+three runs on a loaded machine (load average about 14). Any long frame falls inside the black part of
+the fade: it is the first visit's set build and texture upload. `tools/play/jobs.mjs` still completes
+all ten C11 missions; "A New Coat" now repaints inside Pinturas Martim.
+
+![C12 interiors](screenshots/r7/c12-interiors-grid.jpg)
+
+**Limits.** The interiors are rooms to stand in, not to walk around: the figure stands at a set
+spot under a fixed camera. Only one safe house and one café exist. Sleeping saves but does not
+advance mission timers. The garage shows the car in the bay with the crew implied, not animated.
+
+**Checks.** Lint, format, build, 845 unit tests (one skip) and the three smokes passed.
+
+### R8 verification of the C12 carry
+
+R8 started at R7 `728c2ad` with all twelve tracked and seven untracked C12 files already here.
+No archive extraction, other worktree edits or older leftovers were needed. The production build,
+lint and formatting passed. Vitest passed 845 tests with one skip. Playwright passed four fixture
+checks and skipped the gated map and top-down checks. The [interiors run](screenshots/r8/interiors.json)
+verified coffee, a job, refusal while wanted, saving after sleep, cleared HUD stars and a repaint.
+The longest measured transition frame was 16.8 ms on this run at Fast in Metal Chromium.
+
+The [title](screenshots/r8/audit-title.jpg) led to [New game](screenshots/r8/audit-spawn.jpg).
+The hatchback was at the kerb (−41, −62). The [first drive](screenshots/r8/audit-drive.jpg)
+and €75 delivery used key presses plus QA jumps to approach the pickup, car and print shop.
+The uninterrupted walk still needs a test. Direct city starts retain the test spawn.
+Confirmed the [Rua da Prata signal](screenshots/r8/audit-prata.jpg) blocks the camera at
+(−60, −250) facing south. [Baixa](screenshots/r8/audit-baixa.jpg) and a
+[rainy pursuit](screenshots/r8/audit-rain-chase.jpg) have nearly black roads.
+At [Portas do Sol](screenshots/r8/audit-alfama.jpg) the car lands between a bench and a tree.
+[Belém](screenshots/r8/audit-belem.jpg) needs a tower foundation and activity on the lawn.
+
 ## Performance baselines
 
 Fixture budget (`npm run perf:budget -- --skip-build`, SwiftShader, before any G11 work): ready
@@ -1541,5 +1636,4 @@ numbers to drive down for a 2020-class laptop GPU.
 
 ## Next
 
-G1–G12 are done. R6 completed the police-consequences slice above and continues with the
-highest-impact improvements it can find.
+G1–G12 and C1–C12 are implemented. R8 picked up the complete C12 changes in the current worktree. Next are C13 laptop performance and C14 codebase health, then D1 camera clearance.

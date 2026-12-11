@@ -18,6 +18,15 @@ import {
 import { districtAt } from "./world/districts";
 import { createDistrictHeat } from "./gameplay/heat";
 import { HIRE_RANKS } from "./gameplay/lisbon-jobs";
+import {
+  entryRefusal,
+  interiorActions,
+  type InteriorActionId,
+  type InteriorPlace,
+  orderCoffee,
+  SAFEHOUSE_DECAY,
+  sleep as sleepUntil,
+} from "./gameplay/interiors";
 import { fitRankSpot } from "./stubs/lisbon-ranks";
 import { createStubScene } from "./stubs/scene";
 import { createChunkStreamer } from "./stubs/world";
@@ -343,6 +352,22 @@ async function boot() {
         createGarageService(() => garageSites.garages),
       )
     : undefined;
+  // Enterable places (R7 C12): the safe house, the café and the garage bays.
+  const interiors =
+    real && game
+      ? await import("./stubs/lisbon-interiors").then(({ createInteriors }) =>
+          createInteriors({
+            scene,
+            camera,
+            streamer,
+            terrain,
+            overlay: game,
+            garages: () => garageSites?.garages ?? [],
+          }),
+        )
+      : undefined;
+  /** Set each frame: whether a patrol can see the player, for the door rules. */
+  let observedNow = false;
   const [police, pursuitHud, officers] =
     traffic && missions && contacts
       ? await Promise.all([
@@ -909,6 +934,14 @@ async function boot() {
       },
       motorVisual?.paintColour?.(),
     );
+    // The crew drives the car inside while they work (R7 C12).
+    const inGarage = interiors?.inside?.place.kind === "garage";
+    if (interiors && !interiors.busy) {
+      if (event.kind === "working" && !inGarage && motorVisual) {
+        const bay = interiors.places.find(({ id }) => id === event.garage.id);
+        if (bay) interiors.enter(bay, [motorVisual.group]);
+      } else if (inGarage && event.kind !== "working") interiors.leave();
+    }
     if (event.kind === "none") return;
     const name = event.garage.name;
     if (event.kind === "hint") {
@@ -949,6 +982,10 @@ async function boot() {
     if (wanted > 0)
       for (const garage of garageSites?.garages ?? [])
         blips.push({ x: garage.door.x, z: garage.door.z, kind: "garage" });
+    if (wanted > 0)
+      for (const place of interiors?.places ?? [])
+        if (place.kind === "safehouse")
+          blips.push({ x: place.door.x, z: place.door.z, kind: "safehouse" });
     if (!driving && motor) blips.push({ ...motor.state.position, kind: "car" });
     if (wanted > 0)
       for (const car of traffic?.snapshots ?? [])
@@ -1191,6 +1228,103 @@ async function boot() {
     if (!near) return;
     recoverVehicle("Car reset");
   }
+  /** Tries the door at `place`: the rules may keep it shut (R7 C12). */
+  function enterPlace(place: InteriorPlace) {
+    if (!interiors) return;
+    const refusal = entryRefusal(place.kind, {
+      driving: vehicle.state.driverId === "player",
+      observed: observedNow,
+      wantedLevel: police?.state.level ?? 0,
+    });
+    if (refusal) {
+      flash(
+        refusal === "watched"
+          ? tr("Not with the police watching", "Não com a polícia a ver")
+          : refusal === "wanted"
+            ? tr(
+                `${place.name} will not serve you while you are wanted`,
+                `${place.name} não o serve enquanto for procurado`,
+              )
+            : tr("Leave the car first", "Saia do carro primeiro"),
+      );
+      return;
+    }
+    // Stand still at the door, so the figure inside is at rest.
+    player.teleport(player.state.position, player.state.heading);
+    interiors.enter(place, rig ? [rig.group] : [playerMesh]);
+  }
+  function leavePlace() {
+    const place = interiors?.inside?.place;
+    if (!interiors || !place) return;
+    interiors.leave(() => {
+      const x = place.door.x - Math.sin(place.heading) * 0.8;
+      const z = place.door.z - Math.cos(place.heading) * 0.8;
+      player.teleport(
+        { x, y: groundHeight({ x, y: player.state.position.y, z }), z },
+        place.heading,
+      );
+      if (chase) chase.yaw = place.heading;
+    });
+  }
+  function interiorAction(id: InteriorActionId) {
+    if (!interiors || !missions) return;
+    if (id === "sleep") {
+      interiors.blink(() => {
+        const rest = sleepUntil(clock.state.timeOfDay);
+        clock.setTimeOfDay(rest.wakeHour);
+        missions.revive();
+        if (rest.clearHeat) missions.clearWanted();
+        const saved = missions.saveGame();
+        const time = `${String(rest.wakeHour).padStart(2, "0")}:00`;
+        flash(
+          saved
+            ? tr(`Slept until ${time} · game saved`, `Dormiu até às ${time} · jogo guardado`)
+            : tr(`Slept until ${time}`, `Dormiu até às ${time}`),
+        );
+      });
+    } else if (id === "coffee") {
+      const order = orderCoffee(missions.snapshot.moneyEur, missions.health);
+      if (order.ok) {
+        missions.charge(order.costEur);
+        missions.heal(order.heal);
+        flash(tr(`A bica · +${order.heal} health`, `Uma bica · +${order.heal} de saúde`));
+      } else
+        flash(
+          order.reason === "money"
+            ? tr("Not enough for a coffee", "Não chega para um café")
+            : tr("You are fine for now", "Está bem por agora"),
+        );
+    } else {
+      const title = missions.startNextJob();
+      flash(
+        title
+          ? tr(`Job taken · ${title}`, `Trabalho aceite · ${title}`)
+          : missions.snapshot.mission.status === "active"
+            ? tr("Finish the current job first", "Termine primeiro o trabalho atual")
+            : tr("No jobs left on the board", "Não há mais trabalhos no quadro"),
+      );
+    }
+  }
+  /** F at a door goes in; inside, F leaves and 1 or 2 picks an action. True when the key was used. */
+  function interiorKey(code: string) {
+    if (!interiors) return false;
+    const inside = interiors.inside;
+    if (interiors.busy) return Boolean(inside) || code === "KeyF";
+    if (inside) {
+      if (inside.place.kind !== "garage") {
+        if (code === "KeyF") leavePlace();
+        const action = interiorActions(inside.place.kind).find(({ key }) => key === code);
+        if (action) interiorAction(action.id);
+      }
+      // Indoors only the radio and the pause menu work.
+      return code !== "KeyR";
+    }
+    if (code !== "KeyF" || vehicle.state.driverId || ride || ridingBica) return false;
+    const place = interiors.nearby(player.state.position);
+    if (!place) return false;
+    enterPlace(place);
+    return true;
+  }
   window.addEventListener("keydown", (event) => {
     // T on the open map travels to the waypoint that was just clicked.
     if (event.code === "KeyT" && !event.repeat && roadMap?.open && roadMap.waypoint) {
@@ -1205,6 +1339,7 @@ async function boot() {
     if (event.code === "KeyV" && !event.repeat) toggleCamera();
     if (event.repeat) return;
     if (inputSource?.paused) return;
+    if (interiorKey(event.code)) return;
     if (event.code === "KeyH" && vehicle.state.driverId === "player") audio?.honk();
     if (event.code === "KeyR") audio?.nextStation();
     if (event.code === "KeyL" && vehicle.state.driverId === "player") {
@@ -1278,6 +1413,7 @@ async function boot() {
   window.addEventListener("blur", () => keys.clear());
 
   const target = new Vector3();
+  const UP = new Vector3(0, 1, 0);
   const cameraPosition = new Vector3();
   const vehicleCameraPivot = new Vector3();
   const vehicleCameraProbe = walkers?.composeCameraProbes(
@@ -1331,12 +1467,14 @@ async function boot() {
       }
     }
     accumulator += frameSeconds;
-    if (input?.interact && !wasInteracting && !keys.has("KeyE")) interactWithCar();
+    if (input?.interact && !wasInteracting && !keys.has("KeyE") && !interiorKey("KeyF"))
+      interactWithCar();
     wasInteracting = input?.interact ?? false;
     if (motor?.disposed && starter) selectMotor(starter);
     const driving = vehicle.state.driverId === "player";
     if (ride) ride = transit?.ride();
-    const walking = !driving && !ridingBica && !ride;
+    const indoors = interiors?.inside;
+    const walking = !driving && !ridingBica && !ride && !indoors;
     const transitTraffic = transit?.streetVehicles() ?? [];
     const crossings: TrafficObstacle[] = [...(crowd?.crossers() ?? [])].map((person) => ({
       kind: "pedestrian",
@@ -1366,11 +1504,15 @@ async function boot() {
       braking = command.brake;
     }
     vehicle.setInputs({
-      throttle: driving ? forward : 0,
+      throttle: driving && !indoors ? forward : 0,
       steering: steer,
       // Automatic hold: a stopped car with no pedal input stays put on Lisbon's hills.
       brake:
-        motor && (!driving || braking || (forward === 0 && Math.abs(vehicle.state.speedMps) < 0.8))
+        motor &&
+        (!driving ||
+          braking ||
+          indoors ||
+          (forward === 0 && Math.abs(vehicle.state.speedMps) < 0.8))
           ? 1
           : 0,
       handbrake: driving && handbrake,
@@ -1546,6 +1688,12 @@ async function boot() {
       rig.group.rotation.y = visibleWalker.heading;
       animator.update(frameSeconds, walkers.animationSnapshotFromMotion(walker.motion));
       walkers.applyPlayerPose(rig, animator.state);
+      if (indoors && indoors.place.kind !== "garage") {
+        const { position, heading: facing } = indoors.set.stand;
+        rig.group.visible = true;
+        rig.group.position.copy(position);
+        rig.group.rotation.y = facing;
+      }
     }
     const v = vehicle.state;
     car.position.set(v.position.x, groundHeight(v.position), v.position.z);
@@ -1577,8 +1725,8 @@ async function boot() {
       audio.update(frameSeconds, p, actor.heading, driving ? Math.abs(forward) : null, {
         tyreSlip,
         shore: soundShore,
-        crowdDensity: crowd?.streetDemand(p),
-        buskerDistance: crowd?.buskers.nearest(p)?.distance,
+        crowdDensity: indoors ? 0 : crowd?.streetDemand(p),
+        buskerDistance: indoors ? undefined : crowd?.buskers.nearest(p)?.distance,
         siren: soundSiren,
         tram: soundTram,
         walk: foot && {
@@ -1591,6 +1739,12 @@ async function boot() {
     if (motor && motorPose && motors && motorVisual) {
       motors.syncVehicleVisual(motorVisual, motorPose);
       motorVisual.updateDamage(motor, frameSeconds);
+      const bay = indoors?.set.car;
+      if (bay) {
+        const lift = motorPose.position.y - groundHeight(motorPose.position);
+        motorVisual.group.position.set(bay.position.x, bay.position.y + lift, bay.position.z);
+        motorVisual.group.quaternion.setFromAxisAngle(UP, bay.heading);
+      }
     }
     onboarding?.update({
       position: p,
@@ -1603,6 +1757,7 @@ async function boot() {
       deltaSeconds: frameSeconds,
     });
     const daylightNow = world?.environment?.state.daylight ?? 1;
+    interiors?.step(frameSeconds, daylightNow);
     const lamps = Math.min(1, Math.max(0, (0.5 - daylightNow) / 0.3));
     motors?.setVehicleReflections(0.12 + 0.88 * daylightNow);
     const headlamps = headlampMode === "on" ? 1 : headlampMode === "off" || !driving ? 0 : lamps;
@@ -1628,13 +1783,15 @@ async function boot() {
         speedMps: driving ? Math.abs(v.speedMps) : walking ? (walker?.motion.speed ?? 0) : 0,
         driving,
         // Among the passengers of a tram, a patrol cannot pick the suspect out.
-        hidden: ride?.kind === "tram",
+        // Indoors nobody can see the player at all (R7 C12).
+        hidden: ride?.kind === "tram" || Boolean(indoors),
       },
       () => {
         const limit = nearestRoad(streamer.loaded.values(), p, { maxDistance: 12 })?.edge.speedKph;
         return limit && limit > 0 ? limit / 3.6 : undefined;
       },
     );
+    observedNow = Boolean(observed);
     const officerProximity = officers?.update(
       frameSeconds,
       {
@@ -1645,6 +1802,7 @@ async function boot() {
       },
       p,
     );
+    const heatTuning = districtHeat?.tuning(p);
     if (missions) {
       missions.step(
         frameSeconds,
@@ -1671,14 +1829,16 @@ async function boot() {
           ),
         },
         observed,
-        districtHeat?.tuning(p),
+        indoors?.place.kind === "safehouse"
+          ? { ...heatTuning, decay: (heatTuning?.decay ?? 1) * SAFEHOUSE_DECAY }
+          : heatTuning,
       );
       districtHeat?.step(frameSeconds);
       if (garageService) repaintGarage(frameSeconds, p, driving, Math.abs(v.speedMps), !!observed);
     }
     let detaining = 0;
     let arrestNear = Infinity;
-    if (police && missions && !ride && !ridingBica && !outcomePending) {
+    if (police && missions && !ride && !ridingBica && !outcomePending && !indoors) {
       let nearestPoliceM = Infinity;
       let policeSpeedMps = 0;
       for (const unit of traffic?.snapshots ?? []) {
@@ -1814,6 +1974,21 @@ async function boot() {
       );
     if (walking && walker?.motion.action === "knockdown")
       controlText = tr("Getting back up…", "A levantar-se…");
+    const door = walking && !ride ? interiors?.nearby(p) : undefined;
+    if (door)
+      controlText = tr(`F enter ${door.name} · WASD walk`, `F entrar · ${door.name} · WASD andar`);
+    if (indoors)
+      controlText =
+        indoors.place.kind === "garage"
+          ? tr(
+              `${indoors.place.name} · the crew is at work`,
+              `${indoors.place.name} · a equipa está a trabalhar`,
+            )
+          : [
+              indoors.place.name,
+              ...interiorActions(indoors.place.kind).map(({ label }) => label[language]),
+              tr("F leave", "F sair"),
+            ].join(" · ");
     if (now < noticeUntil && !ridingBica && !pursuitHud) controlText = notice;
     if (detaining > 0.12)
       controlText = driving
@@ -1863,6 +2038,9 @@ async function boot() {
     } else if (cameraOverride) {
       camera.position.set(...cameraOverride.eye);
       camera.lookAt(...cameraOverride.look);
+    } else if (indoors) {
+      camera.position.copy(indoors.set.camera.eye);
+      camera.lookAt(indoors.set.camera.look);
     } else if (frames === 0 && startOnTitle && !scenic && !atBica) {
       camera.position.set(-49, 14, 57);
       camera.lookAt(-46, 7, -73);
@@ -2340,6 +2518,25 @@ async function boot() {
         if (!target.enter("player")) return false;
         selectMotor(target);
         return true;
+      },
+      /** The place the player is inside, and the doors fitted so far (R7 C12). */
+      get interior() {
+        const inside = interiors?.inside;
+        return inside ? { id: inside.place.id, kind: inside.place.kind } : undefined;
+      },
+      get places() {
+        return interiors?.places ?? [];
+      },
+      get fading() {
+        return interiors?.busy ?? false;
+      },
+      /** The walking player's position and heading. */
+      get player() {
+        const { position, heading } = player.state;
+        return { position: { ...position }, heading };
+      },
+      get hour() {
+        return clock.state.timeOfDay;
       },
       get repaints() {
         return missions?.stat("garage:repaints") ?? 0;

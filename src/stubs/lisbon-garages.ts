@@ -91,17 +91,40 @@ function signedArea(ring: readonly Vec2[]) {
   return area / 2;
 }
 
+export interface FacadeFit {
+  /** Doorway centre, half a metre out from the wall. */
+  readonly door: Vec2;
+  /** Facing out of the door, towards the street. */
+  readonly heading: number;
+  /** A spot on the near side of the street in front of the door. */
+  readonly bay: Vec2;
+}
+
+export interface FacadeOptions {
+  /** Road classes the door may face. */
+  readonly classes?: ReadonlySet<string>;
+  /** Shortest wall that fits the door, metres. */
+  readonly minWall?: number;
+  /** Search radius around the anchor, metres. */
+  readonly radius?: number;
+}
+
 /**
- * The door for `site`: the midpoint of the building wall nearest the anchor
- * (within 90 m) that is long enough for a door and faces a drivable street
- * 3–14 m in front of it. Undefined until such a wall is loaded.
+ * A doorway on the building wall nearest `anchor` (within `radius`) that is
+ * long enough for the door and faces a street of `classes` 3–14 m in front of
+ * it. Undefined until such a wall is loaded. Shared by the repaint garages
+ * and the enterable places (R7 C12).
  */
-export function fitGarageDoor(site: GarageSite, chunks: Iterable<WorldChunk>): Garage | undefined {
+export function fitFacade(
+  anchor: Vec2,
+  chunks: Iterable<WorldChunk>,
+  { classes = DRIVABLE, minWall = DOOR_WIDTH_M + 1.2, radius = 90 }: FacadeOptions = {},
+): FacadeFit | undefined {
   const all = [...chunks];
   const roads = all.flatMap((chunk) =>
-    chunk.roads.filter((edge) => DRIVABLE.has(edge.class) && !edge.tunnel && !edge.bridge),
+    chunk.roads.filter((edge) => classes.has(edge.class) && !edge.tunnel && !edge.bridge),
   );
-  let best: { score: number; garage: Garage } | undefined;
+  let best: { score: number; fit: FacadeFit } | undefined;
   for (const chunk of all) {
     for (const building of chunk.buildings) {
       const ring = building.footprint.outer;
@@ -112,10 +135,10 @@ export function fitGarageDoor(site: GarageSite, chunks: Iterable<WorldChunk>): G
         const a = ring[i]!;
         const b = ring[(i + 1) % ring.length]!;
         const length = Math.hypot(b.x - a.x, b.z - a.z);
-        if (length < DOOR_WIDTH_M + 1.2) continue;
+        if (length < minWall) continue;
         const mid = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
-        const anchorDistance = Math.hypot(mid.x - site.anchor.x, mid.z - site.anchor.z);
-        if (anchorDistance > 90) continue;
+        const anchorDistance = Math.hypot(mid.x - anchor.x, mid.z - anchor.z);
+        if (anchorDistance > radius) continue;
         const tx = (b.x - a.x) / length;
         const tz = (b.z - a.z) / length;
         const nx = ccw ? tz : -tz;
@@ -135,19 +158,22 @@ export function fitGarageDoor(site: GarageSite, chunks: Iterable<WorldChunk>): G
         const bayOut = Math.max(2.5, Math.min(10, 4 + street - 2));
         best = {
           score,
-          garage: {
-            id: site.id,
-            name: site.name,
+          fit: {
             door: { x: mid.x + nx * 0.5, z: mid.z + nz * 0.5 },
             heading: Math.atan2(-nx, -nz),
             bay: { x: mid.x + nx * bayOut, z: mid.z + nz * bayOut },
-            costEur: site.costEur,
           },
         };
       }
     }
   }
-  return best?.garage;
+  return best?.fit;
+}
+
+/** The roller door for `site`, facing a drivable street. */
+export function fitGarageDoor(site: GarageSite, chunks: Iterable<WorldChunk>): Garage | undefined {
+  const fit = fitFacade(site.anchor, chunks);
+  return fit && { id: site.id, name: site.name, costEur: site.costEur, ...fit };
 }
 
 function painted(geometry: BufferGeometry, colour: number, matrix: Matrix4) {

@@ -126,7 +126,14 @@ export function createPoliceResponse({ wanted, traffic, probe, civilians, heat }
       speedingTimer = Math.max(0, speedingTimer - delta);
       if (observationTimer > 0) return observed;
       observationTimer = 0.2;
-      if (wanted.wanted.level === 0 && !subject.driving && assignments.size === 0) return false;
+      if (wanted.wanted.level === 0 && !subject.driving && assignments.size === 0) {
+        // Cleared on foot (a night's sleep, a hospital stay): drop the cached
+        // level too, or the HUD keeps showing the old stars.
+        level = 0;
+        lastKnown = undefined;
+        observed = false;
+        return false;
+      }
 
       const vehicles = traffic.snapshots;
       const limitMps = subject.driving && subject.speedMps > 7 ? speedLimit() : undefined;

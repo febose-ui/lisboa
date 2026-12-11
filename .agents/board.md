@@ -9,8 +9,11 @@
 | Overnight lead (R4, `overnight/gta-lisbon-dec11-r4`) | 2026-12-11 02:20 | R4 worktree, G6 onward, gameplay, entry point, QA and milestone docs |
 | Overnight lead (R6, `overnight/gta-lisbon-dec11-r6`) | 2026-12-11 05:47 | R6 worktree only, police consequences integration, gameplay, QA and milestone docs |
 | Overnight lead (R7, `overnight/gta-lisbon-dec11-r7`) | 2026-12-11 10:39 | R7 worktree only, C1–C14 review fixes, gameplay, entry point, QA and milestone docs |
+| Lead (R8, `overnight/gta-lisbon-dec11-r8`) | 2026-12-11 20:19 | R8 worktree only, C12 carry, performance, refactor, gameplay, QA and docs |
 
 ## Handoff log
+
+- R8 (2026-12-11 20:25) took over R7 C12 in place from `728c2ad`. Café, safe house, repaint interiors, stale wanted HUD fix and browser evidence in docs/screenshots/r8. Lint, format, build, 845 unit passes (1 skipped), 4 E2E passes (2 gated), interiors and three smokes (1649/474/965 frames) passed. Next C13 performance.
 
 - R7 C10 `0d291fe`; C11 (2026-12-11 19:09): ten new missions — story chapters "A New Coat" (repaint at Pinturas Martim) and "Fado at Midnight", plus eight jobs (taxi fare from a Rossio rank, tuk-tuk tour from a Sé rank, Avenida sprint, 28E time trial, three-miradouro photo challenge, Alfama azulejo hunt, two deliveries); three more azulejos; traffic avoids every parked game-owned car. Unit playthroughs with save/load per step; `tools/play/jobs.mjs` completes all ten in the real game and they survive save, reload and load (10 completed, €735). Lint, format, build, 837 tests and three smokes passed. Next: C12 interiors. [Handoff](../docs/handoff-gta-lisbon.md#r7-c11-more-missions-and-side-activities-2026-12-11)
 - R7 C9 `76839b7`; C10 (2026-12-11 18:45): district heat (presence and saved notoriety: the Baixa presses, Alfama lets go), line-of-sight escapes (tram rides hide you, calm walkers blend in), three invented repaint garages fitted to real façades (€150, out of sight, heat cleared, new colour), garage blips while wanted; no helicopters or river police (D097). Six pursuit unit tests; `tools/play/chase.mjs` reaches five stars, loses the police in Alfama in 53–62 s and repaints at Oficina do Chafariz. Lint, format, build, 824 tests and three smokes passed. Next: C11 missions. [Handoff](../docs/handoff-gta-lisbon.md#r7-c10-deeper-crime-and-police-play-2026-12-11)

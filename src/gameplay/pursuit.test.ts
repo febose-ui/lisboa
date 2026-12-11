@@ -37,11 +37,11 @@ function patrol(id: string, x: number, z: number): TrafficVehicleSnapshot {
   };
 }
 
-function chase() {
+function chase(patrols = [patrol("a", -40, 10), patrol("b", -60, -20), patrol("c", -30, 40)]) {
   const wanted = createWantedSystem();
   const heat = createDistrictHeat(districtAt);
   const traffic = {
-    snapshots: [patrol("a", -40, 10), patrol("b", -60, -20), patrol("c", -30, 40)],
+    snapshots: patrols,
     dispatchPolice: () => undefined,
     setPoliceOrder: () => undefined,
     releasePolice: () => undefined,
@@ -114,6 +114,25 @@ describe("scripted pursuit (R7 C10)", () => {
     const seconds = secondsToClear(run, car(90));
     expect(run.wanted.state.level).toBe(0);
     expect(seconds).toBeLessThan(45);
+  });
+
+  it("drops the shown level when the heat is cleared on foot (R7 C12 sleep)", () => {
+    // No patrol on the streets, so none is ever assigned.
+    const run = chase([]);
+    run.wanted.report(0.5);
+    const walker = {
+      position: { x: 400, y: 1, z: 0 },
+      heading: 0,
+      speedMps: 0,
+      driving: false,
+      hidden: true,
+    };
+    run.step(walker, 1);
+    expect(run.police.state.level).toBeGreaterThan(0);
+    run.wanted.clear();
+    run.step(walker, 1);
+    expect(run.police.state.level).toBe(0);
+    expect(run.police.state.search).toBeUndefined();
   });
 
   it("loses the police faster in Alfama's alleys than out of sight in the Baixa", () => {

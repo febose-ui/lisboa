@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GeoArea, RoadEdge, Vec2, WorldChunk } from "../contracts";
-import { fitGarageDoor, garageFrontGeometry } from "./lisbon-garages";
+import { fitFacade, fitGarageDoor, garageFrontGeometry } from "./lisbon-garages";
 
 const road = (
   id: string,
@@ -95,6 +95,33 @@ describe("repaint garage doors (R7 C10)", () => {
       ],
     );
     expect(fitGarageDoor(site, [far])).toBeUndefined();
+  });
+
+  it("fits a front door onto a pedestrian square for the enterable places (R7 C12)", () => {
+    const square = chunk(
+      [block("b", -20, -20, 20, 0)],
+      [
+        road(
+          "p",
+          [
+            [-60, 7],
+            [60, 7],
+          ],
+          "pedestrian",
+        ),
+      ],
+    );
+    const door = fitFacade({ x: 0, z: 0 }, [square], {
+      classes: new Set(["pedestrian", "footway"]),
+      minWall: 2.4,
+    })!;
+    expect(door).toBeDefined();
+    expect(door.door.z).toBeGreaterThan(0);
+    expect(-Math.cos(door.heading)).toBeCloseTo(1, 5);
+    // A wall shorter than the door is skipped.
+    expect(
+      fitFacade({ x: 0, z: 0 }, [square], { classes: new Set(["pedestrian"]), minWall: 60 }),
+    ).toBeUndefined();
   });
 
   it("builds a roller door taller than a car", () => {

@@ -106,6 +106,11 @@ The R7 C11 jobs use invented businesses (a Belém bakery, a Bairro Alto kitchen,
 fado house) and real public places from OpenStreetMap (ODbL): street names, miradouros and 28E stops. It carries an
 "© OpenStreetMap" line under it, and the full source list is in Pause → Credits.
 
+The R7 C12 places ("Casa da Inês", "Café Ribeira Velha") are invented. Their street doors, awning
+and sign boards, and the safe house, café and garage interiors (furniture, the azulejo and chequered
+tile patterns, the paint cans) are original geometry and canvas drawings made in code. No textures
+or models were imported.
+
 The R7 tuk-tuk, scooter riders, delivery boxes, street musicians (guitar, accordion, open case) and
 their sway are original low-poly models built in code. The busker music is the existing procedural
 guitar synthesis in `src/audio/ambience.ts`; no recordings are used. Bus-route street names come from

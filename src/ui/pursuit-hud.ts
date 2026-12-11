@@ -7,7 +7,7 @@ import { translate } from "./game-shell";
 export interface RadarBlip {
   readonly x: number;
   readonly z: number;
-  readonly kind: "car" | "police" | "mission" | "waypoint" | "garage";
+  readonly kind: "car" | "police" | "mission" | "waypoint" | "garage" | "safehouse";
 }
 
 interface HudStatus {
@@ -35,6 +35,7 @@ const BLIP_COLOURS: Readonly<Record<RadarBlip["kind"], string>> = {
   mission: "#ffd785",
   waypoint: "#f08a5d",
   garage: "#c7a0ff",
+  safehouse: "#8fe07a",
 };
 /** Radar zoom in pixels per metre: close on foot, wider at speed. */
 const WALK_SCALE = 1.4;
@@ -199,7 +200,10 @@ export function createPursuitHud(game: HTMLElement, graph: RoadGraph, radar: Rad
         let y = dx * sin + dz * cos;
         const out = Math.hypot(x, y);
         const pinned =
-          blip.kind === "mission" || blip.kind === "waypoint" || blip.kind === "garage";
+          blip.kind === "mission" ||
+          blip.kind === "waypoint" ||
+          blip.kind === "garage" ||
+          blip.kind === "safehouse";
         if (out > rim) {
           if (!pinned) continue;
           x = (x / out) * rim;
@@ -226,6 +230,14 @@ export function createPursuitHud(game: HTMLElement, graph: RoadGraph, radar: Rad
           context.roundRect(half + x - 7 * u, half + y - 5 * u, 14 * u, 10 * u, 3 * u);
         } else if (blip.kind === "garage") {
           context.rect(half + x - 6 * u, half + y - 6 * u, 12 * u, 12 * u);
+        } else if (blip.kind === "safehouse") {
+          // A small house: square body under a pitched roof.
+          context.moveTo(half + x, half + y - 9 * u);
+          context.lineTo(half + x + 7 * u, half + y - 2 * u);
+          context.lineTo(half + x + 7 * u, half + y + 6 * u);
+          context.lineTo(half + x - 7 * u, half + y + 6 * u);
+          context.lineTo(half + x - 7 * u, half + y - 2 * u);
+          context.closePath();
         } else if (blip.kind === "police") {
           context.arc(half + x, half + y, 6 * u, 0, 2 * Math.PI);
         } else {

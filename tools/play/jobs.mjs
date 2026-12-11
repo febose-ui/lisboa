@@ -255,6 +255,9 @@ try {
   await page.waitForFunction((before) => window.__lisboaQA.repaints > before, repaintsBefore, {
     timeout: 20_000,
   });
+  // Since R7 C12 the repaint happens inside the garage; wait to be back on the street.
+  await page.waitForFunction(() => !window.__lisboaQA.interior && !window.__lisboaQA.fading);
+  await page.waitForTimeout(300);
   await shot("c11-new-coat-repainted");
   await finish("a-new-coat");
 

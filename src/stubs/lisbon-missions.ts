@@ -303,6 +303,34 @@ export function createLisbonMissions(
       sinceDamage = Infinity;
       system.heal(100);
     },
+    /** Heals by `amount` (a café bica, R7 C12). */
+    heal(amount: number) {
+      if (amount > 0) system.heal(amount);
+    },
+    /** Writes the manual save, as the Save button does; false if storage is unavailable. */
+    saveGame() {
+      try {
+        localStorage.setItem(storageKey, system.serializeSave());
+        autosave();
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    /**
+     * Starts the first job around Lisbon not yet completed, from the café's
+     * jobs board. Returns its title, or undefined while a mission is running or
+     * once every job is done.
+     */
+    startNextJob() {
+      if (system.snapshot.mission.status === "active") return undefined;
+      const done = system.snapshot.completedMissionIds;
+      const next = jobs.find(({ id }) => !done.includes(id));
+      if (!next || !startBrief(next.id)) return undefined;
+      menu.value = next.id;
+      updateBrief();
+      return next.title[language];
+    },
     /** Takes a fine or bill from the wallet and saves the result. */
     charge(amountEur: number) {
       if (amountEur > 0) system.addMoney(-amountEur);
