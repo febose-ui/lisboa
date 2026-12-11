@@ -110,6 +110,25 @@ describe("traffic system traversal", () => {
     expect(vehicle?.position.z ?? 0).toBeLessThan(-10);
   });
 
+  it("hands over near an intersection instead of orbiting the exact node", () => {
+    const { system, vehicles, clock } = fixtureSystem("grid", {
+      seed: 7,
+      config: { maxVehicles: 0 },
+    });
+    const id = system.spawn({
+      edgeId: "grid:h:0:1",
+      direction: "forward",
+      lane: 0,
+      distanceM: 55,
+      type: "hatchback",
+    })!;
+    const vehicle = vehicles.get(id)!;
+    Object.assign(vehicle.state, { position: { x: 59.1, y: 0, z: vehicle.state.position.z } });
+
+    step(system, clock, 0.2, { x: 60, z: 60 });
+    expect(system.state.vehicles.find((entry) => entry.id === id)?.edgeId).not.toBe("grid:h:0:1");
+  });
+
   it("keeps a safe following gap behind a slower leader", () => {
     const { system, clock } = fixtureSystem("straight", { seed: 5, config: { maxVehicles: 0 } });
     const leaderId = system.spawn({

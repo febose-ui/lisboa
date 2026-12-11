@@ -590,6 +590,20 @@ browser errors (`.cache/play/consequences-centred/`). `npm run lint`, `npm run f
 Baixa's pedestrian core can still leave patrol cars tens of metres from the suspect at physical
 access boundaries; foot officers are the intended final approach there.
 
+### Traffic intersection handoff (R6 follow-up)
+
+- Traffic now hands a vehicle to its next edge when its centre is within 1.2 m of the lane end
+  instead of requiring an exact projected endpoint. Physical cars no longer orbit or stall a few
+  decimetres before a node, which was especially visible on narrow pedestrian streets and dense
+  junction queues.
+- A regression test places a car 0.9 m before the node and verifies the handoff. The ten-minute
+  headless city-life simulation remains healthy: 747 junction crossings, longest gridlock 1 s and
+  longest stopped vehicle 8 s.
+- Verification: build, lint and format passed; 728 tests passed and 1 skipped across 93 files.
+  Smokes passed: fixture 1,080 frames, Lisbon 157 frames and Bica 248 frames over 30 s each. The
+  live consequences run again completed detention and hospital discharge with zero browser errors
+  (`.cache/play/consequences-nodehandoff/`).
+
 ## Performance baselines
 
 Fixture budget (`npm run perf:budget -- --skip-build`, SwiftShader, before any G11 work): ready

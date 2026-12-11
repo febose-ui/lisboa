@@ -137,6 +137,8 @@ function directionFromNode(
   return undefined;
 }
 
+const NODE_ADVANCE_DISTANCE_M = 1.2;
+
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
@@ -690,7 +692,7 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
       member.distanceM,
       Math.min(member.path.lengthM, projection.distanceM),
     );
-    if (member.distanceM >= member.path.lengthM - 0.2) advanceMember(member);
+    if (member.distanceM >= member.path.lengthM - NODE_ADVANCE_DISTANCE_M) advanceMember(member);
 
     const actualSpeed = Math.abs(vehicle.state.speedMps);
     if (desired > 1 && actualSpeed < 0.15) member.stuckSeconds += deltaSeconds;
