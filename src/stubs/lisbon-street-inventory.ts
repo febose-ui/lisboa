@@ -163,5 +163,9 @@ export function createInventoryLamps() {
     setGlow(value: number) {
       material.emissiveIntensity = value * 1.8;
     },
+    dispose() {
+      lamp.dispose();
+      material.dispose();
+    },
   };
 }

@@ -1,7 +1,16 @@
-import { BufferAttribute, Color, MeshStandardMaterial, type BufferGeometry } from "three";
+import {
+  BufferAttribute,
+  Color,
+  DataTexture,
+  LinearFilter,
+  LinearMipmapLinearFilter,
+  MeshStandardMaterial,
+  RedFormat,
+  type BufferGeometry,
+} from "three";
 import type { GeoArea } from "../contracts";
-import type { BuildingPaint } from "../world/buildings";
-import { DISTRICT_GLSL } from "../world/districts";
+import { footprintCentroid, type BuildingPaint } from "../world/buildings";
+import { districtAt } from "../world/districts";
 
 const surveyedColour = new Color();
 
@@ -31,6 +40,45 @@ export function surveyedBuildingPaint(area: GeoArea): BuildingPaint | undefined 
   const wall = parseOsmColour(area.tags["building:colour"]);
   const roof = parseOsmColour(area.tags["roof:colour"]);
   return wall || roof ? { ...(wall ? { wall } : {}), ...(roof ? { roof } : {}) } : undefined;
+}
+
+export function buildingDistrictStyle(area: GeoArea) {
+  const { tiles, whitewash } = districtAt(footprintCentroid(area.footprint));
+  return [tiles, whitewash] as const;
+}
+
+const TILE_SIZE = 32;
+const ATLAS_SLOT = 36;
+
+/** Four original azulejo motifs with repeated edge texels for filtered sampling. */
+function createAzulejoAtlas() {
+  const width = ATLAS_SLOT * 4;
+  const data = new Uint8Array(width * ATLAS_SLOT);
+  const smooth = (lo: number, hi: number, position: number) => {
+    const t = Math.min(1, Math.max(0, (position - lo) / (hi - lo)));
+    return t * t * (3 - 2 * t);
+  };
+  for (let row = 0; row < ATLAS_SLOT; row++) {
+    const v = Math.abs((((row + TILE_SIZE - 2) % TILE_SIZE) + 0.5) / TILE_SIZE - 0.5);
+    for (let column = 0; column < ATLAS_SLOT; column++) {
+      const u = Math.abs((((column + TILE_SIZE - 2) % TILE_SIZE) + 0.5) / TILE_SIZE - 0.5);
+      const diamond = 1 - smooth(0.2, 0.44, u + v);
+      const ring = 1 - smooth(0.03, 0.09, Math.abs(Math.hypot(u, v) - 0.3));
+      const crossing = 1 - smooth(0.05, 0.12, Math.min(u, v));
+      const index = row * width + column;
+      data[index] = Math.round(diamond * 255);
+      data[index + ATLAS_SLOT] = Math.round(ring * 255);
+      data[index + ATLAS_SLOT * 2] = Math.round(crossing * 255);
+      data[index + ATLAS_SLOT * 3] = Math.round(Math.max(diamond, crossing * 0.6) * 255);
+    }
+  }
+  const texture = new DataTexture(data, width, ATLAS_SLOT, RedFormat);
+  texture.name = "lisbon-azulejo-atlas";
+  texture.magFilter = LinearFilter;
+  texture.minFilter = LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.needsUpdate = true;
+  return texture;
 }
 
 /** Derive facade coordinates from each extruded wall face instead of world elevation. */
@@ -76,6 +124,12 @@ export function addLisbonFacadeCoordinates(geometry: BufferGeometry) {
   if (!geometry.getAttribute("buildingPaint")) {
     geometry.setAttribute("buildingPaint", new BufferAttribute(new Uint8Array(positions.count), 1));
   }
+  if (!geometry.getAttribute("lisbonDistrictStyle")) {
+    geometry.setAttribute(
+      "lisbonDistrictStyle",
+      new BufferAttribute(new Uint8Array(positions.count * 2), 2, true),
+    );
+  }
   return wallTriangles;
 }
 
@@ -86,6 +140,7 @@ const facadeHelpers = /* glsl */ `
   varying float vLisbonPaint;
   varying vec2 vLisbonDistrict;
   uniform float lisbonWindowsAtNight;
+  uniform sampler2D lisbonAzulejos;
 
   vec3 lisbonLinear(vec3 c) { return pow(c, vec3(2.2)); }
 
@@ -167,19 +222,21 @@ const facadeColor = /* glsl */ `
     float streak = lisbonHash(vec2(floor(wall.x * 1.7), floor(lisbonTint * 97.0)));
     float stain = smoothstep(0.55, 1.0, streak) * smoothstep(dimensions.y * 0.35, dimensions.y, wall.y);
     plaster *= (1.0 - 0.10 * stain) * mix(0.84, 1.0, smoothstep(0.2, 2.6, wall.y));
-    vec2 tileCell = fract(wall * 6.5) - 0.5;
-    vec2 glaze = abs(tileCell);
     float glazeDetail = 1.0 - smoothstep(0.07, 0.24, max(fwidth(wall.x), fwidth(wall.y)));
-    float diamond = (1.0 - smoothstep(0.20, 0.44, glaze.x + glaze.y)) * glazeDetail;
-    float ring = (1.0 - smoothstep(0.03, 0.09, abs(length(tileCell) - 0.3))) * glazeDetail;
-    float crossing = (1.0 - smoothstep(0.05, 0.12, min(glaze.x, glaze.y))) * glazeDetail;
-    float pattern = fract(lisbonTint * 17.9);
-    float motif = pattern < 0.45 ? diamond : pattern < 0.7 ? ring : pattern < 0.85 ? crossing : max(diamond, crossing * 0.6);
-    vec3 ink = pattern < 0.45 ? vec3(0.18, 0.38, 0.63)
-      : pattern < 0.7 ? vec3(0.16, 0.40, 0.29)
-      : pattern < 0.85 ? vec3(0.64, 0.46, 0.12)
-      : vec3(0.12, 0.25, 0.52);
-    plaster = mix(plaster, mix(vec3(0.80, 0.82, 0.80), ink, motif), tiledWall);
+    vec2 tileScale = vec2(32.0 * 6.5) / vec2(144.0, 36.0);
+    vec2 tileDx = dFdx(wall) * tileScale;
+    vec2 tileDy = dFdy(wall) * tileScale;
+    if (tiledWall > 0.0) {
+      float pattern = fract(lisbonTint * 17.9);
+      float slot = step(0.45, pattern) + step(0.70, pattern) + step(0.85, pattern);
+      vec2 tileUV = (fract(wall * 6.5) * 32.0 + vec2(2.0 + slot * 36.0, 2.0)) / vec2(144.0, 36.0);
+      float motif = textureGrad(lisbonAzulejos, tileUV, tileDx, tileDy).r * glazeDetail;
+      vec3 ink = pattern < 0.45 ? vec3(0.18, 0.38, 0.63)
+        : pattern < 0.7 ? vec3(0.16, 0.40, 0.29)
+        : pattern < 0.85 ? vec3(0.64, 0.46, 0.12)
+        : vec3(0.12, 0.25, 0.52);
+      plaster = mix(plaster, mix(vec3(0.80, 0.82, 0.80), ink, motif), tiledWall);
+    }
     vec3 stone = vec3(0.85, 0.80, 0.68);
     vec3 facade = mix(plaster, stone, max(max(bands, sill), max(trim, cornice)));
     facade = mix(facade, vec3(0.41, 0.43, 0.39), plinth);
@@ -204,22 +261,24 @@ const facadeColor = /* glsl */ `
 
 export function createLisbonBuildingMaterial() {
   const material = new MeshStandardMaterial({ vertexColors: true, roughness: 0.87 });
+  const azulejos = createAzulejoAtlas();
   const night = { value: 0 };
   material.name = "lisbon:painted-masonry";
   material.onBeforeCompile = (shader) => {
     shader.uniforms.lisbonWindowsAtNight = night;
+    shader.uniforms.lisbonAzulejos = { value: azulejos };
     shader.vertexShader = shader.vertexShader
       .replace(
         "#include <common>",
         `#include <common>
         attribute vec4 lisbonFacade;
         attribute float buildingPaint;
+        attribute vec2 lisbonDistrictStyle;
         varying float vLisbonPaint;
         varying vec3 vMasonryPosition;
         varying vec2 vMasonryAlong;
         varying vec4 vLisbonFacade;
-        varying vec2 vLisbonDistrict;
-        ${DISTRICT_GLSL}`,
+        varying vec2 vLisbonDistrict;`,
       )
       .replace(
         "#include <begin_vertex>",
@@ -228,7 +287,7 @@ export function createLisbonBuildingMaterial() {
         vMasonryAlong = vec2(-normal.z, normal.x);
         vLisbonFacade = lisbonFacade;
         vLisbonPaint = buildingPaint;
-        vLisbonDistrict = lisbonDistrict(vMasonryPosition.xz);`,
+        vLisbonDistrict = lisbonDistrictStyle;`,
       );
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>\n${facadeHelpers}`)
@@ -238,5 +297,6 @@ export function createLisbonBuildingMaterial() {
         "#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.10, 0.56, 0.21) * lisbonWarmWindow;",
       );
   };
+  material.addEventListener("dispose", () => azulejos.dispose());
   return { material, night };
 }

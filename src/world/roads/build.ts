@@ -52,7 +52,36 @@ export interface RoadMeshOptions {
   readonly mappedWidths?: ReadonlyMap<string, number>;
   readonly noLaneMarkings?: ReadonlySet<string>;
   readonly maxJunctionMarkings?: number;
+  readonly materials?: RoadMaterials;
 }
+
+export function createRoadMaterials() {
+  const surface = new MeshStandardMaterial({ vertexColors: true, roughness: 0.93 });
+  surface.name = "road-surface";
+  const markings = new MeshStandardMaterial({
+    color: 0xf2efe2,
+    roughness: 0.7,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  markings.name = "road-markings";
+  const kerbs = new MeshStandardMaterial({ color: 0x9c988f, roughness: 0.92, side: DoubleSide });
+  kerbs.name = "road-kerbs";
+  const islands = new MeshStandardMaterial({ color: 0x43583b, roughness: 1 });
+  islands.name = "roundabout-islands";
+  return {
+    surface,
+    markings,
+    kerbs,
+    islands,
+    dispose() {
+      for (const material of [surface, markings, kerbs, islands]) material.dispose();
+    },
+  };
+}
+
+type RoadMaterials = ReturnType<typeof createRoadMaterials>;
 
 export interface RoadMeshMetrics {
   readonly edges: number;
@@ -683,13 +712,8 @@ export function buildRoadMeshes(chunk: WorldChunk, options: RoadMeshOptions): Ro
 
   const group = new Group();
   group.name = `roads:${chunk.id}`;
-  const surfaceMaterial = new MeshStandardMaterial({
-    vertexColors: true,
-    roughness: 0.93,
-    metalness: 0,
-  });
-  surfaceMaterial.name = "road-surface";
-  const surface = new Mesh(surfaceData.toGeometry(true), surfaceMaterial);
+  const materials = options.materials ?? createRoadMaterials();
+  const surface = new Mesh(surfaceData.toGeometry(true), materials.surface);
   const elevatedDriveSurface = elevatedPositions.length
     ? new BufferGeometry().setAttribute(
         "position",
@@ -702,30 +726,14 @@ export function buildRoadMeshes(chunk: WorldChunk, options: RoadMeshOptions): Ro
 
   let markings: Mesh | null = null;
   if (!markingData.isEmpty()) {
-    const material = new MeshStandardMaterial({
-      color: 0xf2efe2,
-      roughness: 0.7,
-      metalness: 0,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1,
-    });
-    material.name = "road-markings";
-    markings = new Mesh(markingData.toGeometry(false), material);
+    markings = new Mesh(markingData.toGeometry(false), materials.markings);
     markings.name = "road-markings";
     group.add(markings);
   }
 
   let kerbs: Mesh | null = null;
   if (!kerbData.isEmpty()) {
-    const material = new MeshStandardMaterial({
-      color: 0x9c988f,
-      roughness: 0.92,
-      metalness: 0,
-      side: DoubleSide,
-    });
-    material.name = "road-kerbs";
-    kerbs = new Mesh(kerbData.toGeometry(false), material);
+    kerbs = new Mesh(kerbData.toGeometry(false), materials.kerbs);
     kerbs.name = "road-kerbs";
     kerbs.receiveShadow = true;
     group.add(kerbs);
@@ -733,9 +741,7 @@ export function buildRoadMeshes(chunk: WorldChunk, options: RoadMeshOptions): Ro
 
   let islands: Mesh | null = null;
   if (!islandData.isEmpty()) {
-    const material = new MeshStandardMaterial({ color: 0x43583b, roughness: 1, metalness: 0 });
-    material.name = "roundabout-islands";
-    islands = new Mesh(islandData.toGeometry(false), material);
+    islands = new Mesh(islandData.toGeometry(false), materials.islands);
     islands.name = "roundabout-islands";
     islands.receiveShadow = true;
     group.add(islands);
@@ -782,10 +788,8 @@ export function buildRoadMeshes(chunk: WorldChunk, options: RoadMeshOptions): Ro
       for (const child of group.children) {
         if (!(child instanceof Mesh)) continue;
         child.geometry.dispose();
-        const material = child.material;
-        if (Array.isArray(material)) material.forEach((entry) => entry.dispose());
-        else material.dispose();
       }
+      if (!options.materials) materials.dispose();
       group.clear();
     },
   };

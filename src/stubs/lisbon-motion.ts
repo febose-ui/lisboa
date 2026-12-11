@@ -38,6 +38,7 @@ export function createStreetPhysics(
       buildings?: BufferGeometry,
       landmark?: Object3D,
       elevatedRoad?: BufferGeometry | null,
+      buildingImpostors?: BufferGeometry,
     ) {
       const colliders = [addMesh(ground, surfaceIndexCount)];
       if (elevatedRoad) {
@@ -45,8 +46,9 @@ export function createStreetPhysics(
         colliders.push(deck);
         decks.add(deck.handle);
       }
-      if (buildings?.getAttribute("position").count) {
-        const collider = addMesh(buildings);
+      for (const wallsGeometry of [buildings, buildingImpostors]) {
+        if (!wallsGeometry?.getAttribute("position").count) continue;
+        const collider = addMesh(wallsGeometry);
         walls.add(collider.handle);
         colliders.push(collider);
       }

@@ -49,6 +49,8 @@ export interface BuildingsBuildOptions {
    * materials can keep the surveyed colour instead of a procedural palette.
    */
   readonly paint?: (area: GeoArea) => BuildingPaint | undefined;
+  /** Optional linear azulejo share and whitewash weight for the facade material. */
+  readonly facadeStyle?: (area: GeoArea) => readonly [tiles: number, whitewash: number];
 }
 
 export interface BuildingPaint {
@@ -386,6 +388,7 @@ export function buildChunkBuildingGeometry(
   let pitchedRoofCount = 0;
   const gableStarts: number[] = [];
   const paintRanges: [number, number, number][] = [];
+  const styleRanges: [number, number, number, number][] = [];
   let seamEdgesSkipped = 0;
   let minY = Number.POSITIVE_INFINITY;
   let maxY = Number.NEGATIVE_INFINITY;
@@ -478,6 +481,15 @@ export function buildChunkBuildingGeometry(
     }
 
     if (paintFlag) paintRanges.push([firstVertex, positions.length / 3, paintFlag]);
+    if (options.facadeStyle) {
+      const [tiles, whitewash] = options.facadeStyle(area);
+      styleRanges.push([
+        firstVertex,
+        positions.length / 3,
+        Math.round(tiles * 255),
+        Math.round(whitewash * 255),
+      ]);
+    }
     accepted++;
     if (resolved.baseY < minY) minY = resolved.baseY;
     if (resolved.topY > maxY) maxY = resolved.topY;
@@ -497,6 +509,16 @@ export function buildChunkBuildingGeometry(
     const painted = new Uint8Array(vertices);
     for (const [start, end, flag] of paintRanges) painted.fill(flag, start, end);
     geometry.setAttribute("buildingPaint", new THREE.BufferAttribute(painted, 1));
+  }
+  if (styleRanges.length > 0) {
+    const styles = new Uint8Array(vertices * 2);
+    for (const [start, end, tiles, whitewash] of styleRanges) {
+      for (let vertex = start; vertex < end; vertex++) {
+        styles[vertex * 2] = tiles;
+        styles[vertex * 2 + 1] = whitewash;
+      }
+    }
+    geometry.setAttribute("lisbonDistrictStyle", new THREE.BufferAttribute(styles, 2, true));
   }
   const indexArray = vertices > 65535 ? Uint32Array.from(indices) : Uint16Array.from(indices);
   geometry.setIndex(new THREE.BufferAttribute(indexArray, 1));
@@ -528,7 +550,8 @@ export function buildChunkBuildingGeometry(
     estimatedBytes:
       (positions.length + normals.length + colors.length) * 4 +
       indices.length * bytesPerIndex +
-      (gableStarts.length > 0 ? vertices : 0),
+      (gableStarts.length > 0 ? vertices : 0) +
+      (styleRanges.length > 0 ? vertices * 2 : 0),
     minY: Number.isFinite(minY) ? minY : 0,
     maxY: Number.isFinite(maxY) ? maxY : 0,
     buildMs: performance.now() - started,

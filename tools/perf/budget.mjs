@@ -36,6 +36,7 @@ function parseArgs(argv) {
     strict: false,
     skipBuild: false,
     headed: false,
+    gpu: false,
   };
   for (let index = 0; index < argv.length; index++) {
     const arg = argv[index];
@@ -46,10 +47,11 @@ function parseArgs(argv) {
     else if (arg === "--strict") options.strict = true;
     else if (arg === "--skip-build") options.skipBuild = true;
     else if (arg === "--headed") options.headed = true;
+    else if (arg === "--gpu") options.gpu = true;
     else if (arg === "--help" || arg === "-h") {
       console.log(
         "Usage: node tools/perf/budget.mjs [--mode preview|dev] [--port 4182]\n" +
-          "       [--seconds 20] [--out test-results/perf] [--skip-build] [--strict] [--headed]",
+          "       [--seconds 20] [--out test-results/perf] [--skip-build] [--strict] [--headed] [--gpu]",
       );
       process.exit(0);
     } else throw new Error(`Unknown argument: ${arg}`);
@@ -309,7 +311,10 @@ async function main() {
     await waitForServer(server);
     browser = await chromium.launch({
       headless: !options.headed,
-      args: ["--enable-unsafe-swiftshader"],
+      args:
+        options.gpu && platform() === "darwin"
+          ? ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"]
+          : ["--enable-unsafe-swiftshader"],
     });
     const context = await browser.newContext({
       viewport: { width: 1280, height: 720 },

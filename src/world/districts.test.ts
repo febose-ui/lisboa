@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { DISTRICTS, DISTRICT_GLSL, districtAt } from "./districts";
+import { DISTRICTS, districtAt } from "./districts";
+import { buildingDistrictStyle } from "../stubs/lisbon-style";
 import { geoToLocal } from "./geo";
 
 describe("districts", () => {
@@ -18,8 +19,23 @@ describe("districts", () => {
     expect(byId.get("belem")!.whitewash).toBeGreaterThan(byId.get("baixa")!.whitewash);
   });
 
-  it("mirrors every district into the facade shader", () => {
-    for (const d of DISTRICTS) expect(DISTRICT_GLSL).toContain(d.centre.x.toFixed(1));
-    expect(DISTRICT_GLSL).toContain("vec2 lisbonDistrict(vec2 p)");
+  it("assigns the facade the same style used by its district", () => {
+    for (const { id, centre, tiles, whitewash } of DISTRICTS) {
+      const { x, z } = centre;
+      expect(
+        buildingDistrictStyle({
+          id,
+          tags: {},
+          footprint: {
+            outer: [
+              { x: x - 1, z },
+              { x: x + 1, z },
+              { x, z: z + 1 },
+            ],
+            holes: [],
+          },
+        }),
+      ).toEqual([tiles, whitewash]);
+    }
   });
 });

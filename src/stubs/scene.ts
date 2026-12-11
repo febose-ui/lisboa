@@ -8,7 +8,7 @@ export function createStubScene(real = false) {
   scene.fog = new THREE.FogExp2(real ? "#c4d4d7" : "#e7d6bc", real ? 0.00155 : 0.008);
 
   const renderer = new THREE.WebGLRenderer({
-    antialias: true,
+    antialias: real,
     powerPreference: real ? "high-performance" : "default",
   });
   const gl = renderer.getContext();

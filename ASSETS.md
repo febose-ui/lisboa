@@ -36,3 +36,7 @@ The engine, tyres, impacts, horns, sirens, tram motors, Tagus wash, gulls, crowd
 weather and calçada footsteps are synthesised LISBOA effects. Rádio Vaga 98.6,
 Rádio Mirante 91.3 and Linha Noite 104.2 use original compositions, station names,
 advertisements and DJ copy generated in the browser. The game ships no audio samples.
+
+The four azulejo masks in the runtime texture atlas and the distant building and
+tree silhouettes use original LISBOA geometry and patterns. Building placement
+and surveyed colours still come from OpenStreetMap.

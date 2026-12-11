@@ -24,6 +24,7 @@ import {
 import {
   buildPracaFurniture,
   buildVegetation,
+  createVegetationLibrary,
   disposePracaFurniture,
   disposeVegetation,
   pracaFurnitureLayout,
@@ -108,6 +109,7 @@ export function createLisbonDetails(
   streetInventoryAvailable: boolean,
 ) {
   const lampModels = streetInventoryAvailable ? createInventoryLamps() : undefined;
+  const treeLibrary = createVegetationLibrary();
   type LampBatch = NonNullable<ReturnType<NonNullable<typeof lampModels>["build"]>>;
   const tiles = new Map<
     ChunkId,
@@ -163,11 +165,12 @@ export function createLisbonDetails(
       const trees =
         placements.length || streetTrees.length
           ? buildVegetation([...streetTrees, ...placements], {
-              lod: chunk.lod === 0 && !streetTrees.length ? 0 : 1,
+              lod: chunk.lod === 0 ? (streetTrees.length ? 1 : 0) : 2,
+              library: treeLibrary,
             })
           : undefined;
       if (trees) {
-        if (streetTrees.length) {
+        if (streetTrees.length || chunk.lod > 0) {
           trees.group.traverse((part) => {
             part.castShadow = false;
           });
@@ -212,6 +215,10 @@ export function createLisbonDetails(
         tile.streetLamps.dispose();
       }
       tiles.delete(id);
+    },
+    dispose() {
+      treeLibrary.dispose();
+      lampModels?.dispose();
     },
     update(daylight: number) {
       lampGlow = 1 - daylight;

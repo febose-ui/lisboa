@@ -4,6 +4,7 @@ import type { GeoArea, TerrainSampler } from "../../contracts";
 import { pointInRing } from "../landmarks/survey";
 import {
   buildVegetation,
+  createVegetationLibrary,
   disposeVegetation,
   mulberry32,
   scatterTrees,
@@ -156,13 +157,34 @@ describe("instanced vegetation", () => {
   it("disposes every LOD geometry", () => {
     const trees = scatterTrees([area({ landuse: "park" })], { seed: 5, densityPerHectare: 20 });
     const built = buildVegetation(trees);
+    const mesh = built.group.children[0] as THREE.InstancedMesh;
+    const detailed = mesh.geometry;
     built.setLod(1);
-    const cache = built.group.userData.geometryCache as Map<string, THREE.BufferGeometry>;
-    const geometries = [...cache.values()];
-    expect(geometries).toHaveLength(2);
+    const medium = mesh.geometry;
+    built.setLod(2);
+    const geometries = new Set([detailed, medium, mesh.geometry]);
+    expect(geometries.size).toBe(3);
     let disposed = 0;
     for (const geometry of geometries) geometry.addEventListener("dispose", () => (disposed += 1));
     disposeVegetation(built);
-    expect(disposed).toBe(2);
+    expect(disposed).toBe(3);
+  });
+
+  it("keeps shared tree geometry alive until the scene library is disposed", () => {
+    const trees = scatterTrees([area({ landuse: "park" })], { seed: 5, densityPerHectare: 20 });
+    const library = createVegetationLibrary();
+    const a = buildVegetation(trees, { lod: 2, library });
+    const b = buildVegetation(trees, { lod: 2, library });
+    const geometry = (a.group.children[0] as THREE.InstancedMesh).geometry;
+    expect((b.group.children[0] as THREE.InstancedMesh).geometry).toBe(geometry);
+    let disposed = false;
+    geometry.addEventListener("dispose", () => {
+      disposed = true;
+    });
+    disposeVegetation(a);
+    disposeVegetation(b);
+    expect(disposed).toBe(false);
+    library.dispose();
+    expect(disposed).toBe(true);
   });
 });

@@ -313,6 +313,10 @@ async function boot() {
     postModule?.parseGraphicsQuality(storedQuality) ??
     (software ? "fast" : DEFAULT_GAME_SETTINGS.quality);
   const post = postModule?.createLisbonPost(renderer, scene, camera, graphicsQuality);
+  if (post)
+    window.addEventListener("pagehide", (event) => {
+      if (!event.persisted) post.dispose();
+    });
   const graphicsMode = document.querySelector<HTMLSelectElement>("#graphics-mode");
   function applyGameSettings(settings: GameSettings) {
     language = settings.language;
@@ -868,6 +872,7 @@ async function boot() {
   let lastShadowRevision = -1;
   const lastShadowFocus = new Vector3();
   let lastShadowHour = -1;
+  let lastShadowUpdateAt = -Infinity;
   let lastSignalTime = -1;
   let wasInteracting = false;
   let lookingBack = false;
@@ -1319,21 +1324,28 @@ async function boot() {
     if (
       renderer.shadowMap.enabled &&
       world &&
-      (world.revision !== lastShadowRevision ||
+      now - lastShadowUpdateAt > 75 &&
+      (world.shadowRevision !== lastShadowRevision ||
         camera.position.distanceToSquared(lastShadowFocus) > 24 ** 2 ||
         Math.abs(clock.state.timeOfDay - lastShadowHour) > 0.12)
     ) {
       renderer.shadowMap.needsUpdate = true;
-      lastShadowRevision = world.revision;
+      lastShadowRevision = world.shadowRevision;
+      lastShadowUpdateAt = now;
       lastShadowFocus.copy(camera.position);
       lastShadowHour = clock.state.timeOfDay;
     }
+    world?.updateDistantVisibility(camera);
     if (post) post.render(environment?.night ?? 0, environment?.wetness ?? 0);
     else renderer.render(scene, camera);
     game!.dataset.frame = String(++frames);
     game!.dataset.mode = ridingBica || ride ? "transit" : driving ? "vehicle" : "on-foot";
     game!.dataset.position = `${p.x.toFixed(2)},${p.z.toFixed(2)}`;
     game!.dataset.chunks = String(streamer.loaded.size);
+    if (world) {
+      game!.dataset.chunkDecode = world.workerDecoding ? "worker" : "main";
+      game!.dataset.occludedBuildings = String(world.occludedBuildings);
+    }
     if (world) game!.dataset.buildings = String(world.buildingCount);
     if (post) game!.dataset.graphics = post.quality;
     if (world && real) game!.dataset.pitchedRoofs = String(world.pitchedRoofCount);

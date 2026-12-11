@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { GeoArea, TerrainSampler, Vec2 } from "../../contracts";
-import { CarvedStone, disposeObject3D, enableShadows } from "../landmarks/stone";
+import { CarvedStone, enableShadows } from "../landmarks/stone";
 
 /**
  * Original instanced Lisbon trees: jacaranda, stone pine and eucalyptus.
@@ -46,19 +46,22 @@ export interface VegetationStats {
   readonly triangles: number;
   readonly drawCalls: number;
   readonly buildMs: number;
-  readonly lod: 0 | 1;
+  readonly lod: TreeLod;
 }
 
+type TreeLod = 0 | 1 | 2;
+
 export interface VegetationOptions {
-  readonly lod?: 0 | 1;
+  readonly lod?: TreeLod;
+  readonly library?: VegetationLibrary;
 }
 
 export interface BuiltVegetation {
   readonly group: THREE.Group;
   readonly instances: readonly TreeInstance[];
-  readonly lod: 0 | 1;
+  readonly lod: TreeLod;
   readonly stats: VegetationStats;
-  setLod(lod: 0 | 1): void;
+  setLod(lod: TreeLod): void;
 }
 
 const JACARANDA = ["#8d7fc4", "#a291d6", "#7d70b4"] as const;
@@ -387,9 +390,56 @@ const BUILDERS: Readonly<Record<TreeSpecies, (lod: 0 | 1) => THREE.BufferGeometr
   eucalyptus: eucalyptusGeometry,
 };
 
-export function createTreeGeometry(species: TreeSpecies, lod: 0 | 1 = 0): THREE.BufferGeometry {
+function distantTree(species: TreeSpecies) {
+  const stone = new CarvedStone(0.05);
+  const pine = species === "stone-pine";
+  const tall = pine || species === "eucalyptus";
+  const height = pine ? 8.3 : tall ? 8.8 : 5.2;
+  const trunk = species === "eucalyptus" ? PALE_BARK[0] : BARK[0];
+  const leaves = pine ? PINE[0] : tall ? EUCALYPTUS[0] : BROADLEAF[0];
+  stone.cylinder(0.22, 0.39, height, 4, { y: height / 2 }, trunk);
+  stone.sphere(
+    pine ? 4.7 : tall ? 3.2 : 3.3,
+    { y: tall ? height + 1.1 : height + 1.7, scaleY: pine ? 0.43 : tall ? 1.2 : 0.77 },
+    leaves,
+    5,
+    3,
+  );
+  return stone.build() ?? new THREE.BufferGeometry();
+}
+
+export function createTreeGeometry(species: TreeSpecies, lod: TreeLod = 0): THREE.BufferGeometry {
+  if (lod === 2) return distantTree(species);
   return BUILDERS[species](lod);
 }
+
+export function createVegetationLibrary() {
+  const models = new Map<string, THREE.BufferGeometry>();
+  const material = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.92,
+    flatShading: true,
+  });
+  return {
+    material,
+    geometry(species: TreeSpecies, lod: TreeLod) {
+      const key = `${species}:${lod}`;
+      let geometry = models.get(key);
+      if (!geometry) {
+        geometry = createTreeGeometry(species, lod);
+        models.set(key, geometry);
+      }
+      return geometry;
+    },
+    dispose() {
+      for (const geometry of models.values()) geometry.dispose();
+      models.clear();
+      material.dispose();
+    },
+  };
+}
+
+type VegetationLibrary = ReturnType<typeof createVegetationLibrary>;
 
 function trianglesOf(geometry: THREE.BufferGeometry): number {
   const position = geometry.getAttribute("position");
@@ -402,17 +452,11 @@ export function buildVegetation(
   options: VegetationOptions = {},
 ): BuiltVegetation {
   const started = performance.now();
-  const lod: 0 | 1 = options.lod ?? 0;
-  const material = new THREE.MeshStandardMaterial({
-    vertexColors: true,
-    roughness: 0.92,
-    metalness: 0,
-    flatShading: true,
-  });
+  const lod = options.lod ?? 0;
+  const library = options.library ?? createVegetationLibrary();
   const group = new THREE.Group();
   group.name = "vegetation";
   const meshes = new Map<TreeSpecies, THREE.InstancedMesh>();
-  const geometries = new Map<string, THREE.BufferGeometry>();
   const grouped = new Map<TreeSpecies, TreeInstance[]>();
   for (const instance of instances) {
     const list = grouped.get(instance.species);
@@ -423,9 +467,11 @@ export function buildVegetation(
   for (const species of TREE_SPECIES) {
     const list = grouped.get(species);
     if (!list || list.length === 0) continue;
-    const geometry = createTreeGeometry(species, lod);
-    geometries.set(`${species}:${lod}`, geometry);
-    const mesh = new THREE.InstancedMesh(geometry, material, list.length);
+    const mesh = new THREE.InstancedMesh(
+      library.geometry(species, lod),
+      library.material,
+      list.length,
+    );
     mesh.name = `vegetation:${species}`;
     list.forEach((tree, index) => {
       dummy.position.set(tree.x, tree.y, tree.z);
@@ -442,7 +488,7 @@ export function buildVegetation(
   }
 
   const buildMs = performance.now() - started;
-  const computeStats = (activeLod: 0 | 1): VegetationStats => {
+  const computeStats = (activeLod: TreeLod): VegetationStats => {
     let triangles = 0;
     for (const mesh of meshes.values()) {
       triangles += trianglesOf(mesh.geometry) * mesh.count;
@@ -458,16 +504,11 @@ export function buildVegetation(
   };
 
   let activeLod = lod;
-  const setLod = (next: 0 | 1) => {
+  const setLod = (next: TreeLod) => {
     activeLod = next;
     for (const [species, mesh] of meshes) {
-      const key = `${species}:${next}`;
-      let geometry = geometries.get(key);
-      if (!geometry) {
-        geometry = createTreeGeometry(species, next);
-        geometries.set(key, geometry);
-      }
-      mesh.geometry = geometry;
+      mesh.geometry = library.geometry(species, next);
+      mesh.computeBoundingSphere();
     }
   };
 
@@ -484,22 +525,16 @@ export function buildVegetation(
   };
 
   enableShadows(group);
-  // Keep both LOD geometries referenced until disposal.
-  group.userData.geometryCache = geometries;
+  if (!options.library) group.userData.ownedLibrary = library;
   return built;
 }
 
 export function disposeVegetation(vegetation: BuiltVegetation): void {
-  const cache = vegetation.group.userData.geometryCache as
-    Map<string, THREE.BufferGeometry> | undefined;
-  const active = new Set<THREE.BufferGeometry>();
+  const library = vegetation.group.userData.ownedLibrary as VegetationLibrary | undefined;
   vegetation.group.traverse((object) => {
-    if (object instanceof THREE.Mesh) active.add(object.geometry);
+    if (object instanceof THREE.InstancedMesh) object.dispose();
   });
-  if (cache) {
-    for (const geometry of cache.values()) {
-      if (!active.has(geometry)) geometry.dispose();
-    }
-  }
-  disposeObject3D(vegetation.group);
+  vegetation.group.removeFromParent();
+  vegetation.group.clear();
+  library?.dispose();
 }

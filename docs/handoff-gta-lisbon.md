@@ -425,12 +425,73 @@ It passed boarding, riding and alighting with `npm run smoke -- --bica --gpu`
 on Apple Metal at 1,787 frames in 30 seconds. All three passing runs had zero
 console or page errors.
 
+## G11 Performance
+
+The Lisbon preview fetches and decodes binary map tiles in a worker. Cancelled
+tile requests release their worker jobs, and a browser without workers uses the
+same decoder on the main thread.
+
+The inner ring keeps detailed walls, pitched roofs, paving and lighting. The
+outer ring uses instanced blocks for rectangular buildings, lighter massing for
+complex footprints and simpler tree crowns. A frustum test and a conservative
+terrain horizon can hide distant building tiles from the render. The roads and
+collision data stay available to traffic and the player. The four azulejo
+motifs share a small mipmapped texture, and the district palette is assigned
+once per building. Road materials and tree models are reused across tiles.
+
+Fast renders directly. Balanced uses grading and SMAA, with bloom during wet
+weather and low light. Cinematic adds ambient occlusion and daytime bloom.
+The browser loads the post-processing pipeline and ambient occlusion when
+their presets require them.
+
+Balanced at 1920×1080 on Apple M4 Metal Chromium, using the same four driving
+probes before and after the changes.
+
+| District | FPS before | FPS after | Draws before | Draws after | Triangles before | Triangles after |
+| -------- | ---------- | --------- | ------------ | ----------- | ---------------- | --------------- |
+| Praça    | 59         | 60        | 170          | 149         | 249,926          | 224,103         |
+| Baixa    | 58         | 55        | 240          | 203         | 216,824          | 208,561         |
+| Alfama   | 56         | 60        | 208          | 212         | 295,042          | 292,190         |
+| Belém    | 60         | 60        | 82           | 68          | 74,608           | 74,451          |
+
+The four after-run p95 frame times were 16.7, 16.8, 16.7 and 16.7 ms. Baixa
+recorded one long task and an 83 ms maximum frame. The other three districts
+stayed within 16.8 ms. The Alfama probe culled a distant building tile behind
+terrain. Ready time was 7,015 ms before and 6,833 ms after on the dev server.
+The captures and counters are in `.cache/play/g11/after/final-metal/`.
+
+The production entry went from 41.53 kB to 40.15 kB (16.24 kB gzip).
+The worker is a separate 4.57 kB file. The Balanced post pipeline is 81.40 kB
+and the Cinematic ambient occlusion pass is a separate 29.89 kB chunk.
+
+The 1024×1024 Baixa road mask matched its pre-change capture pixel for pixel.
+`perf:topdown` reported edge IoU 1.000, luma correlation 1.000 and mean luma
+difference 0.0. The independent synthetic comparison self-test reported
+1.000, 0.990 and 0.4 both times. This checks road rendering against the prior
+build. A separately rendered OSM reference remains outside this run.
+
+Lint, formatting and build passed. Vitest passed 703 tests with one skipped
+across 90 files, including terrain occlusion and shared tree disposal.
+Chromium also booted with workers disabled and switched among Fast,
+Cinematic and Balanced with zero browser errors.
+
+The strict fixture budget passed on Apple Metal before and after. Ready time
+improved from 3,268 ms to 1,459 ms. Both runs measured 60 fps, nine draws,
+828 triangles and 1.33 MB of initial transfer. SwiftShader improved from
+4,465 ms and 2 fps to 2,725 ms and 3 fps. Both software runs missed the tool's
+5 fps floor under the shared machine load.
+
+The 30-second fixture smoke rose from 73 to 213 frames. Chromium with Metal
+rendered 1,797 frames in the full Lisbon smoke and 1,787 at Bica. All three
+smokes passed with zero browser errors. Bica also measured 1,787 frames in G10
+on Metal. The G10 full Lisbon smoke used SwiftShader.
+
 ## Performance baselines
 
 Fixture budget (`npm run perf:budget -- --skip-build`, SwiftShader, before any G11 work): ready
 491 ms, 1.32 MB transfer, 47 fps, 9 draws, 828 tris.
 
-Build (before G11): entry `index` 24.0 kB (10.1 kB gzip); largest JS `three.module` 352 kB,
+Build (early overnight baseline): entry `index` 24.0 kB (10.1 kB gzip); largest JS `three.module` 352 kB,
 `rapier` 296 kB, `three.core` 232 kB, `streamed-scene` 150 kB; Rapier WASM 3.08 MB; total gzip of
 `dist/assets` 1.57 MB. (The 544 kB entry chunk quoted in STATUS.md is stale: the entry was already
 split.)
@@ -464,5 +525,5 @@ numbers to drive down for a 2020-class laptop GPU.
 
 ## Next
 
-G11 performance. Measure the live district scenes and the fixture budget, then
-optimise streaming and dense street scenes.
+G12 polish. Refine wet streets, lighting and the camera, then verify onboarding,
+a mission, a police escape and a drive to Belém.

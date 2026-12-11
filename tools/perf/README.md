@@ -87,9 +87,22 @@ honest, but the fps figure is not comparable to a 2020 laptop GPU and says nothi
 
 ## Top-down OSM comparison
 
+Use Metal in the cold-start budget with `npm run perf:budget -- --gpu` on macOS.
+For the live 1080p Lisbon district probe, run `node tools/play/perf-lisbon.mjs balanced`
+against the dev preview. An optional output directory saves the four game-canvas
+captures and the metrics, including the chunk decoder and occluded building tiles.
+
 ```sh
 npm run perf:topdown -- --self-test
 npm run perf:topdown -- --streamed --bounds -300,-500,300,100 --size 1024 --reference ./osm-utm.png --require-capture
+```
+
+For a local road geometry regression check, capture a baseline from Lisbon and
+compare another build at the same bounds and resolution.
+
+```sh
+npm run perf:topdown -- --lisbon-roads --mode preview --bounds '-300,-450,300,120' --out .cache/roads-before
+npm run perf:topdown -- --lisbon-roads --mode preview --bounds '-300,-450,300,120' --reference .cache/roads-before/game-topdown.png --require-capture --out .cache/roads-after
 ```
 
 Use a locally rendered OSM PNG with visible attribution and project it to EPSG:32629, north up. The
