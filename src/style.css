@@ -507,8 +507,8 @@ body {
 .game-onboarding {
   position: absolute;
   z-index: 3;
-  left: 1.25rem;
-  bottom: calc(clamp(100px, 13vw, 172px) + 3.8rem);
+  left: 1.1rem;
+  top: 8.4rem;
   box-sizing: border-box;
   width: min(22rem, calc(100% - 2.5rem));
   padding: 0.95rem 1rem 1rem;
@@ -549,15 +549,36 @@ body {
   cursor: pointer;
 }
 
+#game[data-developer="true"] .game-onboarding {
+  top: 12.5rem;
+}
+
+.onboarding-steps {
+  display: flex;
+  gap: 0.3rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.onboarding-steps li {
+  flex: 1;
+  height: 0.22rem;
+  background: #2c4a48;
+}
+
+.onboarding-steps li[data-state="done"] {
+  background: #b6d59f;
+}
+
+.onboarding-steps li[data-state="now"] {
+  background: #efbc82;
+}
+
 .game-onboarding button:hover,
 .game-onboarding button:focus-visible {
   color: #112b2a;
   background: #ffdbab;
-}
-
-.game-onboarding .onboarding-mission {
-  margin-top: 0.7rem;
-  border-color: #efbc82;
 }
 
 .game-menu button,

@@ -97,8 +97,8 @@ Checks (all must pass before a commit): `npm run lint`, `npm run format:check`, 
 | C4 Landmarks at the spawn             | done  | `2e08afd` |
 | C5 Arcades, façades and light         | done  | `b6961c2` |
 | C6 Characters and reactions           | done  | `1aa51ec` |
-| C7 HUD cleanup                        | done  | see C7    |
-| C8 Onboarding and first ten minutes   | open  |           |
+| C7 HUD cleanup                        | done  | `930c691` |
+| C8 Onboarding and first ten minutes   | done  | see C8    |
 | C9–C14                                | open  |           |
 
 ## G1 play audit (2026-12-10, Apple M4, Chromium + Metal, 1280×720 and 1920×1080)
@@ -1228,6 +1228,52 @@ and 783 unit tests (1 skip) passed. Smokes ran 1156, 289 and 527 frames with zer
 
 - The player's car starts on the open Praça facing the crowd. Driving straight off hits people,
   and both test drives reached five stars within about 4 s.
+
+## R7 C8: onboarding into the first mission (2026-12-11)
+
+**What was wrong.** A new game taught four lessons and then offered a separate "Start the
+delivery" button:
+
+1. walk 2.4 m;
+2. get in the car parked beside you on the square;
+3. drive on the square, among the crowd;
+4. brake.
+
+The mission then told the player to follow the marker on foot. The lessons taught driving where
+driving hits people: both C7 test drives reached five stars within about 4 s. The lesson card also
+sat on top of the radar.
+
+**Fix: teach inside "Dispatch at Dawn"** (`src/ui/onboarding.ts`, `main.ts`).
+
+- **New game** starts the first mission at once and parks the hatchback at the kerb of the street
+  in front of the north arcade, at (−40.9, −61.9) facing west towards Rua do Arsenal and Chiado
+  (`parkStarterCarForFirstMission`). Developer and QA starts keep the old spawn, so the smokes are
+  unchanged.
+- **Five cards follow the mission**, each waiting for the player to do the thing it teaches:
+  1. walk across the square to Inês at the arch;
+  2. once the envelope is collected, walk to the car and press E;
+  3. accelerate and steer, following the yellow radar dot and its rim wedge;
+  4. after 3 s of real driving, brake, handbrake and horn;
+  5. the map, waypoint travel and the pause menu, shown for 14 s.
+- A progress bar shows the five steps. Skip ends the lessons for good, as before, and no card
+  outlives the mission.
+- The card sits under the HUD card, clear of the radar, in both languages.
+- `nextLesson` is pure and unit-tested.
+
+**Verified** in Metal Chromium:
+
+- Title → New game → every lesson in order (QA run, with teleports for the walking legs). Wanted
+  level stayed 0 throughout.
+- In player mode, the first card and an 80 m walk towards the arch; the car is visible at the kerb.
+- [Grid](screenshots/r7/c8-first-mission-grid.jpg).
+
+Lint, format, build and 787 unit tests (1 skip) passed. Smokes ran 1245, 261 and 550 frames with
+zero errors.
+
+**Open.**
+
+- Inês is only a marker; a contact character at the pickup would sell the scene.
+- The 220 s delivery timer starts at the pickup and includes the walk back to the car (about 35 m).
 
 ## Performance baselines
 

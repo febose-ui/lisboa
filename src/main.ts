@@ -470,7 +470,8 @@ async function boot() {
         if (load) missions?.continueGame();
         else {
           missions?.newGame();
-          onboarding?.start(player.state.position);
+          parkStarterCarForFirstMission();
+          onboarding?.start();
         }
       },
       onPause(paused) {
@@ -822,6 +823,17 @@ async function boot() {
     } finally {
       travelling = false;
     }
+  }
+  /**
+   * A new game parks the hatchback at the kerb of the street in front of the
+   * north arcade, facing west towards Rua do Arsenal and Chiado (R7 C8). It used
+   * to start on the open square among the crowd, so the first drive ran people
+   * over. The player walks to the arch for the envelope and finds it there.
+   */
+  function parkStarterCarForFirstMission() {
+    if (!motor || motor !== starter || vehicle.state.driverId) return;
+    const kerb = { x: -40.9, y: 0, z: -61.9 };
+    motor.reset({ ...kerb, y: groundHeight(kerb) }, 1.867);
   }
   /** The player's parked car, police cars while wanted, and the map waypoint. */
   function radarBlips(driving: boolean, wanted: number) {
@@ -1469,7 +1481,9 @@ async function boot() {
       speed: Math.abs(v.speedMps),
       braking: braking || handbrake,
       missionActive: missions?.snapshot.mission.status === "active",
+      objectiveId: missions?.snapshot.objective?.id,
       hide: Boolean(roadMap?.open),
+      deltaSeconds: frameSeconds,
     });
     const daylightNow = world?.environment?.state.daylight ?? 1;
     const lamps = Math.min(1, Math.max(0, (0.5 - daylightNow) / 0.3));

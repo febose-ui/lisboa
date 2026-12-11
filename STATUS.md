@@ -91,8 +91,12 @@ C7 cleans up the HUD:
 - Missions, sound and radio moved into the pause menu, leaving the street view clear;
 - the remaining English-only messages follow the PT/EN setting.
 
-The unit baseline is 783 passing tests plus one skip.
-[R7 report](docs/handoff-gta-lisbon.md#r7-c7-hud-cleanup-2026-12-11)
+C8 onboards inside the first mission. A new game starts "Dispatch at Dawn" at once with the car
+parked at the kerb in front of the arcade, not among the crowd. Five cards then teach walking,
+getting in, driving to the radar marker, braking and the menus, each as the mission needs it.
+
+The unit baseline is 787 passing tests plus one skip.
+[R7 report](docs/handoff-gta-lisbon.md#r7-c8-onboarding-into-the-first-mission-2026-12-11)
 
 | Worker          | Branch            | Round 1 state                      | Merged / blocker                                                                                                                                                                              |
 | --------------- | ----------------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

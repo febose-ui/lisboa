@@ -1,0 +1,38 @@
+import { describe, expect, it } from "vitest";
+import { nextLesson, type OnboardingFrame } from "./onboarding";
+
+const frame = (over: Partial<OnboardingFrame> = {}): OnboardingFrame => ({
+  position: { x: 0, z: 0 },
+  driving: false,
+  speed: 0,
+  braking: false,
+  missionActive: true,
+  objectiveId: "envelope",
+  hide: false,
+  ...over,
+});
+const fresh = { braked: false, drivenSeconds: 0 };
+
+describe("first-mission onboarding (R7 C8)", () => {
+  it("walks to the envelope first, then sends the player to the car", () => {
+    expect(nextLesson("walk", frame(), fresh)).toBe("walk");
+    expect(nextLesson("walk", frame({ objectiveId: "printshop" }), fresh)).toBe("enter");
+  });
+
+  it("skips ahead when the player already took the car", () => {
+    expect(nextLesson("walk", frame({ driving: true }), fresh)).toBe("drive");
+    expect(nextLesson("enter", frame({ driving: true }), fresh)).toBe("drive");
+  });
+
+  it("teaches braking only after a few seconds of real driving", () => {
+    const moving = frame({ driving: true, speed: 9, objectiveId: "printshop" });
+    expect(nextLesson("drive", moving, { braked: false, drivenSeconds: 1 })).toBe("drive");
+    expect(nextLesson("drive", moving, { braked: false, drivenSeconds: 4 })).toBe("brake");
+  });
+
+  it("moves on to the menus once the car has braked to a crawl", () => {
+    const slow = frame({ driving: true, speed: 0.5, objectiveId: "printshop" });
+    expect(nextLesson("brake", slow, { braked: false, drivenSeconds: 6 })).toBe("brake");
+    expect(nextLesson("brake", slow, { braked: true, drivenSeconds: 6 })).toBe("menus");
+  });
+});
