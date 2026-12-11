@@ -62,6 +62,9 @@ export function createLisbonAudio(events: EventBus, clock: GameClock, game: HTML
     honk() {
       if (enabled && !paused) audio.honk();
     },
+    bell(position: Vec3) {
+      if (enabled && !paused) audio.bell(position);
+    },
     update(delta: number, position: Vec3, heading: number, throttle: number | null) {
       if (!enabled) return;
       audio.setListener(position, heading);

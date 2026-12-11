@@ -3,6 +3,7 @@ import type { PlayerInput, Vec3 } from "./contracts";
 import { createPlayer, createVehicleSystem as createFixtureVehicles } from "./stubs/actors";
 import { createEventBus, createGameClock } from "./stubs/core";
 import { insideBuilding, nearestRoad, safeGroundPoint } from "./game/placement";
+import { districtAt } from "./world/districts";
 import { createStubScene } from "./stubs/scene";
 import { createChunkStreamer } from "./stubs/world";
 import "./style.css";
@@ -167,6 +168,18 @@ async function boot() {
           { shadows: !software },
         )
       : undefined;
+  const transit =
+    real && world
+      ? (await import("./transit/lisbon")).createLisbonTransit(scene, terrain, contacts, {
+          shadows: !software,
+        })
+      : undefined;
+  transit?.onBell((position) => {
+    audio?.bell(position);
+    const p = player.state.position;
+    if (Math.hypot(position.x - p.x, position.z - p.z) < 30)
+      flash("Tlim-tlim! The 28E wants its track back");
+  });
   const [traffic, missions] = await Promise.all([
     motorPool &&
       import("./stubs/lisbon-traffic").then(({ createLisbonTraffic }) =>
@@ -253,8 +266,34 @@ async function boot() {
   const keys = new Set<string>();
   const pressed = (code: string) => Number(keys.has(code));
   let ridingBica = false;
+  /** Miradouro panorama: the camera stands at the balustrade and pans. */
+  let panorama:
+    | { name: string; eye: { x: number; y: number; z: number }; heading: number; t: number }
+    | undefined;
+  function startPanorama(
+    view: NonNullable<ReturnType<NonNullable<typeof landmarks>["viewpoint"]>>,
+  ) {
+    panorama = { name: view.name, eye: view.eye, heading: view.heading, t: 0 };
+    let found: string[] = [];
+    try {
+      found = JSON.parse(localStorage.getItem("lisboa:miradouros") ?? "[]") as string[];
+    } catch {
+      found = [];
+    }
+    if (!found.includes(view.id)) {
+      found.push(view.id);
+      try {
+        localStorage.setItem("lisboa:miradouros", JSON.stringify(found));
+      } catch {
+        // Private mode: discovery just is not remembered.
+      }
+      flash(`${view.name} · miradouro ${found.length} of 5 found`);
+    }
+  }
+  /** Tram 28E, Glória or a ferry the player is riding. */
+  let ride: import("./transit/lisbon").TransitRide | undefined;
   function interactWithCar() {
-    if (ridingBica) return;
+    if (ridingBica || ride) return;
     if (vehicle.state.driverId) {
       const exit = vehicle.exit("player");
       if (exit) player.teleport(exit, vehicle.state.heading);
@@ -275,7 +314,7 @@ async function boot() {
   /** Fast travel to the map waypoint, streaming the destination before landing. */
   async function travelToWaypoint() {
     const waypoint = roadMap?.waypoint;
-    if (travelling || ridingBica) return;
+    if (travelling || ridingBica || ride) return;
     if (!waypoint) {
       flash("Set a waypoint on the map first (M, then click a street)");
       return;
@@ -338,6 +377,10 @@ async function boot() {
     flash(message);
   }
   let recoveries = 0;
+  let locationTimer = 0;
+  const actorPosition = () =>
+    ride?.position ??
+    (vehicle.state.driverId === "player" ? vehicle.state.position : player.state.position);
   /** QA autopilot: pure pursuit along a polyline at a target speed (m/s). */
   let autopilot:
     { path: { x: number; z: number }[]; speed: number; offset: number; index: number } | undefined;
@@ -392,7 +435,7 @@ async function boot() {
   /** Catches the car or the player under the terrain or inside a building footprint. */
   function watchdog(seconds: number, driving: boolean) {
     watchdogTimer += seconds;
-    if (watchdogTimer < 0.5 || travelling || ridingBica || !streamed) return;
+    if (watchdogTimer < 0.5 || travelling || ridingBica || ride || !streamed) return;
     watchdogTimer = 0;
     const pose = motor?.pose;
     if (pose) {
@@ -455,6 +498,36 @@ async function boot() {
       headlampMode = headlampMode === "auto" ? "on" : headlampMode === "on" ? "off" : "auto";
     }
     if (event.code === "KeyC" && missions) missions.photo();
+    if (event.code === "KeyF" && panorama) {
+      panorama = undefined;
+      return;
+    }
+    if (event.code === "KeyF" && transit && !vehicle.state.driverId && !ridingBica) {
+      if (ride) {
+        const exit = ride.alight();
+        if (exit) {
+          player.teleport(exit.position, exit.heading);
+          if (chase) chase.yaw = exit.heading;
+          ride = undefined;
+        } else flash(`Wait for the next stop${ride.nextStop ? `: ${ride.nextStop}` : ""}`);
+        return;
+      }
+      if (!bica?.nearby(player.state.position)) {
+        const offer = transit.boardable(player.state.position);
+        if (offer) {
+          ride = offer.board();
+          if (ride) flash(`Boarded ${offer.label}`);
+          return;
+        }
+      }
+    }
+    if (event.code === "KeyF" && landmarks && !vehicle.state.driverId && !ride && !ridingBica) {
+      const view = landmarks.viewpoint(player.state.position);
+      if (view) {
+        startPanorama(view);
+        return;
+      }
+    }
     if (event.code === "KeyF" && bica && !vehicle.state.driverId) {
       if (ridingBica) {
         const exit = bica.alight();
@@ -506,7 +579,8 @@ async function boot() {
     if (input?.interact && !wasInteracting && !keys.has("KeyE")) interactWithCar();
     wasInteracting = input?.interact ?? false;
     const driving = vehicle.state.driverId === "player";
-    const walking = !driving && !ridingBica;
+    if (ride) ride = transit?.ride();
+    const walking = !driving && !ridingBica && !ride;
     let steer = input?.right ?? pressed("KeyD") - pressed("KeyA");
     let forward = input?.forward ?? pressed("KeyW") - pressed("KeyS");
     let braking = keys.has("Space") || Boolean(input?.jump);
@@ -544,7 +618,9 @@ async function boot() {
           ? vehicle.state.position
           : bica && ridingBica
             ? bica.state.position
-            : player.state.position,
+            : ride
+              ? ride.position
+              : player.state.position,
       );
       if (motor) physics.step();
       clock.tick(step);
@@ -552,7 +628,24 @@ async function boot() {
     }
 
     watchdog(frameSeconds, driving);
-    const actor = ridingBica && bica ? bica.state : driving ? vehicle.state : player.state;
+    locationTimer += frameSeconds;
+    if (real && streamed && locationTimer > 0.5) {
+      locationTimer = 0;
+      const where = ride
+        ? ride.label
+        : (landmarks?.nearest(actorPosition(), 120) ?? districtAt(actorPosition()).name);
+      const label = document.querySelector(".location span");
+      const text = where === "Almada" ? "Almada" : `${where}, Lisboa`;
+      if (label && label.textContent !== text) label.textContent = text;
+      game!.dataset.district = districtAt(actorPosition()).id;
+    }
+    const actor = ride
+      ? ride
+      : ridingBica && bica
+        ? bica.state
+        : driving
+          ? vehicle.state
+          : player.state;
     const p = actor.position;
     // The QA camera override streams around its eye instead of the actor.
     const focus = cameraOverride ? { x: cameraOverride.eye[0], y: 0, z: cameraOverride.eye[2] } : p;
@@ -596,6 +689,11 @@ async function boot() {
     motorVisual?.setLights(headlamps, driving && keys.has("Space"));
     if (headlampBeam) headlampBeam.intensity = 45 * headlamps;
     const roadTraffic = traffic?.draw(lamps);
+    if (transit) {
+      const blockers = [vehicle.state.position];
+      if (walking) blockers.push(player.state.position);
+      transit.update(frameSeconds, p, blockers, lamps, roadTraffic?.positions ?? []);
+    }
     if (missions) missions.step(frameSeconds, p);
     bica?.step(frameSeconds, p);
     const bicaState = bica?.state;
@@ -613,27 +711,44 @@ async function boot() {
       controlText = audio
         ? "WASD drive · Space brake · H horn · L lights · X look back · B reset · E exit"
         : "WASD drive · Space brake · L lights · X look back · B reset · E exit";
-    if (roadMap && !ridingBica) controlText += " · M map · T travel";
-    if (now < noticeUntil) controlText = notice;
-    if (ridingBica)
+    if (roadMap && !ridingBica && !ride) controlText += " · M map · T travel";
+    const offer = walking && transit && !bica?.nearby(p) ? transit.boardable(p) : undefined;
+    if (ride)
+      controlText = ride.canAlight
+        ? `${ride.label} · F get off${ride.nextStop ? ` at ${ride.nextStop}` : ""}`
+        : `${ride.label} · Next stop: ${ride.nextStop ?? "terminus"}`;
+    else if (offer) controlText = `F board ${offer.label} · WASD walk`;
+    else if (panorama) controlText = `${panorama.name} · F or W to look away`;
+    else if (walking && landmarks?.viewpoint(p))
+      controlText = `F take in the view · ${landmarks.viewpoint(p)!.name}`;
+    else if (ridingBica)
       controlText = bicaState?.doorOpen ? "F get off Bica" : "Bica · Get off at the next stop";
     else if (walking && bica?.nearby(p) && bicaState?.doorOpen)
       controlText = "F board Bica · WASD walk";
+    if (now < noticeUntil && !ridingBica) controlText = notice;
     if (controls!.textContent !== controlText) controls!.textContent = controlText;
-    const height = groundHeight(p);
+    const height = ride ? ride.position.y - 1 : groundHeight(p);
     const lookBack = driving && keys.has("KeyX");
     const facing = lookBack ? -1 : 1;
     const forwardX = -Math.sin(actor.heading) * facing;
     const forwardZ = -Math.cos(actor.heading) * facing;
-    const cameraDistance = aerial ? 150 : 8;
+    const cameraDistance = aerial ? 150 : (ride?.camera.distance ?? 8);
     const targetDistance = aerial ? 80 : 2;
     target.set(p.x + forwardX * targetDistance, height + 1.4, p.z + forwardZ * targetDistance);
     cameraPosition.set(
       p.x - forwardX * cameraDistance,
-      height + (aerial ? 145 : 5.2),
+      height + (aerial ? 145 : (ride?.camera.height ?? 5.2)),
       p.z - forwardZ * cameraDistance,
     );
-    if (cameraOverride) {
+    if (panorama && (forward !== 0 || (steer !== 0 && !walking) || driving)) panorama = undefined;
+    if (panorama) {
+      panorama.t += frameSeconds;
+      const yaw = panorama.heading + Math.sin(panorama.t * 0.3) * 0.6;
+      const { eye } = panorama;
+      camera.position.set(eye.x, eye.y, eye.z);
+      camera.lookAt(eye.x - Math.sin(yaw) * 80, eye.y - 14, eye.z - Math.cos(yaw) * 80);
+      if (panorama.t > 21) panorama = undefined;
+    } else if (cameraOverride) {
       camera.position.set(...cameraOverride.eye);
       camera.lookAt(...cameraOverride.look);
     } else if (chase && walking && !aerial) chase.update(frameSeconds, player.state);
@@ -666,7 +781,7 @@ async function boot() {
     if (post) post.render(environment?.night ?? 0, environment?.wetness ?? 0);
     else renderer.render(scene, camera);
     game!.dataset.frame = String(++frames);
-    game!.dataset.mode = ridingBica ? "transit" : driving ? "vehicle" : "on-foot";
+    game!.dataset.mode = ridingBica || ride ? "transit" : driving ? "vehicle" : "on-foot";
     game!.dataset.position = `${p.x.toFixed(2)},${p.z.toFixed(2)}`;
     game!.dataset.chunks = String(streamer.loaded.size);
     if (world) game!.dataset.buildings = String(world.buildingCount);
@@ -828,6 +943,42 @@ async function boot() {
       },
       get recoveries() {
         return recoveries;
+      },
+      /** Tram 28E cars and the current ride, for transit audits. */
+      get transit() {
+        if (!transit) return undefined;
+        return {
+          trams: transit.tramCars.map((c) => ({
+            id: c.id,
+            x: +c.x.toFixed(1),
+            z: +c.z.toFixed(1),
+            distance: +c.distance.toFixed(1),
+            speed: +c.speed.toFixed(2),
+            direction: c.direction,
+            station: c.station?.id,
+            blocked: c.blocked,
+            blocker:
+              c.blocked && c.blocker
+                ? [+c.blocker.x.toFixed(1), +c.blocker.z.toFixed(1)]
+                : undefined,
+            bells: c.bells,
+          })),
+          ride: ride && {
+            label: ride.label,
+            nextStop: ride.nextStop,
+            canAlight: ride.canAlight,
+            x: +ride.position.x.toFixed(1),
+            z: +ride.position.z.toFixed(1),
+          },
+          offer: transit.boardable(player.state.position)?.label,
+        };
+      },
+      /** Kerb point beside the 28E track at a distance along the line. */
+      async tramPoint(distance: number, side = 4) {
+        const { polylinePath } = await import("./transit/lisbon/line-service");
+        const { TRAM_28E } = await import("./transit/lisbon");
+        const q = polylinePath(TRAM_28E.points).at(distance);
+        return { x: q.x - q.tz * side, z: q.z + q.tx * side, heading: Math.atan2(-q.tx, -q.tz) };
       },
       /** Car chassis position, speed and wheel contacts for drive audits. */
       get car() {

@@ -20,6 +20,8 @@ import {
   pracaFacades,
 } from "./footprint-models";
 import { createKitMaterials } from "./kit";
+import { buildMiradouro } from "./miradouros";
+import lines from "../../../transit/lisbon/lines.json";
 import {
   CRISTO_REI,
   MONUMENT_IDS,
@@ -91,6 +93,9 @@ interface Built {
   readonly deck?: THREE.BufferGeometry;
   readonly ground?: THREE.BufferGeometry;
   update?(seconds: number): void;
+  /** Miradouros: where the panorama camera stands and which way it looks. */
+  readonly eye?: { x: number; y: number; z: number };
+  readonly heading?: number;
   dispose(): void;
 }
 
@@ -100,6 +105,8 @@ interface LandmarkDefinition {
   /** Distance from the focus to the landmark's nearest part. */
   distance(focus: Vec2): number;
   readonly buildRadius: number;
+  /** How close the player must be for the HUD to name it (default: the caller's radius). */
+  readonly labelRadius?: number;
   /** Chunks whose terrain or footprints the model needs before it is built. */
   readonly requires?: readonly ChunkId[];
   build(): Built | undefined;
@@ -214,6 +221,15 @@ export function createLisbonLandmarkSet(
         return facades.length ? buildPracaArcadeSkins(facades, terrain, materials) : undefined;
       },
     },
+    ...lines.miradouros.map((site): LandmarkDefinition => ({
+      key: `miradouro:${site.id}`,
+      label: site.name,
+      distance: pointDistance(site),
+      buildRadius: 650,
+      labelRadius: 45,
+      requires: around(site, 130),
+      build: () => buildMiradouro(site, terrain, materials),
+    })),
   ];
   const live = new Map<string, Built>();
   let timer = Infinity;
@@ -264,13 +280,24 @@ export function createLisbonLandmarkSet(
       let best: { label: string; distance: number } | undefined;
       for (const definition of definitions) {
         const distance = definition.distance(focus);
-        if (distance < radius && (!best || distance < best.distance))
+        const reach = Math.min(radius, definition.labelRadius ?? radius);
+        if (distance < reach && (!best || distance < best.distance))
           best = { label: definition.label, distance };
       }
       return best?.label;
     },
     get loaded() {
       return [...live.keys()];
+    },
+    /** A loaded miradouro within `radius` of `p`, with its panorama pose. */
+    viewpoint(p: Vec2, radius = 22) {
+      for (const site of lines.miradouros) {
+        const built = live.get(`miradouro:${site.id}`);
+        if (!built?.eye || built.heading === undefined) continue;
+        if (Math.hypot(p.x - site.x, p.z - site.z) > radius) continue;
+        return { id: site.id, name: site.name, eye: built.eye, heading: built.heading };
+      }
+      return undefined;
     },
     setNight(glow: number) {
       materials.glow.emissiveIntensity = glow;

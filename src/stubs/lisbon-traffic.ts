@@ -119,15 +119,17 @@ export function createLisbonTraffic(
     /** `lamps` is 0 by day and 1 after dusk. */
     draw(lamps = 0) {
       const hazards = [];
+      const positions = [];
       for (const [id, visual] of visuals) {
         const vehicle = vehicles.get(id);
         if (!vehicle) continue;
         syncVehicleVisual(visual, vehicle.pose);
         visual.setLights(lamps);
         const { position, speedMps } = vehicle.state;
+        positions.push(position);
         if (Math.abs(speedMps) > 2) hazards.push(position);
       }
-      return { population: visuals.size, moving: hazards.length, hazards };
+      return { population: visuals.size, moving: hazards.length, hazards, positions };
     },
   };
 }

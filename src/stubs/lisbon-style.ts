@@ -1,6 +1,7 @@
 import { BufferAttribute, Color, MeshStandardMaterial, type BufferGeometry } from "three";
 import type { GeoArea } from "../contracts";
 import type { BuildingPaint } from "../world/buildings";
+import { DISTRICT_GLSL } from "../world/districts";
 
 const surveyedColour = new Color();
 
@@ -83,6 +84,7 @@ const facadeHelpers = /* glsl */ `
   varying vec2 vMasonryAlong;
   varying vec4 vLisbonFacade;
   varying float vLisbonPaint;
+  varying vec2 vLisbonDistrict;
   uniform float lisbonWindowsAtNight;
 
   vec3 lisbonLinear(vec3 c) { return pow(c, vec3(2.2)); }
@@ -120,6 +122,10 @@ const facadeColor = /* glsl */ `
   vec3 plaster = lisbonWallPainted
     ? diffuseColor.rgb
     : lisbonPlaster(lisbonTint) * (0.93 + 0.09 * fract(lisbonTint * 7.31));
+  // District character: whitewash in Alfama and Belém, Pombaline colour in the Baixa.
+  if (!lisbonWallPainted)
+    plaster = mix(plaster, lisbonLinear(vec3(0.94, 0.93, 0.89)),
+      vLisbonDistrict.y * step(fract(lisbonTint * 5.17), 0.75));
   vec3 masonry = vMasonryPosition;
   if (vLisbonFacade.z < 0.0) {
     diffuseColor.rgb = plaster;
@@ -155,15 +161,25 @@ const facadeColor = /* glsl */ `
     float sill = lisbonBox(cell + vec2(0., 0.342), vec2(0.313, 0.036), feather) * detail * windowRoom;
     float cornice = smoothstep(dimensions.y - 0.40, dimensions.y - 0.13, wall.y);
     float plinth = 1.0 - smoothstep(0.32, 0.56, wall.y);
-    float tiledWall = lisbonWallPainted ? 0.0 : step(0.65, lisbonTint) * step(lisbonTint, 0.71) * detail;
+    // Azulejo cladding, more common in the old hill bairros (see districts.ts).
+    float tiledWall = lisbonWallPainted ? 0.0 : step(fract(lisbonTint * 41.3), vLisbonDistrict.x) * detail;
     // Rain staining under cornices and sills, and grime near the pavement.
     float streak = lisbonHash(vec2(floor(wall.x * 1.7), floor(lisbonTint * 97.0)));
     float stain = smoothstep(0.55, 1.0, streak) * smoothstep(dimensions.y * 0.35, dimensions.y, wall.y);
     plaster *= (1.0 - 0.10 * stain) * mix(0.84, 1.0, smoothstep(0.2, 2.6, wall.y));
-    vec2 glaze = abs(fract(wall * 6.5) - 0.5);
+    vec2 tileCell = fract(wall * 6.5) - 0.5;
+    vec2 glaze = abs(tileCell);
     float glazeDetail = 1.0 - smoothstep(0.07, 0.24, max(fwidth(wall.x), fwidth(wall.y)));
     float diamond = (1.0 - smoothstep(0.20, 0.44, glaze.x + glaze.y)) * glazeDetail;
-    plaster = mix(plaster, mix(vec3(0.76, 0.79, 0.76), vec3(0.18, 0.38, 0.63), diamond), tiledWall);
+    float ring = (1.0 - smoothstep(0.03, 0.09, abs(length(tileCell) - 0.3))) * glazeDetail;
+    float crossing = (1.0 - smoothstep(0.05, 0.12, min(glaze.x, glaze.y))) * glazeDetail;
+    float pattern = fract(lisbonTint * 17.9);
+    float motif = pattern < 0.45 ? diamond : pattern < 0.7 ? ring : pattern < 0.85 ? crossing : max(diamond, crossing * 0.6);
+    vec3 ink = pattern < 0.45 ? vec3(0.18, 0.38, 0.63)
+      : pattern < 0.7 ? vec3(0.16, 0.40, 0.29)
+      : pattern < 0.85 ? vec3(0.64, 0.46, 0.12)
+      : vec3(0.12, 0.25, 0.52);
+    plaster = mix(plaster, mix(vec3(0.80, 0.82, 0.80), ink, motif), tiledWall);
     vec3 stone = vec3(0.85, 0.80, 0.68);
     vec3 facade = mix(plaster, stone, max(max(bands, sill), max(trim, cornice)));
     facade = mix(facade, vec3(0.41, 0.43, 0.39), plinth);
@@ -201,7 +217,9 @@ export function createLisbonBuildingMaterial() {
         varying float vLisbonPaint;
         varying vec3 vMasonryPosition;
         varying vec2 vMasonryAlong;
-        varying vec4 vLisbonFacade;`,
+        varying vec4 vLisbonFacade;
+        varying vec2 vLisbonDistrict;
+        ${DISTRICT_GLSL}`,
       )
       .replace(
         "#include <begin_vertex>",
@@ -209,7 +227,8 @@ export function createLisbonBuildingMaterial() {
         vMasonryPosition = (modelMatrix * vec4(transformed, 1.0)).xyz;
         vMasonryAlong = vec2(-normal.z, normal.x);
         vLisbonFacade = lisbonFacade;
-        vLisbonPaint = buildingPaint;`,
+        vLisbonPaint = buildingPaint;
+        vLisbonDistrict = lisbonDistrict(vMasonryPosition.xz);`,
       );
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>\n${facadeHelpers}`)

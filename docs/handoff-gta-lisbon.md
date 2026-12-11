@@ -40,6 +40,10 @@ Checks (all must pass before a commit): `npm run lint`, `npm run format:check`, 
 - `__lisboaQA.autopilot(path, speed, offset)` drives the player's car along an X/Z polyline (pure
   pursuit); `bridgePath()` returns the 25 de Abril deck centreline; `car` reports chassis position,
   speed, wheel contacts and wheels on a deck collider.
+- `__lisboaQA.transit` lists the 28E cars (distance, speed, station, blocked, blocker, bells), the
+  current ride and the boarding offer; `tramPoint(distance, side)` gives a spot beside the track.
+- `node tools/osm/build-lisbon-lines.mjs` regenerates `src/transit/lisbon/lines.json` (28E loop,
+  Glória, ferry terminals, miradouros) from `.cache/osm`.
 
 ## Goals
 
@@ -47,7 +51,8 @@ Checks (all must pass before a commit): `npm run lint`, `npm run format:check`, 
 | -------------------------- | ----- | ------------------- |
 | G1 Baseline and play audit | done  | see git log (`G1:`) |
 | G2 Landmarks               | done  | see git log (`G2:`) |
-| G3 Lisbon character        | next  |                     |
+| G3 Lisbon character        | done  | see git log (`G3:`) |
+| G4 Driving feel            | next  |                     |
 
 ## G1 play audit (2026-12-10, Apple M4, Chromium + Metal, 1280×720 and 1920×1080)
 
@@ -150,6 +155,45 @@ of the terrain and never while a wheel touches a deck collider.
 Checks: lint, format, build, 652 tests (80 files), fixture smoke 532 frames, Lisbon smoke 130
 frames, Bica smoke 231 frames, all with zero console errors.
 
+## G3 Lisbon character (2026-12-11)
+
+- **Tram 28E** (`src/transit/lisbon/`): the route is derived from the 144 mapped tram tracks by a
+  directed graph search through the 13 mapped 28E stops in each direction (oneway tracks preferred,
+  reverse running penalised ×5), giving a 14.95 km loop (7.8 km east, 7.1 km west, 24 stops) on the
+  real tracks through Estrela, Calhariz, Chiado, Baixa, Sé, Portas do Sol, Graça and Martim Moniz.
+  Six original yellow-and-cream trams run it (`line-service.ts`: stops, dwell, terminal dwell,
+  braking for obstacles, bell). Rails are drawn on the street around the player. Trams are solid
+  (kinematic Rapier boxes near the player). **Board/alight with F** at any stop; the ride is
+  continuous round the loop. **Blockable**: a car or the player on the track stops the tram 6.7 m
+  short with a "tlim-tlim" bell every 3 s. AI traffic only holds a tram for 3 s, after which it
+  creeps through at 1.4 m/s (traffic does not yield to trams yet — G6).
+- **Elevador da Glória**: two counterbalanced cars on the mapped way (way/1378927509), Restauradores
+  ↔ São Pedro de Alcântara, boardable. Bica keeps its existing implementation.
+- **Tagus ferries**: Cais do Sodré ↔ Cacilhas (two boats, boardable, landing in Almada),
+  Terreiro do Paço → Barreiro and Belém → Trafaria (run to open water at the bbox edge).
+- **Miradouros**: Santa Luzia (pergola, bougainvillea, azulejo panel), Senhora do Monte, São Pedro
+  de Alcântara and Santa Catarina (kiosks), Portas do Sol: balustrade, benches, lamps on the
+  mapped viewpoint nodes facing their real view bearings. **F at a miradouro** starts a slow
+  panorama; discoveries are remembered (`localStorage lisboa:miradouros`, n of 5).
+- **District character** (`src/world/districts.ts`): 26 bairros. The facade shader now tiles
+  azulejos by district (Alfama 24 %, Mouraria 20 %, Baixa 4 %…) in four original motifs and
+  whitewashes Alfama/Belém plaster; terracotta tile roofs were already in the shader. The HUD
+  location line now follows the player: nearest landmark within 120 m, miradouro within 45 m,
+  else the district ("Alfama, Lisboa"), or the ride.
+
+Verified in Chromium/Metal: boarded a 28E at Calhariz (offer "Tram 28E to Martim Moniz"), rode to
+Praça Luís de Camões and got off; a parked car on the track held a tram 6.7 m short with 6 bells
+in 15 s; rode Glória up in ~90 s; crossed Cais do Sodré → Cacilhas by ferry (~3.5 min) and landed
+in Almada; panoramas at Santa Luzia, São Pedro de Alcântara and Senhora do Monte show Alfama roofs
+and the river, and the castle. Screenshots `g3-*.png` (tram stop/ride/blocked, Glória, ferry,
+docks, miradouro views, Alfama/Baixa/Belém streets). Tests: `line-service.test.ts` (7: stops and
+reversal, obstacle braking and bell, beside-track, spacing and opposite lanes, determinism, loop
+with repeated stop names and terminal dwell, traffic creep vs hard obstacles),
+`miradouros.test.ts` (4), `districts.test.ts` (3).
+
+Checks: lint, format, build, 666 tests (83 files), fixture smoke 700 frames, Lisbon smoke 195,
+Bica smoke 304, zero console errors.
+
 ## Performance baselines
 
 Fixture budget (`npm run perf:budget -- --skip-build`, SwiftShader, before any G11 work): ready
@@ -180,11 +224,17 @@ numbers to drive down for a 2020-class laptop GPU.
   at z ≈ 3078; Cristo Rei stands on an authored headland block.
 - The player on foot follows the terrain sampler only, so they cannot walk on bridge decks (cars
   can). Santa Justa reads as a dark silhouette when backlit; it is cast iron in reality too.
+- Trams on single-track sections can overlap a tram running the other way (both directions use
+  their own mapped track where OSM has two). Traffic does not yet yield to trams.
+- Steep streets are physically steep (Rapier on the DEM) but driving feel on hills is G4 work.
+- Elevador da Glória is shown in service; OSM marks it out of use since the 3 Sep 2025 accident.
+  It is presented as everyday heritage transport only — no mission or destruction involves it.
 - Lisbon smoke frame counts vary 130–260 on SwiftShader depending on machine load; G11 measures
   on the GPU instead.
 
 ## Next
 
-G3: Lisbon character — azulejos by district, terracotta roofs, hill driving, miradouros (Santa
-Luzia, Senhora do Monte, São Pedro de Alcântara), Tagus ferries, 28E tram on its real route,
-Glória and Bica funiculars.
+G4: driving feel — weight transfer, wet calçada vs asphalt grip, handbrake turns, steering at
+speed, hill starts, damage (dents, smoke, wreck), vehicle types (hatchback, taxi, van, scooter,
+police, tram cab), stealing traffic cars; deterministic physics tests; recorded Baixa → Belém
+drive.

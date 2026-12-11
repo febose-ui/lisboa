@@ -10,6 +10,7 @@
 
 - Overnight lead G1 (branch `overnight/gta-lisbon-dec11`): play audit in `docs/handoff-gta-lisbon.md`; fixed the teleport/fast-travel streaming race, fall-through and stuck-in-building recovery (`src/game/placement.ts`, `src/main.ts`) and the shore texture resize warning. 633 tests, lint, format, build and three smokes passed. Next: G2 landmarks.
 - Overnight lead G2 (2026-12-10 23:57, branch `overnight/gta-lisbon-dec11`): original landmark models in `src/world/landmarks/lisbon/` (drivable 25 de Abril bridge verified end to end with deck wheel contact, castle, Jerónimos, Padrão, Cristo Rei, Santa Justa, Praça arcades), OSM placement tests, height-aware building watchdog. 652 tests, lint, format, build and three smokes passed. Next: G3 Lisbon character.
+- Overnight lead G3 (2026-12-11 00:44, branch `overnight/gta-lisbon-dec11`): 28E tram loop on real tracks (board/ride/alight, blockable, bell), Glória, Tagus ferries, miradouros with panorama, district azulejos and HUD location (`src/transit/lisbon/`, `src/world/districts.ts`). 666 tests, lint, format, build and three smokes passed. Next: G4 driving feel.
 
 - Sol completed Phase 0 on contract 0.1.0. Build, lint, formatting and 9 tests passed. Chromium rendered 281 frames in 30 seconds after walk and drive checks with zero console or page errors. Round 1 starts from this baseline.
 

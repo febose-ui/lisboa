@@ -236,6 +236,28 @@ export class Ambience {
     out.output.connect(this.send);
   }
 
+  /** Double tram-bell strike ("tlim-tlim"), e.g. a 28E held up on its track. */
+  bell(now: number, pan = 0, gain = 0.6): void {
+    if (this.disposed) return;
+    const panner = this.context.createStereoPanner();
+    panner.pan.value = Math.max(-1, Math.min(1, pan));
+    const level = this.context.createGain();
+    level.gain.value = gain;
+    level.connect(panner).connect(this.bus);
+    for (const strike of [now, now + 0.28]) {
+      for (const frequency of [1046, 1568, 2093]) {
+        const bell = this.context.createOscillator();
+        bell.type = "sine";
+        bell.frequency.value = frequency;
+        const bellGain = this.context.createGain();
+        applyEnvelope(bellGain.gain, strike, frequency > 2000 ? 0.04 : 0.11, 0.004, 0.9);
+        bell.connect(bellGain).connect(level);
+        bell.start(strike);
+        bell.stop(strike + 1);
+      }
+    }
+  }
+
   /** One-shot horn for the player vehicle (car variant of the ambience horn). */
   honk(now: number, pan = 0, gain = 0.5): void {
     if (this.disposed) return;
