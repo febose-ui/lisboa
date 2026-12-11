@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createRenderScale } from "./render-scale";
+import { automaticQuality, createQualityPicker, createRenderScale } from "./render-scale";
 
 const target = 1000 / 60;
 const samples = (scale: ReturnType<typeof createRenderScale>, count: number, ms: number) =>
@@ -21,5 +21,27 @@ describe("adaptive framebuffer scale", () => {
     expect(samples(scale, 240, 32)).toEqual([0.9, 0.8, 0.7]);
     expect(samples(scale, 160, 16.7)).toEqual([]);
     expect(samples(scale, 1100, 16.7)).toEqual([0.8, 0.9, 1]);
+  });
+});
+
+describe("automatic graphics recommendation", () => {
+  it("uses Balanced by default and Fast on software or after sustained pressure", () => {
+    expect(automaticQuality(false, null)).toBe("balanced");
+    expect(automaticQuality(false, "unknown")).toBe("balanced");
+    expect(automaticQuality(true, null)).toBe("fast");
+    expect(automaticQuality(false, "fast")).toBe("fast");
+  });
+
+  it("waits for the scale controller and distinguishes persistent misses from tile uploads", () => {
+    const sample = createQualityPicker();
+    for (let i = 0; i < 200; i++) expect(sample(35, 0.9)).toBe(false);
+    for (let i = 0; i < 50; i++) {
+      expect(sample(50, 0.8)).toBe(false);
+      expect(sample(16.7, 0.8)).toBe(false);
+      expect(sample(16.7, 0.8)).toBe(false);
+    }
+    for (let i = 0; i < 59; i++) expect(sample(40, 0.7)).toBe(false);
+    expect(sample(40, 0.7)).toBe(true);
+    expect(sample(6000, 0.7)).toBe(false);
   });
 });

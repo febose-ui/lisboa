@@ -11,7 +11,8 @@ interface TramAtStop {
 
 interface Rider {
   readonly id: string;
-  readonly crowd: PedestrianSimulation;
+  crowd?: PedestrianSimulation;
+  readonly heading: number;
   readonly boardedAt: string;
 }
 
@@ -24,6 +25,15 @@ export function createTramPassengers() {
   let alightings = 0;
   return {
     update(trams: readonly TramAtStop[], crowds: readonly PedestrianSimulation[]) {
+      // A rider reserves a place in a loaded crowd. Once the source leaves
+      // streaming range, keep only the ticket, never its entire nav graph.
+      for (const cabin of cabins.values()) {
+        for (const rider of cabin.riders) {
+          if (!rider.crowd || crowds.includes(rider.crowd)) continue;
+          rider.crowd.despawn(rider.id);
+          delete rider.crowd;
+        }
+      }
       for (const tram of trams) {
         let cabin = cabins.get(tram.id);
         if (!cabin) {
@@ -54,14 +64,12 @@ export function createTramPassengers() {
         if (!stop) continue;
         cabin.riders = cabin.riders.filter((rider) => {
           if (rider.boardedAt === tram.station) return true;
-          const old = rider.crowd.get(rider.id)?.state;
-          if (!old) return false;
           if (rider.crowd === stop.crowd) {
             rider.crowd.setRiding(rider.id, false, stop.position);
           } else {
             if (stop.crowd.population >= stop.crowd.maxPedestrians) return true;
-            stop.crowd.spawn({ id: rider.id, position: stop.position, heading: old.heading });
-            rider.crowd.despawn(rider.id);
+            stop.crowd.spawn({ id: rider.id, position: stop.position, heading: rider.heading });
+            rider.crowd?.despawn(rider.id);
           }
           cabin.alighted.add(rider.id);
           alightings += 1;
@@ -70,7 +78,7 @@ export function createTramPassengers() {
         if (cabin.riders.length >= CAPACITY) continue;
         for (const crowd of crowds) {
           for (const person of crowd.agents()) {
-            const { id, position, activity } = person.state;
+            const { id, position, activity, heading } = person.state;
             if (
               activity === "ride" ||
               activity === "react" ||
@@ -84,7 +92,7 @@ export function createTramPassengers() {
             )
               continue;
             if (crowd.setRiding(id, true, tram.position)) {
-              cabin.riders.push({ id, crowd, boardedAt: tram.station });
+              cabin.riders.push({ id, crowd, heading, boardedAt: tram.station });
               boardings++;
               break;
             }

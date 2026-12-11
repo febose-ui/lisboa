@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { chunkBounds } from "../../contracts";
 import {
+  createGroundProbe,
   createSplatContext,
   distanceToPolyline,
   pointInFootprint,
@@ -26,6 +27,31 @@ function weightsFor(
 }
 
 describe("terrain surface splat", () => {
+  it("retains exact tyre weights across cached cell edges, pavement and open land", () => {
+    const bounds = chunkBounds(-1, -1);
+    const chunk = makeChunk(
+      "-1,-1",
+      { bounds, columns: 2, rows: 2, samples: [0, 0, 0, 0] },
+      {
+        roads: Array.from({ length: 6 }, (_, i) =>
+          makeRoad("road" + i, [
+            { x: -250, z: -247 + i * 44 },
+            { x: 0, z: -230 + i * 44 },
+          ]),
+        ),
+        landuse: [
+          makeArea("city", { landuse: "residential" }, -250, -250, 0, 0),
+          makeArea("park", { leisure: "park" }, -128, -128, -48, -48),
+        ],
+        buildings: [makeArea("gallery", { min_height: "7" }, -62, -132, -12, -90)],
+      },
+    );
+    const ctx = createSplatContext(chunk);
+    const probe = createGroundProbe(ctx, bounds);
+    for (const x of [-251, -250, -155, -125, -62.51, -62.5, -50, -1, 0, 1])
+      for (let z = -250; z <= 0; z += 1.25) expect(probe(x, z)).toEqual(splatWeightsAt(ctx, x, z));
+  });
+
   it("paints carriageways, calçada margins and dirt paths", () => {
     const residential = makeChunk(
       "0,0",

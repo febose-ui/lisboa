@@ -13,6 +13,8 @@
 
 ## Handoff log
 
+- R8 (2026-12-11 22:39) C12 `6de9f64`, C13 automatic graphics, visibility, streaming, ground queries and resource lifetime. Recorded closed-road peak interval 133.3 → 49.9 ms. 30-minute memory check passed after furniture and tram rider fixes. Lint, format, build, 858 unit passes (one skipped), 4 E2E passes (2 gated), three smokes 308/351/700, chase and quality passed. Physical laptop still unmeasured. Next C14.
+
 - R8 (2026-12-11 20:25) took over R7 C12 in place from `728c2ad`. Café, safe house, repaint interiors, stale wanted HUD fix and browser evidence in docs/screenshots/r8. Lint, format, build, 845 unit passes (1 skipped), 4 E2E passes (2 gated), interiors and three smokes (1649/474/965 frames) passed. Next C13 performance.
 
 - R7 C10 `0d291fe`; C11 (2026-12-11 19:09): ten new missions — story chapters "A New Coat" (repaint at Pinturas Martim) and "Fado at Midnight", plus eight jobs (taxi fare from a Rossio rank, tuk-tuk tour from a Sé rank, Avenida sprint, 28E time trial, three-miradouro photo challenge, Alfama azulejo hunt, two deliveries); three more azulejos; traffic avoids every parked game-owned car. Unit playthroughs with save/load per step; `tools/play/jobs.mjs` completes all ten in the real game and they survive save, reload and load (10 completed, €735). Lint, format, build, 837 tests and three smokes passed. Next: C12 interiors. [Handoff](../docs/handoff-gta-lisbon.md#r7-c11-more-missions-and-side-activities-2026-12-11)

@@ -40,6 +40,7 @@ import {
   type StreetInventoryTile,
 } from "./lisbon-street-inventory";
 import { DOM_JOSE_STATUE, buildDomJoseStatue } from "./lisbon-statue";
+import { tileDistanceSquared } from "../game/active-tiles";
 import { buildPiers, isPillar } from "./lisbon-piers";
 import { floodShaded, floodlightLevel } from "../world/landmarks/lisbon/kit";
 import { buildLampPools, setLampPoolGlow } from "./lisbon-lamp-pools";
@@ -142,6 +143,7 @@ export function createLisbonDetails(
       furniture?: BuiltFurniture;
       pools?: ReturnType<typeof buildLampPools>;
       trees?: BuiltVegetation;
+      bounds: BoundsXZ;
       treeBounds?: BoundsXZ;
       near: boolean;
       streetTrees: number;
@@ -233,6 +235,7 @@ export function createLisbonDetails(
         streetLampCount += streetLamps.count;
       }
       if (group.children.length) {
+        treesDirty = true;
         scene.add(group);
         tiles.set(chunk.id, {
           group,
@@ -240,6 +243,7 @@ export function createLisbonDetails(
           statue,
           piers,
           trees,
+          bounds: chunk.bounds,
           treeBounds,
           near: chunk.lod === 0,
           streetTrees: streetTrees.length,
@@ -277,7 +281,12 @@ export function createLisbonDetails(
       if (!treesDirty && Math.hypot(focus.x - treeFocus.x, focus.z - treeFocus.z) < 10) return;
       treesDirty = false;
       treeFocus = { x: focus.x, z: focus.z };
-      for (const { trees, treeBounds, near, streetTrees } of tiles.values()) {
+      for (const { trees, treeBounds, near, streetTrees, streetLamps, bounds } of tiles.values()) {
+        // At this range the pole width projects to less than one pixel.
+        // Keep the entire batch while any part of its tile is close.
+        if (streetLamps)
+          streetLamps.group.visible =
+            tileDistanceSquared(focus, bounds) < (streetLamps.group.visible ? 265 : 240) ** 2;
         if (!near || !trees || !treeBounds) continue;
         const dx = Math.max(treeBounds.minX - focus.x, 0, focus.x - treeBounds.maxX);
         const dz = Math.max(treeBounds.minZ - focus.z, 0, focus.z - treeBounds.maxZ);

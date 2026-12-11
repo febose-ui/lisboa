@@ -786,7 +786,10 @@ export function createPracaProps(
   }
 
   function clear() {
-    for (const child of [...group.children]) group.remove(child);
+    for (const child of [...group.children]) {
+      if (child instanceof THREE.InstancedMesh) child.dispose();
+      group.remove(child);
+    }
     for (const geometry of geometries) geometry.dispose();
     geometries.length = 0;
     for (const key of colliderKeys) options.physics?.removeStatic(key);

@@ -5,7 +5,7 @@ import { createPlayer, createVehicleSystem as createFixtureVehicles } from "./st
 import { createEventBus, createGameClock } from "./stubs/core";
 import { insideBuilding, nearestRoad, safeGroundPoint, stuckInBuilding } from "./game/placement";
 import { vehicleHitSpeed } from "./game/vehicle-hit";
-import { createRenderScale } from "./game/render-scale";
+import { automaticQuality, createQualityPicker, createRenderScale } from "./game/render-scale";
 import { renderPlayerPose } from "./game/render-motion";
 import type { MissionFrame } from "./gameplay/lisbon-story";
 import {
@@ -30,12 +30,7 @@ import {
 import { fitRankSpot } from "./stubs/lisbon-ranks";
 import { createStubScene } from "./stubs/scene";
 import { createChunkStreamer } from "./stubs/world";
-import {
-  DEFAULT_GAME_SETTINGS,
-  GAME_SETTINGS_KEY,
-  parseGameSettings,
-  type GameSettings,
-} from "./ui/game-settings";
+import { GAME_SETTINGS_KEY, readPreferences, type GameSettings } from "./ui/game-settings";
 import type { GameShell } from "./ui/game-shell";
 import type { RadarBlip } from "./ui/pursuit-hud";
 import type { createOnboarding } from "./ui/onboarding";
@@ -87,7 +82,7 @@ async function boot() {
   } catch {
     // The preview also runs with browser storage disabled.
   }
-  const preferences = parseGameSettings(storedSettings);
+  const { settings: preferences, selectedQuality } = readPreferences(storedSettings);
   const keys = new Set<string>();
   let language = preferences.language;
   let shell: GameShell | undefined;
@@ -322,6 +317,7 @@ async function boot() {
           world?.roadMetadata.restrictedWays,
           world?.roadMetadata.directionalLanes,
           world?.roadMetadata.signals,
+          search.has("qa") && search.get("traffic") === "0",
         ),
       ),
     real
@@ -407,11 +403,18 @@ async function boot() {
   loadingStage(85, "Preparing lights and traffic…", "A preparar as luzes e o trânsito…");
   game.prepend(renderer.domElement);
   const postModule = real ? await import("./stubs/lisbon-post") : undefined;
-  const graphicsQuality =
-    postModule?.parseGraphicsQuality(search.get("gfx")) ??
-    (storedSettings ? preferences.quality : undefined) ??
-    postModule?.parseGraphicsQuality(storedQuality) ??
-    (software ? "fast" : DEFAULT_GAME_SETTINGS.quality);
+  const picker = createQualityPicker();
+  const recommendationKey = "lisboa:session-quality";
+  let recommendation: string | null = null;
+  try {
+    recommendation = sessionStorage.getItem(recommendationKey);
+  } catch {
+    // No browser storage required.
+  }
+  const savedQuality = selectedQuality ?? postModule?.parseGraphicsQuality(storedQuality);
+  const explicitQuality = postModule?.parseGraphicsQuality(search.get("gfx")) ?? savedQuality;
+  let automatic = !explicitQuality && !software;
+  const graphicsQuality = explicitQuality ?? automaticQuality(software, recommendation);
   const post = postModule?.createLisbonPost(renderer, scene, camera, graphicsQuality);
   if (post)
     window.addEventListener("pagehide", (event) => {
@@ -520,6 +523,7 @@ async function boot() {
     shell = createGameShell({
       game,
       initial,
+      savedQuality,
       startOnTitle,
       sources: world?.sources ?? [],
       hasSave: () => missions?.hasSave() ?? false,
@@ -535,7 +539,10 @@ async function boot() {
         setGamePaused(paused);
         keys.clear();
       },
-      onSettings: applyGameSettings,
+      onSettings(settings, field) {
+        if (field === "quality") automatic = false;
+        applyGameSettings(settings);
+      },
       toggleMap: () => void roadMap?.toggle(),
       closeMap() {
         if (!roadMap?.open) return false;
@@ -551,12 +558,9 @@ async function boot() {
     graphicsMode.addEventListener("change", () => {
       const next = postModule.parseGraphicsQuality(graphicsMode.value);
       if (!next) return;
+      automatic = false;
       setGraphicsQuality(next);
-      try {
-        localStorage.setItem("lisboa:graphics", next);
-      } catch {
-        // Private windows can refuse storage; the choice still applies now.
-      }
+      shell?.displayQuality(next, true);
     });
   }
   window.addEventListener("resize", resize);
@@ -1460,6 +1464,20 @@ async function boot() {
       return;
     }
     if (post && !software && post.quality !== "cinematic" && frames > 0 && !document.hidden) {
+      if (automatic && post.quality === "balanced" && picker(frameMs, renderScale)) {
+        automatic = false;
+        // Keep the reduced resolution. Restoring it here would cancel the
+        // benefit of dropping the post passes on a GPU-bound machine.
+        post.setQuality("fast");
+        resize();
+        if (graphicsMode) graphicsMode.value = "fast";
+        shell?.displayQuality("fast", false);
+        try {
+          sessionStorage.setItem(recommendationKey, "fast");
+        } catch {
+          // Still applies for this play session.
+        }
+      }
       const scale = scaleController.sample(frameMs, 1000 / 60);
       if (scale !== undefined) {
         renderScale = scale;
@@ -1769,7 +1787,7 @@ async function boot() {
       visual.setLights(lamps);
     }
     if (headlampBeam) headlampBeam.intensity = 45 * headlamps;
-    const roadTraffic = traffic?.draw(lamps, frameSeconds, motor);
+    const roadTraffic = traffic?.draw(lamps, frameSeconds, focus, motor);
     if (transit) {
       const blockers = [vehicle.state.position];
       if (walking) blockers.push(player.state.position);

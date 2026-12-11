@@ -56,6 +56,19 @@ describe("Praça furniture", () => {
     disposePracaFurniture(built);
   });
 
+  it("releases the per-instance buffers as well as shared geometry on unload", () => {
+    const built = buildPracaFurniture({ lamps, benches: [{ x: 2, z: 1 }] });
+    const released: string[] = [];
+    built.group.traverse((child) => {
+      if (child instanceof THREE.InstancedMesh) {
+        child.addEventListener("dispose", () => released.push(child.name));
+      }
+    });
+    disposePracaFurniture(built);
+    expect(released.length).toBeGreaterThan(0);
+    expect(released).toEqual(built.group.children.map((mesh) => mesh.name));
+  });
+
   it("drives the lamp glow within 0..1 for a day/night controller", () => {
     const built = buildPracaFurniture({ lamps }, { sampler: sampler() });
     built.setLampGlow(0.8);

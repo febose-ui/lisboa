@@ -663,11 +663,18 @@ export function createPedestrianSystem(
       const dt = Math.max(0, finite(deltaSeconds, 0));
       if (dt > 0) {
         for (const agent of agentsById.values()) {
-          if (!agent.canAutoReact()) continue;
+          if (!hazards.length || !agent.canAutoReact()) continue;
+          // The getter copies the full agent snapshot. Reuse it until the
+          // first reaction, which ends this search.
+          const { position } = agent.state;
           for (const hazard of hazards) {
-            const state = agent.state;
-            const distance = Math.hypot(state.position.x - hazard.x, state.position.z - hazard.z);
-            if (distance > reactionRadius || Math.abs(state.position.y - hazard.y) > 2) continue;
+            const dx = position.x - hazard.x,
+              dz = position.z - hazard.z;
+            if (
+              dx * dx + dz * dz > reactionRadius * reactionRadius ||
+              Math.abs(position.y - hazard.y) > 2
+            )
+              continue;
             agent.reactTo(hazard, hazardCooldownSeconds);
             reactions += 1;
             break;

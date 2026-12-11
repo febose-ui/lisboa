@@ -10,6 +10,8 @@ import localPreview from "../local-preview.json" with { type: "json" };
 
 const origin = process.env.LISBOA_ORIGIN ?? `http://${localPreview.host}:${localPreview.port}`;
 const output = process.argv[2] ?? ".cache/play/g4";
+const closed = process.argv.includes("--closed-road");
+const benchmark = process.argv.includes("--benchmark");
 const video = process.argv.includes("--video");
 const speed = Number(process.env.LISBOA_DRIVE_SPEED ?? 16);
 await mkdir(output, { recursive: true });
@@ -25,12 +27,16 @@ let renderer;
 let recording;
 let page;
 try {
-  page = await browser.newPage({ viewport: { width: 960, height: 540 } });
+  page = await browser.newPage({
+    viewport: benchmark ? { width: 1440, height: 900 } : { width: 960, height: 540 },
+  });
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
     if (message.type() === "error") errors.push(message.text());
   });
-  await page.goto(`${origin}/?world=lisbon&gfx=fast`);
+  await page.goto(
+    `${origin}/?world=lisbon&gfx=${benchmark ? "balanced" : "fast"}${closed ? "&qa=1&traffic=0" : ""}`,
+  );
   await page.waitForFunction(() => document.querySelector("#game")?.dataset.state === "ready");
   renderer = await page.evaluate(() => {
     const gl = document.querySelector("#game canvas").getContext("webgl2");
@@ -90,6 +96,20 @@ try {
       recorder.start(1500);
     });
   }
+  if (benchmark) {
+    await page.waitForTimeout(2000);
+    await page.evaluate(() => {
+      const times = [];
+      let previous;
+      function frame(now) {
+        if (previous !== undefined) times.push(now - previous);
+        previous = now;
+        requestAnimationFrame(frame);
+      }
+      window.driveTimes = times;
+      requestAnimationFrame(frame);
+    });
+  }
   await page.evaluate(
     ({ path, speed, offset }) => window.__lisboaQA.autopilot(path, speed, offset),
     { path, speed, offset },
@@ -107,11 +127,14 @@ try {
         ground: qa.height(car.x, car.z),
         index: qa.autopilotIndex,
         recoveries: qa.recoveries,
+        traffic: qa.trafficVehicles.length,
+        wanted: qa.police?.level,
         mode: document.querySelector("#game").dataset.mode,
       };
     });
     const elapsed = performance.now() - startTime;
     samples.push({ seconds: +(elapsed / 1000).toFixed(2), ...sample });
+    if (closed) assert.equal(sample.traffic, 0);
     assert.equal(sample.mode, "vehicle");
     assert.equal(sample.recoveries, 0, "The fall-through watchdog moved the car");
     assert(
@@ -139,6 +162,45 @@ try {
     assert(performance.now() - latestProgress < 20_000, "Car made no progress for 20 seconds");
     assert(elapsed < 780_000, "Coastal drive timed out");
     await page.waitForTimeout(330);
+  }
+  if (benchmark) {
+    const intervals = await page.evaluate(() => window.driveTimes);
+    const sorted = [...intervals].sort((a, b) => a - b);
+    const percentile = (p) => +sorted[Math.ceil(p * sorted.length) - 1].toFixed(2);
+    let elapsedMs = 0;
+    const hitches = [];
+    for (const interval of intervals) {
+      elapsedMs += interval;
+      if (interval <= 50) continue;
+      const nearest =
+        samples.find((sample) => sample.seconds * 1000 >= elapsedMs) ?? samples.at(-1);
+      hitches.push({
+        seconds: +(elapsedMs / 1000).toFixed(2),
+        ms: +interval.toFixed(2),
+        x: nearest.x,
+        z: nearest.z,
+      });
+    }
+    const summary = {
+      renderer,
+      speed,
+      closed,
+      video,
+      distance: route.distance,
+      frames: intervals.length,
+      seconds: +(intervals.reduce((sum, n) => sum + n, 0) / 1000).toFixed(2),
+      p95: percentile(0.95),
+      p99: percentile(0.99),
+      max: percentile(1),
+      over50: intervals.filter((n) => n > 50).length,
+      hitches,
+      zeroContacts: samples.filter((s) => !s.contacts).length,
+      recoveries: samples.at(-1).recoveries,
+      errors,
+    };
+    console.log(summary);
+    await writeFile(join(output, "frames.json"), JSON.stringify(summary, null, 2));
+    await writeFile(join(output, "intervals.json"), JSON.stringify(intervals));
   }
   await canvas.screenshot({ path: join(output, "belem.png") });
   assert.deepEqual(errors, []);

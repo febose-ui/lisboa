@@ -471,6 +471,46 @@ function hash2(x: number, z: number): number {
 }
 
 /**
+ * Repeated tyre and foot probes visit a small part of a streamed chunk.
+ * Keep at most 64 candidate lists for its lifetime. Only the broad phase
+ * is shared: each wheel still samples its exact position at the kerb.
+ */
+export function createGroundProbe(context: SplatContext, bounds: Box2) {
+  const cells: SplatContext[] = [];
+  const width = (bounds.maxX - bounds.minX) / 8;
+  const depth = (bounds.maxZ - bounds.minZ) / 8;
+  return (x: number, z: number) => {
+    if (!boxContains(bounds, x, z) || !width || !depth) return splatWeightsAt(context, x, z);
+    const col = Math.min(7, Math.floor((x - bounds.minX) / width));
+    const row = Math.min(7, Math.floor((z - bounds.minZ) / depth));
+    const key = row * 8 + col;
+    let cell = cells[key];
+    if (!cell) {
+      const centreX = bounds.minX + (col + 0.5) * width;
+      const centreZ = bounds.minZ + (row + 0.5) * depth;
+      const half = Math.max(width, depth) / 2 + 1e-6;
+      const overlaps = ({ box }: { box: Box2 }) => boxContains(box, centreX, centreZ, half);
+      const areas = context.areas.filter(overlaps);
+      const margin = areas.some(({ surface }) => surface.open) ? OPEN_TO : 1;
+      cell = {
+        roads: context.roads.filter((road) =>
+          boxContains(
+            road.box,
+            centreX,
+            centreZ,
+            half + road.halfWidth + road.sidewalkWidth + margin,
+          ),
+        ),
+        areas,
+        lifted: context.lifted?.filter(overlaps),
+      };
+      cells[key] = cell;
+    }
+    return splatWeightsAt(cell, x, z);
+  };
+}
+
+/**
  * Surface weights at a point. Priority is: authored polygon surface tags, then
  * slope shaping, then carriageways (asphalt) and their calçada margins, then a
  * deterministic variation so large areas are not uniform.

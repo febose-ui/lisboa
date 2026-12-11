@@ -1,9 +1,10 @@
+import { Scene } from "three";
 import { describe, expect, it } from "vitest";
 import type { GeoArea, RoadEdge, Vec2, WorldChunk } from "../contracts";
 import { insideBuilding } from "../game/placement";
 import { roadProfile } from "../world/roads/profile";
 import { pointInFootprint } from "../world/terrain/splat";
-import { pracaFurnitureProps, pracaWalkable } from "./lisbon-praca";
+import { createPracaHost, PRACA_TILES, pracaFurnitureProps, pracaWalkable } from "./lisbon-praca";
 import { planGravelStrips, planParking, planStalls, planTerraces } from "./lisbon-praca-props";
 
 // A simplified Praça: arcaded wing to the north, a street in front of it, the
@@ -147,4 +148,25 @@ describe("Praça props placement", () => {
     expect(strips).toHaveLength(6);
     expect(strips.some(([a, b]) => a.x === 20 && b.x === 20)).toBe(false);
   });
+});
+
+it("keeps the same crowd when the drive to Belém downgrades the Praça tiles", () => {
+  const loaded = new Map(
+    PRACA_TILES.map((id) => [id, { ...chunks[0]!, id, lod: 0 as const, roads } as WorldChunk]),
+  );
+  const host = createPracaHost(new Scene(), { loaded }, { getHeightAt: () => 4 }, plaza);
+  const step = (x: number, z: number) => host.update(1 / 60, 15, { x, y: 4, z }, [], []);
+  step(-44, 103);
+  const original = host.life;
+  expect(original).toBeDefined();
+  const changes = [
+    ["0,-1", -142, 133],
+    ["0,0", -246, 165],
+    ["-1,-1", -325, 189],
+  ] as const;
+  for (const [id, x, z] of changes) {
+    loaded.set(id, { ...loaded.get(id)!, lod: 1 });
+    step(x, z);
+    expect(host.life).toBe(original);
+  }
 });

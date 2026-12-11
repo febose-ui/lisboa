@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_INPUT_MAPPING, PlayerInputMapper } from "../player/input";
-import { DEFAULT_GAME_SETTINGS, MenuGamepad, parseGameSettings } from "./game-settings";
+import { DEFAULT_GAME_SETTINGS, MenuGamepad, readPreferences } from "./game-settings";
 
 describe("LISBOA controls and preferences", () => {
   it("reads a versionless preference record and limits malformed settings", () => {
-    expect(parseGameSettings("{")).toEqual(DEFAULT_GAME_SETTINGS);
+    expect(readPreferences("{").settings).toEqual(DEFAULT_GAME_SETTINGS);
     expect(
-      parseGameSettings(
+      readPreferences(
         '{"language":"pt-PT","quality":"fast","volume":2,"sensitivity":0,"deadzone":10,"invertY":true}',
-      ),
+      ).settings,
     ).toEqual({
       language: "pt-PT",
       quality: "fast",
@@ -17,6 +17,12 @@ describe("LISBOA controls and preferences", () => {
       deadzone: 0.45,
       invertY: true,
     });
+  });
+
+  it("keeps automatic quality active for a volume-only save and respects legacy choices", () => {
+    expect(readPreferences('{"volume":0.4}').selectedQuality).toBeUndefined();
+    expect(readPreferences('{"quality":"corrupt"}').selectedQuality).toBeUndefined();
+    expect(readPreferences('{"quality":"cinematic"}').selectedQuality).toBe("cinematic");
   });
 
   it("keeps undefined bindings at their defaults and updates keyboard look settings", () => {

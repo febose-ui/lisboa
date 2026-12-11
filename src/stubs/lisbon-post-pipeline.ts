@@ -1,4 +1,4 @@
-import { HalfFloatType, Vector2, WebGLRenderTarget } from "three";
+import { HalfFloatType, UnsignedByteType, Vector2, WebGLRenderTarget } from "three";
 import type { Camera, Scene, WebGLRenderer } from "three";
 import { FXAAShader } from "three/examples/jsm/shaders/FXAAShader.js";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
@@ -86,6 +86,19 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
     setQuality(next: GraphicsQuality) {
       quality = next;
       const cinematic = next === "cinematic";
+      // Balanced swaps twice: scene + optional bloom stay HDR in rt2,
+      // OutputPass writes display RGB in rt1, then FXAA goes to screen.
+      // That intermediate needs neither HDR precision nor a depth buffer.
+      // Cinematic can also swap in the AO pass and requires two HDR targets.
+      const display = composer.renderTarget1;
+      const type = cinematic ? HalfFloatType : UnsignedByteType;
+      if (display.texture.type !== type) {
+        display.dispose();
+        display.texture.type = type;
+        display.depthBuffer = cinematic;
+      }
+      composer.writeBuffer = display;
+      composer.readBuffer = composer.renderTarget2;
       fxaa.enabled = !cinematic || !smaa;
       if (smaa) smaa.enabled = cinematic;
       if (ao) ao.enabled = cinematic;

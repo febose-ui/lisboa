@@ -27,29 +27,30 @@ function finiteSetting(value: unknown, fallback: number, min: number, max: numbe
     : fallback;
 }
 
-export function parseGameSettings(
+/** An automatically chosen preset must not become a manual override when
+ * the player saves language or volume. Older saves with quality are explicit. */
+export function readPreferences(
   raw: string | null,
   defaults: GameSettings = DEFAULT_GAME_SETTINGS,
-): GameSettings {
-  if (!raw) return { ...defaults };
+) {
+  let value: Partial<GameSettings> = {};
   try {
-    const value = JSON.parse(raw) as Partial<GameSettings> | null;
-    if (!value) return { ...defaults };
-    const { quality, language } = value;
-    return {
-      language: language === "pt-PT" || language === "en" ? language : defaults.language,
-      quality:
-        quality === "cinematic" || quality === "balanced" || quality === "fast"
-          ? quality
-          : defaults.quality,
-      volume: finiteSetting(value.volume, defaults.volume, 0, 1),
-      sensitivity: finiteSetting(value.sensitivity, defaults.sensitivity, 0.25, 2.5),
-      deadzone: finiteSetting(value.deadzone, defaults.deadzone, 0.05, 0.45),
-      invertY: typeof value.invertY === "boolean" ? value.invertY : defaults.invertY,
-    };
+    if (raw) value = JSON.parse(raw) ?? {};
   } catch {
-    return { ...defaults };
+    // Invalid records have no stored choices.
   }
+  const { quality, language } = value;
+  const selectedQuality =
+    quality === "cinematic" || quality === "balanced" || quality === "fast" ? quality : undefined;
+  const settings: GameSettings = {
+    language: language === "pt-PT" || language === "en" ? language : defaults.language,
+    quality: selectedQuality ?? defaults.quality,
+    volume: finiteSetting(value.volume, defaults.volume, 0, 1),
+    sensitivity: finiteSetting(value.sensitivity, defaults.sensitivity, 0.25, 2.5),
+    deadzone: finiteSetting(value.deadzone, defaults.deadzone, 0.05, 0.45),
+    invertY: typeof value.invertY === "boolean" ? value.invertY : defaults.invertY,
+  };
+  return { settings, selectedQuality };
 }
 
 export type MenuAction =

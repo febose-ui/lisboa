@@ -18,14 +18,20 @@ describe("28E passengers", () => {
     service.update([{ ...tram, station: "first" }], [first]);
     expect(commuter.state.activity).toBe("ride");
     expect(service.state.active).toEqual([{ tramId: tram.id, pedestrianId: "commuter" }]);
+    // Even a tram without a current service update must release its source.
+    service.update([], []);
     service.update([{ ...tram, position: { x: 0, y: 1, z: -75 } }], []);
     expect(service.state.active).toHaveLength(1);
+    // The streamer can evict and clear the whole source before the next stop.
+    expect(first.get("commuter")).toBeUndefined();
+    first.clear();
     service.update([{ ...tram, position: { x: 0, y: 1, z: -80 }, station: "unloaded" }], []);
     expect(service.state).toMatchObject({ boardings: 1, alightings: 0 });
     expect(service.state.active).toHaveLength(1);
     service.update([{ ...tram, position: { x: 0, y: 1, z: -145 }, station: "next" }], [next]);
     expect(first.get("commuter")).toBeUndefined();
     expect(next.get("commuter")?.state.position).toEqual(destination);
+    expect(next.get("commuter")?.state.heading).toBeCloseTo(1.8);
     expect(service.state).toMatchObject({ active: [], boardings: 1, alightings: 1 });
   });
 });

@@ -2,6 +2,14 @@
 
 The playable real-data preview is served at `http://127.0.0.1:5173/`. It opens at the title screen. `/?world=lisbon` starts at Praça do Comércio with street and city views. All 15 DeepSeek V4.1 Flash worker roles have been dispatched. M1 through M5 remain open.
 
+R8 verified the C12 interiors in `6de9f64`. C13 adds automatic quality fallback, traffic
+detail levels and conservative occlusion. The M4 held 60 fps across four native 1080p poses.
+The recorded 6.55 km closed-road run had zero intervals above 50 ms, down from three.
+All four final 3× CPU probes reached 60 fps after earlier misses in Baixa. A physical 2020
+laptop remains unmeasured. The 30-minute memory run passed after releasing furniture instance
+buffers and evicted pedestrian networks on 28E. Unit baseline is 858 passing, one skipped.
+[Results and methodology](docs/handoff-gta-lisbon.md#r8-c13-performance)
+
 Overnight R6 update: police consequences are live. Patrol cars deploy foot officers who can detain
 the player; detention releases at real PSP stations with a fine, severe injury discharges at real
 hospitals with a bill, and crash injury/health regeneration are wired through missions. The current

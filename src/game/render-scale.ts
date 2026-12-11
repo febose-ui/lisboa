@@ -35,3 +35,26 @@ export function createRenderScale() {
     },
   };
 }
+
+/** A session recommendation is weaker than a URL or saved user choice. */
+export function automaticQuality(software: boolean, recommendation: string | null) {
+  return software || recommendation === "fast" ? "fast" : "balanced";
+}
+
+/**
+ * Give dynamic resolution the first chance to recover. A few late frames
+ * during streaming, switching tabs or opening the map should never change
+ * the preset. The caller latches Fast for the session on the first true.
+ */
+export function createQualityPicker() {
+  let pressure = 0;
+  return (ms: number, scale: number) => {
+    if (scale > 0.8 || !Number.isFinite(ms) || ms <= 0 || ms > 250) {
+      pressure = 0;
+      return false;
+    }
+    const dt = Math.min(ms, 80);
+    pressure = Math.max(0, pressure + (ms > 24 ? dt : -2 * dt));
+    return pressure >= 2400;
+  };
+}

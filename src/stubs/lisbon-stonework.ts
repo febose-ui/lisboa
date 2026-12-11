@@ -10,14 +10,10 @@ import {
 } from "three";
 import type { BoundsXZ, ChunkId, Vec3 } from "../contracts";
 import { MeshKit } from "../world/landmarks/lisbon/kit";
+import { behindWall, type Wall } from "../game/wall-visibility";
 import { FACADE_LAYOUT } from "./lisbon-style";
 
-interface Facade extends Vec3 {
-  readonly nx: number;
-  readonly nz: number;
-  readonly width: number;
-  readonly height: number;
-}
+type Facade = Wall;
 
 export function stoneworkFacades(geometry: BufferGeometry, bounds: BoundsXZ): Facade[] {
   const positions = geometry.getAttribute("position");
@@ -138,6 +134,7 @@ export function createLisbonStonework(scene: Scene) {
     FACADE_LAYOUT;
   let previous: Vec3 = { x: Infinity, y: Infinity, z: Infinity };
   let dirty = true;
+  const occluders: Wall[] = [];
 
   return {
     add(id: ChunkId, bounds: BoundsXZ, buildings: BufferGeometry) {
@@ -150,6 +147,10 @@ export function createLisbonStonework(scene: Scene) {
     remove(id: ChunkId) {
       if (tiles.delete(id)) dirty = true;
     },
+    occludes(eye: Vec3, box: { min: Vec3; max: Vec3 }) {
+      for (const wall of occluders) if (behindWall(eye, box, wall)) return true;
+      return false;
+    },
     update(camera: Vec3) {
       if (
         !dirty &&
@@ -160,17 +161,20 @@ export function createLisbonStonework(scene: Scene) {
       dirty = false;
       let count = 0;
       let balconyCount = 0;
+      occluders.length = 0;
       for (const { bounds, walls } of tiles.values()) {
         const dx = Math.max(bounds.minX - camera.x, 0, camera.x - bounds.maxX);
         const dz = Math.max(bounds.minZ - camera.z, 0, camera.z - bounds.maxZ);
         if (dx * dx + dz * dz > RADIUS ** 2) continue;
-        for (const { x, y, z, nx, nz, width, height } of walls) {
+        for (const wall of walls) {
+          const { x, y, z, nx, nz, width, height } = wall;
           const eyeX = camera.x - x;
           const eyeZ = camera.z - z;
           const facing = eyeX * nx + eyeZ * nz;
           const along = -eyeX * nz + eyeZ * nx;
           if (facing < -REFRESH || facing > RADIUS || along < -RADIUS || along > width + RADIUS)
             continue;
+          if (width >= 5 && facing < 25 && along > -10 && along < width + 10) occluders.push(wall);
           const ground = Math.min(maxGroundHeight, height * groundShare);
           const floors = Math.max(1, Math.floor((height - ground) / floorHeight + 0.42));
           const storey = (height - ground) / floors;

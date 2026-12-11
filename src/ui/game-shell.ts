@@ -2,6 +2,7 @@ import {
   GAME_SETTINGS_KEY,
   MenuGamepad,
   type GameLanguage,
+  type GameQuality,
   type GameSettings,
 } from "./game-settings";
 import type { GeoSource } from "../contracts";
@@ -56,12 +57,13 @@ export function translate(language: GameLanguage, en: string, pt: string): strin
 interface Options {
   readonly game: HTMLElement;
   readonly initial: GameSettings;
+  readonly savedQuality: GameQuality | undefined;
   readonly startOnTitle: boolean;
   readonly sources: readonly GeoSource[];
   readonly hasSave: () => boolean;
   readonly onStart: (load: boolean) => void;
   readonly onPause: (paused: boolean) => void;
-  readonly onSettings: (settings: GameSettings) => void;
+  readonly onSettings: (settings: GameSettings, field: string) => void;
   readonly toggleMap: () => void;
   readonly closeMap: () => boolean;
 }
@@ -184,6 +186,17 @@ export function createGameShell(options: Options) {
     document.getElementById("credits")?.setAttribute("data-moved", "");
   }
   let settings = options.initial;
+  let savedQuality = options.savedQuality;
+  function saveSettings() {
+    try {
+      localStorage.setItem(
+        GAME_SETTINGS_KEY,
+        JSON.stringify({ ...settings, quality: savedQuality }),
+      );
+    } catch {
+      // The settings still apply for the current browser session.
+    }
+  }
   let screen: Screen | undefined;
   let menuReturn: Screen = "pause";
   let priorFocus: HTMLElement | null = null;
@@ -284,13 +297,10 @@ export function createGameShell(options: Options) {
           ? field.checked
           : field.valueAsNumber;
     settings = { ...settings, [field.name]: value };
-    try {
-      localStorage.setItem(GAME_SETTINGS_KEY, JSON.stringify(settings));
-    } catch {
-      // The settings still apply for the current browser session.
-    }
+    if (field.name === "quality") savedQuality = settings.quality;
+    saveSettings();
     localize();
-    options.onSettings(settings);
+    options.onSettings(settings, field.name);
   };
   panel.addEventListener("input", updateSettings);
   panel.addEventListener("change", updateSettings);
@@ -333,6 +343,14 @@ export function createGameShell(options: Options) {
     },
     get language() {
       return settings.language;
+    },
+    displayQuality(quality: GameQuality, manual: boolean) {
+      settings = { ...settings, quality };
+      if (manual) {
+        savedQuality = quality;
+        saveSettings();
+      }
+      localize();
     },
     onFirstFrame() {
       if (options.startOnTitle) show("title");

@@ -43,9 +43,16 @@ export function createLisbonPost(
   let disposed = false;
 
   function configure() {
+    if (quality === "fast") {
+      // The direct renderer never samples the post targets. Release them,
+      // including depth, bloom and AA, until the player opts back in.
+      pipeline?.dispose();
+      pipeline = undefined;
+      return;
+    }
     pipeline?.setQuality(quality);
     pipeline?.setSize(width, height);
-    if (quality === "fast" || pipeline || disposed) return;
+    if (pipeline || disposed) return;
     loading ??= import("./lisbon-post-pipeline")
       .then(({ createPostPipeline }) => {
         if (disposed || quality === "fast") return;

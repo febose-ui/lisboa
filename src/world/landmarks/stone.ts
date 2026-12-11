@@ -458,6 +458,8 @@ export function disposeObject3D(root: THREE.Object3D): void {
   const materials = new Set<THREE.Material>();
   root.traverse((object) => {
     if (!(object instanceof THREE.Mesh)) return;
+    // Instance matrices and colours own GPU buffers independent of geometry.
+    if (object instanceof THREE.InstancedMesh) object.dispose();
     geometries.add(object.geometry);
     if (Array.isArray(object.material)) {
       for (const material of object.material) materials.add(material);

@@ -73,7 +73,10 @@ export function createSignalTile(positions: readonly Vec2[], terrain: TerrainSam
   });
   model.instanceMatrix.needsUpdate = true;
   model.computeBoundingSphere();
-  bulbs.frustumCulled = false;
+  // The bulbs move vertically between the three lenses. Bound the full
+  // post and yaw sweep once rather than submitting off-screen bulbs.
+  bulbs.boundingSphere = model.boundingSphere!.clone();
+  bulbs.boundingSphere.radius += 0.4;
   bulbs.count = 0;
 
   const group = new Group();

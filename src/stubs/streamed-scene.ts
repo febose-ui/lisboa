@@ -31,7 +31,7 @@ import {
   createTerrainSplatMaterial,
   createSplatContext,
   disposeTerrainSplatMaterial,
-  splatWeightsAt,
+  createGroundProbe,
   type SplatContext,
 } from "../world/terrain";
 import { behindTerrain } from "../world/terrain/horizon";
@@ -231,9 +231,16 @@ export async function createStreamedScene(
     }
     return context;
   }
+  const probes = new WeakMap<WorldChunk, ReturnType<typeof createGroundProbe>>();
   function surfaceWeights(point: Vec2) {
     const chunk = streamer.loaded.get(chunkIdAt(point));
-    if (chunk) return splatWeightsAt(surfaceContext(chunk), point.x, point.z);
+    if (!chunk) return;
+    let probe = probes.get(chunk);
+    if (!probe) {
+      probe = createGroundProbe(surfaceContext(chunk), chunk.bounds);
+      probes.set(chunk, probe);
+    }
+    return probe(point.x, point.z);
   }
   const grass =
     real && renderer.shadowMap.enabled
@@ -423,6 +430,18 @@ export async function createStreamedScene(
     }
     occludedBuildings = 0;
     for (const tile of tiles.values()) {
+      // Terrain and roadway vertices are in world coordinates. Tight boxes
+      // reject slivers that the default 250 m tile spheres overdraw.
+      const groundBox = tile.ground.geometry.boundingBox;
+      const roadBox = tile.roads?.surface.geometry.boundingBox;
+      if (groundBox)
+        tile.ground.visible =
+          frustum.intersectsBox(groundBox) &&
+          (tile.near || !stonework?.occludes(camera.position, groundBox));
+      if (tile.roads && roadBox)
+        tile.roads.surface.visible =
+          frustum.intersectsBox(roadBox) &&
+          (tile.near || !stonework?.occludes(camera.position, roadBox));
       const bounds = tile.distantBounds;
       if (!bounds) continue;
       const inView = frustum.intersectsBox(bounds);
@@ -433,8 +452,9 @@ export async function createStreamedScene(
           (point) => streamer.loaded.get(chunkIdAt(point))?.terrain.heightmap,
         );
       }
-      const visible = inView && !tile.terrainHidden;
-      if (inView && tile.terrainHidden) occludedBuildings++;
+      const visible =
+        inView && !tile.terrainHidden && !stonework?.occludes(camera.position, bounds);
+      if (inView && !visible) occludedBuildings++;
       if (tile.buildings) tile.buildings.mesh.visible = visible;
       if (tile.impostors) tile.impostors.visible = visible;
     }

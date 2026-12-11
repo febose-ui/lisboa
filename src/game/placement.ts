@@ -92,7 +92,11 @@ function insideRing(point: Vec2, ring: readonly Vec2[]) {
 }
 
 /** True when the point lies inside a loaded building footprint (padded by `margin`). */
-export function insideBuilding(chunks: Iterable<WorldChunk>, point: Vec2, margin = 0) {
+export function insideBuilding(
+  chunks: Iterable<Pick<WorldChunk, "bounds" | "buildings">>,
+  point: Vec2,
+  margin = 0,
+) {
   const probes =
     margin > 0
       ? [

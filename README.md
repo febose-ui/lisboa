@@ -13,7 +13,9 @@ followed by `npm run preview`. If port 5173 is occupied, Vite reports the confli
 stays consistent. Keep the server running while you play.
 
 Balanced and Fast can adjust the 3D resolution after sustained frame pressure on a hardware GPU.
-They restore detail once frames settle. Cinematic holds the selected resolution and adds ambient
+They restore detail once frames settle. If Balanced still misses frames at reduced resolution,
+a fresh session switches to Fast and remembers that recommendation for the tab. A saved graphics
+choice or an explicit `?gfx=balanced`, `?gfx=fast` or `?gfx=cinematic` takes precedence. Cinematic holds the selected resolution and adds ambient
 occlusion and higher-quality antialiasing. The menus and HUD render at the browser’s native scale.
 
 ## Build the real Lisbon map

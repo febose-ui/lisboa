@@ -115,3 +115,7 @@ The R7 tuk-tuk, scooter riders, delivery boxes, street musicians (guitar, accord
 their sway are original low-poly models built in code. The busker music is the existing procedural
 guitar synthesis in `src/audio/ambience.ts`; no recordings are used. Bus-route street names come from
 the streamed OpenStreetMap data (ODbL).
+
+R8 traffic at a distance uses a reduced mesh baked from the original LISBOA vehicle bodies
+and simple tyres. The C13 benchmark uses the existing OpenStreetMap road graph and game
+canvas. No external models, textures or audio were added.

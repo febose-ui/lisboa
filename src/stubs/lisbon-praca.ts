@@ -91,7 +91,7 @@ export function pracaWalkable(
     (road) => !FOOT_CLASSES.has(road.class) && !road.tunnel && road.points.some(near),
   );
   const buildingList = [...buildings].map((chunk) => ({
-    ...chunk,
+    bounds: chunk.bounds,
     buildings: chunk.buildings.filter((building) => building.footprint.outer.some(near)),
   }));
   return (point: Vec2) => {
@@ -126,12 +126,12 @@ export interface PracaLifeHost {
 
 /**
  * Owns the Praça life simulation and the birds, and rebuilds the walkable
- * grid when the four tiles under the square are (re)loaded.
+ * grid when the square’s furniture changes.
  */
 export function createPracaHost(
   scene: Scene,
-  streamer: ChunkStreamer,
-  terrain: TerrainSampler,
+  streamer: Pick<ChunkStreamer, "loaded">,
+  terrain: Pick<TerrainSampler, "getHeightAt">,
   plaza: GeoArea | undefined,
   props?: PracaProps,
   /** Fraction of the hourly crowd to simulate (software renderers draw fewer people). */
@@ -140,7 +140,7 @@ export function createPracaHost(
   const height = (x: number, z: number) => terrain.getHeightAt(x, z) ?? 4;
   let life: PracaLife | undefined;
   let walkable: ((point: Vec2) => boolean) | undefined;
-  let tileKey = "";
+  let plannedProps: readonly PracaProp[] | undefined;
   const seats = pracaSeats();
   const arch = surveyDefinition(ARCO_DA_RUA_AUGUSTA);
   const sights = [arch.centre, DOM_JOSE_STATUE.centre];
@@ -158,6 +158,15 @@ export function createPracaHost(
 
   function rebuild() {
     if (!plaza) return;
+    // Both LODs carry identical footprints and roads. Height sampling stays
+    // live. Changing the DEM resolution must not reset a crowd or rescan
+    // thousands of walkable cells as each of the four tiles changes LOD.
+    if (
+      life &&
+      plannedProps === props?.props &&
+      (props?.built !== false || !PRACA_TILES.every((id) => streamer.loaded.get(id)?.lod === 0))
+    )
+      return;
     const chunks = PRACA_TILES.map((id) => streamer.loaded.get(id)).filter(
       (chunk) => chunk !== undefined,
     );
@@ -166,10 +175,7 @@ export function createPracaHost(
     const furniture = pracaFurnitureProps();
     // Terraces, stalls and parked cars are planned on the bare square first.
     if (props && !props.built) props.ensure(pracaWalkable(plaza, roads, chunks, furniture));
-    const key =
-      chunks.map((chunk) => `${chunk.id}@${chunk.lod}`).join("|") + `|props:${props?.built}`;
-    if (key === tileKey && life) return;
-    tileKey = key;
+    plannedProps = props?.props;
     walkable = pracaWalkable(plaza, roads, chunks, [...furniture, ...(props?.props ?? [])]);
     const xs = plaza.footprint.outer.map((p) => p.x);
     const zs = plaza.footprint.outer.map((p) => p.z);

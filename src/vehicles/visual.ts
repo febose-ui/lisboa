@@ -354,7 +354,9 @@ export function createVehicleVisual(
     dispose() {
       damage.dispose();
       const geometries = new Set<THREE.BufferGeometry>();
-      const materials = new Set<THREE.Material>();
+      // Some models omit a roof or glazing. Those unused paints are
+      // still in the global reflection registry and must be released too.
+      const materials = new Set<THREE.Material>(Object.values(paint));
       group.traverse((object) => {
         if (!(object instanceof THREE.Mesh)) return;
         geometries.add(object.geometry);
