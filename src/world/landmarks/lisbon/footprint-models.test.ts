@@ -8,6 +8,7 @@ import {
   buildCastle,
   buildJeronimos,
   isCastlePart,
+  offsetRing,
   outwardNormal,
   pracaFacades,
 } from "./footprint-models";
@@ -57,6 +58,17 @@ describe("footprint landmarks", () => {
       false,
     );
     expect(isCastlePart(square(0, 0, 4, { wall: "castle_wall" }))).toBe(false);
+  });
+
+  it("offsets a wall ring outward on either winding (R7 C4 plinth)", () => {
+    const ring = square(0, 0, 4, {}).footprint.outer.slice(0, 4);
+    for (const r of [ring, [...ring].reverse()]) {
+      const grown = offsetRing(r, 1);
+      for (const p of grown) {
+        expect(Math.abs(p.x)).toBeCloseTo(5, 5);
+        expect(Math.abs(p.z)).toBeCloseTo(5, 5);
+      }
+    }
   });
 
   it("builds the castle above its hilltop with a keep flag", () => {

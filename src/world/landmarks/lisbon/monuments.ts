@@ -233,8 +233,8 @@ export function buildSantaJusta(materials: KitMaterials, groundY = 20.8): BuiltM
   const { x, z } = SANTA_JUSTA;
   const g = groundY;
   const half = 4.2;
-  const IRON = "#55595c";
-  const IRON_LIGHT = "#7b8083";
+  const IRON = "#5d6265";
+  const IRON_LIGHT = "#80868a";
   // Corner columns.
   for (const [dx, dz] of [
     [-half, -half],
@@ -311,7 +311,7 @@ export function buildSantaJusta(materials: KitMaterials, groundY = 20.8): BuiltM
   const group = new THREE.Group();
   group.name = "elevador-de-santa-justa";
   const geometry = iron.build();
-  group.add(kitMesh(geometry, materials.matte, "santa-justa:iron"), ...cabins);
+  group.add(kitMesh(geometry, materials.iron, "santa-justa:iron"), ...cabins);
   const walls = new MeshKit();
   walls.box(x, g + 21, z, half + 0.45, 21, half + 0.45, 0, IRON);
   const wallGeometry = walls.build();

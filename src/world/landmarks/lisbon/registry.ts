@@ -1,4 +1,4 @@
-import type * as THREE from "three";
+import * as THREE from "three";
 import type {
   ChunkId,
   ChunkStreamer,
@@ -138,6 +138,9 @@ function segmentDistance(p: Vec2, line: readonly Vec2[]) {
   }
   return best;
 }
+
+const IRON_DAY_FILL = new THREE.Color("#2c3236");
+const IRON_FLOODLIT = new THREE.Color("#4a3c2c");
 
 const pointDistance = (centre: Vec2) => (p: Vec2) => Math.hypot(p.x - centre.x, p.z - centre.z);
 
@@ -306,11 +309,16 @@ export function createLisbonLandmarkSet(
     },
     setNight(glow: number) {
       materials.glow.emissiveIntensity = glow;
+      // Sky-bounce fill by day; warm floodlights on the iron after dark.
+      materials.iron.emissive.copy(IRON_DAY_FILL).lerp(IRON_FLOODLIT, Math.min(1, glow));
+      materials.floodlit.emissiveIntensity = glow * 0.3;
     },
     dispose() {
       for (const key of [...live.keys()]) unload(key);
       materials.matte.dispose();
       materials.metal.dispose();
+      materials.iron.dispose();
+      materials.floodlit.dispose();
       materials.glow.dispose();
     },
   };

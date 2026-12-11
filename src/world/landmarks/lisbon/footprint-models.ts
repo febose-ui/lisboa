@@ -54,6 +54,37 @@ export function outwardNormal(a: Vec2, b: Vec2, area: number): Vec2 {
   return area > 0 ? { x: dz / l, z: -dx / l } : { x: -dz / l, z: dx / l };
 }
 
+/** The ring pushed outward by `distance` metres, with mitres capped at twice that. */
+export function offsetRing(ring: readonly Vec2[], distance: number): Vec2[] {
+  const area = signedArea(ring);
+  const n = ring.length;
+  return ring.map((p, i) => {
+    const a = outwardNormal(ring[(i - 1 + n) % n]!, p, area);
+    const b = outwardNormal(p, ring[(i + 1) % n]!, area);
+    const mx = a.x + b.x;
+    const mz = a.z + b.z;
+    const len = Math.hypot(mx, mz);
+    if (len < 1e-6) return { x: p.x + a.x * distance, z: p.z + a.z * distance };
+    // Mitre length grows as 1/cos(half angle); cap it so sharp spurs stay tidy.
+    const cos = len / 2;
+    const scale = Math.min(2, 1 / Math.max(cos, 0.5)) * distance;
+    return { x: p.x + (mx / len) * scale, z: p.z + (mz / len) * scale };
+  });
+}
+
+/** Darken stone towards the foot of the walls: rain splash, lichen and shade. */
+function weatherBase(geometry: THREE.BufferGeometry, low: number, high: number, amount: number) {
+  const position = geometry.getAttribute("position");
+  const color = geometry.getAttribute("color");
+  if (!color) return;
+  for (let i = 0; i < position.count; i++) {
+    const t = Math.min(1, Math.max(0, (position.getY(i) - low) / (high - low)));
+    const k = 1 - amount * (1 - t * t * (3 - 2 * t));
+    color.setXYZ(i, color.getX(i) * k, color.getY(i) * k, color.getZ(i) * k);
+  }
+  color.needsUpdate = true;
+}
+
 export interface BuiltFootprintLandmark {
   readonly group: THREE.Group;
   /** World-space collision surfaces (walls). */
@@ -84,6 +115,10 @@ export function buildCastle(
     const colour = CASTLE_STONE[index % CASTLE_STONE.length]!;
     kit.prism(ring, ground.min - 4, top, colour, "#8f8574");
     walls.prism(ring, ground.min - 4, top, colour, null);
+    // Battered plinth where the wall meets the rock, and a string course below
+    // the parapet, so the long curtains read as masonry rather than flat slabs.
+    kit.prism(offsetRing(ring, 0.75), ground.min - 4, ground.max + 2.4, "#968a74", "#a3977f");
+    kit.prism(offsetRing(ring, 0.22), top - 1.75, top - 1.3, "#d3c8b1", "#d3c8b1");
     // Parapet lip, then merlons around the whole top.
     kit.merlons(ring, top, "#c9bea8", tower ? 2.2 : 2.6, 1, 1.3);
     // Arrow slits on towers.
@@ -126,9 +161,17 @@ export function buildCastle(
   const group = new THREE.Group();
   group.name = "castelo-de-sao-jorge";
   const geometry = kit.build();
+  let low = Infinity;
+  let high = -Infinity;
+  for (const part of parts) {
+    const ground = groundRange(ringOf(part), sampler, 90);
+    low = Math.min(low, ground.min);
+    high = Math.max(high, ground.max);
+  }
+  if (Number.isFinite(low)) weatherBase(geometry, low - 2, high + 12, 0.24);
   const flagGeometry = flag.build();
   group.add(
-    kitMesh(geometry, materials.matte, "castelo:stone"),
+    kitMesh(geometry, materials.floodlit, "castelo:stone"),
     kitMesh(flagGeometry, materials.matte, "castelo:flag", false),
   );
   const wallGeometry = walls.build();

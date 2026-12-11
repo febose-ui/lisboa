@@ -55,8 +55,19 @@ C3 makes the ground readable:
 - the miradouro terraces are paved;
 - a road spike at tile seams is fixed.
 
-The unit baseline is 764 passing tests plus one skip.
-[R7 report](docs/handoff-gta-lisbon.md#r7-c3-ground-and-calçada-readability-2026-12-11)
+C4 brings the landmarks at the spawn up to standard:
+
+- the D. José I statue is modelled with its pedestal mouldings, medallion, a lofted horse and
+  rider, and the allegorical groups;
+- the castle hill's open ground reads as planted slopes rather than paving;
+- the Castelo has a plinth, a string course and weathering;
+- Santa Justa keeps its lattice against a low sun;
+- the castle, statue and Santa Justa are floodlit at night, and the miradouro lamps now light.
+
+All four perf spots hold 60 fps at Balanced.
+
+The unit baseline is 766 passing tests plus one skip.
+[R7 report](docs/handoff-gta-lisbon.md#r7-c4-landmarks-at-the-spawn-2026-12-11)
 
 | Worker          | Branch            | Round 1 state                      | Merged / blocker                                                                                                                                                                              |
 | --------------- | ----------------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

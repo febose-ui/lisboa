@@ -1319,6 +1319,11 @@ async function boot() {
       lastSignalTime = clock.state.elapsedSeconds;
     }
     landmarks?.update(focus, frameSeconds);
+    // Miradouro lamps and the floodlit Santa Justa iron follow the street lamps.
+    // Same ramp as the street lamps below (floodlightLevel in the landmark kit).
+    landmarks?.setNight(
+      Math.min(1, Math.max(0, (0.5 - (world?.environment?.state.daylight ?? 1)) / 0.3)),
+    );
     roadMap?.update(p, actor.heading, driving ? vehicle.state.speedMps : 0, clock.state.timeOfDay);
     if (audio?.enabled && now >= nextSoundUpdate) {
       nextSoundUpdate = now + 190;

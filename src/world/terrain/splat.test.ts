@@ -151,12 +151,47 @@ describe("terrain surface splat", () => {
         samples: [0, 0, 0, 0],
       },
       {
+        roads: [
+          makeRoad("street", [
+            { x: 0, z: 190 },
+            { x: 250, z: 190 },
+          ]),
+        ],
         landuse: [makeArea("city", { landuse: "residential" }, 0, 0, 250, 250)],
       },
     );
     const paved = weightsFor(urban, 30, 200);
     expect(paved.calcada).toBeGreaterThan(0.2);
     expect(paved.calcada + paved.asphalt).toBeGreaterThan(paved.grass);
+  });
+
+  it("greens the open ground deep inside a residential block, away from its streets", () => {
+    const block = makeChunk(
+      "0,0",
+      { bounds, columns: 2, rows: 2, samples: [0, 0, 0, 0] },
+      {
+        roads: [
+          makeRoad("street", [
+            { x: 0, z: 100 },
+            { x: 250, z: 100 },
+          ]),
+        ],
+        landuse: [makeArea("city", { landuse: "residential" }, 0, 0, 250, 250)],
+      },
+    );
+    const kerb = roadHalfWidth("residential") + roadSidewalkWidth("residential");
+    const near = weightsFor(block, 60, 100 + kerb + 4);
+    const deep = weightsFor(block, 60, 100 + kerb + 40);
+    expect(near.calcada).toBeGreaterThan(0.4);
+    expect(deep.grass + deep.forest).toBeGreaterThan(0.6);
+    expect(deep.calcada).toBeLessThan(0.2);
+    // Commercial and port land stays paved however far from a street it is.
+    const depot = makeChunk(
+      "0,0",
+      { bounds, columns: 2, rows: 2, samples: [0, 0, 0, 0] },
+      { landuse: [makeArea("depot", { landuse: "commercial" }, 0, 0, 250, 250)] },
+    );
+    expect(weightsFor(depot, 60, 160).calcada).toBeGreaterThan(0.4);
   });
 
   it("adds forest floor and dirt on steep ground away from roads", () => {

@@ -86,3 +86,7 @@ people walk.
 The arched calçada laying pattern and the limestone strips on Praça do Comércio are original
 procedural shading. The strip layout follows the OpenStreetMap areas that map the square's
 compacted-gravel sections (`highway=pedestrian`, `surface=fine_gravel`).
+
+The R7 D. José I model, the castle plinth and weathering, and the night floodlight shading are
+original procedural geometry and shading. No photogrammetry, scans or third-party models are used.
+The flag on the castle keep is a simple two-field banner.

@@ -248,6 +248,59 @@ export function centroid(ring: readonly Vec2[]): Vec2 {
 }
 
 /** Shared vertex-coloured materials for every Lisbon landmark. */
+/**
+ * A vertex-coloured stone or bronze material that can be floodlit at night.
+ * Its emissive term is tinted by each vertex's own colour, so pale limestone
+ * glows warm, dark bronze stays dark and weathered bases stay darker than the
+ * tops, instead of the whole monument lifting to one flat glowing tone.
+ */
+export function floodlitMaterial(
+  parameters: THREE.MeshStandardMaterialParameters,
+  light: THREE.ColorRepresentation = "#ffd2a0",
+) {
+  const material = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    ...parameters,
+    emissive: light,
+    emissiveIntensity: 0,
+  });
+  return floodShaded(material, true);
+}
+
+/**
+ * Shade a material's emissive term like ground floodlights: vertical faces
+ * catch most of it, roofs and ledges little, and faces turned towards the
+ * lights' main bearing (south-west, the river side) a little more than the
+ * rest, so the masses keep their form at night. With `byVertex` the emissive is
+ * also tinted by the vertex colour.
+ */
+export function floodShaded(material: THREE.MeshStandardMaterial, byVertex: boolean) {
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vFloodNormal;")
+      .replace(
+        "#include <beginnormal_vertex>",
+        "#include <beginnormal_vertex>\nvFloodNormal = normalize(mat3(modelMatrix) * objectNormal);",
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vFloodNormal;")
+      .replace(
+        "vec3 totalEmissiveRadiance = emissive;",
+        `vec3 floodN = normalize(vFloodNormal);
+        float floodSide = 1.0 - abs(floodN.y) * 0.7;
+        float floodBearing = 0.72 + 0.28 * dot(normalize(floodN.xz + vec2(1e-4)), vec2(-0.6, 0.8));
+        vec3 totalEmissiveRadiance = emissive * floodSide * floodBearing${byVertex ? " * vColor.rgb" : ""};`,
+      );
+  };
+  material.customProgramCacheKey = () => `lisboa-flood-v2-${byVertex ? 1 : 0}`;
+  return material;
+}
+
+/** Floodlight strength (0 by day, 1 after dark) from the environment's daylight. */
+export function floodlightLevel(daylight: number) {
+  return Math.min(1, Math.max(0, (0.5 - daylight) / 0.3));
+}
+
 export function createKitMaterials() {
   return {
     // Double-sided so authored quads never vanish because of winding.
@@ -263,6 +316,21 @@ export function createKitMaterials() {
       metalness: 0.35,
       side: THREE.DoubleSide,
     }),
+    // Painted cast iron. The emissive term is a small sky-bounce fill: open
+    // lattice has no wall to catch reflected light, so against a low sun it
+    // otherwise crushes to a black cut-out and loses its tracery.
+    iron: floodShaded(
+      new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.62,
+        metalness: 0.2,
+        emissive: "#2c3236",
+        emissiveIntensity: 1,
+        side: THREE.DoubleSide,
+      }),
+      false,
+    ),
+    floodlit: floodlitMaterial({ roughness: 0.88, side: THREE.DoubleSide }),
     glow: new THREE.MeshStandardMaterial({
       vertexColors: true,
       roughness: 0.6,

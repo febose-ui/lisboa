@@ -92,9 +92,9 @@ Checks (all must pass before a commit): `npm run lint`, `npm run format:check`, 
 | Goal                                  | State | Commit    |
 | ------------------------------------- | ----- | --------- |
 | C1 False "Recovered the car" at Praça | done  | `bff0f6b` |
-| C2 Living Praça do Comércio           | done  | see C2    |
-| C3 Ground and calçada readability     | open  |           |
-| C4 Landmarks at the spawn             | open  |           |
+| C2 Living Praça do Comércio           | done  | `8e25e1f` |
+| C3 Ground and calçada readability     | done  | `9a8abb9` |
+| C4 Landmarks at the spawn             | done  | see C4    |
 | C5 Arcades, façades and light         | open  |           |
 | C6 Characters and reactions           | open  |           |
 | C7 HUD cleanup                        | open  |           |
@@ -986,6 +986,58 @@ One Bica run before the reboot exited with an uncaptured Node error and passed o
 **Open.** An A/B of SwiftShader smoke frame counts against `bff0f6b` (pre-C2) on a quiet machine.
 The Lisbon smoke has ranged 52–336 since C1, and the new Praça crowd is the likeliest cost. The
 software crowd scale is the first mitigation.
+
+## R7 C4: landmarks at the spawn (2026-12-11)
+
+**What was wrong.** The D. José I statue was a blocky stack. From the air the castle hill read as a
+huge pale pavement, with the castle as flat beige slabs on top. Against a low sun Santa Justa
+became a black cut-out. At night every landmark went almost black, because the landmark set's
+`setNight` was never called, so the miradouro lamps never lit either.
+
+**Fixes.**
+
+- **D. José I** (`src/stubs/lisbon-statue.ts`, rewritten). Moulded pedestal courses with panels on
+  all four faces, the oval bronze medallion with a profile relief, and a stockier lofted horse with
+  an arched neck and a raised foreleg. The rider has a cloak, tricorne and sceptre, and the two
+  allegorical groups (horse and elephant) sit on the flanks. Normal-based ambient occlusion is
+  baked into vertex colours. It is still two meshes.
+- **Castle hill** (`src/world/terrain/splat.ts`). `landuse=residential` painted calçada over the
+  whole polygon, so every open slope looked paved. Residential ground now turns to grass, pine
+  litter and earth from 9 m to 24 m past the nearest street kerb. Commercial, port and industrial
+  land stay paved. Grass tufts are unchanged, because they still only seed mapped green areas.
+- **Castelo** (`footprint-models.ts`). A battered darker plinth where the walls meet the rock, a
+  string course under the parapet, and base-to-top weathering baked into the stone colours.
+- **Santa Justa backlit** (`kit.ts`, `monuments.ts`). The iron uses its own material with a small
+  sky-bounce emissive fill and slightly lighter paint, so the lattice keeps its tracery at dusk.
+- **Night floodlights.** `floodlitMaterial` tints the emissive by vertex colour and shades it like
+  ground floodlights: vertical faces lit, tops dim, and the south-west faces brighter. It covers
+  the castle stone and the statue. The Santa Justa iron uses the same shading with a warm emissive.
+  `main.ts` now calls `landmarks.setNight` with the street-lamp ramp, so the miradouro lamps light
+  too. The statue follows the same ramp via `floodlightLevel` in `lisbon-landmarks.ts`.
+
+**Verified** in Metal Chromium, before → after:
+
+- [statue rider](screenshots/r7/c4-statue-rider-before-after.jpg) and
+  [side](screenshots/r7/c4-statue-side-before-after.jpg);
+- [castle hill from the air](screenshots/r7/c4-castle-before-after.jpg) and
+  [from the west](screenshots/r7/c4-castle-west-before-after.jpg);
+- [Santa Justa backlit at 18:40](screenshots/r7/c4-santa-justa-backlit-before-after.jpg);
+- [the castle](screenshots/r7/c4-castle-night-before-after.jpg) and
+  [statue](screenshots/r7/c4-statue-night-before-after.jpg) at 22:00, plus a
+  [night grid](screenshots/r7/c4-night-grid.jpg).
+
+`perf-lisbon.mjs balanced` on M4 gave 60 fps at all four spots: Praça 16.67 ms avg (163 draws),
+Baixa 16.67 (243), Alfama 16.67 (186), Belém 16.67 (68).
+
+New tests cover residential open ground against kerbside paving and commercial land
+(`splat.test.ts`) and the ring offset on both windings (`footprint-models.test.ts`). Lint, format,
+build and 766 unit tests (1 skip) passed. The fixture smoke ran 1055 frames, Lisbon 204 and Bica
+397, all with zero browser errors.
+
+**Open.**
+
+- The Arco da Rua Augusta is not floodlit yet; it belongs with C5 lighting.
+- Seen from the river, the waterfront east of the Praça shows a grass field.
 
 ## Performance baselines
 

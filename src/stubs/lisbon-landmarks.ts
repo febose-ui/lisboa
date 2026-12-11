@@ -41,6 +41,7 @@ import {
 } from "./lisbon-street-inventory";
 import { DOM_JOSE_STATUE, buildDomJoseStatue } from "./lisbon-statue";
 import { buildPiers, isPillar } from "./lisbon-piers";
+import { floodlightLevel } from "../world/landmarks/lisbon/kit";
 
 const arch = surveyDefinition(ARCO_DA_RUA_AUGUSTA);
 const archTile = chunkIdAt(arch.centre);
@@ -301,6 +302,7 @@ export function createLisbonDetails(
         praca.group.add(praca.furniture.group);
       }
       praca?.furniture?.setLampGlow(lampGlow);
+      tiles.get(statueTile)?.statue?.setNight(floodlightLevel(daylight));
       return {
         arch: praca?.landmark?.group.position.y,
         belem: tiles.get(belemTile)?.landmark?.group.position.y,
