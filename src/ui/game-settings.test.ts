@@ -1,0 +1,47 @@
+import { describe, expect, it } from "vitest";
+import { DEFAULT_INPUT_MAPPING, PlayerInputMapper } from "../player/input";
+import { DEFAULT_GAME_SETTINGS, MenuGamepad, parseGameSettings } from "./game-settings";
+
+describe("LISBOA controls and preferences", () => {
+  it("reads a versionless preference record and limits malformed settings", () => {
+    expect(parseGameSettings("{")).toEqual(DEFAULT_GAME_SETTINGS);
+    expect(
+      parseGameSettings(
+        '{"language":"pt-PT","quality":"fast","volume":2,"sensitivity":0,"deadzone":10,"invertY":true}',
+      ),
+    ).toEqual({
+      language: "pt-PT",
+      quality: "fast",
+      volume: 1,
+      sensitivity: 0.25,
+      deadzone: 0.45,
+      invertY: true,
+    });
+  });
+
+  it("keeps undefined bindings at their defaults and updates keyboard look settings", () => {
+    const mapper = new PlayerInputMapper({ sensitivity: undefined, deadzone: undefined });
+    expect(mapper.mapping).toEqual(DEFAULT_INPUT_MAPPING);
+    mapper.keyDown("KeyW");
+    expect(mapper.read(0.1).forward).toBe(1);
+    mapper.configure({ invertLookY: true, sensitivity: 0.004 });
+    mapper.addLook(0.1, 0.2);
+    expect(mapper.read(0.1)).toMatchObject({ forward: 0, lookX: 0.1, lookY: -0.2 });
+    mapper.keyDown("KeyE");
+    expect(mapper.read(0.1).interact).toBe(true);
+  });
+
+  it("uses standard controller menu buttons and directional edges", () => {
+    const gamepad = new MenuGamepad();
+    const buttons = (...pressed: number[]) =>
+      Array.from({ length: 16 }, (_, index) => ({ pressed: pressed.includes(index) }));
+    expect(gamepad.read(buttons(9), [0, 0])).toEqual(["pause"]);
+    expect(gamepad.read(buttons(9), [0, 0])).toEqual([]);
+    expect(gamepad.read(buttons(13), [0, 0])).toEqual(["next"]);
+    expect(gamepad.read(buttons(0), [0, 0])).toEqual(["activate"]);
+    expect(gamepad.read(buttons(1), [0, 0])).toEqual(["back"]);
+    expect(gamepad.read(buttons(3), [0, 0])).toEqual(["map"]);
+    expect(gamepad.read(buttons(), [0, -0.7])).toEqual(["previous"]);
+    expect(gamepad.read(buttons(15), [0, 0])).toEqual(["more"]);
+  });
+});

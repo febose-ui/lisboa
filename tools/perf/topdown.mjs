@@ -294,7 +294,7 @@ async function main() {
         }
         server = startServer();
         await waitForServer(server);
-        await page.goto(options.streamed ? `${origin}/?world=streamed` : origin, {
+        await page.goto(`${origin}/?world=${options.streamed ? "streamed" : "fixture"}`, {
           waitUntil: "load",
           timeout: 60_000,
         });

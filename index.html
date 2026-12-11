@@ -17,6 +17,7 @@
         </div>
         <button id="view-mode" type="button" aria-pressed="false" hidden>City view</button>
         <button id="road-map" type="button" hidden>Map</button>
+        <button id="game-pause" type="button" hidden>Pause</button>
         <select id="time-mode" aria-label="Time of day" hidden>
           <option value="8">Morning</option>
           <option value="15" selected>Afternoon</option>
@@ -62,7 +63,16 @@
       </div>
       <p id="mission-current" class="mission-current" hidden></p>
       <p id="controls" class="controls">WASD walk · Shift run · E enter car</p>
-      <p id="loading" class="loading" role="status">Loading simulation…</p>
+      <div id="loading-shell" class="loading-shell" role="status">
+        <div class="loading-brand">LISBOA</div>
+        <progress
+          id="loading-progress"
+          aria-label="Loading progress"
+          value="0"
+          max="100"
+        ></progress>
+        <p id="loading">Loading Lisbon…</p>
+      </div>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>

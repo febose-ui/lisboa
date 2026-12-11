@@ -593,6 +593,7 @@ export class MapPainter {
     context.lineJoin = "round";
 
     let drawn = 0;
+    const occupied: { x: number; y: number; halfWidth: number }[] = [];
     for (const label of this.#labels) {
       if (drawn >= 24) break;
       const screen = projection.toScreen(label.position);
@@ -605,6 +606,16 @@ export class MapPainter {
         continue;
       }
       const text = labelText(label)[frame.locale === "en" ? "en" : "pt-PT"];
+      const halfWidth = context.measureText(text).width / 2 + 5;
+      if (
+        occupied.some(
+          (other) =>
+            Math.abs(other.y - screen.y) < 15 &&
+            Math.abs(other.x - screen.x) < other.halfWidth + halfWidth,
+        )
+      )
+        continue;
+      occupied.push({ ...screen, halfWidth });
       context.lineWidth = 3;
       context.strokeStyle = frame.theme.labelHalo;
       context.strokeText(text, screen.x, screen.y);

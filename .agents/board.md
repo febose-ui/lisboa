@@ -10,6 +10,8 @@
 
 ## Handoff log
 
+- Overnight lead R4 G9 added the title and pause flow, persistent driving HUD and GPS, bilingual settings and controller navigation. The browser check covers loading, title, settings, pause and map. G10 covers original audio.
+
 - Overnight lead R4 G8 `5fc748b` added eight Lisbon story routes, a live mission card, retry checkpoints, taxi conditions and collectible azulejos. The scripted playthrough saves and reloads all eight completions. G9 covers the HUD, title and settings.
 
 - Overnight lead R4 G7 `d38849f` wired witnessed crime, police routing and the search minimap. The scripted pursuit reached three stars and escaped on foot. G8 covers story missions, checkpoints and rewards.

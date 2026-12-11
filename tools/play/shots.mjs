@@ -15,7 +15,7 @@ page.on("console", (m) => {
 page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
 for (const view of views) {
   const t0 = Date.now();
-  if (view.query !== undefined) await page.goto(`${origin}/?world=lisbon${view.query}`);
+  if (view.query !== undefined) await page.goto(`${origin}/?world=lisbon&qa=1${view.query}`);
   await page.waitForFunction(
     () => document.querySelector("#game")?.dataset.state === "ready",
     null,

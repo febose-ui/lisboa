@@ -9,6 +9,7 @@ import {
 } from "three";
 import type { EventBus, TerrainSampler, Vec3 } from "../contracts";
 import { createGameplaySystem, createMissionBriefs } from "../gameplay";
+import type { GameLanguage } from "../ui/game-settings";
 import {
   AZULEJO_TILES,
   LISBON_STORY,
@@ -71,6 +72,8 @@ export function createLisbonMissions(
 
   const story = LISBON_STORY.map(({ mission }) => mission);
   const activities = createMissionBriefs().map(({ mission }) => mission);
+  let language: GameLanguage = "en";
+  const tr = (en: string, pt: string) => (language === "pt-PT" ? pt : en);
   const system = createGameplaySystem({
     missions: [...story, ...activities],
     events,
@@ -114,7 +117,7 @@ export function createLisbonMissions(
   }
   const updateBrief = () => {
     description.textContent =
-      system.missions.find(({ id }) => id === menu.value)?.description.en ?? "";
+      system.missions.find(({ id }) => id === menu.value)?.description[language] ?? "";
   };
   menu.addEventListener("change", updateBrief);
   updateBrief();
@@ -127,6 +130,27 @@ export function createLisbonMissions(
   let checkpoint: { missionId: string; frame: MissionFrame; save: string } | undefined;
   let restoring = false;
   let currentFrame: MissionFrame | undefined;
+
+  function loadProgress(continueGame: boolean) {
+    try {
+      const manual = localStorage.getItem(storageKey);
+      const automatic = localStorage.getItem(autosaveKey);
+      const save = continueGame ? (automatic ?? manual) : (manual ?? automatic);
+      if (save && system.load(save).ok) {
+        stageKey = "";
+        checkpoint = undefined;
+        notice = tr("Mission loaded", "Missão carregada");
+        const id = system.snapshot.missionId;
+        if (id) menu!.value = id;
+        updateBrief();
+        return true;
+      }
+      notice = tr("No playable save", "Nenhum jogo guardado");
+    } catch {
+      notice = tr("Save unavailable", "Jogo guardado indisponível");
+    }
+    return false;
+  }
 
   function autosave() {
     try {
@@ -161,7 +185,7 @@ export function createLisbonMissions(
     }
   });
   abandon.addEventListener("click", () => {
-    if (system.fail()) notice = "Mission abandoned";
+    if (system.fail()) notice = tr("Mission abandoned", "Missão abandonada");
   });
   retry.addEventListener("click", () => {
     if (!checkpoint || restoring || system.state.status !== "failed") return;
@@ -172,11 +196,11 @@ export function createLisbonMissions(
       .then((moved) => {
         if (moved && system.load(target.save).ok) {
           stageKey = "";
-          notice = "Checkpoint restored";
-        } else notice = "Leave transit before retrying";
+          notice = tr("Checkpoint restored", "Ponto de controlo restaurado");
+        } else notice = tr("Leave transit before retrying", "Saia do transporte antes de repetir");
       })
       .catch(() => {
-        notice = "Checkpoint unavailable";
+        notice = tr("Checkpoint unavailable", "Ponto de controlo indisponível");
       })
       .finally(() => {
         restoring = false;
@@ -186,31 +210,56 @@ export function createLisbonMissions(
   document.querySelector("#mission-save")?.addEventListener("click", () => {
     try {
       localStorage.setItem(storageKey, system.serializeSave());
-      notice = "Mission saved";
+      notice = tr("Mission saved", "Missão guardada");
     } catch {
-      notice = "Save unavailable";
+      notice = tr("Save unavailable", "Jogo guardado indisponível");
     }
   });
-  document.querySelector("#mission-load")?.addEventListener("click", () => {
-    try {
-      const save = localStorage.getItem(storageKey) ?? localStorage.getItem(autosaveKey);
-      if (save && system.load(save).ok) {
-        stageKey = "";
-        checkpoint = undefined;
-        notice = "Mission loaded";
-        const id = system.snapshot.missionId;
-        if (id) menu.value = id;
-        updateBrief();
-      } else notice = "No playable save";
-    } catch {
-      notice = "Save unavailable";
-    }
-  });
+  document.querySelector("#mission-load")?.addEventListener("click", () => loadProgress(false));
   events.on("player:vehicle-hit", ({ speedMps }) => {
     system.damage(Math.min(60, speedMps * 2.7));
   });
 
   return {
+    hasSave() {
+      try {
+        return Boolean(localStorage.getItem(storageKey) ?? localStorage.getItem(autosaveKey));
+      } catch {
+        return false;
+      }
+    },
+    continueGame() {
+      return loadProgress(true);
+    },
+    newGame() {
+      system.reset();
+      stageKey = "";
+      checkpoint = undefined;
+      notice = "";
+    },
+    setLanguage(value: GameLanguage) {
+      language = value;
+      const [storyGroup, sideGroup] = menu.querySelectorAll("optgroup");
+      if (storyGroup) storyGroup.label = tr("Story missions", "Missões da história");
+      if (sideGroup) sideGroup.label = tr("Side activities", "Atividades secundárias");
+      for (const option of menu.options)
+        option.textContent =
+          system.missions.find(({ id }) => id === option.value)?.title[value] ?? "";
+      const labels = [
+        ["summary", "Missions", "Missões"],
+        ["#mission-start", "Start", "Iniciar"],
+        ["#mission-abandon", "Abandon", "Abandonar"],
+        ["#mission-retry", "Retry checkpoint", "Repetir ponto de controlo"],
+        ["#mission-save", "Save", "Guardar"],
+        ["#mission-load", "Load", "Carregar"],
+      ] as const;
+      for (const [selector, en, pt] of labels) {
+        const element = panel.querySelector(selector);
+        if (element) element.textContent = tr(en, pt);
+      }
+      menu.setAttribute("aria-label", tr("Mission", "Missão"));
+      updateBrief();
+    },
     get wanted() {
       return system.snapshot.wanted;
     },
@@ -263,7 +312,7 @@ export function createLisbonMissions(
       panel.dataset.missionState = mission.status;
       panel.dataset.missionId = missionId ?? "";
       panel.dataset.objectiveIndex = String(objectiveIndex);
-      const funds = `€${Math.round(moneyEur)} · Tiles ${collectibleIds.length}/${tiles.length}`;
+      const funds = `€${Math.round(moneyEur)} · ${tr("Tiles", "Azulejos")} ${collectibleIds.length}/${tiles.length}`;
       if (bank.textContent !== funds) bank.textContent = funds;
       for (const tile of tiles) {
         const height = terrain.getHeightAt(tile.position.x, tile.position.z);
@@ -280,9 +329,9 @@ export function createLisbonMissions(
       pointer.visible = false;
       let text =
         mission.status === "completed"
-          ? "Mission complete"
+          ? tr("Mission complete", "Missão concluída")
           : mission.status === "failed"
-            ? "Mission failed"
+            ? tr("Mission failed", "Missão falhada")
             : "";
       if (objective) {
         const { x, y, z } = objective.position;
@@ -291,11 +340,11 @@ export function createLisbonMissions(
         pointer.visible = ground !== undefined;
         pointer.position.set(x, (rule.heightToleranceM === undefined ? (ground ?? y) : y) + 3, z);
         const metres = Math.round(distance(objective.position, frame.position));
-        text = `${objective.label.en} · ${metres} m`;
+        text = `${objective.label[language]} · ${metres} m`;
         if (objectiveRemainingSeconds !== null)
           text += ` · ${Math.ceil(objectiveRemainingSeconds)} s`;
         if (objective.type === "photograph" && metres <= objective.radiusM)
-          text += " · C take photo";
+          text += tr(" · C take photo", " · C fotografar");
       }
       current.hidden = !objective;
       if (current.textContent !== text) current.textContent = text;

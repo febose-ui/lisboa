@@ -53,7 +53,11 @@ try {
     if (message.type() === "error") errors.push(message.text());
   });
   const world = lisbon ? "lisbon" : "streamed";
-  await page.goto(streamed ? `${origin}/?world=${world}${bica ? "&spot=bica" : ""}` : origin);
+  await page.goto(
+    streamed
+      ? `${origin}/?world=${world}&qa=1${bica ? "&spot=bica" : ""}`
+      : `${origin}/?world=fixture`,
+  );
   const game = page.locator("#game[data-state=ready]");
   await game.waitFor({ timeout: 60_000 });
   await page.waitForFunction(() => Number(document.querySelector("#game")?.dataset.frame) >= 5);

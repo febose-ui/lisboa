@@ -76,7 +76,7 @@ function anyPressed(keys: ReadonlySet<string>, codes: readonly string[]): boolea
  * produces a stuck key or a jump from a stale press.
  */
 export class PlayerInputMapper {
-  readonly mapping: InputMapping;
+  private mappingValue: InputMapping;
 
   private readonly keys = new Set<string>();
   private lookX = 0;
@@ -87,7 +87,22 @@ export class PlayerInputMapper {
   private paused = false;
 
   constructor(mapping: Partial<InputMapping> = {}) {
-    this.mapping = { ...DEFAULT_INPUT_MAPPING, ...mapping };
+    this.mappingValue = DEFAULT_INPUT_MAPPING;
+    this.configure(mapping);
+  }
+
+  get mapping(): InputMapping {
+    return this.mappingValue;
+  }
+
+  configure(mapping: Partial<InputMapping>): void {
+    this.mappingValue = {
+      sensitivity: mapping.sensitivity ?? this.mapping.sensitivity,
+      gamepadLookRate: mapping.gamepadLookRate ?? this.mapping.gamepadLookRate,
+      deadzone: mapping.deadzone ?? this.mapping.deadzone,
+      invertLookY: mapping.invertLookY ?? this.mapping.invertLookY,
+    };
+    this.clearHeld();
   }
 
   get isPaused(): boolean {
@@ -246,6 +261,7 @@ export class PlayerInputSource {
   private dragging = false;
   private disposed = false;
   private pausedValue = false;
+  private gamepadReleaseRequired = false;
 
   constructor(options: PlayerInputSourceOptions) {
     this.element = options.element;
@@ -283,6 +299,7 @@ export class PlayerInputSource {
   setPaused(paused: boolean): void {
     this.pausedValue = paused;
     this.mapper.setPaused(paused);
+    if (paused) this.gamepadReleaseRequired = true;
     if (paused && this.isPointerLocked) this.document.exitPointerLock();
   }
 
@@ -300,8 +317,16 @@ export class PlayerInputSource {
     const navigatorRef = this.window.navigator;
     const pads =
       typeof navigatorRef.getGamepads === "function" ? navigatorRef.getGamepads() : undefined;
-    this.mapper.setGamepad(snapshotGamepad(pads?.[this.gamepadIndex] ?? null));
-    if (this.mapper.takePauseEdge()) this.togglePause();
+    let snapshot = snapshotGamepad(pads?.[this.gamepadIndex] ?? null);
+    if (!this.pausedValue && this.gamepadReleaseRequired) {
+      const held =
+        snapshot?.buttons.some((button) => button.pressed) ||
+        snapshot?.axes.some((axis) => Math.abs(axis) > this.mapper.mapping.deadzone);
+      if (held) snapshot = null;
+      else this.gamepadReleaseRequired = false;
+    }
+    this.mapper.setGamepad(snapshot);
+    if (this.mapper.takePauseEdge() && (this.managesPause?.() ?? true)) this.togglePause();
     return this.mapper.read(deltaSeconds);
   }
 

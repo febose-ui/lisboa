@@ -1,6 +1,8 @@
 import type { GeoSource, RoadEdge, RoadGraph, RoadNode, Vec2, Vec3 } from "../contracts";
 import { parseRoadGraph } from "../world/roads";
 import { mountMapUi, type MapUiHandle, type RouteTurnPolicy } from "../ui";
+import { DISTRICTS } from "../world/districts";
+import type { GameLanguage } from "../ui/game-settings";
 
 export type MappedTurn = readonly [
   node: string,
@@ -127,6 +129,7 @@ export function createLisbonRoadMap(
   let speed = 0;
   let hours = 15;
   let safeUiRefreshAt = 0;
+  let language: GameLanguage = "en";
   button.hidden = false;
 
   const open = async () => {
@@ -137,7 +140,7 @@ export function createLisbonRoadMap(
     }
     busy = true;
     button.disabled = true;
-    button.textContent = "Loading map…";
+    button.textContent = language === "pt-PT" ? "A carregar o mapa…" : "Loading map…";
     try {
       const graph = withMotorRouting(await loadGraph(graphUrl), metadata);
       const destination = stops[2];
@@ -158,7 +161,12 @@ export function createLisbonRoadMap(
       ui = mountMapUi({
         roadGraph: graph,
         sources,
-        locale: "en",
+        locale: language,
+        labels: DISTRICTS.map(({ name, centre }) => ({
+          text: name,
+          position: centre,
+          kind: "district",
+        })),
         className: "lisboa-live-map",
         player: { position, heading },
         clockHours: hours,
@@ -179,10 +187,10 @@ export function createLisbonRoadMap(
       });
       recordA5(ui.route);
       ui.openMap(true);
-      button.textContent = "Map";
+      button.textContent = language === "pt-PT" ? "Mapa" : "Map";
     } catch (error) {
       console.warn("Could not load Lisbon road map", error);
-      button.textContent = "Retry map";
+      button.textContent = language === "pt-PT" ? "Tentar o mapa novamente" : "Retry map";
     } finally {
       busy = false;
       button.disabled = false;
@@ -203,6 +211,15 @@ export function createLisbonRoadMap(
   });
 
   return {
+    toggle: open,
+    setLanguage(next: GameLanguage) {
+      language = next;
+      button.textContent = language === "pt-PT" ? "Mapa" : "Map";
+      ui?.setLocale(language);
+    },
+    get route() {
+      return ui?.route?.status === "ok" ? ui.route.points : [];
+    },
     get keyboardOwned() {
       return (
         busy ||

@@ -28,3 +28,6 @@ beacons. The in-game search radar draws the streamed OpenStreetMap road centre l
 
 The story, mission text, objective pointers and collectible azulejo pattern are original.
 Mission placements use the streamed Lisbon roads, transit routes and landmark alignments.
+
+The title screen uses the live Praça do Comércio scene. The HUD artwork and title and
+menu layout are original LISBOA assets.

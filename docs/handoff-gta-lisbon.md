@@ -14,13 +14,14 @@ npx playwright install chromium
 cp -cR /Users/ops/.t3/scratch/2026-12-10-role-you-are-the-lead-dd1d9757/public/lisbon public/
 cp -cR /Users/ops/.t3/scratch/2026-12-10-role-you-are-the-lead-dd1d9757/public/world public/
 npx vite --host 127.0.0.1 --port 5194 --strictPort
-open "http://127.0.0.1:5194/?world=lisbon"
+open "http://127.0.0.1:5194/"
 ```
 
 Use port 5194 for this worktree. For the smoke variants set
 `LISBOA_SMOKE_ORIGIN=http://127.0.0.1:5194` or stop the dev server to let the smoke start its own
 on port 4173. The older play tools default to port 5181. Set `LISBOA_ORIGIN=http://127.0.0.1:5194`
-when running them against this checkout.
+when running them against this checkout. `/?world=lisbon` starts directly in the city,
+`/?world=lisbon&qa=1` exposes the developer controls, and `/?world=fixture` opens the test scene.
 
 Checks (all must pass before a commit): `npm run lint`, `npm run format:check`, `npm run build`,
 `npm test`, `npm run smoke`, `npm run smoke -- --lisbon`, `npm run smoke -- --bica`.
@@ -61,7 +62,8 @@ Checks (all must pass before a commit): `npm run lint`, `npm run format:check`, 
 | G6 Traffic and NPC life    | done  | `3a5a876` |
 | G7 Police and wanted       | done  | `d38849f` |
 | G8 Missions and story      | done  | `5fc748b` |
-| G9 HUD and UI              | next  |           |
+| G9 HUD and UI              | done  |           |
+| G10 Audio                  | next  |           |
 
 ## G1 play audit (2026-12-10, Apple M4, Chromium + Metal, 1280×720 and 1920×1080)
 
@@ -362,6 +364,32 @@ Lint, formatting and build passed. Vitest passed 695 tests with one skipped acro
 88 files. The fixture and real Lisbon smokes rendered 396 and 165 frames in their
 30-second samples with zero console or page errors.
 
+## G9 HUD and UI
+
+- The bare URL now loads Lisbon with a progress indicator and opens the title menu
+  over Praça do Comércio. Choose New game or Continue. Pause with **Esc** or
+  **Start** on a standard controller. The settings menu works before and during play.
+- The persistent heading-up minimap draws the streamed roads, route, objectives
+  and police search area. The HUD shows health, money, speed while driving, wanted
+  stars, active objectives and notices. The full map names districts and limits
+  labels where they would overlap.
+- Choose English or Portuguese. Graphics, master volume, look sensitivity, inversion
+  and controller dead zone persist in this browser. The settings panel lists the
+  keyboard and controller mappings. **Y** opens the map on a standard controller.
+
+Run `node tools/play/hud.mjs` against the dev preview to check and capture the loading,
+title, pause, settings, map and HUD screens. The test drives menu navigation and
+movement through a standard Gamepad API snapshot and verifies stored settings on reload.
+Captures are in `.cache/play/g9/`.
+
+The Metal Chromium run verified the Portuguese map, GPS line and settings persistence
+with zero browser errors. Lint, formatting and build passed. Vitest passed 698 tests
+with one skipped across 89 files. The fixture smoke rendered 307 frames in 30 seconds
+with zero browser errors. The fixture Playwright suite passed both boot checks and
+the walking check. The driving check passed on an isolated rerun after the first
+run recorded 133 of the required 201 samples under concurrent load. Two optional
+captures were skipped.
+
 ## Performance baselines
 
 Fixture budget (`npm run perf:budget -- --skip-build`, SwiftShader, before any G11 work): ready
@@ -401,4 +429,4 @@ numbers to drive down for a 2020-class laptop GPU.
 
 ## Next
 
-G9 HUD and UI. Add the persistent minimap, bilingual front end, settings, controller navigation and title flow.
+G10 audio. Add original engine, tyre, siren, transit, street and river cues and new radio programmes.

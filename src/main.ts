@@ -9,6 +9,13 @@ import type { MissionFrame } from "./gameplay/lisbon-story";
 import { districtAt } from "./world/districts";
 import { createStubScene } from "./stubs/scene";
 import { createChunkStreamer } from "./stubs/world";
+import {
+  DEFAULT_GAME_SETTINGS,
+  GAME_SETTINGS_KEY,
+  parseGameSettings,
+  type GameSettings,
+} from "./ui/game-settings";
+import type { GameShell } from "./ui/game-shell";
 import "./style.css";
 
 async function boot() {
@@ -17,13 +24,41 @@ async function boot() {
   const time = document.querySelector<HTMLElement>("#time");
   const loading = document.querySelector<HTMLElement>("#loading");
   if (!game || !controls || !time || !loading) throw new Error("Missing game shell");
+  const loadingShell = document.querySelector<HTMLElement>("#loading-shell");
+  const loadingProgress = document.querySelector<HTMLProgressElement>("#loading-progress");
+  let storedSettings: string | null = null;
+  let storedQuality: string | null = null;
+  try {
+    storedSettings = localStorage.getItem(GAME_SETTINGS_KEY);
+    storedQuality = localStorage.getItem("lisboa:graphics");
+  } catch {
+    // The preview also runs with browser storage disabled.
+  }
+  const preferences = parseGameSettings(storedSettings);
+  const keys = new Set<string>();
+  let language = preferences.language;
+  let shell: GameShell | undefined;
+  const tr = (en: string, pt: string) => (language === "pt-PT" ? pt : en);
+  function loadingStage(progress: number, en: string, pt: string) {
+    if (loadingProgress) {
+      loadingProgress.value = progress;
+      loadingProgress.setAttribute(
+        "aria-label",
+        tr("Loading progress", "Progresso de carregamento"),
+      );
+    }
+    loading!.textContent = tr(en, pt);
+  }
 
   const events = createEventBus();
   const clock = createGameClock(events);
   const search = new URLSearchParams(location.search);
   const worldMode = search.get("world");
-  const real = worldMode === "lisbon";
+  const startOnTitle = worldMode === null || search.get("title") === "1";
+  const real = worldMode === "lisbon" || startOnTitle;
   const streamed = real || worldMode === "streamed";
+  if (real) game.dataset.developer = String(search.has("qa"));
+  loadingStage(12, "Starting the simulation…", "A iniciar a simulação…");
   const [rapier, motion, walkers, motors] = await Promise.all([
     import("@dimforge/rapier3d"),
     real ? import("./stubs/lisbon-motion") : undefined,
@@ -31,6 +66,7 @@ async function boot() {
     real ? import("./vehicles") : undefined,
   ]);
   const physics = new rapier.World({ x: 0, y: -9.81, z: 0 });
+  loadingStage(32, "Loading the map…", "A carregar o mapa…");
   const contacts = motion?.createStreetPhysics(rapier, physics);
   const {
     scene,
@@ -73,6 +109,7 @@ async function boot() {
   const heading =
     scenic?.heading ?? (atBica ? atBica.state.heading + Math.PI / 2 : real ? 0.135 : -Math.PI / 2);
   await streamer.update(spawn);
+  loadingStage(62, "Preparing nearby streets…", "A preparar as ruas próximas…");
   if (streamed && streamer.loaded.size === 0) throw new Error("No streamed tiles near the spawn");
   function groundHeight(position: Vec3) {
     return terrain.getHeightAt(position.x, position.z) ?? position.y;
@@ -118,12 +155,15 @@ async function boot() {
     new walkers.PlayerInputSource({
       element: renderer.domElement,
       pointerLock: false,
-      managesPause: () => !roadMap?.ready,
+      managesPause: () => !real && !roadMap?.ready,
       onPauseToggle: (paused) => audio?.setPaused(paused),
     });
   function setGamePaused(paused: boolean) {
+    paused ||= Boolean(shell?.active);
     inputSource?.setPaused(paused);
     audio?.setPaused(paused);
+    const hud = document.querySelector<HTMLElement>(".drive-hud");
+    if (hud) hud.hidden = paused;
   }
   if (rig) scene.add(rig.group);
   const motorPool = motors?.createVehicleSystem({
@@ -235,20 +275,105 @@ async function boot() {
   events.on("pedestrian:struck", ({ position }) => police?.report("assault", position));
   events.on("pedestrian:vehicle-hit", ({ position }) => police?.report("collision", position));
 
+  loadingStage(85, "Preparing lights and traffic…", "A preparar as luzes e o trânsito…");
   game.prepend(renderer.domElement);
   const postModule = real ? await import("./stubs/lisbon-post") : undefined;
-  let storedQuality: string | null = null;
-  try {
-    storedQuality = localStorage.getItem("lisboa:graphics");
-  } catch {
-    storedQuality = null;
-  }
   const graphicsQuality =
     postModule?.parseGraphicsQuality(search.get("gfx")) ??
+    (storedSettings ? preferences.quality : undefined) ??
     postModule?.parseGraphicsQuality(storedQuality) ??
-    (software ? "fast" : "cinematic");
+    (software ? "fast" : DEFAULT_GAME_SETTINGS.quality);
   const post = postModule?.createLisbonPost(renderer, scene, camera, graphicsQuality);
   const graphicsMode = document.querySelector<HTMLSelectElement>("#graphics-mode");
+  function applyGameSettings(settings: GameSettings) {
+    language = settings.language;
+    audio?.setVolume(settings.volume);
+    audio?.setLanguage(language);
+    roadMap?.setLanguage(language);
+    missions?.setLanguage(language);
+    if (walkers)
+      inputSource?.mapper.configure({
+        sensitivity: walkers.DEFAULT_INPUT_MAPPING.sensitivity * settings.sensitivity,
+        gamepadLookRate: walkers.DEFAULT_INPUT_MAPPING.gamepadLookRate * settings.sensitivity,
+        deadzone: settings.deadzone,
+        invertLookY: settings.invertY,
+      });
+    post?.setQuality(settings.quality);
+    if (graphicsMode) graphicsMode.value = settings.quality;
+    const pause = document.querySelector("#game-pause");
+    if (pause) pause.textContent = tr("Pause", "Pausa");
+    const mode = document.querySelector("#view-mode");
+    if (mode)
+      mode.textContent =
+        mode.getAttribute("aria-pressed") === "true"
+          ? tr("Street view", "Vista de rua")
+          : tr("City view", "Vista da cidade");
+    const cityOptions = [
+      [
+        "time-mode",
+        "Time of day",
+        "Hora do dia",
+        [
+          ["Morning", "Manhã"],
+          ["Afternoon", "Tarde"],
+          ["Sunset", "Pôr do sol"],
+          ["Night", "Noite"],
+        ],
+      ],
+      [
+        "weather-mode",
+        "Weather",
+        "Meteorologia",
+        [
+          ["Clear", "Limpo"],
+          ["Cloudy", "Nublado"],
+          ["Rain", "Chuva"],
+          ["Fog", "Nevoeiro"],
+        ],
+      ],
+    ] as const;
+    for (const [id, en, pt, choices] of cityOptions) {
+      const field = document.querySelector<HTMLSelectElement>(`#${id}`);
+      if (!field) continue;
+      field.setAttribute("aria-label", tr(en, pt));
+      choices.forEach(([en, pt], index) => {
+        const option = field.options[index];
+        if (option) option.textContent = tr(en, pt);
+      });
+    }
+    const creditsLabel = document.querySelector("#credits summary");
+    if (creditsLabel)
+      creditsLabel.textContent = tr(
+        "Map © OpenStreetMap contributors",
+        "Mapa © colaboradores do OpenStreetMap",
+      );
+  }
+  if (real) {
+    const { createGameShell } = await import("./ui/game-shell");
+    const initial = { ...preferences, quality: graphicsQuality };
+    shell = createGameShell({
+      game,
+      initial,
+      startOnTitle,
+      hasSave: () => missions?.hasSave() ?? false,
+      onStart(load) {
+        if (load) missions?.continueGame();
+        else missions?.newGame();
+      },
+      onPause(paused) {
+        setGamePaused(paused);
+        keys.clear();
+      },
+      onSettings: applyGameSettings,
+      toggleMap: () => void roadMap?.toggle(),
+      closeMap() {
+        if (!roadMap?.open) return false;
+        roadMap.close();
+        return true;
+      },
+    });
+    applyGameSettings(initial);
+  }
   if (post && postModule && graphicsMode) {
     graphicsMode.hidden = false;
     graphicsMode.value = post.quality;
@@ -278,7 +403,9 @@ async function boot() {
     if (!real || !viewMode) return;
     aerial = !aerial;
     viewMode.setAttribute("aria-pressed", String(aerial));
-    viewMode.textContent = aerial ? "Street view" : "City view";
+    viewMode.textContent = aerial
+      ? tr("Street view", "Vista de rua")
+      : tr("City view", "Vista da cidade");
   }
   if (real && viewMode) {
     viewMode.hidden = false;
@@ -299,7 +426,6 @@ async function boot() {
       if (kind) clock.setWeather({ kind, cloudCover: 0, precipitation: 0, fog: 0 });
     });
   }
-  const keys = new Set<string>();
   const pressed = (code: string) => Number(keys.has(code));
   let ridingBica = false;
   /** Miradouro panorama: the camera stands at the balustrade and pans. */
@@ -648,7 +774,7 @@ async function boot() {
     if (event.code === "KeyF" && missions && !vehicle.state.driverId && !ride && !ridingBica) {
       const tile = missions.collectTile(player.state.position);
       if (tile) {
-        flash(`Azulejo found · ${tile} · +€20`);
+        flash(tr(`Azulejo found · ${tile} · +€20`, `Azulejo encontrado · ${tile} · +€20`));
         return;
       }
     }
@@ -667,7 +793,7 @@ async function boot() {
         const offer = transit.boardable(player.state.position);
         if (offer) {
           ride = offer.board();
-          if (ride) flash(`Boarded ${offer.label}`);
+          if (ride) flash(tr(`Boarded ${offer.label}`, `Embarcou · ${offer.label}`));
           return;
         }
       }
@@ -715,12 +841,15 @@ async function boot() {
   let lastSignalTime = -1;
   let wasInteracting = false;
   let lookingBack = false;
+  let carLook = 0;
+  let carPitch = 0;
   const step = 1 / 60;
   physics.timestep = step;
 
   function frame(now: number) {
     const frameSeconds = Math.min((now - elapsed) / 1000, 0.1);
     elapsed = now;
+    shell?.pollGamepad();
     if (roadMap?.keyboardOwned) {
       keys.clear();
       inputSource?.mapper.clearHeld();
@@ -728,8 +857,8 @@ async function boot() {
     }
     const input = inputSource?.read(frameSeconds);
     if (inputSource?.paused) {
-      if (controls!.textContent !== "Paused · Esc resume")
-        controls!.textContent = "Paused · Esc resume";
+      const paused = tr("Paused · Esc resume", "Em pausa · Esc retomar");
+      if (controls!.textContent !== paused) controls!.textContent = paused;
       return;
     }
     accumulator += frameSeconds;
@@ -959,7 +1088,17 @@ async function boot() {
     if (police) {
       const state = police.state;
       game!.dataset.wanted = String(state.level);
-      pursuitHud?.update(frameSeconds, p, actor.heading, state);
+      const progress = missions?.snapshot;
+      pursuitHud?.update(frameSeconds, p, actor.heading, state, {
+        language,
+        health: progress?.health ?? 100,
+        moneyEur: progress?.moneyEur ?? 0,
+        speedMps: v.speedMps,
+        driving,
+        route: roadMap?.route ?? [],
+        missionPosition: progress?.objective?.position,
+        notice: now < noticeUntil ? notice : undefined,
+      });
     }
     bica?.step(frameSeconds, p);
     const bicaState = bica?.state;
@@ -974,36 +1113,62 @@ async function boot() {
       transit?.tramPlatforms,
     );
     let controlText = walker
-      ? "WASD walk · Shift sprint · Space jump · Q punch · X cover · Drag to look"
+      ? tr(
+          "WASD walk · Shift sprint · Space jump · Q punch · X cover · Drag to look",
+          "WASD andar · Shift correr · Espaço saltar · Q soco · X abrigo · Arrastar para olhar",
+        )
       : "WASD walk · Shift run · E enter car";
     if (driving)
       controlText = audio
-        ? "WASD drive · Space brake · Shift handbrake · H horn · L lights · X look back · B reset · E exit"
+        ? tr(
+            "WASD drive · Space brake · Shift handbrake · H horn · L lights · X look back · B reset · E exit",
+            "WASD conduzir · Espaço travar · Shift travão de mão · H buzina · L luzes · X olhar atrás · B endireitar · E sair",
+          )
         : "WASD drive · Space brake · Shift handbrake · L lights · X look back · B reset · E exit";
     if (!driving && walking && motorPool) {
       const nearby = nearestEnterable(p);
-      if (nearby) controlText = `E enter ${nearby.spec.label} · WASD walk · Shift sprint`;
+      if (nearby)
+        controlText = tr(
+          `E enter ${nearby.spec.label} · WASD walk · Shift sprint`,
+          `E entrar · ${nearby.spec.label} · WASD andar · Shift correr`,
+        );
     }
-    if (roadMap && !ridingBica && !ride) controlText += " · M map · T travel";
+    if (roadMap && !ridingBica && !ride)
+      controlText += tr(" · M map · T travel", " · M mapa · T viajar");
     const offer = walking && transit && !bica?.nearby(p) ? transit.boardable(p) : undefined;
     if (ride)
       controlText = ride.canAlight
-        ? `${ride.label} · F get off${ride.nextStop ? ` at ${ride.nextStop}` : ""}`
-        : `${ride.label} · Next stop: ${ride.nextStop ?? "terminus"}`;
-    else if (offer) controlText = `F board ${offer.label} · WASD walk`;
+        ? tr(
+            `${ride.label} · F get off${ride.nextStop ? ` at ${ride.nextStop}` : ""}`,
+            `${ride.label} · F sair${ride.nextStop ? ` em ${ride.nextStop}` : ""}`,
+          )
+        : `${ride.label} · ${tr("Next stop", "Próxima paragem")} · ${ride.nextStop ?? tr("terminus", "terminal")}`;
+    else if (offer)
+      controlText = tr(
+        `F board ${offer.label} · WASD walk`,
+        `F embarcar · ${offer.label} · WASD andar`,
+      );
     else if (panorama) controlText = `${panorama.name} · F or W to look away`;
     else if (walking && landmarks?.viewpoint(p))
       controlText = `F take in the view · ${landmarks.viewpoint(p)!.name}`;
     else if (ridingBica)
       controlText = bicaState?.doorOpen ? "F get off Bica" : "Bica · Get off at the next stop";
     else if (walking && bica?.nearby(p) && bicaState?.doorOpen)
-      controlText = "F board Bica · WASD walk";
-    if (ride?.kind === "tram") controlText += cabView ? " · Q exterior view" : " · Q cab view";
-    if (walking && missions?.nearbyTile(p)) controlText = "F collect azulejo";
+      controlText = tr("F board Bica · WASD walk", "F entrar na Bica · WASD andar");
+    if (ride?.kind === "tram")
+      controlText += cabView
+        ? tr(" · Q exterior view", " · Q vista exterior")
+        : tr(" · Q cab view", " · Q vista da cabina");
+    if (walking && missions?.nearbyTile(p))
+      controlText = tr("F collect azulejo", "F recolher azulejo");
     if (walking && walker?.motion.action === "cover")
-      controlText = "In cover · Move along the wall · X leave cover";
-    if (walking && walker?.motion.action === "knockdown") controlText = "Getting back up…";
-    if (now < noticeUntil && !ridingBica) controlText = notice;
+      controlText = tr(
+        "In cover · Move along the wall · X leave cover",
+        "Em abrigo · Mova-se junto ao muro · X sair",
+      );
+    if (walking && walker?.motion.action === "knockdown")
+      controlText = tr("Getting back up…", "A levantar-se…");
+    if (now < noticeUntil && !ridingBica && !pursuitHud) controlText = notice;
     if (controls!.textContent !== controlText) controls!.textContent = controlText;
     const height = ride
       ? ride.position.y - 1
@@ -1011,15 +1176,23 @@ async function boot() {
         ? motorPose.position.y - motor.spec.rideHeight
         : groundHeight(p);
     const lookBack = driving && keys.has("KeyX");
+    const yawStep = driving ? (input?.lookX ?? 0) : 0;
+    const pitchStep = driving ? (input?.lookY ?? 0) : 0;
+    const recenter = Math.exp(-5 * frameSeconds);
+    carLook = yawStep ? Math.max(-1.6, Math.min(1.6, carLook + yawStep)) : carLook * recenter;
+    carPitch = pitchStep
+      ? Math.max(-0.65, Math.min(0.65, carPitch + pitchStep))
+      : carPitch * recenter;
     const facing = lookBack ? -1 : 1;
-    const forwardX = -Math.sin(actor.heading) * facing;
-    const forwardZ = -Math.cos(actor.heading) * facing;
+    const viewHeading = actor.heading + (driving && !lookBack ? carLook : 0);
+    const forwardX = -Math.sin(viewHeading) * facing;
+    const forwardZ = -Math.cos(viewHeading) * facing;
     const cameraDistance = aerial ? 150 : (ride?.camera.distance ?? 8);
     const targetDistance = aerial ? 80 : 2;
     target.set(p.x + forwardX * targetDistance, height + 1.4, p.z + forwardZ * targetDistance);
     cameraPosition.set(
       p.x - forwardX * cameraDistance,
-      height + (aerial ? 145 : (ride?.camera.height ?? 5.2)),
+      height + (aerial ? 145 : (ride?.camera.height ?? 5.2) + (driving ? carPitch * 4 : 0)),
       p.z - forwardZ * cameraDistance,
     );
     if (panorama && (forward !== 0 || (steer !== 0 && !walking) || driving)) panorama = undefined;
@@ -1126,9 +1299,13 @@ async function boot() {
       game!.dataset.streetLamps = String(details.streetLamps);
       game!.dataset.lampGlow = details.lampGlow.toFixed(2);
     }
+    if (frames === 1) {
+      if (loadingShell) loadingShell.hidden = true;
+      shell?.onFirstFrame();
+    }
   }
 
-  loading.hidden = true;
+  loadingStage(100, "Ready", "Pronto");
   const locationLabel = document.querySelector(".location span");
   if (streamed && locationLabel) {
     locationLabel.textContent =
