@@ -14,19 +14,15 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-Optional: `LISBOA_E2E_PORT=4190 npm run test:e2e`.
-
-The config starts `npm run dev -- --host 127.0.0.1 --port 4180 --strictPort` from the repository
-root and uses one worker, so a stale server on the QA port fails loudly instead of testing an older
-checkout. Chromium is launched with `--enable-unsafe-swiftshader`, matching `npm run smoke`; this
-makes headless runs reproducible but means fps is a software-rasterizer number, **not** a 2020
-laptop GPU benchmark.
+Stop the game server before running the suite. Playwright starts `npm run dev` from the repository
+root on the same fixed address at `http://127.0.0.1:5173/` and uses one worker. Chromium launches
+with `--enable-unsafe-swiftshader`, so its frame rates reflect software rendering.
 
 Results:
 
 - `test-results/e2e/results.json` — machine-readable status and per-test annotations (fps, path
   length, frame counts, renderer).
-- `test-results/e2e/` — traces and failure screenshots.
+- `test-results/e2e/` — traces on failure.
 - `test-results/playwright-report/index.html` — HTML report.
 
 ## Specs

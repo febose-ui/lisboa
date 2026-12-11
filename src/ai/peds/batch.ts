@@ -1,4 +1,14 @@
-import { Color, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, Object3D } from "three";
+import {
+  Color,
+  DynamicDrawUsage,
+  Frustum,
+  InstancedBufferAttribute,
+  InstancedMesh,
+  Matrix4,
+  Object3D,
+  Sphere,
+} from "three";
+import type { Camera } from "three";
 import type { PedestrianState, Vec2 } from "../../contracts";
 import { createPedestrianGeometry, createPedestrianMaterial } from "./model";
 
@@ -41,7 +51,7 @@ export interface PedestrianBatch {
   readonly object3D: InstancedMesh;
   readonly capacity: number;
   readonly baseTriangles: number;
-  update(focus?: Vec2, deltaSeconds?: number): PedestrianBatchMetrics;
+  update(focus?: Vec2, deltaSeconds?: number, camera?: Camera): PedestrianBatchMetrics;
   metrics(): PedestrianBatchMetrics;
   setVisible(visible: boolean): void;
   dispose(): void;
@@ -65,7 +75,7 @@ export function createPedestrianBatch(
   options: PedestrianBatchOptions = {},
 ): PedestrianBatch {
   const capacity = Math.max(1, Math.floor(options.capacity ?? 128));
-  const cullDistance = options.cullDistance ?? Number.POSITIVE_INFINITY;
+  const cullDistanceSquared = (options.cullDistance ?? Infinity) ** 2;
   const yOffset = options.yOffset ?? 0;
   const baseScale = Math.max(0.1, options.scale ?? 1);
   const palette = (options.colors ?? PEDESTRIAN_PALETTE).map((color) => new Color(color));
@@ -92,7 +102,9 @@ export function createPedestrianBatch(
       ? (geometry.getIndex()?.count ?? 0) / 3
       : (geometry.getAttribute("position")?.count ?? 0) / 3;
   const helper = new Object3D();
-  const color = new Color();
+  const frustum = new Frustum();
+  const bounds = new Sphere(undefined, 1.28 * baseScale);
+  const viewProjection = new Matrix4();
   let instances = 0;
   let visible = true;
   let frame = 0;
@@ -110,7 +122,7 @@ export function createPedestrianBatch(
     object3D: mesh,
     capacity,
     baseTriangles: Math.round(baseTriangles),
-    update(focus, deltaSeconds = 1 / 60) {
+    update(focus, deltaSeconds = 1 / 60, camera) {
       const dt = Math.max(0, Math.min(0.1, deltaSeconds));
       frame++;
       if (!visible) {
@@ -118,14 +130,23 @@ export function createPedestrianBatch(
         instances = 0;
         return metrics();
       }
+      const cullOffscreen = camera && !mesh.castShadow;
+      if (cullOffscreen) {
+        camera.updateMatrixWorld();
+        frustum.setFromProjectionMatrix(
+          viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+        );
+      }
       let used = 0;
       for (const pedestrian of source.agents()) {
         if (used >= capacity) break;
         const state = pedestrian.state;
         if (state.activity === "ride") continue;
-        if (focus && Number.isFinite(cullDistance)) {
-          const distance = Math.hypot(state.position.x - focus.x, state.position.z - focus.z);
-          if (distance > cullDistance) continue;
+        const { x, y, z } = state.position;
+        if (focus && (x - focus.x) ** 2 + (z - focus.z) ** 2 > cullDistanceSquared) continue;
+        if (cullOffscreen) {
+          bounds.center.set(x, y + yOffset + 0.85 * baseScale, z);
+          if (!frustum.intersectsSphere(bounds)) continue;
         }
         const hash = hashId(state.id);
         const scale = baseScale * (0.9 + (hash % 23) * 0.008);
@@ -166,16 +187,20 @@ export function createPedestrianBatch(
         helper.updateMatrix();
         mesh.setMatrixAt(used, helper.matrix);
         const tint = palette[hash % palette.length] ?? palette[0];
-        if (tint) mesh.setColorAt(used, color.copy(tint));
+        if (tint) mesh.setColorAt(used, tint);
         used += 1;
       }
       for (const [id, cycle] of cycles) if (cycle.frame !== frame) cycles.delete(id);
-      motion.needsUpdate = true;
-      styles.needsUpdate = true;
       mesh.count = used;
       instances = used;
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      if (used > 0) {
+        for (const attribute of [motion, styles, mesh.instanceMatrix, mesh.instanceColor]) {
+          if (!attribute) continue;
+          attribute.clearUpdateRanges();
+          attribute.addUpdateRange(0, used * attribute.itemSize);
+          attribute.needsUpdate = true;
+        }
+      }
       return metrics();
     },
     metrics,

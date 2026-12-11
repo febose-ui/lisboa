@@ -365,6 +365,39 @@ body {
   box-sizing: border-box;
 }
 
+.game-menu[data-screen="title"] {
+  background: linear-gradient(90deg, #10282bfa, #10282bdc 26%, #10282b32 62%, #10282b00 86%);
+}
+
+.game-menu[data-screen="title"] .game-menu-title {
+  font-size: clamp(3rem, 9.5vw, 8rem);
+  letter-spacing: 0.075em;
+  text-shadow: 0 0.15rem 1.2rem #05171980;
+}
+
+.game-menu[data-screen="title"] .game-menu-actions {
+  width: min(17rem, 100%);
+}
+
+.game-menu[data-screen="title"] :is([data-action="new"], [data-action="continue"]) {
+  background: #efdbc0;
+  color: #173231;
+  border-color: #efdbc0;
+  font-weight: 650;
+}
+
+.game-menu[data-screen="title"] :is([data-action="new"], [data-action="continue"]):hover {
+  background: #ffecd2;
+}
+
+@media (max-width: 680px) and (orientation: portrait) {
+  .game-menu[data-screen="title"] {
+    align-items: end;
+    padding-bottom: max(2rem, env(safe-area-inset-bottom));
+    background: linear-gradient(0deg, #10282bf9, #10282bdc 28%, #10282b00 72%);
+  }
+}
+
 .game-menu[data-screen="pause"],
 .game-menu[data-screen="settings"],
 .game-menu[data-screen="credits"] {

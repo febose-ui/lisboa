@@ -19,6 +19,9 @@ tools/perf/
 Use the npm scripts below from the repository root. The top-down script enables Node's TypeScript
 type stripping to load the geography helpers on the project's supported Node versions.
 
+The browser reports start their own server on `http://127.0.0.1:5173/`. Stop a running game
+server before using them. The offline top-down self-test needs no server.
+
 ## Performance overlay
 
 Plain script, no build step:

@@ -4,7 +4,9 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium } from "@playwright/test";
-const origin = process.env.LISBOA_ORIGIN ?? "http://127.0.0.1:5181";
+import localPreview from "../local-preview.json" with { type: "json" };
+
+const origin = process.env.LISBOA_ORIGIN ?? `http://${localPreview.host}:${localPreview.port}`;
 const gfx = process.argv[2] ?? "balanced";
 const output = process.argv[3];
 const browser = await chromium.launch({

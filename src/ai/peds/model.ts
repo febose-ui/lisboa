@@ -1,13 +1,12 @@
 import {
   BoxGeometry,
   BufferGeometry,
-  CylinderGeometry,
   Float32BufferAttribute,
-  IcosahedronGeometry,
   MeshLambertMaterial,
   SphereGeometry,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { createContouredGeometry as contour } from "../../game/contoured-geometry";
 
 const COAT = 0;
 const TROUSERS = 1;
@@ -16,8 +15,9 @@ const HAIR = 3;
 const SHOES = 4;
 const DETAIL = 5;
 const BAG = 6;
+const TRIM = 7;
 
-/** Feet at the local origin, facing -Z. All variants share the same silhouettes and draw. */
+/** Feet at the local origin, facing -Z. Clothing and head variants share one indexed draw. */
 export function createPedestrianGeometry(): BufferGeometry {
   const parts: BufferGeometry[] = [];
   function add(
@@ -30,46 +30,139 @@ export function createPedestrianGeometry(): BufferGeometry {
     pivot = 0,
     side = 0,
   ) {
-    const piece = source.index ? source.toNonIndexed() : source;
-    if (piece !== source) source.dispose();
-    piece.translate(x, y, z);
-    piece.deleteAttribute("uv");
-    const count = piece.getAttribute("position").count;
+    source.translate(x, y, z);
+    source.deleteAttribute("uv");
+    const count = source.getAttribute("position").count;
     const joints = new Float32Array(count * 3);
     const colors = new Float32Array(count).fill(color);
     for (let i = 0; i < count; i++) joints.set([joint, pivot, side], i * 3);
-    piece.setAttribute("pedJoint", new Float32BufferAttribute(joints, 3));
-    piece.setAttribute("pedPart", new Float32BufferAttribute(colors, 1));
-    parts.push(piece);
+    source.setAttribute("pedJoint", new Float32BufferAttribute(joints, 3));
+    source.setAttribute("pedPart", new Float32BufferAttribute(colors, 1));
+    parts.push(source);
   }
-  const cylinder = (top: number, bottom: number, height: number, depth: number) =>
-    new CylinderGeometry(top, bottom, height, 7).scale(1, 1, depth);
-  const sphere = (x: number, y: number, z: number) => new SphereGeometry(1, 8, 5).scale(x, y, z);
-
-  add(cylinder(0.223, 0.172, 0.47, 0.63), 0, 1.185, 0, COAT);
-  add(cylinder(0.167, 0.19, 0.15, 0.68), 0, 0.933, 0, TROUSERS);
-  add(cylinder(0.07, 0.078, 0.11, 0.9), 0, 1.458, -0.01, SKIN);
-  add(sphere(0.115, 0.148, 0.12), 0, 1.605, -0.021, SKIN);
+  const oval = (x: number, y: number, z: number) => new SphereGeometry(1, 8, 5).scale(x, y, z);
   add(
-    new SphereGeometry(1, 8, 4, 0, 2 * Math.PI, 0, 1.72).scale(0.121, 0.127, 0.124),
+    contour(
+      [
+        [0.97, 0.165, 0.105],
+        [1.04, 0.17, 0.107],
+        [1.32, 0.201, 0.125],
+        [1.43, 0.202, 0.106],
+        [1.5, 0.082, 0.071],
+      ],
+      10,
+    ),
     0,
-    1.645,
-    -0.014,
+    0,
+    0,
+    COAT,
+  );
+  add(oval(0.167, 0.123, 0.1), 0, 0.925, 0, TROUSERS);
+  add(
+    contour(
+      [
+        [1.43, 0.067, 0.065],
+        [1.56, 0.053, 0.054],
+      ],
+      8,
+    ),
+    0,
+    0,
+    -0.015,
+    SKIN,
+  );
+  add(
+    contour(
+      [
+        [1.52, 0.046, 0.054, -0.028],
+        [1.55, 0.074, 0.075, -0.019],
+        [1.63, 0.089, 0.093],
+        [1.7, 0.084, 0.088],
+        [1.76, 0.042, 0.044],
+      ],
+      10,
+    ),
+    0,
+    0,
+    -0.015,
+    SKIN,
+  );
+  add(
+    new SphereGeometry(1, 10, 5, 0, 2 * Math.PI, 0, 1.8).scale(0.094, 0.099, 0.096),
+    0,
+    1.682,
+    -0.006,
     HAIR,
   );
-  add(new IcosahedronGeometry(1).scale(0.029, 0.032, 0.034), 0, 1.59, -0.139, SKIN);
-  add(new BoxGeometry(0.05, 0.14, 0.012), 0, 1.347, -0.137, DETAIL);
-  add(sphere(0.128, 0.185, 0.09), -0.06, 1.21, 0.16, BAG);
+  add(oval(0.018, 0.026, 0.02), 0, 1.619, -0.112, SKIN);
+  add(new BoxGeometry(0.09, 0.102, 0.016), 0, 1.442, -0.101, DETAIL);
+  add(new BoxGeometry(0.012, 0.36, 0.01), 0, 1.187, -0.111, TRIM);
+  add(oval(0.124, 0.157, 0.069), -0.02, 1.24, 0.132, BAG);
   for (const side of [-1, 1]) {
-    const hip = side * 0.102;
-    const shoulder = side * 0.243;
-    add(cylinder(0.101, 0.085, 0.43, 0.91), hip, 0.727, 0, TROUSERS, 1, 0.93, side);
-    add(cylinder(0.083, 0.056, 0.42, 0.88), hip, 0.32, 0, TROUSERS, 2, 0.93, side);
-    add(sphere(0.072, 0.063, 0.138), hip, 0.082, -0.053, SHOES, 2, 0.93, side);
-    add(cylinder(0.082, 0.062, 0.27, 0.88), shoulder, 1.29, 0, COAT, 3, 1.42, side);
-    add(cylinder(0.062, 0.043, 0.225, 0.9), shoulder + side * 0.026, 1.053, 0, COAT, 4, 1.42, side);
-    add(sphere(0.043, 0.065, 0.043), shoulder + side * 0.026, 0.915, -0.01, SKIN, 4, 1.42, side);
-    add(new IcosahedronGeometry(0.016), side * 0.044, 1.626, -0.126, SHOES);
+    const hip = side * 0.088;
+    const shoulder = side * 0.217;
+    add(
+      contour(
+        [
+          [0.079, 0.047, 0.055],
+          [0.26, 0.061, 0.067, 0.012],
+          [0.5, 0.064, 0.066, -0.011],
+          [0.66, 0.076, 0.074],
+          [0.89, 0.087, 0.082],
+          [0.97, 0.066, 0.078],
+        ],
+        8,
+      ),
+      hip,
+      0,
+      0,
+      TROUSERS,
+      2,
+      0.93,
+      side,
+    );
+    add(
+      contour(
+        [
+          [0.017, 0.055, 0.119, -0.039],
+          [0.045, 0.058, 0.122, -0.04],
+          [0.089, 0.051, 0.095, -0.028],
+          [0.121, 0.043, 0.055],
+        ],
+        8,
+      ),
+      hip,
+      0,
+      0,
+      SHOES,
+      2,
+      0.93,
+      side,
+    );
+    add(
+      contour(
+        [
+          [0.958, 0.036, 0.04, 0, side * 0.045],
+          [1.09, 0.046, 0.052, 0, side * 0.036],
+          [1.18, 0.052, 0.055, 0, side * 0.025],
+          [1.28, 0.061, 0.06, 0, side * 0.016],
+          [1.39, 0.071, 0.07],
+          [1.475, 0.042, 0.045],
+        ],
+        8,
+      ),
+      shoulder,
+      0,
+      0,
+      COAT,
+      4,
+      1.42,
+      side,
+    );
+    add(oval(0.034, 0.048, 0.023), shoulder + side * 0.045, 0.933, -0.012, SKIN, 4, 1.42, side);
+    add(oval(0.016, 0.025, 0.012), side * 0.085, 1.622, -0.008, SKIN);
+    add(oval(0.011, 0.005, 0.011), side * 0.036, 1.647, -0.102, SHOES);
+    add(new BoxGeometry(0.026, 0.2, 0.013).rotateZ(side * 0.16), side * 0.087, 1.366, -0.105, BAG);
   }
   const geometry = mergeGeometries(parts);
   for (const part of parts) part.dispose();
@@ -79,7 +172,7 @@ export function createPedestrianGeometry(): BufferGeometry {
 }
 
 export function createPedestrianMaterial(): MeshLambertMaterial {
-  const material = new MeshLambertMaterial({ flatShading: true });
+  const material = new MeshLambertMaterial();
   material.name = "pedestrians:batch";
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
@@ -105,11 +198,13 @@ export function createPedestrianMaterial(): MeshLambertMaterial {
           vec3 center = vec3(0.0, pivot, 0.0);
           if (pedJoint.x == 2.0) {
             vec3 knee = vec3(0.0, normal ? 0.0 : 0.51, 0.0);
-            v = pitchPed(v - knee, -max(0.0, -phase) * pace * 1.28) + knee;
+            float bend = 1.0 - smoothstep(0.42, 0.60, position.y);
+            v = pitchPed(v - knee, -max(0.0, -phase) * pace * 1.28 * bend) + knee;
           }
           if (pedJoint.x == 4.0) {
             vec3 elbow = vec3(0.0, normal ? 0.0 : 1.17, 0.0);
-            v = pitchPed(v - elbow, 0.18 + pedMotion.z * 0.66) + elbow;
+            float bend = 1.0 - smoothstep(1.10, 1.25, position.y);
+            v = pitchPed(v - elbow, (0.18 + pedMotion.z * 0.66) * bend) + elbow;
           }
           if (pedJoint.x > 0.0) {
             float angle = pedJoint.x <= 2.0 ? stride : -stride * 0.76;
@@ -130,7 +225,13 @@ export function createPedestrianMaterial(): MeshLambertMaterial {
         "#include <begin_vertex>",
         `#include <begin_vertex>
         transformed = posePed(transformed, false);
-        if (pedPart == 6.0 && pedStyle.w < 0.55) transformed *= 0.0;`,
+        if (pedPart == 3.0) {
+          float nape = smoothstep(-0.06, 0.09, position.z);
+          float hairline = 1.0 - smoothstep(1.64, 1.75, position.y);
+          transformed.y += hairline * (0.052 - nape * (0.065 + pedStyle.z * 0.08));
+        }
+        if (pedPart == 6.0 && pedStyle.w < 0.66) transformed *= 0.0;
+        if (pedPart == 7.0 && pedStyle.w < 0.32) transformed *= 0.0;`,
       )
       .replace(
         "#include <color_vertex>",
@@ -141,7 +242,8 @@ export function createPedestrianMaterial(): MeshLambertMaterial {
           if (pedPart == 2.0) vColor.xyz = skin;
           if (pedPart == 3.0) vColor.xyz = mix(vec3(0.027, 0.015, 0.01), vec3(0.43, 0.32, 0.21), pedStyle.z * pedStyle.z);
           if (pedPart == 4.0) vColor.xyz = vec3(0.028, 0.021, 0.018);
-          if (pedPart == 5.0) vColor.xyz = vec3(0.73, 0.65, 0.51);
+          if (pedPart == 5.0) vColor.xyz = mix(vColor.xyz * 0.62, vec3(0.73, 0.65, 0.51), step(0.32, pedStyle.w));
+          if (pedPart == 7.0) vColor.xyz *= 0.52;
           if (pedPart == 6.0) vColor.xyz = mix(vec3(0.035, 0.042, 0.037), vec3(0.26, 0.10, 0.045), pedStyle.y);
         #endif`,
       );

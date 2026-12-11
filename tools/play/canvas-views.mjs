@@ -6,7 +6,9 @@ import { chromium } from "@playwright/test";
 
 const out = process.argv[2] ?? ".cache/play/views";
 const views = JSON.parse(process.argv[3] ?? "[]");
-const origin = process.env.LISBOA_ORIGIN ?? "http://127.0.0.1:5194";
+import localPreview from "../local-preview.json" with { type: "json" };
+
+const origin = process.env.LISBOA_ORIGIN ?? `http://${localPreview.host}:${localPreview.port}`;
 await mkdir(out, { recursive: true });
 const browser = await chromium.launch({
   args:

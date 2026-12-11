@@ -11,6 +11,21 @@ export function parseGraphicsQuality(
   return GRAPHICS_QUALITIES.find((quality) => quality === value);
 }
 
+const PIXEL_BUDGET = { fast: 1920 * 1080, balanced: 4_000_000, cinematic: Infinity };
+const MAX_DPR = { fast: 1, balanced: 1.25, cinematic: 1.5 };
+
+/** Limit the 3D framebuffer independently of the page's full-resolution UI. */
+export function renderPixelRatio(
+  quality: GraphicsQuality,
+  width: number,
+  height: number,
+  deviceRatio: number,
+  software: boolean,
+) {
+  const budgetRatio = Math.sqrt(PIXEL_BUDGET[quality] / Math.max(1, width * height));
+  return Math.min(deviceRatio, software ? 0.75 : MAX_DPR[quality], budgetRatio);
+}
+
 /** Fast renders directly. Balanced and Cinematic load their passes when selected. */
 export function createLisbonPost(
   renderer: WebGLRenderer,

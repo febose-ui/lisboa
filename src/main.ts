@@ -25,6 +25,7 @@ import {
 import type { GameShell } from "./ui/game-shell";
 import type { createOnboarding } from "./ui/onboarding";
 import type { MovingSound } from "./audio";
+import type { GraphicsQuality } from "./stubs/lisbon-post";
 import "./style.css";
 
 const SHORE_PROBES = Array.from({ length: 8 }, (_, index) => {
@@ -145,7 +146,7 @@ async function boot() {
     scenic?.position ??
     (atBica ? atBica.start : real ? { x: -11, y: 0, z: 34 } : { x: 118, y: 0, z: 113 });
   const heading =
-    scenic?.heading ?? (atBica ? atBica.state.heading + Math.PI / 2 : real ? 0.135 : -Math.PI / 2);
+    scenic?.heading ?? (atBica ? atBica.state.heading + 0.42 : real ? 0.135 : -Math.PI / 2);
   await streamer.update(spawn);
   loadingStage(62, "Preparing nearby streets…", "A preparar as ruas próximas…");
   if (streamed && streamer.loaded.size === 0) throw new Error("No streamed tiles near the spawn");
@@ -159,6 +160,7 @@ async function boot() {
     obstacleProbe: contacts?.obstacleProbe,
     yaw: heading,
     pitch: atBica || spot === "monsanto" ? 0.26 : 0.12,
+    distance: atBica ? 3.8 : undefined,
   });
   const walker = walkers?.createPlayerController({
     position: spawn,
@@ -336,6 +338,29 @@ async function boot() {
       if (!event.persisted) post.dispose();
     });
   const graphicsMode = document.querySelector<HTMLSelectElement>("#graphics-mode");
+  function resize() {
+    const width = Math.max(1, game!.clientWidth);
+    const height = Math.max(1, game!.clientHeight);
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
+    if (post && postModule) {
+      const ratio = postModule.renderPixelRatio(
+        post.quality,
+        width,
+        height,
+        window.devicePixelRatio,
+        software,
+      );
+      if (ratio !== renderer.getPixelRatio()) renderer.setPixelRatio(ratio);
+    }
+    renderer.setSize(width, height, false);
+    post?.setSize(width, height);
+  }
+  function setGraphicsQuality(quality: GraphicsQuality) {
+    if (!post || post.quality === quality) return;
+    post.setQuality(quality);
+    resize();
+  }
   function applyGameSettings(settings: GameSettings) {
     language = settings.language;
     audio?.setVolume(settings.volume);
@@ -350,7 +375,7 @@ async function boot() {
         deadzone: settings.deadzone,
         invertLookY: settings.invertY,
       });
-    post?.setQuality(settings.quality);
+    setGraphicsQuality(settings.quality);
     if (graphicsMode) graphicsMode.value = settings.quality;
     const pause = document.querySelector("#game-pause");
     if (pause) pause.textContent = tr("Pause", "Pausa");
@@ -440,7 +465,7 @@ async function boot() {
     graphicsMode.addEventListener("change", () => {
       const next = postModule.parseGraphicsQuality(graphicsMode.value);
       if (!next) return;
-      post.setQuality(next);
+      setGraphicsQuality(next);
       try {
         localStorage.setItem("lisboa:graphics", next);
       } catch {
@@ -448,12 +473,6 @@ async function boot() {
       }
     });
   }
-  const resize = () => {
-    camera.aspect = game.clientWidth / Math.max(1, game.clientHeight);
-    camera.updateProjectionMatrix();
-    renderer.setSize(game.clientWidth, game.clientHeight, false);
-    post?.setSize(game.clientWidth, game.clientHeight);
-  };
   window.addEventListener("resize", resize);
   resize();
 
@@ -1062,6 +1081,7 @@ async function boot() {
   let soundTram: MovingSound | undefined;
   const step = 1 / 60;
   physics.timestep = step;
+  let lastMinutes = -1;
 
   function frame(now: number) {
     const frameSeconds = Math.min((now - elapsed) / 1000, 0.1);
@@ -1429,7 +1449,7 @@ async function boot() {
     }
     bica?.step(frameSeconds, p);
     const bicaState = bica?.state;
-    const crowdMetrics = crowd?.update(
+    crowd?.update(
       frameSeconds,
       p,
       Math.abs(v.speedMps) > 2
@@ -1542,6 +1562,10 @@ async function boot() {
     } else if (cameraOverride) {
       camera.position.set(...cameraOverride.eye);
       camera.lookAt(...cameraOverride.look);
+    } else if (frames === 0 && startOnTitle && !scenic && !atBica) {
+      camera.position.set(-49, 14, 57);
+      camera.lookAt(-46, 7, -73);
+      if (rig) rig.group.visible = false;
     } else if (cabView && ride?.kind === "tram" && !aerial) {
       const dx = -Math.sin(ride.heading);
       const dz = -Math.cos(ride.heading);
@@ -1576,7 +1600,10 @@ async function boot() {
     }
     lookingBack = lookBack;
     const minutes = Math.floor(clock.state.timeOfDay * 60);
-    time!.textContent = `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+    if (minutes !== lastMinutes) {
+      lastMinutes = minutes;
+      time!.textContent = `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+    }
     const environment = world?.environment?.update(clock.state, camera);
     const details = world?.details?.update(environment?.daylight ?? 1);
     const windowGlow = world?.updateBuildingLight(
@@ -1598,6 +1625,7 @@ async function boot() {
       lastShadowHour = clock.state.timeOfDay;
     }
     world?.updateDistantVisibility(camera);
+    const crowdMetrics = crowd?.render(p, frameSeconds, camera);
     if (post) post.render(environment?.night ?? 0, environment?.wetness ?? 0);
     else renderer.render(scene, camera);
     game!.dataset.frame = String(++frames);

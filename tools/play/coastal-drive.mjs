@@ -6,7 +6,9 @@ import { join } from "node:path";
 import { chromium } from "@playwright/test";
 import { planCoastalDrive } from "./coastal-route.mjs";
 
-const origin = process.env.LISBOA_ORIGIN ?? "http://127.0.0.1:5183";
+import localPreview from "../local-preview.json" with { type: "json" };
+
+const origin = process.env.LISBOA_ORIGIN ?? `http://${localPreview.host}:${localPreview.port}`;
 const output = process.argv[2] ?? ".cache/play/g4";
 const video = process.argv.includes("--video");
 const speed = Number(process.env.LISBOA_DRIVE_SPEED ?? 16);

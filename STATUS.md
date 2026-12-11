@@ -1,6 +1,6 @@
 # LISBOA status
 
-The playable real-data preview is served at `http://localhost:5173/?world=lisbon`. It opens at Praça do Comércio with street and city views. All 15 DeepSeek V4.1 Flash worker roles have been dispatched. M1 through M5 remain open.
+The playable real-data preview is served at `http://127.0.0.1:5173/`. It opens at the title screen. `/?world=lisbon` starts at Praça do Comércio with street and city views. All 15 DeepSeek V4.1 Flash worker roles have been dispatched. M1 through M5 remain open.
 
 Overnight R6 update: police consequences are live. Patrol cars deploy foot officers who can detain
 the player; detention releases at real PSP stations with a fine, severe injury discharges at real
@@ -9,6 +9,12 @@ verification baseline is 725 passing tests plus one skip, with fixture, Lisbon a
 smokes green. A follow-up keeps civilians off pedestrian streets while allowing dispatched police
 low-speed emergency access and cautious one-way contraflow; unmarked single-lane traffic is now
 centred correctly. The test baseline is 736 passing plus one skip, including a traffic intersection handoff regression. Foot officers now follow streamed street routes around blocks instead of only wall-following.
+
+The R6 visual pass adds a single skinned player mesh, revised crowds, limestone paving, a refitted
+Bica cabin and a new title composition. Lane paint follows the road surface and Balanced loads a
+smaller post bundle. Dev, production preview and browser QA use port 5173. The four Apple M4
+samples reached 60 fps at 1080p with 8–22% fewer submitted triangles. The unit baseline is
+739 passing tests plus one skip. [Visual report and captures](docs/handoff-gta-lisbon.md#r6-visual-and-performance-pass)
 
 | Worker          | Branch            | Round 1 state                      | Merged / blocker                                                                                                                                                                              |
 | --------------- | ----------------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

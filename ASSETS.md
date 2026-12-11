@@ -45,3 +45,8 @@ The first-drive coach, credits screen and wet-street reflection shader are origi
 LISBOA work. The credits screen lists the map and elevation sources from the world
 manifest with their licences. G12 screenshots in `docs/screenshots/g12/` are captures
 of the game canvas.
+
+The skinned player, revised pedestrian silhouettes, Bica cabin and limestone sett texture are
+original procedural art. Praça do Comércio retains the mapped fine-gravel centre and uses an
+original dark stone border inspired by the documented central esplanade. Bica’s car uses its
+historic yellow and cream palette and stepped body. [Lisbon municipal Baixa survey](https://www.lisboa.pt/fileadmin/portal/temas/urbanismo/planos_pormenor/baixa_pombalina/pecas_escritas/relatorio_anexos/pp_baixa_pombalina_relatorio_05_relatorio_setorial_carac_espaco_publico.pdf#page=13) · [Ascensor da Bica heritage entry](https://imovel.patrimoniocultural.gov.pt/detalhes.php?code=70154)

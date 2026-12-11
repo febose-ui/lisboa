@@ -58,7 +58,7 @@ function sampleLattice(values: Float32Array, size: number, u: number, v: number)
 
 /**
  * Deterministic, tileable RGBA detail texture. R is broad noise, G a mid-scale
- * grain and B a fine speckle. No external artwork is used.
+ * grain, B a fine speckle and A the limestone surface.
  */
 export function createTerrainDetailTexture(size = 256, seed = 0x15b0a): THREE.DataTexture {
   const dimension = Math.max(32, Math.min(1024, Math.floor(size)));
@@ -66,6 +66,9 @@ export function createTerrainDetailTexture(size = 256, seed = 0x15b0a): THREE.Da
   const broad = lattice(8, random);
   const mid = lattice(16, random);
   const fine = lattice(64, random);
+  const settRows = 16;
+  const shades = lattice(settRows, random);
+  const offsets = Array.from({ length: settRows }, () => random());
   const data = new Uint8Array(dimension * dimension * 4);
   for (let y = 0; y < dimension; y++) {
     for (let x = 0; x < dimension; x++) {
@@ -81,7 +84,18 @@ export function createTerrainDetailTexture(size = 256, seed = 0x15b0a): THREE.Da
       data[index] = Math.round(r * 255);
       data[index + 1] = Math.round(g * 255);
       data[index + 2] = Math.round(b * 255);
-      data[index + 3] = 255;
+      // Slightly offset courses of hand-cut, irregular 12 cm stone blocks.
+      const course = v * settRows + (r - 0.5) * 0.23 + (b - 0.5) * 0.1;
+      const row = (Math.floor(course) + settRows) % settRows;
+      const column = u * settRows + offsets[row]! + (g - 0.5) * 0.29;
+      const stone = shades[row * settRows + ((Math.floor(column) + settRows) % settRows)]!;
+      const localX = column - Math.floor(column) - 0.5;
+      const localY = course - Math.floor(course) - 0.5;
+      const edge = Math.max(Math.abs(localX), Math.abs(localY));
+      const bevel = Math.min(1, Math.max(0, (0.5 - edge) * 17));
+      const surface = 0.45 + (stone - 0.5) * 0.27 + (b - 0.5) * 0.16;
+      const bevelTone = 0.16 - Math.max(localX, localY) * 0.15;
+      data[index + 3] = Math.round((bevelTone + (surface - bevelTone) * bevel) * 255);
     }
   }
   const texture = new THREE.DataTexture(data, dimension, dimension, THREE.RGBAFormat);
@@ -131,32 +145,26 @@ const SPLAT_ALBEDO = `
 
   float terrainMacro = texture2D(uTerrainDetail, vTerrainWorld.xz * 0.021).r;
   float terrainMeso = texture2D(uTerrainDetail, vTerrainWorld.xz * 0.19).r;
-  float terrainMicro = texture2D(uTerrainDetail, vTerrainWorld.xz * 1.7).r;
-  float terrainSpeckle = texture2D(uTerrainDetail, vTerrainWorld.xz * 6.3).b;
+  vec4 terrainGrain = texture2D(uTerrainDetail, vTerrainWorld.xz * 1.7);
+  float terrainMicro = terrainGrain.r;
+  float terrainSpeckle = terrainGrain.b;
 
   vec3 terrainAsphalt =
     uTerrainAsphalt * (0.76 + 0.48 * terrainMeso) * (0.94 + 0.12 * terrainMicro);
-  vec3 terrainCalcada =
-    uTerrainCalcada * (0.78 + 0.44 * terrainMeso) * (0.9 + 0.2 * terrainSpeckle);
-  // Calcada portuguesa: hand-set ~12 cm limestone setts with dark grout joints.
-  vec2 terrainSett = vTerrainWorld.xz * 8.0;
-  vec2 terrainSettCell = floor(terrainSett);
-  float terrainSettShade = fract(sin(dot(terrainSettCell, vec2(127.1, 311.7))) * 43758.5453);
-  vec2 terrainSettLocal = abs(fract(terrainSett) - 0.5);
-  float terrainSettJoint = smoothstep(0.37, 0.5, max(terrainSettLocal.x, terrainSettLocal.y));
-  float terrainSettDetail =
-    1.0 - smoothstep(0.12, 0.42, max(fwidth(terrainSett.x), fwidth(terrainSett.y)));
-  terrainCalcada *= mix(
-    1.0,
-    (0.9 + 0.17 * terrainSettShade) * (1.0 - 0.42 * terrainSettJoint),
-    terrainSettDetail
-  );
+  vec3 terrainCalcada = uTerrainCalcada * (0.90 + 0.20 * terrainMeso);
+  vec2 stoneUV = vTerrainWorld.xz * 0.5;
+  vec2 stoneDx = dFdx(stoneUV);
+  vec2 stoneDy = dFdy(stoneUV);
+  if (terrainWeights.y > 0.01) {
+    float sett = textureGrad(uTerrainDetail, stoneUV, stoneDx, stoneDy).a;
+    terrainCalcada *= 0.68 + 0.82 * sett;
+  }
   vec3 terrainGrass =
     uTerrainGrass * (0.74 + 0.5 * terrainMeso) * (0.85 + 0.3 * terrainMicro);
   vec3 terrainForest =
     uTerrainForest * (0.7 + 0.56 * terrainMeso) * (0.86 + 0.28 * terrainSpeckle);
   vec3 terrainDirtColor =
-    uTerrainDirt * (0.76 + 0.46 * terrainMeso) * (0.9 + 0.2 * terrainMicro);
+    uTerrainDirt * (0.89 + 0.23 * terrainMeso) * (0.82 + 0.36 * terrainSpeckle);
 
   vec3 terrainAlbedo =
     terrainAsphalt * terrainWeights.x +
@@ -224,7 +232,7 @@ export function createTerrainSplatMaterial(
       .replace("#include <color_fragment>", `#include <color_fragment>${SPLAT_ALBEDO}`)
       .replace("#include <roughnessmap_fragment>", SPLAT_ROUGHNESS);
   };
-  material.customProgramCacheKey = () => "lisboa-terrain-splat-v2";
+  material.customProgramCacheKey = () => "lisboa-terrain-splat-v3";
   material.userData.terrainSplat = { detailTexture, ownsTexture };
   return material;
 }

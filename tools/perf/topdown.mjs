@@ -13,6 +13,9 @@ import { chromium } from "@playwright/test";
 import { ORIGIN_UTM } from "../../src/contracts/coordinates.ts";
 import { gameBoundsToGeoBounds } from "./geo.ts";
 
+import localPreview from "../local-preview.json" with { type: "json" };
+import { waitForLocalVite } from "../vite-ready.mjs";
+
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const VITE_BIN = join(ROOT, "node_modules/vite/bin/vite.js");
 const OSM_ATTRIBUTION = "© OpenStreetMap contributors, ODbL 1.0";
@@ -25,7 +28,6 @@ function parseArgs(argv) {
     streamed: false,
     lisbonRoads: false,
     size: 1024,
-    port: 4183,
     out: "test-results/perf/topdown",
     mode: "dev",
     requireCapture: false,
@@ -47,7 +49,6 @@ function parseArgs(argv) {
     } else if (arg === "--streamed") options.streamed = true;
     else if (arg === "--lisbon-roads") options.lisbonRoads = true;
     else if (arg === "--size") options.size = Number(argv[++index]);
-    else if (arg === "--port") options.port = Number(argv[++index]);
     else if (arg === "--out") options.out = argv[++index] ?? options.out;
     else if (arg === "--mode") options.mode = argv[++index] ?? options.mode;
     else if (arg === "--require-capture") options.requireCapture = true;
@@ -67,9 +68,6 @@ function parseArgs(argv) {
   if (options.mode !== "dev" && options.mode !== "preview") {
     throw new Error("--mode must be dev or preview");
   }
-  if (!Number.isInteger(options.port) || options.port < 1 || options.port > 65535) {
-    throw new Error("--port must be a valid TCP port");
-  }
   if (!Number.isInteger(options.size) || options.size < 256 || options.size > 2048) {
     throw new Error("--size must be an integer between 256 and 2048");
   }
@@ -77,18 +75,15 @@ function parseArgs(argv) {
 }
 
 const options = parseArgs(process.argv.slice(2));
-const origin = `http://127.0.0.1:${options.port}`;
+const origin = `http://${localPreview.host}:${localPreview.port}`;
 
 function startServer() {
   if (!existsSync(VITE_BIN)) throw new Error("Vite is not installed; run npm ci");
-  const args =
-    options.mode === "preview"
-      ? [VITE_BIN, "preview", "--host", "127.0.0.1", "--port", String(options.port), "--strictPort"]
-      : [VITE_BIN, "--host", "127.0.0.1", "--port", String(options.port), "--strictPort"];
+  const args = options.mode === "preview" ? [VITE_BIN, "preview"] : [VITE_BIN];
   return spawn(process.execPath, args, {
     cwd: ROOT,
     detached: process.platform !== "win32",
-    stdio: ["ignore", "inherit", "inherit"],
+    stdio: ["ignore", "pipe", "inherit"],
   });
 }
 
@@ -96,18 +91,6 @@ async function stopServer(server) {
   if (!server || server.exitCode !== null || server.pid === undefined) return;
   process.kill(process.platform === "win32" ? server.pid : -server.pid, "SIGTERM");
   await Promise.race([once(server, "exit"), delay(5000)]);
-}
-
-async function waitForServer(server) {
-  for (let attempt = 0; attempt < 120 && server.exitCode === null; attempt++) {
-    try {
-      if ((await fetch(origin, { redirect: "manual" })).ok) return;
-    } catch {
-      // still starting
-    }
-    await delay(250);
-  }
-  throw new Error(`The ${options.mode} server did not start at ${origin}`);
 }
 
 async function createSelfTestImages(page, size) {
@@ -309,7 +292,7 @@ async function main() {
           throw new Error("Preview mode needs a production build; run npm run build first.");
         }
         server = startServer();
-        await waitForServer(server);
+        await waitForLocalVite(server, origin);
         const world = options.lisbonRoads
           ? "lisbon&qa=1"
           : options.streamed

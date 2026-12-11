@@ -1,21 +1,22 @@
 import * as THREE from "three";
+import { createPlayerAppearance } from "./appearance";
 import type { AnimationState, PlayerAnimationClip } from "./animation";
 
 export interface PlayerRigParts {
-  readonly hips: THREE.Group;
-  readonly torso: THREE.Group;
-  readonly head: THREE.Group;
-  readonly leftArm: THREE.Group;
-  readonly rightArm: THREE.Group;
-  readonly leftLeg: THREE.Group;
-  readonly rightLeg: THREE.Group;
-  readonly leftFoot: THREE.Mesh;
-  readonly rightFoot: THREE.Mesh;
+  readonly hips: THREE.Bone;
+  readonly torso: THREE.Bone;
+  readonly head: THREE.Bone;
+  readonly leftArm: THREE.Bone;
+  readonly rightArm: THREE.Bone;
+  readonly leftLeg: THREE.Bone;
+  readonly rightLeg: THREE.Bone;
+  readonly leftFoot: THREE.Bone;
+  readonly rightFoot: THREE.Bone;
   /** Elbow and knee joints. Optional so simpler rigs can omit them. */
-  readonly leftForearm?: THREE.Group;
-  readonly rightForearm?: THREE.Group;
-  readonly leftShin?: THREE.Group;
-  readonly rightShin?: THREE.Group;
+  readonly leftForearm?: THREE.Bone;
+  readonly rightForearm?: THREE.Bone;
+  readonly leftShin?: THREE.Bone;
+  readonly rightShin?: THREE.Bone;
 }
 
 export interface PlayerRig {
@@ -246,267 +247,58 @@ function blendPose(from: Pose, to: Pose, t: number): Pose {
   };
 }
 
-/**
- * Builds an original low-poly Lisbon local out of primitives: olive bomber
- * jacket over a white shirt, jeans, white trainers and a leather satchel.
- * Arms and legs have elbow and knee joints. No external assets.
- */
+/** One skinned mesh driven by the existing third-person animation poses. */
 export function createPlayerRig(): PlayerRig {
   const group = new THREE.Group();
   group.name = "lisboa-player";
-
-  const materials = {
-    jacket: new THREE.MeshStandardMaterial({ color: "#56603f", roughness: 0.78 }),
-    jacketDark: new THREE.MeshStandardMaterial({ color: "#3f4730", roughness: 0.82 }),
-    shirt: new THREE.MeshStandardMaterial({ color: "#e6e1d6", roughness: 0.85 }),
-    trousers: new THREE.MeshStandardMaterial({ color: "#34465f", roughness: 0.88 }),
-    skin: new THREE.MeshStandardMaterial({ color: "#c88d62", roughness: 0.7 }),
-    hair: new THREE.MeshStandardMaterial({ color: "#2b2019", roughness: 0.9 }),
-    shoes: new THREE.MeshStandardMaterial({ color: "#ece9e2", roughness: 0.55 }),
-    sole: new THREE.MeshStandardMaterial({ color: "#9f9a91", roughness: 0.8 }),
-    satchel: new THREE.MeshStandardMaterial({ color: "#6e4a2c", roughness: 0.7 }),
-    eye: new THREE.MeshStandardMaterial({ color: "#1c1612", roughness: 0.4 }),
-  };
-
-  const geometries: THREE.BufferGeometry[] = [];
-  function geometry<T extends THREE.BufferGeometry>(value: T): T {
-    geometries.push(value);
-    return value;
+  function bone(parent: THREE.Object3D, x: number, y: number, z = 0) {
+    const joint = new THREE.Bone();
+    joint.position.set(x, y, z);
+    parent.add(joint);
+    return joint;
   }
-
-  function mesh(
-    geo: THREE.BufferGeometry,
-    material: THREE.Material,
-    x: number,
-    y: number,
-    z: number,
-  ): THREE.Mesh {
-    const value = new THREE.Mesh(geo, material);
-    value.position.set(x, y, z);
-    value.castShadow = true;
-    value.receiveShadow = false;
-    return value;
-  }
-
-  const hips = new THREE.Group();
-  hips.position.y = HIPS_HEIGHT;
-  group.add(hips);
-  const pelvis = mesh(
-    geometry(new THREE.CapsuleGeometry(0.15, 0.12, 4, 10)),
-    materials.trousers,
-    0,
-    0.02,
-    0,
-  );
-  pelvis.rotation.z = Math.PI / 2;
-  pelvis.scale.set(1, 1, 0.75);
-  hips.add(pelvis);
-
-  const torso = new THREE.Group();
-  torso.position.y = 0.08;
-  hips.add(torso);
-
-  // Tapered jacket over the chest, open at the front over the shirt.
-  const chest = mesh(
-    geometry(new THREE.CylinderGeometry(0.205, 0.175, 0.5, 12)),
-    materials.jacket,
-    0,
-    0.27,
-    0,
-  );
-  chest.scale.z = 0.66;
-  torso.add(chest);
-  const shoulders = mesh(
-    geometry(new THREE.CapsuleGeometry(0.09, 0.3, 4, 10)),
-    materials.jacket,
-    0,
-    0.5,
-    0,
-  );
-  shoulders.rotation.z = Math.PI / 2;
-  shoulders.scale.z = 0.95;
-  torso.add(shoulders);
-  torso.add(
-    mesh(geometry(new THREE.BoxGeometry(0.1, 0.44, 0.02)), materials.shirt, 0, 0.3, -0.132),
-  );
-  const hem = mesh(
-    geometry(new THREE.CylinderGeometry(0.18, 0.18, 0.06, 12)),
-    materials.jacketDark,
-    0,
-    0.03,
-    0,
-  );
-  hem.scale.z = 0.68;
-  torso.add(hem);
-  const collar = mesh(
-    geometry(new THREE.TorusGeometry(0.085, 0.025, 6, 14)),
-    materials.jacketDark,
-    0,
-    0.585,
-    0.005,
-  );
-  collar.rotation.x = Math.PI / 2;
-  torso.add(collar);
-  torso.add(
-    mesh(geometry(new THREE.CylinderGeometry(0.05, 0.055, 0.1, 10)), materials.skin, 0, 0.61, 0),
-  );
-
-  const head = new THREE.Group();
-  head.position.y = 0.7;
-  torso.add(head);
-  const skull = mesh(geometry(new THREE.SphereGeometry(0.105, 16, 12)), materials.skin, 0, 0.04, 0);
-  skull.scale.set(0.95, 1.15, 1.02);
-  head.add(skull);
-  head.add(
-    mesh(geometry(new THREE.BoxGeometry(0.11, 0.06, 0.08)), materials.skin, 0, -0.04, -0.035),
-  );
-  const hair = mesh(
-    geometry(new THREE.SphereGeometry(0.113, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55)),
-    materials.hair,
-    0,
-    0.06,
-    0.012,
-  );
-  hair.scale.set(0.98, 1.08, 1.06);
-  head.add(hair);
-  head.add(
-    mesh(geometry(new THREE.BoxGeometry(0.02, 0.035, 0.03)), materials.skin, 0, 0.025, -0.108),
-  );
-  for (const side of [-1, 1]) {
-    head.add(
-      mesh(
-        geometry(new THREE.SphereGeometry(0.012, 6, 5)),
-        materials.eye,
-        side * 0.037,
-        0.055,
-        -0.093,
-      ),
-    );
-    head.add(
-      mesh(
-        geometry(new THREE.SphereGeometry(0.022, 6, 5)),
-        materials.skin,
-        side * 0.1,
-        0.04,
-        0.005,
-      ),
-    );
-  }
-
+  const hips = bone(group, 0, HIPS_HEIGHT);
+  const torso = bone(hips, 0, 0.08);
+  const head = bone(torso, 0, 0.665);
   function arm(side: number) {
-    const shoulder = new THREE.Group();
-    shoulder.position.set(side * 0.235, 0.5, 0);
-    torso.add(shoulder);
-    shoulder.add(
-      mesh(geometry(new THREE.CapsuleGeometry(0.058, 0.2, 4, 8)), materials.jacket, 0, -0.14, 0),
-    );
-    const forearm = new THREE.Group();
-    forearm.position.y = -0.29;
-    shoulder.add(forearm);
-    forearm.add(
-      mesh(geometry(new THREE.CapsuleGeometry(0.05, 0.18, 4, 8)), materials.jacket, 0, -0.12, 0),
-    );
-    forearm.add(
-      mesh(
-        geometry(new THREE.CylinderGeometry(0.052, 0.052, 0.04, 8)),
-        materials.jacketDark,
-        0,
-        -0.235,
-        0,
-      ),
-    );
-    const hand = mesh(
-      geometry(new THREE.BoxGeometry(0.06, 0.1, 0.035)),
-      materials.skin,
-      0,
-      -0.3,
-      0,
-    );
-    forearm.add(hand);
-    return { shoulder, forearm };
+    const shoulder = bone(torso, side * 0.215, 0.454);
+    return { shoulder, forearm: bone(shoulder, 0, -0.274) };
+  }
+  function leg(side: number) {
+    const thigh = bone(hips, side * 0.091, 0);
+    const shin = bone(thigh, 0, -0.42);
+    return { thigh, shin, foot: bone(shin, 0, -0.41) };
   }
   const left = arm(1);
   const right = arm(-1);
-
-  const satchel = mesh(
-    geometry(new THREE.BoxGeometry(0.24, 0.2, 0.08)),
-    materials.satchel,
-    -0.22,
-    0.0,
-    0.06,
-  );
-  satchel.rotation.z = 0.08;
-  torso.add(satchel);
-  const strap = mesh(
-    geometry(new THREE.BoxGeometry(0.04, 0.62, 0.02)),
-    materials.satchel,
-    0.0,
-    0.27,
-    -0.005,
-  );
-  strap.rotation.z = -0.62;
-  strap.scale.z = 1;
-  torso.add(strap);
-  const strapBack = strap.clone();
-  strapBack.position.z = 0.135;
-  torso.add(strapBack);
-
-  function leg(side: number) {
-    const thigh = new THREE.Group();
-    thigh.position.set(side * 0.1, 0, 0);
-    hips.add(thigh);
-    thigh.add(
-      mesh(geometry(new THREE.CapsuleGeometry(0.082, 0.28, 4, 8)), materials.trousers, 0, -0.21, 0),
-    );
-    const shin = new THREE.Group();
-    shin.position.y = -0.42;
-    thigh.add(shin);
-    shin.add(
-      mesh(geometry(new THREE.CapsuleGeometry(0.066, 0.3, 4, 8)), materials.trousers, 0, -0.2, 0),
-    );
-    const foot = mesh(
-      geometry(new THREE.BoxGeometry(0.105, 0.08, 0.26)),
-      materials.shoes,
-      0,
-      -0.41,
-      -0.045,
-    );
-    foot.add(
-      mesh(geometry(new THREE.BoxGeometry(0.11, 0.025, 0.27)), materials.sole, 0, -0.045, 0),
-    );
-    shin.add(foot);
-    return { thigh, shin, foot };
-  }
-  const leftLegParts = leg(1);
-  const rightLegParts = leg(-1);
-
-  // The model faces -Z so it can use the contract heading directly.
-  group.rotation.y = 0;
-
-  const parts: PlayerRigParts = {
+  const leftLeg = leg(1);
+  const rightLeg = leg(-1);
+  const appearance = createPlayerAppearance(group, {
     hips,
     torso,
     head,
-    leftArm: left.shoulder,
-    rightArm: right.shoulder,
-    leftForearm: left.forearm,
-    rightForearm: right.forearm,
-    leftLeg: leftLegParts.thigh,
-    rightLeg: rightLegParts.thigh,
-    leftShin: leftLegParts.shin,
-    rightShin: rightLegParts.shin,
-    leftFoot: leftLegParts.foot,
-    rightFoot: rightLegParts.foot,
-  };
-
+    arms: [left, right],
+    legs: [leftLeg, rightLeg],
+  });
   return {
     group,
-    parts,
     height: 1.8,
-    dispose() {
-      for (const geo of geometries) geo.dispose();
-      for (const material of Object.values(materials)) material.dispose();
+    parts: {
+      hips,
+      torso,
+      head,
+      leftArm: left.shoulder,
+      rightArm: right.shoulder,
+      leftForearm: left.forearm,
+      rightForearm: right.forearm,
+      leftLeg: leftLeg.thigh,
+      rightLeg: rightLeg.thigh,
+      leftShin: leftLeg.shin,
+      rightShin: rightLeg.shin,
+      leftFoot: leftLeg.foot,
+      rightFoot: rightLeg.foot,
     },
+    dispose: appearance.dispose,
   };
 }
 

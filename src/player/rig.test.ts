@@ -1,3 +1,4 @@
+import { SkinnedMesh } from "three";
 import { describe, expect, it } from "vitest";
 import { LocomotionAnimator, type AnimationSnapshot } from "./animation";
 import { createPlayerRig, applyPlayerPose } from "./rig";
@@ -13,10 +14,17 @@ const rest: AnimationSnapshot = {
 };
 
 describe("player rig", () => {
-  it("builds an original primitive rig facing -Z", () => {
+  it("builds one skinned mesh with continuous elbow and knee weights", () => {
     const rig = createPlayerRig();
     expect(rig.height).toBe(1.8);
-    expect(rig.group.children.length).toBe(1);
+    const meshes = rig.group.children.filter((child) => child instanceof SkinnedMesh);
+    expect(meshes).toHaveLength(1);
+    const weights = meshes[0]!.geometry.getAttribute("skinWeight");
+    expect(
+      Array.from({ length: weights.count }, (_, index) => weights.getY(index)).some(
+        (weight) => weight > 0 && weight < 1,
+      ),
+    ).toBe(true);
     expect(rig.parts.hips.parent).toBe(rig.group);
     expect(rig.parts.leftLeg.parent).toBe(rig.parts.hips);
     rig.dispose();

@@ -44,7 +44,7 @@ import { createLisbonDetails, prepareLisbonLandmarkChunk, scenicStarts } from ".
 import type { MappedTurn } from "./lisbon-road-map";
 import { createSignalTile, type SignalDisplay } from "./lisbon-signals";
 import { loadStreetInventory, type StreetInventoryTile } from "./lisbon-street-inventory";
-import { addPracaPaving, loadPracaPaving } from "./lisbon-plaza";
+import { addPracaPaving, applyPracaMosaic, loadPracaPaving, pracaRoadMeshes } from "./lisbon-plaza";
 import { createWetStreets } from "./lisbon-wet-streets";
 import { prepareLandmarkChunk } from "../world/landmarks/lisbon/registry";
 import { asphaltGrip, surfaceGrip } from "../vehicles/grip";
@@ -139,14 +139,15 @@ export async function createStreamedScene(
       ? {
           palette: {
             asphalt: "#3e4042",
-            calcada: "#d9d4c8",
+            calcada: "#dcd7ca",
             grass: "#6a8546",
             forest: "#4b5f37",
-            dirt: "#b4a17d",
+            dirt: "#b6ad98",
           },
         }
       : {},
   );
+  if (pracaPaving) applyPracaMosaic(groundMaterial);
   const buildingStyle = real ? createLisbonBuildingMaterial() : undefined;
   // Night fill: moonlit sky above, warm sodium bounce from lamps and windows below.
   const streetGlow = real ? new HemisphereLight("#4a5c86", "#b08260", 0) : undefined;
@@ -157,7 +158,7 @@ export async function createStreamedScene(
   const buildingMaterial = buildingStyle?.material ?? createBuildingMassingMaterial();
   const distantMaterial = createBuildingMassingMaterial();
   const impostors = real ? createBuildingImpostors() : undefined;
-  const roadMaterials = createRoadMaterials();
+  const roadMaterials = createRoadMaterials(real);
   const environment = real
     ? new TagusEnvironment(scene, {
         renderer,
@@ -251,8 +252,9 @@ export async function createStreamedScene(
     if (real) ground.castShadow = false;
 
     const near = !real || chunk.lod === 0;
-    const roads = chunk.roads.length
-      ? buildRoadMeshes(chunk, {
+    const roadChunk = pracaRoadMeshes(chunk, pracaPaving);
+    const roads = roadChunk.roads.length
+      ? buildRoadMeshes(roadChunk, {
           terrain,
           markings: near,
           junctionMarkings: !real,

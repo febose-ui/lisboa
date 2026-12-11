@@ -1,4 +1,4 @@
-import type { Scene } from "three";
+import type { Camera, Scene } from "three";
 import { walkNetwork } from "./lisbon-walk-network";
 import { createTramPassengers } from "./lisbon-passengers";
 import { districtAt } from "../world/districts";
@@ -263,7 +263,9 @@ export function createLisbonCrowd(
         crowd.setHazards(hazards);
         crowd.update(deltaSeconds);
       }
-      return batch.update(focus, deltaSeconds);
+    },
+    render(focus: Vec3, deltaSeconds: number, camera: Camera) {
+      return batch.update(focus, deltaSeconds, camera);
     },
   };
 }

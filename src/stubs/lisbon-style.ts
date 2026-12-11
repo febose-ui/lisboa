@@ -251,11 +251,14 @@ const facadeColor = /* glsl */ `
       glass *= 1.0 - rail * max(iron, trimRail);
     }
     float glazing = glass * (1.0 - bars * 0.88);
-    vec3 reflection = mix(vec3(0.038, 0.065, 0.073), vec3(0.14, 0.19, 0.20), smoothstep(-0.3, 0.27, cell.y));
-    diffuseColor.rgb = mix(facade, reflection, glazing);
     vec2 bayCentre = masonry.xz - vMasonryAlong * (cell.x * dimensions.x / bays);
-    float occupied = step(0.56, lisbonHash(floor(bayCentre * 0.13) + floor(grid) * vec2(3.3, 5.1)));
-    lisbonWarmWindow = glazing * occupied * lisbonWindowsAtNight;
+    float household = lisbonHash(floor(bayCentre * 0.13) + floor(grid) * vec2(3.3, 5.1));
+    vec3 reflection = mix(vec3(0.055, 0.074, 0.082), vec3(0.18, 0.23, 0.25), smoothstep(-0.27, 0.27, cell.y));
+    float curtain = step(0.73, household) * smoothstep(0.03, 0.20, abs(cell.x)) * detail;
+    reflection = mix(reflection, vec3(0.42, 0.36, 0.29), curtain * 0.74);
+    float glassReveal = trim * (1.0 - glass) * smoothstep(-0.24, 0.26, cell.y) * 0.27;
+    diffuseColor.rgb = mix(facade * (1.0 - glassReveal), reflection, glazing);
+    lisbonWarmWindow = glazing * step(0.56, household) * lisbonWindowsAtNight;
   }
 `;
 

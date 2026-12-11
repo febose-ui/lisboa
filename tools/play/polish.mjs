@@ -4,7 +4,9 @@ import { join } from "node:path";
 import { chromium } from "@playwright/test";
 import { planCoastalDrive } from "./coastal-route.mjs";
 
-const origin = process.env.LISBOA_ORIGIN ?? "http://127.0.0.1:5194";
+import localPreview from "../local-preview.json" with { type: "json" };
+
+const origin = process.env.LISBOA_ORIGIN ?? `http://${localPreview.host}:${localPreview.port}`;
 const output = process.argv[2] ?? ".cache/play/g12";
 const quick = process.argv.includes("--quick");
 const args =

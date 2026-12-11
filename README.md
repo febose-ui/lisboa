@@ -7,6 +7,11 @@ npm ci
 npm run dev
 ```
 
+Open **http://127.0.0.1:5173/** for the title screen. All city starts, the fixture and the production
+preview share this address. For a production build, stop the dev server and run `npm run build`
+followed by `npm run preview`. If port 5173 is occupied, Vite reports the conflict so the address
+stays consistent. Keep the server running while you play.
+
 ## Build the real Lisbon map
 
 ```sh
@@ -28,9 +33,9 @@ node scripts/compress-lisbon-map.mjs \
 npm run dev
 ```
 
-Open `http://localhost:5173/` for the title menu or `/?world=lisbon` to enter the city directly. Run `npm run smoke -- --lisbon` with the dev server stopped, or point the smoke test at a running local preview via `LISBOA_SMOKE_ORIGIN=http://127.0.0.1:5173`. Generated files under `public/lisbon` are local data products. The map uses OpenStreetMap roads and footprints and Copernicus GLO-30 elevation. The facades, roof finishes, sky and river shading are original procedural previews. See [geodata sources and terms](tools/osm/README.md).
+Open `http://127.0.0.1:5173/?world=lisbon` to enter the city directly. Run `npm run smoke -- --lisbon` with the dev server stopped, or point the smoke test at a running local preview via `LISBOA_SMOKE_ORIGIN=http://127.0.0.1:5173`. Generated files under `public/lisbon` are local data products. The map uses OpenStreetMap roads and footprints and Copernicus GLO-30 elevation. The facades, roof finishes, sky and river shading are original procedural previews. See [geodata sources and terms](tools/osm/README.md).
 
-Open `http://localhost:5173/?world=lisbon&spot=bica` to start at Largo do Calhariz. Press F beside the funicular to board and F at the next open stop to get off. The simulated ride uses the mapped outdoor track to the lower station portal and samples city terrain for height. `npm run smoke -- --bica` exercises boarding, the ride and arrival at the lower stop. [OpenStreetMap track](https://www.openstreetmap.org/way/1378977865)
+Open `http://127.0.0.1:5173/?world=lisbon&spot=bica` to start at Largo do Calhariz. Press F beside the funicular to board and F at the next open stop to get off. The simulated ride uses the mapped outdoor track to the lower station portal and samples city terrain for height. `npm run smoke -- --bica` exercises boarding, the ride and arrival at the lower stop. [OpenStreetMap track](https://www.openstreetmap.org/way/1378977865)
 
 Visit the landmarks and forest with `?world=lisbon&spot=arch`, `?world=lisbon&spot=alfama`, `?world=lisbon&spot=belem` or `?world=lisbon&spot=monsanto`. The Rua Augusta model has a walk-through arch. Praça do Comércio uses its mapped paving boundary. Building facades and window lighting are original procedural details over OSM geometry.
 
@@ -57,7 +62,7 @@ npx playwright install chromium
 npm run smoke
 ```
 
-The smoke check starts its own Vite server and runs Chromium headlessly for 30 seconds. See [SPEC.md](SPEC.md) for milestones, [STATUS.md](STATUS.md) for the current build state, [DECISIONS.md](DECISIONS.md) for shared decisions and [ASSETS.md](ASSETS.md) for source credits.
+The smoke check starts its own Vite server on port 5173 and runs Chromium headlessly for 30 seconds. Stop any running preview before checks that start their own server. See [SPEC.md](SPEC.md) for milestones, [STATUS.md](STATUS.md) for the current build state, [DECISIONS.md](DECISIONS.md) for shared decisions and [ASSETS.md](ASSETS.md) for source credits.
 
 ## Streamed terrain preview
 
@@ -66,11 +71,11 @@ npm run chunks:build -- --fixture
 npm run dev
 ```
 
-Open `http://localhost:5173/?world=streamed` to walk or drive over the streamed fixture. The preview draws each loaded tile's terrain, marked roads and grey building masses. Use `npm run smoke -- --streamed` with the dev server stopped to verify streamed mode. To check a running preview, set `LISBOA_SMOKE_ORIGIN=http://127.0.0.1:5173` on the smoke command.
+Open `http://127.0.0.1:5173/?world=streamed` to walk or drive over the streamed fixture. The preview draws each loaded tile's terrain, marked roads and grey building masses. Use `npm run smoke -- --streamed` with the dev server stopped to verify streamed mode. To check a running preview, set `LISBOA_SMOKE_ORIGIN=http://127.0.0.1:5173` on the smoke command.
 
 To try a normalized geodata export, replace `--fixture` with `--input path/to/normalized-world.json`. The output under `public/world` is generated locally.
 
-With Vite running, open `http://localhost:5173/demo/terrain.html` to view the Monsanto and Alfama elevation fixtures and switch terrain LOD.
+With Vite running, open `http://127.0.0.1:5173/demo/terrain.html` to view the Monsanto and Alfama elevation fixtures and switch terrain LOD.
 
 ## QA and performance
 

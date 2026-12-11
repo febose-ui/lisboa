@@ -1,8 +1,10 @@
 import { defineConfig, devices } from "@playwright/test";
 import { fileURLToPath } from "node:url";
 
+import localPreview from "../../tools/local-preview.json" with { type: "json" };
+
 const repositoryRoot = fileURLToPath(new URL("../..", import.meta.url));
-const port = Number(process.env.LISBOA_E2E_PORT ?? 4180);
+const origin = `http://${localPreview.host}:${localPreview.port}`;
 
 /**
  * W15 end-to-end suite.
@@ -10,8 +12,8 @@ const port = Number(process.env.LISBOA_E2E_PORT ?? 4180);
  * Run from the repository root:
  *   npx playwright test -c tests/e2e/playwright.config.ts
  *
- * The suite owns its Vite dev server and always uses `--strictPort`, so a
- * stale server on the QA port fails loudly instead of silently testing an
+ * The suite owns its Vite dev server on the game port, so an occupied
+ * port fails loudly instead of silently testing an
  * older checkout. Chromium runs with `--enable-unsafe-swiftshader` for
  * headless reproducibility, matching `npm run smoke`; that means fps numbers
  * from these runs are software-rasterizer numbers, not GPU benchmarks.
@@ -30,11 +32,11 @@ export default defineConfig({
   ],
   outputDir: "../../test-results/e2e",
   use: {
-    baseURL: `http://127.0.0.1:${port}`,
+    baseURL: origin,
     viewport: { width: 1280, height: 720 },
-    trace: "retain-on-failure",
+    trace: { mode: "retain-on-failure", screenshots: false },
     video: "off",
-    screenshot: "only-on-failure",
+    screenshot: "off",
     launchOptions: { args: ["--enable-unsafe-swiftshader"] },
   },
   projects: [
@@ -44,9 +46,9 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `npm run dev -- --host 127.0.0.1 --port ${port} --strictPort`,
+    command: "npm run dev",
     cwd: repositoryRoot,
-    url: `http://127.0.0.1:${port}`,
+    url: origin,
     reuseExistingServer: false,
     timeout: 60_000,
   },

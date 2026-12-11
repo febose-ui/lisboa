@@ -1,3 +1,4 @@
+import { PerspectiveCamera } from "three";
 import { describe, expect, it } from "vitest";
 import { createPedestrianBatch, createPedestrianGeometry } from "./batch";
 import { createPlazaFixture } from "./fixtures";
@@ -10,7 +11,8 @@ describe("pedestrian batch rendering hook", () => {
     const geometry = createPedestrianGeometry();
     const position = geometry.getAttribute("position");
     expect(position.count).toBeGreaterThan(0);
-    expect(position.count % 3).toBe(0);
+    expect(geometry.getIndex()!.count % 3).toBe(0);
+    expect(position.count).toBeLessThan(geometry.getIndex()!.count);
     expect(geometry.getAttribute("normal")).toBeDefined();
     geometry.dispose();
   });
@@ -50,6 +52,22 @@ describe("pedestrian batch rendering hook", () => {
     expect(visible.instances).toBeLessThan(12);
     expect(visible.instances).toBeGreaterThan(0);
     culled.dispose();
+  });
+
+  it("keeps visible agents and their simulation when the camera turns", () => {
+    const system = createPedestrianSystem({ navData: fixture.navData });
+    const front = system.spawn({ id: "front", heading: 0, position: { x: 0, y: 0, z: -8 } });
+    const back = system.spawn({ id: "back", heading: 0, position: { x: 0, y: 0, z: 8 } });
+    const camera = new PerspectiveCamera(50, 1, 0.1, 30);
+    camera.position.y = 1;
+    const batch = createPedestrianBatch(system);
+    expect(batch.update(undefined, 1 / 60, camera).instances).toBe(1);
+    expect(batch.object3D.instanceMatrix.array[14]).toBe(front.state.position.z);
+    camera.rotateY(Math.PI);
+    expect(batch.update(undefined, 1 / 60, camera).instances).toBe(1);
+    expect(batch.object3D.instanceMatrix.array[14]).toBe(back.state.position.z);
+    expect(system.population).toBe(2);
+    batch.dispose();
   });
 
   it("updates a walking instance's gait while retaining the same clothes", () => {

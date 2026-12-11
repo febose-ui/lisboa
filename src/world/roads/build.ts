@@ -27,6 +27,7 @@ import {
   type RoadProfile,
 } from "./profile";
 import { findRoundaboutRings, type RoundaboutRing } from "./roundabouts";
+import { applyRoadPaint } from "./paint";
 import { createTerrainHeights, type TerrainHeights } from "./terrain";
 
 export interface RoadMeshOptions {
@@ -55,9 +56,10 @@ export interface RoadMeshOptions {
   readonly materials?: RoadMaterials;
 }
 
-export function createRoadMaterials() {
+export function createRoadMaterials(surfacePaint = false) {
   const surface = new MeshStandardMaterial({ vertexColors: true, roughness: 0.93 });
   surface.name = "road-surface";
+  if (surfacePaint) applyRoadPaint(surface);
   const markings = new MeshStandardMaterial({
     color: 0xf2efe2,
     roughness: 0.7,
@@ -72,6 +74,7 @@ export function createRoadMaterials() {
   islands.name = "roundabout-islands";
   return {
     surface,
+    surfacePaint,
     markings,
     kerbs,
     islands,
@@ -632,6 +635,8 @@ function addIslands(
  */
 export function buildRoadMeshes(chunk: WorldChunk, options: RoadMeshOptions): RoadMeshes {
   const started = performance.now();
+  const materials = options.materials ?? createRoadMaterials();
+  const paint: number[] = [];
   const terrain = createTerrainHeights(options.terrain);
   const surfaceData = new GeometryData();
   const elevatedPositions: number[] = [];
@@ -662,6 +667,12 @@ export function buildRoadMeshes(chunk: WorldChunk, options: RoadMeshOptions): Ro
     if (ringEdgeIds.has(edge.id)) roundaboutEdges += 1;
     const firstCoordinate = surfaceData.positions.length;
     addSurfaceRibbon(surfaceData, surface, options);
+    const marked = options.markings !== false && profile.marked;
+    const markedLanes = sourceWay && options.noLaneMarkings?.has(sourceWay) ? 0 : profile.laneCount;
+    if (materials.surfacePaint) {
+      for (let i = firstCoordinate; i < surfaceData.positions.length; i += 3)
+        paint.push(marked ? profile.width : 0, marked ? markedLanes : 0);
+    }
     if (
       !edge.tunnel &&
       sourceWay &&
@@ -680,7 +691,7 @@ export function buildRoadMeshes(chunk: WorldChunk, options: RoadMeshOptions): Ro
       }
     }
 
-    if (options.markings !== false && profile.marked) {
+    if (marked && !materials.surfacePaint) {
       const lift = options.markingLift ?? 0.025;
       const half = profile.width / 2;
       const edgeLine = 0.12;
@@ -712,8 +723,10 @@ export function buildRoadMeshes(chunk: WorldChunk, options: RoadMeshOptions): Ro
 
   const group = new Group();
   group.name = `roads:${chunk.id}`;
-  const materials = options.materials ?? createRoadMaterials();
-  const surface = new Mesh(surfaceData.toGeometry(true), materials.surface);
+  const roadGeometry = surfaceData.toGeometry(true);
+  if (materials.surfacePaint)
+    roadGeometry.setAttribute("roadPaint", new Float32BufferAttribute(paint, 2));
+  const surface = new Mesh(roadGeometry, materials.surface);
   const elevatedDriveSurface = elevatedPositions.length
     ? new BufferGeometry().setAttribute(
         "position",

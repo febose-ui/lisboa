@@ -1,7 +1,7 @@
 import type { BufferGeometry, Mesh } from "three";
 import { describe, expect, it } from "vitest";
 import { createRoadGraph } from "./graph";
-import { buildRoadMeshes } from "./build";
+import { buildRoadMeshes, createRoadMaterials } from "./build";
 import { createLayerCrossingFixture, createRoadsFixture, roadsFixtureHeight } from "./fixtures";
 import { createFixtureTerrainSampler, createTerrainHeights } from "./terrain";
 import { roadProfile } from "./profile";
@@ -39,6 +39,31 @@ describe("road meshes", () => {
       unchecked.dispose();
     }
   });
+  it("encodes near-road markings on the road ribbon and keeps unmarked lane dividers clear", () => {
+    const { chunk, terrain } = createLayerCrossingFixture();
+    const edge = { ...chunk.roads[0]!, id: "way/8472:0", class: "primary" as const, lanes: 2 };
+    const road = { ...chunk, roads: [edge] };
+    const materials = createRoadMaterials(true);
+    const near = buildRoadMeshes(road, {
+      terrain,
+      materials,
+      noLaneMarkings: new Set(["way/8472"]),
+    });
+    const far = buildRoadMeshes(road, { terrain, materials, markings: false });
+    try {
+      const paint = near.surface.geometry.getAttribute("roadPaint");
+      expect(paint.count).toBe(near.surface.geometry.getAttribute("position").count);
+      expect(paint.getX(0)).toBeCloseTo(roadProfile(edge).width);
+      expect(paint.getY(0)).toBe(0);
+      expect(near.markings).toBeNull();
+      expect(far.surface.geometry.getAttribute("roadPaint").getX(0)).toBe(0);
+    } finally {
+      near.dispose();
+      far.dispose();
+      materials.dispose();
+    }
+  });
+
   it("builds surface, markings, kerbs and the roundabout island", () => {
     const fixture = createRoadsFixture();
     const graph = createRoadGraph(fixture.graphData);

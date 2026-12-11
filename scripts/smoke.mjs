@@ -3,36 +3,40 @@ import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "@playwright/test";
 
+import localPreview from "../tools/local-preview.json" with { type: "json" };
+import { waitForLocalVite } from "../tools/vite-ready.mjs";
+
 const existingOrigin = process.env.LISBOA_SMOKE_ORIGIN;
-const origin = existingOrigin ?? "http://127.0.0.1:4173";
+const origin = existingOrigin ?? `http://${localPreview.host}:${localPreview.port}`;
 const bica = process.argv.includes("--bica");
 const lisbon = bica || process.argv.includes("--lisbon");
 const streamed = lisbon || process.argv.includes("--streamed");
 const metal = process.platform === "darwin" && process.argv.includes("--gpu");
 const server = existingOrigin
   ? undefined
-  : spawn("npm", ["run", "dev", "--", "--host", "127.0.0.1", "--port", "4173", "--strictPort"], {
+  : spawn("npm", ["run", "dev"], {
       detached: process.platform !== "win32",
-      stdio: ["ignore", "inherit", "inherit"],
+      stdio: ["ignore", "pipe", "inherit"],
       shell: process.platform === "win32",
     });
 const stopped = server && once(server, "exit");
 let browser;
 
-async function waitForServer() {
-  for (let attempt = 0; attempt < 60 && (!server || server.exitCode === null); attempt++) {
+async function waitForExistingPreview() {
+  for (let attempt = 0; attempt < 60; attempt++) {
     try {
-      if ((await fetch(origin)).ok && (!server || server.exitCode === null)) return;
+      if ((await fetch(origin)).ok) return;
     } catch {
       // Vite is starting.
     }
     await delay(250);
   }
-  throw new Error("The Vite dev server did not start.");
+  throw new Error(`The requested preview did not respond at ${origin}.`);
 }
 
 try {
-  await waitForServer();
+  if (server) await waitForLocalVite(server, origin);
+  else await waitForExistingPreview();
   browser = await chromium.launch({
     args: metal
       ? ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"]
