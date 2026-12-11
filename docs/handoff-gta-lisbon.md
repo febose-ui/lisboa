@@ -14,16 +14,14 @@ npx playwright install chromium
 # Generated Lisbon data is gitignored. Clone it from the primary checkout (APFS clone, no copy cost):
 cp -cR /Users/ops/.t3/scratch/2026-12-10-role-you-are-the-lead-dd1d9757/public/lisbon public/
 cp -cR /Users/ops/.t3/scratch/2026-12-10-role-you-are-the-lead-dd1d9757/public/world public/
-npx vite --host 127.0.0.1 --port 5194 --strictPort
-open "http://127.0.0.1:5194/"
+npm run dev
 ```
 
-Use port 5194 for this worktree. For the smoke variants set
-`LISBOA_SMOKE_ORIGIN=http://127.0.0.1:5194` or stop the dev server to let the smoke start its own
-on port 4173. **Check `lsof -nP -iTCP:4173` first**: other worktrees on this machine run their own
-smoke servers on 4173, and a smoke started here then silently tests their checkout. The older play tools default to port 5181. Set `LISBOA_ORIGIN=http://127.0.0.1:5194`
-when running them against this checkout. `/?world=lisbon` starts directly in the city,
-`/?world=lisbon&qa=1` exposes the developer controls, and `/?world=fixture` opens the test scene.
+Open [LISBOA](http://127.0.0.1:5173/) to play. `/?world=lisbon` enters the city directly,
+`/?world=lisbon&qa=1` exposes developer controls and `/?world=fixture` opens the test scene.
+Dev, `npm run preview` after a build, and the QA tools use `127.0.0.1:5173`. The address stays fixed when Vite encounters a port
+conflict. To run smoke while the game is already serving
+from this checkout, set `LISBOA_SMOKE_ORIGIN=http://127.0.0.1:5173`.
 
 Checks (all must pass before a commit): `npm run lint`, `npm run format:check`, `npm run build`,
 `npm test`, `npm run smoke`, `npm run smoke -- --lisbon`, `npm run smoke -- --bica`.
@@ -620,6 +618,57 @@ access boundaries; foot officers are the intended final approach there.
   with zero browser errors (`.cache/play/consequences-footpath/`). Smokes passed: fixture 908 frames,
   Lisbon 135 frames, Bica 141 frames over 30 s under a load average near 19; an immediate rerun gave
   Lisbon 173 and fixture 1,124 frames, matching earlier baselines, so the dip was machine load.
+
+### R6 visual and performance pass (`ceceb97`)
+
+- The player uses one skinned draw with continuous sleeves and trousers, sculpted features and
+  the existing gameplay poses. Indexed pedestrians retain their simulation when outside the view
+  and upload instance data for visible agents only. Officers use the same revised crowd geometry.
+- Limestone grout and irregular stone courses use mipmapped material detail. Praça do Comércio
+  keeps the mapped fine-gravel centre, with a dark mosaic border and continuous plaza paving over
+  mapped footpaths. Window reveals, glass and curtains add variation to the facades.
+- Street markings evaluate on the road ribbon itself so they follow the road grades and bends.
+  Balanced combines display conversion and grading, uses FXAA and draws bloom at reduced
+  resolution. Cinematic loads ambient occlusion and SMAA on demand. Balanced limits the 3D
+  framebuffer to 4 MP and Fast limits it to 1080p. The HTML interface stays at the device resolution.
+- The title uses a new Praça do Comércio composition. The Bica start frames the detailed cabin
+  and the downhill street from inside boarding range. Dev, production preview and browser QA use
+  port 5173 under [one shared configuration](../tools/local-preview.json).
+
+The production captures were taken at 1440 × 900. [Title](screenshots/r6-visual/title.jpg) ·
+[Praça do Comércio](screenshots/r6-visual/praca-on-foot.jpg) ·
+[Player close-up](screenshots/r6-visual/character-front.jpg) · [Bica](screenshots/r6-visual/bica.jpg)
+
+Chromium checked the portrait title layout and live graphics preset changes at 2× device pixel ratio.
+A production preview launch while dev owned 5173 reported the conflict. Owned smoke and performance
+servers wait for their own startup announcement. The smoke check rejected a second launch while
+Playwright held the port.
+
+The matched Apple M4 Metal Chromium run used Balanced at 1920 × 1080. The final samples reached
+60 fps at all four locations with a 16.7–16.8 ms p95. The frame rate is limited by the test display
+refresh. Submitted triangles fell about 12% across the samples. The JS heap snapshot rose from
+73 MB to 78 MB. Baixa recorded 243 draw calls versus 226 before, while the other routes improved.
+
+| Route             | Triangles before → after | Draw calls before → after |
+| ----------------- | -----------------------: | ------------------------: |
+| Praça do Comércio |        265,006 → 244,346 |                 155 → 149 |
+| Baixa             |        261,680 → 223,438 |                 226 → 243 |
+| Alfama            |        292,721 → 259,637 |                 195 → 187 |
+| Belém             |          84,463 → 65,486 |                   69 → 66 |
+
+The default post bundle fell from 45.17 to 6.70 kB gzip after moving SMAA to Cinematic. The
+production entry bundle is 46.01 kB before compression and 18.44 kB gzip. The production fixture
+passed the strict budget on both runs at 362–683 ms ready, 1.34 MB cold transfer and 60 fps. Benchmarks and
+browser logs are under `.cache/visual-pass/`.
+
+The live playthrough started a new game, completed the first-drive coach and Dispatch at Dawn,
+received €75, triggered and escaped a police response, and recovered from a staged fall-through.
+The run exercised rain and wet paving and recorded zero console or page errors. Lint, formatting,
+build, 739 unit tests and the synthetic top-down check passed. The unit suite had one skip.
+Playwright passed four scaffold tests with two gated skips. The 30-second smokes recorded 778
+fixture frames on SwiftShader, 1,802 Lisbon frames on Metal and 1,789 Bica frames on Metal.
+All three recorded zero console or page errors. The hardware measurements cover the Apple M4.
+Extended gameplay sessions and the M5 hardware target are open.
 
 ## Performance baselines
 

@@ -14,7 +14,7 @@ The R6 visual pass adds a single skinned player mesh, revised crowds, limestone 
 Bica cabin and a new title composition. Lane paint follows the road surface and Balanced loads a
 smaller post bundle. Dev, production preview and browser QA use port 5173. The four Apple M4
 samples reached 60 fps at 1080p with 8–22% fewer submitted triangles. The unit baseline is
-739 passing tests plus one skip. [Visual report and captures](docs/handoff-gta-lisbon.md#r6-visual-and-performance-pass)
+739 passing tests plus one skip. [Visual report and captures](docs/handoff-gta-lisbon.md#r6-visual-and-performance-pass-ceceb97)
 
 | Worker          | Branch            | Round 1 state                      | Merged / blocker                                                                                                                                                                              |
 | --------------- | ----------------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
