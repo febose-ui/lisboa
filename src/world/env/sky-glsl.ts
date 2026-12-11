@@ -22,7 +22,21 @@ vec3 lisboaSkyGradient(
 }
 `;
 
-/** Small deterministic value noise used by clouds and water chop. */
+// The dome and the river sample the same moving cloud layers.
+export const CLOUD_GLSL = /* glsl */ `
+vec2 lisboaClouds(vec3 direction, sampler2D detail, float time, float cover) {
+  vec2 projected = direction.xz / max(direction.y + 0.21, 0.18);
+  float broad = texture2D(detail, projected * 0.28 + vec2(time * 0.0016, time * 0.0007)).b;
+  float fine = texture2D(detail, projected * 0.58 - vec2(time * 0.0024, time * 0.0009)).a;
+  float density = broad * 0.78 + fine * 0.22;
+  float threshold = mix(0.65, 0.25, cover);
+  float opacity = smoothstep(threshold, threshold + 0.17, density);
+  opacity *= smoothstep(0.012, 0.13, direction.y) * mix(0.26, 1.0, cover);
+  return vec2(density, opacity);
+}
+`;
+
+/** Deterministic positions and brightness for the star field. */
 export const NOISE_GLSL = /* glsl */ `
 float lisboaHash12(vec2 point) {
   vec3 p3 = fract(vec3(point.xyx) * 0.1031);
@@ -30,34 +44,4 @@ float lisboaHash12(vec2 point) {
   return fract((p3.x + p3.y) * p3.z);
 }
 
-float lisboaHash13(vec3 point) {
-  vec3 p3 = fract(point * 0.1031);
-  p3 += dot(p3, p3.zyx + 31.32);
-  return fract((p3.x + p3.y) * p3.z);
-}
-
-float lisboaValueNoise(vec2 point) {
-  vec2 cell = floor(point);
-  vec2 local = fract(point);
-  vec2 blend = local * local * (3.0 - 2.0 * local);
-  float a = lisboaHash12(cell);
-  float b = lisboaHash12(cell + vec2(1.0, 0.0));
-  float c = lisboaHash12(cell + vec2(0.0, 1.0));
-  float d = lisboaHash12(cell + vec2(1.0, 1.0));
-  return mix(mix(a, b, blend.x), mix(c, d, blend.x), blend.y);
-}
-
-float lisboaFbm(vec2 point, int octaves) {
-  float value = 0.0;
-  float amplitude = 0.5;
-  float total = 0.0;
-  for (int index = 0; index < 5; index++) {
-    if (index >= octaves) break;
-    value += lisboaValueNoise(point) * amplitude;
-    total += amplitude;
-    point = point * 2.03 + vec2(13.7, 7.1);
-    amplitude *= 0.5;
-  }
-  return value / max(total, 0.0001);
-}
 `;

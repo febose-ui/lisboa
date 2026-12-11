@@ -37,6 +37,8 @@ interface SplatRoad {
 interface SplatArea {
   readonly area: GeoArea;
   readonly box: Box2;
+  readonly surface: TagSurface;
+  readonly size: number;
 }
 
 export interface SplatContext {
@@ -396,8 +398,11 @@ export function createSplatContext(
   for (const area of chunk.landuse) {
     const outer = area.footprint.outer;
     if (outer.length < 3) continue;
-    areas.push({ area, box: pointsBox(outer) });
+    const surface = classifyAreaTags(area.tags);
+    if (surface) areas.push({ area, surface, size: ringArea(outer), box: pointsBox(outer) });
   }
+  // Stable order also preserves the source winner when two polygons tie.
+  areas.sort((a, b) => b.surface.priority - a.surface.priority || a.size - b.size);
   return { roads, areas };
 }
 
@@ -419,26 +424,12 @@ export function splatWeightsAt(
 ): TerrainSplatWeights {
   let weights = GRASS;
 
-  let bestArea: TagSurface | undefined;
-  let bestAreaSize = Number.POSITIVE_INFINITY;
-  for (const entry of context.areas) {
-    if (!boxContains(entry.box, x, z)) continue;
-    if (!pointInFootprint(entry.area.footprint.outer, entry.area.footprint.holes, x, z)) {
-      continue;
-    }
-    const classified = classifyAreaTags(entry.area.tags);
-    if (!classified) continue;
-    const size = ringArea(entry.area.footprint.outer);
-    if (
-      !bestArea ||
-      classified.priority > bestArea.priority ||
-      (classified.priority === bestArea.priority && size < bestAreaSize)
-    ) {
-      bestArea = classified;
-      bestAreaSize = size;
-    }
+  for (const { box, area, surface } of context.areas) {
+    if (!boxContains(box, x, z)) continue;
+    if (!pointInFootprint(area.footprint.outer, area.footprint.holes, x, z)) continue;
+    weights = mix(weights, surface.weights, surface.strength);
+    break;
   }
-  if (bestArea) weights = mix(weights, bestArea.weights, bestArea.strength);
 
   const slope = Math.acos(Math.min(1, Math.max(-1, normal.y)));
   let asphalt = 0;

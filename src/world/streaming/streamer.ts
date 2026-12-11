@@ -20,6 +20,8 @@ type ManifestEntry = ChunkManifest["chunks"][number];
 export interface ChunkStreamerOptions {
   readonly manifest: ChunkManifest;
   readonly loader: ChunkLoader;
+  /** Optional frame slot for the mesh and collider listeners that run during attachment. */
+  readonly beforeInstall?: (signal: AbortSignal) => Promise<void> | undefined;
   /** Tiles whose centre is inside this radius are requested. Default 480 m. */
   readonly viewDistance?: number;
   /** Loaded tiles are kept until their centre exceeds this radius. Default 700 m. */
@@ -28,6 +30,8 @@ export interface ChunkStreamerOptions {
   readonly lod0Distance?: number;
   /** Medium-detail radius. Beyond it the streamer asks for LOD2 and falls back. Default 640 m. */
   readonly lod1Distance?: number;
+  /** Keep a requested detail level within this many metres of its switching radius. */
+  readonly lodHysteresis?: number;
   /** Maximum in-flight tile requests. Default 2. */
   readonly concurrency?: number;
 }
@@ -109,6 +113,7 @@ export function createChunkStreamer(options: ChunkStreamerOptions): StreamingChu
   const unloadDistance = Math.max(viewDistance, options.unloadDistance ?? 700);
   const lod0Distance = Math.max(0, options.lod0Distance ?? 320);
   const lod1Distance = Math.max(lod0Distance, options.lod1Distance ?? 640);
+  const lodHysteresis = Math.max(0, options.lodHysteresis ?? 0);
   const concurrency = Math.max(1, Math.floor(options.concurrency ?? 2));
 
   const entriesById = new Map<ChunkId, ManifestEntry>();
@@ -164,7 +169,14 @@ export function createChunkStreamer(options: ChunkStreamerOptions): StreamingChu
     for (const entry of manifest.chunks) {
       const distance = distanceToChunkCenter(nextFocus, entry.bounds);
       if (distance > viewDistance) continue;
-      const desired: WorldLod = distance <= lod0Distance ? 0 : distance <= lod1Distance ? 1 : 2;
+      const previous = wanted.get(entry.id)?.lod;
+      const nearLimit =
+        lod0Distance +
+        (previous === 0 ? lodHysteresis : previous === undefined ? 0 : -lodHysteresis);
+      const midLimit =
+        lod1Distance +
+        (previous === undefined ? 0 : previous <= 1 ? lodHysteresis : -lodHysteresis);
+      const desired: WorldLod = distance <= nearLimit ? 0 : distance <= midLimit ? 1 : 2;
       nextWanted.set(entry.id, {
         entry,
         lod: resolveManifestLod(entry, desired),
@@ -219,6 +231,9 @@ export function createChunkStreamer(options: ChunkStreamerOptions): StreamingChu
     const promise = (async () => {
       try {
         const chunk = await Promise.resolve().then(() => loader(entry, lod, controller.signal));
+        if (disposed || controller.signal.aborted) return;
+        const slot = options.beforeInstall?.(controller.signal);
+        if (slot) await slot;
         if (disposed || controller.signal.aborted) return;
         const current = wanted.get(id);
         if (!current || current.lod !== lod) return;

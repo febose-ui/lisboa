@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { createWeatherDetailTexture } from "./weather-detail";
 import { dayOfYearFromClock, solarPosition, sunLight, type SolarPosition } from "./solar";
 import { createSkyDome, skyPalette, applySkyPalette, type SkyDome } from "./sky";
 import { buildChunkWaterGeometry, type WaterGeometryStats } from "./water";
@@ -100,6 +101,7 @@ export class TagusEnvironment {
   readonly mist: MistBand;
 
   private readonly options: TagusEnvironmentOptions;
+  private readonly weatherDetail = createWeatherDetailTexture();
   private readonly loadedChunks = new Map<ChunkId, WorldChunk>();
   private readonly waterMeshes = new Map<ChunkId, THREE.Mesh>();
   private readonly previousFog: THREE.Scene["fog"];
@@ -122,7 +124,7 @@ export class TagusEnvironment {
     this.fog = new THREE.FogExp2("#c6d7e4", 0.0002);
     scene.fog = this.fog;
 
-    this.sky = createSkyDome({ radius: options.skyRadius });
+    this.sky = createSkyDome({ radius: options.skyRadius, detailTexture: this.weatherDetail });
     scene.add(this.sky.mesh);
 
     this.sunLight = new THREE.DirectionalLight("#fff3e2", 2.4);
@@ -150,11 +152,13 @@ export class TagusEnvironment {
     this.ambient.name = "lisbon-night-floor";
     scene.add(this.hemisphere, this.ambient);
 
-    const water = createWaterMaterial({ palette: options.palette });
+    const water = createWaterMaterial({
+      palette: options.palette,
+      detailTexture: this.weatherDetail,
+    });
     this.waterMaterial = water.material;
     this.waterUniforms = water.uniforms;
     this.waterUniforms.uShoreMax.value = 140;
-    this.waterMaterial.userData.shoreFallback = water.uniforms.uShoreTexture.value;
 
     this.waterGroup = new THREE.Group();
     this.waterGroup.name = "tagus-water";
@@ -175,7 +179,7 @@ export class TagusEnvironment {
         : createRainField(typeof rainOption === "object" ? rainOption : undefined);
     if (this.rain) scene.add(this.rain.object);
 
-    this.mist = createMistBand();
+    this.mist = createMistBand(undefined, this.weatherDetail);
     scene.add(this.mist.object);
 
     this.previousExposure = options.renderer?.toneMappingExposure;
@@ -232,6 +236,7 @@ export class TagusEnvironment {
     }
     const mesh = new THREE.Mesh(built.geometry, this.waterMaterial);
     mesh.name = `water:${chunk.id}`;
+    mesh.renderOrder = 20;
     mesh.matrixAutoUpdate = false;
     mesh.updateMatrix();
     mesh.userData.water = built.stats;
@@ -302,7 +307,7 @@ export class TagusEnvironment {
 
     this.hemisphere.color.copy(palette.zenith).lerp(palette.horizon, 0.55);
     this.hemisphere.groundColor.copy(palette.ground);
-    this.hemisphere.intensity = 0.16 + 0.72 * palette.daylight + resolved.cloudCover * 0.12;
+    this.hemisphere.intensity = 0.18 + 0.83 * palette.daylight + resolved.cloudCover * 0.14;
     this.ambient.color.set("#22334f").lerp(this.moonlitAmbient, palette.night);
     this.ambient.intensity = 0.05 + 0.12 * palette.night;
 
@@ -369,6 +374,7 @@ export class TagusEnvironment {
     this.rain?.dispose();
     if (this.rain) this.scene.remove(this.rain.object);
     this.mist.dispose();
+    this.weatherDetail.dispose();
     this.scene.remove(this.mist.object);
     this.shoreField?.dispose();
     this.scene.fog = this.previousFog;
@@ -397,7 +403,10 @@ export class TagusEnvironment {
     uniforms.uSkyZenith.value.copy(palette.zenith);
     uniforms.uSkyHorizon.value.copy(palette.horizon);
     uniforms.uSkyTint.value.copy(palette.sunTint);
-    uniforms.uSkyGlow.value = palette.sunset * 0.9 + palette.daylight * 0.15;
+    uniforms.uSkyGlow.value = palette.sunset;
+    uniforms.uCloudCover.value = weather.cloudCover;
+    uniforms.uCloudColor.value.copy(palette.cloud).lerp(palette.cloudShadow, 0.42);
+    uniforms.uChop.value = 0.32 + weather.cloudCover * 0.3;
     uniforms.uSunDirection.value.set(solar.direction.x, solar.direction.y, solar.direction.z);
     uniforms.uSunColor.value.setRGB(sun.color.r, sun.color.g, sun.color.b);
     uniforms.uSunIntensity.value = sun.intensity;

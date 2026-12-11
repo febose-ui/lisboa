@@ -50,3 +50,7 @@ The skinned player, revised pedestrian silhouettes, Bica cabin and limestone set
 original procedural art. Praça do Comércio retains the mapped fine-gravel centre and uses an
 original dark stone border inspired by the documented central esplanade. Bica’s car uses its
 historic yellow and cream palette and stepped body. [Lisbon municipal Baixa survey](https://www.lisboa.pt/fileadmin/portal/temas/urbanismo/planos_pormenor/baixa_pombalina/pecas_escritas/relatorio_anexos/pp_baixa_pombalina_relatorio_05_relatorio_setorial_carac_espaco_publico.pdf#page=13) · [Ascensor da Bica heritage entry](https://imovel.patrimoniocultural.gov.pt/detalhes.php?code=70154)
+
+The Tagus wave slopes, moving cloud fields and actor contact shadows use original procedural
+textures. The river follows the mapped water geometry and borrows cloud colours and sunlight from
+the in-game atmosphere.

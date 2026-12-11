@@ -1,3 +1,4 @@
+import { createFrameInstallation } from "../world/streaming/frame-installation";
 import {
   Box3,
   Frustum,
@@ -106,8 +107,10 @@ export async function createStreamedScene(
   const tileInventory = new WeakMap<WorldChunk, StreetInventoryTile>();
   const workerLoader = real ? createWorkerChunkLoader(resolvedManifestUrl.href) : undefined;
   const loadChunk = workerLoader?.load ?? createFetchChunkLoader(manifestUrl);
+  const frameInstallation = createFrameInstallation();
   const streamer = createChunkStreamer({
     manifest,
+    beforeInstall: real && renderer.shadowMap.enabled ? frameInstallation.wait : undefined,
     loader: real
       ? async (entry, lod, signal) => {
           const [original, inventory] = await Promise.all([
@@ -126,8 +129,8 @@ export async function createStreamedScene(
     // Software rasterizers (no shadow map) keep the smaller budget.
     ...(real
       ? renderer.shadowMap.enabled
-        ? { viewDistance: 920, unloadDistance: 1180, lod0Distance: 340 }
-        : { viewDistance: 660, unloadDistance: 900, lod0Distance: 320 }
+        ? { viewDistance: 920, unloadDistance: 1180, lod0Distance: 340, lodHysteresis: 24 }
+        : { viewDistance: 660, unloadDistance: 900, lod0Distance: 320, lodHysteresis: 24 }
       : {}),
   });
   const terrain = createTerrainSampler(streamer.loaded);
@@ -453,6 +456,7 @@ export async function createStreamedScene(
     return canvas.toDataURL("image/png");
   }
   return {
+    paceInstallation: frameInstallation.enable,
     streamer,
     terrain,
     details,

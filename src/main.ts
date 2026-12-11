@@ -1,10 +1,12 @@
 import { SpotLight, Vector3 } from "three";
-import type { PlayerInput, Vec3 } from "./contracts";
+import type { PlayerInput, PlayerState, Vec3 } from "./contracts";
 import type { TrafficObstacle } from "./ai/traffic";
 import { createPlayer, createVehicleSystem as createFixtureVehicles } from "./stubs/actors";
 import { createEventBus, createGameClock } from "./stubs/core";
 import { insideBuilding, nearestRoad, safeGroundPoint } from "./game/placement";
 import { vehicleHitSpeed } from "./game/vehicle-hit";
+import { createRenderScale } from "./game/render-scale";
+import { renderPlayerPose } from "./game/render-motion";
 import type { MissionFrame } from "./gameplay/lisbon-story";
 import {
   crashInjury,
@@ -207,6 +209,13 @@ async function boot() {
     if (hud) hud.hidden = paused;
   }
   if (rig) scene.add(rig.group);
+  const contactShadows = real
+    ? (await import("./stubs/lisbon-contact-shadows")).createContactShadows(scene)
+    : undefined;
+  if (contactShadows)
+    window.addEventListener("pagehide", (event) => {
+      if (!event.persisted) contactShadows.dispose();
+    });
   const motorPool = motors?.createVehicleSystem({
     world: physics,
     physics: rapier,
@@ -338,19 +347,22 @@ async function boot() {
       if (!event.persisted) post.dispose();
     });
   const graphicsMode = document.querySelector<HTMLSelectElement>("#graphics-mode");
+  const scaleController = createRenderScale();
+  let renderScale = 1;
   function resize() {
     const width = Math.max(1, game!.clientWidth);
     const height = Math.max(1, game!.clientHeight);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
     if (post && postModule) {
-      const ratio = postModule.renderPixelRatio(
-        post.quality,
-        width,
-        height,
-        window.devicePixelRatio,
-        software,
-      );
+      const ratio =
+        postModule.renderPixelRatio(
+          post.quality,
+          width,
+          height,
+          window.devicePixelRatio,
+          software,
+        ) * renderScale;
       if (ratio !== renderer.getPixelRatio()) renderer.setPixelRatio(ratio);
     }
     renderer.setSize(width, height, false);
@@ -359,6 +371,8 @@ async function boot() {
   function setGraphicsQuality(quality: GraphicsQuality) {
     if (!post || post.quality === quality) return;
     post.setQuality(quality);
+    scaleController.reset();
+    renderScale = 1;
     resize();
   }
   function applyGameSettings(settings: GameSettings) {
@@ -1082,9 +1096,12 @@ async function boot() {
   const step = 1 / 60;
   physics.timestep = step;
   let lastMinutes = -1;
+  let previousWalker: PlayerState | undefined;
+  let latestWalker: PlayerState | undefined;
 
   function frame(now: number) {
-    const frameSeconds = Math.min((now - elapsed) / 1000, 0.1);
+    const frameMs = now - elapsed;
+    const frameSeconds = Math.min(frameMs / 1000, 0.1);
     elapsed = now;
     shell?.pollGamepad();
     if (roadMap?.keyboardOwned) {
@@ -1097,6 +1114,13 @@ async function boot() {
       const paused = tr("Paused · Esc resume", "Em pausa · Esc retomar");
       if (controls!.textContent !== paused) controls!.textContent = paused;
       return;
+    }
+    if (post && !software && post.quality !== "cinematic" && frames > 0 && !document.hidden) {
+      const scale = scaleController.sample(frameMs, 1000 / 60);
+      if (scale !== undefined) {
+        renderScale = scale;
+        resize();
+      }
     }
     accumulator += frameSeconds;
     if (input?.interact && !wasInteracting && !keys.has("KeyE")) interactWithCar();
@@ -1158,7 +1182,13 @@ async function boot() {
     while (accumulator >= step) {
       vehicle.step(step);
       if (starter && motor !== starter) starter.step(step);
-      if (walking) player.step(step);
+      if (walking) {
+        previousWalker = player.state;
+        player.step(step);
+        latestWalker = player.state;
+      } else {
+        previousWalker = latestWalker = undefined;
+      }
       const obstacles: TrafficObstacle[] = [...transitTraffic, ...crossings];
       if (driving && motor) {
         const state = motor.state;
@@ -1283,12 +1313,17 @@ async function boot() {
       }
     } else missingGround = 0;
     playerMesh.visible = walking && !rig;
-    const body = player.state.position;
+    const playerState = player.state;
+    const body = playerState.position;
+    const visibleWalker =
+      rig && walking && previousWalker && latestWalker === playerState
+        ? renderPlayerPose(previousWalker, playerState, accumulator / step)
+        : playerState;
     playerMesh.position.set(body.x, groundHeight(body) + 0.83, body.z);
     if (rig && walker && animator && walkers) {
       rig.group.visible = walking;
-      rig.group.position.set(body.x, body.y, body.z);
-      rig.group.rotation.y = player.state.heading;
+      rig.group.position.copy(visibleWalker.position);
+      rig.group.rotation.y = visibleWalker.heading;
       animator.update(frameSeconds, walkers.animationSnapshotFromMotion(walker.motion));
       walkers.applyPlayerPose(rig, animator.state);
     }
@@ -1296,6 +1331,18 @@ async function boot() {
     car.position.set(v.position.x, groundHeight(v.position), v.position.z);
     car.rotation.y = v.heading;
     const motorPose = motor?.pose;
+    if (contactShadows && walker) {
+      contactShadows.walker(
+        visibleWalker.position,
+        walker.motion.slopeNormal,
+        visibleWalker.heading,
+        walking && walker.motion.grounded && !(startOnTitle && frames === 0),
+      );
+      if (motor && motorPose) {
+        const { x: halfWidth, z: halfLength } = motor.spec.halfExtents;
+        contactShadows.vehicle(motorPose, v.heading, halfWidth * 2, halfLength * 2);
+      } else contactShadows.hideCar();
+    }
     if (audio?.enabled) {
       const speed = Math.abs(v.speedMps);
       const grounded = motorPose?.wheels.some((wheel) => wheel.contact) ?? false;
@@ -1571,7 +1618,7 @@ async function boot() {
       const dz = -Math.cos(ride.heading);
       camera.position.set(p.x + dx * 4.2, p.y + 1.15, p.z + dz * 4.2);
       camera.lookAt(p.x + dx * 35, p.y + 0.85, p.z + dz * 35);
-    } else if (chase && walking && !aerial) chase.update(frameSeconds, player.state);
+    } else if (chase && walking && !aerial) chase.update(frameSeconds, visibleWalker);
     else {
       if (
         frames === 0 ||
@@ -1638,6 +1685,7 @@ async function boot() {
     }
     if (world) game!.dataset.buildings = String(world.buildingCount);
     if (post) game!.dataset.graphics = post.quality;
+    if (post && search.has("qa")) game!.dataset.renderScale = renderScale.toFixed(2);
     if (world && real) game!.dataset.pitchedRoofs = String(world.pitchedRoofCount);
     if (world && real) game!.dataset.roadSignals = String(world.signalCount);
     if (walker) {
@@ -1691,6 +1739,7 @@ async function boot() {
       game!.dataset.lampGlow = details.lampGlow.toFixed(2);
     }
     if (frames === 1) {
+      world?.paceInstallation();
       if (loadingShell) loadingShell.hidden = true;
       shell?.onFirstFrame();
     }

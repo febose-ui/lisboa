@@ -16,6 +16,11 @@ smaller post bundle. Dev, production preview and browser QA use port 5173. The f
 samples reached 60 fps at 1080p with 8–22% fewer submitted triangles. The unit baseline is
 739 passing tests plus one skip. [Visual report and captures](docs/handoff-gta-lisbon.md#r6-visual-and-performance-pass-ceceb97)
 
+The R6 frame-pacing pass adds weather reflections, softer contact shadows, interpolated walking
+and paced tile attachment. Balanced adapts to sustained frame pressure on hardware. At the
+matched 1080p Tagus view on M4, the 99th-percentile frame interval improved from 33.2 to 16.8 ms.
+The unit baseline is 745 passing tests plus one skip. [Render captures and measurements](docs/handoff-gta-lisbon.md#r6-frame-pacing-and-tagus-rendering)
+
 | Worker          | Branch            | Round 1 state                      | Merged / blocker                                                                                                                                                                              |
 | --------------- | ----------------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | W01 Geo data    | `w01-data`        | Merged and used in real preview    | `9de6fc6`. The control capture imports, verifies and reproduces the live road release offline.                                                                                                |

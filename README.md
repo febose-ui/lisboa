@@ -12,6 +12,10 @@ preview share this address. For a production build, stop the dev server and run 
 followed by `npm run preview`. If port 5173 is occupied, Vite reports the conflict so the address
 stays consistent. Keep the server running while you play.
 
+Balanced and Fast can adjust the 3D resolution after sustained frame pressure on a hardware GPU.
+They restore detail once frames settle. Cinematic holds the selected resolution and adds ambient
+occlusion and higher-quality antialiasing. The menus and HUD render at the browser’s native scale.
+
 ## Build the real Lisbon map
 
 ```sh

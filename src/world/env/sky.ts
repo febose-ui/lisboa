@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { NOISE_GLSL, SKY_GRADIENT_GLSL } from "./sky-glsl";
+import { CLOUD_GLSL, NOISE_GLSL, SKY_GRADIENT_GLSL } from "./sky-glsl";
+import { createWeatherDetailTexture } from "./weather-detail";
 
 /**
  * Atmospheric sky dome for Lisbon.
@@ -170,12 +171,14 @@ const SKY_VERTEX = /* glsl */ `
   void main() {
     vSkyDirection = position;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    gl_Position.z = gl_Position.w; // Shade at the far plane, behind the opaque pass.
   }
 `;
 
 const SKY_FRAGMENT = /* glsl */ `
   ${SKY_GRADIENT_GLSL}
   ${NOISE_GLSL}
+  ${CLOUD_GLSL}
 
   uniform vec3 uSkyZenith;
   uniform vec3 uSkyHorizon;
@@ -185,6 +188,7 @@ const SKY_FRAGMENT = /* glsl */ `
   uniform vec3 uSunColor;
   uniform float uSunIntensity;
   uniform float uCloudCover;
+  uniform sampler2D uWeatherDetail;
   uniform vec3 uCloudColor;
   uniform vec3 uCloudShadow;
   uniform float uDaylight;
@@ -236,24 +240,16 @@ const SKY_FRAGMENT = /* glsl */ `
     float bloom = pow(mu, 900.0) * 0.35 + pow(mu, 90.0) * 0.08;
     colour += uSunColor * (disc + bloom) * uSunIntensity * 1.15;
 
-    // Stars fade with the sun and with cloud.
     float starFade = uNight * (1.0 - uCloudCover * 0.85);
-    colour += skyStars(direction, uTime) * starFade;
+    if (starFade > 0.002 && direction.y > 0.02) colour += skyStars(direction, uTime) * starFade;
 
-    // Two cloud layers. The projected plane stretches towards the horizon,
-    // matching how a low deck converges.
-    if (uCloudCover > 0.002) {
-      float dome = smoothstep(0.012, 0.11, direction.y);
-      vec2 base = direction.xz / max(direction.y + 0.16, 0.12);
-      float layerA = lisboaFbm(base * 0.9 + vec2(uTime * 0.004, uTime * 0.0016), 4);
-      float layerB = lisboaFbm(base * 2.3 - vec2(uTime * 0.007, uTime * 0.0023), 3);
-      float density = layerA * 0.65 + layerB * 0.35;
-      float threshold = mix(0.68, 0.2, uCloudCover);
-      float alpha = smoothstep(threshold, threshold + 0.2, density) * dome;
-      alpha *= mix(0.2, 1.0, uCloudCover);
-      vec3 cloudColour = mix(uCloudShadow, uCloudColor, smoothstep(0.2, 0.9, density));
-      cloudColour += uSunTint * pow(mu, 6.0) * 0.16 * uDaylight;
-      colour = mix(colour, cloudColour, alpha);
+    if (uCloudCover > 0.002 && direction.y > 0.012) {
+      vec2 clouds = lisboaClouds(direction, uWeatherDetail, uTime, uCloudCover);
+      float thickness = smoothstep(0.22, 0.84, clouds.x);
+      vec3 cloudColour = mix(uCloudColor, uCloudShadow, thickness * 0.78);
+      float silverLining = pow(mu, 9.0) * (1.0 - thickness);
+      cloudColour += uSunTint * (silverLining * 0.32 + pow(mu, 4.0) * 0.06) * uDaylight;
+      colour = mix(colour, cloudColour, clouds.y);
     }
 
     // Horizon haze from fog or river mist.
@@ -276,6 +272,7 @@ export interface SkyUniforms {
   uSunColor: { value: THREE.Color };
   uSunIntensity: { value: number };
   uCloudCover: { value: number };
+  uWeatherDetail: { value: THREE.Texture };
   uCloudColor: { value: THREE.Color };
   uCloudShadow: { value: THREE.Color };
   uDaylight: { value: number };
@@ -289,6 +286,7 @@ export interface SkyDomeOptions {
   readonly radius?: number;
   readonly widthSegments?: number;
   readonly heightSegments?: number;
+  readonly detailTexture?: THREE.Texture;
 }
 
 export interface SkyDome {
@@ -306,6 +304,7 @@ export function createSkyDome(options: SkyDomeOptions = {}): SkyDome {
     options.widthSegments ?? 32,
     options.heightSegments ?? 16,
   );
+  const detail = options.detailTexture ?? createWeatherDetailTexture();
   const uniforms: SkyUniforms = {
     uSkyZenith: { value: new THREE.Color("#3f74b4") },
     uSkyHorizon: { value: new THREE.Color("#c6d7e4") },
@@ -315,6 +314,7 @@ export function createSkyDome(options: SkyDomeOptions = {}): SkyDome {
     uSunColor: { value: new THREE.Color("#fff6ea") },
     uSunIntensity: { value: 2.4 },
     uCloudCover: { value: 0.1 },
+    uWeatherDetail: { value: detail },
     uCloudColor: { value: new THREE.Color("#eef2f4") },
     uCloudShadow: { value: new THREE.Color("#9fb0ba") },
     uDaylight: { value: 1 },
@@ -330,14 +330,14 @@ export function createSkyDome(options: SkyDomeOptions = {}): SkyDome {
     fragmentShader: SKY_FRAGMENT,
     side: THREE.BackSide,
     depthWrite: false,
-    depthTest: false,
+    depthTest: true,
     fog: false,
     toneMapped: true,
   });
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = "lisboa-sky";
   mesh.frustumCulled = false;
-  mesh.renderOrder = -1000;
+  mesh.renderOrder = 1000;
   mesh.matrixAutoUpdate = false;
   mesh.updateMatrix();
   mesh.userData.sky = true;
@@ -350,6 +350,7 @@ export function createSkyDome(options: SkyDomeOptions = {}): SkyDome {
     dispose() {
       geometry.dispose();
       material.dispose();
+      if (!options.detailTexture) detail.dispose();
     },
   };
 }

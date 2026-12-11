@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { createWeatherDetailTexture } from "./weather-detail";
 import type { Vec3, WeatherState } from "../../contracts";
 
 /**
@@ -251,38 +252,12 @@ const MIST_FRAGMENT = /* glsl */ `
   uniform vec3 uMistSunDirection;
   varying vec3 vMistWorld;
 
-  float hash12(vec2 p) {
-    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-    p3 += dot(p3, p3.yzx + 33.33);
-    return fract((p3.x + p3.y) * p3.z);
-  }
-
-  float noise(vec2 p) {
-    vec2 cell = floor(p);
-    vec2 local = fract(p);
-    vec2 blend = local * local * (3.0 - 2.0 * local);
-    return mix(
-      mix(hash12(cell), hash12(cell + vec2(1.0, 0.0)), blend.x),
-      mix(hash12(cell + vec2(0.0, 1.0)), hash12(cell + vec2(1.0, 1.0)), blend.x),
-      blend.y
-    );
-  }
-
-  float fbm(vec2 p) {
-    float value = 0.0;
-    float amplitude = 0.55;
-    for (int i = 0; i < 4; i++) {
-      value += noise(p) * amplitude;
-      p = p * 2.1 + vec2(7.3, 3.1);
-      amplitude *= 0.5;
-    }
-    return value;
-  }
+  uniform sampler2D uWeatherDetail;
 
   void main() {
     vec2 plan = vMistWorld.xz;
-    float billow = fbm(plan * 0.017 + vec2(uMistTime * 0.012, uMistTime * 0.004));
-    float detail = fbm(plan * 0.061 - vec2(uMistTime * 0.02, 0.0));
+    float billow = texture2D(uWeatherDetail, plan * 0.0035 + vec2(uMistTime * 0.0015, uMistTime * 0.0007)).b;
+    float detail = texture2D(uWeatherDetail, plan * 0.0091 - vec2(uMistTime * 0.002, 0.0)).a;
     float density = smoothstep(0.34, 0.78, billow * 0.7 + detail * 0.3);
     float distanceToCamera = length(cameraPosition - vMistWorld);
     float reach = 1.0 - smoothstep(180.0, 1400.0, distanceToCamera);
@@ -304,7 +279,8 @@ export interface MistBand {
 }
 
 /** Low river mist: one horizontal plane with a drifting noise sheet. */
-export function createMistBand(size = 4200): MistBand {
+export function createMistBand(size = 4200, detailTexture?: THREE.Texture): MistBand {
+  const detail = detailTexture ?? createWeatherDetailTexture();
   const geometry = new THREE.PlaneGeometry(size, size, 1, 1);
   const uniforms = {
     uMist: { value: 0 },
@@ -312,7 +288,7 @@ export function createMistBand(size = 4200): MistBand {
     uMistColor: { value: new THREE.Color("#c3ccd0") },
     uMistSunTint: { value: new THREE.Color("#ffe4c8") },
     uMistSunGlow: { value: 0.25 },
-    uMistSunDirection: { value: new THREE.Vector3(0, 1, 0) },
+    uWeatherDetail: { value: detail },
   };
   const material = new THREE.ShaderMaterial({
     name: "tagus-mist",
@@ -349,6 +325,7 @@ export function createMistBand(size = 4200): MistBand {
     dispose() {
       geometry.dispose();
       material.dispose();
+      if (!detailTexture) detail.dispose();
     },
   };
 }
