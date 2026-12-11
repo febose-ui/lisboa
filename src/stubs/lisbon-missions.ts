@@ -177,13 +177,14 @@ export function createLisbonMissions(
     autosave();
   }
 
-  start.addEventListener("click", () => {
-    if (system.startById(menu.value)) {
-      notice = "";
-      stageKey = "";
-      checkpoint = undefined;
-    }
-  });
+  function startBrief(id: string) {
+    if (!system.startById(id)) return false;
+    notice = "";
+    stageKey = "";
+    checkpoint = undefined;
+    return true;
+  }
+  start.addEventListener("click", () => startBrief(menu.value));
   abandon.addEventListener("click", () => {
     if (system.fail()) notice = tr("Mission abandoned", "Missão abandonada");
   });
@@ -221,6 +222,13 @@ export function createLisbonMissions(
   });
 
   return {
+    startDelivery() {
+      const first = system.missions[0]?.id;
+      if (!first || !startBrief(first)) return false;
+      menu.value = first;
+      updateBrief();
+      return true;
+    },
     hasSave() {
       try {
         return Boolean(localStorage.getItem(storageKey) ?? localStorage.getItem(autosaveKey));

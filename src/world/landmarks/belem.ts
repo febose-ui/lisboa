@@ -17,6 +17,7 @@ export interface TorreDeBelemOptions {
   readonly survey?: FootprintSurvey;
   readonly sampler?: TerrainSampler;
   readonly groundY?: number;
+  readonly foundationDepth?: number;
   readonly detail?: "full" | "reduced";
 }
 
@@ -235,6 +236,8 @@ export function buildTorreDeBelem(options: TorreDeBelemOptions = {}): BuiltLandm
   ];
 
   // Bastion mass, embankment and cobbled deck.
+  const foundation = options.foundationDepth ?? 0;
+  if (foundation > 0) planPrism(stone, bastionPoints, foundation + 0.06, -foundation, STONE.deep);
   planPrism(stone, bastionPoints, dims.bastionTop, 0, STONE.warm);
   planPrism(
     stone,

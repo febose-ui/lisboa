@@ -135,7 +135,7 @@ export function createLisbonDetails(
         chunk.id === archTile
           ? buildArcoDaRuaAugusta({ groundY: archPavementY })
           : chunk.id === belemTile
-            ? buildTorreDeBelem({ groundY: belemPlatformY })
+            ? buildTorreDeBelem({ groundY: belemPlatformY, foundationDepth: 1.8 })
             : undefined;
       if (landmark) group.add(landmark.group);
       const statue =

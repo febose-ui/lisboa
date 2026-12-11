@@ -366,7 +366,8 @@ body {
 }
 
 .game-menu[data-screen="pause"],
-.game-menu[data-screen="settings"] {
+.game-menu[data-screen="settings"],
+.game-menu[data-screen="credits"] {
   place-items: center;
   padding: clamp(0.75rem, 4vh, 3rem);
   background: #0c2022b9;
@@ -380,7 +381,8 @@ body {
 }
 
 .game-menu[data-screen="pause"] .game-menu-panel,
-.game-menu[data-screen="settings"] .game-menu-panel {
+.game-menu[data-screen="settings"] .game-menu-panel,
+.game-menu[data-screen="credits"] .game-menu-panel {
   box-sizing: border-box;
   padding: clamp(1.15rem, 4vw, 2rem);
   border-top: 2px solid #efbc82;
@@ -410,6 +412,81 @@ body {
   gap: 0.6rem;
   margin-top: 1.5rem;
   width: min(15rem, 100%);
+}
+
+.game-credit-sources {
+  display: grid;
+  gap: 0.85rem;
+  padding: 0;
+  list-style: none;
+}
+
+.game-credit-sources a {
+  color: #ffdbab;
+  text-underline-offset: 0.2em;
+}
+
+.game-credit-sources span {
+  display: block;
+  margin-top: 0.2rem;
+  color: #dfcbb1;
+  font-size: 0.82rem;
+}
+
+.game-onboarding {
+  position: absolute;
+  z-index: 3;
+  left: 1.25rem;
+  bottom: calc(clamp(100px, 13vw, 172px) + 3.8rem);
+  box-sizing: border-box;
+  width: min(22rem, calc(100% - 2.5rem));
+  padding: 0.95rem 1rem 1rem;
+  border-left: 3px solid #efbc82;
+  color: #fff4dc;
+  background: #10282bf2;
+  box-shadow: 0 0.5rem 1.8rem #08171875;
+}
+
+.game-onboarding header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.game-onboarding h2 {
+  margin: 0;
+  font:
+    500 1.35rem / 1.2 Georgia,
+    serif;
+}
+
+.game-onboarding p {
+  margin: 0.55rem 0 0;
+  color: #f0dfc7;
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
+.game-onboarding button {
+  border: 1px solid #baa086;
+  padding: 0.3rem 0.55rem;
+  color: inherit;
+  background: #1d3837;
+  font: inherit;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.game-onboarding button:hover,
+.game-onboarding button:focus-visible {
+  color: #112b2a;
+  background: #ffdbab;
+}
+
+.game-onboarding .onboarding-mission {
+  margin-top: 0.7rem;
+  border-color: #efbc82;
 }
 
 .game-menu button,

@@ -28,6 +28,7 @@ import {
   createTerrainSampler,
   createTerrainSplatMaterial,
   createSplatContext,
+  disposeTerrainSplatMaterial,
   splatWeightsAt,
   type SplatContext,
 } from "../world/terrain";
@@ -44,6 +45,7 @@ import type { MappedTurn } from "./lisbon-road-map";
 import { createSignalTile, type SignalDisplay } from "./lisbon-signals";
 import { loadStreetInventory, type StreetInventoryTile } from "./lisbon-street-inventory";
 import { addPracaPaving, loadPracaPaving } from "./lisbon-plaza";
+import { createWetStreets } from "./lisbon-wet-streets";
 import { prepareLandmarkChunk } from "../world/landmarks/lisbon/registry";
 import { asphaltGrip, surfaceGrip } from "../vehicles/grip";
 import type { FootSurface } from "../audio";
@@ -147,7 +149,7 @@ export async function createStreamedScene(
   );
   const buildingStyle = real ? createLisbonBuildingMaterial() : undefined;
   // Night fill: moonlit sky above, warm sodium bounce from lamps and windows below.
-  const streetGlow = real ? new HemisphereLight("#4a5c86", "#d98a4c", 0) : undefined;
+  const streetGlow = real ? new HemisphereLight("#4a5c86", "#b08260", 0) : undefined;
   if (streetGlow) {
     streetGlow.name = "lisbon-street-glow";
     scene.add(streetGlow);
@@ -166,6 +168,9 @@ export async function createStreamedScene(
         minimumFogDensity: renderer.shadowMap.enabled ? 0.00095 : 0.00155,
       })
     : undefined;
+  const wetStreets = environment && createWetStreets(environment);
+  wetStreets?.apply(roadMaterials.surface, "road");
+  wetStreets?.apply(groundMaterial, "terrain");
   if (environment?.sunLight.castShadow) {
     // A tight 280 m frustum at 2048² gives ~14 cm texels around the player.
     // main.ts re-renders it every 24 m of camera travel.
@@ -364,7 +369,7 @@ export async function createStreamedScene(
       buildingMaterial.dispose();
       distantMaterial.dispose();
       roadMaterials.dispose();
-      groundMaterial.dispose();
+      disposeTerrainSplatMaterial(groundMaterial);
     }
   });
 
@@ -469,10 +474,11 @@ export async function createStreamedScene(
       }
     },
     updateBuildingLight(daylight: number, sunset = 0) {
+      wetStreets?.update(Math.max(0, 1 - daylight) ** 2);
       if (!buildingStyle) return 0;
       buildingStyle.night.value = Math.max(0, 1 - daylight) ** 2;
       if (streetGlow) {
-        streetGlow.intensity = 1.1 * Math.max(0, 1 - daylight) ** 0.85 + 0.75 * sunset;
+        streetGlow.intensity = 0.5 * Math.max(0, 1 - daylight) ** 0.85 + 0.6 * sunset;
       }
       return buildingStyle.night.value;
     },

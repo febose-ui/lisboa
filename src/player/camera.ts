@@ -133,6 +133,31 @@ export function composeCameraProbes(
   };
 }
 
+/** Shorten the actual smoothed eye position when the boom crosses geometry. */
+export function constrainCameraBoom(
+  eye: THREE.Vector3,
+  pivot: Vec3,
+  probe: CameraObstacleProbe | undefined,
+  padding = 0.24,
+): boolean {
+  if (!probe) return false;
+  const x = eye.x - pivot.x;
+  const y = eye.y - pivot.y;
+  const z = eye.z - pivot.z;
+  const distance = Math.hypot(x, y, z);
+  if (distance < 0.01) return false;
+  const direction = { x: x / distance, y: y / distance, z: z / distance };
+  const contact = probe(pivot, direction, distance);
+  if (contact === undefined) return false;
+  const allowed = Math.max(0.08, contact - padding);
+  eye.set(
+    pivot.x + direction.x * allowed,
+    pivot.y + direction.y * allowed,
+    pivot.z + direction.z * allowed,
+  );
+  return true;
+}
+
 /**
  * Collision-aware orbit/chase camera.
  *
@@ -276,6 +301,11 @@ export class ThirdPersonCamera {
       const weight = 1 - Math.exp(-this.smoothing * dt);
       this.camera.position.lerp(this.desiredPosition, weight);
     }
+    if (
+      this.camera.position.distanceToSquared(this.desiredPosition) > 0.0004 ||
+      allowed < this.desiredDistance
+    )
+      constrainCameraBoom(this.camera.position, this.pivot, this.probe, this.collisionPadding);
 
     this.lookTarget.set(
       this.pivot.x - sinYaw * this.lookAhead,

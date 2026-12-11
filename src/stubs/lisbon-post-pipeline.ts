@@ -38,7 +38,7 @@ const LisbonGradeShader = {
       vec4 colour = texture2D(tDiffuse, vUv);
       float luminance = dot(colour.rgb, vec3(0.2126, 0.7152, 0.0722));
       vec3 graded = mix(vec3(luminance), colour.rgb, saturation);
-      graded = (graded - 0.5) * contrast + 0.5;
+      graded = mix(graded, (graded - 0.5) * contrast + 0.5, smoothstep(0.015, 0.30, luminance));
       graded += vec3(warmth, warmth * 0.35, -warmth) * (1.0 - luminance);
       vec2 offset = vUv - 0.5;
       graded *= 1.0 - vignette * dot(offset, offset) * 1.5;
@@ -107,8 +107,8 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
     /** `night` is 0 in daylight and 1 at full night; it lifts the lamp and window bloom. */
     render(night: number, wetness = 0) {
       bloom.enabled = quality === "cinematic" || night > 0.05 || wetness > 0.25;
-      bloom.strength = 0.16 + 0.55 * night + 0.1 * wetness;
-      bloom.threshold = 0.9 - 0.25 * night;
+      bloom.strength = 0.16 + 0.3 * night + 0.1 * wetness;
+      bloom.threshold = 0.9 - 0.18 * night;
       grade.uniforms.saturation!.value = 1.14 - 0.1 * night - 0.12 * wetness;
       composer.render();
     },

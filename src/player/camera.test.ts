@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { Vector3 } from "three";
 import type { PlayerState } from "../contracts";
 import {
   ThirdPersonCamera,
   composeCameraProbes,
+  constrainCameraBoom,
   createAabbCameraProbe,
   createTerrainCameraProbe,
 } from "./camera";
@@ -98,6 +100,17 @@ describe("ThirdPersonCamera", () => {
     expect(hit).toBeDefined();
     expect(hit ?? 99).toBeLessThan(1.5);
     expect(probe({ x: 0, y: 1.5, z: 0 }, { x: 1, y: 0, z: 0 }, 5)).toBeUndefined();
+  });
+
+  it("pulls a smoothed camera eye in front of a close wall on the same frame", () => {
+    const eye = new Vector3(0, 1.6, 8);
+    const probe = createAabbCameraProbe(
+      [{ min: { x: -3, y: 0, z: 2 }, max: { x: 3, y: 4, z: 4 } }],
+      0,
+    );
+    expect(constrainCameraBoom(eye, { x: 0, y: 1.6, z: 0 }, probe, 0.4)).toBe(true);
+    expect(eye.toArray()).toEqual([0, 1.6, 1.6]);
+    expect(constrainCameraBoom(eye, { x: 0, y: 1.6, z: 0 }, probe, 0.4)).toBe(false);
   });
 
   it("uses the nearest of several probes", () => {

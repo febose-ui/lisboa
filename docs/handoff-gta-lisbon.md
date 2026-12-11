@@ -1,8 +1,8 @@
 # LISBOA overnight handoff — "GTA, but only Lisbon"
 
-Current branch: `overnight/gta-lisbon-dec11-r4`. The overnight work started at `c19e9f2` and
-inherits `overnight/gta-lisbon-dec11`, `overnight/gta-lisbon-dec11-r2` and
-`overnight/gta-lisbon-dec11-r3`. A later thread should
+Current branch: `overnight/gta-lisbon-dec11-r5`. The overnight work started at `c19e9f2` and
+inherits `overnight/gta-lisbon-dec11`, `overnight/gta-lisbon-dec11-r2`,
+`overnight/gta-lisbon-dec11-r3` and `overnight/gta-lisbon-dec11-r4`. A later thread should
 merge the current branch into its new local branch and use this file to pick up the work.
 
 ## How to run the game
@@ -19,7 +19,8 @@ open "http://127.0.0.1:5194/"
 
 Use port 5194 for this worktree. For the smoke variants set
 `LISBOA_SMOKE_ORIGIN=http://127.0.0.1:5194` or stop the dev server to let the smoke start its own
-on port 4173. The older play tools default to port 5181. Set `LISBOA_ORIGIN=http://127.0.0.1:5194`
+on port 4173. **Check `lsof -nP -iTCP:4173` first**: other worktrees on this machine run their own
+smoke servers on 4173, and a smoke started here then silently tests their checkout. The older play tools default to port 5181. Set `LISBOA_ORIGIN=http://127.0.0.1:5194`
 when running them against this checkout. `/?world=lisbon` starts directly in the city,
 `/?world=lisbon&qa=1` exposes the developer controls, and `/?world=fixture` opens the test scene.
 
@@ -36,6 +37,11 @@ Checks (all must pass before a commit): `npm run lint`, `npm run format:check`, 
   Belém using the W15 overlay (fps, frame times, draws, triangles, heap).
 - `node tools/play/coastal-drive.mjs .cache/play/g4 --video` records a continuous real-world
   Baixa → Belém drive, with game-canvas video, snapshots and sampled wheel-contact evidence.
+- `node tools/play/polish.mjs [outDir] [--quick]` — the G12 fresh-player playthrough (credits,
+  onboarding, first mission, punch → wanted → escape, night rain, fall-through recovery, the full
+  Baixa → Belém drive unless `--quick`, and a Tagus sunset).
+- `node tools/play/canvas-views.mjs <outDir> '<json [{name, eye, look, time, weather, quality, car:[x,z,heading], wait}]>'`
+  — game-canvas captures with time/weather/teleport per view (no page or desktop screenshots).
 - `tools/play/geo.mjs name=lat,lon …` — WGS84 → game X/Z (mirrors `src/world/geo.ts`).
 - `window.__lisboaQA.teleport(x, z, heading, drive)` streams the destination first, refuses building
   interiors (snaps to the nearest ground road) and returns where it landed. `sinkCar()` and
@@ -65,7 +71,7 @@ Checks (all must pass before a commit): `npm run lint`, `npm run format:check`, 
 | G9 HUD and UI              | done  | `0df7e2b` |
 | G10 Audio                  | done  | `cfbd177` |
 | G11 Performance            | done  | `a2aacce` |
-| G12 Polish                 | next  |           |
+| G12 Polish                 | done  | see below |
 
 ## G1 play audit (2026-12-10, Apple M4, Chromium + Metal, 1280×720 and 1920×1080)
 
@@ -487,6 +493,49 @@ rendered 1,797 frames in the full Lisbon smoke and 1,787 at Bica. All three
 smokes passed with zero browser errors. Bica also measured 1,787 frames in G10
 on Metal. The G10 full Lisbon smoke used SwiftShader.
 
+## G12 Polish
+
+- **Onboarding.** A new game opens a "First drive" coach (`src/ui/onboarding.ts`): walk, get
+  into the turquoise hatchback (E / controller X), accelerate, brake, then "Start the delivery"
+  launches Dispatch at Dawn. Skip dismisses it; `localStorage lisboa:first-drive` remembers it.
+  English and Portuguese. Hidden under menus and the full map.
+- **Credits.** Title and pause menus have a Credits screen listing the original work and the map
+  and elevation sources (OpenStreetMap, Copernicus, …) with links and licences.
+- **Wet streets.** `src/stubs/lisbon-wet-streets.ts` patches the road and terrain materials:
+  wetness darkens and smooths paving in puddle-shaped patches, reflects the same sky gradient and
+  sun as the Tagus, ripples in rain and, at night, smears lit-window light into warm streaks that
+  follow the viewer's azimuth.
+- **Night balance.** The night street-glow fill was a near-daylight orange; it is now 0.5× (was
+  1.1×) with a less saturated bounce colour, night exposure lift 0.24 (was 0.42) and night bloom
+  0.46 (was 0.71). Narrow Baixa streets now read as night with lit windows instead of sunset.
+  The grade no longer lifts near-black (contrast fades in above luminance 0.015–0.3).
+- **Camera.** The driving camera sits lower and closer at rest and pulls back and widens its FOV
+  (54° → 59°) with speed. The smoothed eye is clamped in front of walls and terrain each frame
+  (`constrainCameraBoom`, also used by the on-foot camera), so it no longer swings through facades.
+- **Fall-through and stuck fixes.** The watchdog remembers the last safe pose (including bridge
+  deck poses), recovers a car that sank into the Tagus or dropped below an unloaded map, and if no
+  nearby ground road is loaded it streams the spawn area before placing the car or player there.
+  Entering a car is blocked during a recovery. Belém Tower now has a foundation so the bastion no
+  longer floats over low water.
+
+Verification (Apple M4, Chromium + Metal, port 5194):
+
+- `node tools/play/polish.mjs .cache/play/g12` (full run, before the final night-light tuning):
+  credits links present, the four onboarding lessons advanced from real key input, the coach
+  started Dispatch at Dawn and it completed (€75). A punch near witnesses gave 1 star; the player
+  escaped on foot and the level returned to 0. Night rain reached wetness > 0.39, `sinkCar()`
+  recovered with tyre contact, and the 6,548 m Baixa → Belém autopilot drive finished with 1,317
+  samples, 0 recoveries, min 2 wheel contacts, min clearance 0.51 m, 45 % integrity. 0 errors.
+- The `--quick` run was repeated after the lighting changes: all stages passed, escape without
+  the staged fallback, 0 errors.
+- Screenshots (committed, 1280 px JPEG): `docs/screenshots/g12/` — `credits`, `first-drive`,
+  `dispatch-pickup`, `wanted`, `escaped`, `wet-baixa`, `night-rain-chase`, `night-praca`,
+  `arrived-belem`, `tagus-sunset`.
+
+Checks: lint, format and build passed. Vitest 704 passed, 1 skipped (90 files). Smokes against
+the 5194 server: fixture 758 frames (SwiftShader), Lisbon 1,800 frames (Metal), Bica 1,800 frames
+(Metal), all with zero console or page errors.
+
 ## Performance baselines
 
 Fixture budget (`npm run perf:budget -- --skip-build`, SwiftShader, before any G11 work): ready
@@ -526,5 +575,5 @@ numbers to drive down for a 2020-class laptop GPU.
 
 ## Next
 
-G12 polish. Refine wet streets, lighting and the camera, then verify onboarding,
-a mission, a police escape and a drive to Belém.
+G1–G12 are done. R5 continues with the highest-impact improvements it can find; see the
+"After G12" section once it exists.

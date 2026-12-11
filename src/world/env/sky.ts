@@ -155,7 +155,7 @@ export function skyPalette(sunAltitudeDeg: number, weather: SkyWeather = {}): Sk
     daylight,
     night,
     sunset,
-    exposure: 1 + 0.42 * night - 0.12 * daylight * overcast,
+    exposure: 1 + 0.24 * night - 0.12 * daylight * overcast,
   };
 }
 

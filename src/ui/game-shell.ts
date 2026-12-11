@@ -4,8 +4,9 @@ import {
   type GameLanguage,
   type GameSettings,
 } from "./game-settings";
+import type { GeoSource } from "../contracts";
 
-type Screen = "title" | "pause" | "settings";
+type Screen = "title" | "pause" | "settings" | "credits";
 type Copy = readonly [en: string, pt: string];
 
 const WORDS: Readonly<Record<string, Copy>> = {
@@ -38,6 +39,12 @@ const WORDS: Readonly<Record<string, Copy>> = {
   space: ["Space", "Espaço"],
   startMap: ["Start / Y", "Start / Y"],
   city: ["City", "Cidade"],
+  credits: ["Credits", "Créditos"],
+  artwork: [
+    "Original LISBOA game, models, environments and music.",
+    "Jogo, modelos, ambientes e música originais de LISBOA.",
+  ],
+  sources: ["Map and elevation sources", "Fontes cartográficas e de altitude"],
 };
 
 export function translate(language: GameLanguage, en: string, pt: string): string {
@@ -48,6 +55,7 @@ interface Options {
   readonly game: HTMLElement;
   readonly initial: GameSettings;
   readonly startOnTitle: boolean;
+  readonly sources: readonly GeoSource[];
   readonly hasSave: () => boolean;
   readonly onStart: (load: boolean) => void;
   readonly onPause: (paused: boolean) => void;
@@ -68,6 +76,7 @@ export function createGameShell(options: Options) {
           <button type="button" data-action="continue" data-copy="continue"></button>
           <button type="button" data-action="new" data-copy="newGame"></button>
           <button type="button" data-action="settings" data-copy="settings"></button>
+          <button type="button" data-action="credits" data-copy="credits"></button>
         </div>
       </section>
       <section data-view="pause" hidden>
@@ -75,6 +84,7 @@ export function createGameShell(options: Options) {
         <div class="game-menu-actions">
           <button type="button" data-action="resume" data-copy="resume"></button>
           <button type="button" data-action="settings" data-copy="settings"></button>
+          <button type="button" data-action="credits" data-copy="credits"></button>
         </div>
       </section>
       <section data-view="settings" hidden>
@@ -106,6 +116,15 @@ export function createGameShell(options: Options) {
         </dl>
         <div class="game-city-settings" hidden><h3 data-copy="city"></h3></div>
       </section>
+      <section data-view="credits" hidden>
+        <header class="game-settings-header">
+          <h2 data-copy="credits"></h2>
+          <button type="button" data-action="back" data-copy="back"></button>
+        </header>
+        <p data-copy="artwork"></p>
+        <h3 data-copy="sources"></h3>
+        <ul class="game-credit-sources"></ul>
+      </section>
     </div>`;
   options.game.append(panel);
   const views = [...panel.querySelectorAll<HTMLElement>("[data-view]")];
@@ -114,6 +133,19 @@ export function createGameShell(options: Options) {
   const continueButton = panel.querySelector<HTMLButtonElement>('[data-action="continue"]')!;
   const dialog = panel.querySelector<HTMLElement>('[role="dialog"]')!;
   const pad = new MenuGamepad();
+  const creditList = panel.querySelector(".game-credit-sources")!;
+  for (const { name, url, license, attribution } of options.sources) {
+    const item = document.createElement("li");
+    const link = document.createElement("a");
+    link.href = url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = name;
+    const detail = document.createElement("span");
+    detail.textContent = `${attribution} · ${license}`;
+    item.append(link, detail);
+    creditList.append(item);
+  }
   options.game.dataset.screen = "play";
   const city = panel.querySelector<HTMLElement>(".game-city-settings");
   if (city && options.game.dataset.developer === "false") {
@@ -125,7 +157,7 @@ export function createGameShell(options: Options) {
   }
   let settings = options.initial;
   let screen: Screen | undefined;
-  let settingsReturn: Screen = "pause";
+  let menuReturn: Screen = "pause";
   let priorFocus: HTMLElement | null = null;
 
   function localize() {
@@ -144,9 +176,9 @@ export function createGameShell(options: Options) {
 
   function focusable() {
     const view = views.find(({ dataset }) => dataset.view === screen);
-    return [...(view?.querySelectorAll<HTMLElement>("button, input, select") ?? [])].filter(
-      (element) => !element.hasAttribute("hidden") && !element.hasAttribute("disabled"),
-    );
+    return [
+      ...(view?.querySelectorAll<HTMLElement>("button, input, select, a[href]") ?? []),
+    ].filter((element) => !element.hasAttribute("hidden") && !element.hasAttribute("disabled"));
   }
 
   function show(next?: Screen) {
@@ -171,7 +203,7 @@ export function createGameShell(options: Options) {
   }
 
   function back() {
-    if (screen === "settings") show(settingsReturn);
+    if (screen === "settings" || screen === "credits") show(menuReturn);
     else if (screen === "pause") show();
     else if (!screen && !options.closeMap()) show("pause");
   }
@@ -188,8 +220,12 @@ export function createGameShell(options: Options) {
         show();
         break;
       case "settings":
-        settingsReturn = screen === "title" ? "title" : "pause";
+        menuReturn = screen === "title" ? "title" : "pause";
         show("settings");
+        break;
+      case "credits":
+        menuReturn = screen === "title" ? "title" : "pause";
+        show("credits");
         break;
       case "back":
         back();

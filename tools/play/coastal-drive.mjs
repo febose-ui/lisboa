@@ -1,39 +1,15 @@
 import assert from "node:assert/strict";
 import { createWriteStream } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { finished } from "node:stream/promises";
 import { join } from "node:path";
 import { chromium } from "@playwright/test";
+import { planCoastalDrive } from "./coastal-route.mjs";
 
 const origin = process.env.LISBOA_ORIGIN ?? "http://127.0.0.1:5183";
 const output = process.argv[2] ?? ".cache/play/g4";
 const video = process.argv.includes("--video");
 const speed = Number(process.env.LISBOA_DRIVE_SPEED ?? 16);
-const start = { x: -44, z: 104 };
-const goal = { x: -5925, z: 1160 };
-const raw = JSON.parse(await readFile("public/lisbon/road-graph.json", "utf8"));
-const metadata = JSON.parse(await readFile("public/lisbon/road-metadata.json", "utf8"));
-const restricted = new Set(metadata.restrictedWays);
-const checkedDecks = new Set(metadata.gradeCheckedElevatedWays);
-const edges = raw.edges.filter((edge) => {
-  const way = /^(?:ramp:)?(way\/\d+)/u.exec(edge.id)?.[1];
-  return (
-    edge.lanes > 0 &&
-    !edge.tunnel &&
-    edge.class !== "pedestrian" &&
-    edge.class !== "path" &&
-    !restricted.has(way) &&
-    (!edge.bridge || checkedDecks.has(way)) &&
-    edge.points.some(({ x, z }) => x > -6390 && x < 90 && z > -175 && z < 1500)
-  );
-});
-const ids = new Set(edges.flatMap(({ from, to }) => [from, to]));
-const data = {
-  edges,
-  nodes: raw.nodes.filter(({ id }) => ids.has(id)),
-  junctions: [],
-  trafficLights: [],
-};
 await mkdir(output, { recursive: true });
 
 const browser = await chromium.launch({
@@ -61,35 +37,11 @@ try {
       ? gl.getParameter(extension.UNMASKED_RENDERER_WEBGL)
       : gl.getParameter(gl.RENDERER);
   });
-  const route = await page.evaluate(
-    async ({ data, start, goal }) => {
-      const { createRoadGraph } = await import("/src/world/roads/graph.ts");
-      const { planRoute } = await import("/src/ui/route.ts");
-      const graph = createRoadGraph(data);
-      const route = planRoute(graph, start, goal);
-      const streets = [
-        ...new Set(route.edgeIds.map((id) => graph.edges.get(id)?.name).filter(Boolean)),
-      ];
-      return { status: route.status, points: route.points, streets, distance: route.distanceM };
-    },
-    { data, start, goal },
-  );
-  assert.equal(route.status, "ok");
-  assert(
-    route.distance > 5700 && route.distance < 7000,
-    `Unexpected route length ${route.distance}`,
-  );
+  const route = await planCoastalDrive(page);
   path = route.points;
   streetNames = route.streets;
   const finish = path.at(-1);
-  const [a, b] = path;
-  const length = Math.hypot(b.x - a.x, b.z - a.z);
-  const offset = Number(process.env.LISBOA_DRIVE_OFFSET ?? 1.2);
-  const entry = {
-    x: a.x - ((b.z - a.z) * offset) / length,
-    z: a.z + ((b.x - a.x) * offset) / length,
-    heading: Math.atan2(a.x - b.x, a.z - b.z),
-  };
+  const { entry, offset } = route;
   console.log(`${renderer}\n${route.distance.toFixed(1)} m · ${streetNames.join(" → ")}`);
   await page.evaluate(
     ({ x, z, heading }) => window.__lisboaQA.teleport(x, z, heading, true),

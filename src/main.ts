@@ -16,6 +16,7 @@ import {
   type GameSettings,
 } from "./ui/game-settings";
 import type { GameShell } from "./ui/game-shell";
+import type { createOnboarding } from "./ui/onboarding";
 import type { MovingSound } from "./audio";
 import "./style.css";
 
@@ -67,6 +68,7 @@ async function boot() {
   const keys = new Set<string>();
   let language = preferences.language;
   let shell: GameShell | undefined;
+  let onboarding: ReturnType<typeof createOnboarding> | undefined;
   const tr = (en: string, pt: string) => (language === "pt-PT" ? pt : en);
   function loadingStage(progress: number, en: string, pt: string) {
     if (loadingProgress) {
@@ -191,6 +193,7 @@ async function boot() {
     paused ||= Boolean(shell?.active);
     inputSource?.setPaused(paused);
     audio?.setPaused(paused);
+    onboarding?.setCovered(paused);
     const hud = document.querySelector<HTMLElement>(".drive-hud");
     if (hud) hud.hidden = paused;
   }
@@ -324,6 +327,7 @@ async function boot() {
     audio?.setLanguage(language);
     roadMap?.setLanguage(language);
     missions?.setLanguage(language);
+    onboarding?.setLanguage(language);
     if (walkers)
       inputSource?.mapper.configure({
         sensitivity: walkers.DEFAULT_INPUT_MAPPING.sensitivity * settings.sensitivity,
@@ -383,15 +387,23 @@ async function boot() {
   }
   if (real) {
     const { createGameShell } = await import("./ui/game-shell");
+    if (startOnTitle) {
+      const { createOnboarding } = await import("./ui/onboarding");
+      onboarding = createOnboarding(game, () => missions?.startDelivery() ?? false);
+    }
     const initial = { ...preferences, quality: graphicsQuality };
     shell = createGameShell({
       game,
       initial,
       startOnTitle,
+      sources: world?.sources ?? [],
       hasSave: () => missions?.hasSave() ?? false,
       onStart(load) {
         if (load) missions?.continueGame();
-        else missions?.newGame();
+        else {
+          missions?.newGame();
+          onboarding?.start(player.state.position);
+        }
       },
       onPause(paused) {
         setGamePaused(paused);
@@ -522,6 +534,7 @@ async function boot() {
     return best;
   }
   function interactWithCar() {
+    if (travelling) return;
     if (ridingBica || ride) return;
     if (walker?.motion.action === "knockdown" || walker?.motion.climbing) return;
     if (vehicle.state.driverId) {
@@ -648,34 +661,88 @@ async function boot() {
       travelling = false;
     }
   }
-  /**
-   * Puts the car back on the nearest ground-level road. Used by B (reset), the
-   * fall-through watchdog and the stuck-in-a-building check.
-   */
+  let safeVehicle: { id: string; position: Vec3; heading: number; onDeck: boolean } | undefined;
+  let safePlayer = player.state.position;
+
+  function recoverThroughSpawn(reset: (position: Vec3, heading: number) => void) {
+    if (travelling) return;
+    travelling = true;
+    void streamer
+      .update(spawn)
+      .then(() => {
+        const y = terrain.getHeightAt(spawn.x, spawn.z);
+        if (y === undefined) return;
+        lastStreamFocus = spawn;
+        reset({ ...spawn, y }, heading);
+      })
+      .catch(() =>
+        flash(
+          tr(
+            "Could not load a recovery point",
+            "Não foi possível carregar um ponto de recuperação",
+          ),
+        ),
+      )
+      .finally(() => {
+        travelling = false;
+      });
+  }
+
+  /** Use the recent deck pose or the nearest loaded road for vehicle recovery. */
   function recoverVehicle(message: string) {
+    const recovering = motor;
+    if (!recovering) return;
     const v = vehicle.state;
-    const spot =
-      nearestRoad(streamer.loaded.values(), v.position, { groundOnly: true, maxDistance: 300 }) ??
-      undefined;
-    const place = spot
-      ? { x: spot.x, y: 0, z: spot.z }
-      : { x: v.position.x, y: 0, z: v.position.z };
-    // Keep the travel direction when the road runs roughly the same way.
-    const heading =
-      spot && Math.cos(spot.heading - v.heading) < 0
-        ? spot.heading + Math.PI
-        : (spot?.heading ?? v.heading);
-    motor?.reset({ ...place, y: groundHeight(place) }, heading);
-    recoveries++;
-    flash(message);
+    const reset = (position: Vec3, yaw: number) => {
+      if (motor !== recovering || recovering.disposed) return;
+      recovering.reset(position, yaw);
+      recoveries++;
+      flash(message);
+    };
+    const remembered = safeVehicle?.id === recovering.id ? safeVehicle : undefined;
+    if (
+      remembered?.onDeck &&
+      Math.hypot(v.position.x - remembered.position.x, v.position.z - remembered.position.z) < 18 &&
+      terrain.getHeightAt(remembered.position.x, remembered.position.z) !== undefined
+    ) {
+      reset(remembered.position, remembered.heading);
+      return;
+    }
+    const road = nearestRoad(streamer.loaded.values(), v.position, {
+      groundOnly: true,
+      maxDistance: 300,
+    });
+    const spot = road ?? remembered?.position;
+    if (spot) {
+      const y = terrain.getHeightAt(spot.x, spot.z);
+      if (y !== undefined) {
+        const yaw = road?.heading ?? remembered?.heading ?? v.heading;
+        reset({ x: spot.x, y, z: spot.z }, Math.cos(yaw - v.heading) < 0 ? yaw + Math.PI : yaw);
+        return;
+      }
+    }
+    const y = terrain.getHeightAt(v.position.x, v.position.z);
+    if (y !== undefined && !insideBuilding(streamer.loaded.values(), v.position))
+      reset({ ...v.position, y }, v.heading);
+    else recoverThroughSpawn(reset);
   }
   function recoverPlayer(message: string) {
     const p = player.state.position;
-    const spot = nearestRoad(streamer.loaded.values(), p, { groundOnly: true, maxDistance: 300 });
-    const place = spot ? { x: spot.x, y: 0, z: spot.z } : { x: p.x, y: 0, z: p.z };
-    player.teleport({ ...place, y: groundHeight(place) }, player.state.heading);
-    recoveries++;
-    flash(message);
+    const reset = (position: Vec3, yaw: number) => {
+      player.teleport(position, yaw);
+      if (chase) {
+        chase.yaw = yaw;
+        chase.snap(player.state);
+      }
+      recoveries++;
+      flash(message);
+    };
+    const spot =
+      nearestRoad(streamer.loaded.values(), p, { groundOnly: true, maxDistance: 300 }) ??
+      safePlayer;
+    const y = terrain.getHeightAt(spot.x, spot.z);
+    if (y === undefined) recoverThroughSpawn(reset);
+    else reset({ x: spot.x, y, z: spot.z }, player.state.heading);
   }
   let recoveries = 0;
   let locationTimer = 0;
@@ -734,13 +801,21 @@ async function boot() {
   let cameraOverride: { eye: [number, number, number]; look: [number, number, number] } | undefined;
   let missingGround = 0;
   let watchdogTimer = 0;
+  const submerged = (position: Vec3) => {
+    const environment = world?.environment;
+    return (
+      environment !== undefined &&
+      position.y < environment.state.waterLevel - 0.9 &&
+      environment.shoreField?.isWater(position.x, position.z) === true
+    );
+  };
   /** Catches the car or the player under the terrain or inside a building footprint. */
   function watchdog(seconds: number, driving: boolean) {
     watchdogTimer += seconds;
     if (watchdogTimer < 0.5 || travelling || ridingBica || ride || !streamed) return;
     watchdogTimer = 0;
     const pose = motor?.pose;
-    if (pose) {
+    if (motor && pose) {
       const ground = terrain.getHeightAt(pose.position.x, pose.position.z);
       const fell = ground !== undefined && pose.position.y < ground - 5;
       const tunnel = nearestRoad(streamer.loaded.values(), pose.position, {
@@ -756,21 +831,33 @@ async function boot() {
           contacts?.isDeck(wheel.contactColliderHandle),
       );
       const atStreet = ground !== undefined && pose.position.y < ground + 4 && !onDeck;
-      if (
-        (fell && !tunnel) ||
-        (atStreet && insideBuilding(streamer.loaded.values(), pose.position))
-      ) {
-        if (driving || fell) recoverVehicle(fell ? "Recovered the car to the road" : "Car freed");
-      }
+      const inWall = atStreet && insideBuilding(streamer.loaded.values(), pose.position);
+      const missingBelowMap = driving && ground === undefined && pose.position.y < -15;
+      const water = driving && submerged(pose.position);
+      if ((fell && !tunnel) || missingBelowMap || water || (inWall && driving))
+        recoverVehicle(tr("Recovered the car", "Veículo recuperado"));
+      else if (
+        driving &&
+        !fell &&
+        !inWall &&
+        pose.up.y > 0.5 &&
+        pose.wheels.filter((wheel) => wheel.contact).length >= 2
+      )
+        safeVehicle = {
+          id: motor.id,
+          position: pose.groundPosition,
+          heading: motor.state.heading,
+          onDeck,
+        };
     }
     if (!driving && walker) {
       const p = player.state.position;
       const ground = terrain.getHeightAt(p.x, p.z);
-      if (
-        ground !== undefined &&
-        (p.y < ground - 5 || (p.y < ground + 4 && insideBuilding(streamer.loaded.values(), p)))
-      )
-        recoverPlayer("Back on the street");
+      const inWall =
+        ground !== undefined && p.y < ground + 4 && insideBuilding(streamer.loaded.values(), p);
+      if (inWall || submerged(p) || p.y < (ground ?? -10) - 5)
+        recoverPlayer(tr("Back on the street", "De volta à rua"));
+      else if (walker.motion.grounded && ground !== undefined) safePlayer = p;
     }
   }
   /** Rights the car in place, as when it has rolled onto its roof or side. */
@@ -865,6 +952,11 @@ async function boot() {
 
   const target = new Vector3();
   const cameraPosition = new Vector3();
+  const vehicleCameraPivot = new Vector3();
+  const vehicleCameraProbe = walkers?.composeCameraProbes(
+    contacts?.obstacleProbe,
+    walkers.createTerrainCameraProbe(terrain),
+  );
   let elapsed = performance.now();
   let accumulator = 0;
   let frames = 0;
@@ -1122,6 +1214,14 @@ async function boot() {
       motors.syncVehicleVisual(motorVisual, motorPose);
       motorVisual.updateDamage(motor, frameSeconds);
     }
+    onboarding?.update({
+      position: p,
+      driving,
+      speed: Math.abs(v.speedMps),
+      braking: braking || handbrake,
+      missionActive: missions?.snapshot.mission.status === "active",
+      hide: Boolean(roadMap?.open),
+    });
     const daylightNow = world?.environment?.state.daylight ?? 1;
     const lamps = Math.min(1, Math.max(0, (0.5 - daylightNow) / 0.3));
     motors?.setVehicleReflections(0.12 + 0.88 * daylightNow);
@@ -1277,15 +1377,20 @@ async function boot() {
     const viewHeading = actor.heading + (driving && !lookBack ? carLook : 0);
     const forwardX = -Math.sin(viewHeading) * facing;
     const forwardZ = -Math.cos(viewHeading) * facing;
-    const cameraDistance = aerial ? 150 : (ride?.camera.distance ?? 8);
+    const speedCamera = driving ? Math.min(1, Math.abs(v.speedMps) / 30) : 0;
+    const cameraDistance = aerial ? 150 : (ride?.camera.distance ?? 7.1 + speedCamera * 1.4);
     const targetDistance = aerial ? 80 : 2;
     target.set(p.x + forwardX * targetDistance, height + 1.4, p.z + forwardZ * targetDistance);
     cameraPosition.set(
       p.x - forwardX * cameraDistance,
-      height + (aerial ? 145 : (ride?.camera.height ?? 5.2) + (driving ? carPitch * 4 : 0)),
+      height +
+        (aerial
+          ? 145
+          : (ride?.camera.height ?? 4.1 + speedCamera * 0.8) + (driving ? carPitch * 4 : 0)),
       p.z - forwardZ * cameraDistance,
     );
     if (panorama && (forward !== 0 || (steer !== 0 && !walking) || driving)) panorama = undefined;
+    let cameraShortened = false;
     if (panorama) {
       panorama.t += frameSeconds;
       const yaw = panorama.heading + Math.sin(panorama.t * 0.3) * 0.6;
@@ -1309,8 +1414,24 @@ async function boot() {
         camera.position.distanceToSquared(cameraPosition) > 130 ** 2
       )
         camera.position.copy(cameraPosition);
-      else camera.position.lerp(cameraPosition, 1 - Math.exp(-6 * frameSeconds));
+      else camera.position.lerp(cameraPosition, 1 - Math.exp(-7 * frameSeconds));
+      if (driving && !aerial) {
+        vehicleCameraPivot.set(p.x, height + 1.55, p.z);
+        cameraShortened =
+          walkers?.constrainCameraBoom(
+            camera.position,
+            vehicleCameraPivot,
+            vehicleCameraProbe,
+            0.38,
+          ) ?? false;
+      }
       camera.lookAt(target);
+    }
+    const nextFov = 54 + (!cameraOverride && !aerial && !panorama ? speedCamera * 5 : 0);
+    const fov = camera.fov + (nextFov - camera.fov) * (1 - Math.exp(-4 * frameSeconds));
+    if (Math.abs(fov - camera.fov) > 0.025) {
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
     }
     lookingBack = lookBack;
     const minutes = Math.floor(clock.state.timeOfDay * 60);
@@ -1384,6 +1505,10 @@ async function boot() {
       game!.dataset.waterChunks = String(environment.waterChunks);
       game!.dataset.sunElevation = environment.sun.altitude.toFixed(2);
       game!.dataset.weather = clock.state.weather.kind;
+      if (search.has("qa")) {
+        game!.dataset.wetness = environment.wetness.toFixed(3);
+        game!.dataset.cameraShortened = String(cameraShortened);
+      }
       game!.dataset.windowGlow = (windowGlow ?? 0).toFixed(2);
     }
     if (landmarks) game!.dataset.landmarks = landmarks.loaded.join(",");

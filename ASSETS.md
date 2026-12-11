@@ -40,3 +40,8 @@ advertisements and DJ copy generated in the browser. The game ships no audio sam
 The four azulejo masks in the runtime texture atlas and the distant building and
 tree silhouettes use original LISBOA geometry and patterns. Building placement
 and surveyed colours still come from OpenStreetMap.
+
+The first-drive coach, credits screen and wet-street reflection shader are original
+LISBOA work. The credits screen lists the map and elevation sources from the world
+manifest with their licences. G12 screenshots in `docs/screenshots/g12/` are captures
+of the game canvas.
