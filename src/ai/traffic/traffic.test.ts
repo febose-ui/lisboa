@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { GameClock, RoadGraph, Vec2 } from "../../contracts";
 import { createTrafficSystem } from "./system";
-import { createTrafficFixture, type TrafficFixtureKind } from "./fixtures";
+import { createFixtureRoadGraph, createTrafficFixture, type TrafficFixtureKind } from "./fixtures";
 import type { TrafficConfig, TrafficState, TrafficSystem } from "./types";
 
 const DT = 1 / 60;
@@ -219,6 +219,93 @@ describe("police pursuit control", () => {
     expect(unit.position.z).toBeLessThan(-64);
     expect(Math.hypot(unit.position.x - suspect.x, unit.position.z - suspect.z)).toBeGreaterThan(3);
     expect(unit.speedMps).toBeLessThan(4);
+  });
+
+  it("contraflows cautiously on a one-way street only during an emergency response", () => {
+    const fixture = createTrafficFixture("straight", { hour: 8 });
+    const graph = createFixtureRoadGraph({
+      ...fixture.data,
+      edges: fixture.data.edges.map((edge) => ({ ...edge, oneway: "forward" as const })),
+    });
+    const system = createTrafficSystem({
+      graph,
+      vehicles: fixture.vehicles,
+      clock: fixture.clock,
+      seed: 7,
+      config: { maxVehicles: 0 },
+    });
+    const id = system.spawn({
+      edgeId: "straight:road",
+      direction: "forward",
+      lane: 0,
+      distanceM: 392,
+      type: "police",
+    })!;
+    system.setPoliceOrder(id, {
+      mode: "search",
+      position: { x: 0, z: -20 },
+      suspectSpeedMps: 0,
+    });
+
+    step(system, fixture.clock, 3, { x: 0, z: -380 });
+    const unit = system.state.vehicles.find((vehicle) => vehicle.id === id);
+    expect(unit?.edgeId).toBe("straight:road");
+    expect(unit?.direction).toBe("reverse");
+    expect(unit?.targetSpeedMps).toBeLessThanOrEqual(5.7);
+  });
+
+  it("uses a pedestrian street at walking pace only while responding", () => {
+    const makeSystem = () => {
+      const fixture = createTrafficFixture("grid", { hour: 8 });
+      const graph = createFixtureRoadGraph({
+        ...fixture.data,
+        edges: fixture.data.edges.map((edge) =>
+          edge.id === "grid:v:1:1"
+            ? { ...edge, class: "pedestrian" as const, lanes: 0, speedKph: 0 }
+            : edge,
+        ),
+      });
+      return {
+        ...fixture,
+        system: createTrafficSystem({
+          graph,
+          vehicles: fixture.vehicles,
+          clock: fixture.clock,
+          seed: 31,
+          config: { maxVehicles: 0 },
+        }),
+      };
+    };
+
+    const policeRun = makeSystem();
+    const police = policeRun.system.spawn({
+      edgeId: "grid:h:0:1",
+      direction: "forward",
+      lane: 0,
+      distanceM: 52,
+      type: "police",
+    })!;
+    policeRun.system.setPoliceOrder(police, {
+      mode: "search",
+      position: { x: 60, z: 70 },
+      suspectSpeedMps: 0,
+    });
+    step(policeRun.system, policeRun.clock, 4.5, { x: 60, z: 60 });
+    const unit = policeRun.system.state.vehicles.find((vehicle) => vehicle.id === police);
+    expect(unit?.edgeId).toBe("grid:v:1:1");
+    expect(unit?.targetSpeedMps).toBeLessThanOrEqual(5.3);
+
+    const civilianRun = makeSystem();
+    const civilian = civilianRun.system.spawn({
+      edgeId: "grid:h:0:1",
+      direction: "forward",
+      lane: 0,
+      distanceM: 52,
+      type: "hatchback",
+    })!;
+    step(civilianRun.system, civilianRun.clock, 4.5, { x: 60, z: 60 });
+    const car = civilianRun.system.state.vehicles.find((vehicle) => vehicle.id === civilian);
+    expect(car?.edgeId).not.toBe("grid:v:1:1");
   });
 
   it("turns from the closest node onto the street the suspect is actually on", () => {

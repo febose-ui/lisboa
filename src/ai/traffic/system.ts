@@ -127,9 +127,13 @@ function allowedDirections(edge: RoadEdge): readonly TrafficDirection[] {
   return ["forward", "reverse"];
 }
 
-function directionFromNode(edge: RoadEdge, nodeId: string): TrafficDirection | undefined {
-  if (edge.from === nodeId && edge.oneway !== "reverse") return "forward";
-  if (edge.to === nodeId && edge.oneway !== "forward") return "reverse";
+function directionFromNode(
+  edge: RoadEdge,
+  nodeId: string,
+  emergency = false,
+): TrafficDirection | undefined {
+  if (edge.from === nodeId && (edge.oneway !== "reverse" || emergency)) return "forward";
+  if (edge.to === nodeId && (edge.oneway !== "forward" || emergency)) return "reverse";
   return undefined;
 }
 
@@ -183,7 +187,8 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     type: VehicleType,
     manual: boolean,
   ): string | undefined {
-    if (!isDrivableRoad(edge.class)) return undefined;
+    if (!isDrivableRoad(edge.class) && !(type === "police" && edge.class === "pedestrian"))
+      return undefined;
     if (!allowedDirections(edge).includes(direction)) return undefined;
     const mapped = directionalLanes(edge);
     const laneCount = laneCountFor(edge, direction, mapped);
@@ -255,11 +260,31 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     return result;
   }
 
+  function policeCanUse(member: TrafficMember, edge: RoadEdge): boolean {
+    return (
+      edge.class === "pedestrian" &&
+      member.type === "police" &&
+      (member.policeOrder !== undefined || member.edge.class === "pedestrian")
+    );
+  }
+
   function chooseNextEdge(
     member: TrafficMember,
   ): { edge: RoadEdge; direction: TrafficDirection } | undefined {
     const nodeId = member.exitNodeId;
-    let candidates = graph.outgoing(nodeId).filter((edge) => isDrivableRoad(edge.class));
+    const emergency = member.type === "police" && member.policeOrder !== undefined;
+    let candidates = graph
+      .outgoing(nodeId)
+      .filter((edge) => isDrivableRoad(edge.class) || policeCanUse(member, edge));
+    if (emergency) {
+      const seen = new Set(candidates.map(({ id }) => id));
+      for (const edge of graph.edges.values()) {
+        if (seen.has(edge.id) || (edge.from !== nodeId && edge.to !== nodeId)) continue;
+        if (!isDrivableRoad(edge.class) && !policeCanUse(member, edge)) continue;
+        candidates.push(edge);
+        seen.add(edge.id);
+      }
+    }
     if (candidates.length === 0) return undefined;
     if (member.policeOrder) {
       const start = graph.nodes.get(nodeId)?.position;
@@ -269,7 +294,7 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
           maxExpansions: 1000,
         });
         const edge = candidates.find(({ id }) => id === route.edgeIds[0]);
-        const direction = edge && directionFromNode(edge, nodeId);
+        const direction = edge && directionFromNode(edge, nodeId, emergency);
         if (edge && direction) return { edge, direction };
         // Already at the node closest to the suspect: turn into the street they are on.
         if (route.edgeIds.length === 0) {
@@ -277,7 +302,7 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
           let best: { edge: RoadEdge; direction: TrafficDirection } | undefined;
           let bestDistance = 60;
           for (const candidate of candidates) {
-            const way = directionFromNode(candidate, nodeId);
+            const way = directionFromNode(candidate, nodeId, emergency);
             if (!way) continue;
             const distance = distanceToPolyline(candidate.points, target);
             if (distance >= bestDistance) continue;
@@ -307,7 +332,7 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     const weighted = weightCandidates(candidates, member.edge);
     const pick = weighted[Math.min(weighted.length - 1, Math.floor(random() * weighted.length))];
     if (!pick) return undefined;
-    const direction = directionFromNode(pick, nodeId);
+    const direction = directionFromNode(pick, nodeId, emergency);
     if (!direction) return undefined;
     return { edge: pick, direction };
   }
@@ -522,7 +547,11 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
 
     const remaining = Math.max(0, member.path.lengthM - member.distanceM);
     const speed = Math.max(0, state.speedMps);
-    const cruise = cruiseSpeedMps(member.edge, member.type, weatherFactor);
+    const contraflow = !allowedDirections(member.edge).includes(member.direction);
+    const emergencyStreet = member.type === "police" && member.edge.class === "pedestrian";
+    const cruise = emergencyStreet
+      ? Math.max(cruiseSpeedMps(member.edge, member.type, weatherFactor), 4.8 * weatherFactor)
+      : cruiseSpeedMps(member.edge, member.type, weatherFactor);
     const profile = vehicleProfile(member.type);
     const hazard = assessTrafficHazards(
       state,
@@ -531,6 +560,8 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     );
     let desired = hazard.closeBehind ? cruise * 1.14 : cruise;
     if (order) desired = order.mode === "search" ? cruise * 0.75 : Math.max(12, cruise * 1.4);
+    if (emergencyStreet) desired = Math.min(desired, 5.2 * weatherFactor);
+    if (contraflow) desired = Math.min(desired, 5.6 * weatherFactor);
     let reason: TrafficWaitReason = "none";
     const limit = (value: number, why: TrafficWaitReason) => {
       if (value < desired - 1e-6) {

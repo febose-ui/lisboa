@@ -570,8 +570,25 @@ Verification on this worktree (Apple M4, Chromium + Metal for the live consequen
   console or page errors. These Lisbon/Bica runs used the smoke tool's software renderer on a loaded
   machine, so their frame counts are not GPU performance measurements.
 
-Known limitation: patrol cars can still loiter or queue on the wider road network while foot officers
-complete a close-range arrest; their long-range routing remains a police-traffic improvement target.
+### Police emergency street access (R6 follow-up)
+
+- Pedestrian streets are part of the streamed traffic navigation graph, but only dispatched police
+  (or a police car already leaving one) may use them. Civilian spawning and routing still reject
+  them. Emergency speed there is capped at about walking pace.
+- Dispatched police may contraflow a one-way street cautiously when the legal one-way network cannot
+  reach the suspect. This is limited to active police orders and capped at 5.6 m/s; normal traffic
+  still follows serialized directions.
+- Unmarked single-lane and pedestrian streets now centre the vehicle path instead of offsetting it
+  half a lane into the facade. This was a general lane-geometry bug affecting narrow Lisbon streets.
+
+Verification: the new fixture tests cover pedestrian-street access, civilian exclusion and emergency
+contraflow. The live consequences run still completed detention and hospital discharge with zero
+browser errors (`.cache/play/consequences-centred/`). `npm run lint`, `npm run format:check`,
+`npm run build` and `npm test` passed (727 passed, 1 skipped, 93 files). Smokes passed: fixture
+1,149 frames, Lisbon 174 frames and Bica 229 frames over 30 s each.
+
+Baixa's pedestrian core can still leave patrol cars tens of metres from the suspect at physical
+access boundaries; foot officers are the intended final approach there.
 
 ## Performance baselines
 

@@ -65,7 +65,7 @@ export function laneOffsetFor(
     const dividerOffset = (opposingCount - (mapped.forward + mapped.reverse) / 2) * laneWidthM;
     return dividerOffset + (index + 0.5) * laneWidthM;
   }
-  if (edge.oneway === "both") return (index + 0.5) * laneWidthM;
+  if (edge.oneway === "both") return edge.lanes <= 1 ? 0 : (index + 0.5) * laneWidthM;
   return (index + 0.5 - count / 2) * laneWidthM;
 }
 

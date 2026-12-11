@@ -6,7 +6,9 @@ Overnight R6 update: police consequences are live. Patrol cars deploy foot offic
 the player; detention releases at real PSP stations with a fine, severe injury discharges at real
 hospitals with a bill, and crash injury/health regeneration are wired through missions. The current
 verification baseline is 725 passing tests plus one skip, with fixture, Lisbon and Bica browser
-smokes green.
+smokes green. A follow-up keeps civilians off pedestrian streets while allowing dispatched police
+low-speed emergency access and cautious one-way contraflow; unmarked single-lane traffic is now
+centred correctly. The test baseline is 727 passing plus one skip.
 
 | Worker          | Branch            | Round 1 state                      | Merged / blocker                                                                                                                                                                              |
 | --------------- | ----------------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

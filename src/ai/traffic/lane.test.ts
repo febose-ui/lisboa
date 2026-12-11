@@ -38,6 +38,8 @@ describe("lane geometry", () => {
   it("keeps two-way lanes on the right of travel and reverses the side", () => {
     const straight = edge({ lanes: 2 });
     expect(laneOffsetFor(straight, "forward", 0, 3)).toBe(1.5);
+    expect(laneOffsetFor(edge({ lanes: 1 }), "forward", 0, 3)).toBe(0);
+    expect(laneOffsetFor(edge({ lanes: 0 }), "forward", 0, 3)).toBe(0);
     const forward = createLanePath(straight, "forward", 0, 3);
     const reverse = createLanePath(straight, "reverse", 0, 3);
     expect(forward.points[0]?.x).toBeCloseTo(1.5, 6);

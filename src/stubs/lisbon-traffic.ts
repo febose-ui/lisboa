@@ -109,22 +109,25 @@ export function createLisbonTraffic(
       markers.push(...(signals[chunk.id] ?? []));
       for (const edge of chunk.roads) {
         const way = /^(?:ramp:)?(way\/\d+)/u.exec(edge.id)?.[1];
+        const policeAccess = edge.class === "pedestrian";
         if (
           edge.bridge ||
           edge.id.startsWith("ramp:") ||
           (way && restrictedWays.has(way)) ||
           edge.tunnel ||
-          !edge.lanes ||
-          edge.class === "path" ||
-          edge.class === "pedestrian"
+          (!edge.lanes && !policeAccess) ||
+          edge.class === "path"
         )
           continue;
         const first = edge.points[0];
         const last = edge.points.at(-1);
         if (!first || !last) continue;
+        const graphEdge = policeAccess
+          ? { ...edge, oneway: "both" as const, speedKph: Math.max(10, edge.speedKph) }
+          : edge;
         nodes.set(edge.from, { id: edge.from, position: first });
         nodes.set(edge.to, { id: edge.to, position: last });
-        edges.set(edge.id, edge);
+        edges.set(edge.id, graphEdge);
       }
     }
     const mapped = mapTrafficJunctions(nodes, edges.values(), markers);
