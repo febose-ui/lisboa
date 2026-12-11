@@ -71,7 +71,7 @@ export function createLisbonTraffic(
       return way ? laneDirections.get(way) : undefined;
     },
     config: {
-      maxVehicles: 13,
+      maxVehicles: 18,
       spawnsPerUpdate: 1,
       spawnClearanceM: 34,
       spawnRadiusM: 165,

@@ -1686,6 +1686,9 @@ async function boot() {
       get tramPassengers() {
         return crowd?.passengers;
       },
+      get crowdTiles() {
+        return crowd?.tiles;
+      },
       /** Tram 28E cars and the current ride, for transit audits. */
       get transit() {
         if (!transit) return undefined;
@@ -1723,6 +1726,15 @@ async function boot() {
         return { x: q.x - q.tz * side, z: q.z + q.tx * side, heading: Math.atan2(-q.tx, -q.tz) };
       },
       /** Car chassis position, speed and wheel contacts for drive audits. */
+      get camera() {
+        const { x, y, z } = camera.position;
+        return {
+          x: +x.toFixed(2),
+          y: +y.toFixed(2),
+          z: +z.toFixed(2),
+          fov: +camera.fov.toFixed(1),
+        };
+      },
       get car() {
         const pose = motor?.pose;
         if (!pose) return undefined;

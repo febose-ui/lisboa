@@ -225,30 +225,44 @@ function buildCar(spec: VehicleSpec, paint: SculptedPaint, sedan: boolean): Scul
     box(group, paint.trim, [0.04, 0.08, hz * 1.1], [side * (hx - 0.005), sill + 0.06, 0]);
   }
 
-  // Bumpers, grille, plates and lamps.
-  box(group, paint.trim, [width * 1.0, 0.2, 0.16], [0, groundY + 0.3, -hz + 0.02]);
-  box(group, paint.trim, [width * 1.0, 0.2, 0.16], [0, groundY + 0.3, hz - 0.02]);
-  box(group, paint.trim, [width * 0.42, 0.12, 0.04], [0, groundY + 0.56, -hz - 0.02]);
-  box(group, paint.accent, [0.42, 0.1, 0.02], [0, groundY + 0.3, -hz - 0.07]);
-  box(group, paint.accent, [0.42, 0.1, 0.02], [0, groundY + 0.42, hz + 0.04]);
+  // Bumpers, grille, plates and lamps. The bevelled profile bulges ~0.09 m past
+  // the nominal nose and tail, so fittings sit on that skin rather than inside it.
+  const nose = -hz - 0.09;
+  const tail = hz + 0.09;
+  box(group, paint.trim, [width * 1.02, 0.22, 0.14], [0, groundY + 0.3, nose + 0.05]);
+  box(group, paint.trim, [width * 1.02, 0.22, 0.14], [0, groundY + 0.3, tail - 0.05]);
+  box(group, paint.trim, [width * 0.42, 0.12, 0.04], [0, groundY + 0.56, nose - 0.01]);
+  box(group, paint.chrome, [width * 0.44, 0.018, 0.045], [0, groundY + 0.62, nose - 0.012]);
+  box(group, paint.accent, [0.42, 0.1, 0.02], [0, groundY + 0.3, nose - 0.03]);
+  box(group, paint.accent, [0.42, 0.1, 0.02], [0, groundY + 0.5, tail + 0.01]);
+  // Rear spoiler lip over the screen, and a tailgate handle.
+  if (!sedan) {
+    box(group, paint.roof, [width * 0.8, 0.05, 0.2], [0, roof - 0.01, roofRear + 0.06], -0.18);
+    box(group, paint.trim, [0.02, 0.36, 0.02], [0.05, belt + 0.18, hz * 0.8 + 0.03], -0.95);
+  }
+  box(group, paint.chrome, [0.3, 0.03, 0.02], [0, belt - 0.24, tail + 0.0]);
   const headlights: THREE.Mesh[] = [];
   const taillights: THREE.Mesh[] = [];
   for (const side of [-1, 1]) {
     headlights.push(
-      box(
-        group,
-        paint.headlight,
-        [0.36, 0.11, 0.06],
-        [side * hx * 0.66, groundY + 0.62, -hz - 0.0],
-      ),
+      box(group, paint.headlight, [0.38, 0.12, 0.05], [side * hx * 0.64, groundY + 0.62, nose]),
     );
+    // Indicator below each headlamp.
+    box(group, paint.accent, [0.14, 0.05, 0.03], [side * hx * 0.72, groundY + 0.47, nose - 0.01]);
     taillights.push(
       box(
         group,
         paint.taillight,
-        [0.3, 0.12, 0.05],
-        [side * hx * 0.7, sedan ? belt - 0.1 : belt - 0.16, hz + 0.01],
+        [0.36, 0.17, 0.05],
+        [side * hx * 0.7, sedan ? belt - 0.12 : belt - 0.2, tail],
       ),
+    );
+    // Reflector strip in the bumper.
+    box(
+      group,
+      paint.taillight,
+      [0.16, 0.04, 0.02],
+      [side * hx * 0.78, groundY + 0.33, tail + 0.03],
     );
   }
   mergeByMaterial(group);

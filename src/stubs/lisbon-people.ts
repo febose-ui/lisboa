@@ -19,8 +19,8 @@ export function createLisbonCrowd(
   widths: ReadonlyMap<string, number> = new Map(),
 ) {
   const crowds = new Map<ChunkId, PedestrianSimulation>();
-  const promenadeExtra = 8;
-  const capacityPerTile = 24;
+  const promenadeExtra = 22;
+  const capacityPerTile = 56;
   const maxTiles = 6;
   const passengers = createTramPassengers();
   const reserved = new Map<PedestrianSimulation, number>();
@@ -34,7 +34,7 @@ export function createLisbonCrowd(
     const district = districtAt(point).id;
     const busy = district === "baixa" || district === "chiado" || district === "cais-do-sodre";
     const quiet = district === "monsanto" || district === "almada";
-    return Math.round(3 + day * (busy ? 11 : quiet ? 4 : 7));
+    return Math.round(4 + day * (busy ? 24 : quiet ? 5 : 13));
   }
   const batch = createPedestrianBatch(
     {
@@ -57,7 +57,7 @@ export function createLisbonCrowd(
   });
   return {
     streetDemand(point: Vec2) {
-      return demand(point) / 10;
+      return demand(point) / 20;
     },
     *agents() {
       for (const crowd of crowds.values()) yield* crowd.agents();
@@ -67,6 +67,13 @@ export function createLisbonCrowd(
     },
     get passengers() {
       return passengers.state;
+    },
+    /** Crowd tiles, their population and tiles without a walk network, for QA. */
+    get tiles() {
+      return {
+        active: [...crowds].map(([id, crowd]) => ({ id, population: crowd.population })),
+        empty: [...empty],
+      };
     },
     checkVehicleHit(vehicle: VehicleHandle) {
       const state = vehicle.state;
@@ -165,7 +172,8 @@ export function createLisbonCrowd(
             const extra = Math.min(
               promenadeExtra,
               Math.floor(promenade.length / 2),
-              Math.round(count * 0.65),
+              Math.round(count * 0.8),
+              capacityPerTile - crowd.population,
             );
             for (let i = 0; i < extra; i++) {
               const index = Math.floor((i * (promenade.length - 1)) / extra);
