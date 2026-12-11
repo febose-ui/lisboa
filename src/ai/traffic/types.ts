@@ -136,6 +136,18 @@ export interface TrafficSystemOptions {
   /** Prefix for generated vehicle ids, to keep them visible in diagnostics. */
   readonly idPrefix?: string;
   readonly config?: Partial<TrafficConfig>;
+  /**
+   * Picks the type of an automatic spawn at `position`, given a uniform `roll`
+   * in [0, 1). Lets a city weight its mix by district and hour. Without it the
+   * round-robin `TRAFFIC_TYPE_MIX` applies.
+   */
+  readonly chooseType?: (position: Vec2, roll: number, edge?: RoadEdge) => VehicleType;
+  /**
+   * Preference for a vehicle of `type` to turn into `edge` at a junction:
+   * 1 is neutral, larger favours it and 0 avoids it unless nothing else is
+   * open. Buses use it to keep to their real routes (R7 C9).
+   */
+  readonly routeWeight?: (type: VehicleType, edge: RoadEdge) => number;
 }
 
 export interface TrafficSpawnRequest {

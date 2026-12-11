@@ -4,10 +4,12 @@ import { createTramPassengers } from "./lisbon-passengers";
 import { loadPracaPaving } from "./lisbon-plaza";
 import { createPracaHost, type PracaLifeHost } from "./lisbon-praca";
 import type { PracaHazard } from "./lisbon-praca-life";
-import type { BirdThreat } from "./lisbon-birds";
+import { createFlock, createFlockMesh, type BirdThreat } from "./lisbon-birds";
 import { createPracaProps, type ParkedCar, type StaticColliderHost } from "./lisbon-praca-props";
 import { vehicleSpec } from "../vehicles/specs";
 import { districtAt } from "../world/districts";
+import { pedestrianDemand } from "./lisbon-rhythm";
+import { createBuskers } from "./lisbon-buskers";
 import { vehicleHitSpeed } from "../game/vehicle-hit";
 import type { VehicleHandle } from "../vehicles";
 import {
@@ -43,13 +45,31 @@ export function createLisbonCrowd(
   let movingHazards: readonly Vec3[] = [];
 
   function demand(point: Vec2) {
-    const hour = clock.state.timeOfDay;
-    const day = Math.max(0, Math.sin(((hour - 6) / 17) * Math.PI));
-    const district = districtAt(point).id;
-    const busy = district === "baixa" || district === "chiado" || district === "cais-do-sodre";
-    const quiet = district === "monsanto" || district === "almada";
-    return Math.round(4 + day * (busy ? 24 : quiet ? 5 : 13));
+    return pedestrianDemand(districtAt(point).id, clock.state.timeOfDay);
   }
+  const buskers = createBuskers(scene, streamer, terrain, clock);
+  // Gulls that follow the player along the whole river front, not only the
+  // Praça: they circle over water near the focus and are recalled when left
+  // behind (R7 C9).
+  let gullFocus: Vec2 = { x: 0, z: 0 };
+  const riverGulls = createFlock({
+    count: 12,
+    soar: 13,
+    seed: 0x7a90,
+    height: (x, z) => Math.max(square.waterLevel?.() ?? 0, terrain.getHeightAt(x, z) ?? 0),
+    spot: (random) => {
+      for (let tries = 0; tries < 14; tries++) {
+        const angle = random() * Math.PI * 2;
+        const reach = 50 + random() * 230;
+        const x = gullFocus.x + Math.sin(angle) * reach;
+        const z = gullFocus.z + Math.cos(angle) * reach;
+        if (square.water?.(x, z)) return { x, z };
+      }
+      return undefined;
+    },
+  });
+  const riverGullMesh = createFlockMesh(scene, "gull", 12);
+  let nextGullRecall = 0;
   let praca: PracaLifeHost | undefined;
   let parkedSource: readonly ParkedCar[] = [];
   let parkedBoxes: PedestrianObstacle[] = [];
@@ -88,6 +108,12 @@ export function createLisbonCrowd(
       for (const crowd of crowds.values()) yield* crowd.agents();
       if (praca?.life) yield* praca.life.agents();
     },
+    /** River gulls following the player along the Tagus, for QA. */
+    get riverGulls() {
+      return riverGulls.birds.length;
+    },
+    /** Street musicians in Alfama, Baixa, Chiado and Bairro Alto (R7 C9). */
+    buskers,
     /** The Praça do Comércio square life and birds, for QA. */
     get praca() {
       return praca;
@@ -204,6 +230,14 @@ export function createLisbonCrowd(
       walkers: readonly BirdThreat[] = [],
     ) {
       praca?.update(deltaSeconds, clock.state.timeOfDay, focus, vehicles, walkers);
+      buskers.update(deltaSeconds, focus);
+      gullFocus = focus;
+      riverGulls.update(deltaSeconds);
+      nextGullRecall -= deltaSeconds;
+      if (nextGullRecall <= 0) {
+        nextGullRecall = 1.5;
+        riverGulls.recall(focus, 380);
+      }
       movingHazards = hazards;
       canCross = crossingOpen;
       nextRefresh -= deltaSeconds;
@@ -348,7 +382,11 @@ export function createLisbonCrowd(
           };
         });
       }
-      const obstacles = parkedBoxes.length ? [...vehicles, ...parkedBoxes] : vehicles;
+      const musicians = [...buskers.obstacles()];
+      const obstacles =
+        parkedBoxes.length || musicians.length
+          ? [...vehicles, ...parkedBoxes, ...musicians]
+          : vehicles;
       for (const crowd of crowds.values()) {
         crowd.setHazards(hazards);
         crowd.setObstacles(obstacles);
@@ -357,6 +395,7 @@ export function createLisbonCrowd(
     },
     render(focus: Vec3, deltaSeconds: number, camera: Camera) {
       praca?.render(focus);
+      riverGullMesh.sync(riverGulls, focus, 380);
       return batch.update(focus, deltaSeconds, camera);
     },
   };

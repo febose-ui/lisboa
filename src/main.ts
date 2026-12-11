@@ -1462,6 +1462,7 @@ async function boot() {
         tyreSlip,
         shore: soundShore,
         crowdDensity: crowd?.streetDemand(p),
+        buskerDistance: crowd?.buskers.nearest(p)?.distance,
         siren: soundSiren,
         tram: soundTram,
         walk: foot && {
@@ -2037,6 +2038,13 @@ async function boot() {
       get recoveryLog() {
         return [...recoveryLog];
       },
+      /** Jumps the clock to `hour` (0–24), for time-of-day soaks (R7 C9). */
+      setHour(hour: number) {
+        if (Number.isFinite(hour)) clock.setTimeOfDay(((hour % 24) + 24) % 24);
+      },
+      get riverGulls() {
+        return crowd?.riverGulls ?? 0;
+      },
       get trafficVehicles() {
         return traffic?.snapshots ?? [];
       },
@@ -2093,6 +2101,10 @@ async function boot() {
           ...officer.state,
           unitId: officer.unitId,
         }));
+      },
+      /** Street musicians on the loaded tiles (R7 C9). */
+      get buskers() {
+        return crowd?.buskers.spots ?? [];
       },
       get tramPassengers() {
         return crowd?.passengers;

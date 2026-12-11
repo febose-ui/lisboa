@@ -136,6 +136,23 @@ export function createFlock(options: FlockOptions) {
     get birds(): readonly Readonly<Bird>[] {
       return birds;
     },
+    /**
+     * Sends birds that wandered more than `radius` from `focus` back to a fresh
+     * spot, so a flock can follow the player along the river (R7 C9).
+     * Returns how many moved.
+     */
+    recall(focus: Vec2, radius: number) {
+      let moved = 0;
+      for (let i = 0; i < birds.length; i++) {
+        const bird = birds[i]!;
+        if (Math.hypot(bird.x - focus.x, bird.z - focus.z) <= radius) continue;
+        const fresh = place();
+        if (!fresh) continue;
+        birds[i] = fresh;
+        moved++;
+      }
+      return moved;
+    },
     get airborne() {
       return birds.filter((bird) => bird.flying).length;
     },

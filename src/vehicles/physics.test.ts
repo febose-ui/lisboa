@@ -61,7 +61,7 @@ function build(options: { bus?: EventBus; interval?: number } = {}) {
 function spawnCar(
   system: VehicleSystemHandle,
   id = "car-1",
-  type: "hatchback" | "taxi" | "van" | "motorbike" | "bus" | "police" = "hatchback",
+  type: "hatchback" | "taxi" | "van" | "motorbike" | "tuktuk" | "bus" | "police" = "hatchback",
 ) {
   return system.spawn({ id, type, position: { x: 0, y: 0, z: 0 }, heading: 0 });
 }
@@ -316,7 +316,7 @@ describe("VehicleSystem lifecycle and reporting", () => {
 
   it("supports every vehicle type with sensible mass and wheel counts", () => {
     const { system } = build();
-    const types = ["hatchback", "taxi", "van", "motorbike", "bus", "police"] as const;
+    const types = ["hatchback", "taxi", "van", "motorbike", "tuktuk", "bus", "police"] as const;
     for (const [index, type] of types.entries()) {
       const car = system.spawn({
         id: `type-${type}`,
@@ -345,7 +345,15 @@ describe("original vehicle visuals", () => {
   });
 
   it("builds every contract type with the right wheel count", () => {
-    for (const type of ["hatchback", "taxi", "van", "motorbike", "bus", "police"] as const) {
+    for (const type of [
+      "hatchback",
+      "taxi",
+      "van",
+      "motorbike",
+      "tuktuk",
+      "bus",
+      "police",
+    ] as const) {
       const visual = visualOf(type);
       expect(visual.group.name).toBe(`vehicle-${type}`);
       expect(visual.wheels.length).toBeGreaterThanOrEqual(2);
@@ -502,6 +510,33 @@ describe("hatchback drive fixture", () => {
     expect(drive.vehicle.state.heading).toBeLessThan(-0.2);
     expect(drive.vehicle.pose.up.y).toBeGreaterThan(0.85);
     expect(contacts(drive.vehicle)).toBe(2);
+  });
+
+  it("keeps the three-wheeled tuk-tuk upright through a turn (R7 C9)", () => {
+    const drive = rig({
+      spawn: { id: "tuktuk", type: "tuktuk", position: { x: 0, y: 0, z: 0 }, heading: 0 },
+    });
+    stepRig(drive, 60);
+    expect(contacts(drive.vehicle)).toBe(3);
+    stepRig(drive, 150, { ...NEUTRAL, throttle: 0.8 });
+    expect(drive.vehicle.state.speedMps).toBeGreaterThan(4);
+    stepRig(drive, 90, { ...NEUTRAL, throttle: 0.5, steering: 0.5 });
+    expect(drive.vehicle.state.heading).toBeLessThan(-0.2);
+    expect(drive.vehicle.pose.up.y).toBeGreaterThan(0.9);
+    expect(contacts(drive.vehicle)).toBeGreaterThanOrEqual(2);
+  });
+
+  it("seats riders on traffic scooters and tuk-tuks", () => {
+    const bare = metrics(visualOf("tuktuk")).triangles;
+    const ridden = createVehicleVisual("tuktuk", { rider: { jacket: 0x3e5872, helmet: 0xe7e3da } });
+    visuals.push(ridden);
+    expect(metrics(ridden).triangles).toBeGreaterThan(bare);
+    const courier = createVehicleVisual("motorbike", {
+      rider: { jacket: 0x2b2d31, helmet: 0xc9a227 },
+      cargo: true,
+    });
+    visuals.push(courier);
+    expect(metrics(courier).triangles).toBeGreaterThan(metrics(visualOf("motorbike")).triangles);
   });
 
   it("settles on its suspension without sinking or drifting", () => {

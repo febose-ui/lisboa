@@ -35,6 +35,7 @@ const TRAFFIC_HALF_WIDTH_M: Readonly<Record<VehicleType, number>> = {
   taxi: 0.86,
   van: 1,
   motorbike: 0.32,
+  tuktuk: 0.68,
   bus: 1.25,
   police: 0.88,
 };
@@ -274,14 +275,23 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
   }
 
   /** Collapse a member list into a weighted array so trunk roads are preferred. */
-  function weightCandidates(candidates: readonly RoadEdge[], current: RoadEdge): RoadEdge[] {
-    const ordered = [...candidates].sort(byId);
+  function weightCandidates(
+    candidates: readonly RoadEdge[],
+    current: RoadEdge,
+    type?: VehicleType,
+  ): RoadEdge[] {
+    let ordered = [...candidates].sort(byId);
+    const preference = (edge: RoadEdge) =>
+      type && options.routeWeight ? Math.max(0, options.routeWeight(type, edge)) : 1;
+    const preferred = ordered.filter((edge) => preference(edge) > 0);
+    if (preferred.length > 0) ordered = preferred;
     const result: RoadEdge[] = [];
     for (const edge of ordered) {
       let weight = 1;
       if (edge.class === "primary" || edge.class === "secondary") weight = 3;
       else if (edge.class === "tertiary" || edge.class === "trunk") weight = 2;
       if (edge.class === current.class) weight += 1;
+      weight = Math.max(1, Math.round(weight * (preference(edge) || 1)));
       for (let copy = 0; copy < weight; copy += 1) result.push(edge);
     }
     return result;
@@ -356,7 +366,7 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
       }
     }
 
-    const weighted = weightCandidates(candidates, member.edge);
+    const weighted = weightCandidates(candidates, member.edge, member.type);
     const pick = weighted[Math.min(weighted.length - 1, Math.floor(random() * weighted.length))];
     if (!pick) return undefined;
     const direction = directionFromNode(pick, nodeId, emergency);
@@ -381,8 +391,40 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     member.distanceM = clamp(leftover, 0, Math.max(0, member.path.lengthM - 0.01));
   }
 
+  let seedCache:
+    { x: number; z: number; graphNodes: number; node: RoadNode | undefined } | undefined;
+
+  /**
+   * The node nearest `focus` that a car can leave by. The nearest node of all
+   * can sit on a pedestrian street kept in the graph for police access (Rua
+   * Augusta, Rua Garrett), and a search seeded there never reaches a carriageway,
+   * which left Baixa and Chiado without traffic (R7 C9).
+   */
+  function drivableSeed(focus: Vec2): RoadNode | undefined {
+    const nearest = graph.nearestNode(focus, config.spawnRadiusM + 120);
+    if (!nearest) return undefined;
+    if (graph.outgoing(nearest.id).some((edge) => isDrivableRoad(edge.class))) return nearest;
+    if (
+      seedCache &&
+      seedCache.graphNodes === graph.nodes.size &&
+      Math.hypot(seedCache.x - focus.x, seedCache.z - focus.z) < 12
+    )
+      return seedCache.node;
+    let best: RoadNode | undefined;
+    let bestDistance = config.spawnRadiusM + 120;
+    for (const node of graph.nodes.values()) {
+      const distance = xzDistance(node.position, focus);
+      if (distance >= bestDistance) continue;
+      if (!graph.outgoing(node.id).some((edge) => isDrivableRoad(edge.class))) continue;
+      best = node;
+      bestDistance = distance;
+    }
+    seedCache = { x: focus.x, z: focus.z, graphNodes: graph.nodes.size, node: best };
+    return best;
+  }
+
   function collectSpawnCandidates(focus: Vec2, includePassingRoads = false): SpawnCandidate[] {
-    const seedNode = graph.nearestNode(focus, config.spawnRadiusM + 120);
+    const seedNode = drivableSeed(focus);
     if (!seedNode) return [];
     const visited = new Set<string>([seedNode.id]);
     const edgeIds = new Map<string, RoadEdge>();
@@ -453,7 +495,11 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
       const focusDistance = xzDistance(sample.position, focus);
       if (focusDistance < config.spawnClearanceM || focusDistance > config.spawnRadiusM) continue;
       if (!laneClear(candidate, distance)) continue;
-      const type = TRAFFIC_TYPE_MIX[Math.floor(random() * TRAFFIC_TYPE_MIX.length)] ?? "hatchback";
+      const roll = random();
+      const type =
+        options.chooseType?.(sample.position, roll, candidate.edge) ??
+        TRAFFIC_TYPE_MIX[Math.floor(roll * TRAFFIC_TYPE_MIX.length)] ??
+        "hatchback";
       const id = createMember(
         candidate.edge,
         candidate.direction,

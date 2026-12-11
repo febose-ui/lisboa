@@ -51,4 +51,20 @@ describe("Praça pigeons", () => {
     expect(gulls.airborne).toBe(6);
     for (const gull of gulls.birds) expect(gull.y).toBeGreaterThan(10);
   });
+
+  it("recalls gulls left behind to fresh spots near the player (R7 C9)", () => {
+    let focus = { x: 0, z: 0 };
+    const gulls = createFlock({
+      count: 8,
+      seed: 9,
+      soar: 13,
+      height: ground,
+      spot: (random) => ({ x: focus.x + random() * 80, z: focus.z + 150 + random() * 80 }),
+    });
+    gulls.update(1 / 30);
+    expect(gulls.recall(focus, 400)).toBe(0);
+    focus = { x: 3000, z: 0 };
+    expect(gulls.recall(focus, 400)).toBe(8);
+    for (const gull of gulls.birds) expect(Math.hypot(gull.x - 3000, gull.z)).toBeLessThan(400);
+  });
 });

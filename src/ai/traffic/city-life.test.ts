@@ -100,6 +100,65 @@ describe("streamed traffic life", () => {
     );
   });
 
+  it("spawns traffic when the nearest node is on a pedestrian street (R7 C9)", () => {
+    const data = createStraightGraphData();
+    const walk = (id: string, x: number) => ({ id, position: { x, y: 0, z: -200 } });
+    const mall = {
+      ...data.edges[0]!,
+      id: "mall",
+      from: "mall:a",
+      to: "mall:b",
+      class: "pedestrian" as const,
+      lanes: 0,
+      points: [walk("", 60).position, walk("", 100).position],
+    };
+    const graph = createFixtureRoadGraph({
+      ...data,
+      nodes: [...data.nodes, walk("mall:a", 60), walk("mall:b", 100)],
+      edges: [...data.edges, mall],
+    });
+    const clock = createFixtureClock({ hour: 12 });
+    const system = createTrafficSystem({
+      graph,
+      clock,
+      vehicles: createFixtureVehicleSystem(),
+      config: { maxVehicles: 4, spawnRadiusM: 165, spawnClearanceM: 34, spawnIntervalSeconds: 0 },
+    });
+    for (let frame = 0; frame < 30; frame++) {
+      clock.tick(STEP);
+      system.update(STEP, { x: 70, z: -200 });
+    }
+    expect(system.state.vehicles.length).toBeGreaterThan(0);
+    expect(system.state.vehicles.every((vehicle) => vehicle.edgeId === "straight:road")).toBe(true);
+  });
+
+  it("keeps buses on their route through a junction while cars choose freely (R7 C9)", () => {
+    const turns = { bus: new Set<string>(), hatchback: new Set<string>() };
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      for (const type of ["bus", "hatchback"] as const) {
+        const clock = createFixtureClock({ hour: 15 });
+        const system = createTrafficSystem({
+          graph: createFixtureRoadGraph(createCrossGraphData()),
+          clock,
+          seed,
+          vehicles: createFixtureVehicleSystem(),
+          routeWeight: (kind, edge) => (kind === "bus" ? (edge.id === "cross:n" ? 4 : 0) : 1),
+          config: { maxVehicles: 0, signalTiming: { ...TIMING, greenSeconds: 60 } },
+        });
+        const id = system.spawn({ edgeId: "cross:w", distanceM: 8, type })!;
+        let edge = "cross:w";
+        for (let frame = 0; frame < 60 * 12 && edge === "cross:w"; frame++) {
+          clock.tick(STEP);
+          system.update(STEP, { x: 0, z: 0 });
+          edge = system.state.vehicles.find((vehicle) => vehicle.id === id)?.edgeId ?? edge;
+        }
+        turns[type].add(edge);
+      }
+    }
+    expect([...turns.bus]).toEqual(["cross:n"]);
+    expect(turns.hatchback.size).toBeGreaterThan(1);
+  });
+
   it("keeps a ten-minute headless district simulation moving through mapped phases", () => {
     const markers = [
       { x: 126, z: 120 },

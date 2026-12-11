@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   AmbiencePlanner,
   ambienceLayerMixes,
+  buskerLevel,
   dayFactor,
   layerMix,
   nightFactor,
@@ -128,5 +129,22 @@ describe("ambience cue scheduler", () => {
     collect(planner, context(12), 0, 2);
     const cues = planner.cues(600, 1, context(12));
     for (const cue of cues) expect(cue.at).toBeGreaterThan(599);
+  });
+});
+
+describe("street musicians in the ambience (R7 C9)", () => {
+  it("plays the guitar by day only near a musician, louder when closer", () => {
+    const noon = context(13);
+    expect(layerMix(ambienceLayerMixes(noon), "fado")).toBe(0);
+    const near = layerMix(ambienceLayerMixes({ ...noon, buskerDistance: 6 }), "fado");
+    const far = layerMix(ambienceLayerMixes({ ...noon, buskerDistance: 30 }), "fado");
+    expect(near).toBeGreaterThan(0.6);
+    expect(far).toBeGreaterThan(0.03);
+    expect(far).toBeLessThan(near);
+    expect(buskerLevel(80)).toBe(0);
+    const cues = collect(new AmbiencePlanner(4), { ...noon, buskerDistance: 8 }, 0, 20);
+    const notes = cues.filter((cue) => cue.kind === "fado-note" && cue.variant === "melody");
+    expect(notes.length).toBeGreaterThan(4);
+    expect(notes.some((cue) => cue.distance === 8)).toBe(true);
   });
 });

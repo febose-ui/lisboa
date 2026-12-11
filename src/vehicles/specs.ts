@@ -177,6 +177,36 @@ const motorbike: VehicleSpec = {
   accentColor: 0xd8d0ba,
 };
 
+/**
+ * An original open three-wheeler for sightseeing fares in Alfama and Belém:
+ * one steered front wheel, two driven rear wheels, a canopy on posts.
+ */
+const tuktuk: VehicleSpec = {
+  type: "tuktuk",
+  label: "Sightseeing three-wheeler",
+  halfExtents: { x: 0.68, y: 0.42, z: 1.38 },
+  mass: 420,
+  rideHeight: 0.56,
+  maxEngineForce: 2300,
+  maxReverseForce: 1100,
+  maxSpeed: 15,
+  maxSteerLowSpeed: 0.5,
+  maxSteerHighSpeed: 0.18,
+  brakeImpulse: 34,
+  handbrakeImpulse: 60,
+  suspension: { ...hatchbackSuspension, restLength: 0.16, maxForce: 8000 },
+  wheels: [
+    { x: 0, y: -0.16, z: -0.98, radius: 0.27, steer: true, drive: 0, brake: 1 },
+    { x: -0.58, y: -0.16, z: 0.86, radius: 0.27, steer: false, drive: 1, brake: 1 },
+    { x: 0.58, y: -0.16, z: 0.86, radius: 0.27, steer: false, drive: 1, brake: 1 },
+  ],
+  bodyColor: 0x2f7f78,
+  roofColor: 0xe9dfc8,
+  trimColor: 0x23272a,
+  glassColor: 0x2a3336,
+  accentColor: 0xc9a227,
+};
+
 const bus: VehicleSpec = {
   type: "bus",
   label: "City bus",
@@ -230,6 +260,7 @@ export const vehicleSpecs: Readonly<Record<VehicleType, VehicleSpec>> = {
   taxi,
   van,
   motorbike,
+  tuktuk,
   bus,
   police,
 };
@@ -239,6 +270,7 @@ export const VEHICLE_TYPES: readonly VehicleType[] = [
   "taxi",
   "van",
   "motorbike",
+  "tuktuk",
   "bus",
   "police",
 ];

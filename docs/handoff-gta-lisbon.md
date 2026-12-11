@@ -98,8 +98,9 @@ Checks (all must pass before a commit): `npm run lint`, `npm run format:check`, 
 | C5 Arcades, façades and light         | done  | `b6961c2` |
 | C6 Characters and reactions           | done  | `1aa51ec` |
 | C7 HUD cleanup                        | done  | `930c691` |
-| C8 Onboarding and first ten minutes   | done  | see C8    |
-| C9–C14                                | open  |           |
+| C8 Onboarding and first ten minutes   | done  | `7cfe4da` |
+| C9 Living city systems                | done  | see C9    |
+| C10–C14                               | open  |           |
 
 ## G1 play audit (2026-12-10, Apple M4, Chromium + Metal, 1280×720 and 1920×1080)
 
@@ -1274,6 +1275,86 @@ zero errors.
 
 - Inês is only a marker; a contact character at the pickup would sell the scene.
 - The 220 s delivery timer starts at the pickup and includes the walk back to the car (about 35 m).
+
+## R7 C9: living city systems (2026-12-11)
+
+**What was missing.** The city ran one daylight curve everywhere. Bairro Alto at midnight was as
+empty as Monsanto, and the traffic mix was the same round robin in Alfama and on the Avenida. Buses
+wandered into any street, and there were no tuk-tuks or delivery riders. Gulls flew only over the
+Praça, and nobody played music in the street. A soak also showed **Baixa and Chiado had no traffic
+at all** once the player stood on Rua Augusta or Rua Garrett. Spawning searched outwards from the
+nearest graph node, which was on a pedestrian street kept for police access, so the search never
+reached a carriageway.
+
+**What changed.**
+
+- **Hour-by-hour pavements** (`src/stubs/lisbon-rhythm.ts`):
+  - Commuters fill Baixa, the Avenida, Marquês, Rato, Santa Apolónia and Cais do Sodré around
+    08:36 and 18:24.
+  - Bairro Alto, Bica, Cais do Sodré, Santos and Príncipe Real stay busy until about 03:00.
+  - Traffic already followed a rush-hour density curve (`densityForTimeOfDay`).
+- **Traffic mix by district and hour** (`src/stubs/lisbon-traffic-mix.ts`):
+  - Tuk-tuks work the sightseeing districts from 09:00 to 20:00.
+  - Delivery scooters double at lunch and dinner, and 80% of them carry a box at those times.
+  - Taxis take over at night.
+  - Vans and buses stay out of Alfama, Castelo, Mouraria, Bica and Bairro Alto.
+- **Tuk-tuk** (new contract vehicle type `tuktuk`):
+  - three wheels, 420 kg, 15 m/s;
+  - an original open-sided body with a canopy and fringe (`addTuktukBody` in
+    `src/vehicles/visual.ts`).
+- **Riders:** scooters and tuk-tuks get a seated rider with a stable jacket and helmet per vehicle.
+- **Buses on real routes:**
+  - Buses spawn only on streets that real bus lines use. These include Av. 24 de Julho, Av. Infante
+    Dom Henrique, Ribeira das Naus, Rua do Arsenal, Rua da Alfândega, Rua da Prata, Rua Áurea, Rua
+    dos Fanqueiros, Rossio, Praça da Figueira, Martim Moniz, Rua de São Paulo, Misericórdia, Loreto
+    and the Belém riverfront.
+  - At junctions, buses take a route street whenever one is open (new `routeWeight` traffic option).
+  - The street names were checked against the OSM names in the streamed tiles; Rua do Ouro is mapped
+    as Rua Áurea.
+- **Spawn seed fix** (`drivableSeed` in `src/ai/traffic/system.ts`): spawning now starts from the
+  nearest node a car can leave by.
+- **Street musicians** (`src/stubs/lisbon-buskers.ts`):
+  - At most one musician per streamed tile in Alfama, Baixa, Chiado, Castelo and Bairro Alto, on the
+    tile's longest walking street. They stand a step in from the paving edge, with both the musician
+    and the open case at least 1.1 m clear of walls.
+  - Each is a guitarist or accordion player with an open case and coins; one vertex-coloured mesh
+    each, swaying with the music.
+  - They play from 10:00 to 22:30; in Bairro Alto from 18:00 to 01:30.
+  - Pedestrians walk round them. The nearest one within 45 m plays the procedural guitar layer of the
+    ambience at its real distance, by day too.
+- **River gulls** follow the player along the whole Tagus front. Gulls that fall more than 380 m
+  behind are recalled to water near the player (`Flock.recall`).
+- **28E passengers and ferries** were already in place (G6, G3): people wait at the 28E stops and
+  board. This goal did not change them.
+- **Soak tool:** `node tools/play/soak-lisbon.mjs [minutes] [dir]` runs the real build through
+  eight district-and-hour stops. It fails if:
+  - a traffic vehicle stays still for 90 s;
+  - a walker is stuck for 60 s;
+  - the frame counter stalls;
+  - any page error occurs.
+
+**Soak result** (frozen production build, Apple M4, Chromium + Metal, 1280×800, Balanced): 614 s,
+**0 failures, 0 page errors**, 61 fps at every stop. Counts are mean/max over each 75 s stop; the
+hour is the one the stop sets.
+
+| Stop                  | Hour  | Traffic   | People      | Buskers | Gulls | Longest still car | Longest stuck walker |
+| --------------------- | ----- | --------- | ----------- | ------- | ----- | ----------------- | -------------------- |
+| Praça rush hour       | 08:36 | 15.6 / 16 | 179 / 183   | 0       | 12    | 10 s              | 2 s                  |
+| Baixa morning         | 10:00 | 13.7 / 14 | 248.6 / 258 | 6       | 12    | 24 s              | 2 s                  |
+| Alfama afternoon      | 15:00 | 7.3 / 8   | 240.7 / 242 | 6       | 12    | 32 s              | 4 s                  |
+| Chiado lunch          | 13:00 | 9.1 / 10  | 266.6 / 271 | 6       | 12    | 36 s              | 2 s                  |
+| Cais do Sodré evening | 18:24 | 17.5 / 18 | 212.9 / 220 | 6       | 12    | 18 s              | 6 s                  |
+| Bairro Alto night     | 23:36 | 3 / 3     | 194.9 / 199 | 2       | 12    | 36 s              | 2 s                  |
+| Cais do Sodré late    | 01:12 | 3 / 3     | 191.3 / 202 | 2       | 12    | 10 s              | 2 s                  |
+| Belém morning         | 11:00 | 9.7 / 10  | 155.5 / 156 | 0       | 12    | 6 s               | 2 s                  |
+
+The longest a traffic car stood still was 36 s (a red light plus a queue); the limit is 90 s. The
+soak counts walkers within 200 m of the player, because the Praça's square crowd pauses by design
+beyond 420 m. The run ends with a viewport screenshot at each stop:
+
+![C9 stops by time of day](screenshots/r7/c9-time-of-day-grid.jpg)
+
+**Checks.** Lint, format, build, 805 unit tests (one skip) and the three smokes passed.
 
 ## Performance baselines
 

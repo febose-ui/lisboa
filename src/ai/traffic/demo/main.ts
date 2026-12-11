@@ -72,6 +72,7 @@ const CAR_COLOURS: Readonly<Record<VehicleType, string>> = {
   taxi: "#2f4a3a",
   van: "#6b7f9e",
   motorbike: "#6e4a86",
+  tuktuk: "#2f7f78",
   bus: "#a8762b",
   police: "#35507a",
 };

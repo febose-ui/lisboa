@@ -62,6 +62,13 @@ function reflective<T extends THREE.MeshStandardMaterial>(material: T, scale = 1
 export interface VehicleVisualOptions {
   readonly castShadow?: boolean;
   readonly receiveShadow?: boolean;
+  /**
+   * Seat a rider on two- and three-wheelers (traffic). The player's own bike
+   * leaves it out: the player rig rides it.
+   */
+  readonly rider?: { readonly jacket: number; readonly helmet: number };
+  /** A delivery box on a scooter's rack. */
+  readonly cargo?: boolean;
 }
 
 interface Paint {
@@ -165,12 +172,67 @@ function addMotorbikeBody(
   }
 }
 
+/**
+ * Original open three-wheeler: low tub, nose fairing over the single front
+ * wheel, a driver's saddle, a rear bench for two and a cream canopy on posts.
+ */
+function addTuktukBody(group: THREE.Group, spec: VehicleSpec, paint: Paint): void {
+  const { x: hx, z: hz } = spec.halfExtents;
+  group.add(box(hx * 1.9, 0.26, hz * 1.78, paint.body, 0, -0.14, 0.12));
+  group.add(box(0.62, 0.56, 0.34, paint.body, 0, 0.12, -hz * 0.84));
+  group.add(box(0.3, 0.07, 0.52, paint.trim, 0, -0.02, -hz * 0.71));
+  group.add(box(0.18, 0.12, 0.05, paint.headlight, 0, 0.3, -hz * 0.97));
+  group.add(box(0.86, 0.05, 0.05, paint.trim, 0, 0.5, -hz * 0.74));
+  const screen = box(1, 0.46, 0.03, paint.glass, 0, 0.66, -hz * 0.68, -0.2);
+  group.add(screen);
+  // Driver's saddle and the passengers' bench with its back.
+  group.add(box(0.5, 0.12, 0.42, paint.trim, 0, 0.12, -hz * 0.36));
+  group.add(box(hx * 1.76, 0.16, 0.56, paint.roof, 0, 0.14, hz * 0.4));
+  group.add(box(hx * 1.76, 0.5, 0.1, paint.roof, 0, 0.42, hz * 0.68));
+  for (const side of [-1, 1]) {
+    group.add(box(0.05, 0.3, hz * 1.2, paint.body, side * hx * 0.94, 0.12, hz * 0.18));
+    for (const z of [-hz * 0.62, hz * 0.74])
+      group.add(box(0.05, 1.12, 0.05, paint.trim, side * hx * 0.9, 0.64, z));
+    group.add(box(0.12, 0.08, 0.04, paint.taillight, side * hx * 0.7, 0.02, hz * 0.99));
+  }
+  group.add(box(hx * 2.08, 0.07, hz * 1.7, paint.roof, 0, 1.22, 0.06));
+  for (const z of [-hz * 0.79, hz * 0.91])
+    group.add(box(hx * 2.1, 0.1, 0.04, paint.accent, 0, 1.15, z));
+}
+
+/** A seated rider: helmet, jacket, arms forward to the bars, legs down. */
+function addRider(
+  group: THREE.Group,
+  seat: { readonly y: number; readonly z: number },
+  colours: { readonly jacket: number; readonly helmet: number },
+): void {
+  const jacket = new THREE.MeshStandardMaterial({ color: colours.jacket, roughness: 0.85 });
+  const trousers = new THREE.MeshStandardMaterial({ color: 0x2b2d31, roughness: 0.9 });
+  const helmet = new THREE.MeshStandardMaterial({ color: colours.helmet, roughness: 0.35 });
+  group.add(box(0.36, 0.5, 0.24, jacket, 0, seat.y + 0.32, seat.z + 0.02, -0.18));
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 8), helmet);
+  head.position.set(0, seat.y + 0.7, seat.z - 0.06);
+  group.add(head);
+  for (const side of [-1, 1]) {
+    group.add(box(0.09, 0.09, 0.46, jacket, side * 0.2, seat.y + 0.42, seat.z - 0.24, 0.35));
+    group.add(box(0.13, 0.13, 0.4, trousers, side * 0.12, seat.y + 0.04, seat.z - 0.18));
+    group.add(box(0.11, 0.36, 0.12, trousers, side * 0.13, seat.y - 0.18, seat.z - 0.36));
+  }
+}
+
 function makeWheel(wheel: VehicleWheelSpec, spec: VehicleSpec, paint: Paint): VehicleVisualWheel {
   const pivot = new THREE.Group();
   pivot.position.set(wheel.x, wheel.y - spec.suspension.restLength, wheel.z);
   const spin = new THREE.Group();
   pivot.add(spin);
-  const width = spec.type === "motorbike" ? 0.14 : spec.type === "bus" ? 0.3 : 0.22;
+  const width =
+    spec.type === "motorbike"
+      ? 0.14
+      : spec.type === "tuktuk"
+        ? 0.16
+        : spec.type === "bus"
+          ? 0.3
+          : 0.22;
   const tire = new THREE.Mesh(
     new THREE.CylinderGeometry(wheel.radius, wheel.radius, width, 24),
     paint.tire,
@@ -215,8 +277,27 @@ export function createVehicleVisual(
   let body: SculptedBody | undefined;
   let beacon: VehicleVisual["setBeacon"];
   const shell = new THREE.Group();
-  if (type === "motorbike") {
-    addMotorbikeBody(shell, spec, paint, options);
+  if (type === "motorbike" || type === "tuktuk") {
+    if (type === "motorbike") addMotorbikeBody(shell, spec, paint, options);
+    else addTuktukBody(shell, spec, paint);
+    const { y: hy, z: hz } = spec.halfExtents;
+    if (options.rider)
+      addRider(
+        shell,
+        type === "motorbike" ? { y: hy * 1.24, z: hz * 0.2 } : { y: 0.2, z: -hz * 0.36 },
+        options.rider,
+      );
+    if (options.cargo && type === "motorbike") {
+      shell.add(box(0.46, 0.4, 0.44, paint.accent, 0, hy * 1.24 + 0.24, hz * 0.66));
+      shell.add(box(0.48, 0.04, 0.46, paint.trim, 0, hy * 1.24 + 0.45, hz * 0.66));
+    }
+    mergeByMaterial(shell);
+    shell.traverse((object) => {
+      if (object instanceof THREE.Mesh) {
+        object.castShadow = options.castShadow ?? false;
+        object.receiveShadow = options.receiveShadow ?? false;
+      }
+    });
     group.add(shell);
   } else {
     const style: BodyStyle =

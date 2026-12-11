@@ -364,6 +364,7 @@ export class AudioSystem {
       speedMps: this.inVehicle ? Math.abs(speedMps) : 0,
       shore: street?.shore,
       crowdDensity: street?.crowdDensity,
+      buskerDistance: street?.buskerDistance,
     });
 
     graph.deck.update(now);

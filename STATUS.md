@@ -95,8 +95,19 @@ C8 onboards inside the first mission. A new game starts "Dispatch at Dawn" at on
 parked at the kerb in front of the arcade, not among the crowd. Five cards then teach walking,
 getting in, driving to the radar marker, braking and the menus, each as the mission needs it.
 
-The unit baseline is 787 passing tests plus one skip.
-[R7 report](docs/handoff-gta-lisbon.md#r7-c8-onboarding-into-the-first-mission-2026-12-11)
+C9 gives the city a daily rhythm:
+
+- commuters in Baixa at the rush hours and crowds in Bairro Alto and Cais do Sodré after midnight;
+- tuk-tuks in the sightseeing districts and delivery scooters at meal times, with riders;
+- buses only on real bus streets;
+- street musicians in Alfama, Baixa, Chiado and Bairro Alto, heard through the ambience;
+- gulls along the whole river.
+
+It also fixes the missing traffic in Baixa and Chiado. A 10-minute soak (`tools/play/soak-lisbon.mjs`)
+runs eight district-and-hour stops with no deadlocks.
+
+The unit baseline is 805 passing tests plus one skip (110 files).
+[R7 report](docs/handoff-gta-lisbon.md#r7-c9-living-city-systems-2026-12-11)
 
 | Worker          | Branch            | Round 1 state                      | Merged / blocker                                                                                                                                                                              |
 | --------------- | ----------------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

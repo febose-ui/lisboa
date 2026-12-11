@@ -24,6 +24,7 @@ import {
 } from "../vehicles";
 import { createRoadGraph } from "../world/roads";
 import { districtAt } from "../world/districts";
+import { lisbonRouteWeight, lisbonTrafficType, onBusRoute, riderFor } from "./lisbon-traffic-mix";
 
 export function createLisbonTraffic(
   scene: Scene,
@@ -66,6 +67,14 @@ export function createLisbonTraffic(
   const traffic = createTrafficSystem({
     graph,
     clock,
+    chooseType: (position, roll, edge) =>
+      lisbonTrafficType(
+        districtAt(position).id,
+        clock.state.timeOfDay,
+        roll,
+        onBusRoute(edge?.name),
+      ),
+    routeWeight: (type, edge) => lisbonRouteWeight(type, edge.name),
     directionalLanes: (edge) => {
       const way = /^(?:ramp:)?(way\/\d+)/u.exec(edge.id)?.[1];
       return way ? laneDirections.get(way) : undefined;
@@ -84,7 +93,10 @@ export function createLisbonTraffic(
         const { position } = spawn;
         const y = terrain.getHeightAt(position.x, position.z) ?? position.y;
         const vehicle = vehicles.spawn({ ...spawn, position: { ...position, y } });
-        const visual = createVehicleVisual(spawn.type, { castShadow: false });
+        const visual = createVehicleVisual(spawn.type, {
+          castShadow: false,
+          ...riderFor(spawn.id, spawn.type, clock.state.timeOfDay),
+        });
         visuals.set(spawn.id, visual);
         scene.add(visual.group);
         return vehicle;

@@ -98,3 +98,8 @@ The R7 pedestrian clothing palette is an original choice of flat colours.
 
 The R7 radar is drawn at runtime from the streamed OpenStreetMap data (ODbL). It carries an
 "© OpenStreetMap" line under it, and the full source list is in Pause → Credits.
+
+The R7 tuk-tuk, scooter riders, delivery boxes, street musicians (guitar, accordion, open case) and
+their sway are original low-poly models built in code. The busker music is the existing procedural
+guitar synthesis in `src/audio/ambience.ts`; no recordings are used. Bus-route street names come from
+the streamed OpenStreetMap data (ODbL).

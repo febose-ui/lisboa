@@ -13,6 +13,7 @@ export interface StreetAudioFrame {
   readonly tyreSlip?: number;
   readonly shore?: Vec3 | null;
   readonly crowdDensity?: number;
+  readonly buskerDistance?: number;
   readonly siren?: MovingSound;
   readonly tram?: MovingSound;
   readonly walk?: {

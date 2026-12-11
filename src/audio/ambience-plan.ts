@@ -26,6 +26,14 @@ export interface AmbienceContext {
   /** Nearest loaded river cell; null means the listener is inland. */
   readonly shore?: Vec3 | null;
   readonly crowdDensity?: number;
+  /** Metres to the nearest street musician who is playing, if any is in earshot. */
+  readonly buskerDistance?: number;
+}
+
+/** How loud a street musician `distance` metres away is, 0–1 (R7 C9). */
+export function buskerLevel(distance: number | undefined) {
+  if (distance === undefined || !Number.isFinite(distance)) return 0;
+  return Math.pow(clamp01(1 - (distance - 3) / 42), 1.6);
 }
 
 export type AmbienceCueKind = "gull" | "tram-pass" | "horn" | "crowd-voice" | "fado-note";
@@ -118,7 +126,10 @@ function layerGain(
     case "wind":
       return clamp01(0.06 + ((context.speedMps ?? 0) / 45) * 0.34 + rain * 0.1);
     case "fado":
-      return clamp01(values.fado * 0.85 * (context.inVehicle ? 0.5 : 1));
+      return clamp01(
+        Math.max(values.fado * 0.85, buskerLevel(context.buskerDistance) * 0.9) *
+          (context.inVehicle ? 0.5 : 1),
+      );
   }
 }
 
@@ -314,7 +325,10 @@ export class AmbiencePlanner {
           duration: this.fado.between(0.9, 1.5),
           gain: fadoGain * this.fado.between(0.24, 0.42),
           pan: 0.3 + this.fado.between(-0.12, 0.12),
-          distance: this.fado.between(18, 42),
+          distance:
+            context.buskerDistance !== undefined && buskerLevel(context.buskerDistance) > 0.05
+              ? Math.max(3, context.buskerDistance)
+              : this.fado.between(18, 42),
           midi,
           variant: "melody",
         });

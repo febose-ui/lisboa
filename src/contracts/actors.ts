@@ -1,6 +1,6 @@
 import type { Vec3 } from "./coordinates";
 
-export type VehicleType = "hatchback" | "taxi" | "van" | "motorbike" | "bus" | "police";
+export type VehicleType = "hatchback" | "taxi" | "van" | "motorbike" | "tuktuk" | "bus" | "police";
 
 export interface VehicleSpawn {
   readonly id: string;
