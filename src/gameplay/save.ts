@@ -19,6 +19,7 @@ export interface GameplaySaveV1 {
   readonly completedMissionIds: readonly string[];
   readonly failedMissionIds: readonly string[];
   readonly wanted: WantedSave;
+  readonly collectibleIds?: readonly string[];
 }
 
 export interface SaveParseResult {
@@ -121,7 +122,7 @@ function parseIdList(
   warnings: string[],
 ): string[] | undefined {
   if (!Array.isArray(value)) {
-    errors.push(`${path} expected an array of mission ids`);
+    errors.push(`${path} expected an array of ids`);
     return undefined;
   }
   const ids: string[] = [];
@@ -198,6 +199,10 @@ export function parseGameplaySave(value: unknown): SaveParseResult {
     warnings,
   );
   const wanted = parseWanted(value.wanted, errors);
+  const collectibleIds =
+    value.collectibleIds === undefined
+      ? undefined
+      : parseIdList(value.collectibleIds, "$.collectibleIds", errors, warnings);
 
   let objectiveRemainingSeconds: number | null = null;
   const rawRemaining = value.objectiveRemainingSeconds;
@@ -251,6 +256,7 @@ export function parseGameplaySave(value: unknown): SaveParseResult {
       completedMissionIds: Object.freeze([...completedMissionIds]),
       failedMissionIds: Object.freeze([...failedMissionIds]),
       wanted,
+      ...(collectibleIds ? { collectibleIds: Object.freeze(collectibleIds) } : {}),
     },
     errors,
     warnings,

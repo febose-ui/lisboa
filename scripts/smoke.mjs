@@ -172,7 +172,7 @@ try {
     const missions = page.locator("#mission-panel");
     await missions.getByText("Missions", { exact: true }).click();
     const mission = missions.getByLabel("Mission", { exact: true });
-    if ((await mission.locator("option").count()) !== 5)
+    if ((await mission.locator("optgroup[label='Story missions'] option").count()) < 8)
       throw new Error("Mission list is incomplete.");
     await mission.selectOption("taxi-cais-chiado");
     await missions.getByRole("button", { name: "Start" }).click();

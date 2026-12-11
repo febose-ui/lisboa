@@ -39,13 +39,16 @@
         <details id="mission-panel" hidden>
           <summary>Missions</summary>
           <select id="mission-list" aria-label="Mission"></select>
+          <p id="mission-brief"></p>
           <div>
             <button id="mission-start" type="button">Start</button>
             <button id="mission-abandon" type="button" hidden>Abandon</button>
+            <button id="mission-retry" type="button" hidden>Retry checkpoint</button>
             <button id="mission-save" type="button">Save</button>
             <button id="mission-load" type="button">Load</button>
           </div>
           <output id="mission-status"></output>
+          <output id="mission-bank"></output>
         </details>
         <div id="sound-controls" hidden>
           <button id="sound-toggle" type="button" aria-pressed="false" hidden>Enable sound</button>
@@ -57,6 +60,7 @@
           <div id="credit-sources"></div>
         </details>
       </div>
+      <p id="mission-current" class="mission-current" hidden></p>
       <p id="controls" class="controls">WASD walk · Shift run · E enter car</p>
       <p id="loading" class="loading" role="status">Loading simulation…</p>
     </main>

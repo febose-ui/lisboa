@@ -5,6 +5,7 @@ import { createPlayer, createVehicleSystem as createFixtureVehicles } from "./st
 import { createEventBus, createGameClock } from "./stubs/core";
 import { insideBuilding, nearestRoad, safeGroundPoint } from "./game/placement";
 import { vehicleHitSpeed } from "./game/vehicle-hit";
+import type { MissionFrame } from "./gameplay/lisbon-story";
 import { districtAt } from "./world/districts";
 import { createStubScene } from "./stubs/scene";
 import { createChunkStreamer } from "./stubs/world";
@@ -204,10 +205,11 @@ async function boot() {
           world?.roadMetadata.signals,
         ),
       ),
-    real &&
-      import("./stubs/lisbon-missions").then(({ createLisbonMissions }) =>
-        createLisbonMissions(scene, events, terrain),
-      ),
+    real
+      ? import("./stubs/lisbon-missions").then(({ createLisbonMissions }) =>
+          createLisbonMissions(scene, events, terrain, restoreMissionCheckpoint),
+        )
+      : undefined,
   ]);
   const [police, pursuitHud] =
     traffic && missions && contacts
@@ -423,6 +425,34 @@ async function boot() {
     }
   }
   let travelling = false;
+  async function restoreMissionCheckpoint(frame: MissionFrame) {
+    if (travelling || ride || ridingBica) return false;
+    travelling = true;
+    try {
+      await streamer.update(frame.position);
+      landmarks?.refresh(frame.position);
+      lastStreamFocus = frame.position;
+      autopilot = undefined;
+      if ((frame.mode === "drive" || frame.mode === "taxi") && motor) {
+        motor.repair();
+        if (!vehicle.state.driverId) vehicle.enter("player");
+        motor.reset(
+          { ...frame.position, y: frame.position.y - motor.spec.rideHeight },
+          frame.heading,
+        );
+      } else {
+        if (vehicle.state.driverId) {
+          vehicle.exit("player");
+          motor?.setInputs(parked);
+        }
+        player.teleport(frame.position, frame.heading);
+        if (chase) chase.yaw = frame.heading;
+      }
+      return true;
+    } finally {
+      travelling = false;
+    }
+  }
   /** Fast travel to the map waypoint, streaming the destination before landing. */
   async function travelToWaypoint() {
     const waypoint = roadMap?.waypoint;
@@ -614,6 +644,13 @@ async function boot() {
     if (event.code === "KeyF" && panorama) {
       panorama = undefined;
       return;
+    }
+    if (event.code === "KeyF" && missions && !vehicle.state.driverId && !ride && !ridingBica) {
+      const tile = missions.collectTile(player.state.position);
+      if (tile) {
+        flash(`Azulejo found · ${tile} · +€20`);
+        return;
+      }
     }
     if (event.code === "KeyF" && transit && !vehicle.state.driverId && !ridingBica) {
       if (ride) {
@@ -891,7 +928,34 @@ async function boot() {
         return limit && limit > 0 ? limit / 3.6 : undefined;
       },
     );
-    if (missions) missions.step(frameSeconds, p, observed);
+    if (missions) {
+      missions.step(
+        frameSeconds,
+        {
+          position: p,
+          heading: actor.heading,
+          mode: driving
+            ? motor?.type === "taxi"
+              ? "taxi"
+              : "drive"
+            : ride?.kind === "tram" || ride?.kind === "ferry"
+              ? ride.kind
+              : ride || ridingBica
+                ? "transit"
+                : "walk",
+          destination: ride?.destination,
+          covering: walker?.motion.action === "cover",
+          sprinting: walker?.motion.sprinting,
+          onDeck: motorPose?.wheels.some(
+            (wheel) =>
+              wheel.contact &&
+              wheel.contactColliderHandle !== undefined &&
+              contacts?.isDeck(wheel.contactColliderHandle),
+          ),
+        },
+        observed,
+      );
+    }
     if (police) {
       const state = police.state;
       game!.dataset.wanted = String(state.level);
@@ -935,12 +999,17 @@ async function boot() {
     else if (walking && bica?.nearby(p) && bicaState?.doorOpen)
       controlText = "F board Bica · WASD walk";
     if (ride?.kind === "tram") controlText += cabView ? " · Q exterior view" : " · Q cab view";
+    if (walking && missions?.nearbyTile(p)) controlText = "F collect azulejo";
     if (walking && walker?.motion.action === "cover")
       controlText = "In cover · Move along the wall · X leave cover";
     if (walking && walker?.motion.action === "knockdown") controlText = "Getting back up…";
     if (now < noticeUntil && !ridingBica) controlText = notice;
     if (controls!.textContent !== controlText) controls!.textContent = controlText;
-    const height = ride ? ride.position.y - 1 : groundHeight(p);
+    const height = ride
+      ? ride.position.y - 1
+      : driving && motor && motorPose
+        ? motorPose.position.y - motor.spec.rideHeight
+        : groundHeight(p);
     const lookBack = driving && keys.has("KeyX");
     const facing = lookBack ? -1 : 1;
     const forwardX = -Math.sin(actor.heading) * facing;
@@ -971,7 +1040,12 @@ async function boot() {
       camera.lookAt(p.x + dx * 35, p.y + 0.85, p.z + dz * 35);
     } else if (chase && walking && !aerial) chase.update(frameSeconds, player.state);
     else {
-      if (frames === 0 || lookBack !== lookingBack) camera.position.copy(cameraPosition);
+      if (
+        frames === 0 ||
+        lookBack !== lookingBack ||
+        camera.position.distanceToSquared(cameraPosition) > 130 ** 2
+      )
+        camera.position.copy(cameraPosition);
       else camera.position.lerp(cameraPosition, 1 - Math.exp(-6 * frameSeconds));
       camera.lookAt(target);
     }
@@ -1173,6 +1247,33 @@ async function boot() {
       },
       get police() {
         return police?.state;
+      },
+      get mission() {
+        return missions?.snapshot;
+      },
+      /** Stages a checkpoint on the mapped bridge deck for the story route check. */
+      async stageBridge(x: number, y: number, z: number, heading: number) {
+        if (!motor) return false;
+        return restoreMissionCheckpoint({
+          position: { x, y: y + motor.spec.rideHeight, z },
+          heading,
+          mode: "drive",
+        });
+      },
+      /** Waits for real transit stops without waiting for the trip in wall-clock time. */
+      async advanceTransit(line: string, stop: string, destination?: string) {
+        if (travelling) return undefined;
+        const reached = transit?.advanceToStop(line, stop, destination);
+        if (!reached || !ride) return reached;
+        travelling = true;
+        try {
+          ride = transit?.ride();
+          await streamer.update(reached.position);
+          lastStreamFocus = reached.position;
+          return reached;
+        } finally {
+          travelling = false;
+        }
       },
       policeCanSee(position: Vec3) {
         return police?.canSee(position) ?? false;

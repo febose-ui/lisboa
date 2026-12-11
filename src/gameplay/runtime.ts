@@ -63,6 +63,7 @@ export interface GameplaySnapshot {
   readonly wanted: WantedState;
   readonly completedMissionIds: readonly string[];
   readonly failedMissionIds: readonly string[];
+  readonly collectibleIds: readonly string[];
 }
 
 export interface GameplayEventResult {
@@ -107,6 +108,7 @@ export interface GameplaySystem extends MissionSystem {
   damage(amount: number): number;
   heal(amount: number): number;
   addMoney(amountEur: number): number;
+  collect(id: string, rewardEur: number): boolean;
   reportCrime(severity: CrimeSeverity | number): WantedState;
   save(): GameplaySaveV1;
   serializeSave(): string;
@@ -149,6 +151,7 @@ export function createGameplaySystem(options: GameplaySystemOptions = {}): Gamep
       : 0;
   const completed = new Set<string>();
   const failed = new Set<string>();
+  const collectibles = new Set<string>();
 
   for (const mission of options.missions ?? []) {
     registry.set(parseMission(mission).id, mission);
@@ -177,6 +180,7 @@ export function createGameplaySystem(options: GameplaySystemOptions = {}): Gamep
       wanted: wanted.state,
       completedMissionIds: [...completed].sort(),
       failedMissionIds: [...failed].sort(),
+      collectibleIds: [...collectibles].sort(),
     };
   }
 
@@ -336,6 +340,7 @@ export function createGameplaySystem(options: GameplaySystemOptions = {}): Gamep
       completedMissionIds: [...completed].sort(),
       failedMissionIds: [...failed].sort(),
       wanted: wanted.save(),
+      ...(collectibles.size ? { collectibleIds: [...collectibles].sort() } : {}),
     };
   }
 
@@ -391,6 +396,8 @@ export function createGameplaySystem(options: GameplaySystemOptions = {}): Gamep
     for (const id of value.completedMissionIds) completed.add(id);
     failed.clear();
     for (const id of value.failedMissionIds) failed.add(id);
+    collectibles.clear();
+    for (const id of value.collectibleIds ?? []) collectibles.add(id);
     wanted.restore(value.wanted);
     state = nextState;
     active = nextActive;
@@ -451,6 +458,12 @@ export function createGameplaySystem(options: GameplaySystemOptions = {}): Gamep
       }
       return moneyEur;
     },
+    collect(id, rewardEur) {
+      if (!id || collectibles.has(id) || !Number.isFinite(rewardEur) || rewardEur < 0) return false;
+      collectibles.add(id);
+      moneyEur = Math.round((moneyEur + rewardEur) * 100) / 100;
+      return true;
+    },
     reportCrime(severity) {
       return wanted.report(severity);
     },
@@ -468,6 +481,7 @@ export function createGameplaySystem(options: GameplaySystemOptions = {}): Gamep
       health = MAX_HEALTH;
       completed.clear();
       failed.clear();
+      collectibles.clear();
       wanted.restore({ heat: 0, secondsSinceCrime: 0, incidents: 0 });
       emit();
     },

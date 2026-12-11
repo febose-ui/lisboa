@@ -259,21 +259,26 @@ export function createLisbonLandmarkSet(
     live.delete(key);
   }
 
+  function refresh(focus: Vec2) {
+    timer = 0;
+    for (const definition of definitions) {
+      const distance = definition.distance(focus);
+      const loaded = live.has(definition.key);
+      if (!loaded && distance < definition.buildRadius) {
+        if (definition.requires?.some((id) => !streamer.loaded.has(id))) continue;
+        load(definition);
+      } else if (loaded && distance > definition.buildRadius + 400) unload(definition.key);
+    }
+  }
+
   return {
+    refresh,
     /** Checks distances twice a second and animates loaded models every frame. */
     update(focus: Vec2, seconds: number) {
       for (const built of live.values()) built.update?.(seconds);
       timer += seconds;
       if (timer < 0.5) return;
-      timer = 0;
-      for (const definition of definitions) {
-        const distance = definition.distance(focus);
-        const loaded = live.has(definition.key);
-        if (!loaded && distance < definition.buildRadius) {
-          if (definition.requires?.some((id) => !streamer.loaded.has(id))) continue;
-          load(definition);
-        } else if (loaded && distance > definition.buildRadius + 400) unload(definition.key);
-      }
+      refresh(focus);
     },
     /** Nearest landmark label within `radius`, for the HUD location line. */
     nearest(focus: Vec2, radius = 250) {

@@ -123,7 +123,11 @@ export function createPoliceResponse({ wanted, traffic, probe, civilians }: Opti
         observed = false;
         return false;
       }
-      lastKnown ??= subject.position;
+      if (!lastKnown) {
+        lastKnown = subject.position;
+        responseTimer = 8;
+        waitForDispatch = 0;
+      }
 
       const police = vehicles.filter(({ type }) => type === "police");
       const alive = new Set(police.map(({ id }) => id));

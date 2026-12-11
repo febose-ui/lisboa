@@ -1,0 +1,413 @@
+import type { LocalizedText, Mission, MissionObjective, Vec3 } from "../contracts";
+import { bridgeAlignment } from "../world/landmarks/lisbon/bridge";
+import { geoToLocal } from "../world/geo";
+import { polylinePath } from "../transit/lisbon/line-service";
+import lines from "../transit/lisbon/lines.json";
+import type { GameplaySystem } from "./runtime";
+
+type TravelMode = "walk" | "drive" | "taxi" | "tram" | "ferry" | "transit";
+type Requirement = TravelMode | "cover" | "quiet" | "escape";
+export interface MissionFrame {
+  readonly position: Vec3;
+  readonly heading: number;
+  readonly mode: TravelMode;
+  readonly covering?: boolean;
+  readonly sprinting?: boolean;
+  readonly destination?: string;
+  readonly onDeck?: boolean;
+}
+
+interface StoryRule {
+  readonly requirement?: Requirement;
+  readonly alert?: number;
+  readonly heightToleranceM?: number;
+  readonly timeout?: number;
+  readonly photoTarget?: string;
+  readonly destination?: string;
+}
+
+interface Stage {
+  readonly objective: MissionObjective;
+  readonly rule: StoryRule;
+}
+
+function text(en: string, pt: string): LocalizedText {
+  return { en, "pt-PT": pt };
+}
+
+function ground(x: number, z: number): Vec3 {
+  return { x, y: 0, z };
+}
+
+function near(latitude: number, longitude: number): Vec3 {
+  return { ...geoToLocal(latitude, longitude), y: 0 };
+}
+
+function stage(
+  id: string,
+  type: MissionObjective["type"],
+  position: Vec3,
+  radiusM: number,
+  label: LocalizedText,
+  rule: StoryRule = {},
+): Stage {
+  const objective: MissionObjective = {
+    id,
+    type,
+    position,
+    radiusM,
+    label,
+    ...(rule.timeout ? { timeLimitSeconds: rule.timeout } : {}),
+    ...(rule.photoTarget ? { targetId: rule.photoTarget } : {}),
+  };
+  return { objective, rule };
+}
+
+function chapter(
+  id: string,
+  title: LocalizedText,
+  description: LocalizedText,
+  rewardEur: number,
+  stages: readonly Stage[],
+) {
+  const mission: Mission = {
+    schemaVersion: 1,
+    id,
+    title,
+    description,
+    rewardEur,
+    objectives: stages.map(({ objective }) => objective),
+  };
+  return { mission, rules: new Map(stages.map(({ objective, rule }) => [objective.id, rule])) };
+}
+
+const quay = ground(-801, 269);
+const cacilhas = ground(-985, 2150);
+const calhariz = ground(-752.4, -347.7);
+const conceicao = ground(-208, -176);
+const alfama = near(38.71156, -9.13061);
+const saoVicente = near(38.71487, -9.12943);
+const belem = near(38.69179, -9.21604);
+const padrao = near(38.69435, -9.20554);
+const santaCatarina = near(38.70917, -9.14752);
+const graca = near(38.71645, -9.13232);
+
+const tram = polylinePath(lines.tram28.points);
+function tramStop(id: string) {
+  const station = lines.tram28.stations.find((candidate) => candidate.id === id);
+  if (!station) throw new Error(`Missing 28E mission stop ${id}`);
+  const point = tram.at(station.distance);
+  return ground(point.x, point.z);
+}
+
+const bridge = bridgeAlignment();
+const bridgeRace = [80, 650, bridge.northTower, bridge.southTower, bridge.length - 48];
+const bridgeStages = bridgeRace.map((distance, index) =>
+  stage(
+    `bridge-gate-${index + 1}`,
+    "checkpoint",
+    bridge.frame(distance).position,
+    20,
+    text(
+      `Pass bridge gate ${index + 1} of ${bridgeRace.length}`,
+      `Passe o pórtico ${index + 1} de ${bridgeRace.length}`,
+    ),
+    { requirement: "drive", heightToleranceM: 4, timeout: index === 0 ? undefined : 105 },
+  ),
+);
+
+export const LISBON_STORY = [
+  chapter(
+    "dispatch-at-dawn",
+    text("Dispatch at Dawn", "Entrega ao Amanhecer"),
+    text(
+      "Inês needs a duplicate harbour manifest. Collect her envelope and take it to the print shop in Chiado.",
+      "A Inês precisa de uma cópia do manifesto do porto. Leve o envelope à tipografia no Chiado.",
+    ),
+    75,
+    [
+      stage(
+        "envelope",
+        "pickup",
+        ground(-8, -45),
+        12,
+        text("Collect Inês’s envelope by the arch", "Recolha o envelope da Inês junto ao arco"),
+        { requirement: "walk" },
+      ),
+      stage(
+        "printshop",
+        "deliver",
+        ground(-530, -345),
+        25,
+        text("Deliver the envelope in Chiado", "Entregue o envelope no Chiado"),
+        { timeout: 220 },
+      ),
+    ],
+  ),
+  chapter(
+    "baixa-getaway",
+    text("The Baixa Getaway", "Fuga pela Baixa"),
+    text(
+      "Someone followed the messenger. Take a car out of Baixa and bring the duplicate to the overlook after the search clears.",
+      "Seguiram o estafeta. Saia da Baixa de carro e leve a cópia ao miradouro quando terminar a busca.",
+    ),
+    150,
+    [
+      stage(
+        "departure",
+        "checkpoint",
+        conceicao,
+        60,
+        text("Bring a car to Rua da Conceição", "Leve um carro à Rua da Conceição"),
+        { requirement: "drive" },
+      ),
+      stage(
+        "getaway",
+        "escape",
+        santaCatarina,
+        45,
+        text(
+          "Lose the police and reach Santa Catarina",
+          "Despiste a polícia e vá até Santa Catarina",
+        ),
+        { requirement: "escape", alert: 0.5, timeout: 240 },
+      ),
+    ],
+  ),
+  chapter(
+    "yellow-line",
+    text("The Yellow Line", "A Linha Amarela"),
+    text(
+      "The man with the depot key is on the 28E. Get aboard at Calhariz and follow him to the Sé.",
+      "O homem com a chave do armazém vai no 28E. Entre no Calhariz e siga-o até à Sé.",
+    ),
+    115,
+    [
+      stage(
+        "calhariz",
+        "pickup",
+        calhariz,
+        25,
+        text(
+          "Board the 28E towards Martim Moniz at Calhariz",
+          "Entre no 28E para o Martim Moniz no Calhariz",
+        ),
+        { requirement: "tram", destination: "martim-moniz" },
+      ),
+      stage(
+        "se",
+        "checkpoint",
+        tramStop("se"),
+        32,
+        text("Stay on the 28E until the Sé", "Fique no 28E até à Sé"),
+        { requirement: "tram", timeout: 390 },
+      ),
+      stage(
+        "key",
+        "deliver",
+        tramStop("se"),
+        40,
+        text("Alight and collect the depot key", "Saia e recolha a chave do armazém"),
+        { requirement: "walk", timeout: 45 },
+      ),
+    ],
+  ),
+  chapter(
+    "april-crossing",
+    text("April Crossing", "Travessia de Abril"),
+    text(
+      "Rui bet that the old hatchback would stall before Almada. Prove him wrong at the bridge gates.",
+      "O Rui apostou que o carro velho não chegava a Almada. Prove o contrário entre os pórticos.",
+    ),
+    190,
+    bridgeStages,
+  ),
+  chapter(
+    "proof-in-belem",
+    text("Proof in Belém", "Provas em Belém"),
+    text(
+      "A comparison of two waterfront photographs will show which cargo entered the wrong dock.",
+      "Duas fotografias da frente ribeirinha revelam a carga que entrou na doca errada.",
+    ),
+    120,
+    [
+      stage(
+        "tower-photo",
+        "photograph",
+        belem,
+        48,
+        text("Photograph the Belém Tower", "Fotografe a Torre de Belém"),
+        { photoTarget: "belem-tower", requirement: "walk" },
+      ),
+      stage(
+        "padrao-photo",
+        "photograph",
+        padrao,
+        50,
+        text("Photograph the Padrão from the waterfront", "Fotografe o Padrão junto ao rio"),
+        { photoTarget: "padrao", requirement: "walk" },
+      ),
+    ],
+  ),
+  chapter(
+    "quiet-delivery",
+    text("A Quiet Delivery", "Entrega Discreta"),
+    text(
+      "Take the photographs up through Alfama. Inês wants the square to stay quiet.",
+      "Leve as fotografias por Alfama. A Inês quer que o largo fique sossegado.",
+    ),
+    135,
+    [
+      stage(
+        "watch",
+        "checkpoint",
+        alfama,
+        35,
+        text("Take cover by a wall near Santa Luzia", "Abrigue-se junto a um muro em Santa Luzia"),
+        { requirement: "cover" },
+      ),
+      stage(
+        "hand-off",
+        "deliver",
+        saoVicente,
+        40,
+        text("Walk the photographs to São Vicente", "Leve as fotografias a pé até São Vicente"),
+        { requirement: "quiet", timeout: 210 },
+      ),
+    ],
+  ),
+  chapter(
+    "last-ferry",
+    text("The Last Ferry", "O Último Barco"),
+    text(
+      "The dock foreman identified the prints. Cross the Tagus before the search reaches the pier.",
+      "O encarregado reconheceu as fotografias. Atravesse o Tejo antes de a busca chegar ao cais.",
+    ),
+    170,
+    [
+      stage(
+        "pier",
+        "reach",
+        quay,
+        30,
+        text("Reach the Cais do Sodré ferry pier", "Vá até ao cais fluvial do Cais do Sodré"),
+        { requirement: "walk" },
+      ),
+      stage(
+        "ferry",
+        "checkpoint",
+        ground(-790, 345),
+        108,
+        text("Board the Cacilhas ferry", "Embarque no barco para Cacilhas"),
+        { requirement: "ferry", destination: "cacilhas", alert: 0.42, timeout: 240 },
+      ),
+      stage(
+        "cacilhas",
+        "escape",
+        cacilhas,
+        60,
+        text(
+          "Disembark in Cacilhas after the search clears",
+          "Desembarque em Cacilhas quando terminar a busca",
+        ),
+        { requirement: "walk", timeout: 330 },
+      ),
+    ],
+  ),
+  chapter(
+    "the-open-ledger",
+    text("The Open Ledger", "O Manifesto Aberto"),
+    text(
+      "Bring the real manifest back to Lisbon. Inês will hand it over where the whole city can see.",
+      "Traga o manifesto verdadeiro de volta a Lisboa. A Inês vai entregá-lo à vista de toda a cidade.",
+    ),
+    290,
+    [
+      stage(
+        "manifest",
+        "pickup",
+        quay,
+        34,
+        text("Collect the manifest at Cais do Sodré", "Recolha o manifesto no Cais do Sodré"),
+        { requirement: "walk" },
+      ),
+      stage(
+        "rossio",
+        "checkpoint",
+        ground(-253, -694),
+        55,
+        text(
+          "Drive through Rossio with the manifest",
+          "Passe pelo Rossio de carro com o manifesto",
+        ),
+        { requirement: "drive", alert: 0.52, timeout: 230 },
+      ),
+      stage(
+        "lookout",
+        "escape",
+        graca,
+        48,
+        text(
+          "Lose the police and meet Inês at Graça",
+          "Despiste a polícia e encontre a Inês na Graça",
+        ),
+        { requirement: "escape", timeout: 280 },
+      ),
+    ],
+  ),
+] as const;
+
+const rules = new Map(LISBON_STORY.map(({ mission, rules }) => [mission.id, rules]));
+const tiles = [
+  { id: "azulejo-arcades", position: ground(-40, -8), name: "Praça arcades" },
+  { id: "azulejo-santa-luzia", position: near(38.71162, -9.13068), name: "Santa Luzia" },
+  { id: "azulejo-chiado", position: ground(-525, -347), name: "Chiado" },
+  { id: "azulejo-belem", position: near(38.69198, -9.21498), name: "Belém" },
+  { id: "azulejo-graca", position: graca, name: "Graça" },
+] as const;
+
+export const AZULEJO_TILES = tiles;
+
+export function missionRule(missionId: string | null, objectiveId: string): StoryRule {
+  if (missionId === "taxi-cais-chiado") return { requirement: "taxi" };
+  if (missionId === "race-monsanto-loop") return { requirement: "drive" };
+  return (missionId && rules.get(missionId)?.get(objectiveId)) || {};
+}
+
+export function meetsMissionRule(
+  rule: StoryRule,
+  objective: MissionObjective,
+  frame: MissionFrame,
+  wantedLevel: number,
+) {
+  if (rule.destination && frame.destination !== rule.destination) return false;
+  if (
+    rule.heightToleranceM !== undefined &&
+    (!frame.onDeck || Math.abs(frame.position.y - objective.position.y) > rule.heightToleranceM)
+  )
+    return false;
+  switch (rule.requirement) {
+    case undefined:
+      return true;
+    case "cover":
+      return frame.mode === "walk" && frame.covering === true;
+    case "quiet":
+      return frame.mode === "walk" && !frame.sprinting;
+    case "escape":
+      return wantedLevel === 0;
+    case "drive":
+      return frame.mode === "drive" || frame.mode === "taxi";
+    default:
+      return frame.mode === rule.requirement && (objective.type !== "escape" || wantedLevel === 0);
+  }
+}
+
+export function updateStoryObjective(system: GameplaySystem, frame: MissionFrame) {
+  const { objective, missionId, wanted } = system.snapshot;
+  if (
+    objective &&
+    meetsMissionRule(missionRule(missionId, objective.id), objective, frame, wanted.level)
+  )
+    return system.updatePosition(frame.position);
+  return { kind: "none" } as const;
+}

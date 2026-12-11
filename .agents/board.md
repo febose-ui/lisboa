@@ -10,6 +10,8 @@
 
 ## Handoff log
 
+- Overnight lead R4 G8 added eight Lisbon story routes, a live mission card, retry checkpoints, taxi conditions and collectible azulejos. The scripted playthrough saves and reloads all eight completions. G9 covers the HUD, title and settings.
+
 - Overnight lead R4 G7 `d38849f` wired witnessed crime, police routing and the search minimap. The scripted pursuit reached three stars and escaped on foot. G8 covers story missions, checkpoints and rewards.
 
 - Overnight lead R4 G6 `3a5a876` added mapped traffic phases, hazard-aware drivers and tile-local pavement and tram trips. The 600-second simulation and the Chromium signal and boarding checks passed. G7 covers witnessed crimes and patrol pursuit.

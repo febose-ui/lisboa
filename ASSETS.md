@@ -25,3 +25,6 @@ phase timings, driver horn sounds and simulated pavement links are original to L
 
 Police cars use original white and blue bodywork, stripe geometry and alternating blue
 beacons. The in-game search radar draws the streamed OpenStreetMap road centre lines.
+
+The story, mission text, objective pointers and collectible azulejo pattern are original.
+Mission placements use the streamed Lisbon roads, transit routes and landmark alignments.

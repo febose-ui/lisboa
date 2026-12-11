@@ -60,7 +60,8 @@ Checks (all must pass before a commit): `npm run lint`, `npm run format:check`, 
 | G5 On foot                 | done  | `416513e` |
 | G6 Traffic and NPC life    | done  | `3a5a876` |
 | G7 Police and wanted       | done  | `d38849f` |
-| G8 Missions and story      | next  |           |
+| G8 Missions and story      | done  |           |
+| G9 HUD and UI              | next  |           |
 
 ## G1 play audit (2026-12-10, Apple M4, Chromium + Metal, 1280×720 and 1920×1080)
 
@@ -320,6 +321,47 @@ Lint, formatting and build passed. Vitest passed 685 tests with one skipped acro
 169 frames respectively in their 30-second samples. All three reported zero
 console or page errors.
 
+## G8 Missions and story
+
+Inês and the dock manifest connect eight original missions. Start them from **Missions**.
+
+| Mission           | Route and objective                                                                                 |
+| ----------------- | --------------------------------------------------------------------------------------------------- |
+| Dispatch at Dawn  | Collect the envelope at Praça do Comércio and deliver it in Chiado.                                 |
+| The Baixa Getaway | Bring a car to Conceição, lose the police and reach Santa Catarina.                                 |
+| The Yellow Line   | Take the 28E towards Martim Moniz from Calhariz, then alight at the Sé.                             |
+| April Crossing    | Pass five timed gates southbound on the 25 de Abril deck.                                           |
+| Proof in Belém    | Take the requested photographs with **C** at the tower and Padrão.                                  |
+| A Quiet Delivery  | Take cover at Santa Luzia and walk the photographs to São Vicente.                                  |
+| The Last Ferry    | Board the ferry at Cais do Sodré and disembark in Cacilhas after the search clears.                 |
+| The Open Ledger   | Collect the manifest at Cais do Sodré, drive through Rossio, and meet Inês in Graça after escaping. |
+
+- Objective markers, time limits, the current instruction and bank balance reflect the
+  active mission. A vehicle hit can fail a mission when health reaches zero. **Retry
+  checkpoint** restores the last street position and earlier mission state. When a
+  mission advances aboard transit, retry starts from the previous street checkpoint.
+- Taxi fares require a taxi. The Monsanto race and five hidden azulejo tiles provide
+  side activities. Press **F** beside a tile. Rewards and collected tiles share the
+  versioned gameplay save. Existing saves load with an empty tile collection.
+- Bridge gates require tyre contact with the deck. Checkpoint restore loads landmark
+  colliders before placing the car. The chase camera follows the chassis height on
+  elevated roads.
+
+Run `node tools/play/story.mjs` with the Lisbon preview running. It uses the real mission
+menu, checkpoint retry, boarding and camera inputs. It stages positions along the routes
+and advances the transit clock between stops. All eight missions complete in the same
+session, then the script reloads the browser and verifies completion, money and an azulejo
+in the save. Canvas captures and the run trace are stored under `.cache/play/g8/`.
+
+The Metal Chromium run verified the 28E and Cacilhas rides, checkpoint retry and all
+eight completions. The final bridge checkpoint had three tyres on the deck. The
+reloaded save contained €1,265, including the first azulejo reward, and the browser
+reported zero errors.
+
+Lint, formatting and build passed. Vitest passed 695 tests with one skipped across
+88 files. The fixture and real Lisbon smokes rendered 396 and 165 frames in their
+30-second samples with zero console or page errors.
+
 ## Performance baselines
 
 Fixture budget (`npm run perf:budget -- --skip-build`, SwiftShader, before any G11 work): ready
@@ -359,4 +401,4 @@ numbers to drive down for a 2020-class laptop GPU.
 
 ## Next
 
-G8 missions and story. Build eight Lisbon missions, checkpoint and reward progression, and side activities.
+G9 HUD and UI. Add the persistent minimap, bilingual front end, settings, controller navigation and title flow.

@@ -11,7 +11,7 @@ LISBOA is an original open-world game using real geodata for Lisbon, Monsanto an
 | M1   | The full bbox streams with real elevation, roads and grey buildings. Drive Alfragide → A5 → Monsanto → Baixa. Compare top-down screenshots against OSM. |
 | M2   | Lisbon facades, landmarks, trees, water and day/night are visible in-game.                                                                              |
 | M3   | Traffic, pedestrians, rideable trams and funiculars, and road-based GPS are working.                                                                    |
-| M4   | All five missions run from start to finish with wanted/police heat, radio and save/load.                                                                |
+| M4   | Eight story missions run from start to finish with wanted heat, police pursuit, checkpoints, rewards, radio and save/load.                              |
 | M5   | Benchmark the route at 1080p on a 2020 laptop GPU and reach 60 fps. Verify zero console errors, README, ASSETS.md and credits.                          |
 
 The workers' feature briefs and ownership boundaries are in [.agents/worker-briefs.md](.agents/worker-briefs.md). The lead reviews file ownership, contracts, performance reports, tests and visible integration before marking a worker done. After each merge round, build, run tests and smoke-check the Vite dev server in headless Chromium for 30 seconds.

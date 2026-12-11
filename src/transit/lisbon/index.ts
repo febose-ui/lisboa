@@ -29,6 +29,7 @@ export interface TransitRide {
   /** True while stopped, so the player may get off. */
   readonly canAlight: boolean;
   readonly nextStop: string | undefined;
+  readonly destination: string | undefined;
   /** Chase-camera distance behind and height above the vehicle. */
   readonly camera: { readonly distance: number; readonly height: number };
   alight(): { position: Vec3; heading: number } | undefined;
@@ -456,6 +457,27 @@ export function createLisbonTransit(
     ride(): TransitRide | undefined {
       return ride ? rideView() : undefined;
     },
+    /** Drives the service clock in fixed steps for route checks. */
+    advanceToStop(lineKey: string, stopId: string, destination?: string) {
+      const line = linesList.find(({ key }) => key === lineKey);
+      if (!line || (ride && ride.line !== line)) return undefined;
+      const vehicles = ride ? [ride.vehicle] : line.vehicles;
+      for (let step = 0; step < 15_000; step++) {
+        const stopped = vehicles.find(
+          ({ car }) =>
+            car.station?.id === stopId && (!destination || headsign(line, car)?.id === destination),
+        );
+        if (stopped) {
+          const { car } = stopped;
+          return {
+            position: { x: car.x, y: stopped.y, z: car.z },
+            heading: car.heading,
+          };
+        }
+        line.service.step(0.1);
+      }
+      return undefined;
+    },
     /** Street-running trams, including boarding state and their traffic footprint. */
     streetVehicles(visibleOnly = true) {
       return tram.vehicles
@@ -517,6 +539,7 @@ export function createLisbonTransit(
       speedMps: car.speed,
       canAlight: car.speed < 0.3 && (line.kind !== "ferry" || car.station !== undefined),
       nextStop: car.station?.name ?? ahead?.name,
+      destination: headsign(line, car)?.id,
       camera:
         line.kind === "ferry"
           ? { distance: 34, height: 13 }
