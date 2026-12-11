@@ -33,6 +33,21 @@ The Monsanto views submitted about 13% fewer triangles, and four Balanced views 
 Apple M4 at 1080p. The software renderer uses a lower-cost building material and a framebuffer cap.
 [Street audit and captures](docs/handoff-gta-lisbon.md#r6-walkable-decks-trees-and-software-rendering-abfa0b9)
 
+Overnight R7 (`overnight/gta-lisbon-dec11-r7`). C1 fixes the false "Recovered the car" at Praça do
+Comércio. The tile-clipped west wing is now repaired and built with walls and a collider, and the
+recovery watchdog ignores mapped passages through buildings. A recorded 1,368 m loop round the
+square triggered 0 recoveries. C2 brings the square to life:
+
+- time-of-day crowds (116 people at 15:00, 31 of them in view from the spawn camera, against 2
+  before) who sit, talk and take photos;
+- pigeons that scatter and gulls;
+- café terraces under the arcades and market stalls;
+- 28 kerbside parked cars and taxis;
+- boats on the Tagus.
+
+The Praça holds 59 fps at Balanced on M4. The unit baseline is 762 passing tests plus one skip.
+[R7 report](docs/handoff-gta-lisbon.md#r7-c2-a-living-praça-do-comércio-2026-12-11)
+
 | Worker          | Branch            | Round 1 state                      | Merged / blocker                                                                                                                                                                              |
 | --------------- | ----------------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | W01 Geo data    | `w01-data`        | Merged and used in real preview    | `9de6fc6`. The control capture imports, verifies and reproduces the live road release offline.                                                                                                |

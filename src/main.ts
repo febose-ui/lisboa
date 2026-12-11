@@ -1,4 +1,4 @@
-import { SpotLight, Vector3 } from "three";
+import { Frustum, Matrix4, SpotLight, Vector3 } from "three";
 import type { PlayerInput, PlayerState, Vec3 } from "./contracts";
 import type { TrafficObstacle } from "./ai/traffic";
 import { createPlayer, createVehicleSystem as createFixtureVehicles } from "./stubs/actors";
@@ -135,7 +135,11 @@ async function boot() {
   const [crowd, bica] = real
     ? await Promise.all([
         import("./stubs/lisbon-people").then(({ createLisbonCrowd }) =>
-          createLisbonCrowd(scene, streamer, terrain, clock, world?.roadMetadata.mappedWidths),
+          createLisbonCrowd(scene, streamer, terrain, clock, world?.roadMetadata.mappedWidths, {
+            physics: contacts,
+            water: (x, z) => world?.environment?.shoreField?.isWater(x, z),
+            waterLevel: () => world?.environment?.state.waterLevel ?? 0,
+          }),
         ),
         import("./stubs/lisbon-bica").then(async ({ createBica, loadBica }) => {
           const line = await loadBica();
@@ -509,6 +513,10 @@ async function boot() {
     timeMode.hidden = false;
     timeMode.addEventListener("change", () => clock.setTimeOfDay(Number(timeMode.value)));
   }
+  // QA: start at a given hour (?hour=8), so time-of-day checks are reproducible.
+  const startHour = Number(search.get("hour"));
+  if (real && search.has("qa") && search.has("hour") && Number.isFinite(startHour))
+    clock.setTimeOfDay(((startHour % 24) + 24) % 24);
   const weatherMode = document.querySelector<HTMLSelectElement>("#weather-mode");
   if (real && weatherMode) {
     weatherMode.hidden = false;
@@ -1547,6 +1555,28 @@ async function boot() {
       traffic?.crossingOpen,
       transit?.streetVehicles(false),
       transit?.tramPlatforms,
+      [
+        ...(motor
+          ? [
+              {
+                position: v.position,
+                heading: v.heading,
+                speed: Math.abs(v.speedMps),
+                halfLength: motor.spec.halfExtents.z,
+                halfWidth: motor.spec.halfExtents.x,
+              },
+            ]
+          : []),
+        ...(roadTraffic?.boxes ?? []),
+      ],
+      driving
+        ? []
+        : [
+            {
+              position: player.state.position,
+              radius: Math.hypot(player.state.velocity.x, player.state.velocity.z) > 4 ? 6 : 3.4,
+            },
+          ],
     );
     let controlText = walker
       ? tr(
@@ -1990,6 +2020,42 @@ async function boot() {
       },
       get tramPassengers() {
         return crowd?.passengers;
+      },
+      /** Praça do Comércio square life: people by role and pose, pigeons and gulls. */
+      get praca() {
+        const host = crowd?.praca;
+        if (!host) return undefined;
+        const people = [...(host.life?.agents() ?? [])];
+        const roles: Record<string, number> = {};
+        for (const person of people) roles[person.role] = (roles[person.role] ?? 0) + 1;
+        return {
+          population: people.length,
+          roles,
+          seated: people.filter((person) => person.pose.sit > 0.8).length,
+          /** People in the camera's view within 120 m. */
+          visible: (() => {
+            camera.updateMatrixWorld();
+            const frustum = new Frustum().setFromProjectionMatrix(
+              new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+            );
+            const point = new Vector3();
+            return people.filter(({ state }) => {
+              point.set(state.position.x, state.position.y + 1, state.position.z);
+              return point.distanceTo(camera.position) < 120 && frustum.containsPoint(point);
+            }).length;
+          })(),
+          cells: host.life?.cellCount ?? 0,
+          birds: host.birds,
+          props: host.props?.stats,
+          parked: host.props?.parked,
+          people: people.map(({ state, role }) => ({
+            id: state.id,
+            role,
+            x: +state.position.x.toFixed(2),
+            z: +state.position.z.toFixed(2),
+            activity: state.activity,
+          })),
+        };
       },
       get crowdTiles() {
         return crowd?.tiles;

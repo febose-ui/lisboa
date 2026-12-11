@@ -1,0 +1,122 @@
+import { describe, expect, it } from "vitest";
+import type { GeoArea, RoadEdge, Vec2, WorldChunk } from "../contracts";
+import { insideBuilding } from "../game/placement";
+import { roadProfile } from "../world/roads/profile";
+import { pointInFootprint } from "../world/terrain/splat";
+import { pracaFurnitureProps, pracaWalkable } from "./lisbon-praca";
+import { planParking, planStalls, planTerraces } from "./lisbon-praca-props";
+
+// A simplified Praça: arcaded wing to the north, a street in front of it, the
+// open square south of the street and a second street down the east side.
+const rect = (minX: number, minZ: number, maxX: number, maxZ: number): Vec2[] => [
+  { x: minX, z: minZ },
+  { x: maxX, z: minZ },
+  { x: maxX, z: maxZ },
+  { x: minX, z: maxZ },
+];
+const area = (id: string, outer: Vec2[], tags: Record<string, string> = {}): GeoArea => ({
+  id,
+  tags: { building: "yes", ...tags },
+  footprint: { outer, holes: [] },
+});
+const road = (id: string, points: [number, number][]): RoadEdge => ({
+  id,
+  from: `${id}:a`,
+  to: `${id}:b`,
+  points: points.map(([x, z]) => ({ x, y: 4, z })),
+  class: "residential",
+  lanes: 2,
+  oneway: "both",
+  speedKph: 30,
+  layer: 0,
+  bridge: false,
+  tunnel: false,
+});
+
+const arcade = area("arcade", rect(-90, -140, 40, -75), { "building:colour": "#dbbe39" });
+const eastBlock = area("east", rect(100, -60, 160, 60));
+const roads = [
+  road("front", [
+    [-150, -60],
+    [150, -60],
+  ]),
+  road("east", [
+    [88, -120],
+    [88, 120],
+  ]),
+];
+const chunks = [
+  {
+    bounds: { minX: -250, maxX: 250, minZ: -250, maxZ: 250 },
+    buildings: [arcade, eastBlock],
+  } as unknown as WorldChunk,
+];
+const plaza: GeoArea = {
+  id: "plaza",
+  tags: {},
+  footprint: { outer: rect(-100, -52, 78, 80), holes: [] },
+};
+
+function distanceToRoad(point: Vec2, edge: RoadEdge) {
+  let best = Infinity;
+  for (let i = 1; i < edge.points.length; i++) {
+    const a = edge.points[i - 1]!;
+    const b = edge.points[i]!;
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const t = Math.max(
+      0,
+      Math.min(1, ((point.x - a.x) * dx + (point.z - a.z) * dz) / (dx * dx + dz * dz)),
+    );
+    best = Math.min(best, Math.hypot(point.x - a.x - dx * t, point.z - a.z - dz * t));
+  }
+  return best;
+}
+
+describe("Praça props placement", () => {
+  it("parks cars along the kerb: never in a lane, a building or the square", () => {
+    const cars = planParking(roads, chunks, plaza, { x: -10, z: 0 });
+    expect(cars.length).toBeGreaterThanOrEqual(6);
+    for (const car of cars) {
+      for (const edge of roads) {
+        // Car half width is under 1 m; its centre sits past the carriageway edge.
+        expect(distanceToRoad(car, edge)).toBeGreaterThan(roadProfile(edge).width / 2 + 0.6);
+      }
+      expect(insideBuilding(chunks, car, 1)).toBe(false);
+      expect(pointInFootprint(plaza.footprint.outer, [], car.x, car.z)).toBe(false);
+      for (const other of cars)
+        if (other !== car)
+          expect(Math.hypot(other.x - car.x, other.z - car.z)).toBeGreaterThan(4.5);
+    }
+    expect(new Set(cars.map((car) => car.type)).has("taxi")).toBe(true);
+  });
+
+  it("sets café tables in front of the arcade, off the street and out of the building", () => {
+    const { tables, seats } = planTerraces([arcade, eastBlock], roads, chunks);
+    expect(tables.length).toBeGreaterThanOrEqual(6);
+    expect(seats.length).toBe(tables.length * 2);
+    for (const table of tables) {
+      expect(insideBuilding(chunks, table, 1)).toBe(false);
+      for (const edge of roads)
+        expect(distanceToRoad(table, edge)).toBeGreaterThan(roadProfile(edge).width / 2 + 1);
+      // In front of the arcade face, under the colonnade's shade.
+      expect(table.z).toBeGreaterThan(-75);
+      expect(table.z).toBeLessThan(-68);
+    }
+    expect(tables.some((table) => table.parasol)).toBe(true);
+  });
+
+  it("puts market stalls on open paving only", () => {
+    const walkable = pracaWalkable(plaza, roads, chunks, pracaFurnitureProps());
+    const stalls = planStalls(walkable);
+    expect(stalls.length).toBeGreaterThanOrEqual(4);
+    for (const stall of stalls) {
+      expect(walkable(stall)).toBe(true);
+      for (const edge of roads)
+        expect(distanceToRoad(stall, edge)).toBeGreaterThan(roadProfile(edge).width / 2 + 2);
+      for (const other of stalls)
+        if (other !== stall)
+          expect(Math.hypot(other.x - stall.x, other.z - stall.z)).toBeGreaterThan(3.5);
+    }
+  });
+});

@@ -20,6 +20,8 @@ export { createPedestrianGeometry } from "./model";
  */
 export interface PedestrianVisual {
   readonly state: PedestrianState;
+  /** Optional held pose: seated, talking gesture, phone or camera raised (each 0…1). */
+  readonly pose?: { readonly sit: number; readonly talk: number; readonly photo: number };
 }
 
 export interface PedestrianSource {
@@ -87,7 +89,11 @@ export function createPedestrianBatch(
   const styles = new InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(
     DynamicDrawUsage,
   );
+  const poses = new InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(
+    DynamicDrawUsage,
+  );
   geometry.setAttribute("pedMotion", motion);
+  geometry.setAttribute("pedPose", poses);
   geometry.setAttribute("pedStyle", styles);
   const mesh = new InstancedMesh(geometry, material, capacity);
   mesh.name = "pedestrians:instanced";
@@ -174,6 +180,8 @@ export function createPedestrianBatch(
             run,
             (1 - amount) * swing * 0.009 + amount * Math.abs(swing) * (0.025 + 0.065 * run),
           );
+        const pose = pedestrian.pose;
+        poses.setXYZ(used, pose?.sit ?? 0, pose?.talk ?? 0, pose?.photo ?? 0);
         styles.setXYZW(
           used,
           ((hash >>> 5) & 31) / 31,
@@ -194,7 +202,7 @@ export function createPedestrianBatch(
       mesh.count = used;
       instances = used;
       if (used > 0) {
-        for (const attribute of [motion, styles, mesh.instanceMatrix, mesh.instanceColor]) {
+        for (const attribute of [motion, styles, poses, mesh.instanceMatrix, mesh.instanceColor]) {
           if (!attribute) continue;
           attribute.clearUpdateRanges();
           attribute.addUpdateRange(0, used * attribute.itemSize);

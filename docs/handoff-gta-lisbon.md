@@ -49,6 +49,10 @@ Checks (all must pass before a commit): `npm run lint`, `npm run format:check`, 
 - `__lisboaQA.recoveryLog` (R7) lists why the watchdog recovered the car (`fell`, `missing-ground`,
   `water`, `building`) with the position; `repairCar()` restores integrity between crash runs;
   `areasNear(x, z, r)` lists loaded landuse areas.
+- `?world=lisbon&qa=1&hour=8` (R7) starts the clock at that hour. `__lisboaQA.praca` reports the
+  square's population by role, how many are seated, `visible` (people in the camera frustum within
+  120 m), birds (pigeons, airborne, scatters, gulls), props (terraces, parked, taxis, boats) and the
+  parked cars.
 - `tools/play/geo.mjs name=lat,lon …` — WGS84 → game X/Z (mirrors `src/world/geo.ts`).
 - `window.__lisboaQA.teleport(x, z, heading, drive)` streams the destination first, refuses building
   interiors (snaps to the nearest ground road) and returns where it landed. `sinkCar()` and
@@ -82,17 +86,17 @@ Checks (all must pass before a commit): `npm run lint`, `npm run format:check`, 
 
 ### R7 goals (review fixes C1–C8, then C9–C14)
 
-| Goal                                  | State | Commit |
-| ------------------------------------- | ----- | ------ |
-| C1 False "Recovered the car" at Praça | done  | see C1 |
-| C2 Living Praça do Comércio           | open  |        |
-| C3 Ground and calçada readability     | open  |        |
-| C4 Landmarks at the spawn             | open  |        |
-| C5 Arcades, façades and light         | open  |        |
-| C6 Characters and reactions           | open  |        |
-| C7 HUD cleanup                        | open  |        |
-| C8 Onboarding and first ten minutes   | open  |        |
-| C9–C14                                | open  |        |
+| Goal                                  | State | Commit    |
+| ------------------------------------- | ----- | --------- |
+| C1 False "Recovered the car" at Praça | done  | `bff0f6b` |
+| C2 Living Praça do Comércio           | done  | see C2    |
+| C3 Ground and calçada readability     | open  |           |
+| C4 Landmarks at the spawn             | open  |           |
+| C5 Arcades, façades and light         | open  |           |
+| C6 Characters and reactions           | open  |           |
+| C7 HUD cleanup                        | open  |           |
+| C8 Onboarding and first ten minutes   | open  |           |
+| C9–C14                                | open  |           |
 
 ## G1 play audit (2026-12-10, Apple M4, Chromium + Metal, 1280×720 and 1920×1080)
 
@@ -865,6 +869,71 @@ arch front at 10 and 15 m/s covered 1,368 m with 0 recoveries and no collisions
 [west wing](screenshots/r7/c1-west-wing-after.jpg).
 Lint, format, build, 756 unit tests (1 skip) and the fixture (1,296 frames), Lisbon (336) and
 Bica (506) smokes passed with zero browser errors.
+
+## R7 C2: a living Praça do Comércio (2026-12-11)
+
+The square was a near-empty beige plane: at 15:00 two people were in view from the spawn camera.
+
+**What is there now.**
+
+- **Square life** (`src/stubs/lisbon-praca-life.ts`, hosted by `src/stubs/lisbon-praca.ts`): a
+  seeded simulation on a 2 m grid of the mapped paving (`praca-paving.json`). The grid is clipped
+  off every road and tram track (lanes × 1.7 m + 1.4 m), out of buildings, clear of the statue,
+  the arch piers and the furniture. People stroll, stand in talking groups with a rotating speaker
+  (gesture pose), sit on benches and café chairs (seated pose) and photograph the arch and statue
+  (camera pose). Shader poses use a new `pedPose` attribute in the pedestrian batch. Numbers
+  follow the hour (`pracaCrowdTarget`: 116 at 15:00, 58 at 09:00, 30 at 23:00, 7 at 03:00), with
+  70% of arrivals near hotspots: the arch front, the statue ring, the arch–statue promenade, the
+  river edge and the terraces. Vehicles are hard obstacles: nobody stands inside or touching a car
+  (pushed out at 0.45 m), and people dodge sideways out of a moving car's swept path.
+- **Birds** (`src/stubs/lisbon-birds.ts`): 72 pigeons peck and hop in clumps, take off with their
+  neighbours from a running person, the player or a car, and land elsewhere. 14 gulls circle over
+  the river. Each is one instanced draw with shader wing flaps.
+- **Props** (`src/stubs/lisbon-praca-props.ts`):
+  - café terraces under the three arcades: bistro tables, chairs and square parasols, whose chairs
+    feed seats into the square life;
+  - a row of striped market stalls east of the statue;
+  - 28 cars parked along the kerbs round the square, 7 of them black-and-green taxis. Each is the
+    live vehicle model baked into two instanced draws per type, tinted per instance, and sits past
+    the carriageway edge (width/2 + 0.95 m) with a static collider;
+  - six boats on the Tagus: moored off Cais das Colunas and drifting under sail, bobbing on the
+    water level. They wait for the shore field before placing.
+
+**Verified.**
+
+- Unit tests:
+  - `lisbon-praca-life.test.ts` covers population by hour, staying on the paving and nobody inside
+    a crossing car.
+  - `lisbon-praca-props.test.ts` checks parked cars never in a lane, a building or the square;
+    café tables off the street and out of the building; stalls on open paving only.
+  - `lisbon-birds.test.ts` covers scatter-and-resettle and gulls staying aloft.
+- In Metal Chromium from the new-game camera, `visible` was 18 at 08:00, 31 at 15:00 and 10 at
+  23:00, against 2–3 before. Population was 39, 116 and 30.
+- Before/after: [spawn camera at 08:00, 15:00, 23:00](screenshots/r7/c2-spawn-before-after.jpg),
+  [from above](screenshots/r7/c2-high-before-after.jpg). Also [15:00 overview](screenshots/r7/c2-high-1500.jpg),
+  [terraces](screenshots/r7/c2-terraces.jpg), [parked cars from above](screenshots/r7/c2-parked.jpg)
+  and [boats](screenshots/r7/c2-boats.jpg).
+- `perf-lisbon.mjs balanced` (1920×1080, M4 Metal):
+
+  | Spot   | fps | avg ms | p95 ms | draws |
+  | ------ | --- | ------ | ------ | ----- |
+  | Praça  | 59  | 17.0   | 16.8   | 162   |
+  | Baixa  | 60  | 16.7   | 16.7   | 236   |
+  | Alfama | 60  | 16.7   | 16.8   | 186   |
+  | Belém  | 60  | 16.7   | 16.8   | 68    |
+
+  The square's simulation costs 0.1 ms a frame on the CPU (117 people and 72 pigeons, measured in
+  Node).
+
+- Lint, format, build, 762 unit tests (1 skip) and the fixture (1,038 frames), Lisbon (222, rerun 85) and Bica (81, rerun 276) smokes all passed with zero browser errors. SwiftShader frame counts
+  swing with machine load: a second Vite server was running during the first set.
+
+**Seen and left for later goals.**
+
+- C3: a dark triangular road spike where the Praça's west service road (`way/678975996`) is split
+  at the z = 0 tile seam, around (−76, 0).
+- C6: too many red tops in the pedestrian palette.
+- C5: night lighting is dim on the square.
 
 ## Performance baselines
 

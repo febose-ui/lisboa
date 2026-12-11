@@ -68,3 +68,17 @@ procedural assets. The municipal tree inventory supplies the mapped street posit
 classes. The tree guide informed the umbrella-shaped stone pines and the flowering jacarandas.
 [Lisbon tree guide, stone pine](https://cidadania.lisboa.pt/fileadmin/atualidade/publicacoes_periodicas/ambiente/Guia_das_25_arvores_de_Lisboa.pdf#page=27) ·
 [Lisbon tree guide, jacaranda](https://cidadania.lisboa.pt/fileadmin/atualidade/publicacoes_periodicas/ambiente/Guia_das_25_arvores_de_Lisboa.pdf#page=22)
+
+The Praça do Comércio square life is original procedural work:
+
+- café tables, bistro chairs and parasols;
+- striped market stalls with produce crates;
+- the fishing boats, launch and sailing boats;
+- the pigeons and gulls;
+- the seated, talking and photographing poses.
+
+The stall valances carry no lettering or brands. Parked cars and taxis reuse the game's own
+original vehicle models. The black-and-green taxi follows the city's traditional livery colours
+and carries no operator marks. Bench, lamp and kiosk positions come from the existing
+`pracaFurnitureLayout`. The mapped OpenStreetMap paving polygon (`way/677181958`) bounds where
+people walk.

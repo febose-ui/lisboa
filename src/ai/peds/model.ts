@@ -183,6 +183,7 @@ export function createPedestrianMaterial(): MeshLambertMaterial {
         attribute float pedPart;
         attribute vec4 pedMotion;
         attribute vec4 pedStyle;
+        attribute vec3 pedPose;
 
         vec3 pitchPed(vec3 v, float angle) {
           float c = cos(angle);
@@ -196,24 +197,32 @@ export function createPedestrianMaterial(): MeshLambertMaterial {
           float stride = phase * pace;
           float pivot = normal ? 0.0 : pedJoint.y;
           vec3 center = vec3(0.0, pivot, 0.0);
+          float sit = pedPose.x;
+          // Talking: the right hand gestures; taking a photo: both hands up at the face.
+          float gesture = pedPose.y * step(0.0, pedJoint.z) * (0.75 + 0.35 * pedMotion.x);
+          float photo = pedPose.z;
           if (pedJoint.x == 2.0) {
             vec3 knee = vec3(0.0, normal ? 0.0 : 0.51, 0.0);
             float bend = 1.0 - smoothstep(0.42, 0.60, position.y);
-            v = pitchPed(v - knee, -max(0.0, -phase) * pace * 1.28 * bend) + knee;
+            float kneeAngle = -max(0.0, -phase) * pace * 1.28 - sit * 1.57;
+            v = pitchPed(v - knee, kneeAngle * bend) + knee;
           }
           if (pedJoint.x == 4.0) {
             vec3 elbow = vec3(0.0, normal ? 0.0 : 1.17, 0.0);
             float bend = 1.0 - smoothstep(1.10, 1.25, position.y);
-            v = pitchPed(v - elbow, (0.18 + pedMotion.z * 0.66) * bend) + elbow;
+            float elbowAngle = 0.18 + pedMotion.z * 0.66 + sit * 0.85 + gesture * 1.05 + photo * 1.45;
+            v = pitchPed(v - elbow, elbowAngle * bend) + elbow;
           }
           if (pedJoint.x > 0.0) {
             float angle = pedJoint.x <= 2.0 ? stride : -stride * 0.76;
+            if (pedJoint.x == 2.0) angle += sit * 1.52;
+            if (pedJoint.x == 4.0) angle += gesture * 0.32 + photo * 0.62 + sit * 0.12;
             v = pitchPed(v - center, angle) + center;
           }
           vec3 hips = vec3(0.0, normal ? 0.0 : 0.93, 0.0);
           if (pedJoint.x != 1.0 && pedJoint.x != 2.0)
-            v = pitchPed(v - hips, -pedMotion.z * 0.19) + hips;
-          if (!normal) v.y += pedMotion.w;
+            v = pitchPed(v - hips, -pedMotion.z * 0.19 - sit * 0.08) + hips;
+          if (!normal) v.y += pedMotion.w - sit * 0.47;
           return v;
         }`,
       )

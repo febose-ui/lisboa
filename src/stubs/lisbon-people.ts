@@ -1,6 +1,11 @@
 import type { Camera, Scene } from "three";
 import { walkNetwork } from "./lisbon-walk-network";
 import { createTramPassengers } from "./lisbon-passengers";
+import { loadPracaPaving } from "./lisbon-plaza";
+import { createPracaHost, type PracaLifeHost } from "./lisbon-praca";
+import type { PracaHazard } from "./lisbon-praca-life";
+import type { BirdThreat } from "./lisbon-birds";
+import { createPracaProps, type StaticColliderHost } from "./lisbon-praca-props";
 import { districtAt } from "../world/districts";
 import { vehicleHitSpeed } from "../game/vehicle-hit";
 import type { VehicleHandle } from "../vehicles";
@@ -17,6 +22,11 @@ export function createLisbonCrowd(
   terrain: TerrainSampler,
   clock: GameClock,
   widths: ReadonlyMap<string, number> = new Map(),
+  square: {
+    physics?: StaticColliderHost;
+    water?: (x: number, z: number) => boolean | undefined;
+    waterLevel?: () => number;
+  } = {},
 ) {
   const crowds = new Map<ChunkId, PedestrianSimulation>();
   const promenadeExtra = 22;
@@ -36,13 +46,22 @@ export function createLisbonCrowd(
     const quiet = district === "monsanto" || district === "almada";
     return Math.round(4 + day * (busy ? 24 : quiet ? 5 : 13));
   }
+  let praca: PracaLifeHost | undefined;
+  void loadPracaPaving(new URL(`${import.meta.env.BASE_URL}lisbon/manifest.json`, location.href))
+    .then((plaza) => {
+      if (!plaza) return;
+      const props = createPracaProps(scene, streamer, terrain, { plaza: () => plaza, ...square });
+      praca = createPracaHost(scene, streamer, terrain, plaza, props);
+    })
+    .catch(() => undefined);
   const batch = createPedestrianBatch(
     {
       *agents() {
         for (const crowd of crowds.values()) yield* crowd.agents();
+        if (praca?.life) yield* praca.life.agents();
       },
     },
-    { capacity: capacityPerTile * maxTiles, cullDistance: 205 },
+    { capacity: capacityPerTile * maxTiles + 150, cullDistance: 205 },
   );
   batch.object3D.name = "Lisbon pedestrians";
   scene.add(batch.object3D);
@@ -61,6 +80,11 @@ export function createLisbonCrowd(
     },
     *agents() {
       for (const crowd of crowds.values()) yield* crowd.agents();
+      if (praca?.life) yield* praca.life.agents();
+    },
+    /** The Praça do Comércio square life and birds, for QA. */
+    get praca() {
+      return praca;
     },
     *crossers() {
       for (const crowd of crowds.values()) yield* crowd.crossers();
@@ -93,6 +117,20 @@ export function createLisbonCrowd(
             return { pedestrianId: person.id, position: person.position };
         }
       }
+      for (const person of praca?.life?.agents() ?? []) {
+        const { state: walker } = person;
+        if (walker.activity === "stumble") continue;
+        if (
+          vehicleHitSpeed(
+            walker.position,
+            state,
+            vehicle.spec.halfExtents,
+            vehicle.spec.rideHeight,
+          ) &&
+          praca?.life?.strike(walker.id, state.position)
+        )
+          return { pedestrianId: walker.id, position: walker.position };
+      }
       return undefined;
     },
     strike(position: Vec3, heading: number) {
@@ -117,8 +155,29 @@ export function createLisbonCrowd(
           victim = { crowd, id: state.id, position: state.position };
         }
       }
+      let square: { id: string; position: Vec3 } | undefined;
+      for (const { state } of praca?.life?.agents() ?? []) {
+        if (state.activity === "stumble") continue;
+        const x = state.position.x - position.x;
+        const z = state.position.z - position.z;
+        const distance = Math.hypot(x, z);
+        if (
+          distance > nearest ||
+          Math.abs(state.position.y - position.y) > 1 ||
+          forwardX * x + forwardZ * z < distance * 0.55
+        )
+          continue;
+        nearest = distance;
+        square = { id: state.id, position: state.position };
+      }
+      if (square && praca?.life?.strike(square.id, position)) {
+        praca.life.reactTo(square.position, 9);
+        for (const crowd of crowds.values()) crowd.reactTo(square.position, 4.8);
+        return { pedestrianId: square.id, position: square.position };
+      }
       if (!victim?.crowd.strike(victim.id, position)) return undefined;
       for (const crowd of crowds.values()) crowd.reactTo(victim.position, 4.8);
+      praca?.life?.reactTo(victim.position, 9);
       return { pedestrianId: victim.id, position: victim.position };
     },
     update(
@@ -128,7 +187,10 @@ export function createLisbonCrowd(
       crossingOpen?: (point: Vec3) => boolean,
       trams: Parameters<typeof passengers.update>[0] = [],
       platforms: readonly Vec2[] = [],
+      vehicles: readonly PracaHazard[] = [],
+      walkers: readonly BirdThreat[] = [],
     ) {
+      praca?.update(deltaSeconds, clock.state.timeOfDay, focus, vehicles, walkers);
       movingHazards = hazards;
       canCross = crossingOpen;
       nextRefresh -= deltaSeconds;
@@ -265,6 +327,7 @@ export function createLisbonCrowd(
       }
     },
     render(focus: Vec3, deltaSeconds: number, camera: Camera) {
+      praca?.render(focus);
       return batch.update(focus, deltaSeconds, camera);
     },
   };

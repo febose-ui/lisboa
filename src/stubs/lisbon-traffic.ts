@@ -239,6 +239,7 @@ export function createLisbonTraffic(
     draw(lamps: number, delta: number, current?: VehicleHandle) {
       const hazards = [];
       const positions = [];
+      const boxes = [];
       for (const [id, visual] of visuals) {
         const vehicle = vehicles.get(id);
         if (!vehicle || vehicle === current) continue;
@@ -249,8 +250,15 @@ export function createLisbonTraffic(
         const { position, speedMps } = vehicle.state;
         if (!released.has(id)) positions.push(position);
         if (Math.abs(speedMps) > 2) hazards.push(position);
+        boxes.push({
+          position,
+          heading: vehicle.state.heading,
+          speed: Math.abs(speedMps),
+          halfLength: vehicle.spec.halfExtents.z,
+          halfWidth: vehicle.spec.halfExtents.x,
+        });
       }
-      return { population: visuals.size, moving: hazards.length, hazards, positions };
+      return { population: visuals.size, moving: hazards.length, hazards, positions, boxes };
     },
   };
 }
