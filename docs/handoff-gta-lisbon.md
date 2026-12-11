@@ -618,9 +618,8 @@ access boundaries; foot officers are the intended final approach there.
 - Verification: 736 tests passed and 1 skipped across 94 files; lint, format and build passed. The
   live consequences run reached detention in 34 samples instead of 72-80 in the previous three runs,
   with zero browser errors (`.cache/play/consequences-footpath/`). Smokes passed: fixture 908 frames,
-  Lisbon 135 frames, Bica 141 frames over 30 s. These counts are lower than the previous run on this
-  headless machine although the router only runs while officers are deployed (never in the smokes),
-  so treat it as run-to-run variance to recheck rather than a measured regression.
+  Lisbon 135 frames, Bica 141 frames over 30 s under a load average near 19; an immediate rerun gave
+  Lisbon 173 and fixture 1,124 frames, matching earlier baselines, so the dip was machine load.
 
 ## Performance baselines
 

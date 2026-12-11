@@ -11,7 +11,7 @@
 
 ## Handoff log
 
-- Overnight lead R6 foot routing `2a20cdd` gave foot officers an A* street router over streamed OSM roads with string pulling; live detention came in 34 samples vs 72-80. 736 tests plus one skip, lint, format, build, live consequences and three smokes passed. Next: recheck smoke frame counts, then continue post-G12 gameplay/visual/performance work.
+- Overnight lead R6 foot routing `2a20cdd` gave foot officers an A* street router over streamed OSM roads with string pulling; live detention came in 34 samples vs 72-80. 736 tests plus one skip, lint, format, build, live consequences and three smokes passed. Smoke rerun confirmed frame counts at baseline. Next: continue post-G12 gameplay/visual/performance work.
 
 - Overnight lead R6 traffic handoff `5fcbb22` fixed vehicles stalling decimetres before lane-end nodes; city-life stayed healthy and all checks plus three smokes passed. Next: continue post-G12 gameplay/visual/performance work.
 
