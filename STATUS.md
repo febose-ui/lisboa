@@ -20,7 +20,7 @@ The playable real-data preview is served at `http://localhost:5173/?world=lisbon
 | W14 Audio       | `w14-audio`       | Merged and audible in real preview | `8a5d755`. Optional sound, engine, horn and Rádio Vaga. Two stations and district-specific fado are pending.                                                                                  |
 | W15 QA          | `w15-qa`          | Merged and verified                | `16f660f`. Source-independent road centreline audit and loaded 3D surface and A5 wheel-contact checks. Full-bbox top-down screenshot comparison open.                                         |
 
-Overnight branch `overnight/gta-lisbon-dec11` (not merged to `main`): goal progress, verification numbers and how to run are in [docs/handoff-gta-lisbon.md](docs/handoff-gta-lisbon.md). G1 (play audit, streaming-race and fall-through fixes), G2 (landmarks, drivable bridge) and G3 (28E tram, Glória, ferries, miradouros, district azulejos) are done.
+Overnight branch `overnight/gta-lisbon-dec11-r3` covers the play audit, landmarks, Lisbon transit and driving. G4 `9d63a73` adds wet-weather tyre grip, separate service and hand braking, hill starts, collision damage and drivable traffic vehicles. A 6.55 km Baixa to Belém drive finished without a fall-through or recovery. See [the overnight handoff](docs/handoff-gta-lisbon.md) for run instructions, test counts and the recording.
 
 The production build now serves Rapier as a separate WASM file. Vite reports 1,372.50 kB gzip for the combined JavaScript and WASM, down from 1,805.58 kB for the inlined JavaScript bundle. These are build estimates for the Phase 0 fixture.
 

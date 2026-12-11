@@ -1,8 +1,8 @@
 # LISBOA overnight handoff — "GTA, but only Lisbon"
 
-Branch: `overnight/gta-lisbon-dec11` (branched from `main` at `c19e9f2`). No remote; commits are
-local only. Never commit on or merge into `main` from this branch. A later thread on a new branch
-should first `git merge overnight/gta-lisbon-dec11`, then continue from this file.
+Current branch: `overnight/gta-lisbon-dec11-r3`. The overnight work started at `c19e9f2` and
+inherits `overnight/gta-lisbon-dec11` and `overnight/gta-lisbon-dec11-r2`. A later thread should
+merge the current branch into its new local branch and use this file to pick up the work.
 
 ## How to run the game
 
@@ -12,13 +12,14 @@ npx playwright install chromium
 # Generated Lisbon data is gitignored. Clone it from the primary checkout (APFS clone, no copy cost):
 cp -cR /Users/ops/.t3/scratch/2026-12-10-role-you-are-the-lead-dd1d9757/public/lisbon public/
 cp -cR /Users/ops/.t3/scratch/2026-12-10-role-you-are-the-lead-dd1d9757/public/world public/
-npx vite --host 127.0.0.1 --port 5181 --strictPort
-open "http://127.0.0.1:5181/?world=lisbon"
+npx vite --host 127.0.0.1 --port 5183 --strictPort
+open "http://127.0.0.1:5183/?world=lisbon"
 ```
 
-Port 5173 is used by the primary checkout's own dev server; use 5181 for this worktree. Vite's
-command lock refuses a second dev server for the same project, so stop the 5181 server before
-`npm run smoke` (the smoke starts its own on 4173).
+Use port 5183 for this worktree. For the smoke variants set
+`LISBOA_SMOKE_ORIGIN=http://127.0.0.1:5183` or stop the dev server to let the smoke start its own
+on port 4173. The older play tools default to port 5181; set `LISBOA_ORIGIN=http://127.0.0.1:5183`
+when running them against this checkout.
 
 Checks (all must pass before a commit): `npm run lint`, `npm run format:check`, `npm run build`,
 `npm test`, `npm run smoke`, `npm run smoke -- --lisbon`, `npm run smoke -- --bica`.
@@ -31,6 +32,8 @@ Checks (all must pass before a commit): `npm run lint`, `npm run format:check`, 
 - `tools/play/eval.mjs '<json steps>'` — runs JS expressions / waits / key presses in a live page.
 - `tools/play/perf-lisbon.mjs [gfx]` — 1080p real-Lisbon GPU probe at Praça, Baixa, Alfama and
   Belém using the W15 overlay (fps, frame times, draws, triangles, heap).
+- `node tools/play/coastal-drive.mjs .cache/play/g4 --video` records a continuous real-world
+  Baixa → Belém drive, with game-canvas video, snapshots and sampled wheel-contact evidence.
 - `tools/play/geo.mjs name=lat,lon …` — WGS84 → game X/Z (mirrors `src/world/geo.ts`).
 - `window.__lisboaQA.teleport(x, z, heading, drive)` streams the destination first, refuses building
   interiors (snaps to the nearest ground road) and returns where it landed. `sinkCar()` and
@@ -47,12 +50,13 @@ Checks (all must pass before a commit): `npm run lint`, `npm run format:check`, 
 
 ## Goals
 
-| Goal                       | State | Commit              |
-| -------------------------- | ----- | ------------------- |
-| G1 Baseline and play audit | done  | see git log (`G1:`) |
-| G2 Landmarks               | done  | see git log (`G2:`) |
-| G3 Lisbon character        | done  | see git log (`G3:`) |
-| G4 Driving feel            | next  |                     |
+| Goal                       | State | Commit    |
+| -------------------------- | ----- | --------- |
+| G1 Baseline and play audit | done  | `bf97ec7` |
+| G2 Landmarks               | done  | `cdde6f8` |
+| G3 Lisbon character        | done  | `324bef4` |
+| G4 Driving feel            | done  | `9d63a73` |
+| G5 On foot                 | next  |           |
 
 ## G1 play audit (2026-12-10, Apple M4, Chromium + Metal, 1280×720 and 1920×1080)
 
@@ -194,6 +198,39 @@ with repeated stop names and terminal dwell, traffic creep vs hard obstacles),
 Checks: lint, format, build, 666 tests (83 files), fixture smoke 700 frames, Lisbon smoke 195,
 Bica smoke 304, zero console errors.
 
+## G4 Driving feel
+
+- Rapier uses a lower centre of mass, stronger suspension damping, smoothed speed-sensitive
+  steering and front-biased service braking. Space brakes all wheels and Shift locks the rear
+  wheels with reduced lateral grip. The hill holder maintains brake pressure for up to 0.65 s
+  after release until the driver accelerates. Wheel traces use the streamed carriageway and
+  terrain material classification, with wetness from the weather system. Wet sett paving gives
+  less grip than wet asphalt. The coefficient is a game tuning value.
+- Press E beside a traffic vehicle to take its existing chassis out of AI control. Keep its
+  damage and momentum. Exit and re-enter the same parked vehicle. Traffic includes hatchbacks,
+  Lisbon taxis, vans, scooters, police cars and buses. Press Q when riding the 28E for the cab
+  view; the tram remains on its automatic service.
+- Physical impacts lower integrity and deform the damaged side of the outer body. At low
+  integrity the engine loses power and smoke trails from the bonnet. A wreck cannot drive
+  and the player can leave it. B can right a chassis while retaining its damage.
+
+Verification on Apple M4 Chromium with Metal. The 6.55 km Baixa → Cais do Sodré → Alcântara →
+Belém drive took 7 min 49 s using the in-game controls via the QA autopilot. Traffic stayed
+enabled. The car finished 11 m from the Praça do Império route endpoint with 15% integrity.
+Across 1,379 samples, 1,374 had four tyre contacts and five had two. Minimum chassis clearance
+over sampled terrain was 0.48 m. The car needed zero recoveries and the page reported zero
+errors. The run is stored locally under `.cache/play/g4/` as `baixa-belem.webm`,
+`coastal-drive.json`, and the Baixa, Alcântara and Belém screenshots. The separate `wreck.png`
+shows bonnet smoke from a physical strike, and `tram-cab.png` shows the 28E camera. Chromium
+also verified entering, exiting and re-entering the same moving traffic van.
+
+Lint, format and build passed. Vitest passed 670 tests with one skipped across 83 files.
+Playwright passed four fixture end-to-end checks with the two optional map captures skipped.
+The fixture, Lisbon and Bica smokes passed with 216, 142 and 129 frames respectively and no
+console or page errors. The isolated Rapier tests cover dry and wet asphalt versus wet
+calçada stops from 50 km/h, holding and starting on a 10° ramp, scooter balance, wall impact
+damage, engine disable on wreck and traffic takeover retaining the same chassis.
+
 ## Performance baselines
 
 Fixture budget (`npm run perf:budget -- --skip-build`, SwiftShader, before any G11 work): ready
@@ -226,7 +263,6 @@ numbers to drive down for a 2020-class laptop GPU.
   can). Santa Justa reads as a dark silhouette when backlit; it is cast iron in reality too.
 - Trams on single-track sections can overlap a tram running the other way (both directions use
   their own mapped track where OSM has two). Traffic does not yet yield to trams.
-- Steep streets are physically steep (Rapier on the DEM) but driving feel on hills is G4 work.
 - Elevador da Glória is shown in service; OSM marks it out of use since the 3 Sep 2025 accident.
   It is presented as everyday heritage transport only — no mission or destruction involves it.
 - Lisbon smoke frame counts vary 130–260 on SwiftShader depending on machine load; G11 measures
@@ -234,7 +270,5 @@ numbers to drive down for a 2020-class laptop GPU.
 
 ## Next
 
-G4: driving feel — weight transfer, wet calçada vs asphalt grip, handbrake turns, steering at
-speed, hill starts, damage (dents, smoke, wreck), vehicle types (hatchback, taxi, van, scooter,
-police, tram cab), stealing traffic cars; deterministic physics tests; recorded Baixa → Belém
-drive.
+G5 on foot. Give the Rua Augusta crowds original animated humans and add low-wall climbing,
+unarmed interaction, cover and vehicle-hit knockdown to the walk and sprint controls.
