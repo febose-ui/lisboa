@@ -5,7 +5,7 @@ import {
   type VehicleFixtureName,
   type VehicleFixtureWorld,
 } from "./fixtures";
-import { createVehicleSystem, type VehicleSystemHandle } from "./system";
+import { createVehicleSystem, type VehicleSystemHandle, type VehicleSystemOptions } from "./system";
 import type { VehicleHandle } from "./vehicle";
 
 /** Fixed step used by every drive test. */
@@ -40,6 +40,7 @@ export interface DriveRigOptions {
   readonly fixture?: VehicleFixtureName;
   readonly events?: EventBus;
   readonly spawn?: VehicleSpawn;
+  readonly gripAt?: VehicleSystemOptions["gripAt"];
 }
 
 export function createSilentBus(): EventBus {
@@ -75,6 +76,7 @@ export function createDriveRig(physics: typeof RAPIER, options: DriveRigOptions 
     physics,
     events,
     stateEventIntervalSeconds: 0,
+    gripAt: options.gripAt,
   });
   const vehicle = system.spawn(
     options.spawn ?? {

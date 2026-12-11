@@ -52,6 +52,22 @@ function legalDirections(graph: RoadGraph, state: TrafficState): void {
 }
 
 describe("traffic system traversal", () => {
+  it("releases a claimed vehicle without deleting or rerouting its body", () => {
+    const { system, vehicles, clock } = fixtureSystem("straight", { config: { maxVehicles: 0 } });
+    const id = system.spawn({ edgeId: "straight:road", type: "taxi", distanceM: 15 })!;
+    const taxi = vehicles.get(id)!;
+    expect(taxi.enter("player")).toBe(true);
+    expect(system.release(id)).toBe(true);
+    expect(system.release(id)).toBe(false);
+    step(system, clock, 1, { x: 700, z: 700 });
+    expect(vehicles.get(id)).toBe(taxi);
+    expect(taxi.state.driverId).toBe("player");
+    expect(system.state.vehicles).toHaveLength(0);
+    taxi.exit("player");
+    system.dispose();
+    expect(vehicles.get(id)).toBe(taxi);
+  });
+
   it("follows a one-way edge and never traverses against the serialized direction", () => {
     const { graph, system, clock } = fixtureSystem("grid", { seed: 7, config: { maxVehicles: 0 } });
     expect(graph.outgoing("grid:1:0").map((edge) => edge.id)).not.toContain("grid:h:0:0");

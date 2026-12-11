@@ -21,6 +21,7 @@ import {
 
 /** What the player holds on to while riding: the camera follows it. */
 export interface TransitRide {
+  readonly kind: "tram" | "funicular" | "ferry";
   readonly label: string;
   readonly position: Vec3;
   readonly heading: number;
@@ -492,6 +493,7 @@ export function createLisbonTransit(
         : [...stations].reverse().find((s) => s.distance < car.distance - 0.5);
     const deckY = line.kind === "ferry" ? 2.6 : 1.0;
     return {
+      kind: line.kind,
       label: line.label,
       position: { x: car.x, y: vehicle.y + deckY, z: car.z },
       heading: car.heading,

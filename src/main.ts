@@ -123,7 +123,12 @@ async function boot() {
     audio?.setPaused(paused);
   }
   if (rig) scene.add(rig.group);
-  const motorPool = motors?.createVehicleSystem({ world: physics, physics: rapier, events });
+  const motorPool = motors?.createVehicleSystem({
+    world: physics,
+    physics: rapier,
+    events,
+    gripAt: world?.tyreGrip,
+  });
   const carStart = real
     ? {
         x: spawn.x + 2.8 * Math.cos(heading) - 0.6 * Math.sin(heading),
@@ -137,13 +142,15 @@ async function boot() {
     position: { ...carStart, y: groundHeight(carStart) },
     heading,
   };
-  const motor = motorPool?.spawn(vehicleOptions);
-  const vehicle = motor ?? createFixtureVehicles(events).spawn(vehicleOptions);
+  const starter = motorPool?.spawn(vehicleOptions);
+  let motor = starter;
+  let vehicle = motor ?? createFixtureVehicles(events).spawn(vehicleOptions);
   if (real && motors) {
     const { createSkyReflection } = await import("./stubs/lisbon-reflections");
     motors.setVehicleEnvironment(createSkyReflection(renderer));
   }
-  const motorVisual = motors?.createVehicleVisual(vehicleOptions.type, { castShadow: !software });
+  const starterVisual = motors?.createVehicleVisual(vehicleOptions.type, { castShadow: !software });
+  let motorVisual = starterVisual;
   /** Headlamp mode for the player's car: automatic at dusk, or forced by L. */
   let headlampMode: "auto" | "on" | "off" = "auto";
   // One unshadowed beam for the player's car; software renderers skip it.
@@ -292,15 +299,68 @@ async function boot() {
   }
   /** Tram 28E, Glória or a ferry the player is riding. */
   let ride: import("./transit/lisbon").TransitRide | undefined;
+  let cabView = false;
+  const parked = { throttle: 0, steering: 0, brake: 1, handbrake: false, horn: false };
+  function selectMotor(next: NonNullable<typeof motor>) {
+    motor = next;
+    vehicle = next;
+    motorVisual = next === starter ? starterVisual : traffic?.visual(next.id);
+    if (headlampBeam && motorVisual) {
+      headlampBeam.position.z = -next.spec.halfExtents.z - 0.18;
+      motorVisual.group.add(headlampBeam, headlampBeam.target);
+    }
+    autopilot = undefined;
+  }
+
+  function nearestEnterable(point: Vec3) {
+    let best: NonNullable<typeof motor> | undefined;
+    let bestDistance = Infinity;
+    for (const candidate of motorPool?.values() ?? []) {
+      const { position, heading, driverId, integrity } = candidate.state;
+      if (driverId || integrity <= 0 || Math.abs(position.y - point.y) > 2.2) continue;
+      const x = point.x - position.x;
+      const z = point.z - position.z;
+      const { halfExtents } = candidate.spec;
+      const lateral = Math.abs(x * Math.cos(heading) - z * Math.sin(heading));
+      const along = Math.abs(x * Math.sin(heading) + z * Math.cos(heading));
+      const distance = Math.hypot(
+        Math.max(0, lateral - halfExtents.x),
+        Math.max(0, along - halfExtents.z),
+      );
+      if (distance > 2.6 || distance >= bestDistance) continue;
+      best = candidate;
+      bestDistance = distance;
+    }
+    return best;
+  }
   function interactWithCar() {
     if (ridingBica || ride) return;
     if (vehicle.state.driverId) {
-      const exit = vehicle.exit("player");
-      if (exit) player.teleport(exit, vehicle.state.heading);
+      let exit = vehicle.exit("player");
+      if (motor) motor.setInputs(parked);
+      const { position, heading } = vehicle.state;
+      if (exit && insideBuilding(streamer.loaded.values(), exit)) {
+        const other = { x: 2 * position.x - exit.x, y: position.y, z: 2 * position.z - exit.z };
+        exit = { ...other, y: groundHeight(other) };
+      }
+      if (exit) player.teleport(exit, heading);
       if (chase) chase.yaw = player.state.heading;
       return;
     }
     const p = player.state.position;
+    if (motorPool) {
+      const next = nearestEnterable(p);
+      if (!next?.enter("player")) return;
+      if (traffic?.claim(next))
+        events.emit("vehicle:commandeer", {
+          actorId: "player",
+          vehicleId: next.id,
+          position: next.state.position,
+        });
+      selectMotor(next);
+      flash(next.spec.label);
+      return;
+    }
     const v = vehicle.state.position;
     if (Math.hypot(p.x - v.x, p.z - v.z) <= 4) vehicle.enter("player");
   }
@@ -310,6 +370,10 @@ async function boot() {
     notice = text;
     noticeUntil = performance.now() + 2600;
   }
+  events.on("vehicle:impact", ({ vehicleId }) => {
+    if (motor?.id === vehicleId && motor.state.driverId === "player" && motor.state.integrity === 0)
+      flash("Vehicle wrecked · E exit");
+  });
   let travelling = false;
   /** Fast travel to the map waypoint, streaming the destination before landing. */
   async function travelToWaypoint() {
@@ -401,7 +465,8 @@ async function boot() {
       }
     }
     pilot.index = best;
-    const lookahead = 10 + Math.abs(state.speedMps) * 0.9;
+    const speed = Math.abs(state.speedMps);
+    const lookahead = 4.5 + speed * 0.62;
     let travelled = 0;
     let target = path[Math.min(path.length - 1, best + 1)]!;
     let i = best;
@@ -422,11 +487,11 @@ async function boot() {
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
     const done = best >= path.length - 2;
-    const speed = Math.abs(state.speedMps);
+    const curveSpeed = pilot.speed / (1 + Math.abs(diff) * 3);
     return {
       steer: Math.max(-1, Math.min(1, -diff * 2.4)),
-      throttle: done ? 0 : speed < pilot.speed ? 1 : 0,
-      brake: done || speed > pilot.speed + 3,
+      throttle: done ? 0 : Math.max(0, Math.min(1, (curveSpeed - speed) * 0.6)),
+      brake: done || speed > curveSpeed + 2.1,
     };
   }
   let cameraOverride: { eye: [number, number, number]; look: [number, number, number] } | undefined;
@@ -509,6 +574,7 @@ async function boot() {
           player.teleport(exit.position, exit.heading);
           if (chase) chase.yaw = exit.heading;
           ride = undefined;
+          cabView = false;
         } else flash(`Wait for the next stop${ride.nextStop ? `: ${ride.nextStop}` : ""}`);
         return;
       }
@@ -541,6 +607,7 @@ async function boot() {
       }
     }
     if (event.code === "KeyE") interactWithCar();
+    if (event.code === "KeyQ" && ride?.kind === "tram") cabView = !cabView;
     if (event.code === "KeyT" && roadMap) void travelToWaypoint();
     if (event.code === "KeyB" && motor) flipCar();
   });
@@ -578,12 +645,16 @@ async function boot() {
     accumulator += frameSeconds;
     if (input?.interact && !wasInteracting && !keys.has("KeyE")) interactWithCar();
     wasInteracting = input?.interact ?? false;
+    if (motor?.disposed && starter) selectMotor(starter);
     const driving = vehicle.state.driverId === "player";
     if (ride) ride = transit?.ride();
     const walking = !driving && !ridingBica && !ride;
     let steer = input?.right ?? pressed("KeyD") - pressed("KeyA");
     let forward = input?.forward ?? pressed("KeyW") - pressed("KeyS");
     let braking = keys.has("Space") || Boolean(input?.jump);
+    const handbrake = motor
+      ? Boolean(input?.sprint || keys.has("ShiftLeft") || keys.has("ShiftRight"))
+      : braking;
     if (autopilot && driving) {
       const command = autopilotCommand(autopilot, vehicle.state);
       steer = command.steer;
@@ -594,7 +665,7 @@ async function boot() {
       throttle: driving ? forward : 0,
       steering: steer,
       brake: motor && (!driving || braking) ? 1 : 0,
-      handbrake: braking,
+      handbrake: driving && handbrake,
       horn: false,
     });
     const movement: PlayerInput = {
@@ -611,6 +682,7 @@ async function boot() {
       chase.look(input.lookX, input.lookY);
     while (accumulator >= step) {
       vehicle.step(step);
+      if (starter && motor !== starter) starter.step(step);
       if (walking) player.step(step);
       traffic?.step(
         step,
@@ -621,6 +693,7 @@ async function boot() {
             : ride
               ? ride.position
               : player.state.position,
+        motor,
       );
       if (motor) physics.step();
       clock.tick(step);
@@ -681,14 +754,22 @@ async function boot() {
     car.position.set(v.position.x, groundHeight(v.position), v.position.z);
     car.rotation.y = v.heading;
     const motorPose = motor?.pose;
-    if (motorPose && motors && motorVisual) motors.syncVehicleVisual(motorVisual, motorPose);
+    if (motor && motorPose && motors && motorVisual) {
+      motors.syncVehicleVisual(motorVisual, motorPose);
+      motorVisual.updateDamage(motor, frameSeconds);
+    }
     const daylightNow = world?.environment?.state.daylight ?? 1;
     const lamps = Math.min(1, Math.max(0, (0.5 - daylightNow) / 0.3));
     motors?.setVehicleReflections(0.12 + 0.88 * daylightNow);
     const headlamps = headlampMode === "on" ? 1 : headlampMode === "off" || !driving ? 0 : lamps;
-    motorVisual?.setLights(headlamps, driving && keys.has("Space"));
+    motorVisual?.setLights(headlamps, driving && (braking || handbrake));
+    if (starter && starter !== motor && motors && starterVisual) {
+      motors.syncVehicleVisual(starterVisual, starter.pose);
+      starterVisual.updateDamage(starter, frameSeconds);
+      starterVisual.setLights(lamps);
+    }
     if (headlampBeam) headlampBeam.intensity = 45 * headlamps;
-    const roadTraffic = traffic?.draw(lamps);
+    const roadTraffic = traffic?.draw(lamps, frameSeconds, motor);
     if (transit) {
       const blockers = [vehicle.state.position];
       if (walking) blockers.push(player.state.position);
@@ -709,8 +790,12 @@ async function boot() {
       : "WASD walk · Shift run · E enter car";
     if (driving)
       controlText = audio
-        ? "WASD drive · Space brake · H horn · L lights · X look back · B reset · E exit"
-        : "WASD drive · Space brake · L lights · X look back · B reset · E exit";
+        ? "WASD drive · Space brake · Shift handbrake · H horn · L lights · X look back · B reset · E exit"
+        : "WASD drive · Space brake · Shift handbrake · L lights · X look back · B reset · E exit";
+    if (!driving && walking && motorPool) {
+      const nearby = nearestEnterable(p);
+      if (nearby) controlText = `E enter ${nearby.spec.label} · WASD walk · Shift sprint`;
+    }
     if (roadMap && !ridingBica && !ride) controlText += " · M map · T travel";
     const offer = walking && transit && !bica?.nearby(p) ? transit.boardable(p) : undefined;
     if (ride)
@@ -725,6 +810,7 @@ async function boot() {
       controlText = bicaState?.doorOpen ? "F get off Bica" : "Bica · Get off at the next stop";
     else if (walking && bica?.nearby(p) && bicaState?.doorOpen)
       controlText = "F board Bica · WASD walk";
+    if (ride?.kind === "tram") controlText += cabView ? " · Q exterior view" : " · Q cab view";
     if (now < noticeUntil && !ridingBica) controlText = notice;
     if (controls!.textContent !== controlText) controls!.textContent = controlText;
     const height = ride ? ride.position.y - 1 : groundHeight(p);
@@ -751,6 +837,11 @@ async function boot() {
     } else if (cameraOverride) {
       camera.position.set(...cameraOverride.eye);
       camera.lookAt(...cameraOverride.look);
+    } else if (cabView && ride?.kind === "tram" && !aerial) {
+      const dx = -Math.sin(ride.heading);
+      const dz = -Math.cos(ride.heading);
+      camera.position.set(p.x + dx * 4.2, p.y + 1.15, p.z + dz * 4.2);
+      camera.lookAt(p.x + dx * 35, p.y + 0.85, p.z + dz * 35);
     } else if (chase && walking && !aerial) chase.update(frameSeconds, player.state);
     else {
       if (frames === 0 || lookBack !== lookingBack) camera.position.copy(cameraPosition);
@@ -792,7 +883,11 @@ async function boot() {
       game!.dataset.grounded = String(walker.state.grounded);
       game!.dataset.playerY = walker.state.position.y.toFixed(2);
     }
-    if (motor) game!.dataset.vehicleSpeed = motor.state.speedMps.toFixed(2);
+    if (motor) {
+      game!.dataset.vehicleSpeed = v.speedMps.toFixed(2);
+      game!.dataset.vehicleType = v.type;
+      game!.dataset.vehicleIntegrity = v.integrity.toFixed(2);
+    }
     if (motorPose) {
       game!.dataset.wheelsOnDeck = String(
         motorPose.wheels.filter(
@@ -944,6 +1039,9 @@ async function boot() {
       get recoveries() {
         return recoveries;
       },
+      get trafficVehicles() {
+        return traffic?.snapshots ?? [];
+      },
       /** Tram 28E cars and the current ride, for transit audits. */
       get transit() {
         if (!transit) return undefined;
@@ -985,6 +1083,9 @@ async function boot() {
         const pose = motor?.pose;
         if (!pose) return undefined;
         return {
+          id: motor?.id,
+          type: motor?.type,
+          integrity: motor?.state.integrity,
           x: +pose.position.x.toFixed(2),
           y: +pose.position.y.toFixed(2),
           z: +pose.position.z.toFixed(2),

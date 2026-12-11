@@ -64,8 +64,8 @@ export interface VehicleSpec {
 const hatchbackSuspension: VehicleSuspensionSpec = {
   restLength: 0.18,
   stiffness: 30,
-  compression: 0.9,
-  relaxation: 0.9,
+  compression: 2.4,
+  relaxation: 3.0,
   maxForce: 14000,
   maxTravel: 0.2,
   frictionSlip: 2,
@@ -100,7 +100,7 @@ const hatchback: VehicleSpec = {
   maxReverseForce: 4000,
   maxSpeed: 31,
   maxSteerLowSpeed: 0.52,
-  maxSteerHighSpeed: 0.14,
+  maxSteerHighSpeed: 0.08,
   brakeImpulse: 80,
   handbrakeImpulse: 150,
   suspension: hatchbackSuspension,
@@ -154,7 +154,7 @@ const van: VehicleSpec = {
 
 const motorbike: VehicleSpec = {
   type: "motorbike",
-  label: "Motorbike",
+  label: "City scooter",
   halfExtents: { x: 0.32, y: 0.35, z: 1 },
   mass: 220,
   rideHeight: 0.58,

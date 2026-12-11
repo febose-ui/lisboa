@@ -12,6 +12,7 @@ import type {
 import {
   createVehicleVisual,
   syncVehicleVisual,
+  type VehicleHandle,
   type VehicleSystemHandle,
   type VehicleVisual,
 } from "../vehicles";
@@ -27,6 +28,7 @@ export function createLisbonTraffic(
   laneDirections: ReadonlyMap<string, { forward: number; reverse: number }> = new Map(),
 ) {
   const visuals = new Map<string, VehicleVisual>();
+  const released = new Set<string>();
   let dirty = true;
   let index = createRoadGraph({ nodes: [], edges: [], junctions: [], trafficLights: [] });
   streamer.onLoad(() => {
@@ -112,21 +114,48 @@ export function createLisbonTraffic(
   }
 
   return {
-    step(delta: number, focus: Vec3) {
+    step(delta: number, focus: Vec3, current?: VehicleHandle) {
       if (dirty) rebuildGraph();
       traffic.update(delta, focus);
+      for (const id of released) {
+        const vehicle = vehicles.get(id);
+        if (!vehicle) continue;
+        const { position, driverId } = vehicle.state;
+        if (vehicle !== current) vehicle.step(delta);
+        if (driverId || Math.hypot(position.x - focus.x, position.z - focus.z) < 280) continue;
+        const visual = visuals.get(id);
+        if (visual) {
+          scene.remove(visual.group);
+          visual.dispose();
+          visuals.delete(id);
+        }
+        vehicles.despawn(id);
+        released.delete(id);
+      }
+    },
+    claim(vehicle: VehicleHandle) {
+      if (!traffic.release(vehicle.id)) return false;
+      released.add(vehicle.id);
+      return true;
+    },
+    visual(id: string) {
+      return visuals.get(id);
+    },
+    get snapshots() {
+      return traffic.state.vehicles;
     },
     /** `lamps` is 0 by day and 1 after dusk. */
-    draw(lamps = 0) {
+    draw(lamps: number, delta: number, current?: VehicleHandle) {
       const hazards = [];
       const positions = [];
       for (const [id, visual] of visuals) {
         const vehicle = vehicles.get(id);
-        if (!vehicle) continue;
+        if (!vehicle || vehicle === current) continue;
         syncVehicleVisual(visual, vehicle.pose);
         visual.setLights(lamps);
+        visual.updateDamage(vehicle, delta);
         const { position, speedMps } = vehicle.state;
-        positions.push(position);
+        if (!released.has(id)) positions.push(position);
         if (Math.abs(speedMps) > 2) hazards.push(position);
       }
       return { population: visuals.size, moving: hazards.length, hazards, positions };

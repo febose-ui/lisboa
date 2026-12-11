@@ -1,8 +1,9 @@
 import * as THREE from "three";
 import type { Vec3, VehicleType } from "../contracts";
 import { buildSculptedBody, mergeByMaterial, type BodyStyle, type SculptedBody } from "./body";
+import { createDamageVisual } from "./damage-visual";
 import { vehicleSpec, type VehicleSpec, type VehicleWheelSpec } from "./specs";
-import type { VehiclePose } from "./vehicle";
+import type { VehicleHandle, VehiclePose } from "./vehicle";
 
 /**
  * Original low-poly vehicle art. The hatchback is the Round 1 car; the other
@@ -21,6 +22,7 @@ export interface VehicleVisual {
   readonly wheels: readonly VehicleVisualWheel[];
   /** Lamp glow: 0 off, 1 dipped beam. Brake lamps brighten with `braking`. */
   setLights(headlights: number, braking?: boolean): void;
+  updateDamage(vehicle: VehicleHandle, delta: number): void;
   dispose(): void;
 }
 
@@ -147,9 +149,10 @@ function addMotorbikeBody(
   options: VehicleVisualOptions,
 ): void {
   const { y: hy, z: hz } = spec.halfExtents;
-  group.add(box(0.26, 0.3, 1.2, paint.body, 0, hy * 0.35, 0));
-  group.add(box(0.44, 0.1, 0.36, paint.trim, 0, hy * 1.02, hz * 0.34));
-  group.add(box(0.22, 0.14, 0.7, paint.roof, 0, hy * 0.72, hz * 0.2));
+  group.add(box(0.4, 0.19, 1.22, paint.body, 0, -0.02, 0));
+  group.add(box(0.48, 0.33, 0.55, paint.roof, 0, hy * 0.64, hz * 0.36));
+  group.add(box(0.43, 0.09, 0.43, paint.trim, 0, hy * 1.18, hz * 0.31));
+  group.add(box(0.39, 0.47, 0.14, paint.body, 0, hy * 0.76, -hz * 0.53));
   group.add(box(0.7, 0.06, 0.06, paint.trim, 0, hy * 0.78, -hz * 0.62));
   group.add(box(0.08, 0.34, 0.55, paint.trim, 0, hy * 0.2, -hz * 0.42));
   group.add(box(0.16, 0.14, 0.05, paint.headlight, 0, hy * 0.5, -hz * 0.7));
@@ -209,8 +212,10 @@ export function createVehicleVisual(
   group.name = `vehicle-${type}`;
   const paint = makePaint(spec);
   let body: SculptedBody | undefined;
+  const shell = new THREE.Group();
   if (type === "motorbike") {
-    addMotorbikeBody(group, spec, paint, options);
+    addMotorbikeBody(shell, spec, paint, options);
+    group.add(shell);
   } else {
     const style: BodyStyle =
       type === "van"
@@ -237,14 +242,22 @@ export function createVehicleVisual(
     group.add(visual.pivot);
     return visual;
   });
+  const damage = createDamageVisual(
+    group,
+    body?.group ?? shell,
+    spec.halfExtents.x,
+    spec.halfExtents.z,
+  );
   return {
     group,
     wheels,
+    updateDamage: damage.update,
     setLights(headlights: number, braking = false) {
       paint.headlight.emissiveIntensity = 0.05 + 2.6 * headlights;
       paint.taillight.emissiveIntensity = braking ? 2.4 : 0.08 + 0.9 * headlights;
     },
     dispose() {
+      damage.dispose();
       const geometries = new Set<THREE.BufferGeometry>();
       const materials = new Set<THREE.Material>();
       group.traverse((object) => {

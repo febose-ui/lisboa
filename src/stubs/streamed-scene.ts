@@ -1,17 +1,21 @@
 import { Group, HemisphereLight, type Mesh, type Scene, type WebGLRenderer } from "three";
 import type { BoundsXZ, ChunkId, Vec2, WorldChunk } from "../contracts";
+import { chunkIdAt } from "../contracts";
 import {
   buildChunkBuildings,
   createBuildingMassingMaterial,
   type BuiltChunkBuildings,
 } from "../world/buildings";
 import { TagusEnvironment } from "../world/env";
-import { buildRoadMeshes, type RoadMeshes } from "../world/roads";
+import { buildRoadMeshes, roadProfile, type RoadMeshes } from "../world/roads";
 import { createChunkStreamer, createFetchChunkLoader, loadChunkManifest } from "../world/streaming";
 import {
   buildTerrainMesh,
   createTerrainSampler,
   createTerrainSplatMaterial,
+  createSplatContext,
+  splatWeightsAt,
+  type SplatContext,
 } from "../world/terrain";
 import {
   addLisbonFacadeCoordinates,
@@ -25,6 +29,7 @@ import { createSignalTile } from "./lisbon-signals";
 import { loadStreetInventory, type StreetInventoryTile } from "./lisbon-street-inventory";
 import { addPracaPaving, loadPracaPaving } from "./lisbon-plaza";
 import { prepareLandmarkChunk } from "../world/landmarks/lisbon/registry";
+import { asphaltGrip, surfaceGrip } from "../vehicles/grip";
 
 export async function createStreamedScene(
   scene: Scene,
@@ -162,6 +167,28 @@ export async function createStreamedScene(
       signals?: ReturnType<typeof createSignalTile>;
     }
   >();
+  const tyreSurfaces = new WeakMap<WorldChunk, SplatContext>();
+  function tyreGrip(point: Vec2, collider: number | undefined): number {
+    const wet = environment?.state.wetness ?? 0;
+    const chunk = streamer.loaded.get(chunkIdAt(point));
+    if (!chunk || (collider !== undefined && physics?.isDeck(collider))) return asphaltGrip(wet);
+    let context = tyreSurfaces.get(chunk);
+    if (!context) {
+      context = createSplatContext(chunk, {
+        carriageway: (road) => {
+          const way = /^(way\/\d+)/u.exec(road.id)?.[1];
+          const profile = roadProfile(road, way ? roadMetadata.mappedWidths.get(way) : undefined);
+          return {
+            width: profile.width,
+            surface: profile.surface === "path" ? "dirt" : profile.surface,
+          };
+        },
+      });
+      tyreSurfaces.set(chunk, context);
+    }
+    const weights = splatWeightsAt(context, point.x, point.z);
+    return surfaceGrip(weights, wet);
+  }
   let buildingCount = 0;
   let pitchedRoofCount = 0;
   let signalCount = 0;
@@ -306,6 +333,7 @@ export async function createStreamedScene(
     sources: [...manifest.sources, ...(streetInventory?.sources ?? [])],
     roadGraphUrl,
     roadMetadata,
+    tyreGrip,
     captureRoadSurface,
     environment,
     updateBuildingLight(daylight: number, sunset = 0) {

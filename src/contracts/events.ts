@@ -15,6 +15,16 @@ export interface GameEvents {
   "vehicle:enter": { readonly actorId: string; readonly vehicleId: string };
   "vehicle:exit": { readonly actorId: string; readonly vehicleId: string };
   "vehicle:state": VehicleState;
+  "vehicle:impact": {
+    readonly vehicleId: string;
+    readonly position: Vec3;
+    readonly severity: number;
+  };
+  "vehicle:commandeer": {
+    readonly actorId: string;
+    readonly vehicleId: string;
+    readonly position: Vec3;
+  };
   "mission:change": MissionState;
   "ui:pause": { readonly paused: boolean };
 }

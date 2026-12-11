@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { EventBus } from "../contracts";
+import { surfaceGrip } from "./grip";
 import { createVehicleSystem, type VehicleSystemHandle } from "./system";
 import { createVehicleFixtureWorld } from "./fixtures";
 import {
@@ -423,6 +424,86 @@ describe("original vehicle visuals", () => {
 });
 
 describe("hatchback drive fixture", () => {
+  it("stops from 50 km/h in less distance on asphalt than wet calçada", () => {
+    function stop(stone: boolean, wetness: number) {
+      const weights = {
+        asphalt: Number(!stone),
+        calcada: Number(stone),
+        grass: 0,
+        forest: 0,
+        dirt: 0,
+      };
+      let grip = 1;
+      const drive = rig({ gripAt: () => grip });
+      stepRig(drive, 60);
+      for (let i = 0; i < 360 && drive.vehicle.state.speedMps < 50 / 3.6; i++)
+        stepRig(drive, 1, { ...NEUTRAL, throttle: 1 });
+      expect(drive.vehicle.state.speedMps).toBeCloseTo(50 / 3.6, 0);
+      const start = drive.vehicle.state.position.z;
+      grip = surfaceGrip(weights, wetness);
+      stepRig(drive, 540, { ...NEUTRAL, brake: 1 });
+      expect(Math.abs(drive.vehicle.state.speedMps)).toBeLessThan(0.1);
+      return start - drive.vehicle.state.position.z;
+    }
+    const dryAsphalt = stop(false, 0);
+    const wetAsphalt = stop(false, 1);
+    const wetStone = stop(true, 1);
+    expect(dryAsphalt).toBeGreaterThan(12);
+    expect(dryAsphalt).toBeLessThan(35);
+    expect(wetAsphalt).toBeGreaterThan(dryAsphalt + 3);
+    expect(wetStone).toBeGreaterThan(wetAsphalt * 1.35);
+  });
+
+  it("holds the 10° grade while moving from the brake to the throttle", () => {
+    const drive = rig({ fixture: "slope" });
+    const z = -45;
+    drive.vehicle.reset({ x: 0, y: 20 * Math.tan(Math.PI / 18) + 0.1, z }, 0);
+    stepRig(drive, 90, { ...NEUTRAL, brake: 1 });
+    expect(contacts(drive.vehicle)).toBe(4);
+    const heldAt = drive.vehicle.state.position.z;
+    stepRig(drive, 28);
+    expect(Math.abs(drive.vehicle.state.position.z - heldAt)).toBeLessThan(0.12);
+    stepRig(drive, 85, { ...NEUTRAL, throttle: 1 });
+    expect(drive.vehicle.state.position.z).toBeLessThan(heldAt - 2);
+    expect(drive.vehicle.state.speedMps).toBeGreaterThan(3);
+  });
+
+  it("dents on a wall impact and disables the engine once wrecked", () => {
+    const events = createTestBus();
+    const drive = rig({ events });
+    drive.fixture.world.createCollider(
+      physics.ColliderDesc.cuboid(18, 3, 0.4).setTranslation(0, 3, -95),
+    );
+    const hits: number[] = [];
+    events.on("vehicle:impact", ({ severity }) => hits.push(severity));
+    for (let i = 0; i < 4 && drive.vehicle.state.integrity > 0; i++) {
+      drive.vehicle.reset({ x: 0, y: 0, z: 0 }, 0);
+      stepRig(drive, 800, { ...NEUTRAL, throttle: 1 });
+    }
+    expect(hits[0]).toBeGreaterThan(0.45);
+    expect(drive.vehicle.dents.front).toBeGreaterThan(0.9);
+    expect(drive.vehicle.state.integrity).toBe(0);
+    drive.vehicle.reset({ x: 0, y: 0, z: 0 }, 0);
+    stepRig(drive, 110, { ...NEUTRAL, throttle: 1 });
+    expect(Math.abs(drive.vehicle.state.speedMps)).toBeLessThan(0.1);
+    drive.vehicle.repair();
+    expect(drive.vehicle.dents.front).toBe(0);
+    stepRig(drive, 110, { ...NEUTRAL, throttle: 1 });
+    expect(drive.vehicle.state.speedMps).toBeGreaterThan(6);
+  });
+
+  it("balances the two-wheel scooter through a turn", () => {
+    const drive = rig({
+      spawn: { id: "scooter", type: "motorbike", position: { x: 0, y: 0, z: 0 }, heading: 0 },
+    });
+    stepRig(drive, 60);
+    stepRig(drive, 120, { ...NEUTRAL, throttle: 0.7 });
+    stepRig(drive, 75, { ...NEUTRAL, throttle: 0.5, steering: 0.4 });
+    expect(drive.vehicle.state.heading).toBeLessThan(-0.2);
+    expect(drive.vehicle.pose.up.y).toBeGreaterThan(0.85);
+    expect(contacts(drive.vehicle)).toBe(2);
+  });
+
   it("settles on its suspension without sinking or drifting", () => {
     const car = rig().vehicle;
     stepRig(rigs[0]!, 90);

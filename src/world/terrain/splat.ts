@@ -363,13 +363,20 @@ function classifyAreaTags(tags: Readonly<Record<string, string>>): TagSurface | 
  */
 export function createSplatContext(
   chunk: WorldChunk,
-  options: { readonly meshedRoads?: boolean } = {},
+  options: {
+    readonly meshedRoads?: boolean;
+    readonly carriageway?: (road: WorldChunk["roads"][number]) => {
+      readonly width: number;
+      readonly surface: SplatRoad["surface"];
+    };
+  } = {},
 ): SplatContext {
   const roads: SplatRoad[] = [];
   for (const road of chunk.roads) {
     // Bridges and tunnels do not paint the terrain beneath them.
     if (road.bridge || road.tunnel || road.points.length < 2) continue;
     const points = road.points.map((point) => ({ x: point.x, z: point.z }));
+    const carriageway = options.carriageway?.(road);
     const surface: SplatRoad["surface"] =
       road.class === "pedestrian" || (options.meshedRoads && road.class !== "path")
         ? "calcada"
@@ -379,9 +386,9 @@ export function createSplatContext(
     roads.push({
       points,
       box: pointsBox(points),
-      halfWidth: roadHalfWidth(road.class),
+      halfWidth: carriageway ? carriageway.width / 2 : roadHalfWidth(road.class),
       sidewalkWidth: roadSidewalkWidth(road.class),
-      surface,
+      surface: carriageway?.surface ?? surface,
     });
   }
 

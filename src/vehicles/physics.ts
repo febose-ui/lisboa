@@ -38,6 +38,12 @@ export interface ColliderDescLike {
   setFriction(friction: number): ColliderDescLike;
   setRestitution(restitution: number): ColliderDescLike;
   setTranslation(x: number, y: number, z: number): ColliderDescLike;
+  setMassProperties(
+    mass: number,
+    centerOfMass: Vec3Like,
+    principalAngularInertia: Vec3Like,
+    frame: RotationLike,
+  ): ColliderDescLike;
 }
 
 export interface ColliderLike {
@@ -54,6 +60,7 @@ export interface RigidBodyLike {
   setRotation(rotation: RotationLike, wakeUp: boolean): void;
   setLinvel(velocity: Vec3Like, wakeUp: boolean): void;
   setAngvel(velocity: Vec3Like, wakeUp: boolean): void;
+  applyTorqueImpulse(impulse: Vec3Like, wakeUp: boolean): void;
   wakeUp(): void;
   isSleeping(): boolean;
 }
@@ -107,6 +114,7 @@ export interface VehicleWorldLike {
   removeVehicleController(controller: WheelControllerLike): void;
   removeRigidBody(body: RigidBodyLike): void;
   castRay(ray: RayLike, maxToi: number, solid: boolean): RayHitLike | null;
+  contactPairsWith(collider: ColliderLike, callback: (other: ColliderLike) => void): void;
   step(): void;
   /** Present on a real Rapier world; used by the local fixture teardown. */
   free?(): void;

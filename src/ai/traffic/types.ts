@@ -178,6 +178,8 @@ export interface TrafficSystem {
   spawn(request: TrafficSpawnRequest): string | undefined;
   /** Removes a traffic vehicle by id. Returns false when this system does not own it. */
   remove(id: string): boolean;
+  /** Stops routing a vehicle and leaves its existing body under caller control. */
+  release(id: string): boolean;
   /** Manual demand multiplier applied on top of the time-of-day curve. */
   setDensityMultiplier(multiplier: number): void;
   /** Removes all managed vehicles. Idempotent. */

@@ -84,7 +84,12 @@ export function roadProfile(edge: RoadEdge, mappedWidth?: number): RoadProfile {
     laneWidth,
     laneCount,
     marked: edge.class !== "path" && edge.class !== "pedestrian" && edge.class !== "living_street",
-    surface: edge.class === "path" ? "path" : edge.class === "pedestrian" ? "calcada" : "asphalt",
+    surface:
+      edge.class === "path"
+        ? "path"
+        : edge.class === "pedestrian" || edge.class === "living_street"
+          ? "calcada"
+          : "asphalt",
     hasKerbs: edge.class !== "path",
   };
 }

@@ -647,6 +647,9 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
       if (disposed) return false;
       return removeMember(id);
     },
+    release(id: string): boolean {
+      return !disposed && members.delete(id);
+    },
     setDensityMultiplier(multiplier: number): void {
       densityMultiplier = clamp(Number.isFinite(multiplier) ? multiplier : 1, 0, 2);
     },
