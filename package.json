@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "vite",
     "preview": "vite preview",
+    "capture": "node tools/play/capture.mjs",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
     "lint": "eslint .",

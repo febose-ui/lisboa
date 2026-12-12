@@ -23,6 +23,7 @@ export const WORDS: Readonly<Record<string, Copy>> = {
   back: ["Back", "Voltar"],
   language: ["Language", "Idioma"],
   quality: ["Graphics", "Gráficos"],
+  recommended: ["Recommended graphics", "Gráficos recomendados"],
   cinematic: ["Cinematic", "Cinemático"],
   balanced: ["Balanced", "Equilibrado"],
   fast: ["Fast", "Rápido"],
@@ -72,6 +73,7 @@ export function createGameShell(options: Options) {
           <button type="button" data-action="settings" data-copy="settings"></button>
           <button type="button" data-action="credits" data-copy="credits"></button>
         </div>
+        <p class="graphics-tip" hidden><span data-copy="recommended"></span> · <strong></strong></p>
       </section>
       <section data-view="pause" hidden>
         <h2 data-copy="paused"></h2>
@@ -126,6 +128,7 @@ export function createGameShell(options: Options) {
   const views = [...panel.querySelectorAll<HTMLElement>("[data-view]")];
   const copy = [...panel.querySelectorAll<HTMLElement>("[data-copy]")];
   const fields = [...panel.querySelectorAll<HTMLInputElement | HTMLSelectElement>("[name]")];
+  const tip = panel.querySelector<HTMLElement>(".graphics-tip")!;
   const continueButton = panel.querySelector<HTMLButtonElement>('[data-action="continue"]')!;
   const dialog = panel.querySelector<HTMLElement>('[role="dialog"]')!;
   const pad = new MenuGamepad();
@@ -198,6 +201,11 @@ export function createGameShell(options: Options) {
       const phrase = WORDS[element.dataset.copy ?? ""];
       if (phrase) element.textContent = translate(settings.language, ...phrase);
     }
+    tip.hidden = Boolean(savedQuality) || options.hasSave();
+    tip.querySelector("strong")!.textContent = translate(
+      settings.language,
+      ...WORDS[settings.quality]!,
+    );
     for (const field of fields) {
       const value = settings[field.name as keyof GameSettings];
       if (field instanceof HTMLInputElement && field.type === "checkbox")

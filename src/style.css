@@ -411,6 +411,13 @@ body {
   text-shadow: 0 0.15rem 1.2rem #05171980;
 }
 
+.graphics-tip {
+  margin: 1.15rem 0 0;
+  color: #e6dbc5;
+  font-size: 0.88rem;
+  letter-spacing: 0.01em;
+}
+
 .game-menu[data-screen="title"] .game-menu-actions {
   width: min(17rem, 100%);
 }

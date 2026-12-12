@@ -152,3 +152,5 @@ D10 adds original synthesized music for Costa Lenta 87.9 and Pátio 101.5, wind,
 D11 uses © OpenStreetMap contributors (ODbL, 12 December 2026 Almada extract, ways 10073105, 22286596, 683823411, 22635104 and 1107958191) and the existing Copernicus DEM GLO-30 attribution for the southern approach. No new proprietary material.
 
 D12 uses original radar symbols and bilingual labels.
+
+D13 uses an original camera path and game-only footage. The capture script writes map attribution into indexed WebM files when FFmpeg is installed.

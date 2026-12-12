@@ -1,16 +1,48 @@
 # LISBOA
 
-An original open-world game set in a real-data recreation of Lisbon, Monsanto and Alfragide. The Lisbon preview starts at Praça do Comércio with pedestrians on nearby walkways. Walk with WASD, hold Shift to sprint, press Space to jump and drag to look around. Walk into a low obstacle to vault it. Press Q to punch or X near a wall or bench to take cover. Press E beside a parked vehicle or a traffic vehicle to take the wheel. Drive with WASD, use Space for the service brake and hold Shift for the rear handbrake. Press E again to exit. Press F at a 28E stop to board and Q to switch between the cab and exterior camera. Open **Missions** to choose a story mission, taxi fare or race. Follow the world marker, press C at photo objectives and F beside a collectible azulejo. Use **Retry checkpoint** after a failed mission and **Save** or **Load** to keep progress in this browser. Witnessed offences attract police. Break sight and watch the search area on the wanted minimap until the pursuit clears. Press V to switch between street and city view. Open Settings from the title or pause menu to change language, graphics, sound and camera controls. The City section changes time and weather. Press Esc or controller Start to pause, and M or controller Y for the map. Choose **Enable sound** for street and river ambience. Choose **Radio off** to start the radio. Press R or **Next station** to cycle Rádio Vaga 98.6, Rádio Mirante 91.3 and Linha Noite 104.2. While driving, press H for the horn, L to cycle the headlights (auto, on, off), hold X to look behind and press B to right the car. Press M for the map, click a street to set a waypoint, then press T to travel there with your vehicle. Use **Graphics** to choose Cinematic (ambient occlusion, bloom, grading), Balanced or Fast. Software renderers start on Fast.
+An original driving and on-foot adventure set in Lisbon. Start in Praça do Comércio,
+take Inês’s envelope to Chiado and unlock the next delivery. The A2 now continues
+from the 25 de Abril bridge onto the Almada approach with the extended world pack.
+
+## Quick start
+
+Use Node 24 and the pinned dependencies. The generated city is not in Git. For a fresh
+checkout, copy the existing `public/lisbon` and `public/world` packs or follow the
+[world build](#build-the-real-lisbon-map) below first. Older packs can add the south bank
+with `npm run world:almada` while online.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Open **http://127.0.0.1:5173/** for the title screen. All city starts, the fixture and the production
-preview share this address. For a production build, stop the dev server and run `npm run build`
-followed by `npm run preview`. If port 5173 is occupied, Vite reports the conflict so the address
-stays consistent. Keep the server running while you play.
+Open [LISBOA](http://127.0.0.1:5173/). Press **Enter** for New game. Choose the recommended
+quality on first launch or use Settings to select Fast, Balanced or Cinematic. For offline
+play, build once with the generated packs in place. Stop the development server before
+using the production preview. Both use the same fixed loopback address.
+
+```sh
+npm run build
+npm run preview
+```
+
+The static files are in `dist/`. Serve them over HTTP for workers, modules and WebAssembly.
+Save data and settings stay in this browser profile and origin.
+
+## Playing
+
+- **WASD** moves or drives. Drag to look. **Shift** sprints or applies the handbrake.
+  **Space** jumps or brakes. **E** enters or exits a nearby vehicle. **B** rights it.
+- **F** opens a door, boards transit or collects an azulejo. **C** takes a job photo.
+  On foot **Q** punches and **X** takes cover. On a tram **Q** toggles the cab camera.
+- **Esc** opens missions, saves, sound, controls and accessibility. **J** opens a nearby job
+  marker. Returning to a completed chapter lets you replay without earning its reward twice.
+- **P** opens the phone for contacts, location pins, jobs, car registration, paint and delivery.
+  Visit a shop and use the numbered actions. The mechanic sells and tunes cars.
+- **M** opens the map. Click a street and use **T** to travel. **V** switches to the city view.
+  GPS covers the Lisbon graph and the A2 corridor in the Almada extension.
+- Enable sound in the menu. **R** cycles five original stations, **H** honks and **L** cycles
+  the headlights. Weather and daylight change automatically. Manual presets last this session.
 
 Balanced and Fast can adjust the 3D resolution after sustained frame pressure on a hardware GPU.
 They restore detail once frames settle. If Balanced still misses frames at reduced resolution,
@@ -36,6 +68,8 @@ node scripts/compress-lisbon-map.mjs \
   public/lisbon/road-graph.json \
   .cache/lisbon/normalized-world.json \
   .cache/lisbon/road-fidelity.json
+npm run world:almada
+npm run chunks:build
 npm run dev
 ```
 
@@ -84,5 +118,17 @@ To try a normalized geodata export, replace `--fixture` with `--input path/to/no
 With Vite running, open `http://127.0.0.1:5173/demo/terrain.html` to view the Monsanto and Alfama elevation fixtures and switch terrain LOD.
 
 ## QA and performance
+
+Install Chromium with `npx playwright install chromium`.
+
+`npm run capture -- test-results/lisboa.webm` records a 60-second pass over the Praça
+from the game canvas, with no desktop or page overlay. With port 5173 free it uses
+the latest production build. FFmpeg, when installed, adds seeking and attribution
+metadata without re-encoding. The fallback is Chromium’s live WebM stream.
+
+`node tools/play/offline.mjs` checks the production preview with external network
+requests blocked. Run it with the port free after `npm run build` or against an existing
+production preview. `npm run perf:budget -- --strict --skip-build --gpu` runs the fixture
+budget on a free port. The result is a smoke measurement, separate from city benchmarks.
 
 Run `npm run test:e2e` for boot, walk and drive checks. Run `npm run perf:budget` for the cold-start and fixture drive report or `npm run perf:topdown -- --self-test` to check the offline comparison pipeline. See [the performance tools guide](tools/perf/README.md) for report locations and real-world inputs.

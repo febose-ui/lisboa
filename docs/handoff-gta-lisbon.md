@@ -105,7 +105,8 @@ Earlier gameplay checks and the separate five-star pursuit use live traffic.
 | D9 Daylight and weather                  | done  | `6303df4`      |
 | D10 Radio and district sound             | done  | `236d0c1`      |
 | D11 The Almada approach                  | done  | `8dde59e`      |
-| D12 Controls, captions and accessibility | done  | `pending hash` |
+| D12 Controls, captions and accessibility | done  | `ad1c403`      |
+| D13 Offline build and cinematic capture  | done  | `pending hash` |
 
 ## C14 runtime structure
 
@@ -295,6 +296,16 @@ Settings now support remapping, stick swap, sensitivity, invert, text scale, mot
 
 [Browser evidence](screenshots/r8/d12/). Integrated checks passed lint, formatting and build. Vitest recorded 949 passed (949). Fixture, Lisbon and Bica recorded 1331/183/497 frames with zero console or page errors.
 
+## D13 Offline build and cinematic capture
+
+The first launch recommends a graphics setting. The static production build includes the generated terrain, route graph and simulation files. `npm run capture` records one minute from the game canvas.
+
+`npm run build` then `node tools/play/offline.mjs docs/screenshots/r8/d13` opened a production preview on port 5173. With off-origin requests blocked, the title recommended Balanced. New game, walking and the map loaded 158 local files, with no external requests or errors. `npm run perf:budget -- --strict --skip-build --gpu` passed on the M4 at 60 fps, 257 ms cold start, 9 draws and 828 triangles on the **fixture**. The report identifies the pre-commit HEAD of the integrated build. City figures are recorded separately.
+
+`npm run capture -- .cache/r8/capture.webm` produced a 59.998 s VP8 WebM, 1,799 frames at 1600 × 900. Seeking to 53 s worked. The [contact sheet](screenshots/r8/d13/capture-grid.jpg) samples the silent game canvas. Without FFmpeg, the script retains the browser’s unindexed stream.
+
+[Browser evidence](screenshots/r8/d13/). Integrated checks passed lint, formatting and build. Vitest recorded 949 passed (949). Fixture, Lisbon and Bica recorded 1176/150/307 frames with zero console or page errors.
+
 ## Known issues
 
 - Lisbon smoke on SwiftShader is CPU-starved when run right after another smoke; rerun passes.
@@ -309,4 +320,4 @@ Settings now support remapping, stick swap, sensitivity, invert, text scale, mot
 
 ## Next
 
-D13 packaging and D14 regression checks.
+D14 regression checks and the Belém, vehicle and transit follow-ups.
