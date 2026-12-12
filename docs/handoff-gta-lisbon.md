@@ -448,6 +448,14 @@ Evidence: compare [the F1/F2 contact sheet](screenshots/r9/f2/comparison.jpg), [
 
 Focused tests cover the overhead-wire geometry, the urban-paving fallback and chimney instancing. Integrated checks passed lint, formatting and build. Vitest recorded 988 passed and 1 skipped (989 total) in 139 files. Fixture/Lisbon/Bica smokes recorded 1592/399/897 frames with zero console or page errors. Known limitations: facade extrusions are still architecturally repetitive, dormers are approximate rather than roof-surface aligned, catenary poles are not yet building-collision aware, and several dense streets still lack enough small clutter.
 
+## F3 Light, sky, weather and atmosphere (`5ee1abd`)
+
+The lighting pass corrected a real renderer fault and rebalanced exposure: Three.js no longer receives the removed `PCFSoftShadowMap` constant, so the browser warning is gone and the intended PCF path is explicit. Direct sun is stronger relative to sky fill, giving facades and ground more separation; the clear Lisbon zenith is deeper while the horizon remains hazier. The old globally parallel cirrus bands were replaced with patched, domain-warped wind streaks. Night ambient blue wash was reduced so sodium lamp pools and lit windows carry more local contrast.
+
+Evidence: compare [F2/F3 light](screenshots/r9/f3/comparison.jpg) and inspect the full [F3 fixed-camera set](screenshots/r9/f3/review/) plus [metrics](screenshots/r9/f3/review/realism-review.json). Apple M4 Metal at 1920×1080 Cinematic held 59–60 fps in daylight/night views; the storm view recorded 56 fps during weather and streaming settle, with p95 16.7–16.8 ms in steady views. Draws were 135–636 and triangles 0.48–1.94 M. Browser errors were zero and the former PCF warning did not recur.
+
+Focused environment, solar, sky and lamp-pool tests passed. Integrated checks passed lint, formatting and build. Vitest recorded 988 passed and 1 skipped (989 total) in 139 files. Fixture/Lisbon/Bica smokes recorded 1704/336/682 frames with zero console or page errors. Remaining lighting limitations: cloud shadows are still not spatially coupled to the cloud deck, storm wetness needs time to accumulate before reflections appear, and night signage does not yet cast independent coloured light.
+
 ## Known issues
 
 - Lisbon smoke on SwiftShader is CPU-starved when run right after another smoke; rerun passes.

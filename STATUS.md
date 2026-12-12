@@ -282,3 +282,5 @@ E8 realistic visual transformation is committed through `33017b2`: cinematic lig
 Overnight R9 began the photographic-realism milestone on branch `overnight/gta-lisbon-dec12-r9`. F1 established a repeatable thirteen-view canvas baseline, played the core loop, ferry, interiors, pursuit and district driving, and ranked the ten largest remaining realism failures in the handoff. The generated city remains at 2,116 chunks and all art remains procedural/original.
 
 R9 F2 (`385b2be`) added procedural 28E catenary, urban pavement fallback, weathered facade glass/plaster, flat-roof surface detail and instanced chimneys/dormers. Apple M4 Cinematic remained at 59–60 fps across the thirteen-view fixed baseline.
+
+R9 F3 (`5ee1abd`) rebalanced Lisbon lighting and atmosphere, removed the obsolete shadow-map warning, naturalised cirrus and strengthened night lamp contrast while holding 59–60 fps in steady M4 Cinematic views.
