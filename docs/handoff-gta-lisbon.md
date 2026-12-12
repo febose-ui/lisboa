@@ -29,6 +29,8 @@ npx playwright install chromium
 # Generated Lisbon data is gitignored. Clone it from the primary checkout (APFS clone, no copy cost):
 cp -cR /Users/ops/.t3/scratch/2026-12-10-role-you-are-the-lead-dd1d9757/public/lisbon public/
 cp -cR /Users/ops/.t3/scratch/2026-12-10-role-you-are-the-lead-dd1d9757/public/world public/
+# Extend an older base pack before the first build (requires access to OSM and Copernicus).
+npm run world:almada
 npm run dev
 ```
 
@@ -101,7 +103,8 @@ Earlier gameplay checks and the separate five-star pursuit use live traffic.
 | D7 Low Tide and the noticeboard       | done  | `cfc2ff5`      |
 | D8 Neighbourhood services             | done  | `bb47a40`      |
 | D9 Daylight and weather               | done  | `6303df4`      |
-| D10 Radio and district sound          | done  | `pending hash` |
+| D10 Radio and district sound          | done  | `236d0c1`      |
+| D11 The Almada approach               | done  | `pending hash` |
 
 ## C14 runtime structure
 
@@ -273,12 +276,20 @@ Costa Lenta and Pátio join the three original stations. Five mixer controls cov
 
 [Browser evidence](screenshots/r8/d10/). Integrated checks passed lint, formatting and build. Vitest recorded 949 passed (949). Fixture, Lisbon and Bica recorded 1132/123/516 frames with zero console or page errors.
 
+## D11 The Almada approach
+
+The 25 de Abril bridge continues onto mapped roads in Almada. Cristo Rei stands on the Copernicus hillside. Supplemental routing connects both banks.
+
+`npm run world:almada` replaces four edge tiles and adds sixteen, for 2,132 tiles spanning the original city plus a corridor at x −3750…−2750, z 3000…4250. The abutment meets the deck at 71.88 m. A 55 m terrain ring estimates ground under the monument, avoiding the statue in the surface model. This covers the bridge approach, not the whole municipality.
+
+`node tools/play/almada.mjs .cache/play/almada` recorded the [closed-road crossing](screenshots/r8/d11/crossing.webm) with the physics car from z −74.78 to 3446.84. Across 10,621 frames including 9,631 on the deck, at least two wheels stayed in contact. Zero recoveries or browser errors. The follow-up `--short` GPS check returned a 309-point, 8,654.1 m route to Rossio.
+
+[Browser evidence](screenshots/r8/d11/). Integrated checks passed lint, formatting and build. Vitest recorded 947 passed (947). Fixture, Lisbon and Bica recorded 1001/354/411 frames with zero console or page errors.
+
 ## Known issues
 
 - Lisbon smoke on SwiftShader is CPU-starved when run right after another smoke; rerun passes.
-- Bbox south edge is z = 3090 (38.68° N): the bridge's south end (z ≈ 3118) and Cristo Rei
-  (z ≈ 3212) are just outside the streamed terrain. The bridge is bounded by a closed toll barrier
-  at z ≈ 3078; Cristo Rei stands on an authored headland block.
+- Legacy packs stop at the toll barrier. The supplementary Almada pack covers the bridge approach only.
 - Trams on single-track sections can overlap a tram running the other way (both directions use
   their own mapped track where OSM has two). Transit retains its slow fallback when a traffic car obstructs a shared track.
 - Elevador da Glória is shown in service; OSM marks it out of use since the 3 Sep 2025 accident.
@@ -289,4 +300,4 @@ Costa Lenta and Pátio join the three original stations. Five mixer controls cov
 
 ## Next
 
-D11 Almada, D12 accessibility, then packaging and the combined playthrough.
+D12 controls, production packaging and regression checks.

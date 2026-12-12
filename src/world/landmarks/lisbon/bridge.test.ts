@@ -36,6 +36,11 @@ describe("Ponte 25 de Abril", () => {
     expect(Math.hypot(start.x - osmStart.x, start.z - osmStart.z)).toBeLessThan(10);
     expect(start.y).toBeCloseTo(46.4, 1);
     expect(alignment.points.at(-1)!.z).toBeLessThanOrEqual(BRIDGE_SOUTH_LIMIT_Z);
+    const end = alignment.points.at(-1)!;
+    const a2 = geoToLocal(38.6794719, -9.17484075);
+    expect(Math.hypot(end.x - a2.x, end.z - a2.z)).toBeLessThan(1.5);
+    expect(end.y).toBeCloseTo(71.88);
+    expect(bridgeAlignment(69.4, false).points.at(-1)!.z).toBeLessThan(3090);
     expect(alignment.length).toBeGreaterThan(3000);
   });
 

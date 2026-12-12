@@ -148,3 +148,5 @@ D8 uses original room geometry, jackets, counter displays and signage for Tasca 
 D9 adds original procedural umbrella and wiper geometry and wet-weather shading.
 
 D10 adds original synthesized music for Costa Lenta 87.9 and Pátio 101.5, wind, crowd and fado textures, and original stylised Portuguese radio syllables. No imported recordings.
+
+D11 uses © OpenStreetMap contributors (ODbL, 12 December 2026 Almada extract, ways 10073105, 22286596, 683823411, 22635104 and 1107958191) and the existing Copernicus DEM GLO-30 attribution for the southern approach. No new proprietary material.

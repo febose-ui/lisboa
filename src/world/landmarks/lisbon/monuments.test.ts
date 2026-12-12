@@ -15,8 +15,8 @@ import {
 /**
  * Reference positions read from the OpenStreetMap extract this branch was
  * generated from (Overpass, 2026-12-10, ODbL): footprint centroids of the
- * mapped objects. Cristo Rei sits outside the streamed bounding box, so its
- * reference is the sanctuary's mapped statue node.
+ * mapped objects. The Almada extract of 2026-12-12 supplies two opposite
+ * corners of the Cristo Rei pedestal footprint (way/1107958191).
  */
 const OSM = {
   padrao: geoToLocal(38.693652, -9.205718), // way/152327819
@@ -24,7 +24,7 @@ const OSM = {
   castle: geoToLocal(38.713952, -9.13359), // way/1382432568 (castle grounds)
   jeronimosChurch: geoToLocal(38.697774, -9.20534), // relation/11318402
   jeronimosMonastery: geoToLocal(38.697736, -9.206625), // relation/11318401
-  cristoRei: geoToLocal(38.67862, -9.17116),
+  cristoRei: geoToLocal((38.6786829 + 38.6785301) / 2, (-9.1714315 - 9.1712344) / 2),
   // Arco da Rua Augusta and the Cais das Colunas frame the square north–south.
   pracaNorth: geoToLocal(38.70866, -9.13659),
   pracaSouth: geoToLocal(38.70642, -9.13646),

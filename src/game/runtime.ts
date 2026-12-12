@@ -214,7 +214,10 @@ export async function createRuntime(options: BootOptions) {
           terrain,
           streamer,
           contacts,
-          { shadows: !software },
+          {
+            shadows: !software,
+            almada: world.sources.some((s) => s.name === "OpenStreetMap Almada"),
+          },
         )
       : undefined;
   const transit =

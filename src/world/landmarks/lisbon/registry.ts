@@ -156,7 +156,7 @@ export function createLisbonLandmarkSet(
   terrain: TerrainSampler,
   streamer: ChunkStreamer,
   physics?: StaticColliderHost,
-  options: { shadows?: boolean } = {},
+  options: { shadows?: boolean; almada?: boolean } = {},
 ) {
   const materials = createKitMaterials();
   const definitions: LandmarkDefinition[] = [
@@ -166,7 +166,7 @@ export function createLisbonLandmarkSet(
       distance: (p) => segmentDistance(p, BRIDGE_LINE),
       buildRadius: 1700,
       build: () => {
-        const bridge = buildBridge(materials);
+        const bridge = buildBridge(materials, { almada: Boolean(options.almada) });
         return { ...bridge, walls: bridge.walls, deck: bridge.deck };
       },
     },
@@ -206,7 +206,13 @@ export function createLisbonLandmarkSet(
       label: "Cristo Rei",
       distance: pointDistance(CRISTO_REI),
       buildRadius: 1800,
-      build: () => buildCristoRei(materials),
+      requires: options.almada ? [chunkOf(CRISTO_REI)] : [],
+      build: () =>
+        buildCristoRei(
+          materials,
+          options.almada ? terrain.getHeightAt(CRISTO_REI.x, CRISTO_REI.z) : 92,
+          !options.almada,
+        ),
     },
     {
       key: "santa-justa",

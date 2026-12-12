@@ -14,6 +14,8 @@
 
 ## Handoff log
 
+- R8 (2026-12-12 08:34) D11 The Almada approach. Integrated checks passed lint, formatting and build. Vitest recorded 947 passed (947). Fixture, Lisbon and Bica recorded 1001/354/411 frames with zero console or page errors. D12 controls, production packaging and regression checks.
+
 - R8 (2026-12-12 08:33) D10 Radio and district sound. Integrated checks passed lint, formatting and build. Vitest recorded 949 passed (949). Fixture, Lisbon and Bica recorded 1132/123/516 frames with zero console or page errors. D11 Almada, D12 accessibility, then packaging and the combined playthrough.
 
 - R8 (2026-12-12 08:29) D9 Daylight and weather. Integrated checks passed lint, formatting and build. Vitest recorded 947 passed (947). Fixture, Lisbon and Bica recorded 1643/194/402 frames with zero console or page errors. D10 audio, then the Almada approach and accessibility settings.

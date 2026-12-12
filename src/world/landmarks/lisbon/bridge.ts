@@ -73,8 +73,9 @@ export const BRIDGE_STATIONS = {
   southAnchorage: [38.6807133, -9.1752043],
 } as const;
 
-/** The streamed world stops at 38.68° N (z = 3090); the deck ends just inside it. */
-export const BRIDGE_SOUTH_LIMIT_Z = 3078;
+/** Mean of the mapped abutment vertices. Older worlds lack the Almada tiles. */
+export const BRIDGE_SOUTH_LIMIT_Z = 3118;
+const LEGACY_LIMIT_Z = 3078;
 export const DECK_HALF_WIDTH = 12;
 export const TOWER_TOP_Y = 190;
 const SAMPLE_STEP = 8;
@@ -143,9 +144,9 @@ function resample(line: readonly Vec2[], step: number): Vec2[] {
  * height profile: 46.4 m where the A2 meets the Alcântara hillside, rising to
  * 64 m at the towers and 68 m at mid-span (about 70 m above the Tagus), then
  * climbing gently over the south viaduct to meet the Almada hillside (about
- * 69 m in the Copernicus DEM) at the world edge.
+ * 72 m in the Copernicus DSM) at the abutment.
  */
-export function bridgeAlignment(southEndY = 69.4): BridgeAlignment {
+export function bridgeAlignment(southEndY = 71.88, almada = true): BridgeAlignment {
   const south = project(SOUTHBOUND);
   const north = project(NORTHBOUND);
   const centre = resample(south, SAMPLE_STEP)
@@ -153,7 +154,7 @@ export function bridgeAlignment(southEndY = 69.4): BridgeAlignment {
       const q = nearestOnPolyline(p, north);
       return { x: (p.x + q.x) / 2, z: (p.z + q.z) / 2 };
     })
-    .filter((p) => p.z <= BRIDGE_SOUTH_LIMIT_Z);
+    .filter((p) => p.z <= (almada ? BRIDGE_SOUTH_LIMIT_Z : LEGACY_LIMIT_Z));
   const stations = [0];
   for (let i = 1; i < centre.length; i++) {
     stations.push(
@@ -281,9 +282,12 @@ export function cableHeight(alignment: BridgeAlignment, s: number) {
 
 export function buildBridge(
   materials: KitMaterials,
-  options: { southEndY?: number; detail?: "full" | "reduced" } = {},
+  options: { southEndY?: number; almada?: boolean; detail?: "full" | "reduced" } = {},
 ): BuiltBridge {
-  const alignment = bridgeAlignment(options.southEndY);
+  const alignment = bridgeAlignment(
+    options.southEndY ?? (options.almada === false ? 69.4 : 71.88),
+    options.almada,
+  );
   const full = options.detail !== "reduced";
   const steel = new MeshKit();
   const stone = new MeshKit();
@@ -524,8 +528,8 @@ export function buildBridge(
     }
   }
 
-  // Almada end: toll-plaza canopy and a closed barrier at the edge of the map.
-  {
+  // Keep the end barrier only on legacy world packs without the A2 approach.
+  if (options.almada === false) {
     const s = alignment.length;
     const f = alignment.frame(s - 40);
     const yaw = Math.atan2(f.tangent.x, f.tangent.z);

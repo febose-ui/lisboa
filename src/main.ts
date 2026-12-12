@@ -465,7 +465,8 @@ async function boot() {
         ? play.ride.label
         : (landmarks?.nearest(actorPosition(), 120) ?? districtAt(actorPosition()).name);
       const label = document.querySelector(".location span");
-      const text = where === "Almada" ? "Almada" : `${where}, Lisboa`;
+      const text =
+        where === "Almada" ? "Almada" : `${where}, ${where === "Cristo Rei" ? "Almada" : "Lisboa"}`;
       if (label && label.textContent !== text) label.textContent = text;
       game!.dataset.district = districtAt(actorPosition()).id;
     }

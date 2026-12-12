@@ -1,6 +1,6 @@
 import { gameplayCode } from "../player/controls";
 import type { GeoSource, RoadEdge, RoadGraph, RoadNode, Vec2, Vec3 } from "../contracts";
-import { parseRoadGraph } from "../world/roads";
+import { parseRoadGraph, createRoadGraph, parseRoadGraphData } from "../world/roads";
 import { mountMapUi, type MapUiHandle, type RouteTurnPolicy } from "../ui";
 import { DISTRICTS } from "../world/districts";
 import type { PhoneAction } from "../ui/ui";
@@ -86,7 +86,7 @@ function withMotorRouting(graph: RoadGraph, metadata: RoadMetadata): RoadGraph {
   };
 }
 
-async function loadGraph(url: string) {
+async function graphText(url: string) {
   if (typeof DecompressionStream !== "undefined") {
     const response = await fetch(`${url}.gz`);
     if (
@@ -100,12 +100,29 @@ async function loadGraph(url: string) {
       const text = encoded
         ? await response.text()
         : await new Response(response.body.pipeThrough(new DecompressionStream("gzip"))).text();
-      return parseRoadGraph(text);
+      return text;
     }
   }
   const response = await fetch(url);
   if (!response.ok) throw new Error("Road map missing");
-  return parseRoadGraph(await response.text());
+  return response.text();
+}
+
+async function loadGraph(url: string, almada: boolean) {
+  if (!almada) return parseRoadGraph(await graphText(url));
+  const [text, supplement] = await Promise.all([
+    graphText(url),
+    fetch(new URL("almada/map.json", url)).then(async (response) => {
+      if (!response.ok) throw Error("Almada road map missing");
+      return (await response.json()) as { nodes: RoadNode[]; edges: RoadEdge[] };
+    }),
+  ]);
+  const base = parseRoadGraphData(text);
+  return createRoadGraph({
+    ...base,
+    nodes: [...base.nodes, ...supplement.nodes],
+    edges: [...base.edges, ...supplement.edges],
+  });
 }
 
 const stops = [
@@ -145,7 +162,19 @@ export function createLisbonRoadMap(
     button.disabled = true;
     button.textContent = language === "pt-PT" ? "A carregar o mapa…" : "Loading map…";
     try {
-      const graph = withMotorRouting(await loadGraph(graphUrl), metadata);
+      const almada = sources.some((s) => s.name === "OpenStreetMap Almada");
+      // Both carriageways have a continuous, manually graded deck on the extended map.
+      const routing = almada
+        ? {
+            ...metadata,
+            gradeCheckedElevatedWays: new Set([
+              ...metadata.gradeCheckedElevatedWays,
+              "way/10073105",
+              "way/22286596",
+            ]),
+          }
+        : metadata;
+      const graph = withMotorRouting(await loadGraph(graphUrl, almada), routing);
       const destination = stops[2];
       const recordA5 = (route: MapUiHandle["route"]) => {
         let a5 = 0;

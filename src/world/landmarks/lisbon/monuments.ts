@@ -7,12 +7,13 @@ import { MeshKit, kitMesh, type KitMaterials } from "./kit";
  * Free-standing Lisbon monuments as original low-poly models, each pinned to
  * its mapped position (OpenStreetMap, ODbL 1.0) via `geoToLocal`.
  */
-export const CRISTO_REI = geoToLocal(38.67862, -9.17116);
+export const CRISTO_REI = geoToLocal(38.678606, -9.171337);
 export const PADRAO = geoToLocal(38.69369, -9.20571);
 export const SANTA_JUSTA = geoToLocal(38.71211, -9.1394);
 
 /** OSM footprints replaced by these models. */
 export const MONUMENT_IDS = new Set([
+  "way/87891338", // Cristo Rei
   "way/152327819", // Padrão dos Descobrimentos
   "way/259346570", // its viewing deck
   "way/115238861", // Elevador de Santa Justa
@@ -30,29 +31,32 @@ export interface BuiltMonument {
 const CONCRETE_LIGHT = "#dcd8cf";
 const CONCRETE_SHADE = "#c3beb2";
 
-/**
- * Cristo Rei on its Almada headland. The monument stands 3 km south of the
- * Praça, just beyond the streamed world's 38.68° N edge, so it brings a small
- * original headland mesh that continues the mapped Almada plateau (≈92 m at
- * the world edge) out to the monument.
- */
-export function buildCristoRei(materials: KitMaterials, plateauY = 92): BuiltMonument {
+/** Way 1107958191, on the sampled sanctuary terrace. Legacy tiles stop north of the statue. */
+export function buildCristoRei(
+  materials: KitMaterials,
+  plateauY = 92,
+  legacy = false,
+): BuiltMonument {
   const kit = new MeshKit();
   const ground = new MeshKit();
   const { x, z } = CRISTO_REI;
-  // Headland: an irregular plateau from the world edge south past the monument.
-  const outline: Vec2[] = [];
-  const north = 3082;
-  for (let i = 0; i <= 16; i++) {
-    const a = Math.PI * (i / 16);
-    const rx = 190 + 25 * Math.sin(i * 1.7);
-    const rz = 210 + 20 * Math.cos(i * 2.3);
-    outline.push({ x: x - Math.cos(a) * rx, z: Math.max(north, z + Math.sin(a) * rz - 40) });
-  }
-  outline.push({ x: x + 190, z: north }, { x: x - 190, z: north });
   const top = plateauY;
-  kit.prism(outline, -2, top, "#7e7356", "#6f7c45");
-  ground.prism(outline, top - 0.01, top, "#6f7c45");
+  if (legacy) {
+    // Headland: an irregular plateau from the world edge south past the monument.
+    const outline: Vec2[] = [];
+    const north = 3082;
+    for (let i = 0; i <= 16; i++) {
+      const a = Math.PI * (i / 16);
+      const rx = 190 + 25 * Math.sin(i * 1.7);
+      const rz = 210 + 20 * Math.cos(i * 2.3);
+      outline.push({ x: x - Math.cos(a) * rx, z: Math.max(north, z + Math.sin(a) * rz - 40) });
+    }
+    outline.push({ x: x + 190, z: north }, { x: x - 190, z: north });
+    kit.prism(outline, -2, top, "#7e7356", "#6f7c45");
+    ground.prism(outline, top - 0.01, top, "#6f7c45");
+  } else {
+    ground.box(x, top + 0.14, z, 36, 0.16, 36, 0, "#cfcabd");
+  }
   // Paved terrace around the base.
   kit.box(x, top + 0.15, z, 36, 0.15, 36, 0, "#cfcabd");
   // Pedestal: a tall portico of four piers with an open arch through it.
