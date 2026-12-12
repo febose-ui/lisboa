@@ -1,0 +1,36 @@
+import { describe, expect, it } from "vitest";
+import { createSmoothRenderScale, quantizeRenderScale } from "./render-scale-smooth";
+
+describe("smooth render scale", () => {
+  it("quantizes to five-percent steps inside the supported range", () => {
+    expect(quantizeRenderScale(0.973)).toBeCloseTo(0.95);
+    expect(quantizeRenderScale(0.1)).toBe(0.6);
+    expect(quantizeRenderScale(1.2)).toBe(1);
+  });
+
+  it("steps down under sustained load and ramps rather than jumping", () => {
+    const scale = createSmoothRenderScale({ downAfterMs: 200 });
+    for (let i = 0; i < 12; i++) scale.sample(24, 16.7);
+    const frame = scale.sample(24, 16.7);
+    expect(frame.target).toBeCloseTo(0.95);
+    expect(frame.current).toBeLessThan(1);
+    expect(frame.current).toBeGreaterThan(0.95);
+  });
+
+  it("requires sustained headroom before restoring resolution", () => {
+    const scale = createSmoothRenderScale({ downAfterMs: 100, upAfterMs: 300 });
+    for (let i = 0; i < 8; i++) scale.sample(30, 16.7);
+    for (let i = 0; i < 25; i++) scale.sample(16, 16.7);
+    expect(scale.target).toBeLessThan(1);
+    for (let i = 0; i < 25; i++) scale.sample(16, 16.7);
+    expect(scale.target).toBeGreaterThan(0.6);
+  });
+
+  it("does not adapt while paused or during a manual hold", () => {
+    const scale = createSmoothRenderScale();
+    scale.setScale(0.7, 5000);
+    for (let i = 0; i < 60; i++) scale.sample(40, 16.7);
+    expect(scale.target).toBe(0.7);
+    expect(scale.sample(40, 16.7, true).changed).toBe(false);
+  });
+});
