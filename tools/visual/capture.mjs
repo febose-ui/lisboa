@@ -175,7 +175,7 @@ async function prepareUi(page, view) {
     case "settings":
       await page.keyboard.press("Escape");
       await page.waitForFunction(() => document.querySelector("#game")?.dataset.screen === "pause");
-      await page.locator('[data-action="settings"]').click();
+      await page.locator('[data-action="settings"]').last().click();
       await page.waitForFunction(
         () => document.querySelector("#game")?.dataset.screen === "settings",
       );
@@ -183,7 +183,7 @@ async function prepareUi(page, view) {
     case "missions":
       await page.keyboard.press("Escape");
       await page.waitForFunction(() => document.querySelector("#game")?.dataset.screen === "pause");
-      await page.locator('[data-action="missions"]').click();
+      await page.locator('[data-action="missions"]').last().click();
       await page.waitForFunction(
         () => document.querySelector("#game")?.dataset.screen === "missions",
       );

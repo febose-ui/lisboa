@@ -230,3 +230,7 @@ Use the existing tyre noise source and a second bandpass feeding the engine
 bus. Smooth the contact changes across kerbs and reduce rumble during skids.
 Count wheels individually, excluding bridge decks and unloaded wheels. Use
 the same mapped surface override for walking and driving. No grip values change.
+
+## 2026-12-12 — Almada generation retry during visual-overhaul data build
+
+The first `npm run world:almada` invocation failed with a transient Overpass HTTP 504 before writing `.cache/almada/osm.json`. Retrying the unchanged command succeeded and cached the response, after which `npm run chunks:build` completed. No generated-data step was skipped.
