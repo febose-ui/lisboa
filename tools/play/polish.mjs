@@ -56,7 +56,7 @@ try {
   await attribute("screen", "title", 120_000);
   await notice("Credits").click();
   await attribute("screen", "credits");
-  assert.ok(await page.getByRole("link", { name: "OpenStreetMap" }).isVisible());
+  assert.ok(await page.getByRole("link", { name: "OpenStreetMap", exact: true }).isVisible());
   assert.ok(await page.getByRole("link", { name: /Copernicus/ }).isVisible());
   await shot("credits", page.locator(".game-menu-panel"));
   await notice("Back").click();

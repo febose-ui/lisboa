@@ -413,6 +413,33 @@ Compare [Rua Augusta](screenshots/r8/e8/augusta-street.png), [Baixa](screenshots
 
 Integrated checks passed lint, formatting and build. Vitest recorded 987 passed (987) in 138 files. Fixture, Lisbon and Bica smokes recorded 1793/501/1001 frames with zero console or page errors. Pedestrian, player, vegetation, grass, terrain and road-material focused suites also passed.
 
+## F1 Realism review and implementation plan (R9)
+
+R9 starts from r8 `fa4c759`; no carry-over patch existed. The generated Lisbon and world packs were copied from the newer r8 worktree cache, including Almada. The fixed-camera harness is `node tools/play/realism-review.mjs docs/screenshots/r9/f1/baseline --size=1920x1080`; it uses `qa=1`, one game canvas screenshot per named view and the same camera positions for later before/after comparisons. The harness cleans only capture-time DOM overlays, so the game continues rendering normally between shots.
+
+The first R9 baseline is [13 canvas views](screenshots/r9/f1/baseline/) with [machine metrics](screenshots/r9/f1/baseline/realism-review.json): Praça, Rua Augusta, Baixa, Alfama, Bica, Belém, Cais do Sodré, crowd, player, golden hour, night, vehicle close-up and storm. Apple M4 Metal at 1920×1080 Cinematic recorded 135–597 draws and 0.48–1.89 M triangles with zero browser errors. Several dense street samples dropped to 47–56 fps while tiles and lighting settled after rapid teleports; r8's steady-state probes were 60 fps, so F7 must separate streaming hitches from sustained rendering cost. The browser still warns that removed `PCFSoftShadowMap` is requested and falls back to PCF shadows.
+
+The game loop was played rather than only staged: title/new game, first drive and Dispatch at Dawn, a witnessed offence and police escape, rain and wet paving, the café/jobs board, safe house sleep/save, garage repaint, ferry boarding, crossing, Terminal Fluvial de Cacilhas walk-through/reboarding, a five-star pursuit escape, and keyboard driving in Baixa, Alfama, Bica and Belém. Evidence is under [play](screenshots/r9/f1/play/), [interiors](screenshots/r9/f1/interiors/), [ferry](screenshots/r9/f1/ferry/), [chase](screenshots/r9/f1/chase/) and [drive](screenshots/r9/f1/drive/). `tools/play/polish.mjs` now selects the exact OpenStreetMap attribution link after the Almada credit added in D11.
+
+Integrated F1 checks passed lint, formatting and build. Vitest recorded 986 passed and 1 skipped (987 total) in 138 files. Against this worktree's dev server, fixture/Lisbon/Bica smokes recorded 1765/378/729 frames with zero console or page errors; the Lisbon smoke includes walking, jumping, driving, traffic, mission save/load, sound, radio, lamps, arch passage, Belém and Monsanto, while the Bica smoke boarded, rode and alighted.
+
+### Ranked realism findings
+
+1. **Tagus edge and water integration is the largest failure.** At [Cais do Sodré](screenshots/r9/f1/baseline/tagus-cais.png) the quay/water junction is abrupt and geometrically implausible, foam is a uniform cyan noise pattern, the water scale is too small for the Tagus, and city/bridge reflections do not anchor vessels or walls.
+2. **Buildings remain repetitive extruded miniatures.** [Baixa](screenshots/r9/f1/baseline/baixa-cross.png) and [Rua Augusta](screenshots/r9/f1/baseline/augusta-street.png) have shallow window inserts, repeated balconies and cornices, limited district-specific massing and too little grime/weathering; they read as a scale model rather than stone and plaster buildings.
+3. **Ground planes are too clean, broad and empty.** The [Praça](screenshots/r9/f1/baseline/praca-overview.png) is a pale vacant expanse; streets lack believable kerb build-up, drains, patches, oil, tyre polish, puddles, litter, bins, bollards, signs and enough calçada scale variation.
+4. **Vehicles are toys.** The [player car](screenshots/r9/f1/baseline/vehicle-close.png) has flat saturated paint, slab sides, simplified wheels, little glass depth, no convincing interior or panel gaps, and lighting equipment that reads as stickers.
+5. **Vegetation is broccoli.** [Alfama](screenshots/r9/f1/baseline/alfama-lane.png) shows repeated lollipop trunks and clustered saturated foliage masses, with little species, branch, silhouette or seasonal variation.
+6. **The sky exposes its procedural construction.** Parallel cirrus bands repeat across several views, distant haze is too weak over the city and Tagus, and clouds do not yet modulate light convincingly.
+7. **Lighting and shadowing remain game-like.** Even [golden hour](screenshots/r9/f1/baseline/golden-hour-praca.png) lacks long warm shadows, strong sun/sky separation and atmospheric depth; shaded facades are uniformly lifted, contact shadows are weak, and the PCF fallback warning means the intended shadow filter is not active.
+8. **People are present but not yet human.** The [crowd](screenshots/r9/f1/baseline/crowd-close.png) and [player](screenshots/r9/f1/baseline/player-close.png) have improved geometry but stiff poses, limited weight transfer, similar clothing/body proportions, plastic skin/hair and little situational behaviour.
+9. **Night is descriptive rather than photographic.** [Rua Augusta at night](screenshots/r9/f1/baseline/night-augusta.png) has lit windows and lamps but not distinct sodium/LED pools, sign spill, deep blue shadows, wet reflections or believable exposure adaptation.
+10. **Distant silhouettes and landmarks still read as miniatures.** Belém and the Praça arcades are recognisable but smooth, repetitive and under-detailed; distant rooflines lack terracotta texture, chimneys, dormers, wires and clutter, while the presentation lacks a photographic camera mode for assessment.
+
+### Implementation order
+
+F2 attacks findings 2, 3 and 10 with district facade variation, roofline detail, recessed openings, shopfronts, Lisbon street furniture, wires, road wear and instanced clutter. F3 attacks 6, 7 and 9 with physically plausible Lisbon sun/sky, shadow filtering, exposure, haze, cloud modulation and night/wet lighting. F4 attacks 4, F5 attacks 8, and F6 attacks 1 plus the Cais do Sodré terminal/north-bank approach. F7 then measures and tunes dense streets at Cinematic and lower-end fallbacks; no visual goal counts as complete if M4 Cinematic cannot sustain 60 fps after streaming settles. F8 adds the photographic presentation needed to judge the result, and F9 is a continuing play/polish loop.
+
 ## Known issues
 
 - Lisbon smoke on SwiftShader is CPU-starved when run right after another smoke; rerun passes.
