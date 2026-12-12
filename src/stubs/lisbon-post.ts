@@ -12,7 +12,7 @@ export function parseGraphicsQuality(
 }
 
 const PIXEL_BUDGET = { fast: 1920 * 1080, balanced: 4_000_000, cinematic: Infinity };
-const MAX_DPR = { fast: 1, balanced: 1.25, cinematic: 1.5 };
+const MAX_DPR = { fast: 1.25, balanced: 1.5, cinematic: 2 };
 const SOFTWARE_PIXEL_BUDGET = 960 * 540;
 
 /** Limit the 3D framebuffer independently of the page's full-resolution UI. */

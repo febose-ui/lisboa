@@ -1,7 +1,8 @@
 import { CITY_CHOICES } from "../ui/play-labels";
 import { useBindings } from "../player/controls";
 import type { GameRuntime } from "./runtime";
-import { automaticQuality, createQualityPicker, createRenderScale } from "./render-scale";
+import { automaticQuality, createQualityPicker } from "./render-scale";
+import { createSmoothRenderScale } from "./render-scale-smooth";
 import type { GameShell } from "../ui/game-shell";
 import type { createOnboarding } from "../ui/onboarding";
 import type { GraphicsQuality } from "../stubs/lisbon-post";
@@ -59,7 +60,7 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
       if (!event.persisted) post.dispose();
     });
   const graphicsMode = document.querySelector<HTMLSelectElement>("#graphics-mode");
-  const scaleController = createRenderScale();
+  const scaleController = createSmoothRenderScale();
   let renderScale = 1;
   function resize() {
     const width = Math.max(1, game.clientWidth);
@@ -217,8 +218,8 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
         }
       }
       const scale = scaleController.sample(frameMs, 1000 / 60);
-      if (scale !== undefined) {
-        renderScale = scale;
+      if (scale.changed && Math.abs(scale.current - renderScale) > 0.004) {
+        renderScale = scale.current;
         resize();
       }
     }

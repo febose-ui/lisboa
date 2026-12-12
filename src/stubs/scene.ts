@@ -8,14 +8,16 @@ export function createStubScene(real = false) {
   scene.fog = new THREE.FogExp2(real ? "#c4d4d7" : "#e7d6bc", real ? 0.00155 : 0.008);
 
   const renderer = new THREE.WebGLRenderer({
-    // Balanced and Cinematic smooth edges in their post passes.
+    // Fast renders straight to the default framebuffer, so it needs real MSAA;
+    // the HDR post targets additionally use multisampled render targets below.
+    antialias: true,
     powerPreference: real ? "high-performance" : "default",
   });
   const gl = renderer.getContext();
   const debug = real ? gl.getExtension("WEBGL_debug_renderer_info") : null;
   const gpu = debug ? String(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL)) : "";
   const software = /swiftshader|llvmpipe|software renderer|software rasterizer/i.test(gpu);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, software ? 0.75 : 1.5));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, software ? 0.75 : 2));
   renderer.domElement.setAttribute("aria-label", real ? "Lisbon in 3D" : "LISBOA test scene");
   if (real) {
     renderer.toneMapping = THREE.ACESFilmicToneMapping;

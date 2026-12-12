@@ -13,13 +13,16 @@ import { BokehShader } from "three/examples/jsm/shaders/BokehShader.js";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { FullScreenQuad, Pass } from "three/examples/jsm/postprocessing/Pass.js";
 import type { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
-import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import type { SMAAPass } from "three/examples/jsm/postprocessing/SMAAPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 
 import type { GraphicsQuality } from "./lisbon-post";
+import { COLOUR_LOOKS } from "../game/colour-grade";
+import { createEyeAdaptation } from "../game/eye-adaptation";
+import { createGradedOutput } from "../rendering/grade-output";
+import { LuminanceProbePass } from "../rendering/luminance-probe";
 
 class DepthCopyPass extends Pass {
   private readonly target: WebGLRenderTarget;
@@ -76,30 +79,6 @@ class DepthCopyPass extends Pass {
   }
 }
 
-/** Finish tone mapping, display conversion and the Lisbon grade in one pass. */
-function createGradedOutput() {
-  const output = new OutputPass();
-  const grade = { value: 1.11 };
-  output.uniforms.lisbonSaturation = grade;
-  output.material.fragmentShader = output.material.fragmentShader
-    .replace("varying vec2 vUv;", "varying vec2 vUv;\nuniform float lisbonSaturation;")
-    .replace(
-      /}\s*$/,
-      /* glsl */ `
-      vec3 colour = gl_FragColor.rgb;
-      float luminance = dot(colour, vec3(0.2126, 0.7152, 0.0722));
-      vec3 graded = mix(vec3(luminance), colour, lisbonSaturation);
-      graded = mix(graded, (graded - 0.5) * 1.065 + 0.5, smoothstep(0.015, 0.30, luminance));
-      graded = mix(graded, sqrt(max(graded, vec3(0.0))), 0.075);
-      graded += vec3(0.014, 0.005, -0.010) * (1.0 - luminance);
-      vec2 offset = vUv - 0.5;
-      graded *= 1.0 - 0.21 * dot(offset, offset) * 1.5;
-      gl_FragColor.rgb = clamp(graded, 0.0, 1.0);
-    }`,
-    );
-  return { output, grade };
-}
-
 export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera: Camera) {
   const size = renderer.getSize(new Vector2());
   const target = new WebGLRenderTarget(Math.max(1, size.x), Math.max(1, size.y), {
@@ -114,7 +93,8 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
   const depthCopy = new DepthCopyPass(sceneDepth, target.width, target.height);
   depthCopy.enabled = false;
   const bloom = new UnrealBloomPass(new Vector2(size.x, size.y), 0.22, 0.55, 0.88);
-  const { output, grade } = createGradedOutput();
+  const graded = createGradedOutput(COLOUR_LOOKS.lisboa);
+  const output = graded.pass;
   const fxaa = new ShaderPass(FXAAShader);
   const bokeh = new ShaderPass(BokehShader, "tColor");
   bokeh.material.defines.DEPTH_PACKING = 0;
@@ -130,7 +110,10 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
   bokehUniforms.nearClip!.value = photoCamera.near;
   bokehUniforms.farClip!.value = photoCamera.far;
   let smaa: SMAAPass | undefined;
+  const luminanceProbe = new LuminanceProbePass();
+  const eyeAdaptation = createEyeAdaptation({ key: 0.32, initialExposure: 1.1 });
   composer.addPass(new RenderPass(scene, camera));
+  composer.addPass(luminanceProbe);
   composer.addPass(depthCopy);
   composer.addPass(bokeh);
   composer.addPass(bloom);
@@ -138,6 +121,9 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
   composer.addPass(fxaa);
 
   let quality: GraphicsQuality = "balanced";
+  let luminanceFrame = 0;
+  let readingLuminance = false;
+  let lastLuminanceAt = performance.now();
   let ao: GTAOPass | undefined;
   let pending = false;
   let disposed = false;
@@ -228,18 +214,47 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
       bloom.enabled = quality === "cinematic" || night > 0.05 || wetness > 0.25;
       bloom.strength = 0.16 + 0.3 * night + 0.1 * wetness;
       bloom.threshold = 0.9 - 0.18 * night;
-      grade.value = 1.11 - 0.08 * night - 0.07 * wetness;
+      const look = COLOUR_LOOKS.lisboa;
+      graded.setGrade({
+        ...look,
+        saturation: look.saturation - 0.08 * night - 0.07 * wetness,
+      });
+      graded.setTime(performance.now() / 1000);
       // Cinematic has an odd number of buffer swaps. Start each frame on
       // the target whose depth attachment is sampled by the AO pass.
       composer.readBuffer = composer.renderTarget2;
       composer.writeBuffer = composer.renderTarget1;
+      // The environment owns the artistic base exposure. Eye adaptation is a
+      // relative multiplier around the calibrated 1.1 starting point, applied
+      // only while OutputPass samples the renderer state.
+      const baseExposure = renderer.toneMappingExposure;
+      const adaptation = Math.max(0.45, Math.min(2.2, eyeAdaptation.exposure / 1.1));
+      renderer.toneMappingExposure = baseExposure * adaptation;
       composer.render();
+      renderer.toneMappingExposure = baseExposure;
+      if (++luminanceFrame % 45 === 0 && !readingLuminance) {
+        readingLuminance = true;
+        const now = performance.now();
+        const deltaSeconds = Math.min(0.25, Math.max(0.001, (now - lastLuminanceAt) / 1000));
+        lastLuminanceAt = now;
+        luminanceProbe
+          .readLogAverage(renderer)
+          .then((logAverage) => {
+            const adapted = eyeAdaptation.sample(logAverage, deltaSeconds);
+            renderer.toneMappingExposure = adapted.exposure;
+          })
+          .catch(() => eyeAdaptation.reset(renderer.toneMappingExposure))
+          .finally(() => {
+            readingLuminance = false;
+          });
+      }
     },
     dispose() {
       disposed = true;
       composer.dispose();
       ao?.dispose();
       bloom.dispose();
+      luminanceProbe.dispose();
       depthCopy.dispose();
       bokeh.dispose();
       output.dispose();

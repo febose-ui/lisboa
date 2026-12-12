@@ -1,0 +1,25 @@
+import { describe, expect, it } from "vitest";
+import { COLOUR_LOOKS } from "../game/colour-grade";
+import { createGradedOutput } from "./grade-output";
+
+describe("graded output pass", () => {
+  it("injects typed uniforms and the grading shader once", () => {
+    const graded = createGradedOutput();
+    expect(graded.pass.uniforms.gradeSaturation).toBeDefined();
+    expect(graded.pass.uniforms.gradeWhiteBalance).toBeDefined();
+    expect(graded.pass.material.fragmentShader.match(/gradeSaturation/g)?.length).toBeGreaterThan(
+      1,
+    );
+    expect(graded.pass.material.fragmentShader).toContain("lisboaGrainHash");
+  });
+
+  it("updates every uniform from the selected look", () => {
+    const graded = createGradedOutput();
+    graded.setLook("noir-night");
+    const look = COLOUR_LOOKS["noir-night"];
+    expect(graded.pass.uniforms.gradeSaturation!.value).toBe(look.saturation);
+    expect(graded.pass.uniforms.gradeContrast!.value).toBe(look.contrast);
+    expect(graded.pass.uniforms.gradeVignetteStrength!.value).toBe(look.vignette.strength);
+    expect(graded.pass.uniforms.gradeGrain!.value).toBe(look.grain);
+  });
+});
