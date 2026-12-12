@@ -1,5 +1,7 @@
 # LISBOA status
 
+F9.4 adjusts the player silhouette, eyes, collar and satchel. Both 1080p portrait views held 60 fps on M4.
+
 The playable real-data preview is served at `http://127.0.0.1:5173/`. It opens at the title screen. `/?world=lisbon` starts at Praça do Comércio with street and city views.
 
 F9.3 fills dense night streets with closer wall-bracket coverage and stronger warm lamp spill on

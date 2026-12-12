@@ -18,6 +18,14 @@ await mkdir(output, { recursive: true });
 
 const cameras = [
   {
+    name: "player-portrait",
+    x: -8,
+    z: -33,
+    heading: 0,
+    eye: [-8.44, 1.65, -34.15],
+    look: [-8, 1.45, -33],
+  },
+  {
     name: "praca-overview",
     x: -11,
     z: 34,

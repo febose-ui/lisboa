@@ -725,7 +725,7 @@ passed plus 1 skipped (1006 total) in 142 files; fixture/Lisbon/Bica smokes pass
 frames over 30 s with zero errors. `npm run test:e2e` remains unsafe against the older checkout on
 hard-coded port 5173.
 
-## R16 carry and art review before F9.4
+## R16 carry and art review before F9.4 (`99de22c`)
 
 R16 started at `06e64d4`, shared with R14 and R15. Applied the outstanding R15 patch
 and extracted its archive. It contained a branch-local board claim, [13 fixed canvas
@@ -774,6 +774,20 @@ fixture/Lisbon/Bica smokes at 455/1,803/60 frames with zero errors. Lisbon used
 `npm run smoke -- --lisbon --gpu` after a software-renderer timeout on the sound control.
 Bica also passed at 1,800 frames with `--gpu`. The three-street clearance audit sampled
 4,413 frames with no centre occlusion, offscreen centres or recoveries.
+
+## F9.4 Player portrait
+
+Compare [before](screenshots/r16/player/before.png) and [after](screenshots/r16/player/player-portrait.png)
+or repeat `node tools/play/realism-review.mjs .cache/portrait --only=player-portrait,player-close`.
+The skull, eyes, brows and hair share a shorter, slightly wider head shape. Smaller eye
+openings reduce the exposed whites. The shoulder cap overlaps the jacket, arms rest
+closer to the sides and the collar, zipper and leather strap sit above the fabric.
+The face is still stylised, especially the mouth and eyelids. No additional mesh, rig
+joint or material. A new geometry test measures crown-to-chin height against stature.
+
+Both [fixed views](screenshots/r16/player/realism-review.json) held 60 fps, p95 16.7–16.8 ms
+at 1080p Cinematic on M4. The [district sample](screenshots/r16/districts/realism-review.json)
+overlapped a production build and story run. Baixa averaged 54.88 fps there.
 
 ## Known issues
 

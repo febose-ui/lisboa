@@ -87,8 +87,8 @@ function poseForClip(state: AnimationState): Pose {
       pose.headY = breath * 0.07;
       pose.torsoY = -breath * 0.032;
       pose.lean = 0.01;
-      pose.armLeftZ = 0.12 + breath * 0.01;
-      pose.armRightZ = -0.12 - breath * 0.01;
+      pose.armLeftZ = 0.055 + breath * 0.01;
+      pose.armRightZ = -0.055 - breath * 0.01;
       break;
     }
     case "walk":

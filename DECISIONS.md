@@ -194,3 +194,5 @@ mapped pole several metres away does not light a narrow facade or footway in the
 the effect in the existing analytic light-field texture and instanced brackets rather than adding
 real-time lights; dense streets need broad warm coverage more than exact shadowed point lighting,
 and the 60 fps budget leaves no room for hundreds of dynamic lights.
+
+F9.4 applies head proportions to every head-bound piece before skin binding to preserve alignment during animation.

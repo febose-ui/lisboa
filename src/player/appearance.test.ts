@@ -22,6 +22,20 @@ describe("player appearance geometry", () => {
     rig.dispose();
   });
 
+  it("keeps the head including hair close to one seventh of standing height", () => {
+    const { rig, mesh } = playerMesh();
+    const joints = mesh.geometry.getAttribute("skinIndex");
+    const positions = mesh.geometry.getAttribute("position");
+    const head = mesh.skeleton.bones.indexOf(rig.parts.head);
+    const heights = Array.from({ length: joints.count }, (_, i) => i)
+      .filter((i) => joints.getX(i) === head)
+      .map((i) => positions.getY(i));
+    const ratio = rig.height / (Math.max(...heights) - Math.min(...heights));
+    expect(ratio).toBeGreaterThan(7);
+    expect(ratio).toBeLessThan(8);
+    rig.dispose();
+  });
+
   it("keeps skin weights normalized and inside the skeleton", () => {
     const { rig, mesh } = playerMesh();
     const geometry = mesh.geometry;

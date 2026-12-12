@@ -37,7 +37,7 @@ function createMaterial(key: MaterialKey): THREE.MeshStandardMaterial {
     case "denim":
       return new THREE.MeshStandardMaterial({ ...shared, roughness: 0.96, metalness: 0 });
     case "hair":
-      return new THREE.MeshStandardMaterial({ ...shared, roughness: 0.46, metalness: 0.05 });
+      return new THREE.MeshStandardMaterial({ ...shared, roughness: 0.82, metalness: 0 });
     case "leather":
       return new THREE.MeshStandardMaterial({ ...shared, roughness: 0.62, metalness: 0.02 });
     case "metal":
@@ -205,6 +205,8 @@ export function createPlayerAppearance(group: THREE.Group, parts: PlayerBones) {
       joints.set([primary, secondary, 0, 0], i * 4);
       weights.set([1 - weight, weight, 0, 0], i * 4);
     }
+    // Keep facial landmarks and hair attached as the crown is shortened.
+    if (bone === parts.head) shape.scale(1.05, 0.89, 1);
     shape.applyMatrix4(bone.matrixWorld);
     shape.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     shape.setAttribute("skinIndex", new THREE.BufferAttribute(joints, 4));
@@ -398,7 +400,7 @@ export function createPlayerAppearance(group: THREE.Group, parts: PlayerBones) {
     ],
     8,
   );
-  add(zipTape, torso, "#57524a", "cloth");
+  add(zipTape.translate(0, 0, -0.006), torso, "#57524a", "cloth");
   const zipTeeth = sweep(
     [
       [-0.045, 0.0028, 0.003, -0.1065],
@@ -410,7 +412,7 @@ export function createPlayerAppearance(group: THREE.Group, parts: PlayerBones) {
     ],
     6,
   );
-  add(zipTeeth, torso, "#a9a49a", "metal");
+  add(zipTeeth.translate(0, 0, -0.008), torso, "#a9a49a", "metal");
   add(
     new THREE.BoxGeometry(0.009, 0.026, 0.005).translate(0, 0.035, -0.11),
     torso,
@@ -444,9 +446,9 @@ export function createPlayerAppearance(group: THREE.Group, parts: PlayerBones) {
   // trapezius drop so it never floats free of the shoulders.
   const collar = sweep(
     [
-      [0.468, 0.124, 0.085, 0.004, 0, 2.2],
-      [0.494, 0.117, 0.081, 0.004, 0, 2.2],
-      [0.518, 0.096, 0.069, 0.004, 0, 2.1],
+      [0.468, 0.146, 0.109, 0.004, 0, 2.2],
+      [0.512, 0.125, 0.094, 0.004, 0, 2.2],
+      [0.545, 0.096, 0.078, 0.004, 0, 2.1],
     ],
     22,
   );
@@ -505,9 +507,9 @@ export function createPlayerAppearance(group: THREE.Group, parts: PlayerBones) {
   // diagonally instead of a straight box floating over the curved torso.
   const strapFront = sweep(
     [
-      [0.47, 0.0185, 0.0075, -0.062, 0.092, 2],
-      [0.42, 0.0185, 0.0075, -0.095, 0.062, 2],
-      [0.34, 0.0185, 0.0075, -0.113, 0.018, 2],
+      [0.495, 0.0185, 0.0075, -0.055, 0.092, 2],
+      [0.42, 0.0185, 0.0075, -0.111, 0.062, 2],
+      [0.34, 0.0185, 0.0075, -0.124, 0.018, 2],
       [0.26, 0.0185, 0.0075, -0.114, -0.026, 2],
       [0.17, 0.0185, 0.0075, -0.104, -0.066, 2],
       [0.08, 0.0185, 0.0075, -0.095, -0.1, 2],
@@ -515,7 +517,7 @@ export function createPlayerAppearance(group: THREE.Group, parts: PlayerBones) {
     ],
     8,
   );
-  add(strapFront, torso, "#5c4535", "leather", { noise: 0.04 });
+  add(strapFront.translate(0, 0, -0.013), torso, "#5c4535", "leather", { noise: 0.04 });
   const strapBack = sweep(
     [
       [0.47, 0.0185, 0.0075, 0.068, 0.092, 2],
@@ -527,7 +529,7 @@ export function createPlayerAppearance(group: THREE.Group, parts: PlayerBones) {
     ],
     8,
   );
-  add(strapBack, torso, "#5c4535", "leather", { noise: 0.04 });
+  add(strapBack.translate(0, 0, 0.008), torso, "#5c4535", "leather", { noise: 0.04 });
   const satchel = sweep(
     [
       [-0.055, 0.092, 0.042],
@@ -690,14 +692,14 @@ export function createPlayerAppearance(group: THREE.Group, parts: PlayerBones) {
 
   // Eyes: small wet spheres set into the sockets with a dark iris.
   for (const side of [-1, 1]) {
-    oval(head, "#e8e2d8", "skin", [0.0145, 0.011, 0.008], [side * 0.0355, 0.0045, -0.0775]);
-    oval(head, "#2f2419", "skin", [0.006, 0.0065, 0.003], [side * 0.0355, 0.004, -0.084]);
-    oval(head, "#191410", "skin", [0.0026, 0.0028, 0.0016], [side * 0.0355, 0.004, -0.0862]);
+    oval(head, "#c9b8a6", "skin", [0.013, 0.0058, 0.005], [side * 0.032, 0.0045, -0.074]);
+    oval(head, "#2f2419", "skin", [0.006, 0.0065, 0.003], [side * 0.032, 0.004, -0.077]);
+    oval(head, "#191410", "skin", [0.0026, 0.0028, 0.0016], [side * 0.032, 0.004, -0.079]);
     // Upper eyelid: a thin skin shell overlapping the eyeball top.
     const lid = new THREE.SphereGeometry(1, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.42);
     lid.scale(0.0165, 0.009, 0.0095);
     lid.rotateX(-0.5);
-    lid.translate(side * 0.0355, 0.0085, -0.0785);
+    lid.translate(side * 0.032, 0.0085, -0.074);
     add(lid, head, SKIN, "skin", { noise: 0.02 });
     // Brow: a narrow tapered tuft following the brow ridge.
     const browTuft = sweep(
@@ -712,7 +714,7 @@ export function createPlayerAppearance(group: THREE.Group, parts: PlayerBones) {
     sculpt(browTuft, (x, y, z, out) => out.set(x, y + x * x * 8, z));
     browTuft.rotateZ(Math.PI / 2 + side * 0.16);
     browTuft.rotateY(side * 0.35);
-    browTuft.translate(side * 0.037, 0.0305, -0.0806);
+    browTuft.translate(side * 0.032, 0.024, -0.0806);
     add(browTuft, head, "#241c15", "hair", { noise: 0.1 });
   }
 
@@ -772,8 +774,8 @@ export function createPlayerAppearance(group: THREE.Group, parts: PlayerBones) {
     // instead of a flat-topped slab; maximum width sits mid-deltoid.
     const sleeve = sweep(
       [
-        [0.045, 0.034, 0.042, 0, side * -0.048, 2],
-        [0.02, 0.057, 0.059, 0, side * -0.027, 2.1],
+        [0.041, 0.058, 0.051, 0, side * -0.075, 2],
+        [0.021, 0.074, 0.068, 0, side * -0.045, 2.1],
         [0.0, 0.065, 0.068, 0, side * -0.015, 2.15],
         [-0.04, 0.064, 0.067, 0, side * -0.008, 2.15],
         [-0.09, 0.049, 0.057, 0, side * 0.006, 2.1],
