@@ -441,7 +441,7 @@ export function createTreeTexture() {
         const length = needles
           ? 3.2 + noise(leaf, slot, 5) * 5.2
           : 2.6 + noise(leaf, slot, 5) * 4.2;
-        const width = length * (needles ? 0.15 : 0.68);
+        const width = length * (needles ? 0.22 : 0.68);
         // Tips of the bunch catch the sun; the heart stays shaded.
         const tint = (0.42 + (reach / (TILE * 0.27)) * 0.52) * (0.68 + noise(leaf, slot, 8) * 0.62);
         const leafThetaOut =
@@ -616,15 +616,15 @@ export function treeGeometry(species: TreeSpecies, lod: 0 | 1 | 2): THREE.Buffer
     const nx = Math.cos(theta) * Math.cos(phi + jitter),
       ny = Math.sin(phi + jitter),
       nz = Math.sin(theta) * Math.cos(phi + jitter);
-    const surface = 0.66 + noise(card, clumpIndex, 3, seed) * 0.34;
+    const surface = 0.52 + noise(card, clumpIndex, 3, seed) * 0.34;
     const width = rx * ((lod === 2 ? 0.85 : 0.6) + noise(card, clumpIndex, 4, seed) * 0.42);
     const plane = new THREE.PlaneGeometry(width, width * (species === "eucalyptus" ? 1.2 : 0.95));
     // Face the card outward from the clump centre with a random twist, so
     // foliage bunches are seen broadside instead of edge-on.
     const outward = new THREE.Vector3(
-      nx + (noise(card, clumpIndex, 8, seed) - 0.5) * 0.7,
-      ny * 0.6 + 0.25 + (noise(card, clumpIndex, 9, seed) - 0.5) * 0.5,
-      nz + (noise(card, clumpIndex, 10, seed) - 0.5) * 0.7,
+      nx + (noise(card, clumpIndex, 8, seed) - 0.5) * 0.55,
+      ny + (noise(card, clumpIndex, 9, seed) - 0.5) * 0.55,
+      nz + (noise(card, clumpIndex, 10, seed) - 0.5) * 0.55,
     ).normalize();
     plane.rotateZ(noise(card, clumpIndex, 6, seed) * Math.PI * 2);
     plane.applyQuaternion(

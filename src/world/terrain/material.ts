@@ -197,13 +197,14 @@ const SPLAT_ALBEDO = `
   // Resealed patches sit darker and closer to the raw binder.
   float reseal = smoothstep(0.68, 0.79, terrainWear.r);
   terrainAsphalt = mix(terrainAsphalt, binderTone * 0.72, reseal * 0.62);
-  // Fatigue cracks: thin ridged veins in the wear field, only where the surface
-  // is aged but not yet resealed, fading out well before they turn subpixel.
+  // Fatigue cracks: thin ridged veins in the wear field, broken into segments and
+  // only where the surface is aged but not yet resealed, fading before subpixel.
   float crackRidge = 1.0 - abs(terrainWear.r * 2.0 - 1.0);
   float crackProne = smoothstep(0.50, 0.65, terrainMacro.y) * (1.0 - reseal);
-  float crackShow = smoothstep(0.955, 0.992, crackRidge) * crackProne
+  float crackSegments = 0.35 + 0.65 * smoothstep(0.32, 0.68, terrainMeso.x);
+  float crackShow = smoothstep(0.978, 0.996, crackRidge) * crackProne * crackSegments
     * (1.0 - smoothstep(0.035, 0.10, terrainPixel));
-  terrainAsphalt *= 1.0 - 0.38 * crackShow;
+  terrainAsphalt *= 1.0 - 0.36 * crackShow;
 
   // Limestone is laid fresh and swept: keep its broad variation low so open squares
   // do not read as sand or dirt from a few metres away.
@@ -248,7 +249,7 @@ const SPLAT_ALBEDO = `
     float courseJoint = 1.0 - smoothstep(0.05, 0.05 + courseWidth * 1.2,
       abs(fract(course + 0.5) - 0.5));
     float courseShow = smoothstep(0.25, 0.8, settsPerPixel) * (1.0 - smoothstep(0.22, 0.55, courseWidth));
-    terrainCalcada *= 1.0 - 0.2 * courseJoint * courseShow;
+    terrainCalcada *= 1.0 - 0.26 * courseJoint * courseShow;
   }
   float dryGrass = smoothstep(0.43, 0.72, terrainMacro.x * 0.57 + terrainMeso.y * 0.43);
   float leaves = smoothstep(0.29, 0.73, terrainGrain.g);
@@ -280,7 +281,7 @@ const SPLAT_ALBEDO = `
     terrainDirtColor * terrainDirt;
   terrainAlbedo *= mix(0.91 + 0.18 * terrainMacro.y, 0.97 + 0.06 * terrainMacro.y, terrainWeights.y);
   diffuseColor.rgb = terrainAlbedo;
-  float terrainRelief = (sett - 0.40) * 0.0065 * terrainWeights.y
+  float terrainRelief = (sett - 0.40) * 0.005 * terrainWeights.y
     + (grainHi - 0.25) * 0.0011 * terrainWeights.x
     - crackShow * 0.0016 * terrainWeights.x
     + terrainSpeckle * (0.0007 + 0.0024 * (terrainWeights.z + terrainWeights.w + terrainDirt));

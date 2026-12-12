@@ -35,20 +35,27 @@ export function grassTuft() {
   const vertices: number[] = [];
   const colours: number[] = [];
   const indices: number[] = [];
-  // Seven blades per tuft. Each blade arches outward in its own plane: a wide
+  // Eight blades per tuft. Each blade arches outward in its own plane: a narrow
   // rooted base, a midrib already leaning and a tip swung further out, so the
   // tuft reads as a small tufted rosette instead of parallel hairs. Heights
   // mix short fresh shoots with tall seeding stems, like real meadow patches.
-  for (let blade = 0; blade < 7; blade++) {
-    const theta = blade * 2.4 + grassSeed(blade, 7, 9) * 0.9;
+  for (let blade = 0; blade < 8; blade++) {
+    const theta = blade * 2.4 + grassSeed(blade, 7, 9) * 1.3;
     const c = Math.cos(theta);
     const s = Math.sin(theta);
-    const height = 0.12 + 0.2 * grassSeed(blade, 2, 2) ** 1.4;
-    const width = 0.017 + 0.017 * grassSeed(blade, 2, 3);
-    // Tall blades splay further; short ones stay nearly upright.
-    const lean = (0.05 + 0.11 * grassSeed(blade, 2, 1)) * (0.55 + height * 2.2);
-    const root = 0.015 + 0.02 * grassSeed(blade, 3, 1);
+    // A third of the blades are tall seeding stems arching well outward; the
+    // rest form the leafy fountain base. Strong arches matter because the
+    // player mostly looks down at grass: upright ribbons vanish into points.
+    const tall = blade % 3 === 0;
+    const height = tall
+      ? 0.2 + 0.13 * grassSeed(blade, 2, 2)
+      : 0.09 + 0.11 * grassSeed(blade, 2, 2) ** 1.5;
+    const width = 0.007 + 0.01 * grassSeed(blade, 2, 3);
+    const lean = tall ? 0.07 + 0.08 * grassSeed(blade, 2, 1) : 0.03 + 0.05 * grassSeed(blade, 2, 1);
+    const root = 0.015 + 0.04 * grassSeed(blade, 3, 1);
     const vigour = 0.82 + grassSeed(blade, 4, 2) * 0.36;
+    // Ribbon vertices: the midrib is already well outside the root and the
+    // tip ends almost horizontal, so the blade shows its length, not a point.
     const vertex = (along: number, y: number, across: number, shade: number) => {
       vertices.push(c * along - s * across, y, s * along + c * across);
       colours.push(shade * vigour, shade * vigour, shade * vigour);
@@ -56,9 +63,9 @@ export function grassTuft() {
     const i = vertices.length / 3;
     vertex(root, 0, -width, 0.3);
     vertex(root, 0, width, 0.3);
-    vertex(root + lean, height * 0.58, width * 0.52, 0.86);
-    vertex(root + lean, height * 0.58, -width * 0.52, 0.86);
-    vertex(root + lean * 2.1, height, 0, 1.14);
+    vertex(root + lean, height * 0.62, width * 0.55, 0.9);
+    vertex(root + lean, height * 0.62, -width * 0.55, 0.9);
+    vertex(root + lean * 1.55, height, 0, 1.18);
     indices.push(i, i + 1, i + 2, i, i + 2, i + 3, i + 3, i + 2, i + 4);
   }
   const geometry = new BufferGeometry();
@@ -155,8 +162,8 @@ export function createLisbonGrass(
   const patches = new WeakMap<WorldChunk, Map<string, readonly Tuft[]>>();
   const blocked = new WeakMap<WorldChunk, ReturnType<typeof vegetationBlocks>>();
   const transform = new Object3D();
-  const green = new Color("#657a3e");
-  const dry = new Color("#a69d6a");
+  const green = new Color("#71883f");
+  const dry = new Color("#b8a95e");
   const tint = new Color();
   let lastX = Infinity;
   let lastZ = Infinity;
@@ -177,17 +184,6 @@ export function createLisbonGrass(
     const context = contextFor(chunk);
     const x0 = column * PATCH;
     const z0 = row * PATCH;
-    // Keep the detail within mapped parks, grass and woodland, rather than
-    // seeding the unclassified terrain that also fills city blocks.
-    const areas = context.areas.filter(
-      ({ box, surface }) =>
-        surface.weights.grass + surface.weights.forest > 0.66 &&
-        box.maxX >= x0 &&
-        box.minX <= x0 + PATCH &&
-        box.maxZ >= z0 &&
-        box.minZ <= z0 + PATCH,
-    );
-    if (!areas.length) return tufts;
     let obstacles = blocked.get(chunk);
     if (!obstacles) {
       obstacles = vegetationBlocks([...chunk.buildings, ...chunk.water]);
@@ -206,14 +202,16 @@ export function createLisbonGrass(
         const z = ((iz + grassSeed(ix, iz, 2)) * PATCH) / CELLS;
         const growth = grassSeed(ix, iz, 3);
         const density = grassSeed(Math.floor(ix / 4), Math.floor(iz / 4), 6);
-        if (
-          growth < 0.08 + density * 0.27 ||
-          !areas.some(({ area, box }) => containsArea(box, area.footprint, x, z))
-        )
-          continue;
+        if (growth < 0.08 + density * 0.27) continue;
         if (nearby.some((area) => containsArea(area, area.footprint, x, z))) continue;
+        // The continuous splat is the ground truth: it already fades inside
+        // mapped parks out into the pavement and keeps roads asphalt. Wherever
+        // the terrain renders as grass or woodland floor, blades may grow —
+        // including unmapped open ground, which used to stay bald even though
+        // it shaded green.
         const weights = splatWeightsAt(context, x, z);
-        if (weights.grass + weights.forest < 0.75) continue;
+        if (weights.grass + weights.forest < 0.62 || weights.asphalt + weights.calcada > 0.34)
+          continue;
         const y = terrain.getHeightAt(x, z);
         const normal = terrain.getNormalAt(x, z);
         if (y === undefined || !normal || normal.y < 0.74) continue;
@@ -252,18 +250,24 @@ export function createLisbonGrass(
           neighbours.set(id, chunk);
           if (!chunk || chunk.lod !== 0) continue;
           for (const tuft of patch(chunk, x, z)) {
+            // The vertex shader scales blades to nothing between 20 m and
+            // 31 m, so tufts further out are pure cost: never write them.
+            // The cap is a hard allocation limit — full fields shed their
+            // far edge before the write index can pass it.
+            if ((tuft.x - camera.x) ** 2 + (tuft.z - camera.z) ** 2 > 27 ** 2) continue;
+            if (count >= MAX_TUFTS) break;
             transform.position.set(tuft.x, tuft.y, tuft.z);
             transform.rotation.y = tuft.heading;
             transform.scale.set(
-              0.85 + tuft.growth * 0.8,
-              0.38 + tuft.growth * 0.55,
-              0.85 + tuft.growth * 0.8,
+              1.05 + tuft.growth * 0.85,
+              0.45 + tuft.growth * 0.5,
+              1.05 + tuft.growth * 0.85,
             );
             transform.updateMatrix();
             mesh.setMatrixAt(count, transform.matrix);
             tint
               .copy(green)
-              .lerp(dry, tuft.dry ** 2.2 * 0.9)
+              .lerp(dry, tuft.dry ** 2.6 * 0.75)
               .multiplyScalar(0.77 + tuft.growth * 0.45);
             mesh.setColorAt(count++, tint);
           }
