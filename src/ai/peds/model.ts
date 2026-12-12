@@ -450,7 +450,7 @@ export function createPedestrianMaterial(): MeshLambertMaterial {
           if (pedJoint.x == 4.0) {
             vec3 elbow = vec3(0.0, normal ? 0.0 : 1.07, 0.0);
             float bend = 1.0 - smoothstep(0.99, 1.15, position.y);
-            float elbowAngle = 0.18 + pedMotion.z * 0.66 + sit * 0.85 + gesture * 1.05 + photo * 1.45;
+            float elbowAngle = 0.18 + pedMotion.z * 0.66 + sit * 0.85 + gesture * 1.05 + photo * 1.58;
             v = pitchPed(v - elbow, (holding ? 1.5 : elbowAngle) * bend) + elbow;
           }
           if (pedJoint.x > 0.0) {
@@ -463,7 +463,7 @@ export function createPedestrianMaterial(): MeshLambertMaterial {
             v = framePhoto(v, normal, pedJoint.z, 1.0 - smoothstep(0.99, 1.15, position.y), photo);
           if (!normal && pedPart >= 9.0 && pedPart <= 11.0) {
             if (photo < 0.04) return vec3(0.);
-            vec3 grip = pitchPed(vec3(0.02, -0.237, -0.012), 0.18 + photo * 1.45);
+            vec3 grip = pitchPed(vec3(0.02, -0.29, -0.012), 0.18 + photo * 1.58);
             grip = vec3(0.230, 1.42, 0.) + pitchPed(grip - vec3(0., 0.35, 0.), photo * 1.04);
             v += framePhoto(grip, false, 1., 1., photo);
           }
