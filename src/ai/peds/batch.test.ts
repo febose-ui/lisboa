@@ -32,6 +32,72 @@ describe("pedestrian batch rendering hook", () => {
     geometry.dispose();
   });
 
+  it("keeps the anatomy anchors the pose shader bends around", () => {
+    const geometry = createPedestrianGeometry();
+    const position = geometry.getAttribute("position");
+    const joints = geometry.getAttribute("pedJoint");
+    // Feet rest on the ground plane and the crown stays inside the instance
+    // bounding sphere the culling logic assumes. Parts 9…11 (the phone handset)
+    // are excluded: they sit near the origin only until the shader re-anchors
+    // them to the palm or collapses them out of view.
+    const parts = geometry.getAttribute("pedPart");
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (let i = 0; i < position.count; i++) {
+      if (parts.getX(i) >= 9 && parts.getX(i) <= 11) continue;
+      minY = Math.min(minY, position.getY(i));
+      maxY = Math.max(maxY, position.getY(i));
+    }
+    expect(minY).toBeGreaterThanOrEqual(-0.001);
+    expect(minY).toBeLessThan(0.03);
+    expect(maxY).toBeLessThan(1.85);
+    // Legs are continuous tubes through the knee band (0.42…0.60, pivot 0.51)
+    // and arms through the elbow band (0.99…1.15, pivot 1.07), so a bend never
+    // tears the silhouette. Spot-check vertices inside each band per joint.
+    let legBand = 0;
+    let armBand = 0;
+    let legPivot = true;
+    let armPivot = true;
+    for (let i = 0; i < position.count; i++) {
+      const joint = joints.getX(i);
+      const pivot = joints.getY(i);
+      const y = position.getY(i);
+      if (joint === 2) {
+        if (Math.abs(pivot - 0.93) > 1e-4) legPivot = false;
+        if (y > 0.42 && y < 0.6) legBand++;
+      }
+      if (joint === 4) {
+        if (Math.abs(pivot - 1.42) > 1e-4) armPivot = false;
+        if (y > 0.99 && y < 1.15) armBand++;
+      }
+    }
+    expect(legPivot).toBe(true);
+    expect(armPivot).toBe(true);
+    expect(legBand).toBeGreaterThan(10);
+    expect(armBand).toBeGreaterThan(10);
+    geometry.dispose();
+  });
+
+  it("keeps the phone handset small and near the origin for the grip anchor", () => {
+    const geometry = createPedestrianGeometry();
+    const position = geometry.getAttribute("position");
+    const parts = geometry.getAttribute("pedPart");
+    // The shader re-anchors parts 9…11 onto the right palm only while the photo
+    // pose is up, so the authored vertices must stay close to the origin or the
+    // handset would drift away from the hands.
+    let count = 0;
+    for (let i = 0; i < position.count; i++) {
+      const part = parts.getX(i);
+      if (part < 9 || part > 11) continue;
+      count++;
+      expect(Math.abs(position.getX(i))).toBeLessThan(0.3);
+      expect(position.getY(i)).toBeLessThan(0.2);
+      expect(Math.abs(position.getZ(i))).toBeLessThan(0.2);
+    }
+    expect(count).toBeGreaterThan(20);
+    geometry.dispose();
+  });
+
   it("uploads one instance per visible agent and hides riders", () => {
     const system = createPedestrianSystem({ navData: fixture.navData, maxPedestrians: 16 });
     const crowd = system.spawnCrowd(10);
