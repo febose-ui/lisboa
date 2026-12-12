@@ -93,6 +93,21 @@ function box(
   return mesh;
 }
 
+function slopedPanel(
+  group: THREE.Group,
+  material: THREE.Material,
+  width: number,
+  height: number,
+  position: [number, number, number],
+  rotationX: number,
+) {
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, height), material);
+  mesh.position.set(...position);
+  mesh.rotation.x = rotationX;
+  group.add(mesh);
+  return mesh;
+}
+
 function profileMesh(
   group: THREE.Group,
   material: THREE.Material,
@@ -105,6 +120,65 @@ function profileMesh(
   const mesh = new THREE.Mesh(extrudeSideProfile(top, sillY, arches, width, bevel), material);
   group.add(mesh);
   return mesh;
+}
+
+function taperPlanWidth(
+  geometry: THREE.BufferGeometry,
+  halfLength: number,
+  frontAmount: number,
+  rearAmount: number,
+): THREE.BufferGeometry {
+  const position = geometry.getAttribute("position");
+  if (!(position instanceof THREE.BufferAttribute)) return geometry;
+  for (let i = 0; i < position.count; i++) {
+    const z = position.getZ(i);
+    const front = THREE.MathUtils.smoothstep(-z, halfLength * 0.52, halfLength * 0.98);
+    const rear = THREE.MathUtils.smoothstep(z, halfLength * 0.58, halfLength * 0.98);
+    position.setX(i, position.getX(i) * (1 - frontAmount * front - rearAmount * rear));
+  }
+  position.needsUpdate = true;
+  geometry.computeVertexNormals();
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
+function addWheelArchLips(
+  group: THREE.Group,
+  material: THREE.Material,
+  arches: readonly Arch[],
+  sillY: number,
+  halfWidth: number,
+  halfLength: number,
+  frontAmount: number,
+  rearAmount: number,
+) {
+  for (const arch of arches) {
+    const radius = arch.radius + 0.018;
+    const front = THREE.MathUtils.smoothstep(-arch.z, halfLength * 0.52, halfLength * 0.98);
+    const rear = THREE.MathUtils.smoothstep(arch.z, halfLength * 0.58, halfLength * 0.98);
+    const shellWidth = halfWidth * (1 - frontAmount * front - rearAmount * rear);
+    for (const side of [-1, 1]) {
+      const x = side * (shellWidth + 0.006);
+      const points = [new THREE.Vector3(x, sillY + 0.012, arch.z + radius)];
+      points.push(new THREE.Vector3(x, arch.y, arch.z + radius));
+      for (let step = 1; step < 10; step++) {
+        const angle = (step / 10) * Math.PI;
+        points.push(
+          new THREE.Vector3(
+            x,
+            arch.y + Math.sin(angle) * radius,
+            arch.z + Math.cos(angle) * radius,
+          ),
+        );
+      }
+      points.push(new THREE.Vector3(x, arch.y, arch.z - radius));
+      points.push(new THREE.Vector3(x, sillY + 0.012, arch.z - radius));
+      const curve = new THREE.CatmullRomCurve3(points, false, "catmullrom", 0.02);
+      const lip = new THREE.Mesh(new THREE.TubeGeometry(curve, 10, 0.013, 3, false), material);
+      group.add(lip);
+    }
+  }
 }
 
 export interface SculptedBody {
@@ -231,7 +305,11 @@ function buildCar(
   ];
   // Short, square boot and slim pillars. Keep the existing windscreen plane
   // so the compact's rain blades and the saloon glass line up.
-  profileMesh(group, paint.body, lower, sill, arches, width, classic ? 0.032 : 0.07);
+  const shell = profileMesh(group, paint.body, lower, sill, arches, width, classic ? 0.032 : 0.07);
+  const frontTaper = classic ? 0.1 : 0.16;
+  const rearTaper = classic ? 0.07 : 0.11;
+  taperPlanWidth(shell.geometry, hz, frontTaper, rearTaper);
+  addWheelArchLips(group, paint.trim, arches, sill, hx, hz, frontTaper, rearTaper);
 
   // Greenhouse: glass band from the windscreen to the rear screen.
   const screenFoot = -hz * 0.42;
@@ -261,15 +339,51 @@ function buildCar(
     [width * 0.84, 0.05, roofRear - roofFront],
     [0, roof, (roofFront + roofRear) / 2],
   );
+
+  const rearGlassTopZ = roofRear + 0.035;
+  const rearGlassBottomZ = screenRear - 0.06;
+  const rearGlassTopY = roof - 0.06;
+  const rearGlassBottomY = belt + 0.1;
+  const rearGlassRise = rearGlassTopY - rearGlassBottomY;
+  const rearGlassRun = rearGlassBottomZ - rearGlassTopZ;
+  const rearGlassPitch = -Math.atan2(rearGlassRun, rearGlassRise);
+  const rearGlassY = (rearGlassTopY + rearGlassBottomY) / 2 + 0.008;
+  const rearGlassZ = (rearGlassTopZ + rearGlassBottomZ) / 2 + 0.012;
+  const rearGlassNormalY = -Math.sin(rearGlassPitch);
+  const rearGlassNormalZ = Math.cos(rearGlassPitch);
+  slopedPanel(
+    group,
+    paint.trim,
+    width * 0.74,
+    Math.hypot(rearGlassRise, rearGlassRun),
+    [0, rearGlassY - rearGlassNormalY * 0.006, rearGlassZ - rearGlassNormalZ * 0.006],
+    rearGlassPitch,
+  );
+  slopedPanel(
+    group,
+    paint.glass,
+    width * 0.68,
+    Math.hypot(rearGlassRise, rearGlassRun) * 0.92,
+    [0, rearGlassY, rearGlassZ],
+    rearGlassPitch,
+  );
+  box(
+    group,
+    paint.trim,
+    [0.32, 0.018, 0.014],
+    [hx * 0.12, rearGlassBottomY + 0.025, rearGlassBottomZ + 0.04],
+    rearGlassPitch,
+  );
+
   for (const side of [-1, 1]) {
     const x = side * width * 0.43;
-    box(group, paint.body, [0.05, roof - belt, 0.09], [x, (roof + belt) / 2, hz * 0.18]);
+    box(group, paint.body, [0.035, roof - belt, 0.06], [x, (roof + belt) / 2, hz * 0.18]);
     const aLength = Math.hypot(roofFront - screenFoot, roof - belt);
     const aPitch = Math.atan2(roofFront - screenFoot, roof - belt);
     box(
       group,
       paint.body,
-      [0.05, aLength, 0.08],
+      [0.035, aLength, 0.055],
       [x, (roof + belt) / 2, (roofFront + screenFoot) / 2],
       aPitch,
     );
@@ -278,9 +392,21 @@ function buildCar(
     box(
       group,
       paint.body,
-      [0.05, cLength, 0.14],
+      [0.04, cLength, 0.085],
       [x, (roof + belt) / 2, (roofRear + screenRear) / 2],
       cPitch,
+    );
+    box(
+      group,
+      paint.body,
+      [0.018, 0.045, hz * 1.25],
+      [side * (hx + 0.006), belt - 0.13, hz * 0.04],
+    );
+    box(
+      group,
+      paint.trim,
+      [0.008, 0.016, hz * 1.16],
+      [side * (hx + 0.014), belt - 0.168, hz * 0.04],
     );
     // Mirrors.
     box(
@@ -366,14 +492,14 @@ function buildCar(
     box(group, paint.accent, [0.14, 0.05, 0.03], [side * hx * 0.72, groundY + 0.47, nose - 0.01]);
     const tailX = side * hx * 0.7;
     const tailY = sedan ? belt - 0.12 : belt - 0.2;
-    box(group, paint.trim, [0.44, 0.22, 0.03], [tailX, tailY, tail - 0.002]);
+    box(group, paint.trim, [0.35, 0.18, 0.03], [tailX, tailY, tail - 0.002]);
     taillights.push(
-      box(group, paint.taillight, [0.25, 0.12, 0.02], [tailX + side * 0.035, tailY, tail + 0.018]),
+      box(group, paint.taillight, [0.21, 0.105, 0.02], [tailX + side * 0.025, tailY, tail + 0.018]),
     );
     // Original cluster layout: amber at the outer edge, a pale reversing strip
     // towards the centre and a dark trim gap around the red lens.
-    box(group, paint.accent, [0.052, 0.12, 0.019], [tailX + side * 0.172, tailY, tail + 0.018]);
-    box(group, paint.chrome, [0.066, 0.12, 0.019], [tailX - side * 0.122, tailY, tail + 0.018]);
+    box(group, paint.accent, [0.045, 0.105, 0.019], [tailX + side * 0.14, tailY, tail + 0.018]);
+    box(group, paint.chrome, [0.055, 0.105, 0.019], [tailX - side * 0.105, tailY, tail + 0.018]);
     // Reflector strip in the bumper.
     box(
       group,

@@ -114,11 +114,12 @@ function addPaintWear(material: THREE.MeshPhysicalMaterial) {
       .replace(
         "#include <color_fragment>",
         `#include <color_fragment>
-        float paintNoise = fract(sin(dot(floor(vCarPaintPosition.xz * 23.0), vec2(12.9898, 78.233))) * 43758.5453);
+        vec3 paintCell = floor(vCarPaintPosition * vec3(31.0, 37.0, 29.0));
+        float paintNoise = fract(sin(dot(paintCell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
         float roadFilm = 1.0 - smoothstep(-0.48, 0.18, vCarPaintPosition.y);
-        float chips = step(0.82, paintNoise) * roadFilm;
-        diffuseColor.rgb *= 1.0 - roadFilm * (0.045 + 0.065 * paintNoise);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.19, 0.17, 0.145), chips * 0.16);`,
+        float chips = step(0.91, paintNoise) * roadFilm;
+        diffuseColor.rgb *= 1.0 - roadFilm * (0.035 + 0.045 * paintNoise);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.19, 0.17, 0.145), chips * 0.1);`,
       );
   };
   material.customProgramCacheKey = () => "lisboa-car-paint-wear-v1";
@@ -133,18 +134,18 @@ function makePaint(spec: VehicleSpec): Paint {
     body: reflective(
       new THREE.MeshPhysicalMaterial({
         color: spec.bodyColor,
-        roughness: 0.42,
-        metalness: 0.35,
-        clearcoat: 1,
+        roughness: 0.36,
+        metalness: 0.1,
+        clearcoat: 0.9,
         clearcoatRoughness: 0.07,
       }),
     ),
     roof: reflective(
       new THREE.MeshPhysicalMaterial({
         color: spec.roofColor,
-        roughness: 0.42,
-        metalness: 0.3,
-        clearcoat: 1,
+        roughness: 0.38,
+        metalness: 0.08,
+        clearcoat: 0.85,
         clearcoatRoughness: 0.08,
       }),
     ),
@@ -152,17 +153,18 @@ function makePaint(spec: VehicleSpec): Paint {
     glass: reflective(
       new THREE.MeshStandardMaterial({
         color: spec.glassColor,
-        roughness: 0.055,
-        metalness: 0.18,
+        roughness: 0.08,
+        metalness: 0.04,
         transparent: true,
-        opacity: 0.62,
+        opacity: 0.76,
         depthWrite: false,
+        side: THREE.DoubleSide,
       }),
       1.2,
     ),
     accent: new THREE.MeshStandardMaterial({ color: spec.accentColor, roughness: 0.6 }),
     tire: new THREE.MeshStandardMaterial({ color: 0x17191a, roughness: 0.95 }),
-    hub: new THREE.MeshStandardMaterial({ color: 0x555d61, roughness: 0.38, metalness: 0.72 }),
+    hub: new THREE.MeshStandardMaterial({ color: 0x41494d, roughness: 0.55, metalness: 0.35 }),
     occupant: new THREE.MeshStandardMaterial({ color: 0x243038, roughness: 0.88 }),
     skin: new THREE.MeshStandardMaterial({ color: 0xb98464, roughness: 0.72 }),
     headlight: new THREE.MeshStandardMaterial({
@@ -282,31 +284,41 @@ function makeWheel(wheel: VehicleWheelSpec, spec: VehicleSpec, paint: Paint): Ve
         ? 0.16
         : spec.type === "bus"
           ? 0.3
-          : 0.22;
+          : 0.24;
   const tire = new THREE.Mesh(
-    new THREE.CylinderGeometry(wheel.radius, wheel.radius, width, 24),
+    new THREE.CylinderGeometry(wheel.radius, wheel.radius, width, 18),
     paint.tire,
   );
   tire.rotation.z = Math.PI / 2;
   spin.add(tire);
   const sidewall = new THREE.Mesh(
-    new THREE.TorusGeometry(wheel.radius * 0.86, wheel.radius * 0.16, 6, 24),
+    new THREE.TorusGeometry(wheel.radius * 0.86, wheel.radius * 0.16, 5, 16),
     paint.tire,
   );
   sidewall.rotation.y = Math.PI / 2;
   sidewall.scale.z = width / (wheel.radius * 0.3);
   spin.add(sidewall);
-  const rim = new THREE.Mesh(
-    new THREE.CylinderGeometry(wheel.radius * 0.34, wheel.radius * 0.34, width * 1.02, 20),
+  const outer = Math.sign(wheel.x) || 1;
+  const faceX = outer * width * 0.5;
+  const rimRing = new THREE.Mesh(
+    new THREE.TorusGeometry(wheel.radius * 0.54, wheel.radius * 0.065, 4, 12),
     paint.hub,
   );
-  rim.rotation.z = Math.PI / 2;
-  spin.add(rim);
-  const outer = Math.sign(wheel.x) || 1;
-  for (let spoke = 0; spoke < 5; spoke++) {
-    const angle = (spoke / 5) * Math.PI * 2;
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.024, wheel.radius * 0.48, 0.04), paint.hub);
-    bar.position.x = outer * width * 0.52;
+  rimRing.rotation.y = Math.PI / 2;
+  rimRing.position.x = faceX;
+  spin.add(rimRing);
+  const hubCap = new THREE.Mesh(
+    new THREE.CylinderGeometry(wheel.radius * 0.15, wheel.radius * 0.15, 0.032, 12),
+    paint.hub,
+  );
+  hubCap.rotation.z = Math.PI / 2;
+  hubCap.position.x = faceX - outer * 0.012;
+  spin.add(hubCap);
+  if (spec.type !== "motorbike" && spec.type !== "tuktuk") spin.position.x = outer * 0.02;
+  for (let spoke = 0; spoke < 6; spoke++) {
+    const angle = (spoke / 6) * Math.PI * 2;
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.024, wheel.radius * 0.43, 0.035), paint.hub);
+    bar.position.x = faceX - outer * 0.006;
     bar.position.y = Math.cos(angle) * wheel.radius * 0.27;
     bar.position.z = Math.sin(angle) * wheel.radius * 0.27;
     bar.rotation.x = -angle;

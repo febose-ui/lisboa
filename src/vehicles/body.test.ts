@@ -94,4 +94,27 @@ describe("sculpted car bodies", () => {
     expect(meshes.length).toBeGreaterThan(1);
     expect(meshes.every((mesh) => mesh.parent === cabin)).toBe(true);
   });
+
+  it("tapers the passenger-car nose and tail instead of extruding a slab", () => {
+    const spec = vehicleSpec("hatchback");
+    const { group } = buildSculptedBody(spec, "hatchback", paint());
+    const widths = { nose: 0, waist: 0, tail: 0 };
+    group.traverse((object) => {
+      if (!(object instanceof THREE.Mesh) || (object.material as THREE.Material).name !== "body")
+        return;
+      const position = object.geometry.getAttribute("position");
+      for (let i = 0; i < position.count; i++) {
+        const x = Math.abs(position.getX(i));
+        const y = position.getY(i);
+        const z = position.getZ(i);
+        if (y < -0.22) continue;
+        if (z < -spec.halfExtents.z + 0.18) widths.nose = Math.max(widths.nose, x);
+        if (z > 0.25 && z < 0.65) widths.waist = Math.max(widths.waist, x);
+        if (z > spec.halfExtents.z - 0.18) widths.tail = Math.max(widths.tail, x);
+      }
+    });
+    expect(widths.waist).toBeGreaterThan(0.7);
+    expect(widths.nose).toBeLessThan(widths.waist * 0.94);
+    expect(widths.tail).toBeLessThan(widths.waist * 0.97);
+  });
 });
