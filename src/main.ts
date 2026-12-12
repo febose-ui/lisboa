@@ -1,3 +1,4 @@
+import { createWeatherCycle } from "./game/weather-cycle";
 import { configureTimeMode } from "./game/time-mode";
 import { nearestRoad } from "./game/placement";
 import { Vector3 } from "three";
@@ -172,16 +173,7 @@ async function boot() {
     viewMode.addEventListener("click", toggleCamera);
   }
   const syncTimeMode = configureTimeMode(real, search, clock);
-  const weatherMode = document.querySelector<HTMLSelectElement>("#weather-mode");
-  if (real && weatherMode) {
-    weatherMode.hidden = false;
-    weatherMode.addEventListener("change", () => {
-      const kind = (["clear", "cloudy", "rain", "fog"] as const).find(
-        (option) => option === weatherMode.value,
-      );
-      if (kind) clock.setWeather({ kind, cloudCover: 0, precipitation: 0, fog: 0 });
-    });
-  }
+  const weatherCycle = createWeatherCycle(runtime);
   const pressed = (code: string) => Number(keys.has(code));
   let cabView = false;
   let locationTimer = 0;
@@ -461,6 +453,7 @@ async function boot() {
         if (hit) events.emit("pedestrian:vehicle-hit", hit);
       }
       clock.tick(step);
+      weatherCycle.update();
       accumulator -= step;
     }
 
@@ -616,7 +609,7 @@ async function boot() {
     });
     const daylightNow = world?.environment?.state.daylight ?? 1;
     interiors?.step(frameSeconds, daylightNow);
-    const lamps = Math.min(1, Math.max(0, (0.5 - daylightNow) / 0.3));
+    const lamps = Math.min(1, Math.max(weatherCycle.visibilityLights(), (0.5 - daylightNow) / 0.3));
     motors?.setVehicleReflections(0.12 + 0.88 * daylightNow);
     const headlamps =
       play.headlampMode === "on" ? 1 : play.headlampMode === "off" || !driving ? 0 : lamps;
@@ -642,6 +635,7 @@ async function boot() {
     }
     if (headlampBeam) headlampBeam.intensity = 9 * beam;
     const roadTraffic = traffic?.draw(lamps, frameSeconds, focus, play.motor);
+    weatherCycle.wipers(driving && !indoors);
     if (transit) {
       const blockers = [play.vehicle.state.position];
       if (walking) blockers.push(player.state.position);

@@ -39,6 +39,8 @@ export interface PedestrianBatchOptions {
   readonly receiveShadow?: boolean;
   /** Original CC0 coat palette. */
   readonly colors?: readonly number[];
+  /** A weather layer may attach an umbrella to the right hand of a visible walker. */
+  readonly holdUmbrella?: (hash: number, transform: Matrix4) => boolean;
 }
 
 export interface PedestrianBatchMetrics {
@@ -188,7 +190,7 @@ export function createPedestrianBatch(
             (1 - amount) * swing * 0.009 + amount * Math.abs(swing) * (0.025 + 0.065 * run),
           );
         const pose = pedestrian.pose;
-        poses.setXYZ(used, pose?.sit ?? 0, pose?.talk ?? 0, pose?.photo ?? 0);
+
         styles.setXYZW(
           used,
           ((hash >>> 5) & 31) / 31,
@@ -201,6 +203,12 @@ export function createPedestrianBatch(
         helper.scale.set(scale * build, scale, scale);
         helper.updateMatrix();
         mesh.setMatrixAt(used, helper.matrix);
+        const holding =
+          state.activity !== "stumble" &&
+          !pose?.sit &&
+          !pose?.photo &&
+          options.holdUmbrella?.(hash, helper.matrix);
+        poses.setXYZ(used, pose?.sit ?? 0, holding ? -1 : (pose?.talk ?? 0), pose?.photo ?? 0);
         const tint = palette[hash % palette.length] ?? palette[0];
         if (tint) mesh.setColorAt(used, tint);
         used += 1;

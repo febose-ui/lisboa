@@ -10,6 +10,7 @@ describe("LISBOA controls and preferences", () => {
         '{"language":"pt-PT","quality":"fast","volume":2,"sensitivity":0,"deadzone":10,"invertY":true}',
       ).settings,
     ).toEqual({
+      ...DEFAULT_GAME_SETTINGS,
       language: "pt-PT",
       quality: "fast",
       volume: 1,

@@ -1,3 +1,4 @@
+import { DEFAULT_BINDINGS, readBindings, type Bindings } from "../player/controls";
 export type GameLanguage = "en" | "pt-PT";
 export type GameQuality = "cinematic" | "balanced" | "fast";
 
@@ -5,6 +6,18 @@ export interface GameSettings {
   readonly language: GameLanguage;
   readonly quality: GameQuality;
   readonly volume: number;
+  readonly bindings: Bindings;
+  readonly radioVolume: number;
+  readonly engineVolume: number;
+  readonly streetVolume: number;
+  readonly ambienceVolume: number;
+  readonly dispatchVolume: number;
+  readonly textScale: number;
+  readonly captions: boolean;
+  readonly accessibleMarkers: boolean;
+  readonly reducedMotion: boolean;
+  readonly cameraShake: boolean;
+  readonly swapSticks: boolean;
   readonly sensitivity: number;
   readonly deadzone: number;
   readonly invertY: boolean;
@@ -16,6 +29,18 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   language: "en",
   quality: "balanced",
   volume: 0.68,
+  bindings: DEFAULT_BINDINGS,
+  radioVolume: 0.68,
+  engineVolume: 1,
+  streetVolume: 1,
+  ambienceVolume: 1,
+  dispatchVolume: 1,
+  textScale: 1,
+  captions: true,
+  accessibleMarkers: false,
+  reducedMotion: false,
+  cameraShake: true,
+  swapSticks: false,
   sensitivity: 1,
   deadzone: 0.18,
   invertY: false,
@@ -46,6 +71,22 @@ export function readPreferences(
     language: language === "pt-PT" || language === "en" ? language : defaults.language,
     quality: selectedQuality ?? defaults.quality,
     volume: finiteSetting(value.volume, defaults.volume, 0, 1),
+    bindings: readBindings(value.bindings),
+    textScale: finiteSetting(value.textScale, defaults.textScale, 0.85, 1.5),
+    radioVolume: finiteSetting(value.radioVolume, defaults.radioVolume, 0, 1),
+    engineVolume: finiteSetting(value.engineVolume, defaults.engineVolume, 0, 1),
+    streetVolume: finiteSetting(value.streetVolume, defaults.streetVolume, 0, 1),
+    ambienceVolume: finiteSetting(value.ambienceVolume, defaults.ambienceVolume, 0, 1),
+    dispatchVolume: finiteSetting(value.dispatchVolume, defaults.dispatchVolume, 0, 1),
+    captions: typeof value.captions === "boolean" ? value.captions : defaults.captions,
+    accessibleMarkers:
+      typeof value.accessibleMarkers === "boolean"
+        ? value.accessibleMarkers
+        : defaults.accessibleMarkers,
+    reducedMotion:
+      typeof value.reducedMotion === "boolean" ? value.reducedMotion : defaults.reducedMotion,
+    cameraShake: typeof value.cameraShake === "boolean" ? value.cameraShake : defaults.cameraShake,
+    swapSticks: typeof value.swapSticks === "boolean" ? value.swapSticks : defaults.swapSticks,
     sensitivity: finiteSetting(value.sensitivity, defaults.sensitivity, 0.25, 2.5),
     deadzone: finiteSetting(value.deadzone, defaults.deadzone, 0.05, 0.45),
     invertY: typeof value.invertY === "boolean" ? value.invertY : defaults.invertY,

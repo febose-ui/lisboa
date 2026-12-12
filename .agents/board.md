@@ -16,6 +16,8 @@
 
 ## Handoff log
 
+- R8 (2026-12-12 08:29) D9 Daylight and weather. Integrated checks passed lint, formatting and build. Vitest recorded 947 passed (947). Fixture, Lisbon and Bica recorded 1643/194/402 frames with zero console or page errors. D10 audio, then the Almada approach and accessibility settings.
+
 - R8 (2026-12-12 08:25) D8 Neighbourhood services. Integrated checks passed lint, formatting and build. Vitest recorded 939 passed (939). Fixture, Lisbon and Bica recorded 1463/435/442 frames with zero console or page errors. D9 weather and D10 sound, then the Almada extension.
 
 - R8 (2026-12-12 08:22) D7 Low Tide and the noticeboard. Integrated checks passed lint, formatting and build. Vitest recorded 936 passed (936). Fixture, Lisbon and Bica recorded 1772/393/894 frames with zero console or page errors. D8 neighbourhood services, then weather and audio.

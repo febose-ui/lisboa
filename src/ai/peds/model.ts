@@ -210,7 +210,9 @@ export function createPedestrianMaterial(): MeshLambertMaterial {
           vec3 center = vec3(0.0, pivot, 0.0);
           float sit = pedPose.x;
           // Talking: the right hand gestures; taking a photo: both hands up at the face.
-          float gesture = pedPose.y * step(0.0, pedJoint.z) * (0.75 + 0.35 * pedMotion.x);
+          // A negative gesture reserves the right hand for a fixed umbrella handle.
+          bool holding = pedJoint.x == 4.0 && pedJoint.z > 0.0 && pedPose.y < 0.0;
+          float gesture = max(0.0,pedPose.y) * step(0.0, pedJoint.z) * (0.75 + 0.35 * pedMotion.x);
           float photo = pedPose.z;
           if (pedJoint.x == 2.0) {
             vec3 knee = vec3(0.0, normal ? 0.0 : 0.51, 0.0);
@@ -222,13 +224,13 @@ export function createPedestrianMaterial(): MeshLambertMaterial {
             vec3 elbow = vec3(0.0, normal ? 0.0 : 1.17, 0.0);
             float bend = 1.0 - smoothstep(1.10, 1.25, position.y);
             float elbowAngle = 0.18 + pedMotion.z * 0.66 + sit * 0.85 + gesture * 1.05 + photo * 1.45;
-            v = pitchPed(v - elbow, elbowAngle * bend) + elbow;
+            v = pitchPed(v - elbow, (holding ? 1.32 : elbowAngle) * bend) + elbow;
           }
           if (pedJoint.x > 0.0) {
             float angle = pedJoint.x <= 2.0 ? stride : -stride * 0.76;
             if (pedJoint.x == 2.0) angle += sit * 1.52;
             if (pedJoint.x == 4.0) angle += gesture * 0.32 + photo * 0.62 + sit * 0.12;
-            v = pitchPed(v - center, angle) + center;
+            v = pitchPed(v - center, holding ? 0.0 : angle) + center;
           }
           vec3 hips = vec3(0.0, normal ? 0.0 : 0.93, 0.0);
           if (pedJoint.x != 1.0 && pedJoint.x != 2.0)

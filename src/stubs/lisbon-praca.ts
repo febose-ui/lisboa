@@ -118,6 +118,7 @@ export interface PracaLifeHost {
     focus: Vec3,
     vehicles: readonly PracaHazard[],
     walkers: readonly BirdThreat[],
+    weatherScale?: number,
   ): void;
   render(focus: Vec2): number;
   readonly birds: { pigeons: number; airborne: number; gulls: number; scatters: number };
@@ -237,13 +238,13 @@ export function createPracaHost(
         scatters: pigeons?.scatters ?? 0,
       };
     },
-    update(dt, hour, focus, vehicles, walkers) {
+    update(dt, hour, focus, vehicles, walkers, weatherScale = 1) {
       const near = Math.hypot(focus.x - PRACA_CENTRE.x, focus.z - PRACA_CENTRE.z) < ACTIVE_RADIUS;
       props?.update(dt, focus);
       if (!near) return;
       rebuild();
       // Fewer people after dark, and almost no pigeons on the ground at night.
-      life?.update(dt, hour, vehicles, crowdScale);
+      life?.update(dt, hour, vehicles, crowdScale * weatherScale);
       const threats: BirdThreat[] = [
         ...walkers,
         ...vehicles

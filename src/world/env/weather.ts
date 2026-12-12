@@ -53,7 +53,9 @@ export function resolveWeather(
   previousWetness: number,
   deltaSeconds: number,
 ): ResolvedWeather {
-  const preset = PRESETS[weather.kind] ?? PRESETS.clear;
+  // A moving front supplies absolute channels. Applying a preset minimum at the
+  // midpoint of a blend would abruptly switch rain and fog on or off.
+  const preset = "front" in weather ? PRESETS.clear : (PRESETS[weather.kind] ?? PRESETS.clear);
   const cloudCover = Math.max(preset.cloud, clamp01(weather.cloudCover));
   const precipitation = Math.max(preset.rain, clamp01(weather.precipitation));
   const fog = Math.max(preset.fog, clamp01(weather.fog));
@@ -73,7 +75,8 @@ export function resolveWeather(
     fog,
     wetness,
     rainIntensity: clamp01(precipitation * 1.15),
-    fogDensity: 0.00016 + 0.0031 * Math.pow(fog, 1.6) + 0.0006 * precipitation,
+    fogDensity:
+      0.00016 + 0.0031 * Math.pow(fog, 1.6) + 0.0035 * Math.pow(fog, 6) + 0.0006 * precipitation,
     mist: clamp01(fog * 0.9 + precipitation * 0.35),
   };
 }
@@ -85,9 +88,9 @@ export interface RainFieldOptions {
   readonly seed?: number;
 }
 
-const DEFAULT_RAIN_DROPS = 1500;
-const DEFAULT_RAIN_RADIUS = 75;
-const DEFAULT_RAIN_HEIGHT = 42;
+const DEFAULT_RAIN_DROPS = 3400;
+const DEFAULT_RAIN_RADIUS = 52;
+const DEFAULT_RAIN_HEIGHT = 29;
 
 function mulberry32(seed: number): () => number {
   let state = seed >>> 0;
@@ -110,18 +113,20 @@ const RAIN_VERTEX = /* glsl */ `
   varying float vRainAlpha;
 
   void main() {
-    float speed = 1.4 + aSeed.x * 1.1;
+    float speed = 0.42 + aSeed.x * 0.23;
     float fall = fract(aSeed.y + uRainTime * speed);
     vec3 local = position;
     local.y = (1.0 - fall) * uRainHeight + 0.5;
     local.xz += uRainWind * (1.0 - fall) * 5.0;
-    local.y -= aTip * (0.7 + aSeed.z * 1.5);
-    local.xz += aTip * uRainWind * 0.05;
+    float streak = 0.32 + aSeed.z * 0.62;
+    local.y -= aTip * streak;
+    local.xz -= aTip * uRainWind * streak * 0.68;
 
     vec4 view = modelViewMatrix * vec4(local, 1.0);
     gl_Position = projectionMatrix * view;
     float depth = -view.z;
-    vRainAlpha = uRainIntensity * smoothstep(uRainHeight * 1.9, uRainHeight * 0.25, depth);
+    vRainAlpha = uRainIntensity * smoothstep(0.7, 3.2, depth)
+      * (1.0 - smoothstep(uRainHeight * 0.3, uRainHeight * 1.9, depth));
   }
 `;
 
@@ -225,6 +230,9 @@ export function createRainField(options: RainFieldOptions = {}): RainField {
     },
     update(seconds: number, cameraPosition: Vec3) {
       uniforms.uRainTime.value = seconds;
+      const gust =
+        Math.max(0, uniforms.uRainIntensity.value - 0.88) * (2.1 + 1.4 * Math.sin(seconds * 1.35));
+      uniforms.uRainWind.value.set(0.16 + gust, 0.08 - gust * 0.55);
       object.position.set(cameraPosition.x, cameraPosition.y - 6, cameraPosition.z);
     },
     dispose() {

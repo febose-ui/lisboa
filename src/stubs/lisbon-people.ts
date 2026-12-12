@@ -1,3 +1,5 @@
+import { weatherFootfall } from "../game/forecast";
+import { createUmbrellas } from "./lisbon-umbrellas";
 import type { Camera, Scene } from "three";
 import { walkNetwork } from "./lisbon-walk-network";
 import { createTramPassengers } from "./lisbon-passengers";
@@ -45,7 +47,10 @@ export function createLisbonCrowd(
   let movingHazards: readonly Vec3[] = [];
 
   function demand(point: Vec2) {
-    return pedestrianDemand(districtAt(point).id, clock.state.timeOfDay);
+    return Math.round(
+      pedestrianDemand(districtAt(point).id, clock.state.timeOfDay) *
+        weatherFootfall(clock.state.weather),
+    );
   }
   const buskers = createBuskers(scene, streamer, terrain, clock);
   // Gulls that follow the player along the whole river front, not only the
@@ -80,6 +85,9 @@ export function createLisbonCrowd(
       praca = createPracaHost(scene, streamer, terrain, plaza, props, square.crowdScale);
     })
     .catch(() => undefined);
+  const capacity = capacityPerTile * maxTiles + 150;
+  const umbrellas = createUmbrellas(capacity);
+  scene.add(umbrellas.object);
   const batch = createPedestrianBatch(
     {
       *agents() {
@@ -87,7 +95,7 @@ export function createLisbonCrowd(
         if (praca?.life) yield* praca.life.agents();
       },
     },
-    { capacity: capacityPerTile * maxTiles + 150, cullDistance: 205 },
+    { capacity, cullDistance: 205, holdUmbrella: umbrellas.hold },
   );
   batch.object3D.name = "Lisbon pedestrians";
   scene.add(batch.object3D);
@@ -101,6 +109,9 @@ export function createLisbonCrowd(
     empty.delete(id);
   });
   return {
+    get umbrellaCount() {
+      return umbrellas.object.count;
+    },
     streetDemand(point: Vec2) {
       return demand(point) / 20;
     },
@@ -229,7 +240,14 @@ export function createLisbonCrowd(
       vehicles: readonly PracaHazard[] = [],
       walkers: readonly BirdThreat[] = [],
     ) {
-      praca?.update(deltaSeconds, clock.state.timeOfDay, focus, vehicles, walkers);
+      praca?.update(
+        deltaSeconds,
+        clock.state.timeOfDay,
+        focus,
+        vehicles,
+        walkers,
+        weatherFootfall(clock.state.weather),
+      );
       buskers.update(deltaSeconds, focus);
       gullFocus = focus;
       riverGulls.update(deltaSeconds);
@@ -396,7 +414,10 @@ export function createLisbonCrowd(
     render(focus: Vec3, deltaSeconds: number, camera: Camera) {
       praca?.render(focus);
       riverGullMesh.sync(riverGulls, focus, 380);
-      return batch.update(focus, deltaSeconds, camera);
+      umbrellas.begin(clock.state.weather.precipitation);
+      const metrics = batch.update(focus, deltaSeconds, camera);
+      umbrellas.end();
+      return metrics;
     },
   };
 }

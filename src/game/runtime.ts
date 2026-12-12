@@ -1,3 +1,4 @@
+import { cycleRate } from "./weather-cycle";
 import { SpotLight } from "three";
 import type { TransitRide } from "../transit/lisbon";
 import type { Autopilot } from "./autopilot";
@@ -26,8 +27,8 @@ export async function createRuntime(options: BootOptions) {
   const { game, tr, flash, loadingStage, menuActive, coverTutorial, restoreMissionCheckpoint } =
     options;
   const events = createEventBus();
-  const clock = createGameClock(events);
   const search = new URLSearchParams(location.search);
+  const clock = createGameClock(events, cycleRate(search));
   const worldMode = search.get("world");
   const startOnTitle = worldMode === null || search.get("title") === "1";
   const real = worldMode === "lisbon" || startOnTitle;

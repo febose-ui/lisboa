@@ -99,7 +99,8 @@ Earlier gameplay checks and the separate five-star pursuit use live traffic.
 | D5 Street life                        | done  | `4902d31`      |
 | D6 Safe landings and first drive      | done  | `773554a`      |
 | D7 Low Tide and the noticeboard       | done  | `cfc2ff5`      |
-| D8 Neighbourhood services             | done  | `pending hash` |
+| D8 Neighbourhood services             | done  | `bb47a40`      |
+| D9 Daylight and weather               | done  | `pending hash` |
 
 ## C14 runtime structure
 
@@ -255,6 +256,14 @@ Press P for Inês, GPS contacts, gigs and a one-car garage. Visit the tasca, tai
 
 [Browser evidence](screenshots/r8/d8/). Integrated checks passed lint, formatting and build. Vitest recorded 939 passed (939). Fixture, Lisbon and Bica recorded 1463/435/442 frames with zero console or page errors.
 
+## D9 Daylight and weather
+
+Automatic weather cycles through clear spells, haze, rain, a storm and Tagus fog. Rain thins foot traffic, brings out umbrellas and activates windscreen wipers and lights.
+
+The [30-minute run](screenshots/r8/d9/README.md) recorded 1,806.6 seconds of real time at 59.78 fps on M4 Metal Balanced, with no browser errors. The storm frame recorded 41 open umbrellas and three blades. Run `node tools/play/weather.mjs .cache/play/weather --seconds=1800`. The [12× video](screenshots/r8/d9/time-lapse.webm) contains only the game canvas. QA defaults to clear unless `weather=auto` is supplied. The hour setting shifts daylight independently of the repeating forecast. The shared settings schema is included here. Standalone checkouts of D6 through D8 lack that schema for the binding tests. The D9 index now compiles independently.
+
+[Browser evidence](screenshots/r8/d9/). Integrated checks passed lint, formatting and build. Vitest recorded 947 passed (947). Fixture, Lisbon and Bica recorded 1643/194/402 frames with zero console or page errors.
+
 ## Known issues
 
 - Lisbon smoke on SwiftShader is CPU-starved when run right after another smoke; rerun passes.
@@ -271,4 +280,4 @@ Press P for Inês, GPS contacts, gigs and a one-car garage. Visit the tasca, tai
 
 ## Next
 
-D9 weather and D10 sound, then the Almada extension.
+D10 audio, then the Almada approach and accessibility settings.
