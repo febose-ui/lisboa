@@ -8,9 +8,9 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium } from "@playwright/test";
-import localPreview from "../local-preview.json" with { type: "json" };
+import { previewOrigin } from "../local-preview.mjs";
 
-const origin = process.env.LISBOA_ORIGIN ?? `http://${localPreview.host}:${localPreview.port}`;
+const origin = process.env.LISBOA_ORIGIN ?? previewOrigin();
 const minutes = Number(process.argv[2] ?? 10);
 const output = process.argv[3];
 const STUCK_VEHICLE_S = 90;

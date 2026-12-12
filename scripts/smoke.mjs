@@ -3,11 +3,11 @@ import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "@playwright/test";
 
-import localPreview from "../tools/local-preview.json" with { type: "json" };
+import { previewOrigin } from "../tools/local-preview.mjs";
 import { waitForLocalVite } from "../tools/vite-ready.mjs";
 
 const existingOrigin = process.env.LISBOA_SMOKE_ORIGIN;
-const origin = existingOrigin ?? `http://${localPreview.host}:${localPreview.port}`;
+const origin = existingOrigin ?? previewOrigin();
 const bica = process.argv.includes("--bica");
 const lisbon = bica || process.argv.includes("--lisbon");
 const streamed = lisbon || process.argv.includes("--streamed");

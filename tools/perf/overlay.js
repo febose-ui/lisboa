@@ -21,7 +21,7 @@
 
   if (window.LisboaPerf) return;
 
-  const VERSION = 1;
+  const VERSION = 2;
   const PANEL_ID = "lisboa-perf-overlay";
   const DRAW_METHODS = [
     "drawArrays",
@@ -66,6 +66,8 @@
     observer: null,
     longTaskCount: 0,
     longTaskMs: 0,
+    allocationCount: 0,
+    allocationBytes: 0,
     panel: null,
     panelAt: 0,
   };
@@ -250,6 +252,7 @@
       frameTimeMs: {
         average: average(state.frameTimes, 240),
         p95: percentile(state.frameTimes, 0.95),
+        p99: percentile(state.frameTimes, 0.99),
         max: state.frameTimes.length ? Math.max(...state.frameTimes) : 0,
       },
       drawCallsPerFrame: average(state.frameDrawCalls, 60),
@@ -264,6 +267,12 @@
       hardwareComparable: !software,
       context: state.context,
       longTasks: { count: state.longTaskCount, totalMs: state.longTaskMs },
+      allocations: { count: state.allocationCount, bytes: state.allocationBytes },
+      rendererInfo:
+        typeof window.__lisboaQA?.rendererInfo === "function"
+          ? window.__lisboaQA.rendererInfo()
+          : null,
+      renderScale: document.querySelector("#game")?.dataset.renderScale ?? null,
       running: state.running,
     };
   }
@@ -351,7 +360,7 @@
     setText(
       panel,
       "frame-ms",
-      `${data.frameTimeMs.average.toFixed(1)} ms avg · ${data.frameTimeMs.p95.toFixed(1)} ms p95`,
+      `${data.frameTimeMs.average.toFixed(1)} ms avg · ${data.frameTimeMs.p95.toFixed(1)} p95 · ${data.frameTimeMs.p99.toFixed(1)} p99`,
     );
     setText(panel, "draw-calls", data.drawCallsPerFrame.toFixed(0));
     setText(panel, "triangles", Math.round(data.trianglesPerFrame).toLocaleString("en-GB"));
@@ -430,6 +439,8 @@
     state.frameLines.length = 0;
     state.longTaskCount = 0;
     state.longTaskMs = 0;
+    state.allocationCount = 0;
+    state.allocationBytes = 0;
     return snapshot();
   }
 

@@ -1,0 +1,40 @@
+import { describe, expect, it } from "vitest";
+import {
+  GRAPHICS_PRESETS,
+  migrateGraphicsQuality,
+  parseGraphicsPreset,
+  presetDefinition,
+} from "./graphics-presets";
+
+describe("graphics presets", () => {
+  it("maps legacy quality names without losing player intent", () => {
+    expect(migrateGraphicsQuality("fast")).toBe("low");
+    expect(migrateGraphicsQuality("balanced")).toBe("medium");
+    expect(migrateGraphicsQuality("cinematic")).toBe("high");
+    expect(migrateGraphicsQuality("ultra")).toBe("ultra");
+    expect(migrateGraphicsQuality("corrupt")).toBeUndefined();
+  });
+
+  it("keeps auto and custom as modes while resolving them through High defaults", () => {
+    expect(parseGraphicsPreset("auto")).toBe("auto");
+    expect(parseGraphicsPreset("custom")).toBe("custom");
+    expect(presetDefinition("auto")).toEqual(GRAPHICS_PRESETS.high);
+    expect(presetDefinition("custom")).toEqual(GRAPHICS_PRESETS.high);
+  });
+
+  it("defines a complete monotonic quality ladder", () => {
+    const { low, medium, high, ultra } = GRAPHICS_PRESETS;
+    expect(low.shadows.distanceM).toBeLessThan(medium.shadows.distanceM);
+    expect(medium.shadows.distanceM).toBeLessThan(high.shadows.distanceM);
+    expect(high.shadows.distanceM).toBeLessThan(ultra.shadows.distanceM);
+    expect(low.textures.anisotropy).toBeLessThan(medium.textures.anisotropy);
+    expect(medium.textures.anisotropy).toBeLessThanOrEqual(high.textures.anisotropy);
+    expect(high.maxDevicePixelRatio).toBe(2);
+    for (const preset of Object.values(GRAPHICS_PRESETS)) {
+      expect(preset.renderScale).toBeGreaterThan(0.5);
+      expect(preset.renderScale).toBeLessThanOrEqual(1);
+      expect(preset.shadows.cascades).toBeGreaterThanOrEqual(2);
+      expect(preset.shadows.cascades).toBeLessThanOrEqual(4);
+    }
+  });
+});

@@ -1,0 +1,186 @@
+// Compare two visual capture directories and write diffs plus a contact sheet:
+//   node tools/visual/compare.mjs docs/screenshots/v0/baseline docs/screenshots/v1/after .cache/visual/compare
+import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { chromium } from "@playwright/test";
+
+const positional = process.argv.slice(2).filter((arg) => !arg.startsWith("--"));
+const [baselineDir, candidateDir, outDir] = positional;
+if (!baselineDir || !candidateDir || !outDir) {
+  console.error(
+    "Usage: node tools/visual/compare.mjs <baseline> <candidate> <out> [--no-fail] [--noise]",
+  );
+  process.exit(2);
+}
+const noFail = process.argv.includes("--no-fail");
+const useNoiseFloor = process.argv.includes("--noise");
+const thresholdPath =
+  process.argv.find((arg) => arg.startsWith("--thresholds="))?.slice(13) ??
+  "tools/visual/thresholds.json";
+const thresholds = JSON.parse(await readFile(thresholdPath, "utf8"));
+const policy = useNoiseFloor ? thresholds.noiseFloor : thresholds.default;
+const source = (await readFile("tools/visual/diff-math.mjs", "utf8"))
+  .replace(/^export function /gm, "function ")
+  .replace(/^export const /gm, "const ");
+
+const baselineFiles = new Set((await readdir(baselineDir)).filter((name) => name.endsWith(".png")));
+const candidateFiles = new Set(
+  (await readdir(candidateDir)).filter((name) => name.endsWith(".png")),
+);
+const names = [...baselineFiles].filter((name) => candidateFiles.has(name)).sort();
+const missingInCandidate = [...baselineFiles].filter((name) => !candidateFiles.has(name)).sort();
+const extraInCandidate = [...candidateFiles].filter((name) => !baselineFiles.has(name)).sort();
+await mkdir(outDir, { recursive: true });
+
+const browser = await chromium.launch();
+const page = await browser.newPage();
+await page.goto("about:blank");
+await page.evaluate((mathSource) => {
+  window.__lisboaVisualDiff = new Function(
+    `${mathSource}; return { compareVisual, writeDiffImage };`,
+  )();
+  window.__lisboaVisualRows = [];
+}, source);
+
+const rows = [];
+for (const name of names) {
+  const before = await readFile(join(baselineDir, name), "base64");
+  const after = await readFile(join(candidateDir, name), "base64");
+  const result = await page.evaluate(
+    async ({ beforeData, afterData, viewName }) => {
+      async function decode(data) {
+        const bytes = Uint8Array.from(atob(data), (character) => character.charCodeAt(0));
+        const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+        const canvas = document.createElement("canvas");
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+        const context = canvas.getContext("2d", { willReadFrequently: true });
+        context.drawImage(bitmap, 0, 0);
+        bitmap.close();
+        return { canvas, image: context.getImageData(0, 0, canvas.width, canvas.height) };
+      }
+      const first = await decode(beforeData);
+      const second = await decode(afterData);
+      const api = window.__lisboaVisualDiff;
+      const metrics = api.compareVisual(first.image, second.image);
+      const diffCanvas = document.createElement("canvas");
+      diffCanvas.width = first.canvas.width;
+      diffCanvas.height = first.canvas.height;
+      const context = diffCanvas.getContext("2d");
+      const diff = context.createImageData(diffCanvas.width, diffCanvas.height);
+      api.writeDiffImage(first.image, second.image, diff);
+      context.putImageData(diff, 0, 0);
+      window.__lisboaVisualRows.push({
+        name: viewName,
+        before: first.canvas,
+        after: second.canvas,
+        diff: diffCanvas,
+        metrics,
+      });
+      return { metrics, diffPng: diffCanvas.toDataURL("image/png") };
+    },
+    { beforeData: before, afterData: after, viewName: name },
+  );
+  await writeFile(
+    join(outDir, `${name.replace(/\.png$/, "")}-diff.png`),
+    Buffer.from(result.diffPng.split(",")[1], "base64"),
+  );
+  const overrides =
+    thresholds.viewOverrides?.[name] ??
+    thresholds.viewOverrides?.[name.replace(/\.png$/, "")] ??
+    {};
+  const limits = { ...policy, ...overrides };
+  const failures = [];
+  if (result.metrics.lumaCorrelation < limits.lumaCorrelationMin)
+    failures.push(
+      `lumaCorrelation ${result.metrics.lumaCorrelation.toFixed(4)} < ${limits.lumaCorrelationMin}`,
+    );
+  if (result.metrics.lumaMeanAbsDifference > limits.lumaMeanAbsDifferenceMax)
+    failures.push(
+      `lumaMeanAbsDifference ${result.metrics.lumaMeanAbsDifference.toFixed(2)} > ${limits.lumaMeanAbsDifferenceMax}`,
+    );
+  if (result.metrics.rgbMeanAbsDifference > limits.rgbMeanAbsDifferenceMax)
+    failures.push(
+      `rgbMeanAbsDifference ${result.metrics.rgbMeanAbsDifference.toFixed(2)} > ${limits.rgbMeanAbsDifferenceMax}`,
+    );
+  if (result.metrics.changedPixelRatio > limits.changedPixelRatioMax)
+    failures.push(
+      `changedPixelRatio ${result.metrics.changedPixelRatio.toFixed(4)} > ${limits.changedPixelRatioMax}`,
+    );
+  rows.push({ name, metrics: result.metrics, limits, failures });
+  console.log(
+    `${name}: corr=${result.metrics.lumaCorrelation.toFixed(4)} lumaΔ=${result.metrics.lumaMeanAbsDifference.toFixed(2)} rgbΔ=${result.metrics.rgbMeanAbsDifference.toFixed(2)} changed=${(result.metrics.changedPixelRatio * 100).toFixed(1)}%${failures.length ? " FAIL" : ""}`,
+  );
+}
+
+const sheet = await page.evaluate(() => {
+  const rows = window.__lisboaVisualRows;
+  const width = 2048;
+  const gap = 14;
+  const labelHeight = 34;
+  const imageHeight = 214;
+  const imageWidth = Math.floor((width - gap * 4) / 3);
+  const rowHeight = labelHeight + imageHeight + gap;
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = Math.max(rowHeight + gap, rows.length * rowHeight + gap);
+  const context = canvas.getContext("2d");
+  context.fillStyle = "#111a19";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.font = "600 17px system-ui, sans-serif";
+  context.textBaseline = "middle";
+  rows.forEach((row, index) => {
+    const y = gap + index * rowHeight;
+    context.fillStyle = "#f1e7d0";
+    context.fillText(
+      `${row.name}  ·  corr ${row.metrics.lumaCorrelation.toFixed(4)}  ·  RGB Δ ${row.metrics.rgbMeanAbsDifference.toFixed(2)}`,
+      gap,
+      y + labelHeight / 2,
+    );
+    const draw = (source, x) => {
+      context.fillStyle = "#000";
+      context.fillRect(x, y + labelHeight, imageWidth, imageHeight);
+      const scale = Math.min(imageWidth / source.width, imageHeight / source.height);
+      const w = source.width * scale;
+      const h = source.height * scale;
+      context.drawImage(
+        source,
+        x + (imageWidth - w) / 2,
+        y + labelHeight + (imageHeight - h) / 2,
+        w,
+        h,
+      );
+      context.strokeStyle = "rgba(255,255,255,.25)";
+      context.strokeRect(x, y + labelHeight, imageWidth, imageHeight);
+    };
+    draw(row.before, gap);
+    draw(row.after, gap * 2 + imageWidth);
+    draw(row.diff, gap * 3 + imageWidth * 2);
+  });
+  return canvas.toDataURL("image/jpeg", 0.86);
+});
+await writeFile(join(outDir, "contact-sheet.jpg"), Buffer.from(sheet.split(",")[1], "base64"));
+await browser.close();
+
+for (const name of missingInCandidate)
+  rows.push({ name, missing: true, failures: ["missing in candidate capture"] });
+const report = {
+  version: 1,
+  baselineDir,
+  candidateDir,
+  thresholds: policy,
+  compared: rows.filter((row) => !row.missing).length,
+  missingInCandidate,
+  extraInCandidate,
+  failures: rows
+    .filter((row) => row.failures?.length)
+    .map(({ name, failures }) => ({ name, failures })),
+  rows,
+};
+await writeFile(join(outDir, "compare.json"), JSON.stringify(report, null, 2) + "\n");
+console.log(`contact sheet: ${join(outDir, "contact-sheet.jpg")}`);
+if (missingInCandidate.length) console.error("missing:", missingInCandidate.join(", "));
+if (!noFail && report.failures.length) {
+  console.error(`visual comparison failed for ${report.failures.length} view(s)`);
+  process.exit(1);
+}

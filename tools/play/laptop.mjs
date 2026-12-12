@@ -6,9 +6,9 @@ import { createWriteStream } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium } from "@playwright/test";
-import localPreview from "../local-preview.json" with { type: "json" };
+import { previewOrigin } from "../local-preview.mjs";
 
-const origin = process.env.LISBOA_ORIGIN ?? `http://${localPreview.host}:${localPreview.port}`;
+const origin = process.env.LISBOA_ORIGIN ?? previewOrigin();
 const out = process.argv[2] ?? ".cache/play/laptop";
 const minutes = Number(process.env.LISBOA_MINUTES ?? 0);
 const slowdown = Number(process.env.LISBOA_CPU ?? 1);

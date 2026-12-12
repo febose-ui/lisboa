@@ -2,9 +2,9 @@
 // This is a functional test. Use laptop.mjs for performance measurements.
 import assert from "node:assert/strict";
 import { chromium } from "@playwright/test";
-import localPreview from "../local-preview.json" with { type: "json" };
+import { previewOrigin } from "../local-preview.mjs";
 
-const origin = process.env.LISBOA_ORIGIN ?? `http://${localPreview.host}:${localPreview.port}`;
+const origin = process.env.LISBOA_ORIGIN ?? previewOrigin();
 const browser = await chromium.launch({
   args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"],
 });

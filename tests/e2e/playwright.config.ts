@@ -1,10 +1,17 @@
 import { defineConfig, devices } from "@playwright/test";
 import { fileURLToPath } from "node:url";
 
-import localPreview from "../../tools/local-preview.json" with { type: "json" };
+import { findFreePort, hostForUrl, previewHost, previewPort } from "../../tools/local-preview.mjs";
 
 const repositoryRoot = fileURLToPath(new URL("../..", import.meta.url));
-const origin = process.env.LISBOA_E2E_ORIGIN ?? `http://${localPreview.host}:${localPreview.port}`;
+const host = previewHost();
+const requestedPort = previewPort();
+const externalOrigin = process.env.LISBOA_E2E_ORIGIN?.replace(/\/$/, "");
+// Playwright owns this port. If the owner's live preview already occupies the
+// requested port (normally 5173), probe upward and pass the free port to Vite;
+// the shared preview is neither reused nor stopped.
+const port = externalOrigin ? requestedPort : await findFreePort(requestedPort, host);
+const origin = externalOrigin ?? `http://${hostForUrl(host)}:${port}`;
 
 /**
  * W15 end-to-end suite.
@@ -12,12 +19,14 @@ const origin = process.env.LISBOA_E2E_ORIGIN ?? `http://${localPreview.host}:${l
  * Run from the repository root:
  *   npx playwright test -c tests/e2e/playwright.config.ts
  *
- * The suite owns its Vite dev server on the game port, so an occupied
- * port fails loudly unless the caller explicitly sets LISBOA_E2E_ORIGIN
- * to the shared local origin. This avoids silently testing an
- * older checkout. Chromium runs with `--enable-unsafe-swiftshader` for
- * headless reproducibility, matching `npm run smoke`; that means fps numbers
- * from these runs are software-rasterizer numbers, not GPU benchmarks.
+ * The suite owns its Vite dev server on the configured game port. Set
+ * LISBOA_PORT (and optionally LISBOA_HOST) to move every local check away
+ * from the owner's preview. The config probes for a free port and passes the
+ * result explicitly to Vite, so an occupied 5173 is never reused or killed.
+ * Set LISBOA_E2E_ORIGIN only when intentionally testing an already-running
+ * checkout. Chromium runs with `--enable-unsafe-swiftshader` for headless
+ * reproducibility, matching `npm run smoke`; that means fps numbers from
+ * these runs are software-rasterizer numbers, not GPU benchmarks.
  */
 export default defineConfig({
   testDir: ".",
@@ -47,10 +56,10 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: "npm run dev",
+    command: `npm run dev -- --host ${host} --port ${port} --strictPort`,
     cwd: repositoryRoot,
     url: origin,
-    reuseExistingServer: process.env.LISBOA_E2E_ORIGIN === origin,
+    reuseExistingServer: Boolean(externalOrigin),
     timeout: 60_000,
   },
 });

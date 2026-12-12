@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium } from "@playwright/test";
-import preview from "../local-preview.json" with { type: "json" };
+import { previewOrigin, websocketPattern } from "../local-preview.mjs";
 
-const origin = process.env.LISBOA_ORIGIN ?? `http://${preview.host}:${preview.port}`;
+const origin = process.env.LISBOA_ORIGIN ?? previewOrigin();
 const output = process.argv[2] ?? ".cache/play/streets";
 await mkdir(output, { recursive: true });
 const browser = await chromium.launch({
@@ -19,7 +19,7 @@ try {
     if (m.type() === "error") errors.push(m.text());
   });
   // Keep all views on one build when another editor saves during the audit.
-  await page.routeWebSocket("ws://127.0.0.1:5173/**", () => {});
+  await page.routeWebSocket(websocketPattern(origin), () => {});
   await page.goto(origin + "/?world=lisbon&qa=1&gfx=balanced&hour=15");
   await page.waitForFunction(() => document.querySelector("#game")?.dataset.state === "ready");
   await page.addScriptTag({ path: "tools/perf/overlay.js" });

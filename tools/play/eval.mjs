@@ -1,9 +1,9 @@
 // node tools/play/eval.mjs '<js steps json array of strings>' : runs each expression (awaited) and prints result
 import { chromium } from "@playwright/test";
 const steps = JSON.parse(process.argv[2]);
-import localPreview from "../local-preview.json" with { type: "json" };
+import { previewOrigin } from "../local-preview.mjs";
 
-const origin = process.env.LISBOA_ORIGIN ?? `http://${localPreview.host}:${localPreview.port}`;
+const origin = process.env.LISBOA_ORIGIN ?? previewOrigin();
 const browser = await chromium.launch({
   args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"],
 });

@@ -1,10 +1,10 @@
 import { access } from "node:fs/promises";
 import { createServer, preview } from "vite";
-import local from "../local-preview.json" with { type: "json" };
+import { previewOrigin, previewServerOptions } from "../local-preview.mjs";
 
 /** Use a running game, or own a Vite preview for exactly the duration of a probe. */
 export async function localGame(run, { dev = false } = {}) {
-  const origin = process.env.LISBOA_ORIGIN ?? `http://${local.host}:${local.port}`;
+  const origin = process.env.LISBOA_ORIGIN ?? previewOrigin();
   const response = await fetch(origin, { signal: AbortSignal.timeout(6000) }).catch((error) => {
     if (error.cause?.code === "ECONNREFUSED" && !process.env.LISBOA_ORIGIN) return;
     throw error;
@@ -15,7 +15,7 @@ export async function localGame(run, { dev = false } = {}) {
       if (!response.ok || !(await response.text()).includes('id="game"'))
         throw new Error(`Another application owns ${origin}`);
     } else if (dev) {
-      server = await createServer({ server: local, logLevel: "error" });
+      server = await createServer({ server: previewServerOptions(), logLevel: "error" });
       await server.listen();
     } else {
       for (const path of [
@@ -27,7 +27,7 @@ export async function localGame(run, { dev = false } = {}) {
           throw new Error(`Missing ${path}. Generate the worlds and run npm run build first.`);
         });
       }
-      server = await preview({ preview: local, logLevel: "error" });
+      server = await preview({ preview: previewServerOptions(), logLevel: "error" });
     }
     return await run(origin);
   } finally {

@@ -349,6 +349,8 @@ export async function createRuntime(options: BootOptions) {
     autopilot: undefined as Autopilot | undefined,
     cameraOverride: undefined as
       { eye: [number, number, number]; look: [number, number, number]; fov?: number } | undefined,
+    /** QA capture freeze: fixed simulation, clock and crowd motion hold still. */
+    qaFrozen: false,
   };
   return {
     play,

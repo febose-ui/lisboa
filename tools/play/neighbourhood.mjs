@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium } from "@playwright/test";
-import local from "../local-preview.json" with { type: "json" };
+import { previewOrigin } from "../local-preview.mjs";
 
-const origin = process.env.LISBOA_ORIGIN ?? `http://${local.host}:${local.port}`;
+const origin = process.env.LISBOA_ORIGIN ?? previewOrigin();
 const remap = process.argv.includes("--remap");
 const output =
   process.argv.slice(2).find((arg) => arg !== "--remap") ?? ".cache/play/neighbourhood";

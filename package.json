@@ -21,7 +21,11 @@
     "test:e2e": "playwright test -c tests/e2e/playwright.config.ts",
     "perf:budget": "node tools/perf/budget.mjs",
     "perf:topdown": "node --experimental-strip-types tools/perf/topdown.mjs",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "vis:capture": "node tools/visual/capture.mjs",
+    "vis:compare": "node tools/visual/compare.mjs",
+    "vis:bless": "node tools/visual/bless.mjs",
+    "vis:sheet": "node tools/visual/sheet.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d": "^0.21.0",

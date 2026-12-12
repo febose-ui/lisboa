@@ -15,18 +15,21 @@ export function installQA(
     selectMotor,
     restoreMissionCheckpoint,
     photoMode,
+    weather,
   }: {
     recovery: ReturnType<typeof createRecovery>;
     actorPosition: () => Vec3;
     selectMotor: ReturnType<typeof createVehicleInteraction>["selectMotor"];
     restoreMissionCheckpoint: ReturnType<typeof createTravel>["restoreMissionCheckpoint"];
     photoMode?: PhotoMode;
+    weather?: { setMode: (mode: string) => void };
   },
 ) {
   const {
     play,
     world,
     camera,
+    renderer,
     scene,
     streamer,
     contacts,
@@ -87,6 +90,32 @@ export function installQA(
             distance: +hit.distance.toFixed(2),
           };
         });
+    },
+    /** Streaming queue/in-flight counters used by visual capture settle detection. */
+    get streaming() {
+      return "diagnostics" in streamer
+        ? streamer.diagnostics
+        : { inFlight: 0, queued: 0, loaded: streamer.loaded.size };
+    },
+    /** Renderer memory, program and render-pass counters for performance captures. */
+    rendererInfo() {
+      return {
+        memory: { ...renderer.info.memory },
+        programs: renderer.info.programs?.length ?? 0,
+        render: { ...renderer.info.render },
+      };
+    },
+    /** Freezes or resumes simulation, clock, crowd and traffic motion for deterministic captures. */
+    freeze(frozen = true) {
+      play.qaFrozen = Boolean(frozen);
+      return play.qaFrozen;
+    },
+    get frozen() {
+      return play.qaFrozen;
+    },
+    /** Selects a deterministic weather front through the same control as the developer menu. */
+    setWeather(mode: string) {
+      weather?.setMode(mode);
     },
     /** Streams the destination, then places the player (and car when driving). */
     async teleport(x: number, z: number, heading = 0, drive = false) {

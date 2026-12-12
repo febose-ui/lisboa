@@ -22,7 +22,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
 
-import localPreview from "../local-preview.json" with { type: "json" };
+import { previewOrigin } from "../local-preview.mjs";
 import { waitForLocalVite } from "../vite-ready.mjs";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -64,7 +64,7 @@ function parseArgs(argv) {
 }
 
 const options = parseArgs(process.argv.slice(2));
-const origin = `http://${localPreview.host}:${localPreview.port}`;
+const origin = previewOrigin();
 
 function run(command, args, spawnOptions = {}) {
   return spawn(command, args, {

@@ -14,8 +14,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-With your own Vite server running, use `LISBOA_E2E_ORIGIN=http://127.0.0.1:5173 npm run test:e2e`. Otherwise keep the port free. Playwright starts `npm run dev` from the repository
-root on the same fixed address at `http://127.0.0.1:5173/` and uses one worker. Chromium launches
+The suite reads `LISBOA_HOST` and `LISBOA_PORT` (defaults `127.0.0.1:5173`) and probes upward for a free port before starting its own Vite server. Use `LISBOA_PORT=5291 npm run test:e2e` while the owner's live preview occupies 5173; the suite neither reuses nor stops that preview. Set `LISBOA_E2E_ORIGIN` only when intentionally testing an already-running checkout. Chromium launches
 with `--enable-unsafe-swiftshader`, so its frame rates reflect software rendering.
 
 Results:

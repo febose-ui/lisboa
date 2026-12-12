@@ -5,12 +5,12 @@ import { mkdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { chromium } from "@playwright/test";
-import localPreview from "../local-preview.json" with { type: "json" };
+import { previewOrigin } from "../local-preview.mjs";
 
 const [scenarioPath, outArg] = process.argv.slice(2).filter((a) => !a.startsWith("--"));
 const flag = (name, fallback) =>
   process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
-const origin = process.env.LISBOA_ORIGIN ?? `http://${localPreview.host}:${localPreview.port}`;
+const origin = process.env.LISBOA_ORIGIN ?? previewOrigin();
 const out = outArg ?? ".cache/play/run";
 const [width, height] = flag("size", "1440x900").split("x").map(Number);
 await mkdir(out, { recursive: true });

@@ -1,0 +1,301 @@
+// Deterministic fixed-view visual capture:
+//   node tools/visual/capture.mjs docs/screenshots/v0/baseline --preset=cinematic --size=1920x1080
+// Requires a running LISBOA server (LISBOA_ORIGIN or LISBOA_HOST/LISBOA_PORT).
+import assert from "node:assert/strict";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { chromium } from "@playwright/test";
+import { previewOrigin } from "../local-preview.mjs";
+
+const root = new URL(".", import.meta.url);
+const views = JSON.parse(await readFile(new URL("views.json", root), "utf8"));
+const positional = process.argv.slice(2).filter((arg) => !arg.startsWith("--"));
+const output = positional[0] ?? ".cache/visual/capture";
+const flag = (name, fallback) =>
+  process.argv.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
+const preset = flag("preset", "cinematic");
+const [width, height] = flag("size", "1920x1080").split("x").map(Number);
+const only = flag("only", "")
+  .split(",")
+  .map((name) => name.trim())
+  .filter(Boolean);
+const metricMs = Number(flag("metrics-ms", "1200"));
+const settleMs = Number(flag("settle-ms", "700"));
+const selected = views.filter((view) => !only.length || only.includes(view.name));
+assert(selected.length, "No views selected");
+assert(Number.isFinite(width) && Number.isFinite(height) && width > 320 && height > 240);
+assert(metricMs >= 250 && metricMs <= 10000);
+
+const origin = process.env.LISBOA_ORIGIN ?? previewOrigin();
+const gpuArgs =
+  process.platform === "darwin"
+    ? ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"]
+    : ["--enable-unsafe-swiftshader"];
+
+function gameUrl(presetName, extra = "") {
+  return `${origin}/?world=lisbon&qa=1&gfx=${presetName}&daySeconds=86400&traffic=0${extra}`;
+}
+
+async function hidePerfOverlay(page) {
+  await page.addStyleTag({ content: "#lisboa-perf-overlay{display:none!important}" });
+}
+
+async function waitFrames(page, count = 8) {
+  const first = await page.evaluate(() => Number(document.querySelector("#game")?.dataset.frame));
+  await page.waitForFunction(
+    ([start, needed]) => Number(document.querySelector("#game")?.dataset.frame) >= start + needed,
+    [first, count],
+    { timeout: 20_000 },
+  );
+}
+
+async function settle(page) {
+  await page.waitForFunction(
+    () => {
+      const streaming = window.__lisboaQA?.streaming;
+      return streaming && streaming.inFlight === 0 && streaming.queued === 0;
+    },
+    null,
+    { timeout: 45_000 },
+  );
+  await waitFrames(page, 8);
+  await page.waitForTimeout(settleMs);
+}
+
+async function resetMeasurements(page) {
+  await page.evaluate(() => window.LisboaPerf?.reset?.());
+  await page.waitForTimeout(metricMs);
+}
+
+async function measure(page, presetName) {
+  return page.evaluate((expectedQuality) => {
+    const snap = window.LisboaPerf?.snapshot?.() ?? {};
+    const game = document.querySelector("#game");
+    const canvas = game?.querySelector("canvas");
+    const renderer = window.__lisboaQA?.rendererInfo?.() ?? {};
+    return {
+      fps: +(snap.fps ?? 0).toFixed(1),
+      averageFps: snap.frameTimeMs?.average ? +(1000 / snap.frameTimeMs.average).toFixed(2) : 0,
+      frameMs: {
+        average: +(snap.frameTimeMs?.average ?? 0).toFixed(2),
+        p95: +(snap.frameTimeMs?.p95 ?? 0).toFixed(2),
+        max: +(snap.frameTimeMs?.max ?? 0).toFixed(2),
+      },
+      draws: Math.round(snap.drawCallsPerFrame ?? 0),
+      triangles: Math.round(snap.trianglesPerFrame ?? 0),
+      jsHeapMB: snap.jsHeapMB === null ? null : +(snap.jsHeapMB ?? 0).toFixed(2),
+      rendererMemory: renderer.memory ?? {},
+      rendererPrograms: renderer.programs ?? 0,
+      rendererFrame: renderer.render ?? {},
+      quality: game?.dataset.graphics,
+      expectedQuality,
+      renderScale: game?.dataset.renderScale ?? "1",
+      buffer: canvas ? [canvas.width, canvas.height] : null,
+      chunks: Number(game?.dataset.chunks ?? 0),
+      weather: game?.dataset.weather,
+      front: game?.dataset.front,
+      hour: window.__lisboaQA?.hour,
+      position: window.__lisboaQA?.player?.position,
+      softwareRendering: Boolean(snap.softwareRendering),
+      gpu: snap.renderer ?? null,
+    };
+  }, presetName);
+}
+
+async function placeSceneView(page, view) {
+  await page.evaluate(async (spec) => {
+    const qa = window.__lisboaQA;
+    qa.freeze(false);
+    if (spec.weather) qa.setWeather(spec.weather);
+    if (spec.hour !== undefined) qa.setHour(spec.hour);
+    if (spec.x !== undefined && spec.z !== undefined)
+      await qa.teleport(spec.x, spec.z, spec.heading ?? 0, Boolean(spec.drive));
+    const point = ([x, lift, z]) => [x, (qa.height(x, z) ?? 0) + lift, z];
+    await qa.view(point(spec.eye), point(spec.look));
+    qa.freeze(true);
+  }, view);
+  await settle(page);
+}
+
+async function closeVisible(page, selector) {
+  const control = page.locator(selector).first();
+  if (await control.isVisible().catch(() => false)) {
+    await control.click({ timeout: 1500 }).catch(() => {});
+    await page.waitForTimeout(180);
+  }
+}
+
+async function clearUi(page) {
+  await page.evaluate(() => {
+    window.__lisboaQA?.photo?.exit?.();
+    window.__lisboaQA?.view?.(null);
+  });
+  await closeVisible(page, '[data-action="close-map"]');
+  await closeVisible(page, '[data-action="close-phone"]');
+  for (let index = 0; index < 4; index++) {
+    const screen = await page.evaluate(() => document.querySelector("#game")?.dataset.screen);
+    if (!screen || screen === "play") break;
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(180);
+  }
+}
+
+async function applyWorldState(page, view) {
+  await page.evaluate(async (spec) => {
+    const qa = window.__lisboaQA;
+    qa.freeze(false);
+    if (spec.weather) qa.setWeather(spec.weather);
+    if (spec.hour !== undefined) qa.setHour(spec.hour);
+    if (spec.x !== undefined && spec.z !== undefined)
+      await qa.teleport(spec.x, spec.z, spec.heading ?? 0, spec.action === "hud-driving");
+    qa.view(null);
+  }, view);
+  await settle(page);
+}
+
+async function prepareUi(page, view) {
+  await clearUi(page);
+  await applyWorldState(page, view);
+  switch (view.action) {
+    case "hud-onfoot":
+      if ((await page.evaluate(() => document.querySelector("#game")?.dataset.mode)) === "vehicle")
+        await page.keyboard.press("KeyE");
+      break;
+    case "hud-driving":
+      await page.waitForFunction(() => document.querySelector("#game")?.dataset.mode === "vehicle");
+      break;
+    case "map":
+      await page.locator("#road-map").click();
+      await page.waitForSelector(".lisboa-map-overlay:not([hidden])", { timeout: 90_000 });
+      break;
+    case "pause":
+      await page.keyboard.press("Escape");
+      await page.waitForFunction(() => document.querySelector("#game")?.dataset.screen === "pause");
+      break;
+    case "settings":
+      await page.keyboard.press("Escape");
+      await page.waitForFunction(() => document.querySelector("#game")?.dataset.screen === "pause");
+      await page.locator('[data-action="settings"]').click();
+      await page.waitForFunction(
+        () => document.querySelector("#game")?.dataset.screen === "settings",
+      );
+      break;
+    case "missions":
+      await page.keyboard.press("Escape");
+      await page.waitForFunction(() => document.querySelector("#game")?.dataset.screen === "pause");
+      await page.locator('[data-action="missions"]').click();
+      await page.waitForFunction(
+        () => document.querySelector("#game")?.dataset.screen === "missions",
+      );
+      break;
+    case "wanted":
+      await page.evaluate(() => {
+        window.__lisboaQA.crime(0.34);
+        window.__lisboaQA.crime(0.34);
+      });
+      await page.waitForFunction(() => Number(document.querySelector("#game")?.dataset.wanted) > 0);
+      break;
+    case "phone":
+      await page.keyboard.press("KeyP");
+      await page.waitForSelector(".lisboa-modal:not([hidden])", { timeout: 20_000 });
+      break;
+    case "photo":
+      await page.keyboard.press("KeyO");
+      await page.waitForSelector(".photo-mode", { timeout: 10_000 });
+      break;
+    default:
+      break;
+  }
+  await page.waitForTimeout(450);
+}
+
+async function captureTitle(browser, presetName, out) {
+  const page = await browser.newPage({ viewport: { width, height } });
+  await page.goto(`${origin}/?qa=1&gfx=${presetName}&daySeconds=86400&traffic=0`);
+  await page.waitForFunction(
+    () => document.querySelector("#game")?.dataset.state === "ready",
+    null,
+    {
+      timeout: 180_000,
+    },
+  );
+  await page.waitForFunction(() => document.querySelector("#game")?.dataset.screen === "title");
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: join(out, "title-screen.png") });
+  await page.close();
+  return { captured: true, target: "page" };
+}
+
+async function captureLoading(browser, presetName, out) {
+  const page = await browser.newPage({ viewport: { width, height } });
+  await page.goto(gameUrl(presetName), { waitUntil: "domcontentloaded", timeout: 30_000 });
+  await page.waitForSelector("#loading-shell:not([hidden])", { timeout: 8000 }).catch(() => {});
+  await page.waitForTimeout(180);
+  await page.screenshot({ path: join(out, "loading-screen.png") });
+  await page.close();
+  return { captured: true, target: "page", transitional: true };
+}
+
+const browser = await chromium.launch({ args: gpuArgs });
+const errors = [];
+const warnings = [];
+const rows = [];
+try {
+  await mkdir(output, { recursive: true });
+  if (selected.some((view) => view.action === "title"))
+    rows.push({ name: "title-screen", ...(await captureTitle(browser, preset, output)) });
+  if (selected.some((view) => view.action === "loading"))
+    rows.push({ name: "loading-screen", ...(await captureLoading(browser, preset, output)) });
+
+  const page = await browser.newPage({ viewport: { width, height } });
+  page.setDefaultTimeout(60_000);
+  page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(`error: ${message.text()}`);
+    else if (message.type() === "warning") warnings.push(`warning: ${message.text()}`);
+  });
+  await page.goto(gameUrl(preset));
+  await page.waitForFunction(
+    () => document.querySelector("#game")?.dataset.state === "ready" && window.__lisboaQA,
+    null,
+    { timeout: 180_000 },
+  );
+  await page.addScriptTag({ path: "tools/perf/overlay.js" });
+  await page.evaluate(() => window.LisboaPerf.start({ panel: true }));
+  await hidePerfOverlay(page);
+  const canvas = page.locator("#game canvas[aria-label='Lisbon in 3D']");
+
+  for (const view of selected) {
+    if (view.action === "title" || view.action === "loading") continue;
+    if (view.kind === "ui") await prepareUi(page, view);
+    else await placeSceneView(page, view);
+    await resetMeasurements(page);
+    const stats = await measure(page, preset);
+    const target = view.target === "page" ? page : canvas;
+    await target.screenshot({ path: join(output, `${view.name}.png`) });
+    rows.push({ name: view.name, target: view.target ?? "canvas", ...stats });
+    console.log(view.name, JSON.stringify(stats));
+  }
+  await page.evaluate(() => window.__lisboaQA?.freeze?.(false));
+  await page.close();
+} catch (error) {
+  errors.push(`capture: ${error instanceof Error ? error.message : String(error)}`);
+} finally {
+  await browser.close();
+}
+const report = {
+  version: 1,
+  origin,
+  preset,
+  size: { width, height },
+  metricMs,
+  settleMs,
+  views: selected,
+  rows,
+  errors,
+  warnings,
+};
+await writeFile(join(output, "capture.json"), JSON.stringify(report, null, 2) + "\n");
+console.log("browser errors:", errors.length ? [...new Set(errors)].join("\n") : "none");
+if (warnings.length) console.log("warnings:", [...new Set(warnings)].join("\n"));
+if (errors.length) process.exit(1);

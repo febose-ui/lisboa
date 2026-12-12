@@ -5,9 +5,9 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium } from "@playwright/test";
-import preview from "../local-preview.json" with { type: "json" };
+import { previewOrigin } from "../local-preview.mjs";
 
-const origin = process.env.LISBOA_ORIGIN ?? `http://${preview.host}:${preview.port}`;
+const origin = process.env.LISBOA_ORIGIN ?? previewOrigin();
 const output = process.argv.slice(2).find((arg) => !arg.startsWith("--")) ?? ".cache/play/realism";
 const quality = process.argv.find((arg) => arg.startsWith("--gfx="))?.slice(6) ?? "cinematic";
 assert(["cinematic", "balanced", "fast"].includes(quality));

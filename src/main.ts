@@ -441,7 +441,7 @@ async function boot() {
     player.setInputs(movement);
     if (!photoActive && chase && input && walking && (input.lookX || input.lookY))
       chase.look(input.lookX, input.lookY);
-    while (accumulator >= step) {
+    while (!play.qaFrozen && accumulator >= step) {
       play.vehicle.step(step);
       for (const { handle } of owned.values()) if (handle !== play.motor) handle.step(step);
       if (walking) {
@@ -512,6 +512,7 @@ async function boot() {
       weatherCycle.update();
       accumulator -= step;
     }
+    if (play.qaFrozen) accumulator = 0;
 
     watchdog(frameSeconds, driving);
     locationTimer += frameSeconds;
@@ -833,10 +834,10 @@ async function boot() {
         notice: now < noticeUntil ? notice : undefined,
       });
     }
-    bica?.step(frameSeconds, p);
+    if (!play.qaFrozen) bica?.step(frameSeconds, p);
     const bicaState = bica?.state;
     crowd?.update(
-      frameSeconds,
+      play.qaFrozen ? 0 : frameSeconds,
       p,
       Math.abs(v.speedMps) > 2
         ? [v.position, ...(roadTraffic?.hazards ?? [])]
@@ -1019,7 +1020,7 @@ async function boot() {
       lastShadowHour = clock.state.timeOfDay;
     }
     world?.updateDistantVisibility(camera);
-    const crowdMetrics = crowd?.render(p, frameSeconds, camera);
+    const crowdMetrics = crowd?.render(p, play.qaFrozen ? 0 : frameSeconds, camera);
     try {
       if (driving && !aerial && !indoors) clearance.prepare();
       if (post) post.render(environment?.night ?? 0, environment?.wetness ?? 0);
@@ -1119,6 +1120,7 @@ async function boot() {
       selectMotor,
       restoreMissionCheckpoint,
       photoMode,
+      weather: weatherCycle,
     });
     for (const source of world.sources) {
       const link = document.createElement("a");

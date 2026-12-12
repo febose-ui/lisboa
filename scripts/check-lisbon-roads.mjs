@@ -1,9 +1,8 @@
 import { chromium } from "@playwright/test";
 
-import localPreview from "../tools/local-preview.json" with { type: "json" };
+import { previewOrigin } from "../tools/local-preview.mjs";
 
-const origin =
-  process.env.LISBOA_SMOKE_ORIGIN ?? `http://${localPreview.host}:${localPreview.port}`;
+const origin = process.env.LISBOA_SMOKE_ORIGIN ?? previewOrigin();
 const browser = await chromium.launch({ args: ["--enable-unsafe-swiftshader"] });
 try {
   const page = await browser.newPage({ viewport: { width: 800, height: 450 } });

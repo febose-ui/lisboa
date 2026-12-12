@@ -1,6 +1,8 @@
 import wasm from "vite-plugin-wasm";
 import { defineConfig } from "vitest/config";
-import localPreview from "./tools/local-preview.json" with { type: "json" };
+import { previewServerOptions } from "./tools/local-preview.mjs";
+
+const localPreview = previewServerOptions();
 
 export default defineConfig({
   plugins: [wasm()],

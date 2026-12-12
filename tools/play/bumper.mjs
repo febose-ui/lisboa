@@ -2,9 +2,9 @@ import { chromium } from "@playwright/test";
 import { mkdir, writeFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import preview from "../local-preview.json" with { type: "json" };
+import { previewOrigin } from "../local-preview.mjs";
 const output = process.argv[2] ?? ".cache/play/bumper";
-const origin = process.env.LISBOA_ORIGIN ?? `http://${preview.host}:${preview.port}`;
+const origin = process.env.LISBOA_ORIGIN ?? previewOrigin();
 await mkdir(output, { recursive: true });
 const browser = await chromium.launch({
   args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"],

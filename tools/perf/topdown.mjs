@@ -13,7 +13,7 @@ import { chromium } from "@playwright/test";
 import { ORIGIN_UTM } from "../../src/contracts/coordinates.ts";
 import { gameBoundsToGeoBounds } from "./geo.ts";
 
-import localPreview from "../local-preview.json" with { type: "json" };
+import { previewOrigin } from "../local-preview.mjs";
 import { waitForLocalVite } from "../vite-ready.mjs";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -75,7 +75,7 @@ function parseArgs(argv) {
 }
 
 const options = parseArgs(process.argv.slice(2));
-const origin = `http://${localPreview.host}:${localPreview.port}`;
+const origin = previewOrigin();
 
 function startServer() {
   if (!existsSync(VITE_BIN)) throw new Error("Vite is not installed; run npm ci");

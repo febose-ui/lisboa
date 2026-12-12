@@ -3,9 +3,9 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium } from "@playwright/test";
 import { recordCanvas } from "./canvas-clip.mjs";
-import preview from "../local-preview.json" with { type: "json" };
+import { previewOrigin } from "../local-preview.mjs";
 
-const origin = process.env.LISBOA_ORIGIN ?? `http://${preview.host}:${preview.port}`;
+const origin = process.env.LISBOA_ORIGIN ?? previewOrigin();
 const output = process.argv[2] ?? ".cache/play/camera";
 await mkdir(output, { recursive: true });
 const browser = await chromium.launch({
