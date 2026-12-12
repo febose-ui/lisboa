@@ -16,6 +16,7 @@ await mkdir(output, { recursive: true });
 const browser = await chromium.launch({ args });
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  if (process.env.LISBOA_NO_HMR) await page.routeWebSocket("ws://127.0.0.1:5173/**", () => {});
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (message) => {
@@ -73,15 +74,15 @@ try {
     );
   }
 
-  async function placeAtObjective({ drive = false, offset = 0 } = {}) {
+  async function placeAtObjective({ drive = false, north = 0 } = {}) {
     if (!drive) await onFoot();
     await page.evaluate(
-      async ({ drive, offset }) => {
+      async ({ drive, north }) => {
         const qa = window.__lisboaQA;
         const { x, z } = qa.mission.objective.position;
-        await qa.teleport(x + offset, z, 0, drive);
+        await qa.teleport(x, z - north, 0, drive);
       },
-      { drive, offset },
+      { drive, north },
     );
   }
 
@@ -127,7 +128,7 @@ try {
     assert.ok(berth, `Arrived at ${stop}`);
   }
 
-  await page.goto(`${origin}/?world=lisbon&gfx=fast`);
+  await page.goto(`${origin}/?world=lisbon&qa=1&gfx=fast`);
   await page.waitForFunction(
     () => window.__lisboaQA?.mission && window.__lisboaQA.pedestrians.length,
   );
@@ -182,8 +183,12 @@ try {
   await start("proof-in-belem");
   for (let photo = 0; photo < 2; photo++) {
     await reached(photo);
-    await placeAtObjective();
-    await page.keyboard.press("KeyC", { delay: 80 });
+    // The survey point sits in the water. Shoot from the public promenade.
+    await placeAtObjective({ north: 30 });
+    await page.waitForFunction(() =>
+      document.querySelector("#mission-current")?.textContent?.includes("C take photo"),
+    );
+    await page.keyboard.press("KeyC", { delay: 95 });
   }
   await finish("proof-in-belem");
 

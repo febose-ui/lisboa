@@ -140,3 +140,5 @@ or third-party character/vehicle models.
 D5 uses original procedurally drawn shop signs, tile panels, graffiti, textile patterns and eleven instanced families of street props. All twelve shops are fictional.
 
 D6 adds no external artwork. The directional hint uses text arrows.
+
+D7 adds the original Low Tide story, bilingual captions, noticeboard art, map pins and camera moves. No licensed media was added.

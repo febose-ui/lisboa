@@ -97,7 +97,8 @@ Earlier gameplay checks and the separate five-star pursuit use live traffic.
 | D3 Belém waterfront and tower base    | done  | `5d307b1`      |
 | D4 Vehicles and characters            | done  | `c90e647`      |
 | D5 Street life                        | done  | `4902d31`      |
-| D6 Safe landings and first drive      | done  | `pending hash` |
+| D6 Safe landings and first drive      | done  | `773554a`      |
+| D7 Low Tide and the noticeboard       | done  | `pending hash` |
 
 ## C14 runtime structure
 
@@ -237,6 +238,14 @@ Run `node tools/play/starter.mjs` and `node tools/play/placement.mjs`. A fresh p
 
 [Browser evidence](screenshots/r8/d6/). Integrated checks passed lint, formatting and build. Vitest recorded 935 passed (935). Fixture, Lisbon and Bica recorded 1758/358/994 frames with zero console or page errors.
 
+## D7 Low Tide and the noticeboard
+
+Six Low Tide missions link the river, Belém and the hill districts. Choose two handoffs, follow the story on 28E and photograph the launch from the ferry. The board supports unlocks, replay, introductions and chapter rewards.
+
+Use the board near (−19, 26), the pause menu or J at a job marker. Run `node tools/play/low-tide.mjs`, `node tools/play/story.mjs` and `node tools/play/jobs.mjs`. The six chapters, both choice prompts, moving ferry photo, 28E, bilingual menus and save/replay passed. Replay kept €1,050. The original eight chapters and ten jobs also passed, with €1,265 and €735 saved respectively. These probes advance scheduled services and stage objectives using QA travel. A New Coat still accepts losing heat without buying paint.
+
+[Browser evidence](screenshots/r8/d7/). Integrated checks passed lint, formatting and build. Vitest recorded 936 passed (936). Fixture, Lisbon and Bica recorded 1772/393/894 frames with zero console or page errors.
+
 ## Known issues
 
 - Lisbon smoke on SwiftShader is CPU-starved when run right after another smoke; rerun passes.
@@ -253,4 +262,4 @@ Run `node tools/play/starter.mjs` and `node tools/play/placement.mjs`. A fresh p
 
 ## Next
 
-D7 story board and replay, followed by D8 shops and vehicle ownership.
+D8 neighbourhood services, then weather and audio.

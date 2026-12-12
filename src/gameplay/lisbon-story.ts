@@ -1,3 +1,4 @@
+import { LOW_TIDE } from "./low-tide";
 import { bridgeAlignment } from "../world/landmarks/lisbon/bridge";
 import {
   chapter,
@@ -359,6 +360,7 @@ export const LISBON_STORY = [
       ),
     ],
   ),
+  ...LOW_TIDE,
 ] as const;
 
 const rules = new Map(

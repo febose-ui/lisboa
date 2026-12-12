@@ -1,3 +1,6 @@
+import { createChapterBoard } from "../ui/chapter-board";
+import { createChapterMarkers } from "../ui/chapter-markers";
+import { resolveStory } from "../gameplay/low-tide";
 import { healthRegeneration } from "../gameplay/consequences";
 import {
   BoxGeometry,
@@ -80,6 +83,7 @@ export function createLisbonMissions(
   const tr = (en: string, pt: string) => (language === "pt-PT" ? pt : en);
   const system = createGameplaySystem({
     missions: [...story, ...jobs, ...activities],
+    resolveMission: resolveStory,
     events,
     wanted: { cooloffSeconds: 9 },
   });
@@ -120,7 +124,14 @@ export function createLisbonMissions(
     for (const mission of group) options.append(new Option(mission.title.en, mission.id));
     menu.append(options);
   }
+  const board = createChapterBoard(system, story, jobs, activities, menu, start, () => language);
+  const markers = createChapterMarkers(scene, terrain, system.missions, story);
+  function refreshBoard() {
+    board.refresh();
+    markers.refresh(board.available);
+  }
   const updateBrief = () => {
+    refreshBoard();
     description.textContent =
       system.missions.find(({ id }) => id === menu.value)?.description[language] ?? "";
   };
@@ -147,6 +158,7 @@ export function createLisbonMissions(
         notice = tr("Mission loaded", "Missão carregada");
         const id = system.snapshot.missionId;
         if (id) menu!.value = id;
+        board.reset();
         updateBrief();
         return true;
       }
@@ -183,7 +195,7 @@ export function createLisbonMissions(
   }
 
   function startBrief(id: string) {
-    if (!system.startById(id)) return false;
+    if (!board.launch(id)) return false;
     notice = "";
     stageKey = "";
     checkpoint = undefined;
@@ -191,7 +203,14 @@ export function createLisbonMissions(
   }
   start.addEventListener("click", () => startBrief(menu.value));
   abandon.addEventListener("click", () => {
-    if (system.fail()) notice = tr("Mission abandoned", "Missão abandonada");
+    if (system.fail()) {
+      notice = tr("Mission abandoned", "Missão abandonada");
+      board.reset();
+      refreshBoard();
+      abandon.hidden = true;
+      retry.hidden = !checkpoint;
+      autosave();
+    }
   });
   retry.addEventListener("click", () => {
     if (!checkpoint || restoring || system.state.status !== "failed") return;
@@ -202,6 +221,7 @@ export function createLisbonMissions(
       .then((moved) => {
         if (moved && system.load(target.save).ok) {
           stageKey = "";
+          board.reset();
           notice = tr("Checkpoint restored", "Ponto de controlo restaurado");
         } else notice = tr("Leave transit before retrying", "Saia do transporte antes de repetir");
       })
@@ -231,6 +251,7 @@ export function createLisbonMissions(
   events.on("player:vehicle-hit", ({ speedMps }) => injure(Math.min(60, speedMps * 2.7)));
 
   return {
+    frameStory: board.frameStory,
     startDelivery() {
       const first = system.missions[0]?.id;
       if (!first || !startBrief(first)) return false;
@@ -250,6 +271,8 @@ export function createLisbonMissions(
     },
     newGame() {
       system.reset();
+      board.reset();
+      refreshBoard();
       stageKey = "";
       checkpoint = undefined;
       notice = "";
@@ -387,7 +410,8 @@ export function createLisbonMissions(
         moneyEur,
         collectibleIds,
       } = system.snapshot;
-      start.disabled = mission.status === "active";
+      if (panel.dataset.missionState !== mission.status) refreshBoard();
+      board.step(delta, markers.step(delta, frame, objective?.id));
       abandon.hidden = mission.status !== "active";
       retry.hidden = mission.status !== "failed" || checkpoint?.missionId !== missionId;
       panel.dataset.missionState = mission.status;

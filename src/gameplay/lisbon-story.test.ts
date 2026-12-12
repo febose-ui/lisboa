@@ -122,7 +122,7 @@ describe("Lisbon story playthroughs", () => {
   });
 
   it("has ten new R7 C11 missions with unique ids, rewards and bilingual text", () => {
-    expect(LISBON_STORY).toHaveLength(10);
+    expect(LISBON_STORY).toHaveLength(16);
     expect(LISBON_JOBS).toHaveLength(8);
     const ids = missions.map(({ id }) => id);
     expect(new Set(ids).size).toBe(ids.length);

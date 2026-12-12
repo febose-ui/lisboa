@@ -16,6 +16,8 @@
 
 ## Handoff log
 
+- R8 (2026-12-12 08:22) D7 Low Tide and the noticeboard. Integrated checks passed lint, formatting and build. Vitest recorded 936 passed (936). Fixture, Lisbon and Bica recorded 1772/393/894 frames with zero console or page errors. D8 neighbourhood services, then weather and audio.
+
 - R8 (2026-12-12 08:18) D6 Safe landings and first drive. Integrated checks passed lint, formatting and build. Vitest recorded 935 passed (935). Fixture, Lisbon and Bica recorded 1758/358/994 frames with zero console or page errors. D7 story board and replay, followed by D8 shops and vehicle ownership.
 
 - R8 (2026-12-12 08:14) D5 Street life. Integrated checks passed lint, formatting and build. Vitest recorded 914 passed | 1 skipped (915). Fixture, Lisbon and Bica recorded 1799/492/862 frames with zero console or page errors. D6 placement and first drive, then D7 story and D8 neighbourhood services.

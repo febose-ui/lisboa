@@ -85,6 +85,8 @@ export interface GameplayLoadResult {
 export interface GameplaySystemOptions {
   /** Missions pre-registered by id so `startById` and `load` can resolve definitions. */
   readonly missions?: readonly Mission[];
+  /** A story can resolve a route and its pay from the saved decisions. */
+  readonly resolveMission?: (mission: Mission, stats: ReadonlyMap<string, number>) => Mission;
   /** Optional contract event bus; only `mission:change` is published. */
   readonly events?: EventBus;
   /** Injectable clock for deterministic saves; defaults to the system clock. */
@@ -203,7 +205,8 @@ export function createGameplaySystem(options: GameplaySystemOptions = {}): Gamep
         errors: [{ path: "$", message: "cannot start a mission with zero health" }],
       };
     }
-    const parsed = mission as Mission;
+    const base = mission as Mission;
+    const parsed = options.resolveMission?.(base, stats) ?? base;
     const first = parsed.objectives[0];
     if (!first) {
       return {
@@ -211,7 +214,7 @@ export function createGameplaySystem(options: GameplaySystemOptions = {}): Gamep
         errors: [{ path: "$.objectives", message: "expected at least one objective" }],
       };
     }
-    registry.set(parsed.id, parsed);
+    registry.set(base.id, base);
     active = parsed;
     state = { status: "active", missionId: parsed.id, objectiveIndex: 0 };
     remainingSeconds = first.timeLimitSeconds ?? null;
@@ -370,7 +373,11 @@ export function createGameplaySystem(options: GameplaySystemOptions = {}): Gamep
     let nextRemaining = value.objectiveRemainingSeconds;
 
     if (nextState.status === "active") {
-      const mission = registry.get(nextState.missionId);
+      const base = registry.get(nextState.missionId);
+      const mission =
+        base && options.resolveMission
+          ? options.resolveMission(base, new Map(Object.entries(value.stats ?? {})))
+          : base;
       const objective = mission?.objectives[nextState.objectiveIndex];
       if (!mission) {
         warnings.push(

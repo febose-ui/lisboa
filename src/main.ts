@@ -879,6 +879,7 @@ async function boot() {
       frameSeconds,
       frames,
     });
+    if (!indoors && !aerial && !play.cameraOverride) missions?.frameStory(camera);
     const minutes = Math.floor(clock.state.timeOfDay * 60);
     if (minutes !== lastMinutes) {
       syncTimeMode();
