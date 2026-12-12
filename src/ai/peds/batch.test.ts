@@ -26,7 +26,8 @@ describe("pedestrian batch rendering hook", () => {
     expect(position.count).toBeLessThan(geometry.getIndex()!.count);
     expect(geometry.getAttribute("normal")).toBeDefined();
     const parts = geometry.getAttribute("pedPart");
-    expect(Math.max(...Array.from(parts.array))).toBe(8);
+    expect(Math.max(...Array.from(parts.array))).toBe(13);
+    for (const part of [9, 10, 11]) expect(Array.from(parts.array)).toContain(part);
     expect(Array.from(parts.array).filter((part) => part === 8).length).toBeGreaterThan(10);
     geometry.dispose();
   });

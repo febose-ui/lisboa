@@ -108,7 +108,8 @@ Earlier gameplay checks and the separate five-star pursuit use live traffic.
 | D12 Controls, captions and accessibility | done  | `ad1c403`      |
 | D13 Offline build and cinematic capture  | done  | `4d57136`      |
 | D14 Browser playthrough                  | done  | `0cabbaa`      |
-| D3+ Belém street life                    | done  | `pending hash` |
+| D3+ Belém street life                    | done  | `78b06d2`      |
+| D4+ Fleet and driving views              | done  | `pending hash` |
 
 ## C14 runtime structure
 
@@ -326,6 +327,14 @@ The waterfront now includes the Forno da Rosa counter and terrace, a pastry queu
 
 [Browser evidence](screenshots/r8/belem-life/). Integrated checks passed lint, formatting and build. Vitest recorded 949 passed (949). Fixture, Lisbon and Bica recorded 1326/336/955 frames with zero console or page errors.
 
+## D4+ Fleet and driving views
+
+A boxy saloon joins the compact fleet. Paint and body style persist in the garage. Scooter and tuk-tuk owners stay seated when driving. The chase camera clears the bus roof. Crowd photographers now grip a landscape phone with both hands.
+
+`node tools/play/fleet.mjs` rendered [eight vehicles](screenshots/r8/fleet/fleet.jpg) and [18 poses](screenshots/r8/fleet/poses.jpg). Occupied hatchback and saloon each took 24 close draws, with 4,540 and 4,552 triangles respectively. `node tools/play/drive-fleet.mjs` staged each vehicle in Baixa with `qa=1&vehicle=…`, then drove using W. All eight kept wheel contact, with zero recoveries and browser errors. The [photographer close-ups](screenshots/r8/fleet/photo.jpg) show the handset, grip, screen, brows and expression. A photo pose uses one draw and 1,440 triangles. All 68 focused vehicle tests passed.
+
+[Browser evidence](screenshots/r8/fleet/). Integrated checks passed lint, formatting and build. Vitest recorded 952 passed (952). Fixture, Lisbon and Bica recorded 775/203/582 frames with zero console or page errors.
+
 ## Known issues
 
 - Lisbon smoke on SwiftShader is CPU-starved when run right after another smoke; rerun passes.
@@ -340,4 +349,4 @@ The waterfront now includes the Forno da Rosa counter and terrace, a pastry queu
 
 ## Next
 
-D4 fleet and player vehicle verification.
+Shared-track tram separation and follow-up checks on input remapping.

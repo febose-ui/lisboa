@@ -173,9 +173,10 @@ export async function createRuntime(options: BootOptions) {
         z: spawn.z - 2.8 * Math.sin(heading) - 0.6 * Math.cos(heading),
       }
     : { x: spawn.x + 2, y: spawn.y, z: spawn.z - 2 };
+  const previewModel = real && search.get("qa") === "1" ? search.get("vehicle") : null;
   const vehicleOptions = {
     id: "prototype-car",
-    type: "hatchback" as const,
+    type: motors?.VEHICLE_TYPES.find((type) => type === previewModel) ?? ("hatchback" as const),
     position: { ...carStart, y: groundHeight(carStart) },
     heading,
   };
@@ -186,7 +187,10 @@ export async function createRuntime(options: BootOptions) {
     const { createSkyReflection } = await import("../stubs/lisbon-reflections");
     motors.setVehicleEnvironment(createSkyReflection(renderer));
   }
-  const starterVisual = motors?.createVehicleVisual(vehicleOptions.type, { castShadow: !software });
+  const starterVisual = motors?.createVehicleVisual(vehicleOptions.type, {
+    castShadow: !software,
+    sedan: previewModel === "sedan",
+  });
   const motorVisual = starterVisual;
   /** Vehicles the game owns besides traffic: the starter and the hire ranks (R7 C11). */
   const owned = new Map<

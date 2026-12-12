@@ -62,17 +62,20 @@ export function bakeTrafficBody(visual: VehicleVisual) {
 }
 
 export function createTrafficLod(scene: Scene) {
-  const models = new Map<VehicleType, BufferGeometry>();
+  const models = new Map<string, BufferGeometry>();
   const low = new Map<VehicleVisual, Mesh>();
   const material = new MeshLambertMaterial({ vertexColors: true });
   return {
     add(type: VehicleType, visual: VehicleVisual) {
       // Police beacons, individual riders and cargo remain animated.
       if (type === "police" || type === "tuktuk" || type === "motorbike") return;
-      let geometry = models.get(type);
+      // Share by the finite spawn palette and silhouette, never by vehicle ID.
+      const key =
+        type === "hatchback" ? [type, visual.sedan, visual.paintColour?.()].join("/") : type;
+      let geometry = models.get(key);
       if (!geometry) {
         geometry = bakeTrafficBody(visual);
-        models.set(type, geometry);
+        models.set(key, geometry);
       }
       const mesh = new Mesh(geometry, material);
       mesh.name = "distant-" + type;

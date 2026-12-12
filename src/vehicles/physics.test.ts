@@ -539,6 +539,21 @@ describe("hatchback drive fixture", () => {
     expect(parked.group.getObjectByName("vehicle:cabin")?.visible).toBe(false);
   });
 
+  it.each(["motorbike", "tuktuk"] as const)(
+    "seats and removes the player on a parked %s",
+    (type) => {
+      const model = visualOf(type);
+      expect(model.group.getObjectByName("vehicle:rider")).toBeUndefined();
+      model.setDriverVisible?.(true);
+      const rider = model.group.getObjectByName("vehicle:rider");
+      expect(rider?.visible).toBe(true);
+      model.setDriverVisible?.(false);
+      expect(rider?.visible).toBe(false);
+      model.setDriverVisible?.(true);
+      expect(model.group.getObjectByName("vehicle:rider")).toBe(rider);
+    },
+  );
+
   it("seats riders on traffic scooters and tuk-tuks", () => {
     const bare = metrics(visualOf("tuktuk")).triangles;
     const ridden = createVehicleVisual("tuktuk", { rider: { jacket: 0x3e5872, helmet: 0xe7e3da } });

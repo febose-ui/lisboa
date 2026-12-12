@@ -17,6 +17,11 @@ const DETAIL = 5;
 const BAG = 6;
 const TRIM = 7;
 const HAT = 8;
+const PHONE = 9;
+const SCREEN = 10;
+const LENS = 11;
+const LIPS = 12;
+const BROW = 13;
 
 /** Feet at the local origin, facing -Z. Clothing and head variants share one indexed draw. */
 export function createPedestrianGeometry(): BufferGeometry {
@@ -106,12 +111,32 @@ export function createPedestrianGeometry(): BufferGeometry {
   );
   add(new BoxGeometry(0.126, 0.012, 0.062), 0, 1.665, -0.102, HAT);
   add(oval(0.018, 0.026, 0.02), 0, 1.619, -0.112, SKIN);
-  add(new BoxGeometry(0.09, 0.102, 0.016), 0, 1.442, -0.101, DETAIL);
+  add(new BoxGeometry(0.072, 0.072, 0.016), 0, 1.448, -0.101, DETAIL);
   add(new BoxGeometry(0.012, 0.36, 0.01), 0, 1.187, -0.111, TRIM);
   add(oval(0.124, 0.157, 0.069), -0.02, 1.24, 0.132, BAG);
+  // Closed lips, a pair of brows and a folded shirt collar.
+  add(new BoxGeometry(0.038, 0.0045, 0.009), 0, 1.58, -0.1065, LIPS);
+  // Landscape handset relative to the inside of the right palm.
+  add(new BoxGeometry(0.165, 0.082, 0.014), -0.09, 0.012, -0.01, PHONE);
+  add(new BoxGeometry(0.15, 0.067, 0.002), -0.09, 0.012, -0.002, SCREEN);
+  add(new BoxGeometry(0.023, 0.023, 0.004), -0.145, 0.029, -0.019, LENS);
   for (const side of [-1, 1]) {
+    add(
+      new BoxGeometry(0.03, 0.0045, 0.007).rotateY(-side * 0.39).rotateZ(-side * 0.08),
+      side * 0.035,
+      1.662,
+      -0.1,
+      BROW,
+    );
+    add(
+      new BoxGeometry(0.028, 0.07, 0.012).rotateZ(-side * 0.48),
+      side * 0.052,
+      1.45,
+      -0.105,
+      TRIM,
+    );
     const hip = side * 0.088;
-    const shoulder = side * 0.217;
+    const shoulder = side * 0.205;
     add(
       contour(
         [
@@ -158,7 +183,7 @@ export function createPedestrianGeometry(): BufferGeometry {
           [1.18, 0.052, 0.055, 0, side * 0.025],
           [1.28, 0.061, 0.06, 0, side * 0.016],
           [1.39, 0.071, 0.07],
-          [1.475, 0.042, 0.045],
+          [1.453, 0.04, 0.045],
         ],
         8,
       ),
@@ -171,8 +196,8 @@ export function createPedestrianGeometry(): BufferGeometry {
       side,
     );
     add(oval(0.034, 0.048, 0.023), shoulder + side * 0.045, 0.933, -0.012, SKIN, 4, 1.42, side);
-    add(oval(0.016, 0.025, 0.012), side * 0.085, 1.622, -0.008, SKIN);
-    add(oval(0.011, 0.005, 0.011), side * 0.036, 1.647, -0.102, SHOES);
+    add(new SphereGeometry(1, 6, 3).scale(0.016, 0.025, 0.012), side * 0.085, 1.622, -0.008, SKIN);
+    add(new SphereGeometry(1, 6, 3).scale(0.009, 0.005, 0.008), side * 0.036, 1.647, -0.102, SHOES);
     add(new BoxGeometry(0.026, 0.2, 0.013).rotateZ(side * 0.16), side * 0.087, 1.366, -0.105, BAG);
   }
   const geometry = mergeGeometries(parts);
@@ -202,6 +227,16 @@ export function createPedestrianMaterial(): MeshLambertMaterial {
           return vec3(v.x, c * v.y - s * v.z, s * v.y + c * v.z);
         }
 
+        // Turn the two forearms towards each other around the pitched elbows.
+        vec3 framePhoto(vec3 v, bool normal, float side, float bend, float photo) {
+          vec3 center = normal ? vec3(0.) : vec3(side * 0.230, 1.42, 0.) +
+            pitchPed(vec3(0., -0.25, 0.), photo * 1.04);
+          float angle = side * photo * bend * 0.70;
+          float c = cos(angle), s = sin(angle);
+          v.xy = mat2(c,s,-s,c) * (v.xy - center.xy) + center.xy;
+          return v;
+        }
+
         vec3 posePed(vec3 v, bool normal) {
           float phase = pedMotion.x * pedJoint.z;
           float pace = pedMotion.y;
@@ -229,8 +264,16 @@ export function createPedestrianMaterial(): MeshLambertMaterial {
           if (pedJoint.x > 0.0) {
             float angle = pedJoint.x <= 2.0 ? stride : -stride * 0.76;
             if (pedJoint.x == 2.0) angle += sit * 1.52;
-            if (pedJoint.x == 4.0) angle += gesture * 0.32 + photo * 0.62 + sit * 0.12;
+            if (pedJoint.x == 4.0) angle += gesture * 0.32 + photo * 1.04 + sit * 0.12;
             v = pitchPed(v - center, holding ? 0.0 : angle) + center;
+          }
+          if (photo > 0.0 && pedJoint.x == 4.0)
+            v = framePhoto(v, normal, pedJoint.z, 1.0 - smoothstep(1.10, 1.25, position.y), photo);
+          if (!normal && pedPart >= 9.0 && pedPart <= 11.0) {
+            if (photo < 0.04) return vec3(0.);
+            vec3 grip = pitchPed(vec3(0.02, -0.237, -0.012), 0.18 + photo * 1.45);
+            grip = vec3(0.230, 1.42, 0.) + pitchPed(grip - vec3(0., 0.25, 0.), photo * 1.04);
+            v += framePhoto(grip, false, 1., 1., photo);
           }
           vec3 hips = vec3(0.0, normal ? 0.0 : 0.93, 0.0);
           if (pedJoint.x != 1.0 && pedJoint.x != 2.0)
@@ -268,6 +311,11 @@ export function createPedestrianMaterial(): MeshLambertMaterial {
           if (pedPart == 5.0) vColor.xyz = mix(vColor.xyz * 0.62, vec3(0.73, 0.65, 0.51), step(0.32, pedStyle.w));
           if (pedPart == 7.0) vColor.xyz *= 0.52;
           if (pedPart == 8.0) vColor.xyz = mix(vec3(0.025, 0.03, 0.04), vec3(0.52, 0.43, 0.28), pedStyle.x);
+          if (pedPart == 12.0) vColor.xyz = skin * vec3(0.43,0.2,0.18);
+          if (pedPart == 13.0) vColor.xyz = vec3(0.047,0.03,0.023);
+          if (pedPart == 9.0) vColor.xyz = vec3(0.021, 0.032, 0.045);
+          if (pedPart == 10.0) vColor.xyz = vec3(0.28, 0.67, 0.74);
+          if (pedPart == 11.0) vColor.xyz = vec3(0.16, 0.19, 0.23);
           if (pedPart == 6.0) vColor.xyz = mix(vec3(0.035, 0.042, 0.037), vec3(0.26, 0.10, 0.045), pedStyle.y);
         #endif`,
       );

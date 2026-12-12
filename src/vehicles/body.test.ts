@@ -39,9 +39,12 @@ function extent(group: THREE.Group, name: string) {
 describe("sculpted car bodies", () => {
   for (const [type, style] of [
     ["hatchback", "hatchback"],
+    ["hatchback", "classic"],
     ["taxi", "sedan"],
+    ["van", "van"],
+    ["bus", "bus"],
   ] as const) {
-    it(`puts the ${type} lamps on the bevelled body skin, not inside it`, () => {
+    it(`puts the ${style} lamps on the bevelled body skin, not inside it`, () => {
       const { group } = buildSculptedBody(vehicleSpec(type), style, paint());
       const body = extent(group, "body");
       const tail = extent(group, "taillight");
@@ -52,6 +55,17 @@ describe("sculpted car bodies", () => {
       expect(tail.max.x - tail.min.x).toBeGreaterThan(1);
     });
   }
+
+  it("brings commercial glazing out beyond the bevelled shell", () => {
+    for (const type of ["bus", "van"] as const) {
+      const spec = vehicleSpec(type);
+      const { group } = buildSculptedBody(spec, type, paint());
+      const glass = extent(group, "glass");
+      expect(glass.max.z).toBeGreaterThan(extent(group, "body").max.z);
+      const front = type === "bus" ? -spec.halfExtents.z - 0.09 : -spec.halfExtents.z + 0.18;
+      expect(glass.min.z).toBeLessThan(front);
+    }
+  });
 
   it("keeps UVs only on the tail lens material when merging lamp geometry", () => {
     const materials = paint();

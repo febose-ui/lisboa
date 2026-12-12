@@ -99,6 +99,7 @@ export function createNeighbourhood(
         current.type,
         play.motorVisual?.paintColour?.() ?? current.spec.bodyColor,
         current.id === registered && garage.car()?.tuned,
+        play.motorVisual?.sedan,
       )
     )
       return flash(
@@ -155,7 +156,11 @@ export function createNeighbourhood(
       return flash(tr("No space · try another street", "Sem espaço · tente noutra rua"));
     const { position, heading } = landing;
     const old = registered && motorPool.get(registered);
-    if (old && old.type === saved.model) {
+    if (
+      old &&
+      old.type === saved.model &&
+      Boolean((owned.get(old.id)?.visual ?? runtime.traffic?.visual(old.id))?.sedan) === saved.sedan
+    ) {
       old.setEngineTune(saved.tuned);
       old.reset(position, heading);
       selectMotor(old);
@@ -170,7 +175,10 @@ export function createNeighbourhood(
       }
       const car = motorPool.spawn({ id: localCar, type: saved.model, position, heading });
       car.setEngineTune(saved.tuned);
-      const visual = motors.createVehicleVisual(saved.model, { castShadow: !software });
+      const visual = motors.createVehicleVisual(saved.model, {
+        castShadow: !software,
+        sedan: saved.sedan,
+      });
       visual.setPaint?.(saved.colour);
       scene.add(visual.group);
       owned.set(localCar, { handle: car, visual });

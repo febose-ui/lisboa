@@ -25,7 +25,7 @@ export interface SculptedPaint {
   readonly skin: THREE.Material;
 }
 
-export type BodyStyle = "hatchback" | "sedan" | "van" | "bus";
+export type BodyStyle = "classic" | "hatchback" | "sedan" | "van" | "bus";
 
 type Point = readonly [z: number, y: number];
 
@@ -136,7 +136,7 @@ export function buildSculptedBody(
 ): SculptedBody {
   if (style === "van") return buildVan(spec, paint);
   if (style === "bus") return buildBus(spec, paint);
-  return buildCar(spec, paint, style === "sedan");
+  return buildCar(spec, paint, style !== "hatchback", style === "classic");
 }
 
 /** Dashboard, seats, a left-hand driver and passenger visible through the glazing. */
@@ -196,44 +196,53 @@ function buildCarCabin(spec: VehicleSpec, paint: SculptedPaint, sedan: boolean):
     }
   }
   // Sedans have a higher rear shelf; hatchbacks keep the second row visible.
-  if (sedan) box(cabin, paint.trim, [width * 0.72, 0.08, 0.28], [0, belt + 0.08, hz * 0.68]);
+  if (sedan) box(cabin, paint.trim, [width * 0.72, 0.08, 0.28], [0, belt + 0.02, hz * 0.46]);
   else box(cabin, paint.occupant, [width * 0.66, 0.34, 0.13], [0, belt - 0.02, hz * 0.58], -0.08);
   mergeByMaterial(cabin);
   return cabin;
 }
 
-function buildCar(spec: VehicleSpec, paint: SculptedPaint, sedan: boolean): SculptedBody {
+function buildCar(
+  spec: VehicleSpec,
+  paint: SculptedPaint,
+  sedan: boolean,
+  classic: boolean,
+): SculptedBody {
   const group = new THREE.Group();
   const { x: hx, z: hz } = spec.halfExtents;
   const { groundY, arches } = frame(spec);
   const sill = groundY + 0.17;
   const belt = groundY + 0.9;
-  const roof = groundY + (sedan ? 1.44 : 1.47);
+  const roof = groundY + (sedan && !classic ? 1.44 : 1.47);
   const width = hx * 2;
 
   // Lower body: nose, bonnet, waist and tail.
   const lower: Point[] = [
     [-hz, sill + 0.06],
     [-hz - 0.02, groundY + 0.5],
-    [-hz + 0.08, groundY + 0.68],
-    [-hz + 0.42, groundY + 0.78],
+    [classic ? -hz : -hz + 0.08, groundY + (classic ? 0.795 : 0.68)],
+    [-hz + 0.42, groundY + (classic ? 0.84 : 0.78)],
     [-hz * 0.42, belt - 0.03],
     [hz * 0.2, belt],
     sedan ? [hz * 0.62, belt + 0.02] : [hz * 0.8, belt + 0.03],
-    sedan ? [hz * 0.96, belt - 0.02] : [hz * 0.99, belt - 0.08],
+    classic ? [hz, belt + 0.015] : sedan ? [hz * 0.96, belt - 0.02] : [hz * 0.99, belt - 0.08],
     [hz + 0.02, groundY + 0.5],
     [hz, sill + 0.06],
   ];
-  profileMesh(group, paint.body, lower, sill, arches, width, 0.07);
+  // Short, square boot and slim pillars. Keep the existing windscreen plane
+  // so the compact's rain blades and the saloon glass line up.
+  profileMesh(group, paint.body, lower, sill, arches, width, classic ? 0.032 : 0.07);
 
   // Greenhouse: glass band from the windscreen to the rear screen.
   const screenFoot = -hz * 0.42;
+  const roofRear = classic ? hz * 0.4 : sedan ? hz * 0.36 : hz * 0.7;
+  const screenRear = classic ? hz * 0.563 : sedan ? hz * 0.62 : hz * 0.9;
   const greenhouse: Point[] = sedan
     ? [
         [screenFoot, belt - 0.02],
         [-hz * 0.05, roof - 0.03],
-        [hz * 0.36, roof - 0.04],
-        [hz * 0.62, belt + 0.02],
+        [roofRear, roof - 0.04],
+        [screenRear, belt + 0.02],
       ]
     : [
         [screenFoot, belt - 0.02],
@@ -245,7 +254,7 @@ function buildCar(spec: VehicleSpec, paint: SculptedPaint, sedan: boolean): Scul
 
   // Roof skin and pillars in body colour.
   const roofFront = -hz * 0.03;
-  const roofRear = sedan ? hz * 0.36 : hz * 0.7;
+
   box(
     group,
     paint.roof,
@@ -264,13 +273,13 @@ function buildCar(spec: VehicleSpec, paint: SculptedPaint, sedan: boolean): Scul
       [x, (roof + belt) / 2, (roofFront + screenFoot) / 2],
       aPitch,
     );
-    const cPitch = -Math.atan2((sedan ? hz * 0.62 : hz * 0.9) - roofRear, roof - belt);
-    const cLength = Math.hypot((sedan ? hz * 0.62 : hz * 0.9) - roofRear, roof - belt);
+    const cPitch = -Math.atan2(screenRear - roofRear, roof - belt);
+    const cLength = Math.hypot(screenRear - roofRear, roof - belt);
     box(
       group,
       paint.body,
       [0.05, cLength, 0.14],
-      [x, (roof + belt) / 2, (roofRear + (sedan ? hz * 0.62 : hz * 0.9)) / 2],
+      [x, (roof + belt) / 2, (roofRear + screenRear) / 2],
       cPitch,
     );
     // Mirrors.
@@ -289,14 +298,18 @@ function buildCar(spec: VehicleSpec, paint: SculptedPaint, sedan: boolean): Scul
     );
     box(group, paint.chrome, [0.02, 0.025, 0.12], [side * (hx + 0.01), belt - 0.12, -hz * 0.02]);
     box(group, paint.chrome, [0.02, 0.025, 0.12], [side * (hx + 0.01), belt - 0.12, hz * 0.42]);
+    if (classic) {
+      box(group, paint.chrome, [0.014, 0.032, hz * 1.78], [side * (hx + 0.005), belt - 0.06, 0]);
+      box(group, paint.trim, [0.045, 0.47, 0.035], [x, belt + 0.245, hz * 0.34]);
+    }
     // Side skirt.
     box(group, paint.trim, [0.04, 0.08, hz * 1.1], [side * (hx - 0.005), sill + 0.06, 0]);
   }
 
   // Bumpers, grille, plates and lamps. The bevelled profile bulges ~0.09 m past
   // the nominal nose and tail, so fittings sit on that skin rather than inside it.
-  const nose = -hz - 0.09;
-  const tail = hz + 0.09;
+  const nose = -hz - (classic ? 0.052 : 0.09);
+  const tail = hz + (classic ? 0.052 : 0.09);
   box(group, paint.trim, [width * 1.02, 0.22, 0.14], [0, groundY + 0.3, nose + 0.05]);
   box(group, paint.trim, [width * 1.02, 0.22, 0.14], [0, groundY + 0.3, tail - 0.05]);
   box(group, paint.trim, [width * 0.42, 0.12, 0.04], [0, groundY + 0.56, nose - 0.01]);
@@ -306,12 +319,11 @@ function buildCar(spec: VehicleSpec, paint: SculptedPaint, sedan: boolean): Scul
   // Rear spoiler lip over the screen, and a tailgate handle.
   if (!sedan) {
     box(group, paint.roof, [width * 0.8, 0.05, 0.2], [0, roof - 0.01, roofRear + 0.06], -0.18);
-    box(group, paint.trim, [0.02, 0.36, 0.02], [0.05, belt + 0.18, hz * 0.8 + 0.03], -0.95);
   }
   box(group, paint.chrome, [0.3, 0.03, 0.02], [0, belt - 0.24, tail + 0.0]);
   // High brake lamp at the roof edge, tailgate seams and exhaust: small
   // rear-end cues that keep the chase-view car from reading as one flat box.
-  const brakeZ = sedan ? hz * 0.56 : roofRear + 0.03;
+  const brakeZ = classic ? hz * 0.45 : sedan ? hz * 0.56 : roofRear + 0.03;
   box(group, paint.taillight, [width * 0.34, 0.035, 0.025], [0, roof - 0.1, brakeZ]);
   for (const side of [-1, 1])
     box(
@@ -331,20 +343,25 @@ function buildCar(spec: VehicleSpec, paint: SculptedPaint, sedan: boolean): Scul
     // Dark bezels make the lenses read as inset fittings rather than glowing
     // rectangles stuck onto the body. Forward is −Z, so smaller z is outward.
     box(group, paint.trim, [0.46, 0.17, 0.028], [headX, groundY + 0.62, nose + 0.006]);
-    headlights.push(
-      box(
-        group,
-        paint.headlight,
-        [0.2, 0.1, 0.022],
-        [headX + side * 0.065, groundY + 0.62, nose - 0.012],
-      ),
-      box(
-        group,
-        paint.headlight,
-        [0.1, 0.1, 0.022],
-        [headX - side * 0.105, groundY + 0.62, nose - 0.012],
-      ),
-    );
+    if (classic) {
+      headlights.push(
+        box(group, paint.headlight, [0.383, 0.127, 0.022], [headX, groundY + 0.62, nose - 0.012]),
+      );
+    } else
+      headlights.push(
+        box(
+          group,
+          paint.headlight,
+          [0.2, 0.1, 0.022],
+          [headX + side * 0.065, groundY + 0.62, nose - 0.012],
+        ),
+        box(
+          group,
+          paint.headlight,
+          [0.1, 0.1, 0.022],
+          [headX - side * 0.105, groundY + 0.62, nose - 0.012],
+        ),
+      );
     // Indicator below each headlamp.
     box(group, paint.accent, [0.14, 0.05, 0.03], [side * hx * 0.72, groundY + 0.47, nose - 0.01]);
     const tailX = side * hx * 0.7;
@@ -390,14 +407,21 @@ function buildVan(spec: VehicleSpec, paint: SculptedPaint): SculptedBody {
     [hz, sill + 0.05],
   ];
   profileMesh(group, paint.body, shell, sill, arches, width, 0.06);
-  const screen: Point[] = [
-    [-hz + 0.27, belt + 0.02],
-    [-hz + 0.74, roof - 0.12],
-    [-hz + 0.9, roof - 0.12],
-    [-hz + 0.9, belt + 0.02],
-  ];
-  profileMesh(group, paint.glass, screen, belt, [], width * 0.9, 0.03);
+  // The bevel projects past the profile. Fit glass and trim to the
+  // outside skin so neither windscreen nor rear lamps are buried in paint.
+  const rake = Math.atan2(0.47, 0.86);
+  box(group, paint.trim, [width * 0.92, 1.02, 0.022], [0, groundY + 1.5, -hz + 0.4], rake);
+  box(group, paint.glass, [width * 0.89, 0.98, 0.024], [0, groundY + 1.5, -hz + 0.385], rake);
+  box(group, paint.trim, [width * 0.39, 0.18, 0.04], [0, groundY + 0.71, -hz - 0.075]);
+  box(group, paint.trim, [0.024, 1.52, 0.025], [0, groundY + 1.2, hz + 0.063]);
+  box(group, paint.trim, [0.29, 0.063, 0.042], [0.18, groundY + 0.92, hz + 0.072]);
+  box(group, paint.accent, [width * 0.97, 0.12, 0.026], [0, belt - 0.32, hz + 0.063]);
   for (const side of [-1, 1]) {
+    box(group, paint.trim, [0.02, 0.57, 0.83], [side * hx, belt + 0.38, -hz + 1.35]);
+    box(group, paint.trim, [0.24, 0.03, 0.052], [side * hx, belt - 0.08, -hz + 1.6], 0).rotation.y =
+      Math.PI / 2;
+    box(group, paint.trim, [0.75, 0.54, 0.026], [side * hx * 0.43, groundY + 1.46, hz + 0.065]);
+    box(group, paint.glass, [0.71, 0.49, 0.032], [side * hx * 0.43, groundY + 1.46, hz + 0.073]);
     box(group, paint.glass, [0.03, 0.5, 0.75], [side * (hx + 0.005), belt + 0.38, -hz + 1.35]);
     box(
       group,
@@ -419,11 +443,16 @@ function buildVan(spec: VehicleSpec, paint: SculptedPaint): SculptedBody {
         group,
         paint.headlight,
         [0.3, 0.14, 0.06],
-        [side * hx * 0.68, groundY + 0.75, -hz - 0.01],
+        [side * hx * 0.68, groundY + 0.7, -hz - 0.079],
       ),
     );
     taillights.push(
-      box(group, paint.taillight, [0.12, 0.4, 0.04], [side * hx * 0.86, groundY + 0.95, hz + 0.01]),
+      box(
+        group,
+        paint.taillight,
+        [0.12, 0.4, 0.04],
+        [side * hx * 0.86, groundY + 0.99, hz + 0.078],
+      ),
     );
   }
   mergeByMaterial(group);
@@ -453,8 +482,16 @@ function buildBus(spec: VehicleSpec, paint: SculptedPaint): SculptedBody {
     }
     box(group, paint.accent, [0.03, 0.16, hz * 1.96], [side * (hx + 0.006), groundY + 1.32, 0]);
   }
-  box(group, paint.glass, [width * 0.9, 1.5, 0.04], [0, groundY + 1.95, -hz - 0.02]);
-  box(group, paint.roof, [width * 0.9, 0.3, 0.05], [0, roof - 0.25, -hz - 0.03]);
+  box(group, paint.trim, [width * 0.94, 1.58, 0.028], [0, groundY + 1.95, -hz - 0.096]);
+  box(group, paint.glass, [width * 0.9, 1.5, 0.037], [0, groundY + 1.95, -hz - 0.111]);
+  box(group, paint.trim, [0.04, 1.54, 0.02], [0, groundY + 1.95, -hz - 0.127]);
+  box(group, paint.trim, [width * 0.88, 1.08, 0.03], [0, groundY + 2.03, hz + 0.072]);
+  box(group, paint.glass, [width * 0.85, 1.03, 0.026], [0, groundY + 2.03, hz + 0.087]);
+  for (let i = 0; i < 5; i++)
+    box(group, paint.trim, [1.44, 0.037, 0.02], [0, groundY + 0.79 + i * 0.087, hz + 0.077]);
+  box(group, paint.accent, [width * 0.95, 0.16, 0.026], [0, groundY + 1.32, hz + 0.076]);
+  box(group, paint.trim, [width * 0.45, 0.16, 0.025], [0, groundY + 0.78, -hz - 0.092]);
+  box(group, paint.roof, [width * 0.9, 0.3, 0.05], [0, roof - 0.25, -hz - 0.105]);
   box(group, paint.trim, [width, 0.3, 0.16], [0, groundY + 0.45, -hz]);
   box(group, paint.trim, [width, 0.3, 0.16], [0, groundY + 0.45, hz]);
   const headlights: THREE.Mesh[] = [];
@@ -465,11 +502,11 @@ function buildBus(spec: VehicleSpec, paint: SculptedPaint): SculptedBody {
         group,
         paint.headlight,
         [0.32, 0.16, 0.05],
-        [side * hx * 0.72, groundY + 0.75, -hz - 0.03],
+        [side * hx * 0.72, groundY + 0.75, -hz - 0.1],
       ),
     );
     taillights.push(
-      box(group, paint.taillight, [0.16, 0.5, 0.04], [side * hx * 0.84, groundY + 1.0, hz + 0.02]),
+      box(group, paint.taillight, [0.16, 0.5, 0.04], [side * hx * 0.84, groundY + 1.0, hz + 0.085]),
     );
   }
   mergeByMaterial(group);

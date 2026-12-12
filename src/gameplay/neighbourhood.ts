@@ -14,16 +14,22 @@ export function personalGarage(book: Ledger) {
     const model = MODELS[book.stat("garage:model") ?? -1];
     if (!model) return;
     const colour = book.stat("garage:colour");
-    return { model, colour: colour ?? FINISHES[0]!, tuned: book.stat("garage:tuned") === 1 };
+    return {
+      model,
+      colour: colour ?? FINISHES[0]!,
+      tuned: book.stat("garage:tuned") === 1,
+      sedan: model === "hatchback" && book.stat("garage:sedan") === 1,
+    };
   }
   return {
     car,
-    park(model: VehicleType, colour: number, tuned = false) {
+    park(model: VehicleType, colour: number, tuned = false, sedan = false) {
       const code = MODELS.indexOf(model);
       if (code < 0) return false;
       book.setStat("garage:model", code);
       book.setStat("garage:colour", colour);
       book.setStat("garage:tuned", tuned ? 1 : 0);
+      book.setStat("garage:sedan", sedan && model === "hatchback" ? 1 : 0);
       return true;
     },
     repaint() {

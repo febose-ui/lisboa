@@ -118,15 +118,25 @@ export function createGameCamera(runtime: GameRuntime) {
     const forwardX = -Math.sin(viewHeading) * facing;
     const forwardZ = -Math.cos(viewHeading) * facing;
     const speedCamera = driving && !reduced ? Math.min(1, Math.abs(speedMps) / 30) : 0;
-    const cameraDistance = aerial ? 150 : (play.ride?.camera.distance ?? 7.1 + speedCamera * 1.4);
+    // Keep the rear of a long vehicle below the horizon and bring small bikes closer.
+    const extraLength = driving && play.motor ? play.motor.spec.halfExtents.z - 1.86 : 0;
+    const lift = extraLength * (extraLength < 0 ? 1 : 0.66);
+    const cameraDistance = aerial
+      ? 150
+      : (play.ride?.camera.distance ?? 7.1 + extraLength * 1.85 + speedCamera * 1.4);
     const targetDistance = aerial ? 80 : 2;
-    target.set(p.x + forwardX * targetDistance, height + 1.4, p.z + forwardZ * targetDistance);
+    target.set(
+      p.x + forwardX * targetDistance,
+      height + 1.4 + lift * 0.36,
+      p.z + forwardZ * targetDistance,
+    );
     cameraPosition.set(
       p.x - forwardX * cameraDistance,
       height +
         (aerial
           ? 145
-          : (play.ride?.camera.height ?? 4.1 + speedCamera * 0.8) + (driving ? carPitch * 4 : 0)),
+          : (play.ride?.camera.height ?? 4.1 + lift + speedCamera * 0.8) +
+            (driving ? carPitch * 4 : 0)),
       p.z - forwardZ * cameraDistance,
     );
     let cameraShortened = false;
@@ -162,7 +172,7 @@ export function createGameCamera(runtime: GameRuntime) {
         camera.position.copy(cameraPosition);
       else camera.position.lerp(cameraPosition, 1 - Math.exp(-7 * frameSeconds));
       if (driving && !aerial) {
-        vehicleCameraPivot.set(p.x, height + 1.55, p.z);
+        vehicleCameraPivot.set(p.x, height + 1.55 + Math.max(0, lift * 0.62), p.z);
         cameraShortened =
           walkers?.constrainCameraBoom(
             camera.position,

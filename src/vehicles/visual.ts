@@ -6,9 +6,8 @@ import { vehicleSpec, type VehicleSpec, type VehicleWheelSpec } from "./specs";
 import type { VehicleHandle, VehiclePose } from "./vehicle";
 
 /**
- * Original low-poly vehicle art. The hatchback is the Round 1 car; the other
- * five types share the rig and a simple body so a later art pass can replace
- * one builder without touching physics. No external or copied assets.
+ * Original low-poly fleet. The private hatchback and classic saloon share
+ * physics and wheel placement while using different bodies and paint.
  */
 
 export interface VehicleVisualWheel {
@@ -18,6 +17,8 @@ export interface VehicleVisualWheel {
 }
 
 export interface VehicleVisual {
+  /** Classic private saloon on the compact chassis, retained after a repaint. */
+  readonly sedan?: boolean;
   readonly group: THREE.Group;
   readonly wheels: readonly VehicleVisualWheel[];
   /** Lamp glow: 0 off, 1 dipped beam. Brake lamps brighten with `braking`. */
@@ -66,12 +67,13 @@ function reflective<T extends THREE.MeshStandardMaterial>(material: T, scale = 1
 }
 
 export interface VehicleVisualOptions {
+  /** Stable traffic identity. Unspecified leaves the player's original colour alone. */
+  readonly appearanceId?: string;
+  /** Restore a stored private saloon without relying on the original spawn ID. */
+  readonly sedan?: boolean;
   readonly castShadow?: boolean;
   readonly receiveShadow?: boolean;
-  /**
-   * Seat a rider on two- and three-wheelers (traffic). The player's own bike
-   * leaves it out: the player rig rides it.
-   */
+  /** Traffic riders are baked into the shell. Parked bikes seat a rider on entry. */
   readonly rider?: { readonly jacket: number; readonly helmet: number };
   /** A delivery box on a scooter's rack. */
   readonly cargo?: boolean;
@@ -178,9 +180,12 @@ function addMotorbikeBody(
   group.add(box(0.48, 0.33, 0.55, paint.roof, 0, hy * 0.64, hz * 0.36));
   group.add(box(0.43, 0.09, 0.43, paint.trim, 0, hy * 1.18, hz * 0.31));
   group.add(box(0.39, 0.47, 0.14, paint.body, 0, hy * 0.76, -hz * 0.53));
-  group.add(box(0.7, 0.06, 0.06, paint.trim, 0, hy * 0.78, -hz * 0.62));
+  group.add(box(0.095, 0.58, 0.1, paint.trim, 0, 0.499, -0.429, 0.46));
+  group.add(box(0.65, 0.053, 0.065, paint.trim, 0, 0.748, -0.29));
+  group.add(box(0.32, 0.08, 0.28, paint.body, 0, 0.738, -0.423));
+  group.add(box(0.25, 0.095, 0.044, paint.taillight, 0, 0.18, 0.659));
   group.add(box(0.08, 0.34, 0.55, paint.trim, 0, hy * 0.2, -hz * 0.42));
-  group.add(box(0.16, 0.14, 0.05, paint.headlight, 0, hy * 0.5, -hz * 0.7));
+  group.add(box(0.22, 0.094, 0.044, paint.headlight, 0, 0.738, -0.562));
   for (const mesh of group.children) {
     if (mesh instanceof THREE.Mesh) {
       mesh.castShadow = options.castShadow ?? false;
@@ -222,16 +227,18 @@ function addRider(
   group: THREE.Group,
   seat: { readonly y: number; readonly z: number },
   colours: { readonly jacket: number; readonly helmet: number },
+  trousers: THREE.MeshStandardMaterial,
 ): void {
   const jacket = new THREE.MeshStandardMaterial({ color: colours.jacket, roughness: 0.85 });
-  const trousers = new THREE.MeshStandardMaterial({ color: 0x2b2d31, roughness: 0.9 });
+
   const helmet = new THREE.MeshStandardMaterial({ color: colours.helmet, roughness: 0.35 });
   group.add(box(0.36, 0.5, 0.24, jacket, 0, seat.y + 0.32, seat.z + 0.02, -0.18));
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 8), helmet);
   head.position.set(0, seat.y + 0.7, seat.z - 0.06);
   group.add(head);
+  group.add(box(0.238, 0.076, 0.085, trousers, 0, seat.y + 0.7, seat.z - 0.164));
   for (const side of [-1, 1]) {
-    group.add(box(0.09, 0.09, 0.46, jacket, side * 0.2, seat.y + 0.42, seat.z - 0.24, 0.35));
+    group.add(box(0.09, 0.09, 0.46, jacket, side * 0.2, seat.y + 0.405, seat.z - 0.24, -0.37));
     group.add(box(0.13, 0.13, 0.4, trousers, side * 0.12, seat.y + 0.04, seat.z - 0.18));
     group.add(box(0.11, 0.36, 0.12, trousers, side * 0.13, seat.y - 0.18, seat.z - 0.36));
   }
@@ -283,6 +290,17 @@ function makeWheel(wheel: VehicleWheelSpec, spec: VehicleSpec, paint: Paint): Ve
   return { pivot, spin, radius: wheel.radius };
 }
 
+// A small fixed palette bounds the number of traffic LOD geometries.
+const COMPACT_PAINT = [
+  0x47617e, 0x975539, 0xd0c8b5, 0x506048, 0xcaa042, 0x8e3233, 0xacc5bb, 0x3e4651,
+];
+export function compactAppearance(id: string) {
+  let hash = 2166136261;
+  for (let i = 0; i < id.length; i++) hash = Math.imul(hash ^ id.charCodeAt(i), 16777619);
+  const index = (hash >>> 0) % COMPACT_PAINT.length;
+  return { sedan: index < 3, colour: COMPACT_PAINT[index]! };
+}
+
 export function createVehicleVisual(
   type: VehicleType,
   options: VehicleVisualOptions = {},
@@ -291,6 +309,21 @@ export function createVehicleVisual(
   const group = new THREE.Group();
   group.name = `vehicle-${type}`;
   const paint = makePaint(spec);
+  const appearance =
+    type === "hatchback" && options.appearanceId
+      ? compactAppearance(options.appearanceId)
+      : undefined;
+  const sedan = type === "hatchback" && (options.sedan ?? appearance?.sedan ?? false);
+  group.userData.sedan = sedan;
+  if (appearance || sedan) {
+    const colour = appearance?.colour ?? COMPACT_PAINT[0]!;
+    paint.body.color.setHex(colour);
+    paint.roof.color.setHex(colour);
+    if (sedan) {
+      paint.body.roughness = paint.roof.roughness = 0.54;
+      paint.accent.color.setHex(0xf7a62f);
+    }
+  }
   // A hot centre behind a ribbed red diffuser. Only the core crosses the
   // existing bloom threshold, so the lens keeps a visible darker rim.
   paint.taillight.userData.tailLens = true;
@@ -310,6 +343,7 @@ export function createVehicleVisual(
       `,
       );
   };
+  let playerRider: THREE.Group | undefined;
   let body: SculptedBody | undefined;
   let beacon: VehicleVisual["setBeacon"];
   const shell = new THREE.Group();
@@ -322,6 +356,7 @@ export function createVehicleVisual(
         shell,
         type === "motorbike" ? { y: hy * 1.24, z: hz * 0.2 } : { y: 0.2, z: -hz * 0.36 },
         options.rider,
+        paint.trim,
       );
     if (options.cargo && type === "motorbike") {
       shell.add(box(0.46, 0.4, 0.44, paint.accent, 0, hy * 1.24 + 0.24, hz * 0.66));
@@ -341,9 +376,11 @@ export function createVehicleVisual(
         ? "van"
         : type === "bus"
           ? "bus"
-          : type === "hatchback"
-            ? "hatchback"
-            : "sedan";
+          : sedan
+            ? "classic"
+            : type === "hatchback"
+              ? "hatchback"
+              : "sedan";
     body = buildSculptedBody(spec, style, paint);
     group.add(body.group);
     if (type === "taxi") addTaxiSign(body, paint);
@@ -371,10 +408,30 @@ export function createVehicleVisual(
   return {
     group,
     wheels,
+    sedan,
     updateDamage: damage.update,
     setBeacon: beacon,
     setDriverVisible(visible: boolean) {
       if (body?.cabin) body.cabin.visible = visible;
+      if (
+        visible &&
+        !options.rider &&
+        !playerRider &&
+        (type === "motorbike" || type === "tuktuk")
+      ) {
+        const { y: hy, z: hz } = spec.halfExtents;
+        playerRider = new THREE.Group();
+        playerRider.name = "vehicle:rider";
+        addRider(
+          playerRider,
+          type === "motorbike" ? { y: hy * 1.24, z: hz * 0.2 } : { y: 0.2, z: -hz * 0.36 },
+          { jacket: 0x64705c, helmet: 0xf0e3c9 },
+          paint.trim,
+        );
+        mergeByMaterial(playerRider);
+        group.add(playerRider);
+      }
+      if (playerRider) playerRider.visible = visible;
     },
     setPaint(colour: number) {
       paint.body.color.setHex(colour);

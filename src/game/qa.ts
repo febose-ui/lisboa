@@ -433,6 +433,7 @@ export function installQA(
         speed: +(play.motor?.state.speedMps ?? 0).toFixed(2),
         contacts: pose.wheels.filter((wheel) => wheel.contact).length,
         colour: play.motorVisual?.paintColour?.(),
+        sedan: Boolean(play.motorVisual?.sedan),
         onDeck: Number(game.dataset.wheelsOnDeck ?? 0),
       };
     },

@@ -15,6 +15,8 @@
 
 ## Handoff log
 
+- R8 (2026-12-12 08:55) D4+ Fleet and driving views. Integrated checks passed lint, formatting and build. Vitest recorded 952 passed (952). Fixture, Lisbon and Bica recorded 775/203/582 frames with zero console or page errors. Shared-track tram separation and follow-up checks on input remapping.
+
 - R8 (2026-12-12 08:54) D3+ Belém street life. Integrated checks passed lint, formatting and build. Vitest recorded 949 passed (949). Fixture, Lisbon and Bica recorded 1326/336/955 frames with zero console or page errors. D4 fleet and player vehicle verification.
 
 - R8 (2026-12-12 08:54) D14 Browser playthrough. Integrated checks passed lint, formatting and build. Vitest recorded 949 passed (949). Fixture, Lisbon and Bica recorded 1409/280/449 frames with zero console or page errors. More Belém visitors, the fleet audit and shared-track signalling.

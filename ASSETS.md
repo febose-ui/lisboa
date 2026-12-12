@@ -158,3 +158,5 @@ D13 uses an original camera path and game-only footage. The capture script write
 D14 includes game-only ferry captures with existing map attribution.
 
 D3+ adds original Forno da Rosa signage, terrace, stop furnishings, bicycles and visitor poses on OSM way/664870776, node/4379567943, way/591788019 and way/181368967. Existing map attribution applies.
+
+D4+ adds an original procedural saloon shell, glass, light details and paint variants. The fleet and pose sheets use only in-game geometry. The handset, screen and lens share the pedestrian draw.
