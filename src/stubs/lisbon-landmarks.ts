@@ -40,6 +40,7 @@ import {
   type StreetInventoryTile,
 } from "./lisbon-street-inventory";
 import { DOM_JOSE_STATUE, buildDomJoseStatue } from "./lisbon-statue";
+import type { Wall } from "../game/wall-visibility";
 import { tileDistanceSquared } from "../game/active-tiles";
 import { buildPiers, isPillar } from "./lisbon-piers";
 import { floodShaded, floodlightLevel } from "../world/landmarks/lisbon/kit";
@@ -157,7 +158,7 @@ export function createLisbonDetails(
   let treesDirty = true;
   let treeFocus: Vec2 = { x: Infinity, z: Infinity };
   return {
-    attach(chunk: WorldChunk, inventory?: StreetInventoryTile) {
+    attach(chunk: WorldChunk, inventory?: StreetInventoryTile, walls?: readonly Wall[]) {
       const group = new Group();
       const landmark =
         chunk.id === archTile
@@ -228,7 +229,7 @@ export function createLisbonDetails(
         streetTreeCount += streetTrees.length;
         treesDirty = true;
       }
-      const streetLamps = inventory && lampModels?.build(inventory.lamps, chunk, terrain);
+      const streetLamps = inventory && lampModels?.build(inventory.lamps, chunk, terrain, walls);
       if (streetLamps) {
         group.add(streetLamps.group);
         streetLampCount += streetLamps.count;

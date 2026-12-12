@@ -31,6 +31,11 @@ export function watchErrors(page: Page): string[] {
 
 /** Navigate and wait until the game reports ready and has rendered frames. */
 export async function bootGame(page: Page, path = "/?world=fixture"): Promise<void> {
+  if (process.env.LISBOA_E2E_ORIGIN)
+    await page.routeWebSocket(
+      process.env.LISBOA_E2E_ORIGIN.replace(/^http/, "ws") + "/**",
+      () => {},
+    );
   await page.goto(path);
   const game = page.locator("#game");
   await expect(game).toHaveAttribute("data-state", "ready", { timeout: 30_000 });

@@ -251,7 +251,10 @@ const facadeColor = /* glsl */ `
       bool door = street && (rowId.x == floor(bays * 0.5) || architecture > 0.75);
       bool arch = door && architecture > 0.44;
       bool tall = !street && floor(row) < 1.0;
-      bool shuttered = !street && architecture > 0.62 && dimensions.x / bays > 1.78;
+      bool shuttered = !street && architecture > 0.53 && dimensions.x / bays > 1.78;
+      // Upper floors alternate short sash windows and full-height doors. Keep
+      // the lowest balcony row aligned with the actual ironwork.
+      if (!street && !tall && architecture<0.44) cell.y+=0.041;
       cell.y += door ? 0.17 : 0.0;
       vec2 opening = vec2(door ? 0.24 : 0.20 + architecture * 0.045, door ? 0.31 : (tall ? 0.31 : 0.263));
       vec2 lintelCell = cell;
@@ -266,6 +269,10 @@ const facadeColor = /* glsl */ `
       float infill = lisbonBox(joinery, opening - vec2(0.041, 0.046), feather) * frame;
       float rail = max(1.0 - smoothstep(0.009, 0.019 + feather.x, abs(joinery.x)),
         1.0 - smoothstep(0.009, 0.019 + feather.y, abs(joinery.y - 0.027)));
+      if (!street && architecture<0.4) {
+        float transom = abs(abs(joinery.y - 0.021) - 0.13);
+        rail = max(rail,1.0-smoothstep(0.005,0.012+feather.y,transom));
+      }
       float woodPaint = step(0.37, architecture);
       vec3 wood = mix(vec3(0.47, 0.435, 0.34),
         mix(vec3(0.085, 0.126, 0.097), vec3(0.15, 0.087, 0.063), step(0.76, architecture)), woodPaint);
@@ -313,6 +320,11 @@ const facadeColor = /* glsl */ `
       float curtains = smoothstep(0.047, 0.11, abs(joinery.x + (household - 0.5) * 0.13))
         * smoothstep(0.58, 0.88, household);
       glass = mix(glass, vec3(0.31, 0.255, 0.19) * (0.68 + 0.32 * grain.r), curtains);
+      if(!street && household<0.32){
+        float blind = smoothstep(0.14-household,0.16-household,joinery.y);
+        float slats = 0.83+0.12*cos(joinery.y*storey*62.0)*detail;
+        glass = mix(glass,vec3(0.47,0.386,0.265)*slats,blind);
+      }
       float closed = step(0.76, household) * step(0.50, architecture);
       float louvers = smoothstep(0.25, 0.69, fract(joinery.y * storey * 19.0))
         * (1.0 - smoothstep(0.021, 0.059, fwidth(joinery.y * storey)));

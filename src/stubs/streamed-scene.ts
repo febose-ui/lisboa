@@ -1,4 +1,5 @@
 import { createStreetLighting } from "./lisbon-lamp-pools";
+import type { Wall } from "../game/wall-visibility";
 import { tileDistanceSquared } from "../game/active-tiles";
 import { createFrameInstallation } from "../world/streaming/frame-installation";
 import {
@@ -46,6 +47,7 @@ import {
   surveyedBuildingPaint,
 } from "./lisbon-style";
 import { createLisbonGrass } from "./lisbon-grass";
+import { createStreetLife } from "./lisbon-streets";
 import { createLisbonStonework } from "./lisbon-stonework";
 import type { createStreetPhysics } from "./lisbon-motion";
 import { createLisbonDetails, prepareLisbonLandmarkChunk, scenicStarts } from "./lisbon-landmarks";
@@ -168,6 +170,9 @@ export async function createStreamedScene(
   const buildingStyle =
     groundDetail && createLisbonBuildingMaterial(groundDetail, renderer.shadowMap.enabled);
   const stonework = real && renderer.shadowMap.enabled ? createLisbonStonework(scene) : undefined;
+  const streetLife = stonework
+    ? createStreetLife(scene, terrain, roadMetadata.mappedWidths)
+    : undefined;
   // Night fill: moonlit sky above, warm sodium bounce from lamps and windows below.
   const streetGlow = real ? new HemisphereLight("#849cce", "#ad8469", 0) : undefined;
   const sunsetSky = new Color("#ffdfae"),
@@ -327,10 +332,12 @@ export async function createStreamedScene(
     group.add(ground);
     if (roads) group.add(roads.group);
     if (roads && !near) roads.surface.receiveShadow = false;
+    let walls: readonly Wall[] | undefined;
     if (buildings) {
       if (buildingStyle && near) {
         addLisbonFacadeCoordinates(buildings.geometry);
-        stonework?.add(chunk.id, chunk.bounds, buildings.geometry);
+        walls = stonework?.add(chunk.id, chunk.bounds, buildings.geometry);
+        if (walls?.length) streetLife?.add(chunk, walls);
       }
       if (!near) {
         buildings.mesh.castShadow = false;
@@ -358,7 +365,7 @@ export async function createStreamedScene(
       near,
     });
     const { rows, columns } = chunk.terrain.heightmap;
-    const landmark = details?.attach(chunk, tileInventory.get(chunk));
+    const landmark = details?.attach(chunk, tileInventory.get(chunk), walls);
     physics?.add(
       chunk.id,
       ground.geometry,
@@ -395,6 +402,7 @@ export async function createStreamedScene(
       pitchedRoofCount -= tile.buildings.stats.pitchedRoofs;
     }
     stonework?.remove(id);
+    streetLife?.remove(id);
     if (tile.impostors) {
       buildingCount -= tile.impostors.count;
       tile.impostors.dispose();
@@ -414,6 +422,7 @@ export async function createStreamedScene(
       impostors?.dispose();
       buildingMaterial.dispose();
       stonework?.dispose();
+      streetLife?.dispose();
       distantMaterial.dispose();
       roadMaterials.dispose();
       disposeTerrainSplatMaterial(groundMaterial);
@@ -433,6 +442,7 @@ export async function createStreamedScene(
       );
     grass?.update(camera.position, revision);
     stonework?.update(camera.position);
+    streetLife?.update(camera.position);
     camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(
       viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
@@ -539,6 +549,7 @@ export async function createStreamedScene(
     visitStreetProps(eye: Vector3, centre: Vec2, visit: (object: Object3D) => void) {
       const reach = 14 + Math.hypot(eye.x - centre.x, eye.z - centre.z);
       details?.visitStreetProps(eye, reach, visit);
+      streetLife?.visit(eye, visit);
       for (const [id, tile] of tiles) {
         if (!tile.signals) continue;
         const bounds = streamer.loaded.get(id)?.bounds;

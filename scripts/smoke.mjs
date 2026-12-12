@@ -45,6 +45,8 @@ try {
   const page = await browser.newPage({
     viewport: bica ? { width: 800, height: 450 } : { width: 1280, height: 720 },
   });
+  // A shared development server may reload while a timed drive is in progress.
+  if (existingOrigin) await page.routeWebSocket(origin.replace(/^http/, "ws") + "/**", () => {});
   page.setDefaultTimeout(30_000);
   const errors = [];
   if (lisbon && !bica)

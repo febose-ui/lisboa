@@ -143,6 +143,7 @@ export function createLisbonStonework(scene: Scene) {
         tiles.set(id, { bounds, walls });
         dirty = true;
       }
+      return walls;
     },
     remove(id: ChunkId) {
       if (tiles.delete(id)) dirty = true;

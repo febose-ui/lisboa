@@ -9,9 +9,14 @@
 | Overnight lead (R4, `overnight/gta-lisbon-dec11-r4`) | 2026-12-11 02:20 | R4 worktree, G6 onward, gameplay, entry point, QA and milestone docs |
 | Overnight lead (R6, `overnight/gta-lisbon-dec11-r6`) | 2026-12-11 05:47 | R6 worktree only, police consequences integration, gameplay, QA and milestone docs |
 | Overnight lead (R7, `overnight/gta-lisbon-dec11-r7`) | 2026-12-11 10:39 | R7 worktree only, C1–C14 review fixes, gameplay, entry point, QA and milestone docs |
-| Lead (R8, `overnight/gta-lisbon-dec11-r8`) | 2026-12-12 01:31 | R8 worktree only, D5 street life, gameplay, QA and docs |
+| Lead (R8, `overnight/gta-lisbon-dec11-r8`) | 2026-12-12 08:14 | R8 integration, Almada pipeline, main, global tooling, QA, documentation and verification |
+| R8 streets | 2026-12-12 03:22 | D5 streets, D9 time and weather, related QA |
+| R8 placement | 2026-12-12 03:22 | D6 placement, D12 accessibility, controls and settings, related QA |
+| R8 story | 2026-12-12 03:22 | D7 missions, D10 audio and captions, related QA |
 
 ## Handoff log
+
+- R8 (2026-12-12 08:14) D5 Street life. Integrated checks passed lint, formatting and build. Vitest recorded 914 passed | 1 skipped (915). Fixture, Lisbon and Bica recorded 1799/492/862 frames with zero console or page errors. D6 placement and first drive, then D7 story and D8 neighbourhood services.
 
 - R8 (2026-12-12 01:31) D4 `c90e647`: enclosed cars now have original dashboards, seats and visible driver/passenger figures behind glazing; occupancy toggles correctly for traffic, parked and driven cars; hatchback rear detail and instanced crowd caps added. Hatchback visual 4,552 triangles under budget. 874 unit passes (1 skipped), lint, format, build, 4 E2E passes (2 gated), smokes 1693/506/979 passed. Next D5 street life.
 

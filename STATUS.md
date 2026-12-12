@@ -1,6 +1,6 @@
 # LISBOA status
 
-The playable real-data preview is served at `http://127.0.0.1:5173/`. It opens at the title screen. `/?world=lisbon` starts at Praça do Comércio with street and city views. All 15 DeepSeek V4.1 Flash worker roles have been dispatched. M1 through M5 remain open.
+The playable real-data preview is served at `http://127.0.0.1:5173/`. It opens at the title screen. `/?world=lisbon` starts at Praça do Comércio with street and city views.
 
 R8 verified the C12 interiors in `6de9f64`. C13 adds automatic quality fallback, traffic
 detail levels and conservative occlusion. The M4 held 60 fps across four native 1080p poses.
@@ -22,6 +22,8 @@ D4 puts original seats, dashboard details and visible occupants inside enclosed 
 keeps parked cars empty until driven, adds rear-end detail and gives the instanced crowd an
 occasional cap variant. Unit baseline is 874 passing tests plus one skip. See the
 [current handoff](docs/handoff-gta-lisbon.md) for checks and the archived reports.
+
+D5 Shop signs, café seating, bicycles, tiled panels, laundry and street furniture follow the rendered walls of Baixa, Chiado, Alfama and Bairro Alto.
 
 Overnight R6 update: police consequences are live. Patrol cars deploy foot officers who can detain
 the player; detention releases at real PSP stations with a fine, severe injury discharges at real

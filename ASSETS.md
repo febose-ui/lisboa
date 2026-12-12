@@ -136,3 +136,5 @@ original pedestrian models.
 The D4 dashboards, seats, steering wheels, occupants, caps, tailgate details and exhausts are
 original procedural geometry. They use no photographs, scans, manufacturer references, textures
 or third-party character/vehicle models.
+
+D5 uses original procedurally drawn shop signs, tile panels, graffiti, textile patterns and eleven instanced families of street props. All twelve shops are fictional.

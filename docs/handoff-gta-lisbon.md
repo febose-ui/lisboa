@@ -76,26 +76,27 @@ Earlier gameplay checks and the separate five-star pursuit use live traffic.
 
 ### Review fixes
 
-| Goal                                  | State | Commit    |
-| ------------------------------------- | ----- | --------- |
-| C1 False "Recovered the car" at Praça | done  | `bff0f6b` |
-| C2 Living Praça do Comércio           | done  | `8e25e1f` |
-| C3 Ground and calçada readability     | done  | `9a8abb9` |
-| C4 Landmarks at the spawn             | done  | `2e08afd` |
-| C5 Arcades, façades and light         | done  | `b6961c2` |
-| C6 Characters and reactions           | done  | `1aa51ec` |
-| C7 HUD cleanup                        | done  | `930c691` |
-| C8 Onboarding and first ten minutes   | done  | `7cfe4da` |
-| C9 Living city systems                | done  | `76839b7` |
-| C10 Deeper crime and police play      | done  | `0d291fe` |
-| C11 More missions and side activities | done  | `728c2ad` |
-| C12 Interiors and enterable places    | done  | `6de9f64` |
-| C13 Laptop performance                | done  | `b57d5a1` |
-| C14 Codebase health                   | done  | `87d4d2a` |
-| D1 Driving camera clearance           | done  | `97f8e37` |
-| D2 Night and vehicle lighting         | done  | `b543c73` |
-| D3 Belém waterfront and tower base    | done  | `5d307b1` |
-| D4 Vehicles and characters            | done  | `c90e647` |
+| Goal                                  | State | Commit         |
+| ------------------------------------- | ----- | -------------- |
+| C1 False "Recovered the car" at Praça | done  | `bff0f6b`      |
+| C2 Living Praça do Comércio           | done  | `8e25e1f`      |
+| C3 Ground and calçada readability     | done  | `9a8abb9`      |
+| C4 Landmarks at the spawn             | done  | `2e08afd`      |
+| C5 Arcades, façades and light         | done  | `b6961c2`      |
+| C6 Characters and reactions           | done  | `1aa51ec`      |
+| C7 HUD cleanup                        | done  | `930c691`      |
+| C8 Onboarding and first ten minutes   | done  | `7cfe4da`      |
+| C9 Living city systems                | done  | `76839b7`      |
+| C10 Deeper crime and police play      | done  | `0d291fe`      |
+| C11 More missions and side activities | done  | `728c2ad`      |
+| C12 Interiors and enterable places    | done  | `6de9f64`      |
+| C13 Laptop performance                | done  | `b57d5a1`      |
+| C14 Codebase health                   | done  | `87d4d2a`      |
+| D1 Driving camera clearance           | done  | `97f8e37`      |
+| D2 Night and vehicle lighting         | done  | `b543c73`      |
+| D3 Belém waterfront and tower base    | done  | `5d307b1`      |
+| D4 Vehicles and characters            | done  | `c90e647`      |
+| D5 Street life                        | done  | `pending hash` |
 
 ## C14 runtime structure
 
@@ -219,6 +220,14 @@ build and 874 unit tests (one skipped) passed. Fixture, Lisbon and Bica smokes p
 1,693, 506 and 979 frames and zero browser errors; four Playwright end-to-end tests passed with
 two gated skips.
 
+## D5 Street life
+
+Shop signs, café seating, bicycles, tiled panels, laundry and street furniture follow the rendered walls of Baixa, Chiado, Alfama and Bairro Alto.
+
+Reproduce with `node tools/play/streets.mjs .cache/play/streets`. M4 Metal Balanced 1440 × 900 matched views at Rua Augusta, Garrett, Santiago and Atalaia ran at 60, 60, 59 and 59 fps. Draw calls rose from 140/91/100/126 to 150/98/108/133. Triangles rose from 406051/199845/228782/261078 to 431754/208643/233638/274265. The Salvador view shows laundry. These are visual props with camera clearance, limited to hardware street detail. Four end-to-end checks passed and two were gated. The first Lisbon smoke timed out in aerial view. The isolated rerun passed.
+
+[Browser evidence](screenshots/r8/d5/). Integrated checks passed lint, formatting and build. Vitest recorded 914 passed | 1 skipped (915). Fixture, Lisbon and Bica recorded 1799/492/862 frames with zero console or page errors.
+
 ## Known issues
 
 - Lisbon smoke on SwiftShader is CPU-starved when run right after another smoke; rerun passes.
@@ -237,6 +246,4 @@ two gated skips.
 
 ## Next
 
-D5 street life comes next, followed by D6 placement and onboarding, D7 story, D8 interactions,
-D9 weather, D10 audio, D11 Almada, D12 accessibility, D13 production and D14 playthrough
-automation.
+D6 placement and first drive, then D7 story and D8 neighbourhood services.

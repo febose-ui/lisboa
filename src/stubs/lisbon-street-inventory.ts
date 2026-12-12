@@ -11,6 +11,7 @@ import {
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { ChunkId, GeoSource, TerrainSampler, WorldChunk } from "../contracts";
 import { nearestRoad, DRIVABLE } from "../game/placement";
+import type { Wall } from "../game/wall-visibility";
 import type { RoadClass, Vec3 } from "../contracts";
 import type { TreeInstance, TreeSpecies } from "../world/props";
 
@@ -99,6 +100,7 @@ export function wallLanterns(
   chunk: WorldChunk,
   mapped: readonly InventoryPoint[],
   terrain: TerrainSampler,
+  walls?: readonly Wall[],
 ) {
   const lamps: (Vec3 & { yaw: number })[] = [];
   if (chunk.lod !== 0 || !chunk.roads.length) return lamps;
@@ -150,7 +152,22 @@ export function wallLanterns(
         )
           continue;
         const y = terrain.getHeightAt(x, z);
-        if (y !== undefined) lamps.push({ x, y, z, yaw: Math.atan2(nx, nz) });
+        if (y === undefined) continue;
+        // A sloping building may terminate below the bracket even though its
+        // footprint reaches the road. Reject fittings over those lower roofs.
+        if (
+          walls &&
+          !walls.some((w) => {
+            if (y + 4.0 < w.y || y + 4.7 > w.y + w.height || w.nx * nx + w.nz * nz < 0.995)
+              return false;
+            const dx = x - w.x,
+              dz = z - w.z;
+            const along = dz * w.nx - dx * w.nz;
+            return Math.abs(dx * w.nx + dz * w.nz) < 0.06 && along >= 0.1 && along < w.width - 0.1;
+          })
+        )
+          continue;
+        lamps.push({ x, y, z, yaw: Math.atan2(nx, nz) });
         if (lamps.length >= 96) return lamps;
       }
     }
@@ -219,13 +236,18 @@ export function createInventoryLamps() {
   };
   const pose = new Object3D();
   return {
-    build(points: readonly InventoryPoint[], chunk: WorldChunk, sampler: TerrainSampler) {
+    build(
+      points: readonly InventoryPoint[],
+      chunk: WorldChunk,
+      sampler: TerrainSampler,
+      walls?: readonly Wall[],
+    ) {
       const capped = sampleInventory(points, chunk.lod === 0 ? 32 : 18);
       const lampPositions = capped.flatMap(([x, z, kind]) => {
         const y = sampler.getHeightAt(x, z);
         return y === undefined ? [] : [{ x, y, z, kind }];
       });
-      const wall = wallLanterns(chunk, points, sampler);
+      const wall = wallLanterns(chunk, points, sampler, walls);
       if (lampPositions.length === 0 && !wall.length) return undefined;
       const group = new Group();
       group.name = "lisbon:municipal-streetlights";

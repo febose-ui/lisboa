@@ -13,7 +13,8 @@ const origin = `http://${localPreview.host}:${localPreview.port}`;
  *   npx playwright test -c tests/e2e/playwright.config.ts
  *
  * The suite owns its Vite dev server on the game port, so an occupied
- * port fails loudly instead of silently testing an
+ * port fails loudly unless the caller explicitly sets LISBOA_E2E_ORIGIN
+ * to the shared local origin. This avoids silently testing an
  * older checkout. Chromium runs with `--enable-unsafe-swiftshader` for
  * headless reproducibility, matching `npm run smoke`; that means fps numbers
  * from these runs are software-rasterizer numbers, not GPU benchmarks.
@@ -49,7 +50,7 @@ export default defineConfig({
     command: "npm run dev",
     cwd: repositoryRoot,
     url: origin,
-    reuseExistingServer: false,
+    reuseExistingServer: process.env.LISBOA_E2E_ORIGIN === origin,
     timeout: 60_000,
   },
 });
