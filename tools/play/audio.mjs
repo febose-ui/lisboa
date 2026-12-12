@@ -14,6 +14,9 @@ const args =
 const browser = await chromium.launch({ args });
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  if (process.env.LISBOA_NO_HMR) await page.routeWebSocket("ws://127.0.0.1:5173/**", () => {});
+  await mkdir(output, { recursive: true });
+  const shot = async (name) => page.screenshot({ path: join(output, name + ".jpg"), quality: 90 });
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
@@ -52,7 +55,11 @@ try {
       return !output.hidden && output.textContent.startsWith(name + " · ");
     }, name);
   const stations = [];
+  const pause = () => page.keyboard.press("Escape");
+  await pause();
   await page.getByRole("button", { name: "Enable sound" }).click();
+  await expectState("paused");
+  await pause();
   await expectState("running");
   assert.equal(await getContextCount(), 1);
   await page.waitForFunction(() => {
@@ -61,6 +68,7 @@ try {
     analyser.getFloatTimeDomainData(samples);
     return samples.some((sample) => Math.abs(sample) > 0.001);
   });
+  await pause();
   await radio.click();
   await waitStation("Rádio Vaga 98.6");
   stations.push(await program.textContent());
@@ -68,29 +76,83 @@ try {
   await tune.click();
   await waitStation("Rádio Mirante 91.3");
   stations.push(await program.textContent());
+  await pause();
+  await expectState("running");
   await page.keyboard.press("KeyR");
   await waitStation("Linha Noite 104.2");
   stations.push(await program.textContent());
+  await pause();
   await radio.click();
   await program.waitFor({ state: "hidden" });
   await radio.click();
   await waitStation("Linha Noite 104.2");
 
-  await page.keyboard.press("Escape");
-  await expectState("paused");
-  await page.keyboard.press("Escape");
+  for (const name of ["Costa Lenta 87.9", "Pátio 101.5"]) {
+    await tune.click();
+    await waitStation(name);
+    stations.push(await program.textContent());
+  }
+  await shot("radio");
+  await pause();
   await expectState("running");
-  await page.getByRole("button", { name: "Mute sound" }).click();
+  await pause();
   await expectState("paused");
+  await page.getByRole("button", { name: "Mute sound" }).click();
   await program.waitFor({ state: "hidden" });
   await page.getByRole("button", { name: "Enable sound" }).click();
-  await expectState("running");
+  await expectState("paused");
   assert.equal(await getContextCount(), 1);
-
+  const settings = page.locator('[data-action="settings"]:visible');
+  await settings.click();
+  await page.locator('[data-tab="mixer"]').click();
+  const levels = {};
+  for (const name of [
+    "radioVolume",
+    "engineVolume",
+    "streetVolume",
+    "ambienceVolume",
+    "dispatchVolume",
+  ]) {
+    const range = page.locator('input[name="' + name + '"]');
+    await range.focus();
+    await range.press("Home");
+    assert.equal(await range.inputValue(), "0");
+    await range.press("End");
+    await range.press("ArrowLeft");
+    levels[name] = await range.inputValue();
+    assert.equal(levels[name], "0.99");
+  }
+  await shot("mixer");
+  await pause();
+  await pause();
+  await expectState("running");
+  const caption = page.locator('.sound-caption[data-dispatch="true"]');
+  await page.evaluate(() => window.__lisboaQA.crime(0.09));
+  await caption.waitFor();
+  assert.match(await caption.textContent(), /^Dispatch/);
+  await shot("dispatch-en");
+  await pause();
+  await settings.click();
+  await page.locator('[data-tab="general"]').click();
+  await page.locator('select[name="language"]').selectOption("pt-PT");
+  await pause();
+  await pause();
+  await page.evaluate(() => window.__lisboaQA.crime(1));
+  await page.waitForFunction(() =>
+    document.querySelector(".sound-caption")?.textContent?.startsWith("Central"),
+  );
+  await shot("dispatch-pt");
+  await pause();
+  await settings.click();
+  await page.locator('[data-tab="accessibility"]').click();
+  await page.locator('[name="captions"]').uncheck();
+  await pause();
+  await pause();
+  await caption.waitFor({ state: "hidden" });
   const graph = await page.evaluate(async () => {
     const { StreetAudio } = await import("/src/audio/street-audio.ts");
     const { EngineAudio } = await import("/src/audio/engine-audio.ts");
-    const { RADIO_STATIONS } = await import("/src/audio/radio.ts");
+    const { RADIO_STATIONS, RadioDeck } = await import("/src/audio/radio.ts");
     const context = () => new OfflineAudioContext(2, 22050, 22050);
     const waveform = async (audio, channel = 0) =>
       (await audio.startRendering()).getChannelData(channel);
@@ -120,6 +182,44 @@ try {
       radio.push({ id: station.id, rms: rms(await waveform(audio)) });
       station.dispose();
     }
+    const { DispatchReceiver } = await import("/src/audio/dispatch.ts");
+    const { createMixer, DEFAULT_MIX } = await import("/src/audio/mixer.ts");
+    const buses = {};
+    for (const name of ["dispatch", "engine", "street", "ambience"]) {
+      const samples = [];
+      for (const volume of [0, 1]) {
+        const audio = context();
+        const mixer = createMixer(audio, audio.destination, {
+          ...DEFAULT_MIX,
+          [name + "Volume"]: volume,
+        });
+        if (name === "dispatch") {
+          const receiver = new DispatchReceiver(audio, mixer.dispatch);
+          receiver.play("urgent");
+        } else {
+          const source = audio.createOscillator();
+          source.connect(mixer[name]);
+          source.start();
+        }
+        samples.push(rms(await waveform(audio)));
+        mixer.dispose();
+      }
+      buses[name] = samples;
+    }
+    const cross = new OfflineAudioContext(2, 44100, 22050);
+    const deck = new RadioDeck(cross, cross.destination, { volume: 1, fadeSeconds: 0.4 });
+    for (const factory of RADIO_STATIONS) deck.register(factory);
+    deck.play("costa");
+    const tune = cross.suspend(0.65).then(async () => {
+      deck.play("patio");
+      await cross.resume();
+    });
+    const rendered = await waveform(cross);
+    await tune;
+    const crossfade = [0.5, 0.75, 1, 1.1].map((time) =>
+      rms(rendered.slice(Math.round(22050 * time), Math.round(22050 * (time + 0.12)))),
+    );
+    deck.dispose();
     const walk = { speedMps: 2, grounded: true, surface: "calcada" };
     const rolling = await tyre(0);
     const skidding = await tyre(1);
@@ -136,6 +236,8 @@ try {
         difference: rms(skidding.map((sample, index) => sample - rolling[index])),
       },
       radio,
+      buses,
+      crossfade,
     };
   });
   assert.deepEqual(graph.silent, [0, 0]);
@@ -147,9 +249,15 @@ try {
   assert.ok(graph.tyres.rolling > 0.01 && graph.tyres.skidding > 0.01);
   assert.ok(graph.tyres.difference > 0.002, JSON.stringify(graph.tyres));
   assert.ok(graph.radio.every(({ rms }) => rms > 0.003));
+  for (const pair of Object.values(graph.buses))
+    assert.ok(pair[0] === 0 && pair[1] > 0.005, JSON.stringify(graph.buses));
+  assert.ok(graph.crossfade.every((level) => level > 0.001));
   assert.deepEqual(errors, []);
   await mkdir(output, { recursive: true });
-  await writeFile(join(output, "audio.json"), JSON.stringify({ stations, graph, errors }, null, 2));
+  await writeFile(
+    join(output, "audio.json"),
+    JSON.stringify({ stations, levels, graph, errors }, null, 2) + "\n",
+  );
   console.log("Audio verified", stations, graph);
 } finally {
   await browser.close();

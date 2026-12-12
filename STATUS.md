@@ -23,6 +23,8 @@ keeps parked cars empty until driven, adds rear-end detail and gives the instanc
 occasional cap variant. Unit baseline is 874 passing tests plus one skip. See the
 [current handoff](docs/handoff-gta-lisbon.md) for checks and the archived reports.
 
+D10 Costa Lenta and Pátio join the three original stations. Five mixer controls cover ambience, music and effects. Police dispatch has English and Portuguese captions.
+
 D9 Automatic weather cycles through clear spells, haze, rain, a storm and Tagus fog. Rain thins foot traffic, brings out umbrellas and activates windscreen wipers and lights.
 
 D8 Press P for Inês, GPS contacts, gigs and a one-car garage. Visit the tasca, tailor, newsstand and mechanic with F. Register a stopped civilian car, including a stolen one, or buy a hatchback for €60.

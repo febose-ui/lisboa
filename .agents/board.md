@@ -10,11 +10,11 @@
 | Overnight lead (R6, `overnight/gta-lisbon-dec11-r6`) | 2026-12-11 05:47 | R6 worktree only, police consequences integration, gameplay, QA and milestone docs |
 | Overnight lead (R7, `overnight/gta-lisbon-dec11-r7`) | 2026-12-11 10:39 | R7 worktree only, C1–C14 review fixes, gameplay, entry point, QA and milestone docs |
 | Lead (R8, `overnight/gta-lisbon-dec11-r8`) | 2026-12-12 08:14 | R8 integration, Almada pipeline, main, global tooling, QA, documentation and verification |
-| R8 streets | 2026-12-12 08:18 | D3 Belém visitor services |
-| R8 placement | 2026-12-12 08:18 | D13 cinematic capture |
-| R8 story | 2026-12-12 08:18 | D4 fleet models and QA |
+| Lead (R8 transit) | 2026-12-12 08:31 | src/transit/lisbon, tools/osm and 28E verification |
 
 ## Handoff log
+
+- R8 (2026-12-12 08:33) D10 Radio and district sound. Integrated checks passed lint, formatting and build. Vitest recorded 949 passed (949). Fixture, Lisbon and Bica recorded 1132/123/516 frames with zero console or page errors. D11 Almada, D12 accessibility, then packaging and the combined playthrough.
 
 - R8 (2026-12-12 08:29) D9 Daylight and weather. Integrated checks passed lint, formatting and build. Vitest recorded 947 passed (947). Fixture, Lisbon and Bica recorded 1643/194/402 frames with zero console or page errors. D10 audio, then the Almada approach and accessibility settings.
 

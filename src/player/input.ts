@@ -1,3 +1,4 @@
+import { gameplayCode } from "./controls";
 import type { PlayerInput } from "../contracts";
 
 export interface GamepadButtonSnapshot {
@@ -262,6 +263,10 @@ export class PlayerInputSource {
   private disposed = false;
   private pausedValue = false;
   private gamepadReleaseRequired = false;
+  /** When the game shell routes the buttons through remappable commands the
+   * mapper only consumes the sticks. Standalone scenes keep their defaults. */
+  gamepadCommands = false;
+  swapSticks = false;
 
   constructor(options: PlayerInputSourceOptions) {
     this.element = options.element;
@@ -325,6 +330,13 @@ export class PlayerInputSource {
       if (held) snapshot = null;
       else this.gamepadReleaseRequired = false;
     }
+    if (snapshot && this.gamepadCommands) {
+      const axes = snapshot.axes;
+      snapshot = {
+        axes: this.swapSticks ? [axes[2] ?? 0, axes[3] ?? 0, axes[0] ?? 0, axes[1] ?? 0] : axes,
+        buttons: [],
+      };
+    }
     this.mapper.setGamepad(snapshot);
     if (this.mapper.takePauseEdge() && (this.managesPause?.() ?? true)) this.togglePause();
     return this.mapper.read(deltaSeconds);
@@ -349,7 +361,7 @@ export class PlayerInputSource {
       if (event.target.closest("input, select, textarea, [contenteditable=true]")) return;
       if (event.code === "Space" && event.target.closest("button, a, summary")) return;
     }
-    if (event.code === "Escape") {
+    if (gameplayCode(event.code) === "Escape") {
       if (!event.repeat && (this.managesPause?.() ?? true)) this.togglePause();
       return;
     }
@@ -357,11 +369,11 @@ export class PlayerInputSource {
     if (event.code === "Space" || event.code.startsWith("Arrow")) {
       event.preventDefault();
     }
-    this.mapper.keyDown(event.code);
+    this.mapper.keyDown(gameplayCode(event.code));
   };
 
   private readonly handleKeyUp = (event: KeyboardEvent): void => {
-    this.mapper.keyUp(event.code);
+    this.mapper.keyUp(gameplayCode(event.code));
   };
 
   private readonly handleBlur = (): void => {

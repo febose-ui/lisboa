@@ -559,6 +559,7 @@ async function boot() {
         contactShadows.vehicle(motorPose, v.heading, halfWidth * 2, halfLength * 2);
       } else contactShadows.hideCar();
     }
+    audio?.setPursuit(missions?.wanted);
     if (audio?.enabled) {
       const speed = Math.abs(v.speedMps);
       const grounded = motorPose?.wheels.some((wheel) => wheel.contact) ?? false;

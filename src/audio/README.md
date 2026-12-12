@@ -60,13 +60,28 @@ are audible. Lateral slip and hard braking raise the tyre hiss and squeal.
 ## Radio stations
 
 Rádio Vaga 98.6 plays synth music, Rádio Mirante 91.3 plays acoustic fado-inspired
-instrumentals and Linha Noite 104.2 plays club tracks. The names, music, DJ copy
+instrumentals and Linha Noite 104.2 plays club tracks. Costa Lenta 87.9 pairs
+bells with suspended ninths. Pátio 101.5 adds a walking bass and triplet swing.
+The names, music, DJ copy
 and programme metadata are generated from each station's authored playlist.
 
-The audio system registers all three `RadioStationFactory` instances at unlock.
-`RadioDeck` crossfades stations, cycles with `next()`, and forwards program text.
+The audio system registers all five `RadioStationFactory` instances at unlock.
+`RadioDeck` uses equal-power crossfades, cycles with `next()`, and forwards program text.
 Each station creates nodes in `start`, schedules ahead in `update` and releases
 its voices in `dispose`.
+
+## Sound settings and captions
+
+The master fader follows the General setting. The Audio tab adds independent
+controls for engine, street, ambience, radio and police radio. Set them before
+or after unlocking. In Baixa the market bed thickens by day. Turn in an Alfama
+lane to hear a guitar from one of five fixed windows. Along the river the wind
+follows the distance to the nearest streamed water.
+
+`dispatch.ts` renders six short original syllable scores with filtered noise
+and a pair of vowel resonances. These are stylised radio sounds. EN and PT-PT
+captions convey the complete lines even with audio muted. Accessibility also
+toggles captions for nearby tram bells, horns and vehicle impacts.
 
 ## Cost
 

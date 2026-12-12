@@ -21,6 +21,7 @@ interface LayerVoice {
 export interface AmbienceOptions {
   readonly seed?: string | number;
   readonly origin?: Vec3;
+  readonly streetBus?: GainNode;
   readonly anchors?: Partial<Record<AmbienceLayerId, Vec3>>;
 }
 
@@ -37,6 +38,7 @@ export class Ambience {
   private readonly sources: AudioScheduledSourceNode[] = [];
   private readonly oscillators: OscillatorNode[] = [];
   private readonly bus: GainNode;
+  private readonly streetBus: GainNode;
   private readonly send: GainNode;
   private readonly convolver: ConvolverNode;
   private readonly wet: GainNode;
@@ -50,6 +52,7 @@ export class Ambience {
     this.bus = context.createGain();
     this.bus.gain.value = 0.9;
     this.bus.connect(destination);
+    this.streetBus = options.streetBus ?? this.bus;
 
     this.send = context.createGain();
     this.send.gain.value = 0.22;
@@ -253,7 +256,7 @@ export class Ambience {
     panner.pan.value = Math.max(-1, Math.min(1, pan));
     const level = this.context.createGain();
     level.gain.value = gain;
-    level.connect(panner).connect(this.bus);
+    level.connect(panner).connect(this.streetBus);
     for (const strike of [now, now + 0.28]) {
       for (const frequency of [1046, 1568, 2093]) {
         const bell = this.context.createOscillator();
@@ -282,11 +285,12 @@ export class Ambience {
         variant: "car",
       },
       now,
+      this.streetBus,
     );
   }
 
-  private horn(cue: AmbienceCue, at: number): void {
-    const out = createCueOutput(this.context, this.bus, cue);
+  private horn(cue: AmbienceCue, at: number, destination = this.bus): void {
+    const out = createCueOutput(this.context, destination, cue);
     if (cue.variant === "ferry") {
       const filter = this.context.createBiquadFilter();
       filter.type = "lowpass";
@@ -317,7 +321,7 @@ export class Ambience {
         oscillator.stop(at + 0.45);
       }
     }
-    out.output.connect(this.send);
+    if (destination === this.bus) out.output.connect(this.send);
   }
 
   private crowd(cue: AmbienceCue, at: number): void {

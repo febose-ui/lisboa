@@ -1,0 +1,79 @@
+.game-menu[data-screen="settings"] .game-menu-panel {
+  width: min(100%, 41rem);
+  scrollbar-color: #efbc82 #152f30;
+}
+.game-menu .settings-tabs {
+  display: flex;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+  margin: 0 0 1rem;
+}
+.game-menu .settings-tabs button {
+  flex: auto;
+  text-align: center;
+  font-size: 0.88rem;
+  padding: 0.6rem 0.5rem;
+}
+.game-menu .settings-tabs button[aria-pressed="true"],
+.game-menu .binding-line button[aria-pressed="true"] {
+  color: #0e2929;
+  background: #efbc82;
+}
+.game-menu [data-page] p {
+  color: #c6d8d1;
+  font-size: 0.88rem;
+  line-height: 1.55;
+}
+.game-menu .settings-scales label {
+  min-height: 2.8rem;
+}
+.game-menu .settings-scales label > :first-child {
+  flex: 1;
+}
+.game-menu .settings-scales [data-value] {
+  min-width: 3rem;
+  color: #efbc82;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.game-menu .binding-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.28rem;
+  border-bottom: 1px solid #d5cfab26;
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
+}
+.game-menu .binding-summary {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+.game-menu .binding-summary button,
+.game-menu .binding-line button {
+  padding: 0.42rem;
+  text-align: center;
+  font-size: 0.85rem;
+}
+.game-menu .binding-header {
+  position: sticky;
+  top: 0;
+  background: #152f30;
+  padding-block: 0.72rem;
+  color: #efbc82;
+}
+.game-menu .binding-header span:not(:first-child) {
+  text-align: center;
+}
+.game-menu .binding-line button {
+  scroll-margin-block: 4rem;
+}
+:root[data-reduced-motion="true"] *,
+:root[data-reduced-motion="true"] *::after,
+:root[data-reduced-motion="true"] *::before {
+  animation-duration: 0s !important;
+  transition-duration: 0s !important;
+  scroll-behavior: auto !important;
+}

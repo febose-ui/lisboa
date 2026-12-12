@@ -356,7 +356,15 @@ export interface RadioDeckOptions {
   readonly volume?: number;
 }
 
+// Piecewise linear ramps remain interruptible during rapid tuning. A
+// single setValueCurveAtTime cannot be cancelled reliably on older WebKit.
+export function crossfadeGain(fraction: number, incoming: boolean) {
+  const t = clamp01(fraction);
+  return incoming ? Math.sin((t * Math.PI) / 2) : Math.cos((t * Math.PI) / 2);
+}
+
 interface Slot {
+  readonly startedAt: number;
   readonly station: RadioStation;
   readonly gain: GainNode;
   readonly unsubscribe: () => void;
@@ -422,12 +430,18 @@ export class RadioDeck {
     const station = factory.create();
     const gain = this.context.createGain();
     gain.gain.setValueAtTime(0, now);
-    gain.gain.linearRampToValueAtTime(1, now + this.fadeSeconds);
+    this.fade(gain.gain, now, true, 1);
     gain.connect(this.master);
     const unsubscribe = station.onProgram((segment) => {
       for (const listener of this.listeners) listener(segment);
     });
-    const slot: Slot = { station, gain, unsubscribe, disposeAt: Number.POSITIVE_INFINITY };
+    const slot: Slot = {
+      startedAt: now,
+      station,
+      gain,
+      unsubscribe,
+      disposeAt: Number.POSITIVE_INFINITY,
+    };
     this.slots.push(slot);
     this.active = slot;
     station.start(this.context, gain, now);
@@ -469,8 +483,24 @@ export class RadioDeck {
     this.slots = this.slots.filter((slot) => now < slot.disposeAt);
   }
 
+  private fade(param: AudioParam, now: number, incoming: boolean, peak: number) {
+    for (let i = 1; i <= 16; i++)
+      param.linearRampToValueAtTime(
+        peak * crossfadeGain(i / 16, incoming),
+        now + (this.fadeSeconds * i) / 16,
+      );
+  }
+
   private fadeOut(slot: Slot, now: number): void {
     slot.unsubscribe();
+    // In the pause menu the AudioContext clock stands still. Discard
+    // unheard stations immediately if the player browses the dial.
+    if (now === slot.startedAt) {
+      slot.station.dispose();
+      slot.gain.disconnect();
+      this.slots = this.slots.filter((candidate) => candidate !== slot);
+      return;
+    }
     const param = slot.gain.gain;
     if (typeof param.cancelAndHoldAtTime === "function") {
       param.cancelAndHoldAtTime(now);
@@ -478,7 +508,9 @@ export class RadioDeck {
       param.cancelScheduledValues(now);
       param.setValueAtTime(param.value, now);
     }
-    param.linearRampToValueAtTime(0, now + this.fadeSeconds);
+    const peak =
+      this.fadeSeconds > 0 ? crossfadeGain((now - slot.startedAt) / this.fadeSeconds, true) : 1;
+    this.fade(param, now, false, peak);
     slot.disposeAt = now + this.fadeSeconds + 0.1;
   }
 

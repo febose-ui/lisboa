@@ -6,6 +6,8 @@ import type {
   VehicleState,
   WeatherState,
 } from "../contracts";
+import { createMixer, DEFAULT_MIX, type SoundMix } from "./mixer";
+import { DispatchReceiver, type DispatchLine } from "./dispatch";
 import { Ambience } from "./ambience";
 import { EngineAudio } from "./engine-audio";
 import { EngineModel, idleEngineTelemetry } from "./engine-model";
@@ -43,6 +45,8 @@ interface AudioGraph {
   readonly engine: EngineAudio;
   readonly street: StreetAudio;
   readonly deck: RadioDeck;
+  readonly mixer: ReturnType<typeof createMixer>;
+  readonly dispatch: DispatchReceiver;
 }
 
 const DEFAULT_CLOCK: ClockState = {
@@ -70,7 +74,8 @@ export class AudioSystem {
   private readonly events: EventBus;
   private readonly engineModel = new EngineModel();
   private readonly unsubscribes: (() => void)[] = [];
-  private readonly masterVolume: number;
+  private masterVolume: number;
+  private mix: SoundMix = DEFAULT_MIX;
   private radioVolume: number;
   private graph: AudioGraph | null = null;
   private clockState: ClockState;
@@ -176,12 +181,15 @@ export class AudioSystem {
     analyser.connect(analysisSink).connect(context.destination);
 
     const seed = options.seed ?? "lisboa-audio";
-    const ambience = new Ambience(context, master, {
+    const mixer = createMixer(context, master, this.mix);
+    const dispatch = new DispatchReceiver(context, mixer.dispatch);
+    const ambience = new Ambience(context, mixer.ambience, {
+      streetBus: mixer.street,
       seed,
       origin: options.origin,
     });
-    const engine = new EngineAudio(context, master, { seed });
-    const street = new StreetAudio(context, master);
+    const engine = new EngineAudio(context, mixer.engine, { seed });
+    const street = new StreetAudio(context, mixer.street);
     const deck = new RadioDeck(context, master, { volume: 0, fadeSeconds: 0.8 });
     for (const station of RADIO_STATIONS) deck.register(station);
 
@@ -195,6 +203,8 @@ export class AudioSystem {
       engine,
       street,
       deck,
+      dispatch,
+      mixer,
     };
     setListenerTransform(context, this.listener, this.listenerHeading);
     this.applyRadioVolume();
@@ -215,6 +225,8 @@ export class AudioSystem {
     graph.engine.dispose();
     graph.street.dispose();
     graph.deck.dispose();
+    graph.dispatch.dispose();
+    graph.mixer.dispose();
     graph.master.disconnect();
     graph.compressor.disconnect();
     graph.analyser.disconnect();
@@ -258,9 +270,23 @@ export class AudioSystem {
     return this.lifecycle.resume();
   }
 
+  setMix(mix: SoundMix) {
+    this.mix = mix;
+    this.graph?.mixer.setMix(mix);
+  }
+
+  dispatch(line: DispatchLine) {
+    if (this.lifecycle.state === "running") this.graph?.dispatch.play(line);
+  }
+
   setMasterVolume(value: number): void {
+    this.masterVolume = clamp01(value);
     if (this.graph)
-      this.graph.master.gain.setTargetAtTime(clamp01(value), this.graph.context.currentTime, 0.08);
+      this.graph.master.gain.setTargetAtTime(
+        this.masterVolume,
+        this.graph.context.currentTime,
+        0.08,
+      );
   }
 
   setRadioVolume(value: number): void {
@@ -361,6 +387,7 @@ export class AudioSystem {
       weather: this.clockState.weather,
       inVehicle: this.inVehicle,
       listener: position,
+      heading,
       speedMps: this.inVehicle ? Math.abs(speedMps) : 0,
       shore: street?.shore,
       crowdDensity: street?.crowdDensity,

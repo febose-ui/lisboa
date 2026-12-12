@@ -1,3 +1,6 @@
+import { gameplayCode, PadCommands } from "../player/controls";
+import { settingsControls, settingsNav, settingsPanels, SETTINGS_COPY } from "./settings-controls";
+import "./settings-controls.css";
 import {
   GAME_SETTINGS_KEY,
   MenuGamepad,
@@ -10,7 +13,8 @@ import type { GeoSource } from "../contracts";
 type Screen = "title" | "pause" | "settings" | "credits" | "missions";
 type Copy = readonly [en: string, pt: string];
 
-const WORDS: Readonly<Record<string, Copy>> = {
+export const WORDS: Readonly<Record<string, Copy>> = {
+  ...SETTINGS_COPY,
   newGame: ["New game", "Novo jogo"],
   continue: ["Continue", "Continuar"],
   settings: ["Settings", "Definições"],
@@ -26,26 +30,13 @@ const WORDS: Readonly<Record<string, Copy>> = {
   sensitivity: ["Look sensitivity", "Sensibilidade da câmara"],
   deadzone: ["Controller dead zone", "Zona morta do comando"],
   invert: ["Invert vertical look", "Inverter eixo vertical"],
-  controls: ["Controls", "Controlos"],
-  move: ["Move / steer", "Mover / virar"],
-  look: ["Look", "Olhar"],
-  enter: ["Enter / exit", "Entrar / sair"],
-  action: ["Jump / brake", "Saltar / travar"],
-  sprint: ["Sprint / handbrake", "Correr / travão de mão"],
-  menu: ["Pause / map", "Pausa / mapa"],
-  tune: ["Next radio station", "Próxima estação de rádio"],
-  drag: ["Drag", "Arrastar"],
-  leftStick: ["Left stick", "Analógico esquerdo"],
-  rightStick: ["Right stick", "Analógico direito"],
-  space: ["Space", "Espaço"],
-  startMap: ["Start / Y", "Start / Y"],
   city: ["City", "Cidade"],
   credits: ["Credits", "Créditos"],
   missions: ["Missions", "Missões"],
   sound: ["Sound and radio", "Som e rádio"],
   artwork: [
-    "Original LISBOA game, models, environments and music.",
-    "Jogo, modelos, ambientes e música originais de LISBOA.",
+    "Original LISBOA models, scenery, music and synthesized voices. Rádio Vaga, Rádio Mirante, Linha Noite, Costa Lenta and Pátio.",
+    "Modelos, cenários, música e vozes sintetizadas originais de LISBOA. Rádio Vaga, Rádio Mirante, Linha Noite, Costa Lenta e Pátio.",
   ],
   sources: ["Map and elevation sources", "Fontes cartográficas e de altitude"],
 };
@@ -64,7 +55,6 @@ interface Options {
   readonly onStart: (load: boolean) => void;
   readonly onPause: (paused: boolean) => void;
   readonly onSettings: (settings: GameSettings, field: string) => void;
-  readonly toggleMap: () => void;
   readonly closeMap: () => boolean;
 }
 
@@ -104,6 +94,8 @@ export function createGameShell(options: Options) {
           <h2 data-copy="settings"></h2>
           <button type="button" data-action="back" data-copy="back"></button>
         </header>
+        ${settingsNav}
+        <div data-page="general">
         <div class="game-settings-list">
           <label><span data-copy="language" id="game-language-label"></span>
             <select name="language" aria-labelledby="game-language-label"><option value="en">English</option><option value="pt-PT">Português</option></select>
@@ -116,17 +108,9 @@ export function createGameShell(options: Options) {
           <label><span data-copy="deadzone"></span><input name="deadzone" type="range" min="0.05" max="0.45" step="0.01"></label>
           <label><span data-copy="invert"></span><input name="invertY" type="checkbox"></label>
         </div>
-        <h3 data-copy="controls"></h3>
-        <dl class="game-bindings">
-          <div><dt data-copy="move"></dt><dd>WASD · <span data-copy="leftStick"></span></dd></div>
-          <div><dt data-copy="look"></dt><dd><span data-copy="drag"></span> · <span data-copy="rightStick"></span></dd></div>
-          <div><dt data-copy="enter"></dt><dd>E · X</dd></div>
-          <div><dt data-copy="action"></dt><dd><span data-copy="space"></span> · A</dd></div>
-          <div><dt data-copy="sprint"></dt><dd>Shift · RB / RT</dd></div>
-          <div><dt data-copy="menu"></dt><dd>Esc / M · <span data-copy="startMap"></span></dd></div>
-          <div><dt data-copy="tune"></dt><dd>R</dd></div>
-        </dl>
         <div class="game-city-settings" hidden><h3 data-copy="city"></h3></div>
+        </div>
+        ${settingsPanels}
       </section>
       <section data-view="credits" hidden>
         <header class="game-settings-header">
@@ -186,6 +170,13 @@ export function createGameShell(options: Options) {
     document.getElementById("credits")?.setAttribute("data-moved", "");
   }
   let settings = options.initial;
+  const padCommands = new PadCommands();
+  const remap = settingsControls(panel, (bindings) => {
+    settings = { ...settings, bindings };
+    saveSettings();
+    localize();
+    options.onSettings(settings, "bindings");
+  });
   let savedQuality = options.savedQuality;
   function saveSettings() {
     try {
@@ -213,19 +204,22 @@ export function createGameShell(options: Options) {
         field.checked = Boolean(value);
       else field.value = String(value);
     }
+    remap.sync(settings.bindings, settings.language);
   }
 
   function focusable() {
     const view = views.find(({ dataset }) => dataset.view === screen);
     return [
       ...(view?.querySelectorAll<HTMLElement>("button, input, select, a[href]") ?? []),
-    ].filter((element) => !element.hasAttribute("hidden") && !element.hasAttribute("disabled"));
+    ].filter((element) => !element.closest("[hidden]") && !element.hasAttribute("disabled"));
   }
 
   function show(next?: Screen) {
     if (!screen && next && document.activeElement instanceof HTMLElement)
       priorFocus = document.activeElement;
+    remap.cancel();
     screen = next;
+    dialog.scrollTop = 0;
     panel.hidden = !screen;
     panel.dataset.screen = screen ?? "";
     options.game.dataset.screen = screen ?? "play";
@@ -308,13 +302,19 @@ export function createGameShell(options: Options) {
   window.addEventListener(
     "keydown",
     (event) => {
-      if (event.code === "Escape" && !event.repeat) {
+      if (screen === "settings" && remap.key(event)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        return;
+      }
+      const code = gameplayCode(event.code);
+      if ((screen ? event.code : code) === "Escape" && !event.repeat) {
         event.preventDefault();
         event.stopImmediatePropagation();
         back();
       } else if (
         screen &&
-        (event.code === "KeyM" || event.code === "KeyT" || event.code === "KeyP")
+        (code === "KeyM" || code === "KeyT" || code === "KeyP" || code === "KeyJ")
       )
         event.stopImmediatePropagation();
       else if (screen && event.code === "Tab") {
@@ -359,14 +359,18 @@ export function createGameShell(options: Options) {
       const gamepad = Array.from(navigator.getGamepads?.() ?? []).find(
         (candidate) => candidate?.connected,
       );
-      for (const action of pad.read(gamepad?.buttons ?? [], gamepad?.axes ?? [])) {
+      const buttons = gamepad?.buttons ?? [];
+      const actions = pad.read(buttons, gamepad?.axes ?? []);
+      const captured = screen === "settings" && remap.pad(buttons);
+      const wasPlaying = !screen;
+      const closing = wasPlaying && actions.includes("back") && options.closeMap();
+      for (const edge of padCommands.read(buttons, wasPlaying && !closing, settings.bindings)) {
+        window.dispatchEvent(new KeyboardEvent(edge.type, { code: edge.code, cancelable: true }));
+      }
+      if (wasPlaying || captured) return;
+      for (const action of actions) {
         if (action === "pause") {
           back();
-          continue;
-        }
-        if (!screen) {
-          if (action === "map") options.toggleMap();
-          if (action === "back") options.closeMap();
           continue;
         }
         if (action === "back") {

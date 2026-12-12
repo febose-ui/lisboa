@@ -1,0 +1,174 @@
+import {
+  ACTIONS,
+  CONTROLS,
+  DEFAULT_BINDINGS,
+  allowedKey,
+  assignBinding,
+  keyName,
+  padName,
+  type Bindings,
+  type Control,
+} from "../player/controls";
+import type { GameLanguage } from "./game-settings";
+
+export const SETTINGS_COPY = {
+  general: ["General", "Geral"],
+  accessibility: ["Accessibility", "Acessibilidade"],
+  bindingTitle: ["Bindings", "Comandos"],
+  mixer: ["Audio", "Áudio"],
+  radioVolume: ["Radio", "Rádio"],
+  engineVolume: ["Engine", "Motor"],
+  streetVolume: ["Street sounds", "Sons da rua"],
+  ambienceVolume: ["District ambience", "Ambiente do bairro"],
+  dispatchVolume: ["Police radio", "Rádio da polícia"],
+  swapSticks: ["Swap controller sticks", "Trocar analógicos"],
+  textScale: ["Text size", "Tamanho do texto"],
+  captions: ["Sound captions", "Legendas de sons"],
+  accessibleMarkers: ["Colour-blind friendly radar", "Radar para daltónicos"],
+  reducedMotion: ["Reduce motion", "Reduzir movimento"],
+  cameraShake: ["Camera shake", "Vibração da câmara"],
+  resetBindings: ["Restore defaults", "Repor predefinições"],
+  keyboard: ["Keyboard", "Teclado"],
+  gamepad: ["Controller", "Comando"],
+  command: ["Action", "Ação"],
+  captureKey: ["Press a key", "Prima uma tecla"],
+  captureButton: ["Press a button", "Prima um botão"],
+  remapInfo: [
+    "Choose a key or button, then press its replacement. Used controls swap. Esc cancels.",
+    "Escolha uma tecla ou um botão e prima o novo comando. As atribuições trocam de lugar. Esc cancela.",
+  ],
+  markerHelp: [
+    "Distinct symbols and high contrast on the radar. Motion reduction also stabilises the camera.",
+    "Símbolos distintos e alto contraste no radar. A redução de movimento também estabiliza a câmara.",
+  ],
+  padHelp: [
+    "Left stick moves. Drag or use the right stick to look. Menu controls stay standard.",
+    "Mova-se com o analógico esquerdo. Arraste ou use o direito para olhar. Os menus mantêm os controlos padrão.",
+  ],
+} as const satisfies Record<string, readonly [string, string]>;
+
+export const settingsNav = `<nav class="settings-tabs">${(["general", "accessibility", "mixer", "bindingTitle"] as const).map((tab) => `<button type="button" aria-pressed="${tab === "general"}" data-tab="${tab}" data-copy="${tab}"></button>`).join("")}</nav>`;
+const slider = (key: keyof typeof SETTINGS_COPY, min = 0, max = 1, step = 0.01) =>
+  `<label><span data-copy="${key}"></span><input type="range" min="${min}" max="${max}" step="${step}" name="${key}"><span aria-hidden="true" data-value="${key}"></span></label>`;
+const toggle = (key: keyof typeof SETTINGS_COPY) =>
+  `<label><span data-copy="${key}"></span><input type="checkbox" name="${key}"></label>`;
+export const settingsPanels = `
+  <div data-page="accessibility" hidden>
+    <div class="game-settings-list settings-scales">
+      ${slider("textScale", 0.85, 1.5, 0.05)}
+      ${toggle("captions")}${toggle("accessibleMarkers")}${toggle("reducedMotion")}${toggle("cameraShake")}${toggle("swapSticks")}
+    </div>
+    <p data-copy="markerHelp"></p>
+  </div>
+  <div data-page="mixer" hidden>
+    <div class="game-settings-list settings-scales">
+      ${(["radioVolume", "engineVolume", "streetVolume", "ambienceVolume", "dispatchVolume"] as const).map((key) => slider(key)).join("")}
+    </div>
+  </div>
+  <div data-page="bindingTitle" hidden>
+    <div class="binding-summary"><p data-copy="remapInfo"></p><button type="button" data-action="reset-bindings" data-copy="resetBindings"></button></div>
+    <div class="binding-table">
+      <div class="binding-line binding-header"><span data-copy="command"></span><span data-copy="keyboard"></span><span data-copy="gamepad"></span></div>
+    </div>
+    <p data-copy="padHelp"></p>
+  </div>`;
+
+export function settingsControls(panel: HTMLElement, save: (bindings: Bindings) => void) {
+  const tabs = [...panel.querySelectorAll<HTMLButtonElement>("[data-tab]")];
+  const pages = [...panel.querySelectorAll<HTMLElement>("[data-page]")];
+  const table = panel.querySelector<HTMLElement>(".binding-table")!;
+  const rows = CONTROLS.map((key) => {
+    const row = document.createElement("div");
+    row.className = "binding-line";
+    row.innerHTML = `<span></span><button type="button" data-key="${key}"></button><button type="button" data-pad="${key}"></button>`;
+    table.append(row);
+    return {
+      key,
+      label: row.querySelector("span")!,
+      keyboard: row.querySelector<HTMLButtonElement>("[data-key]")!,
+      gamepad: row.querySelector<HTMLButtonElement>("[data-pad]")!,
+    };
+  });
+  let bindings = DEFAULT_BINDINGS;
+  let pt = false;
+  let waiting: { device: keyof Bindings; key: Control } | undefined;
+  let released = false;
+  function paint() {
+    const index = pt ? 1 : 0;
+    for (const { key, label, keyboard, gamepad } of rows) {
+      label.textContent = ACTIONS[key][index];
+      for (const device of ["keyboard", "gamepad"] as const) {
+        const button = device === "keyboard" ? keyboard : gamepad;
+        const armed = waiting?.device === device && waiting.key === key;
+        button.setAttribute("aria-pressed", String(armed));
+        button.textContent = armed
+          ? SETTINGS_COPY[device === "keyboard" ? "captureKey" : "captureButton"][index]
+          : device === "keyboard"
+            ? keyName(key, pt, bindings)
+            : padName(key, bindings);
+        button.setAttribute(
+          "aria-label",
+          `${label.textContent} · ${SETTINGS_COPY[device][index]} · ${button.textContent}`,
+        );
+      }
+    }
+  }
+  function cancel() {
+    if (!waiting) return;
+    waiting = undefined;
+    paint();
+  }
+  function submit(input: number | string) {
+    if (!waiting) return;
+    const updated = assignBinding(bindings, waiting.key, input);
+    waiting = undefined;
+    save(updated);
+  }
+  panel.addEventListener("click", (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLButtonElement)) return;
+    const { tab, key, pad, action } = target.dataset;
+    if (tab) {
+      cancel();
+      for (const button of tabs) button.setAttribute("aria-pressed", String(button === target));
+      for (const page of pages) page.hidden = page.dataset.page !== tab;
+    } else if (action === "reset-bindings") {
+      cancel();
+      save(DEFAULT_BINDINGS);
+    } else if (key || pad) {
+      const row = (key || pad) as Control;
+      const device = key ? "keyboard" : "gamepad";
+      if (waiting?.key === row && waiting.device === device) return cancel();
+      waiting = { key: row, device };
+      released = false;
+      paint();
+    } else cancel();
+  });
+  return {
+    cancel,
+    sync(value: Bindings, language: GameLanguage) {
+      bindings = value;
+      pt = language === "pt-PT";
+      paint();
+      for (const output of panel.querySelectorAll<HTMLElement>("[data-value]")) {
+        const input = panel.querySelector<HTMLInputElement>(`[name="${output.dataset.value}"]`)!;
+        output.textContent = Math.round(input.valueAsNumber * 100) + "%";
+      }
+    },
+    key(event: KeyboardEvent) {
+      if (!waiting) return false;
+      if (event.code === "Escape") cancel();
+      else if (waiting.device === "keyboard" && !event.repeat && allowedKey(event.code))
+        submit(event.code);
+      return true;
+    },
+    pad(buttons: readonly { pressed: boolean }[]) {
+      if (!waiting) return false;
+      const id = buttons.findIndex((b) => b.pressed);
+      if (id === -1) released = true;
+      else if (released && waiting.device === "gamepad") submit(id);
+      else if (released && id === 1) cancel();
+      return true;
+    },
+  };
+}

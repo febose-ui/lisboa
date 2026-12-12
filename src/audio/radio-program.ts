@@ -44,7 +44,7 @@ interface RadioFormat {
   readonly name: string;
   readonly frequencyMhz: number;
   readonly tagline: string;
-  readonly arrangement: "synth" | "fado" | "club";
+  readonly arrangement: "synth" | "fado" | "club" | "tide" | "swing";
   readonly songs: readonly Song[];
   readonly dj: readonly string[];
 }
@@ -141,6 +141,32 @@ export const RADIO_FORMATS = [
     ],
     dj: ["Linha Noite, cento e quatro ponto dois.", "Ainda há luzes acesas no Cais."],
   },
+  {
+    id: "costa",
+    name: "Costa Lenta",
+    frequencyMhz: 87.9,
+    tagline: "O som da vazante",
+    arrangement: "tide",
+    songs: [
+      { title: "Farol de Papel", bpm: 64, seedSalt: "farol" },
+      { title: "Espelho de Água", bpm: 72, seedSalt: "espelho" },
+      { title: "Luz de Bombordo", bpm: 59, seedSalt: "bombordo" },
+    ],
+    dj: ["Costa Lenta. Agora só se ouve o cais.", "Mais uma viagem até à foz."],
+  },
+  {
+    id: "patio",
+    name: "Pátio",
+    frequencyMhz: 101.5,
+    tagline: "A festa no largo",
+    arrangement: "swing",
+    songs: [
+      { title: "Mesa para Cinco", bpm: 110, seedSalt: "mesa" },
+      { title: "Sábado no Mercado", bpm: 117, seedSalt: "mercado" },
+      { title: "Janela Aberta", bpm: 106, seedSalt: "aberta" },
+    ],
+    dj: ["Na Pátio, a rua é nossa.", "Abram as janelas. Hoje há baile no largo."],
+  },
 ] as const satisfies readonly RadioFormat[];
 
 export const RADIO_STATION = RADIO_FORMATS[0];
@@ -189,6 +215,61 @@ function buildFadoNotes(start: number, bars: number, beat: number, random: Rando
   return notes.sort((a, b) => a.at - b.at);
 }
 
+// Slow, suspended ninths and a high bell answer on Costa Lenta. Pátio
+// uses a walking bass, offbeat chords and the last triplet of each beat.
+function buildQuayNotes(
+  start: number,
+  bars: number,
+  beat: number,
+  random: RandomSource,
+  swing: boolean,
+) {
+  const notes: RadioNote[] = [];
+  const chords = swing
+    ? [
+        [41, 57, 60, 64],
+        [43, 58, 62, 65],
+        [48, 58, 62, 64],
+        [45, 55, 60, 64],
+      ]
+    : [
+        [38, 57, 64, 65],
+        [34, 53, 60, 62],
+        [41, 57, 60, 67],
+        [36, 55, 62, 65],
+      ];
+  for (let i = 0; i < bars; i++) {
+    const chord = chords[i % 4]!;
+    const add = (voice: RadioVoice, midi: number, offset: number, length: number, gain: number) => {
+      notes.push({
+        voice,
+        midi,
+        at: start + (i * 4 + offset) * beat,
+        duration: length * beat,
+        gain,
+      });
+    };
+    if (swing) {
+      for (const [b, pitch] of [0, 7, 12, random.pick([5, 9, 10])].entries()) {
+        add("bass", chord[0]! + pitch, b, 0.83, 0.15);
+        add(b % 2 ? "snare" : "kick", 55, b, 0.22, 0.075);
+        add("hat", 72, b + 2 / 3, 0.09, 0.037);
+      }
+      for (const b of [2 / 3, 2 + 2 / 3])
+        for (const midi of chord.slice(1)) add("pluck", midi, b, 0.57, 0.073);
+      if (i % 4 !== 3)
+        for (const b of [1, 1 + 2 / 3, 2, 3 + 2 / 3])
+          add("lead", random.pick(chord.slice(1)) + 12, b, 0.36, 0.069);
+    } else {
+      add("bass", chord[0]!, 0, 3.8, 0.086);
+      for (const midi of chord.slice(1)) add("pad", midi, 0, 4, 0.065);
+      for (const b of i % 2 ? [0.5, 1.25, 2] : [0, 2.5])
+        add("bell", random.pick(chord.slice(1)) + 12, b, 1.45, 0.086);
+    }
+  }
+  return notes.sort((a, b) => a.at - b.at);
+}
+
 function buildSongNotes(
   startsAt: number,
   endsAt: number,
@@ -199,8 +280,10 @@ function buildSongNotes(
   const duration = endsAt - startsAt;
   const beat = 60 / bpm;
   const bar = beat * 4;
-  const bars = Math.max(1, Math.floor(duration / bar));
+  const bars = Math.max(1, Math.floor(duration / bar + 1e-8));
   if (arrangement === "fado") return buildFadoNotes(startsAt, bars, beat, random);
+  if (arrangement === "tide" || arrangement === "swing")
+    return buildQuayNotes(startsAt, bars, beat, random, arrangement === "swing");
   const club = arrangement === "club";
   const notes: RadioNote[] = [];
 
@@ -378,7 +461,9 @@ export class RadioProgram {
       const { name, songs, arrangement } = this.format;
       const song = songs[this.songIndex % songs.length]!;
       this.songIndex += 1;
-      const duration = this.random.between(46, 66);
+      // End on a complete bar, avoiding silent fragments before an ad.
+      const bar = 240 / song.bpm;
+      const duration = Math.round(this.random.between(46, 66) / bar) * bar;
       const endsAt = startsAt + duration;
       this.cursor = endsAt;
       return {

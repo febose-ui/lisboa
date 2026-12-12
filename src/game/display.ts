@@ -1,3 +1,5 @@
+import { CITY_CHOICES } from "../ui/play-labels";
+import { useBindings } from "../player/controls";
 import type { GameRuntime } from "./runtime";
 import { automaticQuality, createQualityPicker, createRenderScale } from "./render-scale";
 import type { GameShell } from "../ui/game-shell";
@@ -88,7 +90,21 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
   function applyGameSettings(settings: GameSettings) {
     const { language } = settings;
     options.setLanguage(language);
+    useBindings(settings.bindings);
+    const root = document.documentElement;
+    root.style.fontSize = settings.textScale * 100 + "%";
+    root.dataset.reducedMotion = String(
+      settings.reducedMotion || window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    );
+    root.dataset.cameraShake = String(settings.cameraShake);
+    root.dataset.accessibleMarkers = String(settings.accessibleMarkers);
+    root.dataset.captions = String(settings.captions);
+    if (inputSource) {
+      inputSource.gamepadCommands = true;
+      inputSource.swapSticks = settings.swapSticks;
+    }
     audio?.setVolume(settings.volume);
+    audio?.setMix(settings);
     audio?.setLanguage(language);
     roadMap?.setLanguage(language);
     missions?.setLanguage(language);
@@ -110,38 +126,14 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
         mode.getAttribute("aria-pressed") === "true"
           ? tr("Street view", "Vista de rua")
           : tr("City view", "Vista da cidade");
-    const cityOptions = [
-      [
-        "time-mode",
-        "Time of day",
-        "Hora do dia",
-        [
-          ["Morning", "Manhã"],
-          ["Afternoon", "Tarde"],
-          ["Sunset", "Pôr do sol"],
-          ["Night", "Noite"],
-        ],
-      ],
-      [
-        "weather-mode",
-        "Weather",
-        "Meteorologia",
-        [
-          ["Clear", "Limpo"],
-          ["Cloudy", "Nublado"],
-          ["Rain", "Chuva"],
-          ["Fog", "Nevoeiro"],
-        ],
-      ],
-    ] as const;
-    for (const [id, en, pt, choices] of cityOptions) {
+    for (const [id, { label, options }] of Object.entries(CITY_CHOICES)) {
       const field = document.querySelector<HTMLSelectElement>(`#${id}`);
       if (!field) continue;
-      field.setAttribute("aria-label", tr(en, pt));
-      choices.forEach(([en, pt], index) => {
-        const option = field.options[index];
+      field.setAttribute("aria-label", tr(label[0], label[1]));
+      for (const [value, [en, pt]] of Object.entries(options)) {
+        const option = field.querySelector<HTMLOptionElement>(`option[value="${value}"]`);
         if (option) option.textContent = tr(en, pt);
-      });
+      }
     }
     const creditsLabel = document.querySelector("#credits summary");
     if (creditsLabel)
@@ -180,7 +172,6 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
         if (field === "quality") automatic = false;
         applyGameSettings(settings);
       },
-      toggleMap: () => void roadMap?.toggle(),
       closeMap() {
         if (!roadMap?.open && !roadMap?.phoneOpen) return false;
         roadMap.close();

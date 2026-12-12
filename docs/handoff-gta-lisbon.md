@@ -100,7 +100,8 @@ Earlier gameplay checks and the separate five-star pursuit use live traffic.
 | D6 Safe landings and first drive      | done  | `773554a`      |
 | D7 Low Tide and the noticeboard       | done  | `cfc2ff5`      |
 | D8 Neighbourhood services             | done  | `bb47a40`      |
-| D9 Daylight and weather               | done  | `pending hash` |
+| D9 Daylight and weather               | done  | `6303df4`      |
+| D10 Radio and district sound          | done  | `pending hash` |
 
 ## C14 runtime structure
 
@@ -264,6 +265,14 @@ The [30-minute run](screenshots/r8/d9/README.md) recorded 1,806.6 seconds of rea
 
 [Browser evidence](screenshots/r8/d9/). Integrated checks passed lint, formatting and build. Vitest recorded 947 passed (947). Fixture, Lisbon and Bica recorded 1643/194/402 frames with zero console or page errors.
 
+## D10 Radio and district sound
+
+Costa Lenta and Pátio join the three original stations. Five mixer controls cover ambience, music and effects. Police dispatch has English and Portuguese captions.
+
+`node tools/play/audio.mjs` verified five stations, manual audio activation, keyboard volume controls, dispatch captions in both locales and continuous crossfades without browser errors. The browser check used one audio context after a gesture and none before it. The complete words appear in captions. Spoken dispatch is synthesised and stylised. The mixer and remapping controls share the settings UI.
+
+[Browser evidence](screenshots/r8/d10/). Integrated checks passed lint, formatting and build. Vitest recorded 949 passed (949). Fixture, Lisbon and Bica recorded 1132/123/516 frames with zero console or page errors.
+
 ## Known issues
 
 - Lisbon smoke on SwiftShader is CPU-starved when run right after another smoke; rerun passes.
@@ -280,4 +289,4 @@ The [30-minute run](screenshots/r8/d9/README.md) recorded 1,806.6 seconds of rea
 
 ## Next
 
-D10 audio, then the Almada approach and accessibility settings.
+D11 Almada, D12 accessibility, then packaging and the combined playthrough.

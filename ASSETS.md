@@ -146,3 +146,5 @@ D7 adds the original Low Tide story, bilingual captions, noticeboard art, map pi
 D8 uses original room geometry, jackets, counter displays and signage for Tasca da Candeia, Linha do Chiado, Folha do Rossio and Oficina Pistão.
 
 D9 adds original procedural umbrella and wiper geometry and wet-weather shading.
+
+D10 adds original synthesized music for Costa Lenta 87.9 and Pátio 101.5, wind, crowd and fado textures, and original stylised Portuguese radio syllables. No imported recordings.
