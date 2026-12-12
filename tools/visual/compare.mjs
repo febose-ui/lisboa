@@ -23,13 +23,19 @@ const source = (await readFile("tools/visual/diff-math.mjs", "utf8"))
   .replace(/^export function /gm, "function ")
   .replace(/^export const /gm, "const ");
 
-const baselineFiles = new Set((await readdir(baselineDir)).filter((name) => name.endsWith(".png")));
-const candidateFiles = new Set(
-  (await readdir(candidateDir)).filter((name) => name.endsWith(".png")),
-);
-const names = [...baselineFiles].filter((name) => candidateFiles.has(name)).sort();
-const missingInCandidate = [...baselineFiles].filter((name) => !candidateFiles.has(name)).sort();
-const extraInCandidate = [...candidateFiles].filter((name) => !baselineFiles.has(name)).sort();
+const imagePattern = /\.(png|jpe?g|webp)$/i;
+const stemOf = (name) => name.replace(imagePattern, "");
+const toStemMap = (files) =>
+  new Map(files.filter((name) => imagePattern.test(name)).map((name) => [stemOf(name), name]));
+const baselineFiles = toStemMap(await readdir(baselineDir));
+const candidateFiles = toStemMap(await readdir(candidateDir));
+const names = [...baselineFiles.keys()].filter((name) => candidateFiles.has(name)).sort();
+const missingInCandidate = [...baselineFiles.keys()]
+  .filter((name) => !candidateFiles.has(name))
+  .sort();
+const extraInCandidate = [...candidateFiles.keys()]
+  .filter((name) => !baselineFiles.has(name))
+  .sort();
 await mkdir(outDir, { recursive: true });
 
 const browser = await chromium.launch();
@@ -44,13 +50,25 @@ await page.evaluate((mathSource) => {
 
 const rows = [];
 for (const name of names) {
-  const before = await readFile(join(baselineDir, name), "base64");
-  const after = await readFile(join(candidateDir, name), "base64");
+  const beforeName = baselineFiles.get(name);
+  const afterName = candidateFiles.get(name);
+  const beforeType = beforeName.endsWith(".png")
+    ? "image/png"
+    : beforeName.endsWith(".webp")
+      ? "image/webp"
+      : "image/jpeg";
+  const afterType = afterName.endsWith(".png")
+    ? "image/png"
+    : afterName.endsWith(".webp")
+      ? "image/webp"
+      : "image/jpeg";
+  const before = await readFile(join(baselineDir, beforeName), "base64");
+  const after = await readFile(join(candidateDir, afterName), "base64");
   const result = await page.evaluate(
-    async ({ beforeData, afterData, viewName }) => {
-      async function decode(data) {
+    async ({ beforeData, afterData, viewName, beforeType, afterType }) => {
+      async function decode(data, type) {
         const bytes = Uint8Array.from(atob(data), (character) => character.charCodeAt(0));
-        const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+        const bitmap = await createImageBitmap(new Blob([bytes], { type }));
         const canvas = document.createElement("canvas");
         canvas.width = bitmap.width;
         canvas.height = bitmap.height;
@@ -59,10 +77,23 @@ for (const name of names) {
         bitmap.close();
         return { canvas, image: context.getImageData(0, 0, canvas.width, canvas.height) };
       }
-      const first = await decode(beforeData);
-      const second = await decode(afterData);
+      const first = await decode(beforeData, beforeType);
+      const second = await decode(afterData, afterType);
+      const downsample = (decoded) => {
+        const scale = 0.5;
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(decoded.canvas.width * scale));
+        canvas.height = Math.max(1, Math.round(decoded.canvas.height * scale));
+        const context = canvas.getContext("2d", { willReadFrequently: true });
+        context.imageSmoothingEnabled = true;
+        context.imageSmoothingQuality = "high";
+        context.drawImage(decoded.canvas, 0, 0, canvas.width, canvas.height);
+        return context.getImageData(0, 0, canvas.width, canvas.height);
+      };
       const api = window.__lisboaVisualDiff;
-      const metrics = api.compareVisual(first.image, second.image);
+      // Compression-resistant structural metrics are measured at half resolution.
+      // Full-resolution images are still kept for the visual diff and review sheet.
+      const metrics = api.compareVisual(downsample(first), downsample(second));
       const diffCanvas = document.createElement("canvas");
       diffCanvas.width = first.canvas.width;
       diffCanvas.height = first.canvas.height;
@@ -79,16 +110,13 @@ for (const name of names) {
       });
       return { metrics, diffPng: diffCanvas.toDataURL("image/png") };
     },
-    { beforeData: before, afterData: after, viewName: name },
+    { beforeData: before, afterData: after, viewName: name, beforeType, afterType },
   );
   await writeFile(
-    join(outDir, `${name.replace(/\.png$/, "")}-diff.png`),
+    join(outDir, `${name}-diff.png`),
     Buffer.from(result.diffPng.split(",")[1], "base64"),
   );
-  const overrides =
-    thresholds.viewOverrides?.[name] ??
-    thresholds.viewOverrides?.[name.replace(/\.png$/, "")] ??
-    {};
+  const overrides = thresholds.viewOverrides?.[name] ?? {};
   const limits = { ...policy, ...overrides };
   const failures = [];
   if (result.metrics.lumaCorrelation < limits.lumaCorrelationMin)

@@ -108,6 +108,10 @@ export function installQA(
     /** Freezes or resumes simulation, clock, crowd and traffic motion for deterministic captures. */
     freeze(frozen = true) {
       play.qaFrozen = Boolean(frozen);
+      // Water, clouds, rain and animated emissives use the monotonic clock.
+      // Pin its phase as well as stopping it, otherwise every capture freezes
+      // at a different wave position and pixel comparisons are meaningless.
+      if (play.qaFrozen) clock.setElapsedSeconds(240);
       return play.qaFrozen;
     },
     get frozen() {
