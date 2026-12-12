@@ -12,8 +12,11 @@
 | Lead (R8, `overnight/gta-lisbon-dec11-r8`) | 2026-12-12 08:14 | R8 integration, Almada pipeline, main, global tooling, QA, documentation and verification |
 | Lead (R8 transit) | 2026-12-12 08:31 | src/transit/lisbon, tools/osm and 28E verification |
 | Lead (R8 crowd) | 2026-12-12 08:36 | src/ai/peds, photographer pose and fleet capture |
+| Lead (R8 controls) | 2026-12-12 08:55 | src/player, game, missions, HUD, input hints and browser checks |
 
 ## Handoff log
+
+- R8 (2026-12-12 08:55) E1 Shared rails on the 28E. Integrated checks passed lint, formatting and build. Vitest recorded 952 passed (952). Fixture, Lisbon and Bica recorded 865/162/533 frames with zero console or page errors. Check remapped actions on HUD notices, photo jobs and map prompts.
 
 - R8 (2026-12-12 08:55) D4+ Fleet and driving views. Integrated checks passed lint, formatting and build. Vitest recorded 952 passed (952). Fixture, Lisbon and Bica recorded 775/203/582 frames with zero console or page errors. Shared-track tram separation and follow-up checks on input remapping.
 

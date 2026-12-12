@@ -109,7 +109,8 @@ Earlier gameplay checks and the separate five-star pursuit use live traffic.
 | D13 Offline build and cinematic capture  | done  | `4d57136`      |
 | D14 Browser playthrough                  | done  | `0cabbaa`      |
 | D3+ Belém street life                    | done  | `78b06d2`      |
-| D4+ Fleet and driving views              | done  | `pending hash` |
+| D4+ Fleet and driving views              | done  | `11640cf`      |
+| E1 Shared rails on the 28E               | done  | `pending hash` |
 
 ## C14 runtime structure
 
@@ -335,12 +336,19 @@ A boxy saloon joins the compact fleet. Paint and body style persist in the garag
 
 [Browser evidence](screenshots/r8/fleet/). Integrated checks passed lint, formatting and build. Vitest recorded 952 passed (952). Fixture, Lisbon and Bica recorded 775/203/582 frames with zero console or page errors.
 
+## E1 Shared rails on the 28E
+
+Trams now wait outside occupied single track, reversing loops and crossing points. The existing slow fallback for blocked road traffic cannot bypass these limits.
+
+A three-hour replay of six production trams at 0.1 s per step originally found 112 overlapping pairs of bodies across sampled frames, first at 325.2 s. The new limits produced no overlaps and a longest standstill of 34 s on the same route. A separate six-hour simulation injected parked cars and temporary obstructions. All six trams passed seven laps with no overlap. The optional `LISBOA_TRANSIT_SOAK=1 npx vitest run src/transit/lisbon src/ai/peds` ran 33 tests. Ordinary tests retain the shorter full-loop regression. The limits are specific to this route and assume the seam is clear of crossings. All six Low Tide missions and the replay passed again in Chromium with €1,050 retained. All six e2e scenarios passed.
+
+[Browser evidence](screenshots/r8/e1/). Integrated checks passed lint, formatting and build. Vitest recorded 952 passed (952). Fixture, Lisbon and Bica recorded 865/162/533 frames with zero console or page errors.
+
 ## Known issues
 
 - Lisbon smoke on SwiftShader is CPU-starved when run right after another smoke; rerun passes.
 - Legacy packs stop at the toll barrier. The supplementary Almada pack covers the bridge approach only.
-- Trams on single-track sections can overlap a tram running the other way (both directions use
-  their own mapped track where OSM has two). Transit retains its slow fallback when a traffic car obstructs a shared track.
+- The 28E still uses slow forward motion to clear soft traffic obstructions. Occupied track limits take priority.
 - Elevador da Glória is shown in service; OSM marks it out of use since the 3 Sep 2025 accident.
   It is presented as everyday heritage transport only — no mission or destruction involves it.
 - Lisbon smoke frame counts vary 130–260 on SwiftShader depending on machine load; G11 measures
@@ -349,4 +357,4 @@ A boxy saloon joins the compact fleet. Paint and body style persist in the garag
 
 ## Next
 
-Shared-track tram separation and follow-up checks on input remapping.
+Check remapped actions on HUD notices, photo jobs and map prompts.

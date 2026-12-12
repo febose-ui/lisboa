@@ -31,7 +31,17 @@ export interface LineCarInit {
   readonly direction: 1 | -1;
 }
 
+/** Two distances on a forward loop can traverse the very same rails. */
+export interface TrackBlock {
+  readonly start: number;
+  readonly end: number;
+  readonly otherStart: number;
+  readonly otherEnd: number;
+}
+
 export interface LineServiceOptions {
+  /** Occupancy limits for a forward loop, away from its seam. */
+  readonly blocks?: readonly TrackBlock[];
   readonly path: LinePath;
   readonly stations: readonly LineStation[];
   readonly cars: readonly LineCarInit[];
@@ -127,6 +137,33 @@ export function createLineService(options: LineServiceOptions) {
   }
   for (const car of cars) place(car);
 
+  // Build two directed approaches to each crossing. This is separate from
+  // road traffic clearance, so a held car can never creep past a red signal.
+  const signals = (loop ? options.blocks : undefined)
+    ?.flatMap(({ start, end, otherStart, otherEnd }) => [
+      { entry: start, from: otherStart, to: otherEnd },
+      { entry: otherStart, from: start, to: end },
+    ])
+    .sort((a, b) => a.entry - b.entry);
+
+  function trackClearance(car: LineCar, lookahead: number) {
+    if (!signals) return Infinity;
+    for (const signal of signals) {
+      const ahead = signal.entry - car.distance;
+      if (ahead < 0) continue;
+      if (ahead > lookahead) break;
+      for (const other of cars) {
+        if (other === car) continue;
+        if (other.distance >= signal.from && other.distance <= signal.to) return ahead;
+        // The closer nose gets priority on approach. Break ties by vehicle
+        // identity so that two trams braking together cannot both wait.
+        const rival = signal.from - other.distance;
+        if (rival > 0 && (rival < ahead || (rival === ahead && other.id < car.id))) return ahead;
+      }
+    }
+    return Infinity;
+  }
+
   function nextStation(car: LineCar) {
     if (car.direction > 0) {
       const ahead = stations.find((s) => s.distance > car.distance - 0.5 && s !== car.lastStation);
@@ -211,7 +248,7 @@ export function createLineService(options: LineServiceOptions) {
         : Infinity;
       const brakingDistance = (car.speed * car.speed) / (2 * decelMps2);
       const lookahead = brakingDistance + stopGap + 12;
-      const hard = clearance(car, obstacles, lookahead);
+      const hard = Math.min(clearance(car, obstacles, lookahead), trackClearance(car, lookahead));
       const yielding = car.creep <= 0 && soft.length ? clearance(car, soft, lookahead) : Infinity;
       const free = Math.min(hard, yielding);
       if (yielding < hard && yielding < 1 && car.speed < 0.2) car.heldBySoft += dt;
@@ -233,7 +270,7 @@ export function createLineService(options: LineServiceOptions) {
       car.distance = loop
         ? wrap(car.distance + move)
         : Math.min(length, Math.max(0, car.distance + move * car.direction));
-      if (target && toStop - move < 0.35 && car.speed < 0.6) {
+      if (target && (!signals || toStop <= free) && toStop - move < 0.35 && car.speed < 0.6) {
         car.distance = target.distance;
         car.speed = 0;
         car.station = target;

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { TerrainSampler, Vec2, Vec3 } from "../../contracts";
 import lines from "./lines.json";
+import trackBlocks from "./tram-blocks.json";
 import {
   createLineService,
   polylinePath,
@@ -65,6 +66,31 @@ interface Line {
 }
 
 export const TRAM_28E = lines.tram28;
+
+export function tramService(tramPath = polylinePath(TRAM_28E.points)) {
+  return createLineService({
+    blocks: trackBlocks.blocks,
+    path: tramPath,
+    loop: true,
+    stations: TRAM_28E.stations,
+    // Spread over the loop so a tram passes a stop every few minutes.
+    cars: [0, 0.17, 0.34, 0.5, 0.67, 0.84].map((f, i) => ({
+      id: `28e-${i + 1}`,
+      distance: tramPath.length * f,
+      direction: 1 as const,
+    })),
+    cruiseMps: 6.5,
+    accelMps2: 0.9,
+    decelMps2: 1.5,
+    dwellSeconds: 10,
+    terminalDwellSeconds: 25,
+    // The mapped tracks are the rails: no lateral lane offset.
+    laneOffset: 0,
+    trackHalfWidth: 1.6,
+    stopGap: TRAM_HALF_LENGTH + 2.4,
+  });
+}
+
 export const GLORIA = lines.gloria;
 export const FERRY_TERMINALS = lines.terminals;
 export const MIRADOUROS = lines.miradouros;
@@ -156,7 +182,6 @@ export function createLisbonTransit(
     const side = TRAM_HALF_WIDTH + 2.4;
     return { x: point.x - point.tz * side, z: point.z + point.tx * side };
   });
-  const tramLength = tramPath.length;
   const tram: Line = {
     key: "tram-28e",
     label: "Tram 28E",
@@ -164,26 +189,7 @@ export function createLisbonTransit(
     halfLength: TRAM_HALF_LENGTH,
     halfWidth: TRAM_HALF_WIDTH,
     halfHeight: 1.6,
-    service: createLineService({
-      path: tramPath,
-      loop: true,
-      stations: tramStations,
-      // Spread over the loop so a tram passes a stop every few minutes.
-      cars: [0, 0.17, 0.34, 0.5, 0.67, 0.84].map((f, i) => ({
-        id: `28e-${i + 1}`,
-        distance: tramLength * f,
-        direction: 1 as const,
-      })),
-      cruiseMps: 6.5,
-      accelMps2: 0.9,
-      decelMps2: 1.5,
-      dwellSeconds: 10,
-      terminalDwellSeconds: 25,
-      // The mapped tracks are the rails: no lateral lane offset.
-      laneOffset: 0,
-      trackHalfWidth: 1.6,
-      stopGap: TRAM_HALF_LENGTH + 2.4,
-    }),
+    service: tramService(tramPath),
     vehicles: [],
   };
   for (const car of tram.service.cars)
