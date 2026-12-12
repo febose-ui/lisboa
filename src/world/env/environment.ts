@@ -309,7 +309,7 @@ export class TagusEnvironment {
 
     this.hemisphere.color.copy(palette.zenith).lerp(palette.horizon, 0.55);
     this.hemisphere.groundColor.copy(palette.ground);
-    this.hemisphere.intensity = 0.24 + 1.02 * palette.daylight + resolved.cloudCover * 0.2;
+    this.hemisphere.intensity = 0.19 + 0.78 * palette.daylight + resolved.cloudCover * 0.34;
     this.ambient.color.set("#22334f").lerp(this.moonlitAmbient, palette.night);
     this.ambient.intensity = 0.09 + 0.1 * palette.night;
 

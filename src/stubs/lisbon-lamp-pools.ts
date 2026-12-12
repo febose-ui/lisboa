@@ -112,10 +112,10 @@ export function createStreetLighting() {
               wall
                 ? `
             glow *= 1.0-smoothstep(0.5,6.0,abs(heightAbove-3.6));
-            totalEmissiveRadiance += diffuseColor.rgb*vec3(0.32,0.155,0.058)*glow;`
+            totalEmissiveRadiance += diffuseColor.rgb*vec3(0.43,0.205,0.071)*glow;`
                 : `
             glow *= 1.0-smoothstep(2.0,6.0,abs(heightAbove));
-            totalEmissiveRadiance += (min(diffuseColor.rgb,vec3(0.28))+0.052)*vec3(0.38,0.215,0.098)*glow;
+            totalEmissiveRadiance += (min(diffuseColor.rgb,vec3(0.28))+0.052)*vec3(0.50,0.275,0.115)*glow;
             totalEmissiveRadiance += (min(diffuseColor.rgb,vec3(0.09))+0.031)*vec3(0.075,0.103,0.163)*streetNight;`
             }
           }

@@ -287,7 +287,7 @@ export function sunLight(
   const transmission = (1 - 0.72 * cloud) * (1 - 0.4 * fog) * (1 - 0.35 * rain);
   const altitudeGain = Math.pow(clamp(sine, 0, 1), 0.42);
   return {
-    intensity: 2.9 * daylight * altitudeGain * transmission,
+    intensity: 3.45 * daylight * altitudeGain * transmission,
     color: sunColor(altitudeDeg),
     daylight: smoothstep(-8, 2, altitudeDeg),
   };

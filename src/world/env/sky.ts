@@ -60,8 +60,8 @@ const ZENITH_STOPS: readonly GradientStop[] = [
   { altitude: -8, color: "#071023" },
   { altitude: -2, color: "#152646" },
   { altitude: 4, color: "#2c4f7c" },
-  { altitude: 12, color: "#3f74b4" },
-  { altitude: 90, color: "#2f66a8" },
+  { altitude: 12, color: "#3470ba" },
+  { altitude: 90, color: "#235fa9" },
 ];
 
 const HORIZON_STOPS: readonly GradientStop[] = [
@@ -70,8 +70,8 @@ const HORIZON_STOPS: readonly GradientStop[] = [
   { altitude: -2, color: "#3a3141" },
   { altitude: 3, color: "#9c6247" },
   { altitude: 8, color: "#dfa277" },
-  { altitude: 18, color: "#c9d6df" },
-  { altitude: 90, color: "#bed3e6" },
+  { altitude: 18, color: "#c1d1dc" },
+  { altitude: 90, color: "#b7cde0" },
 ];
 
 const GROUND_STOPS: readonly GradientStop[] = [
@@ -257,13 +257,20 @@ const SKY_FRAGMENT = /* glsl */ `
     // read as ice cloud rather than another layer of cumulus.
     if (direction.y > 0.09) {
       vec2 projected = direction.xz / max(direction.y + 0.16, 0.18);
-      vec2 cirrusUV = projected * vec2(0.075, 0.62) + vec2(uTime * 0.00042, 0.0);
+      // Domain-warp the streaks and gate them into separate patches. Real Lisbon
+      // cirrus is wind-combed, but it is never a set of parallel global bands.
+      vec2 warpField = texture2D(uWeatherDetail, projected * 0.026 + vec2(0.17, 0.43)).rg - 0.5;
+      vec2 cirrusUV = projected * vec2(0.105, 0.36) + warpField * vec2(0.19, 0.11)
+        + vec2(uTime * 0.00038, uTime * 0.00005);
       float veil = texture2D(uWeatherDetail, cirrusUV).b;
-      float filaments = texture2D(uWeatherDetail, cirrusUV * vec2(1.0, 3.7) + 0.31).a;
-      float cirrus = smoothstep(0.50, 0.78, veil * 0.68 + filaments * 0.32);
+      float filaments = texture2D(uWeatherDetail,
+        cirrusUV * vec2(1.35, 4.2) + warpField * 0.23 + 0.31).a;
+      float patches = texture2D(uWeatherDetail, projected * 0.018 + vec2(0.61, 0.09)).b;
+      float cirrus = smoothstep(0.55, 0.84, veil * 0.54 + filaments * 0.46)
+        * smoothstep(0.28, 0.63, patches);
       cirrus *= smoothstep(0.09, 0.28, direction.y) * (1.0 - smoothstep(0.74, 1.0, uCloudCover));
       vec3 ice = mix(uSkyHorizon, vec3(0.91, 0.95, 1.0), 0.72) + uSunTint * pow(mu, 6.0) * 0.10;
-      colour = mix(colour, ice, cirrus * 0.16 * uDaylight);
+      colour = mix(colour, ice, cirrus * 0.13 * uDaylight);
     }
 
     // Horizon haze from fog or river mist.

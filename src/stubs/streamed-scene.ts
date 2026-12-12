@@ -580,7 +580,7 @@ export async function createStreamedScene(
       if (streetGlow) {
         streetGlow.color.set("#849cce").lerp(sunsetSky, sunset);
         streetGlow.groundColor.set("#ad8469").lerp(sunsetBounce, sunset);
-        streetGlow.intensity = 0.69 * Math.max(0, 1 - daylight) ** 0.85 + 0.86 * sunset;
+        streetGlow.intensity = 0.43 * Math.max(0, 1 - daylight) ** 0.9 + 0.76 * sunset;
       }
       return buildingStyle.night.value;
     },
