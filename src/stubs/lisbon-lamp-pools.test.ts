@@ -37,13 +37,13 @@ const block = (reverse = false) => {
 describe("street lanterns", () => {
   it.each([true, false])("mounts above the footway, facing the street, winding %s", (reverse) => {
     const fixtures = wallLanterns(block(reverse), [], ground);
-    expect(fixtures).toHaveLength(3);
+    expect(fixtures).toHaveLength(4);
     for (const light of fixtures) {
       expect(light.z).toBe(0);
       expect(Math.cos(light.yaw)).toBeCloseTo(-1);
       expect(light.y).toBe(14);
     }
-    expect(wallLanterns(block(reverse), [[35, -3, 1]], ground)).toHaveLength(2);
+    expect(wallLanterns(block(reverse), [[35, -3, 1]], ground)).toHaveLength(4);
   });
   it("omits ungrounded brackets and distant geometry", () => {
     expect(wallLanterns(block(), [], { ...ground, getHeightAt: () => undefined })).toEqual([]);

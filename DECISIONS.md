@@ -186,3 +186,11 @@ segments; close-ups need readable holes and spokes more than perfectly round hid
 Use a dark backing panel under transparent rear glass instead of another vehicle material, so
 the rear screen reads without adding a per-car material/draw family. Vehicle realism remains
 procedural and low-poly rather than manufacturer-specific.
+
+## R14 F9.3 Dense street lighting
+
+Use supplemental wall brackets even on streets with sparse centreline municipal lamps, because a
+mapped pole several metres away does not light a narrow facade or footway in the same way. Keep
+the effect in the existing analytic light-field texture and instanced brackets rather than adding
+real-time lights; dense streets need broad warm coverage more than exact shadowed point lighting,
+and the 60 fps budget leaves no room for hundreds of dynamic lights.

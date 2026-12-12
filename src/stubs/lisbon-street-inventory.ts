@@ -130,14 +130,14 @@ export function wallLanterns(
         continue;
       const nx = (Math.sign(area) * dz) / length,
         nz = (-Math.sign(area) * dx) / length;
-      const count = Math.ceil(length / 28);
+      const count = Math.ceil(length / 19);
       for (let j = 0; j < count; j++) {
         const t = (j + 0.5) / count;
         const x = a.x + dx * t,
           z = a.z + dz * t;
         if (
-          lamps.some((l) => (l.x - x) ** 2 + (l.z - z) ** 2 < 18 ** 2) ||
-          mapped.some(([u, v]) => (u - x) ** 2 + (v - z) ** 2 < 14 ** 2)
+          lamps.some((l) => (l.x - x) ** 2 + (l.z - z) ** 2 < 13 ** 2) ||
+          mapped.some(([u, v]) => (u - x) ** 2 + (v - z) ** 2 < 8 ** 2)
         )
           continue;
         const road = nearestRoad(

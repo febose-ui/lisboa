@@ -107,14 +107,14 @@ export function createStreetLighting() {
             vec2 lightData=texture2D(streetField,fieldUV).rg;
             float heightAbove=streetPoint.y-(lightData.g*255.0-16.0);
             float falloff=1.0-smoothstep(0.35,0.49,max(edge.x,edge.y));
-            float glow=lightData.r*falloff*streetNight;
+            float glow=lightData.r*falloff*streetNight*1.18;
             ${
               wall
                 ? `
-            glow *= 1.0-smoothstep(0.5,6.0,abs(heightAbove-3.6));
+            glow *= 1.0-smoothstep(0.5,6.8,abs(heightAbove-3.6));
             totalEmissiveRadiance += diffuseColor.rgb*vec3(0.43,0.205,0.071)*glow;`
                 : `
-            glow *= 1.0-smoothstep(2.0,6.0,abs(heightAbove));
+            glow *= 1.0-smoothstep(2.4,7.2,abs(heightAbove));
             totalEmissiveRadiance += (min(diffuseColor.rgb,vec3(0.28))+0.052)*vec3(0.50,0.275,0.115)*glow;
             totalEmissiveRadiance += (min(diffuseColor.rgb,vec3(0.09))+0.031)*vec3(0.075,0.103,0.163)*streetNight;`
             }

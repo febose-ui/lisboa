@@ -705,6 +705,26 @@ with zero console or page errors. The Lisbon count is again a SwiftShader/CPU-lo
 a browser error. `npm run test:e2e` remains unsafe because its configuration is tied to the
 occupied port 5173 serving the older R8 checkout.
 
+## F9.3 Dense night street-light spill
+
+The fixed Rua Augusta night view showed bright shop windows and distant lamp lenses but almost no
+warm spill reaching the foreground pavement. The wall-lantern filler was also suppressed across a
+14 m radius around mapped centreline lamps, so narrow streets with any municipal coverage often
+received no bracket fixtures at all. Bracket spacing is now 19 m with a 13 m self-overlap radius,
+and only mapped lamps within 8 m suppress a wall fitting. The analytic light pool is modestly
+stronger and falls off over a taller vertical range, so first-floor brackets warm both the facade
+and the calcada below without adding real-time lights or another render pass; the field remains a
+single 256x256 local texture and lamp meshes remain instanced.
+
+Evidence: compare [before](screenshots/r14/f9-night-spill/baseline/night-augusta.png) with
+[after](screenshots/r14/f9-night-spill/review/night-augusta.png). The revised fixed view held 60
+fps at 1920x1080 Cinematic on Apple M4/Metal, p95 16.7 ms, 293 draws and 571,619 triangles, with
+zero browser console/page errors. The small triangle increase comes from additional instanced
+bracket geometry in the dense street. Gates: lint, format:check and build passed; Vitest 1005
+passed plus 1 skipped (1006 total) in 142 files; fixture/Lisbon/Bica smokes passed at 1529/290/592
+frames over 30 s with zero errors. `npm run test:e2e` remains unsafe against the older checkout on
+hard-coded port 5173.
+
 ## Known issues
 
 - Lisbon smoke on SwiftShader is CPU-starved when run right after another smoke; rerun passes.
@@ -718,4 +738,4 @@ occupied port 5173 serving the older R8 checkout.
 
 ## Next
 
-Continue the F9 play/polish loop from the fixed R13 views. The next promising defects are foreground street-light spill in dense night streets, character close-up proportions, the remaining simplified vehicle front/pillar shapes, and any chase-camera artefacts found while driving rather than standing still. Fast still shortens the distant skyline; validate that tradeoff on a genuinely lower-end GPU when one is available.
+Continue the F9 play/polish loop from the fixed R13 views. The next promising defects are character close-up proportions, the remaining simplified vehicle front/pillar shapes, and any chase-camera artefacts found while driving rather than standing still. Fast still shortens the distant skyline; validate that tradeoff on a genuinely lower-end GPU when one is available.

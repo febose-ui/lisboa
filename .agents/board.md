@@ -15,6 +15,8 @@
 
 ## Handoff log
 
+- R14 (2026-12-12 18:13) F9.3 dense night street-light spill: closer supplemental wall brackets, broader warm pools, fixed Rua Augusta evidence at 60 fps. Lint, format, build, 1005 tests plus one skip and three smokes passed. Next: character close-up proportions and driving chase-camera artefacts.
+
 - R14 (2026-12-12 18:07) F9.2 close-up passenger-car sculpture `c8cbe5a`: tapered shells, rear glass, thinner pillars, visible glazing, arch lips, shoulder trim and open-spoke wheels. Lint, format, build, 1005 tests plus one skip and fixture/Lisbon/Bica smokes passed; fixed Cinematic close view held 60 fps with zero browser errors. Next: dense night street-light spill and character close-up proportions.
 
 - R8 (2026-12-12 12:27) E8 realistic visual transformation complete through `33017b2`. Integrated lint, formatting, build and 987/987 unit tests passed. Fixture, Lisbon and Bica smokes recorded 1793/501/1001 frames with zero errors. Apple M4 Cinematic held 60 fps in Praca, Baixa, Alfama and Belem. Next: Cais do Sodre terminal and lower-end GPU validation.

@@ -2,6 +2,10 @@
 
 The playable real-data preview is served at `http://127.0.0.1:5173/`. It opens at the title screen. `/?world=lisbon` starts at Praça do Comércio with street and city views.
 
+F9.3 fills dense night streets with closer wall-bracket coverage and stronger warm lamp spill on
+facades and calcada while keeping the analytic single-texture light field. The fixed Rua Augusta
+view held 60 fps at 1920x1080 Cinematic on Apple M4 with zero browser errors.
+
 F9.2 gives close-up passenger cars tapered nose/tail shells, taper-following arch lips,
 framed rear glass, thinner pillars, visible side glazing, shoulder/trim breaks and open-spoke
 wheels without raising the fixed-scene cost. The deterministic hatchback is 20 meshes and

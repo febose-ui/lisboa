@@ -194,3 +194,5 @@ R14 F9.2 adds original procedural passenger-car sculpture: plan-tapered shells, 
 rear screens and wipers, thinner pillars, shoulder/rubbing strips, revised light clusters,
 open-spoke wheels and procedural paint-wear shading. No manufacturer references, vehicle
 models, textures, scans, photographs or recordings were added.
+
+R14 F9.3 adds no external assets; it tunes the original procedural bracket-lamp placement and analytic light-field shading.
