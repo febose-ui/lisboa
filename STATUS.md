@@ -284,3 +284,5 @@ Overnight R9 began the photographic-realism milestone on branch `overnight/gta-l
 R9 F2 (`385b2be`) added procedural 28E catenary, urban pavement fallback, weathered facade glass/plaster, flat-roof surface detail and instanced chimneys/dormers. Apple M4 Cinematic remained at 59–60 fps across the thirteen-view fixed baseline.
 
 R9 F3 (`5ee1abd`) rebalanced Lisbon lighting and atmosphere, removed the obsolete shadow-map warning, naturalised cirrus and strengthened night lamp contrast while holding 59–60 fps in steady M4 Cinematic views.
+
+R9 F4 (`12b9bda`) added procedural vehicle paint wear, more transparent glazing with visible cabins and recessed wheel detail while keeping the hatchback visual budget at 4,540 triangles.

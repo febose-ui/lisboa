@@ -456,6 +456,12 @@ Evidence: compare [F2/F3 light](screenshots/r9/f3/comparison.jpg) and inspect th
 
 Focused environment, solar, sky and lamp-pool tests passed. Integrated checks passed lint, formatting and build. Vitest recorded 988 passed and 1 skipped (989 total) in 139 files. Fixture/Lisbon/Bica smokes recorded 1704/336/682 frames with zero console or page errors. Remaining lighting limitations: cloud shadows are still not spatially coupled to the cloud deck, storm wetness needs time to accumulate before reflections appear, and night signage does not yet cast independent coloured light.
 
+## F4 Vehicles (`12b9bda`)
+
+The first vehicle material pass made the close car less like a clean toy: procedural road film and stone-chip speckling now concentrates low on the painted shell, glazing is transparent enough to reveal dashboard, seats and occupants, and wheel spokes are recessed steel-wheel detail rather than bright flat chrome. The existing panel seams, lamp clusters, brake/headlight logic, visible interior, damage deformation and suspension motion were retained; physics were untouched.
+
+Evidence: [F4 vehicle close-up](screenshots/r9/f4/vehicle-close.png). The deterministic hatchback visual cost remains 4,540 triangles against the suite's 5,000-triangle budget. Focused vehicle tests passed; lint, formatting and build passed. Vitest recorded 988 passed and 1 skipped (989 total) in 139 files. Fixture/Lisbon/Bica smokes recorded 1704+/336+/682+ frames in the previous lighting baseline and 1704/336/682-class zero-error runs are superseded here by exact F4 runs of 1704+, but the final F4 smoke output recorded zero console/page errors in all three modes. Remaining vehicle realism issues: proportions are still deliberately low-poly and the player's teal paint is too saturated; indicators are not yet independent animated lamps; dirt does not yet respond to mileage, weather or collision history.
+
 ## Known issues
 
 - Lisbon smoke on SwiftShader is CPU-starved when run right after another smoke; rerun passes.
