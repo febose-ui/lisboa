@@ -111,7 +111,8 @@ Earlier gameplay checks and the separate five-star pursuit use live traffic.
 | D3+ Belém street life                    | done  | `78b06d2`      |
 | D4+ Fleet and driving views              | done  | `11640cf`      |
 | E1 Shared rails on the 28E               | done  | `06fc339`      |
-| E2 Remapped actions in play              | done  | `pending hash` |
+| E2 Remapped actions in play              | done  | `5f4ca8b`      |
+| E3 Tagus ferry and bow view              | done  | `pending hash` |
 
 ## C14 runtime structure
 
@@ -353,6 +354,14 @@ Shop, mission, phone and travel notices now follow the saved keyboard bindings. 
 
 [Browser evidence](screenshots/r8/e2/). Integrated checks passed lint, formatting and build. Vitest recorded 954 passed (954). Fixture, Lisbon and Bica recorded 750/234/831 frames with zero console or page errors.
 
+## E3 Tagus ferry and bow view
+
+The Tagus fleet now has two decks, seating, lit cabins, passengers and an animated wake. Q switches between the bow and an exterior view.
+
+`node tools/play/ferry.mjs docs/screenshots/r8/e3 --views` in Chromium on Apple M4 Metal, 1280×800 Balanced. F boarded at Cais do Sodré. Q switched views twice. After 145 m of sailing, daylight reached 60 fps, p95 16.7 ms, 42 draws and 49,971 triangles. At 23:00 the sample reached 60 fps, p95 16.8 ms, 56 draws and 50,559 triangles. QA advanced the remaining crossing and F disembarked in Cacilhas. No browser errors. `node tools/play/low-tide.mjs` also passed all six chapters and replay, including the yellow launch photograph. Compare [old ferry](screenshots/r8/d14/crossing.jpg) with [day](screenshots/r8/e3/underway.jpg), [night](screenshots/r8/e3/night.jpg), [bow](screenshots/r8/e3/bow.jpg) and [story](screenshots/r8/e3/story.jpg). The Almada arrival is still sparse.
+
+[Browser evidence](screenshots/r8/e3/). Integrated checks passed lint, formatting and build. Vitest recorded 956 passed (956). Fixture, Lisbon and Bica recorded 1732/383/677 frames with zero console or page errors.
+
 ## Known issues
 
 - Lisbon smoke on SwiftShader is CPU-starved when run right after another smoke; rerun passes.
@@ -366,4 +375,4 @@ Shop, mission, phone and travel notices now follow the saved keyboard bindings. 
 
 ## Next
 
-Ferry geometry, motion, and a deck view for the river crossing.
+Separate usable ferry piers from offshore turning points and check boarding in both story arcs.

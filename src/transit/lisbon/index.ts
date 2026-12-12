@@ -1,3 +1,5 @@
+import { FERRY_HALF_LENGTH, FERRY_HALF_WIDTH, buildFerryGeometry } from "./ferry-model";
+import { buildWake, positionWake } from "./ferry-wake";
 import * as THREE from "three";
 import type { TerrainSampler, Vec2, Vec3 } from "../../contracts";
 import lines from "./lines.json";
@@ -10,11 +12,8 @@ import {
   type LineStation,
 } from "./line-service";
 import {
-  FERRY_HALF_LENGTH,
-  FERRY_HALF_WIDTH,
   TRAM_HALF_LENGTH,
   TRAM_HALF_WIDTH,
-  buildFerryGeometry,
   buildFunicularGeometry,
   buildTramGeometry,
   createTransitMaterials,
@@ -47,6 +46,7 @@ export interface KinematicHost {
 interface Vehicle {
   readonly car: LineCar;
   readonly group: THREE.Group;
+  ferry?: { wake: THREE.Mesh; body: THREE.Mesh; lights: THREE.Mesh };
   body?: ReturnType<KinematicHost["addKinematicBox"]>;
   y: number;
   pitch: number;
@@ -158,6 +158,9 @@ export function createLisbonTransit(
   const materials = createTransitMaterials();
   const tramGeometry = buildTramGeometry();
   const ferryGeometry = buildFerryGeometry();
+  const distantFerry = buildFerryGeometry(true);
+  const wakeAssets = buildWake();
+  materials.wake.map = wakeAssets.foam;
   const funicularGeometry = buildFunicularGeometry();
   const root = new THREE.Group();
   root.name = "lisbon-transit";
@@ -168,11 +171,12 @@ export function createLisbonTransit(
     const body = new THREE.Mesh(geometry.body, materials.body);
     body.castShadow = Boolean(options.shadows);
     body.receiveShadow = true;
-    group.add(body, new THREE.Mesh(geometry.lights, materials.lights));
+    const lights = new THREE.Mesh(geometry.lights, materials.lights);
+    group.add(body, lights);
     group.visible = false;
     group.rotation.order = "YXZ";
     root.add(group);
-    return group;
+    return { group, body, lights };
   }
 
   const tramPath = polylinePath(TRAM_28E.points);
@@ -193,7 +197,7 @@ export function createLisbonTransit(
     vehicles: [],
   };
   for (const car of tram.service.cars)
-    tram.vehicles.push({ car, group: vehicleGroup(tramGeometry), y: 0, pitch: 0 });
+    tram.vehicles.push({ car, group: vehicleGroup(tramGeometry).group, y: 0, pitch: 0 });
 
   const gloriaPath = polylinePath(GLORIA.points);
   const gloria: Line = {
@@ -224,7 +228,7 @@ export function createLisbonTransit(
     vehicles: [],
   };
   for (const car of gloria.service.cars)
-    gloria.vehicles.push({ car, group: vehicleGroup(funicularGeometry), y: 0, pitch: 0 });
+    gloria.vehicles.push({ car, group: vehicleGroup(funicularGeometry).group, y: 0, pitch: 0 });
 
   const ferries: Line[] = FERRY_ROUTES.map((route) => {
     const path = polylinePath(route.points);
@@ -259,8 +263,12 @@ export function createLisbonTransit(
       }),
       vehicles: [],
     };
-    for (const car of line.service.cars)
-      line.vehicles.push({ car, group: vehicleGroup(ferryGeometry), y: WATER_Y, pitch: 0 });
+    for (const car of line.service.cars) {
+      const { group, body, lights } = vehicleGroup(ferryGeometry);
+      const wake = new THREE.Mesh(wakeAssets.geometry, materials.wake);
+      group.add(wake);
+      line.vehicles.push({ car, group, ferry: { wake, body, lights }, y: WATER_Y, pitch: 0 });
+    }
     return line;
   });
 
@@ -356,6 +364,13 @@ export function createLisbonTransit(
     if (line.kind === "ferry") {
       vehicle.y = WATER_Y + Math.sin(performance.now() / 1300 + car.distance * 0.01) * 0.12;
       vehicle.pitch = 0;
+      if (vehicle.ferry) {
+        const { body, lights, wake } = vehicle.ferry;
+        const model = near < 350 ? ferryGeometry : distantFerry;
+        body.geometry = model.body;
+        lights.geometry = model.lights;
+        positionWake(wake, car.speed, vehicle.y, near);
+      }
     } else {
       const ground = terrain.getHeightAt(car.x, car.z);
       if (ground === undefined) {
@@ -408,6 +423,8 @@ export function createLisbonTransit(
       lamps = 0,
       traffic: readonly Vec2[] = [],
     ) {
+      wakeAssets.foam.offset.y = (wakeAssets.foam.offset.y - seconds * 0.86) % 1;
+      materials.wake.opacity = 0.93 - 0.58 * lamps;
       materials.lights.emissiveIntensity = 0.15 + lamps * 2.2;
       for (const line of linesList) {
         if (line.kind === "ferry") line.service.step(seconds);
@@ -506,7 +523,9 @@ export function createLisbonTransit(
     dispose() {
       for (const line of linesList) for (const v of line.vehicles) v.body?.remove();
       scene.remove(root);
-      for (const g of [tramGeometry, ferryGeometry, funicularGeometry]) {
+      wakeAssets.geometry.dispose();
+      wakeAssets.foam.dispose();
+      for (const g of [tramGeometry, ferryGeometry, distantFerry, funicularGeometry]) {
         g.body.dispose();
         g.lights.dispose();
       }
@@ -548,7 +567,7 @@ export function createLisbonTransit(
       destination: headsign(line, car)?.id,
       camera:
         line.kind === "ferry"
-          ? { distance: 34, height: 13 }
+          ? { distance: 42, height: 12 }
           : line.kind === "tram"
             ? { distance: 12, height: 5.5 }
             : { distance: 10, height: 5 },

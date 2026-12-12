@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { chromium } from "@playwright/test";
 import { localGame } from "./local-game.mjs";
 
-const output = process.argv[2] ?? ".cache/play/ferry";
+const output = process.argv.slice(2).find((arg) => arg !== "--views") ?? ".cache/play/ferry";
 await mkdir(output, { recursive: true });
 await localGame(async (origin) => {
   const browser = await chromium.launch({
@@ -42,6 +42,48 @@ await localGame(async (origin) => {
     const departed = await page.evaluate(() => window.__lisboaQA.transit.ride);
     const canvas = page.locator("#game canvas").first();
     await canvas.screenshot({ path: join(output, "crossing.jpg") });
+    const metrics = [];
+    const switchView = async (label) => {
+      await page.keyboard.press("KeyQ", { delay: 95 });
+      await page.waitForFunction(
+        (label) => document.querySelector("#controls")?.textContent?.includes(label),
+        label,
+        { timeout: 5000 },
+      );
+    };
+    await switchView("exterior view");
+    await canvas.screenshot({ path: join(output, "bow.jpg") });
+    await switchView("bow view");
+    await page.waitForTimeout(1000);
+    if (process.argv.includes("--views")) {
+      await page.addScriptTag({ path: "tools/perf/overlay.js" });
+      await page.evaluate(() => window.LisboaPerf.start());
+      await page.addStyleTag({ content: "#lisboa-perf-overlay{display:none!important}" });
+      await page.waitForFunction((z) => window.__lisboaQA.transit.ride.z > z + 145, start.z);
+      async function sample() {
+        await page.evaluate(() => window.LisboaPerf.reset());
+        await page.waitForTimeout(1700);
+        metrics.push(
+          await page.evaluate(() => {
+            const stats = window.LisboaPerf.snapshot();
+            return {
+              hour: window.__lisboaQA.hour,
+              quality: document.querySelector("#game").dataset.graphics,
+              renderer: stats.renderer,
+              fps: stats.fps,
+              p95: +stats.frameTimeMs.p95.toFixed(1),
+              draws: Math.round(stats.drawCallsPerFrame),
+              triangles: Math.round(stats.trianglesPerFrame),
+            };
+          }),
+        );
+      }
+      await sample();
+      await canvas.screenshot({ path: join(output, "underway.jpg") });
+      await page.evaluate(() => window.__lisboaQA.setHour(23));
+      await sample();
+      await canvas.screenshot({ path: join(output, "night.jpg") });
+    }
     const arrival = await page.evaluate(() =>
       window.__lisboaQA.advanceTransit("ferry-cacilhas", "cacilhas"),
     );
@@ -55,7 +97,7 @@ await localGame(async (origin) => {
     assert.deepEqual(errors, []);
     await writeFile(
       join(output, "ferry.json"),
-      JSON.stringify({ start, departed, arrival, landed, errors }, null, 2) + "\n",
+      JSON.stringify({ start, departed, arrival, landed, metrics, errors }, null, 2) + "\n",
     );
     console.log("Boarded at Cais do Sodré, sailed and landed in Cacilhas");
   } finally {

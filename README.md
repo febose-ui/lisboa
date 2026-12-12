@@ -34,7 +34,7 @@ Save data and settings stay in this browser profile and origin.
 - **WASD** moves or drives. Drag to look. **Shift** sprints or applies the handbrake.
   **Space** jumps or brakes. **E** enters or exits a nearby vehicle. **B** rights it.
 - **F** opens a door, boards transit or collects an azulejo. **C** takes a job photo.
-  On foot **Q** punches and **X** takes cover. On a tram **Q** toggles the cab camera.
+  On foot **Q** punches and **X** takes cover. On a tram or ferry **Q** toggles the cab or bow view.
 - **Esc** opens missions, saves, sound, controls and accessibility. **J** opens a nearby job
   marker. Returning to a completed chapter lets you replay without earning its reward twice.
 - **P** opens the phone for contacts, location pins, jobs, car registration, paint and delivery.

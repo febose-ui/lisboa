@@ -23,6 +23,8 @@ keeps parked cars empty until driven, adds rear-end detail and gives the instanc
 occasional cap variant. Unit baseline is 874 passing tests plus one skip. See the
 [current handoff](docs/handoff-gta-lisbon.md) for checks and the archived reports.
 
+E3 The Tagus fleet now has two decks, seating, lit cabins, passengers and an animated wake. Q switches between the bow and an exterior view.
+
 E2 Shop, mission, phone and travel notices now follow the saved keyboard bindings. Remapped pause controls also resume play.
 
 E1 Trams now wait outside occupied single track, reversing loops and crossing points. The existing slow fallback for blocked road traffic cannot bypass these limits.

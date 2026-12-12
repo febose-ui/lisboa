@@ -53,39 +53,6 @@ export function buildTramGeometry() {
   return { body: kit.build(), lights: glow.build() };
 }
 
-/** A Tagus commuter ferry: white twin hull with an orange band and two decks. */
-export const FERRY_HALF_LENGTH = 20;
-export const FERRY_HALF_WIDTH = 5;
-export function buildFerryGeometry() {
-  const kit = new MeshKit();
-  const glow = new MeshKit();
-  const L = FERRY_HALF_LENGTH;
-  const W = FERRY_HALF_WIDTH;
-  // Twin hulls with pointed bows.
-  for (const x of [-W + 1.4, W - 1.4]) {
-    kit.box(x, -0.4, 0.8, 1.3, 1.2, L - 1.6, 0, "#f4f4f2");
-    kit.box(x, -0.4, -L + 0.8, 1.0, 1.2, 1.2, 0, "#f4f4f2", 0.6);
-  }
-  // Main deck, orange sheer band, cabins.
-  kit.box(0, 1.0, 0.5, W, 0.3, L - 0.8, 0, "#f6f6f4");
-  kit.box(0, 0.55, 0.5, W + 0.02, 0.16, L - 0.7, 0, "#e8692a");
-  kit.box(0, 2.3, 1.2, W - 0.4, 1.0, L - 4.5, 0, "#f2f2ef");
-  kit.box(0, 2.35, 1.2, W - 0.35, 0.45, L - 4.8, 0, "#2b3a44"); // window band
-  kit.box(0, 4.0, 2.5, W - 1.3, 0.75, L - 9, 0, "#f2f2ef");
-  kit.box(0, 4.05, 2.5, W - 1.25, 0.32, L - 9.3, 0, "#2b3a44");
-  // Wheelhouse, mast and funnel.
-  kit.box(0, 5.25, -4, 2.2, 0.55, 1.8, 0, "#f2f2ef");
-  kit.box(0, 5.3, -4.9, 2.1, 0.28, 0.9, 0, "#2b3a44");
-  kit.box(0, 6.4, -3.6, 0.08, 1.2, 0.08, 0, "#d8d8d8");
-  kit.box(0, 5.4, 7.5, 0.7, 0.9, 1.0, 0, "#e8692a", 0.85);
-  // Bow ramp and rails.
-  kit.box(0, 1.35, -L + 1.2, W - 0.8, 0.05, 1.2, 0, "#7c8287");
-  glow.box(0, 6.0, -4.8, 0.18, 0.12, 0.05, 0, "#ffffff");
-  glow.box(-W + 0.2, 3.0, -4, 0.05, 0.12, 0.12, 0, "#ff4040");
-  glow.box(W - 0.2, 3.0, -4, 0.05, 0.12, 0.12, 0, "#40ff60");
-  return { body: kit.build(), lights: glow.build() };
-}
-
 /** A funicular cabin with a stepped floor for a steep grade. */
 export function buildFunicularGeometry(color = "#f0b323") {
   const kit = new MeshKit();
@@ -164,8 +131,11 @@ export function createTransitMaterials() {
     }),
     wake: new THREE.MeshBasicMaterial({
       color: "#ffffff",
+      vertexColors: true,
+      side: THREE.DoubleSide,
+      forceSinglePass: true,
       transparent: true,
-      opacity: 0.55,
+      opacity: 0.9,
       depthWrite: false,
     }),
   };

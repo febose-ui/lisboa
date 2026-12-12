@@ -20,7 +20,7 @@ export const ACTIONS = {
   KeyV: ["City / street view", "Vista da cidade / de rua", 8],
   KeyB: ["Reset car", "Endireitar o carro", null],
   KeyX: ["Cover / look back", "Abrigo / olhar atrás", 11],
-  KeyQ: ["Punch / tram camera", "Soco / câmara do elétrico", 4],
+  KeyQ: ["Punch / transit camera", "Soco / câmara do transporte", 4],
   Digit1: ["First indoor action", "Primeira ação no interior", null],
   Digit2: ["Second indoor action", "Segunda ação no interior", null],
   Escape: ["Pause / resume", "Pausa / retomar", 9],

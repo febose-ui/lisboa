@@ -278,7 +278,8 @@ async function boot() {
       }
     }
     if (code === "KeyE") interactWithCar();
-    if (code === "KeyQ" && play.ride?.kind === "tram") cabView = !cabView;
+    if (code === "KeyQ" && (play.ride?.kind === "tram" || play.ride?.kind === "ferry"))
+      cabView = !cabView;
     if (!play.vehicle.state.driverId && !play.ridingBica && !play.ride) {
       if (code === "KeyQ") walker?.punch();
       if (code === "KeyX") walker?.toggleCover();
@@ -842,6 +843,10 @@ async function boot() {
       controlText += cabView
         ? tr(" · Q exterior view", " · Q vista exterior")
         : tr(" · Q cab view", " · Q vista da cabina");
+    if (play.ride?.kind === "ferry")
+      controlText += cabView
+        ? tr(" · Q exterior view", " · Q vista exterior")
+        : tr(" · Q bow view", " · Q vista da proa");
     if (walking && missions?.nearbyTile(p))
       controlText = tr("F collect azulejo", "F recolher azulejo");
     if (walking && walker?.motion.action === "cover")

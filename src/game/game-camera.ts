@@ -114,7 +114,8 @@ export function createGameCamera(runtime: GameRuntime) {
       ? Math.max(-0.65, Math.min(0.65, carPitch + pitchStep))
       : carPitch * recenter;
     const facing = lookBack ? -1 : 1;
-    const viewHeading = heading + (driving && !lookBack ? carLook : 0);
+    const ferry = play.ride?.kind === "ferry" && !aerial;
+    const viewHeading = heading + (ferry ? 0.58 : driving && !lookBack ? carLook : 0);
     const forwardX = -Math.sin(viewHeading) * facing;
     const forwardZ = -Math.cos(viewHeading) * facing;
     const speedCamera = driving && !reduced ? Math.min(1, Math.abs(speedMps) / 30) : 0;
@@ -157,6 +158,12 @@ export function createGameCamera(runtime: GameRuntime) {
       camera.position.set(-49, 14, 57);
       camera.lookAt(-46, 7, -73);
       if (rig) rig.group.visible = false;
+    } else if (cabView && ferry) {
+      // Clear the forward glazing and look past the guard rail to the far bank.
+      const dx = -Math.sin(heading),
+        dz = -Math.cos(heading);
+      camera.position.set(p.x + dx * 16.15 - dz * 1.38, p.y + 0.64, p.z + dz * 16.15 + dx * 1.38);
+      camera.lookAt(p.x + dx * 60, p.y - 4.9, p.z + dz * 60);
     } else if (cabView && play.ride?.kind === "tram" && !aerial) {
       const dx = -Math.sin(play.ride.heading);
       const dz = -Math.cos(play.ride.heading);

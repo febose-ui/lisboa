@@ -17,6 +17,8 @@
 
 ## Handoff log
 
+- R8 (2026-12-12 09:09) E3 Tagus ferry and bow view. Integrated checks passed lint, formatting and build. Vitest recorded 956 passed (956). Fixture, Lisbon and Bica recorded 1732/383/677 frames with zero console or page errors. Separate usable ferry piers from offshore turning points and check boarding in both story arcs.
+
 - R8 (2026-12-12 09:02) E2 Remapped actions in play. Integrated checks passed lint, formatting and build. Vitest recorded 954 passed (954). Fixture, Lisbon and Bica recorded 750/234/831 frames with zero console or page errors. Ferry geometry, motion, and a deck view for the river crossing.
 
 - R8 (2026-12-12 08:55) E1 Shared rails on the 28E. Integrated checks passed lint, formatting and build. Vitest recorded 952 passed (952). Fixture, Lisbon and Bica recorded 865/162/533 frames with zero console or page errors. Check remapped actions on HUD notices, photo jobs and map prompts.
