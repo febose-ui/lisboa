@@ -206,7 +206,7 @@ export async function createStreamedScene(
     // A tight 280 m frustum at 2048² gives ~14 cm texels around the player.
     // main.ts re-renders it every 24 m of camera travel.
     const shadow = environment.sunLight.shadow;
-    shadow.mapSize.set(2048, 2048);
+    shadow.mapSize.set(3072, 3072);
     shadow.camera.left = shadow.camera.bottom = -140;
     shadow.camera.right = shadow.camera.top = 140;
     shadow.camera.far = 2600;
@@ -567,10 +567,16 @@ export async function createStreamedScene(
         if (Math.hypot(dx, dz) < 450) tile.signals.update(display);
       }
     },
-    updateBuildingLight(daylight: number, sunset = 0) {
+    updateBuildingLight(
+      daylight: number,
+      sunset = 0,
+      sunDirection?: { x: number; y: number; z: number },
+    ) {
       wetStreets?.update(Math.max(0, 1 - daylight) ** 2);
       if (!buildingStyle) return 0;
       buildingStyle.night.value = Math.max(0, 1 - daylight) ** 2;
+      if (sunDirection)
+        buildingStyle.sun.value.set(sunDirection.x, sunDirection.y, sunDirection.z).normalize();
       if (streetGlow) {
         streetGlow.color.set("#849cce").lerp(sunsetSky, sunset);
         streetGlow.groundColor.set("#ad8469").lerp(sunsetBounce, sunset);

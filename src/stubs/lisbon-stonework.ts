@@ -63,10 +63,10 @@ export function stoneworkFacades(geometry: BufferGeometry, bounds: BoundsXZ): Fa
   return facades;
 }
 
-const RADIUS = 39;
-const REFRESH = 5;
-const MAX_LEDGES = 2300;
-const MAX_BALCONIES = 180;
+const RADIUS = 65;
+const REFRESH = 8;
+const MAX_LEDGES = 5200;
+const MAX_BALCONIES = 520;
 
 function balconyMesh() {
   const kit = new MeshKit();

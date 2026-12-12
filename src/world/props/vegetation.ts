@@ -271,6 +271,7 @@ export function buildVegetation(
     else grouped.set(instance.species, [instance]);
   }
   const dummy = new THREE.Object3D();
+  const tint = new THREE.Color();
   for (const species of TREE_SPECIES) {
     const list = grouped.get(species);
     if (!list || list.length === 0) continue;
@@ -281,13 +282,41 @@ export function buildVegetation(
     );
     mesh.name = `vegetation:${species}`;
     list.forEach((tree, index) => {
+      // The shared species geometry is one morph; per-instance variety comes
+      // from the transform. A slight lean, a vertical stretch traded against
+      // the crown width and a free heading make rows of one species read as
+      // individual trees. Variation is a pure hash of the mapped position, so
+      // streams and reloads are stable and the trunk base stays planted.
+      const vary = mulberry32(
+        (Math.imul(Math.round(tree.x * 13), 0x9e3779b1) ^
+          Math.imul(Math.round(tree.z * 17), 0x85ebca77)) >>>
+          0,
+      );
+      const lean = (vary() - 0.5) * 0.07;
+      const leanAzimuth = vary() * Math.PI * 2;
+      const heightStretch = 0.9 + vary() * 0.22;
+      const widthStretch = 0.94 + vary() * 0.12;
       dummy.position.set(tree.x, tree.y, tree.z);
       dummy.rotation.set(0, tree.heading, 0);
-      dummy.scale.setScalar(tree.scale);
+      dummy.rotateOnWorldAxis(
+        new THREE.Vector3(Math.cos(leanAzimuth), 0, Math.sin(leanAzimuth)),
+        lean,
+      );
+      dummy.scale.set(
+        (tree.scale * widthStretch) / Math.sqrt(heightStretch),
+        tree.scale * heightStretch,
+        (tree.scale * widthStretch) / Math.sqrt(heightStretch),
+      );
       dummy.updateMatrix();
       mesh.setMatrixAt(index, dummy.matrix);
+      // Sun exposure and soil vary tree to tree: tint the whole instance a
+      // little greener or more olive without ever reaching the bark browns.
+      const warmth = vary();
+      tint.setRGB(0.82 + vary() * 0.26, 0.88 + vary() * 0.22, 0.78 + warmth * 0.24);
+      mesh.setColorAt(index, tint);
     });
     mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     group.add(mesh);

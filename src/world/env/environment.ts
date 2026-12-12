@@ -309,9 +309,9 @@ export class TagusEnvironment {
 
     this.hemisphere.color.copy(palette.zenith).lerp(palette.horizon, 0.55);
     this.hemisphere.groundColor.copy(palette.ground);
-    this.hemisphere.intensity = 0.18 + 0.83 * palette.daylight + resolved.cloudCover * 0.14;
+    this.hemisphere.intensity = 0.24 + 1.02 * palette.daylight + resolved.cloudCover * 0.2;
     this.ambient.color.set("#22334f").lerp(this.moonlitAmbient, palette.night);
-    this.ambient.intensity = 0.05 + 0.12 * palette.night;
+    this.ambient.intensity = 0.09 + 0.1 * palette.night;
 
     this.fog.color.copy(palette.fog);
     this.fog.density = resolved.fogDensity;

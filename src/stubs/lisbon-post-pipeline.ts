@@ -25,6 +25,7 @@ function createGradedOutput() {
       float luminance = dot(colour, vec3(0.2126, 0.7152, 0.0722));
       vec3 graded = mix(vec3(luminance), colour, lisbonSaturation);
       graded = mix(graded, (graded - 0.5) * 1.065 + 0.5, smoothstep(0.015, 0.30, luminance));
+      graded = mix(graded, sqrt(max(graded, vec3(0.0))), 0.075);
       graded += vec3(0.014, 0.005, -0.010) * (1.0 - luminance);
       vec2 offset = vUv - 0.5;
       graded *= 1.0 - 0.21 * dot(offset, offset) * 1.5;
@@ -63,14 +64,14 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
       if (disposed) return;
       ao = new GTAOPass(scene, camera);
       ao.updateGtaoMaterial({
-        radius: 1.6,
+        radius: 2.1,
         distanceExponent: 1.4,
         thickness: 2.5,
         distanceFallOff: 0.6,
         scale: 1.15,
-        samples: 12,
+        samples: 16,
       });
-      ao.blendIntensity = 0.85;
+      ao.blendIntensity = 1.0;
       ao.enabled = quality === "cinematic";
       composer.insertPass(ao, 1);
       smaa = new SMAAPass();

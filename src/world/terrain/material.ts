@@ -58,7 +58,9 @@ function sampleLattice(values: Float32Array, size: number, u: number, v: number)
 
 /**
  * Deterministic, tileable RGBA detail texture. R is broad noise, G a mid-scale
- * grain, B a fine speckle and A the height of hand-cut limestone setts.
+ * grain, B a fine speckle with sparse bright mineral grains and A the height of
+ * hand-cut limestone setts. The sett height also encodes stone type: hard basalt
+ * setts stand proud (alpha above ~0.8) once the softer limestone around them wears.
  */
 export function createTerrainDetailTexture(size = 256, seed = 0x15b0a): THREE.DataTexture {
   const dimension = Math.max(32, Math.min(1024, Math.floor(size)));
@@ -79,7 +81,12 @@ export function createTerrainDetailTexture(size = 256, seed = 0x15b0a): THREE.Da
         sampleLattice(mid, 16, u, v) * 0.3 +
         sampleLattice(fine, 64, u, v) * 0.15;
       const g = sampleLattice(mid, 16, u, v) * 0.45 + sampleLattice(fine, 64, u, v) * 0.55;
-      const b = sampleLattice(fine, 64, u, v);
+      // Fine speckle with occasional bright grains: aggregate in asphalt and the
+      // quartz veins in limestone both catch the sun as sparse bright points.
+      const rawB = sampleLattice(fine, 64, u, v);
+      const sparkleSeed = sampleLattice(fine, 64, u + 0.373, v + 0.619);
+      const spike = Math.max(0, sparkleSeed - 0.7) / 0.3;
+      const b = Math.min(1, Math.max(0, rawB * 0.74 + spike * spike * 0.42 + rawB * rawB * 0.1));
       const index = (y * dimension + x) * 4;
       data[index] = Math.round(r * 255);
       data[index + 1] = Math.round(g * 255);
@@ -94,9 +101,14 @@ export function createTerrainDetailTexture(size = 256, seed = 0x15b0a): THREE.Da
       const edge =
         Math.max(Math.abs(localX), Math.abs(localY)) +
         Math.min(Math.abs(localX), Math.abs(localY)) ** 4;
-      const bevel = Math.min(1, Math.max(0, (0.485 - edge) * 14));
-      const surface = 0.59 + (stone - 0.5) * 0.28 + (b - 0.5) * 0.1;
-      data[index + 3] = Math.round((0.07 + (surface - 0.07) * bevel) * 255);
+      // Joints a little wider than a perfect cut: real sett gaps are sand-filled.
+      const bevel = Math.min(1, Math.max(0, (0.478 - edge) * 11));
+      // Most setts are limestone with a spread of wear tones; about one in eleven
+      // is basalt, which polishes smooth and stands proud of the worn limestone.
+      const surface = stone < 0.09 ? 0.86 + stone * 0.6 : 0.4 + stone * 0.36;
+      data[index + 3] = Math.round(
+        (0.07 + (Math.min(1, surface + (b - 0.5) * 0.07) - 0.07) * bevel) * 255,
+      );
     }
   }
   const texture = new THREE.DataTexture(data, dimension, dimension, THREE.RGBAFormat);
@@ -163,9 +175,36 @@ const SPLAT_ALBEDO = `
   vec3 terrainGrain = texture2D(uTerrainDetail, groundXZ * vec2(2.2, 1.65)).rgb;
   float terrainMicro = terrainGrain.r;
   float terrainSpeckle = terrainGrain.b;
+  // Rotated low-frequency wear field, decorrelated from the macro noise: resurfacing
+  // patches, oxidation bands and crack ridges live here.
+  vec2 terrainWearXZ = mat2(0.799, -0.601, 0.601, 0.799) * groundXZ * 0.043 + vec2(0.31, 0.73);
+  vec3 terrainWear = texture2D(uTerrainDetail, terrainWearXZ).rgb;
+  float terrainPixel = max(length(fwidth(groundXZ)), 1e-5);
 
-  vec3 terrainAsphalt =
-    uTerrainAsphalt * (0.82 + 0.32 * terrainMeso.x) * (0.91 + 0.18 * terrainMicro);
+  // Asphalt is bitumen binder with aggregate stones showing through. Fresh binder
+  // sits near-black in the gaps, but the stone tops make up most of what the eye
+  // sees on a weathered street, so the surface reads mid-grey rather than black.
+  float oxidation = smoothstep(0.30, 0.72, terrainWear.g);
+  float grainHi = smoothstep(0.52, 0.9, terrainSpeckle);
+  vec3 binderTone =
+    uTerrainAsphalt * (0.80 + 0.36 * terrainMeso.x) * (0.90 + 0.20 * terrainMicro);
+  vec3 stoneTone = vec3(0.188, 0.179, 0.162) * (0.68 + 0.64 * terrainSpeckle)
+    * (0.86 + 0.28 * terrainMeso.y);
+  float exposure = clamp((0.55 + 0.38 * oxidation) * (0.60 + 0.40 * grainHi), 0.0, 0.9);
+  vec3 terrainAsphalt = mix(binderTone, stoneTone, exposure);
+  // Broad tonal bands: fading and resurfacing age the carriageway unevenly.
+  terrainAsphalt *= 0.84 + 0.32 * smoothstep(0.2, 0.8, terrainMacro.x);
+  // Resealed patches sit darker and closer to the raw binder.
+  float reseal = smoothstep(0.68, 0.79, terrainWear.r);
+  terrainAsphalt = mix(terrainAsphalt, binderTone * 0.72, reseal * 0.62);
+  // Fatigue cracks: thin ridged veins in the wear field, only where the surface
+  // is aged but not yet resealed, fading out well before they turn subpixel.
+  float crackRidge = 1.0 - abs(terrainWear.r * 2.0 - 1.0);
+  float crackProne = smoothstep(0.50, 0.65, terrainMacro.y) * (1.0 - reseal);
+  float crackShow = smoothstep(0.955, 0.992, crackRidge) * crackProne
+    * (1.0 - smoothstep(0.035, 0.10, terrainPixel));
+  terrainAsphalt *= 1.0 - 0.38 * crackShow;
+
   // Limestone is laid fresh and swept: keep its broad variation low so open squares
   // do not read as sand or dirt from a few metres away.
   vec3 terrainCalcada = uTerrainCalcada * (0.95 + 0.10 * terrainMeso.x);
@@ -173,11 +212,32 @@ const SPLAT_ALBEDO = `
   vec2 stoneDx = dFdx(stoneUV);
   vec2 stoneDy = dFdy(stoneUV);
   float sett = 0.40;
+  float basalt = 0.0;
   if (terrainWeights.y > 0.01) {
     sett = textureGrad(uTerrainDetail, stoneUV, stoneDx, stoneDy).a;
-    float joint = 1.0 - smoothstep(0.12, 0.37, sett);
-    vec3 limestone = terrainCalcada * (0.65 + 0.66 * sett + 0.13 * terrainSpeckle);
-    terrainCalcada = mix(limestone, terrainCalcada * vec3(0.50, 0.46, 0.41), joint * 0.58);
+    float settsPerPixel = (abs(stoneDx.x) + abs(stoneDx.y) + abs(stoneDy.x) + abs(stoneDy.y)) * 24.0;
+    float closeUp = 1.0 - smoothstep(0.3, 1.2, settsPerPixel);
+    float joint = 1.0 - smoothstep(0.11, 0.34, sett);
+    // Per-stone height carries the baked stone type: basalt setts stand proud,
+    // limestone spreads between worn-low and fresh-high. Height and tone stay
+    // correlated, the way real wear reads.
+    float stoneTop = smoothstep(0.30, 0.72, sett);
+    vec3 limestone = terrainCalcada * (0.58 + 0.55 * stoneTop + 0.11 * terrainSpeckle);
+    // Stone batches drift warm or cool in clusters a few setts wide.
+    limestone *= mix(vec3(1.0), vec3(1.05, 0.98, 0.88),
+      smoothstep(0.35, 0.75, terrainMeso.y) * 0.5 * closeUp);
+    basalt = smoothstep(0.78, 0.88, sett) * mix(0.35, 1.0, closeUp);
+    vec3 basaltTone = terrainCalcada * vec3(0.30, 0.31, 0.34) * (0.8 + 0.4 * terrainSpeckle);
+    limestone = mix(limestone, basaltTone, basalt * (1.0 - joint));
+    // Sand-filled joints: dark, warm and grainy. They soften with distance instead
+    // of beating against the pixel grid.
+    vec3 jointTone = terrainCalcada * vec3(0.42, 0.385, 0.34) * (0.8 + 0.35 * terrainSpeckle);
+    terrainCalcada = mix(limestone, jointTone, joint * mix(0.5, 0.88, closeUp));
+    // Weathering stains: large smooth warm-grey blotches at low amplitude, never
+    // high-frequency noise.
+    float stain = smoothstep(0.55, 0.9, terrainWear.r) * 0.5
+      + smoothstep(0.6, 0.92, terrainMacro.x) * 0.5;
+    terrainCalcada *= mix(vec3(1.0), vec3(0.83, 0.80, 0.75), stain * 0.32);
     // Laying pattern: courses of setts follow segmental arches 1.6 m wide. Individual
     // setts blur out beyond ten metres or so; the course joints take over from there,
     // so paving still reads as laid stone instead of a flat colour.
@@ -187,7 +247,6 @@ const SPLAT_ALBEDO = `
     float courseWidth = fwidth(course);
     float courseJoint = 1.0 - smoothstep(0.05, 0.05 + courseWidth * 1.2,
       abs(fract(course + 0.5) - 0.5));
-    float settsPerPixel = (abs(stoneDx.x) + abs(stoneDx.y) + abs(stoneDy.x) + abs(stoneDy.y)) * 24.0;
     float courseShow = smoothstep(0.25, 0.8, settsPerPixel) * (1.0 - smoothstep(0.22, 0.55, courseWidth));
     terrainCalcada *= 1.0 - 0.2 * courseJoint * courseShow;
   }
@@ -195,10 +254,20 @@ const SPLAT_ALBEDO = `
   float leaves = smoothstep(0.29, 0.73, terrainGrain.g);
   vec3 terrainGrass = mix(uTerrainGrass * (0.70 + 0.54 * terrainMeso.x),
     uTerrainGrass * vec3(1.46, 1.13, 0.66), dryGrass * 0.78);
+  // Meadow patchiness: the hue drifts towards olive and straw in broad patches,
+  // and worn ground shows through where the cover is thin.
+  float meadow = smoothstep(0.3, 0.75, terrainWear.g);
+  terrainGrass = mix(terrainGrass, terrainGrass * vec3(1.07, 1.0, 0.62), meadow * 0.45);
   terrainGrass *= 0.71 + 0.32 * leaves + 0.25 * terrainSpeckle;
+  float bare = smoothstep(0.62, 0.82, terrainWear.r);
+  terrainGrass = mix(terrainGrass,
+    uTerrainDirt * (0.72 + 0.4 * terrainMeso.y) * (0.8 + 0.35 * terrainSpeckle), bare * 0.5);
   vec3 terrainForest = mix(uTerrainForest * (0.71 + 0.49 * terrainMeso.x),
     uTerrainDirt * vec3(0.47, 0.42, 0.36), dryGrass * 0.45)
     * (0.78 + 0.44 * terrainSpeckle);
+  // Leaf litter drifts in broad patches on the woodland floor.
+  terrainForest = mix(terrainForest, terrainForest * vec3(1.22, 1.02, 0.62),
+    smoothstep(0.55, 0.85, terrainWear.g) * 0.4);
   // Compacted gravel: fine speckle, only gentle broad variation (no sand-dune blotches).
   vec3 terrainDirtColor =
     uTerrainDirt * (0.9 + 0.2 * terrainMeso.x) * (0.76 + 0.44 * terrainSpeckle);
@@ -212,17 +281,32 @@ const SPLAT_ALBEDO = `
   terrainAlbedo *= mix(0.91 + 0.18 * terrainMacro.y, 0.97 + 0.06 * terrainMacro.y, terrainWeights.y);
   diffuseColor.rgb = terrainAlbedo;
   float terrainRelief = (sett - 0.40) * 0.0065 * terrainWeights.y
+    + (grainHi - 0.25) * 0.0011 * terrainWeights.x
+    - crackShow * 0.0016 * terrainWeights.x
     + terrainSpeckle * (0.0007 + 0.0024 * (terrainWeights.z + terrainWeights.w + terrainDirt));
 `;
 
 const SPLAT_ROUGHNESS = `
+  // Weathered asphalt is matte, but exposed aggregate and resealed tar polish
+  // smoother, cracks stay rough; calçada stone tops polish with wear while the
+  // sanded joints stay gritty.
+  float asphaltRoughness = clamp(
+    0.92 - 0.13 * grainHi - 0.18 * reseal + 0.05 * crackShow,
+    0.4,
+    1.0
+  );
+  float calcadaRoughness = clamp(
+    mix(0.9, 0.6, smoothstep(0.20, 0.72, sett)) - 0.14 * basalt,
+    0.3,
+    1.0
+  );
   float terrainRoughness =
-    0.82 * terrainWeights.x +
-    mix(0.88, 0.62, smoothstep(0.20, 0.72, sett)) * terrainWeights.y +
+    asphaltRoughness * terrainWeights.x +
+    calcadaRoughness * terrainWeights.y +
     0.94 * terrainWeights.z +
     0.97 * terrainWeights.w +
     0.9 * terrainDirt;
-  float roughnessFactor = clamp(terrainRoughness + (terrainMicro - 0.5) * 0.09, 0.0, 1.0);
+  float roughnessFactor = clamp(terrainRoughness + (terrainMicro - 0.5) * 0.07, 0.0, 1.0);
 `;
 
 /**
@@ -274,7 +358,7 @@ export function createTerrainSplatMaterial(
         "#include <normal_fragment_maps>\nnormal = surfaceRelief(normal, -vViewPosition, terrainRelief);",
       );
   };
-  material.customProgramCacheKey = () => "lisboa-terrain-splat-v5";
+  material.customProgramCacheKey = () => "lisboa-terrain-splat-v6";
   material.userData.terrainSplat = { detailTexture, ownsTexture };
   return material;
 }

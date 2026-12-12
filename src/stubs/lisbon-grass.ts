@@ -22,7 +22,7 @@ import type { TerrainTileSampler } from "../world/terrain/terrain-sampler";
 
 const PATCH = 5; // Divides the 250 m map tile, so a patch has exactly one owner.
 const REACH = 4;
-const CELLS = 6;
+const CELLS = 8;
 const MAX_TUFTS = ((REACH * 2 + 1) * CELLS) ** 2;
 
 function grassSeed(x: number, z: number, channel: number) {
@@ -31,35 +31,41 @@ function grassSeed(x: number, z: number, channel: number) {
   return ((bits ^ (bits >>> 15)) >>> 0) / 4294967296;
 }
 
-function grassTuft() {
+export function grassTuft() {
   const vertices: number[] = [];
   const colours: number[] = [];
   const indices: number[] = [];
-  for (let blade = 0; blade < 5; blade++) {
-    const theta = blade * 2.4;
+  // Seven blades per tuft. Each blade arches outward in its own plane: a wide
+  // rooted base, a midrib already leaning and a tip swung further out, so the
+  // tuft reads as a small tufted rosette instead of parallel hairs. Heights
+  // mix short fresh shoots with tall seeding stems, like real meadow patches.
+  for (let blade = 0; blade < 7; blade++) {
+    const theta = blade * 2.4 + grassSeed(blade, 7, 9) * 0.9;
     const c = Math.cos(theta);
     const s = Math.sin(theta);
-    const spread = 0.045 + 0.041 * grassSeed(blade, 2, 1);
-    const height = 0.095 + 0.085 * grassSeed(blade, 2, 2);
-    const width = 0.012 + 0.012 * grassSeed(blade, 2, 3);
-    const root = spread * 0.36;
+    const height = 0.12 + 0.2 * grassSeed(blade, 2, 2) ** 1.4;
+    const width = 0.017 + 0.017 * grassSeed(blade, 2, 3);
+    // Tall blades splay further; short ones stay nearly upright.
+    const lean = (0.05 + 0.11 * grassSeed(blade, 2, 1)) * (0.55 + height * 2.2);
+    const root = 0.015 + 0.02 * grassSeed(blade, 3, 1);
+    const vigour = 0.82 + grassSeed(blade, 4, 2) * 0.36;
     const vertex = (along: number, y: number, across: number, shade: number) => {
       vertices.push(c * along - s * across, y, s * along + c * across);
-      colours.push(shade, shade, shade);
+      colours.push(shade * vigour, shade * vigour, shade * vigour);
     };
     const i = vertices.length / 3;
-    vertex(root, 0, -width, 0.48);
-    vertex(root, 0, width, 0.48);
-    vertex(spread, height * 0.62, width * 0.55, 0.9);
-    vertex(spread, height * 0.62, -width * 0.55, 0.9);
-    vertex(spread * 1.9, height, 0, 1.06);
+    vertex(root, 0, -width, 0.3);
+    vertex(root, 0, width, 0.3);
+    vertex(root + lean, height * 0.58, width * 0.52, 0.86);
+    vertex(root + lean, height * 0.58, -width * 0.52, 0.86);
+    vertex(root + lean * 2.1, height, 0, 1.14);
     indices.push(i, i + 1, i + 2, i, i + 2, i + 3, i + 3, i + 2, i + 4);
   }
   const geometry = new BufferGeometry();
   geometry.setAttribute("position", new Float32BufferAttribute(vertices, 3));
   geometry.setAttribute("color", new Float32BufferAttribute(colours, 3));
   geometry.setIndex(indices);
-  // Blend the five narrow leaves into the turf's lighting.
+  // Blend the narrow leaves into the turf's lighting.
   geometry.setAttribute(
     "normal",
     new Float32BufferAttribute(
@@ -127,7 +133,7 @@ export function createLisbonGrass(
         "#include <begin_vertex>",
         /* glsl */ `#include <begin_vertex>
         vec3 root = instanceMatrix[3].xyz;
-        float reach = 1.0 - smoothstep(13.0, 19.0, distance(cameraPosition.xz, root.xz));
+        float reach = 1.0 - smoothstep(20.0, 31.0, distance(cameraPosition.xz, root.xz));
         transformed *= reach;
         vec2 bend = vec2(sin(grassWind + root.z * 0.43), cos(grassWind * 0.71 + root.x * 0.32));
         transformed.xz += bend * 0.8 * transformed.y * transformed.y;`,
@@ -201,13 +207,13 @@ export function createLisbonGrass(
         const growth = grassSeed(ix, iz, 3);
         const density = grassSeed(Math.floor(ix / 4), Math.floor(iz / 4), 6);
         if (
-          growth < 0.13 + density * 0.41 ||
+          growth < 0.08 + density * 0.27 ||
           !areas.some(({ area, box }) => containsArea(box, area.footprint, x, z))
         )
           continue;
         if (nearby.some((area) => containsArea(area, area.footprint, x, z))) continue;
         const weights = splatWeightsAt(context, x, z);
-        if (weights.grass + weights.forest < 0.78) continue;
+        if (weights.grass + weights.forest < 0.75) continue;
         const y = terrain.getHeightAt(x, z);
         const normal = terrain.getNormalAt(x, z);
         if (y === undefined || !normal || normal.y < 0.74) continue;
@@ -249,15 +255,15 @@ export function createLisbonGrass(
             transform.position.set(tuft.x, tuft.y, tuft.z);
             transform.rotation.y = tuft.heading;
             transform.scale.set(
-              0.65 + tuft.growth * 0.65,
-              0.48 + tuft.growth * 0.76,
-              0.65 + tuft.growth * 0.65,
+              0.85 + tuft.growth * 0.8,
+              0.38 + tuft.growth * 0.55,
+              0.85 + tuft.growth * 0.8,
             );
             transform.updateMatrix();
             mesh.setMatrixAt(count, transform.matrix);
             tint
               .copy(green)
-              .lerp(dry, tuft.dry ** 3)
+              .lerp(dry, tuft.dry ** 2.2 * 0.9)
               .multiplyScalar(0.77 + tuft.growth * 0.45);
             mesh.setColorAt(count++, tint);
           }

@@ -918,6 +918,7 @@ async function boot() {
     const windowGlow = world?.updateBuildingLight(
       environment?.daylight ?? 1,
       environment?.sunset ?? 0,
+      environment?.sunDirection,
     );
     if (
       renderer.shadowMap.enabled &&

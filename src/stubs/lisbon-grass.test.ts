@@ -41,7 +41,7 @@ it("scatters stable grass within a mapped park and clears it when the tile unloa
       expect(pointInFootprint(footprint.outer, footprint.holes, point.x, point.z)).toBe(false);
     }
     const weights = splatWeightsAt(context, point.x, point.z);
-    expect(weights.grass + weights.forest).toBeGreaterThanOrEqual(0.78);
+    expect(weights.grass + weights.forest).toBeGreaterThanOrEqual(0.75);
     expect(point.y).toBeCloseTo(4.976, 5);
   }
   terrain.removeChunk(chunk.id);

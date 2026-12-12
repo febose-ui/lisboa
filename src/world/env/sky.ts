@@ -252,6 +252,20 @@ const SKY_FRAGMENT = /* glsl */ `
       colour = mix(colour, cloudColour, clouds.y);
     }
 
+    // Even a officially clear Lisbon afternoon usually carries a few ribbons of
+    // cirrus. Stretch an independent noise channel horizontally so the wisps
+    // read as ice cloud rather than another layer of cumulus.
+    if (direction.y > 0.09) {
+      vec2 projected = direction.xz / max(direction.y + 0.16, 0.18);
+      vec2 cirrusUV = projected * vec2(0.075, 0.62) + vec2(uTime * 0.00042, 0.0);
+      float veil = texture2D(uWeatherDetail, cirrusUV).b;
+      float filaments = texture2D(uWeatherDetail, cirrusUV * vec2(1.0, 3.7) + 0.31).a;
+      float cirrus = smoothstep(0.50, 0.78, veil * 0.68 + filaments * 0.32);
+      cirrus *= smoothstep(0.09, 0.28, direction.y) * (1.0 - smoothstep(0.74, 1.0, uCloudCover));
+      vec3 ice = mix(uSkyHorizon, vec3(0.91, 0.95, 1.0), 0.72) + uSunTint * pow(mu, 6.0) * 0.10;
+      colour = mix(colour, ice, cirrus * 0.16 * uDaylight);
+    }
+
     // Horizon haze from fog or river mist.
     float haze = exp(-max(direction.y, 0.0) * 11.0);
     colour = mix(colour, uSkyHorizon, haze * (0.2 + uFogAmount * 0.55));

@@ -12,6 +12,8 @@
 
 ## Handoff log
 
+- R8 (2026-12-12 11:29) E8 realistic visual transformation in progress/landed: cinematic lighting, cirrus, facade wear and sunlit glass, denser stonework/grass, detailed pedestrians, irregular trees, aged asphalt and terrain. Lint/build passed; 968/969 full-unit passes plus the corrected pedestrian invariant passed focused. Lisbon smoke passed 490 frames. Continue with full performance/e2e verification.
+
 - R8 (2026-12-12 10:52) E6 Terminal Fluvial de Cacilhas. Integrated checks passed lint, formatting and build. Vitest recorded 969 passed (969). Fixture, Lisbon and Bica recorded 1782/430/795 frames with zero console or page errors. Open the Cais do Sodré terminal and check the north-bank ferry approach.
 
 - R8 (2026-12-12 09:26) E5 Open water at the map edge. Integrated checks passed lint, formatting and build. Vitest recorded 966 passed (966). Fixture, Lisbon and Bica recorded 1727/329/770 frames with zero console or page errors. Open a walking route from the ferry arrival through Cacilhas terminal.

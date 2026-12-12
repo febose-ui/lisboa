@@ -9,6 +9,7 @@ import {
   MeshStandardMaterial,
   RedFormat,
   type Texture,
+  Vector3,
 } from "three";
 import type { GeoArea } from "../contracts";
 import { footprintCentroid, type BuildingPaint } from "../world/buildings";
@@ -143,7 +144,7 @@ export const FACADE_LAYOUT = {
   groundShare: 0.59,
   floorHeight: 3.15,
   sillHeight: 0.17,
-  balcony: { minHeight: 6.2, maxHeight: 26.0, maxWidth: 56.0, minBay: 1.65, fade: 22.0 },
+  balcony: { minHeight: 6.2, maxHeight: 26.0, maxWidth: 56.0, minBay: 1.65, fade: 34.0 },
 } as const;
 
 const facadeHelpers = /* glsl */ `
@@ -154,6 +155,7 @@ const facadeHelpers = /* glsl */ `
   varying vec2 vLisbonDistrict;
   varying vec2 vLisbonRoofSlope;
   uniform float lisbonWindowsAtNight;
+  uniform vec3 lisbonSunDirection;
   uniform float lisbonGeometricBalconies;
   uniform sampler2D lisbonAzulejos;
   uniform sampler2D lisbonMasonry;
@@ -226,7 +228,7 @@ const facadeColor = /* glsl */ `
       ? masonry.yx + vec2(masonry.z, 0.0) : vLisbonFacade.xy;
     vec3 grain = texture2D(lisbonMasonry, wall * vec2(0.32, 0.22)).rgb;
     float pores = texture2D(lisbonMasonry, wall * 3.8).b;
-    plaster *= (0.77 + 0.29 * grain.r + 0.14 * grain.g) * (0.94 + 0.12 * pores);
+    plaster *= (0.69 + 0.41 * grain.r + 0.20 * grain.g) * (0.91 + 0.18 * pores);
     lisbonRelief = 0.0025 * grain.b + 0.0011 * pores;
     diffuseColor.rgb = plaster;
     if (vLisbonFacade.z > 0.0) {
@@ -284,10 +286,10 @@ const facadeColor = /* glsl */ `
         vec2(0.29, 0.021), feather) * windowRoom * (door ? 0.0 : 1.0);
       float cornice = smoothstep(dimensions.y - 0.27, dimensions.y - 0.10, wall.y);
       float plinth = 1.0 - smoothstep(0.44, 0.60, wall.y);
-      float streak = smoothstep(0.65, 0.90, grain.g + grain.r * 0.38);
+      float streak = smoothstep(0.55, 0.86, grain.g + grain.r * 0.38);
       float sillRunoff = (1.0 - smoothstep(0.08, 0.23, abs(cell.x)))
         * (1.0 - smoothstep(0.12, 0.25, fract(row))) * streak;
-      plaster *= (1.0 - 0.13 * max(streak * 0.6, sillRunoff)) * mix(0.72, 1.0, smoothstep(0.16, 2.8, wall.y));
+      plaster *= (1.0 - 0.19 * max(streak * 0.68, sillRunoff)) * mix(0.67, 1.0, smoothstep(0.16, 2.8, wall.y));
       // Glazed 15 cm azulejos have pale grout and small variations in the firing.
       float tiledWall = lisbonWallPainted ? 0.0 : step(fract(lisbonTint * 41.3), vLisbonDistrict.x) * detail;
       vec2 tileScale = vec2(32.0 * 6.5) / vec2(144.0, 36.0);
@@ -332,6 +334,15 @@ const facadeColor = /* glsl */ `
         vec2(0.063, 0.37), feather * vec2(1.0, 3.4));
       vec3 timber = wood * (0.55 + 0.21 * grain.g + 0.24 * (door ? panels : louvers));
       float glazing = infill * (1.0 - rail) * (door ? step(0.14, joinery.y) * step(0.42, architecture) : 1.0 - closed);
+      vec3 facadeNormal = normalize(vec3(vMasonryAlong.y, 0.0, -vMasonryAlong.x));
+      vec3 viewDirection = normalize(cameraPosition - masonry);
+      float sunFacing = max(dot(facadeNormal, lisbonSunDirection), 0.0);
+      vec3 reflected = reflect(-viewDirection, facadeNormal);
+      float sunGlint = pow(max(dot(reflected, lisbonSunDirection), 0.0), 72.0);
+      float reflectionDaylight = 1.0 - lisbonWindowsAtNight * 0.88;
+      vec3 skyPane = mix(vec3(0.20, 0.27, 0.34), vec3(0.58, 0.68, 0.74), 0.25 + 0.75 * sunFacing);
+      glass = mix(glass, skyPane, (0.18 + 0.24 * sunFacing) * reflectionDaylight);
+      glass += vec3(1.0, 0.82, 0.58) * sunGlint * (0.16 + 0.34 * sunFacing) * reflectionDaylight;
       facade = mix(facade, wood, frame);
       facade = mix(facade, timber, infill * (door ? 1.0 : closed));
       facade = mix(facade, glass, glazing);
@@ -429,9 +440,11 @@ export function createLisbonBuildingMaterial(masonry: Texture, hardware: boolean
     : new MeshLambertMaterial({ vertexColors: true });
   const azulejos = createAzulejoAtlas();
   const night = { value: 0 };
+  const sun = { value: new Vector3(0, 1, 0) };
   material.name = "lisbon:painted-masonry";
   material.onBeforeCompile = (shader) => {
     shader.uniforms.lisbonWindowsAtNight = night;
+    shader.uniforms.lisbonSunDirection = sun;
     shader.uniforms.lisbonGeometricBalconies = { value: 1 };
     shader.uniforms.lisbonAzulejos = { value: azulejos };
     shader.uniforms.lisbonMasonry = { value: masonry };
@@ -487,5 +500,5 @@ export function createLisbonBuildingMaterial(masonry: Texture, hardware: boolean
   material.customProgramCacheKey = () =>
     hardware ? "lisbon-masonry-v2" : "lisbon-masonry-software";
   material.addEventListener("dispose", () => azulejos.dispose());
-  return { material, night };
+  return { material, night, sun };
 }
