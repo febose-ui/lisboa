@@ -225,6 +225,7 @@ export function installQA(
       if (!play.motor) return false;
       return restoreMissionCheckpoint({
         position: { x, y: y + play.motor.spec.rideHeight, z },
+        onDeck: true,
         heading,
         mode: "drive",
       });

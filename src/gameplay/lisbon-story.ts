@@ -35,19 +35,22 @@ const portasDoSol = miradouro("portas-do-sol");
 
 const bridge = bridgeAlignment();
 const bridgeRace = [80, 650, bridge.northTower, bridge.southTower, bridge.length - 48];
-const bridgeStages = bridgeRace.map((distance, index) =>
-  stage(
+const bridgeStages = bridgeRace.map((distance, index) => {
+  const { position, normal } = bridge.frame(distance);
+  // Middle southbound lane, between the paint at 3.8 m and 7.3 m.
+  const gate = { x: position.x + normal.x * 5.55, y: position.y, z: position.z + normal.z * 5.55 };
+  return stage(
     `bridge-gate-${index + 1}`,
     "checkpoint",
-    bridge.frame(distance).position,
+    gate,
     20,
     text(
       `Pass bridge gate ${index + 1} of ${bridgeRace.length}`,
       `Passe o pórtico ${index + 1} de ${bridgeRace.length}`,
     ),
     { requirement: "drive", heightToleranceM: 4, timeout: index === 0 ? undefined : 105 },
-  ),
-);
+  );
+});
 
 export const LISBON_STORY = [
   chapter(
@@ -229,7 +232,7 @@ export const LISBON_STORY = [
       stage(
         "ferry",
         "checkpoint",
-        ground(-790, 345),
+        quay,
         108,
         text("Board the Cacilhas ferry", "Embarque no barco para Cacilhas"),
         { requirement: "ferry", destination: "cacilhas", alert: 0.42, timeout: 240 },

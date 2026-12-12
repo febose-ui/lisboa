@@ -817,18 +817,27 @@ async function boot() {
     if (roadMap && !play.ridingBica && !play.ride)
       controlText += tr(" · P phone · M map · T travel", " · P telemóvel · M mapa · T viajar");
     const offer = walking && transit && !bica?.nearby(p) ? transit.boardable(p) : undefined;
+    const waiting =
+      walking && !offer && !play.ride && !play.ridingBica ? transit?.ferryAt(p) : undefined;
     if (play.ride)
       controlText = play.ride.canAlight
         ? tr(
             `${play.ride.label} · F get off${play.ride.nextStop ? ` at ${play.ride.nextStop}` : ""}`,
             `${play.ride.label} · F sair${play.ride.nextStop ? ` em ${play.ride.nextStop}` : ""}`,
           )
-        : `${play.ride.label} · ${tr("Next stop", "Próxima paragem")} · ${play.ride.nextStop ?? tr("terminus", "terminal")}`;
+        : `${play.ride.label} · ${play.ride.roundTrip ? tr("Returns to", "Regresso a") : tr("Next stop", "Próxima paragem")} · ${play.ride.nextStop ?? tr("terminus", "terminal")}`;
+    else if (offer?.roundTrip)
+      controlText = tr(
+        `F board · ${offer.label} · Round trip only`,
+        `F embarcar · ${offer.label} · Apenas ida e volta`,
+      );
     else if (offer)
       controlText = tr(
         `F board ${offer.label} · WASD walk`,
         `F embarcar · ${offer.label} · WASD andar`,
       );
+    else if (waiting)
+      controlText = tr(`${waiting} · Waiting for the ferry`, `${waiting} · À espera do barco`);
     else if (viewCamera.panorama)
       controlText = `${viewCamera.panorama.name} · ${tr("F or move to look away", "F ou mova-se para sair")}`;
     else if (walking && landmarks?.viewpoint(p))

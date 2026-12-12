@@ -26,8 +26,10 @@ export interface TransitRide {
   readonly position: Vec3;
   readonly heading: number;
   readonly speedMps: number;
-  /** True while stopped, so the player may get off. */
+  /** True when the vehicle is stopped at a usable exit. */
   readonly canAlight: boolean;
+  /** A scenic trip returns to the departure pier without an intermediate landing. */
+  readonly roundTrip: boolean;
   readonly nextStop: string | undefined;
   readonly destination: string | undefined;
   /** Chase-camera distance behind and height above the vehicle. */
@@ -127,8 +129,8 @@ const FERRY_ROUTES = [
       { x: 1430, z: 1700 },
     ],
     stations: [
-      { id: "terreiro-do-paco", name: "Terreiro do Paço", land: { x: 292, z: 95 } },
-      { id: "barreiro", name: "Barreiro (open water)", land: null },
+      { id: "terreiro-do-paco", name: "Terreiro do Paço", land: { x: 325, z: 70 } },
+      { id: "barreiro", name: "Barreiro", land: null },
     ],
     cars: 1,
   },
@@ -142,8 +144,8 @@ const FERRY_ROUTES = [
       { x: -5300, z: 3060 },
     ],
     stations: [
-      { id: "belem", name: "Belém", land: { x: -5398, z: 1400 } },
-      { id: "trafaria", name: "Trafaria (open water)", land: null },
+      { id: "belem", name: "Belém", land: { x: -5404, z: 1408 } },
+      { id: "trafaria", name: "Trafaria", land: null },
     ],
     cars: 1,
   },
@@ -399,6 +401,15 @@ export function createLisbonTransit(
     vehicle.body?.set({ x: car.x, y: vehicle.y + 0.15, z: car.z }, car.heading, vehicle.pitch);
   }
 
+  // The ship stops offshore. Measure passenger access from the quay, independently
+  // of vessel length, travel direction and the offsets of the two shipping lanes.
+  const piers = ferries.flatMap((line) =>
+    [...(line.landing ?? [])].map(([id, land]) => ({ line, id, land })),
+  );
+  function nearbyPier(p: Vec2) {
+    return piers.find(({ land }) => Math.hypot(p.x - land.x, p.z - land.z) <= 30);
+  }
+
   return {
     lines: linesList,
     tramPlatforms,
@@ -450,22 +461,27 @@ export function createLisbonTransit(
         buildRails({ x: focus.x, z: focus.z });
       }
     },
+    /** Name of the service while a pedestrian is waiting on a quay. */
+    ferryAt(p: Vec2) {
+      return nearbyPier(p)?.line.label;
+    },
     /** Vehicle the player can board from `p` right now, with a HUD label. */
     boardable(p: Vec2) {
+      const pier = nearbyPier(p);
       for (const line of linesList) {
+        if (line.kind === "ferry" && pier?.line !== line) continue;
         for (const vehicle of line.vehicles) {
           const { car } = vehicle;
-          if (car.speed > 0.3) continue;
-          const dx = p.x - car.x;
-          const dz = p.z - car.z;
-          const reach =
-            line.kind === "ferry"
-              ? Math.hypot(dx, dz) < 100 && car.station !== undefined
-              : Math.hypot(dx, dz) < line.halfLength + 5;
-          if (!reach) continue;
+          if (car.speed >= 0.3) continue;
+          if (line.kind === "ferry") {
+            if (!car.station || car.station.id !== pier?.id) continue;
+          } else if (Math.hypot(p.x - car.x, p.z - car.z) >= line.halfLength + 5) continue;
           const toward = headsign(line, car);
+          const roundTrip = line.landing?.size === 1;
           return {
-            label: `${line.label}${toward ? ` to ${toward.name}` : ""}`,
+            label:
+              line.kind === "ferry" ? line.label : line.label + (toward ? ` → ${toward.name}` : ""),
+            roundTrip,
             board: () => {
               ride = { line, vehicle };
               line.service.depart(car);
@@ -494,6 +510,7 @@ export function createLisbonTransit(
           const { car } = stopped;
           return {
             position: { x: car.x, y: stopped.y, z: car.z },
+            landing: line.landing?.get(stopId),
             heading: car.heading,
           };
         }
@@ -555,6 +572,8 @@ export function createLisbonTransit(
       car.direction > 0
         ? (stations.find((s) => s.distance > car.distance + 0.5) ?? stations[0])
         : [...stations].reverse().find((s) => s.distance < car.distance - 0.5);
+    const landing = () => car.station && line.landing?.get(car.station.id);
+    const roundTrip = line.landing?.size === 1;
     const deckY = line.kind === "ferry" ? 2.6 : 1.0;
     return {
       kind: line.kind,
@@ -562,8 +581,11 @@ export function createLisbonTransit(
       position: { x: car.x, y: vehicle.y + deckY, z: car.z },
       heading: car.heading,
       speedMps: car.speed,
-      canAlight: car.speed < 0.3 && (line.kind !== "ferry" || car.station !== undefined),
-      nextStop: car.station?.name ?? ahead?.name,
+      canAlight: car.speed < 0.3 && (line.kind !== "ferry" || !!landing()),
+      roundTrip,
+      nextStop: roundTrip
+        ? stations.find((s) => line.landing?.has(s.id))?.name
+        : (car.station?.name ?? ahead?.name),
       destination: headsign(line, car)?.id,
       camera:
         line.kind === "ferry"
@@ -574,8 +596,7 @@ export function createLisbonTransit(
       alight: () => {
         if (car.speed >= 0.3) return undefined;
         if (line.kind === "ferry") {
-          if (!car.station) return undefined;
-          const land = line.landing?.get(car.station.id);
+          const land = landing();
           if (!land) return undefined;
           ride = undefined;
           const y = terrain.getHeightAt(land.x, land.z) ?? 1;

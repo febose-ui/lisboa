@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { bridgeAlignment } from "../world/landmarks/lisbon/bridge";
 import type { MissionObjective } from "../contracts";
 import { createMissionBriefs } from "./fixtures";
 import {
@@ -101,6 +102,25 @@ describe("Lisbon story playthroughs", () => {
     expect(game.load(checkpoint).ok).toBe(true);
     expect(game.snapshot.objectiveIndex).toBe(1);
     expect(game.snapshot.objectiveRemainingSeconds).toBe(105);
+  });
+
+  it("marks the southbound carriageway clear of the April Crossing median", () => {
+    const alignment = bridgeAlignment();
+    const gates = LISBON_STORY.find(({ mission }) => mission.id === "april-crossing")!.mission
+      .objectives;
+    expect(gates).toHaveLength(5);
+    for (const { position } of gates) {
+      const centre = alignment.points.reduce((best, p) =>
+        Math.hypot(position.x - p.x, position.z - p.z) <
+        Math.hypot(position.x - best.x, position.z - best.z)
+          ? p
+          : best,
+      );
+      const { normal } = alignment.frame(alignment.stations[alignment.points.indexOf(centre)]!);
+      const right = (position.x - centre.x) * normal.x + (position.z - centre.z) * normal.z;
+      expect(right).toBeGreaterThan(4.8);
+      expect(right).toBeLessThan(6.3);
+    }
   });
 
   it("requires a taxi on both legs and persists a collectible reward exactly once", () => {

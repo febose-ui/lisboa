@@ -90,16 +90,14 @@ async function boardLine(line, at, destination) {
     [line, at, destination],
   );
   assert.ok(berth);
-  for (const side of line === "tram-28e" ? [6.3, -6.3, 3.6, -3.6, 8.5, -8.5] : [75, 0]) {
+  for (const side of line === "tram-28e" ? [6.3, -6.3, 3.6, -3.6, 8.5, -8.5] : [0]) {
     await page.evaluate(
-      ({ berth: { position, heading }, side, line }) => {
+      ({ berth: { position, heading, landing }, side }) => {
         const x = position.x + Math.cos(heading) * side,
           z = position.z - Math.sin(heading) * side;
-        return line === "ferry-cacilhas" && side === 0
-          ? window.__lisboaQA.teleport(-801, 269, 0)
-          : window.__lisboaQA.teleport(x, z, heading);
+        return window.__lisboaQA.teleport(landing?.x ?? x, landing?.z ?? z, heading);
       },
-      { berth, side, line },
+      { berth, side },
     );
     await page.keyboard.press("KeyF", { delay: 100 });
     if ((await page.locator("#game").getAttribute("data-mode")) === "transit") return;

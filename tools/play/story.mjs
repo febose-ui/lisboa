@@ -102,10 +102,10 @@ try {
     );
     assert.ok(berth, `Service ${line} stopped at ${at}`);
     await page.evaluate(
-      ({ berth: { position, heading }, side }) =>
+      ({ berth: { position, heading, landing }, side }) =>
         window.__lisboaQA.teleport(
-          position.x + Math.cos(heading) * side,
-          position.z - Math.sin(heading) * side,
+          landing?.x ?? position.x + Math.cos(heading) * side,
+          landing?.z ?? position.z - Math.sin(heading) * side,
           heading,
         ),
       { berth, side },
@@ -168,11 +168,12 @@ try {
   await start("april-crossing");
   for (let gate = 0; gate < 5; gate++) {
     await reached(gate);
-    await page.evaluate(async () => {
+    const staged = await page.evaluate(async () => {
       const qa = window.__lisboaQA;
       const { x, y, z } = qa.mission.objective.position;
-      await qa.stageBridge(x, y, z, Math.PI);
+      return qa.stageBridge(x, y, z, Math.PI);
     });
+    assert.ok(staged, `Staged bridge gate ${gate + 1}`);
   }
   await finish("april-crossing");
   await page.waitForFunction(() => window.__lisboaQA.car.onDeck >= 2);
@@ -236,7 +237,7 @@ try {
   await start("last-ferry");
   await placeAtObjective();
   await reached(1);
-  await board("ferry-cacilhas", "cais-do-sodre", "cacilhas", 75);
+  await board("ferry-cacilhas", "cais-do-sodre", "cacilhas", 0);
   await reached(2);
   await rideTo("ferry-cacilhas", "cacilhas");
   await onFoot();

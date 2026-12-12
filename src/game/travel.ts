@@ -16,8 +16,10 @@ export function createTravel(runtime: GameRuntime) {
       // A checkpoint on a bridge carries its actual deck elevation. Do not
       // project it onto the riverbed or relocate it onto a road below.
       const surface = terrain.getHeightAt(frame.position.x, frame.position.z);
-      const aboveDeck = surface !== undefined && feetY > surface + 2;
-      const safe = aboveDeck
+      // Near the Almada abutment the terrain closes to within a metre of
+      // the deck. A saved wheel contact is stronger evidence than that gap.
+      const onDeck = (driving && frame.onDeck) || (surface !== undefined && feetY > surface + 2);
+      const safe = onDeck
         ? { position: { ...frame.position, y: feetY }, heading: frame.heading }
         : groundLanding(runtime, frame.position, frame.heading, driving);
       if (!safe) return false;

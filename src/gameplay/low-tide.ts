@@ -162,7 +162,7 @@ export const LOW_TIDE = [
       stage(
         "boarding",
         "checkpoint",
-        ground(-790, 345),
+        pier,
         118,
         text("Catch the ferry to Cacilhas", "Embarque no barco para Cacilhas"),
         { requirement: "ferry", destination: "cacilhas", timeout: 360 },

@@ -112,7 +112,8 @@ Earlier gameplay checks and the separate five-star pursuit use live traffic.
 | D4+ Fleet and driving views              | done  | `11640cf`      |
 | E1 Shared rails on the 28E               | done  | `06fc339`      |
 | E2 Remapped actions in play              | done  | `5f4ca8b`      |
-| E3 Tagus ferry and bow view              | done  | `pending hash` |
+| E3 Tagus ferry and bow view              | done  | `6cf3364`      |
+| E4 Quays and bridge checkpoints          | done  | `pending hash` |
 
 ## C14 runtime structure
 
@@ -362,6 +363,16 @@ The Tagus fleet now has two decks, seating, lit cabins, passengers and an animat
 
 [Browser evidence](screenshots/r8/e3/). Integrated checks passed lint, formatting and build. Vitest recorded 956 passed (956). Fixture, Lisbon and Bica recorded 1732/383/677 frames with zero console or page errors.
 
+## E4 Quays and bridge checkpoints
+
+Ferries board within 30 m of a usable quay. The two scenic loops disclose the return pier in English and Portuguese. Story markers now lead to the quay, and April Crossing places its gates in the southbound carriageway.
+
+`node tools/play/round-trips.mjs docs/screenshots/r8/e4` used Metal Chromium and real F presses at both quays, both offshore turns and both returns, advancing the route clock between stops. No false exit, displacement or browser errors. The earlier Terreiro do Paço and Belém positions snapped away from buildings. Both new positions held after return. [English loop](screenshots/r8/e4/barreiro-offshore.jpg) and [Portuguese loop](screenshots/r8/e4/trafaria-offshore.jpg).
+
+`node tools/play/low-tide.mjs` passed six chapters and replay. `node tools/play/story.mjs` initially stalled on April Crossing. The terrain is only about one metre below the last checkpoint. The old restore put the car underneath the bridge, with zero wheel contacts. Restoring the deck position exposed a second issue with the centre divider. All five gates now sit 5.55 m to its right. The rerun completed all eight chapters (€1,245), including [April Crossing](screenshots/r8/e4/bridge.jpg) with three deck contacts sampled at the last gate and [The Last Ferry](screenshots/r8/e4/cacilhas.jpg). No browser errors. The grass at the offshore cut line still needs correction.
+
+[Browser evidence](screenshots/r8/e4/). Integrated checks passed lint, formatting and build. Vitest recorded 961 passed (961). Fixture, Lisbon and Bica recorded 1302/329/752 frames with zero console or page errors.
+
 ## Known issues
 
 - Lisbon smoke on SwiftShader is CPU-starved when run right after another smoke; rerun passes.
@@ -375,4 +386,4 @@ The Tagus fleet now has two decks, seating, lit cabins, passengers and an animat
 
 ## Next
 
-Separate usable ferry piers from offshore turning points and check boarding in both story arcs.
+Repair the false offshore strip in the Tagus rendering without changing the mapped shore.
