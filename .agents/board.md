@@ -11,8 +11,11 @@
 | Overnight lead (R7, `overnight/gta-lisbon-dec11-r7`) | 2026-12-11 10:39 | R7 worktree only, C1–C14 review fixes, gameplay, entry point, QA and milestone docs |
 | Lead (R8, `overnight/gta-lisbon-dec11-r8`) | 2026-12-12 08:14 | R8 integration, Almada pipeline, main, global tooling, QA, documentation and verification |
 | Lead (R8 transit) | 2026-12-12 08:31 | src/transit/lisbon, tools/osm and 28E verification |
+| Lead (R8 crowd) | 2026-12-12 08:36 | src/ai/peds, photographer pose and fleet capture |
 
 ## Handoff log
+
+- R8 (2026-12-12 08:37) D12 Controls, captions and accessibility. Integrated checks passed lint, formatting and build. Vitest recorded 949 passed (949). Fixture, Lisbon and Bica recorded 1331/183/497 frames with zero console or page errors. D13 packaging and D14 regression checks.
 
 - R8 (2026-12-12 08:34) D11 The Almada approach. Integrated checks passed lint, formatting and build. Vitest recorded 947 passed (947). Fixture, Lisbon and Bica recorded 1001/354/411 frames with zero console or page errors. D12 controls, production packaging and regression checks.
 

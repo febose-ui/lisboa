@@ -1,3 +1,4 @@
+import { VEHICLES_PT } from "../ui/play-labels";
 import type { GameRuntime } from "./runtime";
 import type { Vec3 } from "../contracts";
 import { HIRE_RANKS } from "../gameplay/lisbon-jobs";
@@ -99,7 +100,7 @@ export function createVehicleInteraction(runtime: GameRuntime) {
           position: next.state.position,
         });
       selectMotor(next);
-      flash(next.spec.label);
+      flash(runtime.tr(next.spec.label, VEHICLES_PT[next.spec.type]));
       return;
     }
     const v = play.vehicle.state.position;

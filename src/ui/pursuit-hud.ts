@@ -37,6 +37,16 @@ const BLIP_COLOURS: Readonly<Record<RadarBlip["kind"], string>> = {
   garage: "#c7a0ff",
   safehouse: "#8fe07a",
 };
+/** Pair every colour with a unique, language-independent symbol. This also
+ * distinguishes destinations pinned in the same direction on the rim. */
+export const RADAR_SYMBOLS = {
+  car: ["#ffe18a", "▰"],
+  police: ["#65c5ff", "★"],
+  mission: ["#ffdb3d", "!"],
+  waypoint: ["#ffffff", "⚑"],
+  garage: ["#deb9ff", "G"],
+  safehouse: ["#89efdf", "⌂"],
+} as const satisfies Record<RadarBlip["kind"], readonly [string, string]>;
 /** Radar zoom in pixels per metre: close on foot, wider at speed. */
 const WALK_SCALE = 1.4;
 const DRIVE_SCALE = 0.75;
@@ -192,7 +202,8 @@ export function createPursuitHud(game: HTMLElement, graph: RoadGraph, radar: Rad
       const sin = Math.sin(heading);
       // Marker sizes were tuned on a 250 px canvas.
       const u = size / 250;
-      const rim = half - 14 * u;
+      const contrast = document.documentElement.dataset.accessibleMarkers === "true";
+      const rim = half - (contrast ? 20 : 14) * u;
       for (const blip of blips) {
         const dx = (blip.x - position.x) * scale;
         const dz = (blip.z - position.z) * scale;
@@ -208,6 +219,24 @@ export function createPursuitHud(game: HTMLElement, graph: RoadGraph, radar: Rad
           if (!pinned) continue;
           x = (x / out) * rim;
           y = (y / out) * rim;
+        }
+        if (contrast) {
+          const [color, glyph] = RADAR_SYMBOLS[blip.kind];
+          const cx = x + half,
+            cy = y + half;
+          context.beginPath();
+          context.arc(cx, cy, 11 * u, 0, Math.PI * 2);
+          context.fillStyle = color;
+          context.fill();
+          context.strokeStyle = "#091313";
+          context.lineWidth = 3;
+          context.stroke();
+          context.fillStyle = "#091313";
+          context.font = "bold " + Math.round(17 * u) + "px system-ui";
+          context.textAlign = "center";
+          context.textBaseline = "middle";
+          context.fillText(glyph, cx, cy);
+          continue;
         }
         context.fillStyle = BLIP_COLOURS[blip.kind];
         context.strokeStyle = "#0b1715";

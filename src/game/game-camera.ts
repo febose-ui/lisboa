@@ -75,6 +75,7 @@ export function createGameCamera(runtime: GameRuntime) {
   let lookingBack = false;
   let carLook = 0;
   let carPitch = 0;
+  let smoothedHeight: number | undefined;
 
   function update({
     p,
@@ -93,13 +94,20 @@ export function createGameCamera(runtime: GameRuntime) {
     frames,
   }: CameraFrame) {
     const motorPose = play.motor?.pose;
-    const height = play.ride
+    const reduced = document.documentElement.dataset.reducedMotion === "true";
+    const smooth = reduced || document.documentElement.dataset.cameraShake === "false";
+    let height = play.ride
       ? play.ride.position.y - 1
       : driving && play.motor && motorPose
         ? motorPose.position.y - play.motor.spec.rideHeight
         : walking && walker
           ? p.y
           : groundHeight(p);
+    // Camera shake comes from real suspension travel, not a random offset.
+    // Filter the vertical target as well as the eye over bumps and cobbles.
+    if (driving && smooth && smoothedHeight !== undefined && Math.abs(smoothedHeight - height) < 2)
+      height = smoothedHeight + (height - smoothedHeight) * (1 - Math.exp(-7 * frameSeconds));
+    smoothedHeight = driving && smooth ? height : undefined;
     const recenter = Math.exp(-5 * frameSeconds);
     carLook = yawStep ? Math.max(-1.6, Math.min(1.6, carLook + yawStep)) : carLook * recenter;
     carPitch = pitchStep
@@ -109,7 +117,7 @@ export function createGameCamera(runtime: GameRuntime) {
     const viewHeading = heading + (driving && !lookBack ? carLook : 0);
     const forwardX = -Math.sin(viewHeading) * facing;
     const forwardZ = -Math.cos(viewHeading) * facing;
-    const speedCamera = driving ? Math.min(1, Math.abs(speedMps) / 30) : 0;
+    const speedCamera = driving && !reduced ? Math.min(1, Math.abs(speedMps) / 30) : 0;
     const cameraDistance = aerial ? 150 : (play.ride?.camera.distance ?? 7.1 + speedCamera * 1.4);
     const targetDistance = aerial ? 80 : 2;
     target.set(p.x + forwardX * targetDistance, height + 1.4, p.z + forwardZ * targetDistance);
@@ -124,7 +132,7 @@ export function createGameCamera(runtime: GameRuntime) {
     let cameraShortened = false;
     if (panorama) {
       panorama.t += frameSeconds;
-      const yaw = panorama.heading + Math.sin(panorama.t * 0.3) * 0.6;
+      const yaw = panorama.heading + (reduced ? 0 : Math.sin(panorama.t * 0.3) * 0.6);
       const { eye } = panorama;
       camera.position.set(eye.x, eye.y, eye.z);
       camera.lookAt(eye.x - Math.sin(yaw) * 80, eye.y - 14, eye.z - Math.cos(yaw) * 80);

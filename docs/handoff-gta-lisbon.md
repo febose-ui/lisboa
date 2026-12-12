@@ -78,33 +78,34 @@ Earlier gameplay checks and the separate five-star pursuit use live traffic.
 
 ### Review fixes
 
-| Goal                                  | State | Commit         |
-| ------------------------------------- | ----- | -------------- |
-| C1 False "Recovered the car" at Praça | done  | `bff0f6b`      |
-| C2 Living Praça do Comércio           | done  | `8e25e1f`      |
-| C3 Ground and calçada readability     | done  | `9a8abb9`      |
-| C4 Landmarks at the spawn             | done  | `2e08afd`      |
-| C5 Arcades, façades and light         | done  | `b6961c2`      |
-| C6 Characters and reactions           | done  | `1aa51ec`      |
-| C7 HUD cleanup                        | done  | `930c691`      |
-| C8 Onboarding and first ten minutes   | done  | `7cfe4da`      |
-| C9 Living city systems                | done  | `76839b7`      |
-| C10 Deeper crime and police play      | done  | `0d291fe`      |
-| C11 More missions and side activities | done  | `728c2ad`      |
-| C12 Interiors and enterable places    | done  | `6de9f64`      |
-| C13 Laptop performance                | done  | `b57d5a1`      |
-| C14 Codebase health                   | done  | `87d4d2a`      |
-| D1 Driving camera clearance           | done  | `97f8e37`      |
-| D2 Night and vehicle lighting         | done  | `b543c73`      |
-| D3 Belém waterfront and tower base    | done  | `5d307b1`      |
-| D4 Vehicles and characters            | done  | `c90e647`      |
-| D5 Street life                        | done  | `4902d31`      |
-| D6 Safe landings and first drive      | done  | `773554a`      |
-| D7 Low Tide and the noticeboard       | done  | `cfc2ff5`      |
-| D8 Neighbourhood services             | done  | `bb47a40`      |
-| D9 Daylight and weather               | done  | `6303df4`      |
-| D10 Radio and district sound          | done  | `236d0c1`      |
-| D11 The Almada approach               | done  | `pending hash` |
+| Goal                                     | State | Commit         |
+| ---------------------------------------- | ----- | -------------- |
+| C1 False "Recovered the car" at Praça    | done  | `bff0f6b`      |
+| C2 Living Praça do Comércio              | done  | `8e25e1f`      |
+| C3 Ground and calçada readability        | done  | `9a8abb9`      |
+| C4 Landmarks at the spawn                | done  | `2e08afd`      |
+| C5 Arcades, façades and light            | done  | `b6961c2`      |
+| C6 Characters and reactions              | done  | `1aa51ec`      |
+| C7 HUD cleanup                           | done  | `930c691`      |
+| C8 Onboarding and first ten minutes      | done  | `7cfe4da`      |
+| C9 Living city systems                   | done  | `76839b7`      |
+| C10 Deeper crime and police play         | done  | `0d291fe`      |
+| C11 More missions and side activities    | done  | `728c2ad`      |
+| C12 Interiors and enterable places       | done  | `6de9f64`      |
+| C13 Laptop performance                   | done  | `b57d5a1`      |
+| C14 Codebase health                      | done  | `87d4d2a`      |
+| D1 Driving camera clearance              | done  | `97f8e37`      |
+| D2 Night and vehicle lighting            | done  | `b543c73`      |
+| D3 Belém waterfront and tower base       | done  | `5d307b1`      |
+| D4 Vehicles and characters               | done  | `c90e647`      |
+| D5 Street life                           | done  | `4902d31`      |
+| D6 Safe landings and first drive         | done  | `773554a`      |
+| D7 Low Tide and the noticeboard          | done  | `cfc2ff5`      |
+| D8 Neighbourhood services                | done  | `bb47a40`      |
+| D9 Daylight and weather                  | done  | `6303df4`      |
+| D10 Radio and district sound             | done  | `236d0c1`      |
+| D11 The Almada approach                  | done  | `8dde59e`      |
+| D12 Controls, captions and accessibility | done  | `pending hash` |
 
 ## C14 runtime structure
 
@@ -286,6 +287,14 @@ The 25 de Abril bridge continues onto mapped roads in Almada. Cristo Rei stands 
 
 [Browser evidence](screenshots/r8/d11/). Integrated checks passed lint, formatting and build. Vitest recorded 947 passed (947). Fixture, Lisbon and Bica recorded 1001/354/411 frames with zero console or page errors.
 
+## D12 Controls, captions and accessibility
+
+Settings now support remapping, stick swap, sensitivity, invert, text scale, motion and shake controls, high-contrast symbols and captions in English and European Portuguese.
+
+`node tools/play/accessibility.mjs docs/screenshots/r8/d12` and `node tools/play/hud.mjs` passed. The remapped I key and simulated left bumper moved the player from z 34 to 30.89 then 27.87. O opened the phone. The probe checked reset, Portuguese labels, weather selections and 125% type with no browser errors. Translation tests cover settings, actions, onboarding and radar symbols. Incidental world text is not exhaustively audited. A physical controller remains untested.
+
+[Browser evidence](screenshots/r8/d12/). Integrated checks passed lint, formatting and build. Vitest recorded 949 passed (949). Fixture, Lisbon and Bica recorded 1331/183/497 frames with zero console or page errors.
+
 ## Known issues
 
 - Lisbon smoke on SwiftShader is CPU-starved when run right after another smoke; rerun passes.
@@ -300,4 +309,4 @@ The 25 de Abril bridge continues onto mapped roads in Almada. Cristo Rei stands 
 
 ## Next
 
-D12 controls, production packaging and regression checks.
+D13 packaging and D14 regression checks.

@@ -1,3 +1,5 @@
+import { VEHICLES_PT } from "./ui/play-labels";
+import { gameplayCode, controlHints } from "./player/controls";
 import { createWeatherCycle } from "./game/weather-cycle";
 import { configureTimeMode } from "./game/time-mode";
 import { nearestRoad } from "./game/placement";
@@ -184,8 +186,9 @@ async function boot() {
       : player.state.position);
   let missingGround = 0;
   window.addEventListener("keydown", (event) => {
+    const code = gameplayCode(event.code);
     // T on the open map travels to the waypoint that was just clicked.
-    if (event.code === "KeyT" && !event.repeat && roadMap?.open && roadMap.waypoint) {
+    if (code === "KeyT" && !event.repeat && roadMap?.open && roadMap.waypoint) {
       roadMap.close();
       void travelToWaypoint();
       return;
@@ -193,27 +196,27 @@ async function boot() {
     if (roadMap?.keyboardOwned) return;
     if (event.target instanceof Element && event.target.closest("input, select, textarea, summary"))
       return;
-    keys.add(event.code);
-    if (event.code === "KeyV" && !event.repeat) toggleCamera();
+    keys.add(code);
+    if (code === "KeyV" && !event.repeat) toggleCamera();
     if (event.repeat) return;
     if (inputSource?.paused) return;
-    if (interiorKey(event.code)) return;
-    if (event.code === "KeyH" && play.vehicle.state.driverId === "player") audio?.honk();
-    if (event.code === "KeyR") audio?.nextStation();
-    if (event.code === "KeyL" && play.vehicle.state.driverId === "player") {
+    if (interiorKey(code)) return;
+    if (code === "KeyH" && play.vehicle.state.driverId === "player") audio?.honk();
+    if (code === "KeyR") audio?.nextStation();
+    if (code === "KeyL" && play.vehicle.state.driverId === "player") {
       play.headlampMode =
         play.headlampMode === "auto" ? "on" : play.headlampMode === "on" ? "off" : "auto";
     }
-    if (event.code === "KeyC" && missions) {
+    if (code === "KeyC" && missions) {
       missions.photo();
       neighbourhood?.photo();
     }
-    if (event.code === "KeyF" && viewCamera.panorama) {
+    if (code === "KeyF" && viewCamera.panorama) {
       viewCamera.cancelPanorama();
       return;
     }
     if (
-      event.code === "KeyF" &&
+      code === "KeyF" &&
       missions &&
       !play.vehicle.state.driverId &&
       !play.ride &&
@@ -225,7 +228,7 @@ async function boot() {
         return;
       }
     }
-    if (event.code === "KeyF" && transit && !play.vehicle.state.driverId && !play.ridingBica) {
+    if (code === "KeyF" && transit && !play.vehicle.state.driverId && !play.ridingBica) {
       if (play.ride) {
         const exit = play.ride.alight();
         if (exit) {
@@ -250,7 +253,7 @@ async function boot() {
       }
     }
     if (
-      event.code === "KeyF" &&
+      code === "KeyF" &&
       landmarks &&
       !play.vehicle.state.driverId &&
       !play.ride &&
@@ -262,7 +265,7 @@ async function boot() {
         return;
       }
     }
-    if (event.code === "KeyF" && bica && !play.vehicle.state.driverId) {
+    if (code === "KeyF" && bica && !play.vehicle.state.driverId) {
       if (play.ridingBica) {
         const exit = bica.alight();
         if (exit) {
@@ -274,16 +277,16 @@ async function boot() {
         play.ridingBica = bica.board();
       }
     }
-    if (event.code === "KeyE") interactWithCar();
-    if (event.code === "KeyQ" && play.ride?.kind === "tram") cabView = !cabView;
+    if (code === "KeyE") interactWithCar();
+    if (code === "KeyQ" && play.ride?.kind === "tram") cabView = !cabView;
     if (!play.vehicle.state.driverId && !play.ridingBica && !play.ride) {
-      if (event.code === "KeyQ") walker?.punch();
-      if (event.code === "KeyX") walker?.toggleCover();
+      if (code === "KeyQ") walker?.punch();
+      if (code === "KeyX") walker?.toggleCover();
     }
-    if (event.code === "KeyT" && roadMap) void travelToWaypoint();
-    if (event.code === "KeyB" && play.motor) flipCar();
+    if (code === "KeyT" && roadMap) void travelToWaypoint();
+    if (code === "KeyB" && play.motor) flipCar();
   });
-  window.addEventListener("keyup", (event) => keys.delete(event.code));
+  window.addEventListener("keyup", (event) => keys.delete(gameplayCode(event.code)));
   window.addEventListener("blur", () => keys.clear());
 
   const UP = new Vector3(0, 1, 0);
@@ -324,8 +327,8 @@ async function boot() {
     if (input?.interact && !wasInteracting && !keys.has("KeyE") && !interiorKey("KeyF"))
       interactWithCar();
     wasInteracting = input?.interact ?? false;
-    neighbourhood?.update();
     if (play.motor?.disposed && starter) selectMotor(starter);
+    neighbourhood?.update();
     const driving = play.vehicle.state.driverId === "player";
     if (play.ride) play.ride = transit?.ride();
     const indoors = interiors?.inside;
@@ -598,9 +601,9 @@ async function boot() {
       }
     }
     onboarding?.update({
+      position: p,
       starter: starter?.state.position,
       viewHeading: chase?.yaw ?? actor.heading,
-      position: p,
       driving,
       speed: Math.abs(v.speedMps),
       braking: braking || handbrake,
@@ -791,24 +794,27 @@ async function boot() {
           "WASD walk · Shift sprint · Space jump · Q punch · X cover · Drag to look",
           "WASD andar · Shift correr · Espaço saltar · Q soco · X abrigo · Arrastar para olhar",
         )
-      : "WASD walk · Shift run · E enter car";
+      : tr("WASD walk · Shift run · E enter car", "WASD andar · Shift correr · E entrar no carro");
     if (driving)
       controlText = audio
         ? tr(
             "WASD drive · Space brake · Shift handbrake · H horn · L lights · X look back · B reset · E exit",
             "WASD conduzir · Espaço travar · Shift travão de mão · H buzina · L luzes · X olhar atrás · B endireitar · E sair",
           )
-        : "WASD drive · Space brake · Shift handbrake · L lights · X look back · B reset · E exit";
+        : tr(
+            "WASD drive · Space brake · Shift handbrake · L lights · X look back · B reset · E exit",
+            "WASD conduzir · Espaço travar · Shift travão de mão · L luzes · X olhar atrás · B endireitar · E sair",
+          );
     if (!driving && walking && motorPool) {
       const nearby = nearestEnterable(p);
       if (nearby)
         controlText = tr(
           `E enter ${nearby.spec.label} · WASD walk · Shift sprint`,
-          `E entrar · ${nearby.spec.label} · WASD andar · Shift correr`,
+          `E entrar · ${VEHICLES_PT[nearby.spec.type]} · WASD andar · Shift correr`,
         );
     }
     if (roadMap && !play.ridingBica && !play.ride)
-      controlText += tr(" · P phone · M map · T travel", " · P telefone · M mapa · T viajar");
+      controlText += tr(" · P phone · M map · T travel", " · P telemóvel · M mapa · T viajar");
     const offer = walking && transit && !bica?.nearby(p) ? transit.boardable(p) : undefined;
     if (play.ride)
       controlText = play.ride.canAlight
@@ -822,11 +828,14 @@ async function boot() {
         `F board ${offer.label} · WASD walk`,
         `F embarcar · ${offer.label} · WASD andar`,
       );
-    else if (viewCamera.panorama) controlText = `${viewCamera.panorama.name} · F or W to look away`;
+    else if (viewCamera.panorama)
+      controlText = `${viewCamera.panorama.name} · ${tr("F or move to look away", "F ou mova-se para sair")}`;
     else if (walking && landmarks?.viewpoint(p))
-      controlText = `F take in the view · ${landmarks.viewpoint(p)!.name}`;
+      controlText = `${tr("F take in the view", "F apreciar a vista")} · ${landmarks.viewpoint(p)!.name}`;
     else if (play.ridingBica)
-      controlText = bicaState?.doorOpen ? "F get off Bica" : "Bica · Get off at the next stop";
+      controlText = bicaState?.doorOpen
+        ? tr("F get off Bica", "F sair da Bica")
+        : tr("Bica · Get off at the next stop", "Bica · Saia na próxima paragem");
     else if (walking && bica?.nearby(p) && bicaState?.doorOpen)
       controlText = tr("F board Bica · WASD walk", "F entrar na Bica · WASD andar");
     if (play.ride?.kind === "tram")
@@ -862,6 +871,7 @@ async function boot() {
       controlText = driving
         ? tr("Police are boxing you in · Drive away!", "A polícia está a cercá-lo · Fuja!")
         : tr("Police are detaining you · Run!", "A polícia está a detê-lo · Fuja!");
+    controlText = controlHints(controlText, language === "pt-PT");
     if (controls!.textContent !== controlText) controls!.textContent = controlText;
 
     if (viewCamera.panorama && (forward !== 0 || (steer !== 0 && !walking) || driving))
@@ -1019,6 +1029,10 @@ async function boot() {
 
 void boot().catch((error: unknown) => {
   const loading = document.querySelector("#loading");
-  if (loading) loading.textContent = "The game could not start. Check the browser console.";
+  if (loading)
+    loading.textContent =
+      document.documentElement.lang === "pt-PT"
+        ? "Não foi possível iniciar o jogo. Consulte a consola do navegador."
+        : "The game could not start. Check the browser console.";
   console.error(error);
 });
