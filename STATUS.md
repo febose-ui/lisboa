@@ -2,6 +2,13 @@
 
 The playable real-data preview is served at `http://127.0.0.1:5173/`. It opens at the title screen. `/?world=lisbon` starts at Praça do Comércio with street and city views.
 
+F8 adds a cinematic photo mode on O with a free camera, time and weather control, focus/depth
+of field, lens zoom, hidden interface and PNG capture. It uses one depth copy of the real scene
+render rather than a second scene render. The driving chase camera now wraps and damps heading
+changes smoothly. At 1920x1080 Cinematic on Apple M4 the five photo-mode district views held
+60 fps (p95 16.7-16.8 ms); unit baseline is 1003 passing plus one skip. See the
+[current handoff](docs/handoff-gta-lisbon.md#f8-cinematic-photo-mode-and-smooth-chase-camera).
+
 R8 verified the C12 interiors in `6de9f64`. C13 adds automatic quality fallback, traffic
 detail levels and conservative occlusion. The M4 held 60 fps across four native 1080p poses.
 The recorded 6.55 km closed-road run had zero intervals above 50 ms, down from three.

@@ -41,6 +41,12 @@ export function createLisbonPost(
   let pipeline: ReturnType<typeof createPostPipeline> | undefined;
   let loading: Promise<void> | undefined;
   let disposed = false;
+  let depthOfField = {
+    enabled: false,
+    focus: 18,
+    aperture: 0,
+    maxblur: 0.012,
+  };
 
   function configure() {
     if (quality === "fast") {
@@ -57,6 +63,7 @@ export function createLisbonPost(
       .then(({ createPostPipeline }) => {
         if (disposed || quality === "fast") return;
         pipeline = createPostPipeline(renderer, scene, camera);
+        pipeline.setDepthOfField(depthOfField);
         configure();
       })
       .catch((error: unknown) => console.warn("Graphics passes could not load", error))
@@ -74,6 +81,13 @@ export function createLisbonPost(
       if (quality === next) return;
       quality = next;
       configure();
+    },
+    setDepthOfField(next: Partial<typeof depthOfField>) {
+      depthOfField = { ...depthOfField, ...next };
+      pipeline?.setDepthOfField(depthOfField);
+    },
+    get depthOfField() {
+      return { ...depthOfField };
     },
     setSize(nextWidth: number, nextHeight: number) {
       width = nextWidth;

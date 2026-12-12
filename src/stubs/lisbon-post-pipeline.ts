@@ -1,7 +1,17 @@
-import { DepthTexture, HalfFloatType, UnsignedByteType, Vector2, WebGLRenderTarget } from "three";
+import {
+  DepthTexture,
+  HalfFloatType,
+  NearestFilter,
+  ShaderMaterial,
+  UnsignedByteType,
+  Vector2,
+  WebGLRenderTarget,
+} from "three";
 import type { Camera, Scene, WebGLRenderer } from "three";
 import { FXAAShader } from "three/examples/jsm/shaders/FXAAShader.js";
+import { BokehShader } from "three/examples/jsm/shaders/BokehShader.js";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
+import { FullScreenQuad, Pass } from "three/examples/jsm/postprocessing/Pass.js";
 import type { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
@@ -10,6 +20,61 @@ import type { SMAAPass } from "three/examples/jsm/postprocessing/SMAAPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 
 import type { GraphicsQuality } from "./lisbon-post";
+
+class DepthCopyPass extends Pass {
+  private readonly target: WebGLRenderTarget;
+  private readonly material: ShaderMaterial;
+  private readonly quad: FullScreenQuad;
+
+  constructor(depthTexture: DepthTexture, width: number, height: number) {
+    super();
+    this.needsSwap = false;
+    this.target = new WebGLRenderTarget(width, height, {
+      type: HalfFloatType,
+      depthBuffer: false,
+      minFilter: NearestFilter,
+      magFilter: NearestFilter,
+    });
+    this.material = new ShaderMaterial({
+      uniforms: { tDepth: { value: depthTexture } },
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform sampler2D tDepth;
+        varying vec2 vUv;
+        void main() {
+          gl_FragColor = vec4(texture2D(tDepth, vUv).x, 0.0, 0.0, 1.0);
+        }`,
+      depthTest: false,
+      depthWrite: false,
+    });
+    this.quad = new FullScreenQuad(this.material);
+  }
+
+  get texture() {
+    return this.target.texture;
+  }
+
+  override render(renderer: WebGLRenderer) {
+    renderer.setRenderTarget(this.target);
+    renderer.clear();
+    this.quad.render(renderer);
+  }
+
+  override setSize(width: number, height: number) {
+    this.target.setSize(width, height);
+  }
+
+  override dispose() {
+    this.target.dispose();
+    this.material.dispose();
+    this.quad.dispose();
+  }
+}
 
 /** Finish tone mapping, display conversion and the Lisbon grade in one pass. */
 function createGradedOutput() {
@@ -46,11 +111,28 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
   // normal override that cannot reproduce custom vertex animation.
   const sceneDepth = new DepthTexture(target.width, target.height);
   composer.renderTarget2.depthTexture = sceneDepth;
+  const depthCopy = new DepthCopyPass(sceneDepth, target.width, target.height);
+  depthCopy.enabled = false;
   const bloom = new UnrealBloomPass(new Vector2(size.x, size.y), 0.22, 0.55, 0.88);
   const { output, grade } = createGradedOutput();
   const fxaa = new ShaderPass(FXAAShader);
+  const bokeh = new ShaderPass(BokehShader, "tColor");
+  bokeh.material.defines.DEPTH_PACKING = 0;
+  bokeh.material.depthTest = false;
+  bokeh.material.depthWrite = false;
+  bokeh.enabled = false;
+  const bokehUniforms = bokeh.uniforms as Record<string, { value: number | null | object }>;
+  bokehUniforms.tDepth!.value = depthCopy.texture;
+  bokehUniforms.focus!.value = 18;
+  bokehUniforms.aperture!.value = 0;
+  bokehUniforms.maxblur!.value = 0.012;
+  const photoCamera = camera as Camera & { near: number; far: number };
+  bokehUniforms.nearClip!.value = photoCamera.near;
+  bokehUniforms.farClip!.value = photoCamera.far;
   let smaa: SMAAPass | undefined;
   composer.addPass(new RenderPass(scene, camera));
+  composer.addPass(depthCopy);
+  composer.addPass(bokeh);
   composer.addPass(bloom);
   composer.addPass(output);
   composer.addPass(fxaa);
@@ -78,7 +160,7 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
       });
       ao.blendIntensity = 1.0;
       ao.enabled = quality === "cinematic";
-      composer.insertPass(ao, 1);
+      composer.insertPass(ao, 2);
       resizeOcclusion();
       smaa = new SMAAPass();
       smaa.enabled = quality === "cinematic";
@@ -96,6 +178,18 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
     ao?.setSize(Math.max(1, Math.round(width * 0.55)), Math.max(1, Math.round(height * 0.55)));
   }
   return {
+    setDepthOfField(settings: {
+      enabled: boolean;
+      focus: number;
+      aperture: number;
+      maxblur: number;
+    }) {
+      depthCopy.enabled = settings.enabled && settings.aperture > 0;
+      bokeh.enabled = depthCopy.enabled;
+      bokehUniforms.focus!.value = settings.focus;
+      bokehUniforms.aperture!.value = settings.aperture;
+      bokehUniforms.maxblur!.value = settings.maxblur;
+    },
     setQuality(next: GraphicsQuality) {
       quality = next;
       const cinematic = next === "cinematic";
@@ -121,6 +215,7 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
         );
     },
     setSize(width: number, height: number) {
+      bokehUniforms.aspect!.value = width / Math.max(1, height);
       const ratio = renderer.getPixelRatio();
       composer.setPixelRatio(ratio);
       composer.setSize(width, height);
@@ -145,6 +240,8 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
       composer.dispose();
       ao?.dispose();
       bloom.dispose();
+      depthCopy.dispose();
+      bokeh.dispose();
       output.dispose();
       fxaa.dispose();
       smaa?.dispose();

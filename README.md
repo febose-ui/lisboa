@@ -34,6 +34,9 @@ Save data and settings stay in this browser profile and origin.
 - **WASD** moves or drives. Drag to look. **Shift** sprints or applies the handbrake.
   **Space** jumps or brakes. **E** enters or exits a nearby vehicle. **B** rights it.
 - **F** opens a door, boards transit or collects an azulejo. **C** takes a job photo.
+  **O** opens cinematic photo mode: fly with WASD/E/Q, drag to look, adjust time, weather,
+  focus, depth of field and lens, hide the interface with **H**, capture with **C**, exit with
+  **O** or **Esc**.
   Board from the quay at Cais do Sodré or Cacilhas to cross the Tagus. The ferries from
   Terreiro do Paço and Belém make scenic round trips with no intermediate landing.
   On foot **Q** punches and **X** takes cover. On a tram or ferry **Q** toggles the cab or bow view.

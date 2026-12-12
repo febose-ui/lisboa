@@ -601,6 +601,51 @@ the close fixed views; the tradeoff is shorter distant skyline persistence on Fa
 Gates: lint, format:check, build, 997 passed plus one skipped unit test, and
 fixture/Lisbon/Bica smokes at 1800/418/906 frames with zero errors.
 
+## F8 Cinematic photo mode and smooth chase camera
+
+Photo mode is now a first-class photographic camera rather than the existing mission-only
+job-photo event. **O** enters it during play. The camera starts from the current view (or,
+when no rendered camera pose exists yet, just behind the player) and can fly freely with
+WASD, rise/fall on E/Q, drag look, Shift fast movement and a 28-85 mm-equivalent lens
+control. The in-game panel exposes time, weather, focus distance, depth of field and lens,
+and can be hidden with H or its button. O/Esc exits and restores the prior gameplay camera
+override; while composing, player/vehicle controls are suppressed and the simulation clock
+is frozen, then time resumes normally on exit. **C** or the Capture button writes a PNG
+through the canvas path used by the game, so captures retain the game's tone mapping but
+omit interface chrome. The small OpenStreetMap attribution remains visible in the page and
+is not hidden by photo-mode CSS.
+
+Depth of field uses the existing scene depth produced by the normal render, not a second
+scene render. A single full-screen depth-copy pass copies that depth before any composer
+buffer swap; the adapted Bokeh pass samples the copy. This keeps instanced/skinning poses
+correct and avoids the feedback loop and duplicate scene cost of the stock `BokehPass`.
+The driving chase camera also now shortest-path wraps and damps heading/target motion and
+respects an optional camera-override field of view, removing the snap visible when a car
+crosses the ±pi heading seam or when photo mode changes focal length.
+
+Evidence: [interface](screenshots/r13/f8/photo/photo-mode-interface.png),
+[in-game capture](screenshots/r13/f8/photo/in-game-capture.png),
+[Praça](screenshots/r13/f8/photo/praca-overview.png),
+[Rua Augusta](screenshots/r13/f8/photo/augusta-street.png),
+[Alfama](screenshots/r13/f8/photo/alfama-lane.png),
+[Bica](screenshots/r13/f8/photo/bica-steep.png),
+[Belém](screenshots/r13/f8/photo/belem-waterfront.png), plus golden-hour, rainy-night and
+haze showcase frames in the same directory. The fixed pre-photo baselines are beside them in
+`screenshots/r13/f8/baseline/` for the four matching R13 views. Browser interaction was
+verified rather than inferred: W moved the free camera, mouse-drag changed yaw, the panel
+controls changed hour/weather/focus/aperture/fov, H hid the panel and HUD, exit restored
+the normal camera and the clock resumed. The Capture button produced a valid 373,942-byte
+PNG download in Chromium. Photo mode held 60 fps on Apple M4 at 1920x1080 Cinematic in all
+five district views: p95 16.7-16.8 ms, 42-272 draws and 62,642-1,171,005 triangles
+([metrics](screenshots/r13/f8/perf/photo-mode.json)); the 1280x720 capture run is recorded
+in [photo-mode.json](screenshots/r13/f8/photo/photo-mode.json). Both runs had zero browser
+console/page errors.
+
+Gates: lint passed; format:check passed; build passed; Vitest 1003 passed plus 1 skipped
+(1004 total) in 142 files; fixture/Lisbon/Bica smokes passed with 1765/386/532 frames over
+30 s and zero errors. `npm run test:e2e` remains unsafe to run against hard-coded port 5173
+because that port serves the older R8 checkout.
+
 ## Known issues
 
 - Lisbon smoke on SwiftShader is CPU-starved when run right after another smoke; rerun passes.
@@ -614,4 +659,4 @@ fixture/Lisbon/Bica smokes at 1800/418/906 frames with zero errors.
 
 ## Next
 
-Continue F8 cinematic photo mode, then keep the F9 play/polish loop moving. Fast still shortens the distant skyline; validate that tradeoff on a genuinely lower-end GPU when one is available.
+Continue with the F9 play/polish loop: use the new photo mode and the fixed R13 views to find the next visual or gameplay defect, fix one goal per commit, and keep validating performance. Fast still shortens the distant skyline; validate that tradeoff on a genuinely lower-end GPU when one is available.

@@ -5,6 +5,7 @@ import { groundLanding } from "./ground-landing";
 import type { createRecovery } from "./recovery";
 import type { createTravel } from "./travel";
 import type { createVehicleInteraction } from "./vehicle-interaction";
+import type { PhotoMode } from "./photo-mode";
 
 export function installQA(
   runtime: GameRuntime,
@@ -13,11 +14,13 @@ export function installQA(
     actorPosition,
     selectMotor,
     restoreMissionCheckpoint,
+    photoMode,
   }: {
     recovery: ReturnType<typeof createRecovery>;
     actorPosition: () => Vec3;
     selectMotor: ReturnType<typeof createVehicleInteraction>["selectMotor"];
     restoreMissionCheckpoint: ReturnType<typeof createTravel>["restoreMissionCheckpoint"];
+    photoMode?: PhotoMode;
   },
 ) {
   const {
@@ -50,6 +53,22 @@ export function installQA(
   qaHost.__lisboaQA = {
     ...qaHost.__lisboaQA,
     captureRoadSurface: world.captureRoadSurface,
+    photo: {
+      enter: () => photoMode?.enter() ?? false,
+      exit: () => photoMode?.exit() ?? false,
+      capture: () => photoMode?.capture() ?? false,
+      view: (eye: [number, number, number], look: [number, number, number]) =>
+        photoMode?.view(eye, look),
+      setHour: (hour: number) => photoMode?.setHour(hour),
+      setWeather: (mode: string) => photoMode?.setWeather(mode),
+      setDepthOfField: (settings: { focus?: number; aperture?: number }) =>
+        photoMode?.setDepthOfField(settings),
+      setFov: (fov: number) => photoMode?.setFov(fov),
+      setInterfaceVisible: (visible: boolean) => photoMode?.setInterfaceVisible(visible),
+      get state() {
+        return photoMode?.state;
+      },
+    },
     /** What the camera sees at a canvas fraction (0–1): object path, hit point and normal. */
     pick(fx: number, fy: number) {
       const raycaster = new Raycaster();

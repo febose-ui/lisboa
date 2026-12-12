@@ -58,9 +58,19 @@ export function createWeatherCycle({
       update();
     });
   }
+  function setMode(next: string) {
+    mode = modeFor(next);
+    sampleAt = 0;
+    if (selector && selector.value !== mode) selector.value = mode;
+    update();
+  }
   update();
   return {
     update,
+    setMode,
+    get mode() {
+      return mode;
+    },
     visibilityLights() {
       const { precipitation, fog } = clock.state.weather;
       return Math.max(precipitation, (fog - 0.5) * 2);

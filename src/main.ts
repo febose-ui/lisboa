@@ -24,6 +24,7 @@ import type { createOnboarding } from "./ui/onboarding";
 import { createDisplay } from "./game/display";
 import { createDrivingView } from "./game/camera-clearance";
 import { createGameCamera } from "./game/game-camera";
+import { createPhotoMode } from "./game/photo-mode";
 import { createStreetAudio } from "./game/street-audio";
 import "./style.css";
 
@@ -176,6 +177,17 @@ async function boot() {
   }
   const syncTimeMode = configureTimeMode(real, search, clock);
   const weatherCycle = createWeatherCycle(runtime);
+  const photoMode = real
+    ? createPhotoMode(runtime, {
+        post,
+        weather: weatherCycle,
+        captureFrame() {
+          const state = world?.environment?.state;
+          if (post) post.render(state?.night ?? 0, state?.wetness ?? 0);
+          else renderer.render(scene, camera);
+        },
+      })
+    : undefined;
   const pressed = (code: string) => Number(keys.has(code));
   let cabView = false;
   let locationTimer = 0;
@@ -197,6 +209,18 @@ async function boot() {
     if (event.target instanceof Element && event.target.closest("input, select, textarea, summary"))
       return;
     keys.add(code);
+    if (photoMode?.active) return;
+    if (
+      code === "KeyO" &&
+      !event.repeat &&
+      photoMode &&
+      !inputSource?.paused &&
+      !menu.shell?.active
+    ) {
+      roadMap?.close();
+      photoMode.enter();
+      return;
+    }
     if (code === "KeyV" && !event.repeat) toggleCamera();
     if (event.repeat) return;
     if (inputSource?.paused) return;
@@ -325,7 +349,23 @@ async function boot() {
 
     display.adapt(frameMs, frames);
     accumulator += frameSeconds;
-    if (input?.interact && !wasInteracting && !keys.has("KeyE") && !interiorKey("KeyF"))
+    if (photoMode?.active)
+      photoMode.update(frameSeconds, {
+        forward: input?.forward ?? pressed("KeyW") - pressed("KeyS"),
+        right: input?.right ?? pressed("KeyD") - pressed("KeyA"),
+        up: pressed("KeyE") - pressed("KeyQ"),
+        lookX: input?.lookX ?? 0,
+        lookY: input?.lookY ?? 0,
+        sprint: (input?.sprint ?? keys.has("ShiftLeft")) || keys.has("ShiftRight"),
+      });
+    const photoActive = Boolean(photoMode?.active);
+    if (
+      !photoActive &&
+      input?.interact &&
+      !wasInteracting &&
+      !keys.has("KeyE") &&
+      !interiorKey("KeyF")
+    )
       interactWithCar();
     wasInteracting = input?.interact ?? false;
     if (play.motor?.disposed && starter) selectMotor(starter);
@@ -350,9 +390,9 @@ async function boot() {
         (handle === play.motor && driving) || Math.hypot(at.x - focus.x, at.z - focus.z) < 280,
       );
     }
-    let steer = input?.right ?? pressed("KeyD") - pressed("KeyA");
-    let forward = input?.forward ?? pressed("KeyW") - pressed("KeyS");
-    let braking = keys.has("Space") || Boolean(input?.jump);
+    let steer = photoActive ? 0 : (input?.right ?? pressed("KeyD") - pressed("KeyA"));
+    let forward = photoActive ? 0 : (input?.forward ?? pressed("KeyW") - pressed("KeyS"));
+    let braking = photoActive || keys.has("Space") || Boolean(input?.jump);
     const handbrake = play.motor
       ? Boolean(input?.sprint || keys.has("ShiftLeft") || keys.has("ShiftRight"))
       : braking;
@@ -387,7 +427,7 @@ async function boot() {
       interact: false,
     };
     player.setInputs(movement);
-    if (chase && input && walking && (input.lookX || input.lookY))
+    if (!photoActive && chase && input && walking && (input.lookX || input.lookY))
       chase.look(input.lookX, input.lookY);
     while (accumulator >= step) {
       play.vehicle.step(step);
@@ -456,7 +496,7 @@ async function boot() {
         const hit = officers?.checkVehicleHit(play.motor) ?? crowd?.checkVehicleHit(play.motor);
         if (hit) events.emit("pedestrian:vehicle-hit", hit);
       }
-      clock.tick(step);
+      if (!photoActive) clock.tick(step);
       weatherCycle.update();
       accumulator -= step;
     }
@@ -1029,7 +1069,13 @@ async function boot() {
   if (real && world && credits && creditSources) {
     game.dataset.world = "real";
     game.dataset.roadTurnRules = String(world.roadMetadata.turns.length);
-    installQA(runtime, { recovery, actorPosition, selectMotor, restoreMissionCheckpoint });
+    installQA(runtime, {
+      recovery,
+      actorPosition,
+      selectMotor,
+      restoreMissionCheckpoint,
+      photoMode,
+    });
     for (const source of world.sources) {
       const link = document.createElement("a");
       link.href = source.url;

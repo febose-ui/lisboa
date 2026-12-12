@@ -158,3 +158,13 @@ scene render, because the Tagus already costs one draw per water-bearing chunk.
 ## R12 F7 Quality-tier world streaming
 
 Scale streaming radius and LOD0 distance with the selected quality preset instead of using post-processing as the only tier difference. Cinematic keeps the full skyline; Balanced and Fast trade distant persistence for less dense-street geometry. Dynamic resolution still handles transient pressure before preset changes.
+
+## R13 F8 Scene-depth photo depth of field
+
+Photo depth of field samples a full-screen copy of the depth texture produced by the actual
+scene render. Do not use the stock three.js `BokehPass` here: it renders the city a second
+time with a depth override, cannot reproduce all custom instanced/skinned poses, and sampling
+the original depth attachment after a composer swap forms a WebGL feedback loop. The copy
+pass runs before the first buffer swap and costs one fullscreen draw only while the effect is
+enabled. Gameplay camera overrides may carry a target field of view so photographic focal
+length changes ease through the normal camera update rather than snapping.

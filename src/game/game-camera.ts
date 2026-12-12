@@ -2,6 +2,21 @@ import type { GameRuntime } from "./runtime";
 import { Vector3 } from "three";
 import type { PlayerState, Vec3 } from "../contracts";
 
+function wrapAngle(angle: number) {
+  const wrapped = angle % (Math.PI * 2);
+  if (wrapped > Math.PI) return wrapped - Math.PI * 2;
+  if (wrapped < -Math.PI) return wrapped + Math.PI * 2;
+  return wrapped;
+}
+
+export function shortestAngle(from: number, to: number) {
+  return wrapAngle(to - from);
+}
+
+export function dampAngle(current: number, target: number, rate: number, frameSeconds: number) {
+  return wrapAngle(current + shortestAngle(current, target) * (1 - Math.exp(-rate * frameSeconds)));
+}
+
 interface CameraFrame {
   p: Vec3;
   heading: number;
@@ -66,6 +81,7 @@ export function createGameCamera(runtime: GameRuntime) {
     }
   }
   const target = new Vector3();
+  const smoothTarget = new Vector3();
   const cameraPosition = new Vector3();
   const vehicleCameraPivot = new Vector3();
   const vehicleCameraProbe = walkers?.composeCameraProbes(
@@ -76,6 +92,8 @@ export function createGameCamera(runtime: GameRuntime) {
   let carLook = 0;
   let carPitch = 0;
   let smoothedHeight: number | undefined;
+  let chaseHeading: number | undefined;
+  let hasSmoothTarget = false;
 
   function update({
     p,
@@ -115,7 +133,15 @@ export function createGameCamera(runtime: GameRuntime) {
       : carPitch * recenter;
     const facing = lookBack ? -1 : 1;
     const ferry = play.ride?.kind === "ferry" && !aerial;
-    const viewHeading = heading + (ferry ? 0.58 : driving && !lookBack ? carLook : 0);
+    const desiredHeading = heading + (ferry ? 0.58 : driving && !lookBack ? carLook : 0);
+    if (driving && !aerial) {
+      if (chaseHeading === undefined || frames === 0 || lookBack !== lookingBack)
+        chaseHeading = desiredHeading;
+      else if (Math.abs(shortestAngle(chaseHeading, desiredHeading)) > 1.8)
+        chaseHeading = desiredHeading;
+      else chaseHeading = dampAngle(chaseHeading, desiredHeading, 6.5, frameSeconds);
+    } else chaseHeading = undefined;
+    const viewHeading = driving && !aerial ? (chaseHeading ?? desiredHeading) : desiredHeading;
     const forwardX = -Math.sin(viewHeading) * facing;
     const forwardZ = -Math.cos(viewHeading) * facing;
     const speedCamera = driving && !reduced ? Math.min(1, Math.abs(speedMps) / 30) : 0;
@@ -188,9 +214,22 @@ export function createGameCamera(runtime: GameRuntime) {
             0.38,
           ) ?? false;
       }
-      camera.lookAt(target);
+      if (
+        !hasSmoothTarget ||
+        frames === 0 ||
+        lookBack !== lookingBack ||
+        smoothTarget.distanceToSquared(target) > 24 ** 2
+      )
+        smoothTarget.copy(target);
+      else smoothTarget.lerp(target, 1 - Math.exp(-10 * frameSeconds));
+      hasSmoothTarget = true;
+      camera.lookAt(smoothTarget);
     }
-    const nextFov = 54 + (!play.cameraOverride && !aerial && !panorama ? speedCamera * 5 : 0);
+    if (play.cameraOverride || panorama || indoors || (chase && walking && !aerial))
+      hasSmoothTarget = false;
+    const nextFov =
+      play.cameraOverride?.fov ??
+      54 + (!play.cameraOverride && !aerial && !panorama ? speedCamera * 5 : 0);
     const fov = camera.fov + (nextFov - camera.fov) * (1 - Math.exp(-4 * frameSeconds));
     if (Math.abs(fov - camera.fov) > 0.025) {
       camera.fov = fov;

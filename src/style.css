@@ -754,3 +754,117 @@ body {
     animation: none;
   }
 }
+
+.photo-mode {
+  position: absolute;
+  z-index: 6;
+  right: 1rem;
+  top: 1rem;
+  color: #fff4dc;
+  pointer-events: none;
+}
+
+.photo-mode[hidden] {
+  display: none;
+}
+
+.photo-mode-panel {
+  box-sizing: border-box;
+  width: min(22rem, calc(100vw - 2rem));
+  padding: 0.9rem 1rem 1rem;
+  border-left: 3px solid #efbc82;
+  background: #10282be8;
+  box-shadow: 0 0.65rem 2rem #07151680;
+  font-size: 0.82rem;
+  pointer-events: auto;
+}
+
+.photo-mode-panel header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.65rem;
+}
+
+.photo-mode-panel h2 {
+  margin: 0;
+  font:
+    500 1.25rem / 1.1 Georgia,
+    serif;
+}
+
+.photo-mode-panel label {
+  display: grid;
+  grid-template-columns: 5.4rem 1fr 3.4rem;
+  align-items: center;
+  gap: 0.55rem;
+  margin-top: 0.55rem;
+}
+
+.photo-mode-panel input[type="range"] {
+  width: 100%;
+  accent-color: #efbc82;
+}
+
+.photo-mode-panel select,
+.photo-mode-panel button {
+  border: 1px solid #baa086;
+  padding: 0.28rem 0.5rem;
+  color: inherit;
+  background: #1d3837;
+  font: inherit;
+  cursor: pointer;
+}
+
+.photo-mode-panel output {
+  color: #efdfc7;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.photo-mode-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.photo-mode-actions button:first-child {
+  background: #efdbc0;
+  color: #173231;
+  border-color: #efdbc0;
+  font-weight: 650;
+}
+
+.photo-mode-panel p {
+  margin: 0.7rem 0 0;
+  color: #dfcbb1;
+  font-size: 0.72rem;
+  line-height: 1.4;
+}
+
+.photo-mode-status {
+  display: block;
+  min-height: 1em;
+  margin-top: 0.35rem;
+  color: #b9e7cd;
+  font-size: 0.72rem;
+}
+
+#game[data-photo-mode="true"] > :not(canvas):not(.photo-mode) {
+  visibility: hidden !important;
+}
+
+body:has(#game[data-photo-mode="true"]) .drive-radar canvas,
+body:has(#game[data-photo-mode="true"]) .drive-vitals,
+body:has(#game[data-photo-mode="true"]) .pursuit-stars,
+body:has(#game[data-photo-mode="true"]) .drive-speed,
+body:has(#game[data-photo-mode="true"]) .drive-notice {
+  visibility: hidden !important;
+}
+
+body:has(#game[data-photo-mode="true"]) .drive-attribution {
+  position: fixed;
+  left: 0.75rem;
+  bottom: 0.55rem;
+}

@@ -14,6 +14,7 @@ export const ACTIONS = {
   KeyT: ["Travel", "Viajar", null],
   KeyJ: ["Job board", "Quadro de anúncios", null],
   KeyC: ["Take photo", "Tirar fotografia", null],
+  KeyO: ["Photo mode", "Modo fotografia", null],
   KeyH: ["Horn", "Buzina", 10],
   KeyL: ["Headlights", "Faróis", null],
   KeyR: ["Next station", "Próxima estação", null],

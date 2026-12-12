@@ -348,7 +348,7 @@ export async function createRuntime(options: BootOptions) {
     lastStreamFocus: player.state.position,
     autopilot: undefined as Autopilot | undefined,
     cameraOverride: undefined as
-      { eye: [number, number, number]; look: [number, number, number] } | undefined,
+      { eye: [number, number, number]; look: [number, number, number]; fov?: number } | undefined,
   };
   return {
     play,
