@@ -548,11 +548,16 @@ async function boot() {
     landmarks?.setNight(
       Math.min(1, Math.max(0, (0.5 - (world?.environment?.state.daylight ?? 1)) / 0.3)),
     );
+    const currentMission = missions?.snapshot;
+    const delivering =
+      currentMission?.missionId === "dispatch-at-dawn" &&
+      currentMission.objective?.id === "printshop";
     roadMap?.update(
       p,
       actor.heading,
       driving ? play.vehicle.state.speedMps : 0,
       clock.state.timeOfDay,
+      delivering,
     );
 
     streetAudio.sample(now, p, transitTraffic);
@@ -660,11 +665,17 @@ async function boot() {
       driving,
       speed: Math.abs(v.speedMps),
       braking: braking || handbrake,
-      missionActive: missions?.snapshot.mission.status === "active",
-      objectiveId: missions?.snapshot.objective?.id,
+      missionActive:
+        currentMission?.missionId === "dispatch-at-dawn" &&
+        currentMission.mission.status === "active",
+      objectiveId: currentMission?.objective?.id,
       hide: Boolean(roadMap?.open),
       deltaSeconds: frameSeconds,
     });
+    const pickup =
+      onboarding?.lesson === "enter" && !driving && delivering
+        ? starter?.state.position
+        : undefined;
     const daylightNow = world?.environment?.state.daylight ?? 1;
     interiors?.step(frameSeconds, daylightNow);
     const lamps = Math.min(1, Math.max(weatherCycle.visibilityLights(), (0.5 - daylightNow) / 0.3));
@@ -756,6 +767,7 @@ async function boot() {
         indoors?.place.kind === "safehouse"
           ? { ...heatTuning, decay: (heatTuning?.decay ?? 1) * SAFEHOUSE_DECAY }
           : heatTuning,
+        pickup,
       );
       districtHeat?.step(frameSeconds);
       if (garageService) repaintGarage(frameSeconds, p, driving, Math.abs(v.speedMps), !!observed);
@@ -803,7 +815,7 @@ async function boot() {
         speedMps: v.speedMps,
         driving,
         route: roadMap?.route ?? [],
-        missionPosition: progress?.objective?.position,
+        missionPosition: pickup ?? progress?.objective?.position,
         blips: radarBlips(driving, state.level),
         notice: now < noticeUntil ? notice : undefined,
       });

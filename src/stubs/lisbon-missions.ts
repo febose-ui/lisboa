@@ -389,7 +389,13 @@ export function createLisbonMissions(
       system.updatePosition(currentFrame.position);
       system.takePhoto(objective.targetId);
     },
-    step(delta: number, frame: MissionFrame, observedByPolice = false, heat?: WantedStepTuning) {
+    step(
+      delta: number,
+      frame: MissionFrame,
+      observedByPolice = false,
+      heat?: WantedStepTuning,
+      pickup?: Vec3,
+    ) {
       if (restoring) return;
       currentFrame = frame;
       sinceDamage += delta;
@@ -440,13 +446,18 @@ export function createLisbonMissions(
             ? tr("Mission failed", "Missão falhada")
             : "";
       if (objective) {
-        const { x, y, z } = objective.position;
+        // Only redirect guidance. The real objective and its countdown stay active.
+        const target = pickup ?? objective.position;
+        const { x, y, z } = target;
         const rule = missionRule(missionId, objective.id);
         const ground = terrain.getHeightAt(x, z);
         pointer.visible = ground !== undefined;
         pointer.position.set(x, (rule.heightToleranceM === undefined ? (ground ?? y) : y) + 3, z);
-        const metres = Math.round(distance(objective.position, frame.position));
-        text = `${objective.label[language]} · ${metres} m`;
+        const metres = Math.round(distance(target, frame.position));
+        const label = pickup
+          ? tr("Reach the turquoise hatchback", "Vá até ao carro azul-turquesa")
+          : objective.label[language];
+        text = `${label} · ${metres} m`;
         if (objectiveRemainingSeconds !== null)
           text += ` · ${Math.ceil(objectiveRemainingSeconds)} s`;
         if (objective.type === "photograph" && metres <= objective.radiusM)

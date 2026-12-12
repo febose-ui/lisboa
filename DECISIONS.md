@@ -209,3 +209,10 @@ Test candidate deck colliders directly after streaming. The physics world's spat
 index can still describe the previous neighbourhood until the next physics step.
 Choose the highest support under the ray. Travel probes reach the riverbed while
 ordinary movement keeps its two-metre drop limit.
+
+## F9.7 First delivery guidance
+
+Redirect the on-screen destination during the car lesson only. Keep the saved
+objective at the shop so walking there still counts. The pin routes to a drivable
+kerb inside the delivery radius. The opening test clicks the same button players
+use, so it does not depend on the geographic extent of the loaded map.

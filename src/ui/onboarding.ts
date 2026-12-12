@@ -30,14 +30,20 @@ export const LESSONS = {
     "Trave com {Space} ou puxe o travão de mão com {ShiftLeft}. Use a buzina com {KeyH} para avisar os peões.",
   ],
   menus: [
-    "Open the map with {KeyM}, click a street to set a route and press {KeyT} to travel. Press {Escape} for missions, sound and radio.",
-    "Abra o mapa com {KeyM}, clique numa rua para traçar uma rota e prima {KeyT} para viajar. Prima {Escape} para ver as missões, o som e o rádio.",
+    "Open the map with {KeyM} and select Chiado print shop. Follow the route or press {KeyT} to travel. Press {Escape} for the menu.",
+    "Abra o mapa com {KeyM} e escolha Tipografia do Chiado. Siga a rota ou prima {KeyT} para viajar. Prima {Escape} para ver o menu.",
   ],
 } as const satisfies Record<Lesson, readonly [string, string]>;
 
-export function lessonHint(lesson: Lesson, language: GameLanguage) {
+export function lessonHint(lesson: Lesson, language: GameLanguage, inCar = false) {
   const pt = language === "pt-PT";
-  return LESSONS[lesson][pt ? 1 : 0].replace(/\{(\w+)\}/g, (_, name: Control | "move") => {
+  const message =
+    lesson === "walk" && inCar
+      ? pt
+        ? "Prima {KeyE} para sair do carro e recolha o envelope da Inês junto ao arco."
+        : "Press {KeyE} to get out and collect Inês’s envelope on foot by the arch."
+      : LESSONS[lesson][pt ? 1 : 0];
+  return message.replace(/\{(\w+)\}/g, (_, name: Control | "move") => {
     if (name === "move")
       return (["KeyW", "KeyA", "KeyS", "KeyD"] as const).map((key) => keyName(key, pt)).join(" ");
     const pad = padName(name);
@@ -64,8 +70,8 @@ export interface OnboardingFrame {
 
 const DIRECTIONS = ["↑", "↖", "←", "↙", "↓", "↘", "→", "↗"] as const;
 
-/** The radar follows the delivery destination. During pickup guide the player
- * to the parked car separately, relative to their current camera heading. */
+/** While the radar marks the parked car, point towards it on the card
+ * relative to the current camera heading. */
 export function starterDirection({ position, starter, viewHeading = 0 }: OnboardingFrame) {
   if (!starter) return "";
   const dx = position.x - starter.x;
@@ -80,10 +86,12 @@ export function nextLesson(
   frame: OnboardingFrame,
   state: { braked: boolean; drivenSeconds: number },
 ): Lesson | "done" {
+  if (!frame.missionActive) return "done";
+  if (frame.objectiveId === "envelope") return "walk";
   switch (lesson) {
     case "walk":
       if (frame.driving) return "drive";
-      return frame.missionActive && frame.objectiveId !== "envelope" ? "enter" : "walk";
+      return "enter";
     case "enter":
       return frame.driving ? "drive" : "enter";
     case "drive":
@@ -121,12 +129,13 @@ export function createOnboarding(game: HTMLElement, startMission: () => boolean)
   let drivenSeconds = 0;
   let menusSeconds = 0;
   let completed = false;
+  let inCar = false;
 
   function localize() {
     const index = language === "pt-PT" ? 1 : 0;
     heading.textContent = index ? "Entrega ao Amanhecer" : "Dispatch at Dawn";
     skip.textContent = index ? "Saltar" : "Skip";
-    hint.textContent = lesson ? lessonHint(lesson, language) : "";
+    hint.textContent = lesson ? lessonHint(lesson, language, inCar) : "";
   }
   function finish() {
     lesson = undefined;
@@ -160,7 +169,7 @@ export function createOnboarding(game: HTMLElement, startMission: () => boolean)
     },
     /** A new game: start the first mission and, unless already learned, the lessons. */
     start() {
-      startMission();
+      if (!startMission()) return;
       try {
         completed ||= localStorage.getItem(LEARNED) === "1";
       } catch {
@@ -181,21 +190,25 @@ export function createOnboarding(game: HTMLElement, startMission: () => boolean)
       panel.hidden = frame.hide;
       if (frame.hide) return;
       const delta = frame.deltaSeconds ?? 1 / 60;
-      if (frame.driving && frame.speed > 2) drivenSeconds += delta;
+      if (inCar !== frame.driving) {
+        inCar = frame.driving;
+        localize();
+      }
+      if (frame.driving && frame.objectiveId !== "envelope" && frame.speed > 2)
+        drivenSeconds += delta;
       if (lesson === "brake" && frame.braking) braked = true;
       // The mission is over (done, failed or abandoned): no lesson outlives it.
-      if (!frame.missionActive && lesson !== "walk") {
+      const next = nextLesson(lesson, frame, { braked, drivenSeconds });
+      if (next === "done") {
         finish();
         return;
       }
-      if (lesson === "menus") {
+      if (lesson === "menus" && next === "menus") {
         menusSeconds += delta;
         if (menusSeconds > MENUS_SECONDS) finish();
         return;
       }
-      const next = nextLesson(lesson, frame, { braked, drivenSeconds });
-      if (next === "done") finish();
-      else if (next !== lesson) show(next);
+      if (next !== lesson) show(next);
       const direction = lesson === "enter" ? starterDirection(frame) : "";
       const label = direction
         ? `${direction} · ${language === "pt-PT" ? "Carro azul-turquesa" : "Turquoise hatchback"}`

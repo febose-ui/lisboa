@@ -293,7 +293,29 @@ export const UI_STYLES = `
   letter-spacing: 0.02em;
 }
 .lisboa-map-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.lisboa-map-stage { position: relative; flex: 1; min-height: 0; }
+.lisboa-mission-pin {
+  position: absolute;
+  transform: translate(-50%, calc(-100% - 8px));
+  border: 1px solid #392e1b;
+  border-radius: 6px;
+  padding: 7px 11px;
+  background: #ffda84;
+  color: #242311;
+  font: 700 13px/1.2 system-ui, sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.lisboa-mission-pin::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  transform: translateX(-50%);
+  border: 8px solid transparent;
+  border-top-color: #ffda84;
+}
+.lisboa-mission-pin:hover, .lisboa-mission-pin:focus-visible { outline: 3px solid #164745; }
+.lisboa-map-stage { overflow: hidden; position: relative; flex: 1; min-height: 0; }
 .lisboa-map-canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
 .lisboa-map-canvas[data-dragging="true"] { cursor: grabbing; }
 .lisboa-scale-bar {

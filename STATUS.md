@@ -1,5 +1,7 @@
 # LISBOA status
 
+F9.7 guides the player to the car, then marks the print shop on the live map. Selecting the pin fits the route to the screen.
+
 F9.6 connects the Cais do Sodré gangway to the ferry marker. The terminal check verifies the player stays on the marked landing and pontoon after streaming.
 
 F9.5 reshapes passenger-car glass, pillars, grille, lamps and bumper returns. Both fixed views averaged 60 fps at 1080p Cinematic on M4. The story audit exposed a gap between the north-bank gangway and the Cais ferry landing.

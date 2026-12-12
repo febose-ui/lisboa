@@ -1,4 +1,4 @@
-import { gameplayCode, controlHints } from "../player/controls";
+import { gameplayCode, controlHints, keyName } from "../player/controls";
 import {
   CONTRACT_VERSION,
   type BoundsXZ,
@@ -83,6 +83,7 @@ export interface MapUiOptions {
   readonly labels?: readonly MapLabel[];
   readonly pois?: readonly GeoPoint[];
   readonly destinations?: readonly MapDestination[];
+  readonly missionDestination?: () => MapDestination | undefined;
   readonly messages?: readonly PhoneMessage[];
   readonly player?: { readonly position: Vec2; readonly heading?: number };
   readonly clockHours?: number;
@@ -389,7 +390,9 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
   scaleBar.append(scaleText, scaleLine);
   const mapPlace = el("div", "lisboa-map-place");
   mapPlace.hidden = true;
-  mapStage.append(mapCanvas, scaleBar, mapPlace);
+  const missionPin = uiButton("", "mission-route", "lisboa-mission-pin");
+  missionPin.hidden = true;
+  mapStage.append(mapCanvas, missionPin, scaleBar, mapPlace);
   const mapFoot = el("footer", "lisboa-map-foot");
   const legend = el("div", "lisboa-legend");
   const mapHint = el("p", "lisboa-map-hint");
@@ -766,6 +769,15 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
     setText(minimapClockText, formatClock(clockHours));
   }
 
+  function isMissionRoute(destination?: MapDestination) {
+    return (
+      destination &&
+      routeLabel &&
+      route?.status === "ok" &&
+      planarDistance(route.requestedGoal, destination.position) < 0.1
+    );
+  }
+
   function updateHud(): void {
     setText(speedValue, formatSpeed(player?.speedMps ?? 0, locale, settings.units));
     setText(speedUnit, settings.units === "imperial" ? t("unitsMph") : t("driving"));
@@ -784,7 +796,7 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
     const missionEmpty = mission ? "false" : "true";
     if (missionCard.dataset.empty !== missionEmpty) missionCard.dataset.empty = missionEmpty;
 
-    const gpsStatus = route && route.status !== "ok" ? "failed" : "idle";
+    const gpsStatus = !route ? "idle" : route.status === "ok" ? "active" : "failed";
     if (gpsCard.dataset.status !== gpsStatus) gpsCard.dataset.status = gpsStatus;
     if (!route) {
       setText(gpsTitle, player ? t("gpsIdle") : t("gpsNoPosition"));
@@ -820,7 +832,14 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
 
     const placeVisible = Boolean(routeLabel) && mapOpen;
     if (mapPlace.hidden !== !placeVisible) mapPlace.hidden = !placeVisible;
-    setText(mapPlace, routeLabel ? routeLabel[locale] : "");
+    const street = routeLabel?.[locale] ?? "";
+    const travelHint = isMissionRoute(options.missionDestination?.());
+    setText(
+      mapPlace,
+      travelHint
+        ? `${street} · ${keyName("KeyT")} ${locale === "pt-PT" ? "Viajar" : "Travel"}`
+        : street,
+    );
     updateMinimapMeta();
   }
 
@@ -951,6 +970,17 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
       locale,
       showGrid: true,
     });
+    const available = options.missionDestination?.();
+    const mission = isMissionRoute(available) ? undefined : available;
+    missionPin.hidden = !mission;
+    if (mission) {
+      const x = width / 2 + (mission.position.x - viewCenter.x) * viewScale;
+      const y = height / 2 + (mission.position.z - viewCenter.z) * viewScale;
+      missionPin.hidden = x < 0 || y < 0 || x > width || y > height;
+      missionPin.style.left = x + "px";
+      missionPin.style.top = y + "px";
+      setText(missionPin, mission.label[locale]);
+    }
     updateScaleBar();
   }
 
@@ -1081,6 +1111,33 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
 
   function handleAction(action: string, target: HTMLElement): void {
     switch (action) {
+      case "mission-route": {
+        const destination = options.missionDestination?.();
+        if (!destination) return;
+        const plan = planTo(destination.position, destination.label);
+        if (plan.status !== "ok" || !plan.points.length) return;
+        // Show the entire approach even when the map was opened at city scale.
+        const width = mapCanvas.clientWidth;
+        const height = mapCanvas.clientHeight;
+        let minX = destination.position.x,
+          maxX = minX;
+        let minZ = destination.position.z,
+          maxZ = minZ;
+        for (const point of plan.points) {
+          minX = Math.min(minX, point.x);
+          minZ = Math.min(minZ, point.z);
+          maxX = Math.max(maxX, point.x);
+          maxZ = Math.max(maxZ, point.z);
+        }
+        viewCenter = { x: (minX + maxX) / 2, z: (minZ + maxZ) / 2 };
+        viewScale = Math.min(
+          fitScale(width, height) * 16,
+          (width * 0.78) / Math.max(1, maxX - minX),
+          (height * 0.7) / Math.max(1, maxZ - minZ),
+        );
+        scheduleDraw();
+        return;
+      }
       case "close-map":
         setMapOpen(false);
         break;

@@ -60,25 +60,18 @@ async function travelToChiado() {
   await press("KeyM");
   const map = page.locator(".lisboa-live-map[data-map='open'] .lisboa-map-canvas");
   await map.waitFor({ timeout: 60000 });
+  // Use the same projected mission pin as the player. The Almada extension
+  // changes the full-map bounds, and the marker must track zoom and pan.
+  const shop = page.getByRole("button", { name: "Chiado print shop", exact: true });
+  await shop.waitFor();
+  await capture("printshop-pin");
+  await shop.click();
+  await shop.waitFor({ state: "hidden" });
+  await page.getByText("Chiado print shop · T Travel", { exact: true }).waitFor();
   await wait(() => !!document.querySelector("#game").dataset.waypoint);
-  const old = await page.locator("#game").getAttribute("data-waypoint");
-  // Coordinates from the complete graph, using the default full-map projection.
-  // Zoom around the Chiado end of Largo do Chiado to make the pin precise.
-  const rect = await map.boundingBox();
-  const scale = Math.min(rect.width / (13608.645 * 1.18), rect.height / (12784.593 * 1.18));
-  const x = rect.x + rect.width / 2 + (-530 + 3581.6735) * scale;
-  const y = rect.y + rect.height / 2 + (-326.2 + 2570.5635) * scale;
-  const ax = Math.round(x),
-    ay = Math.round(y);
-  await page.mouse.move(ax, ay);
-  await page.mouse.wheel(0, -1950);
-  await page.waitForTimeout(300);
-  await page.mouse.click(ax + (x - ax) * 16, ay + (y - ay) * 16);
-  await page.waitForFunction((before) => {
-    const goal = document.querySelector("#game").dataset.waypoint;
-    return !!goal && goal !== before;
-  }, old);
   report.waypoint = await page.locator("#game").getAttribute("data-waypoint");
+  const [x, z] = report.waypoint.split(",").map(Number);
+  assert(Math.hypot(x + 530, z + 345) <= 25, report.waypoint);
   console.log("Largo do Chiado", report.waypoint);
   await capture("map");
   await press("KeyT");
@@ -108,6 +101,10 @@ try {
   await run("KeyW", () => window.__lisboaQA.mission.objectiveIndex === 1);
   await lesson("enter");
   await page.locator(".onboarding-car").waitFor();
+  await page
+    .locator("#mission-current")
+    .filter({ hasText: "Reach the turquoise hatchback" })
+    .waitFor();
   await capture("envelope");
   await run("KeyW", () => window.__lisboaQA.player.position.z <= -58.5);
   await run("KeyA", () => window.__lisboaQA.player.position.x <= -39);
@@ -118,6 +115,10 @@ try {
   const entry = await capture("starter");
   assert.equal(entry.car.id, "prototype-car");
   assert.equal(entry.goal, "printshop");
+  await page
+    .locator("#mission-current")
+    .filter({ hasText: "Deliver the envelope in Chiado" })
+    .waitFor();
   await hold(["KeyW"], () => lesson("brake"));
   const driving = await capture("driving");
   assert.ok(driving.car.speed > 2);
@@ -130,6 +131,7 @@ try {
   await page.waitForTimeout(1000);
   const finish = await capture("delivery");
   assert.equal(finish.reward, 75);
+  assert.equal(await page.locator(".lisboa-live-map .lisboa-gps").isVisible(), false);
   assert.equal(finish.recoveries, 0);
   assert.deepEqual(report.errors, []);
   console.log(

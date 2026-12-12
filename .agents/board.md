@@ -166,3 +166,5 @@
 - R20 recovered R18 vehicle geometry and review. Verified 1,027 tests, one skip and three smokes (city on Metal). Next fix Cais arrival.
 
 - R20 F9.6 aligned the ferry decks and fixed first-frame landing queries. Eight main chapters, six Low Tide chapters, return sailing, neighbourhood, 1,028 unit and six E2E cases passed. Next fix the opening map and guidance.
+
+- R20 F9.7 unified first-drive targets and added the projected Chiado pin. New game earned €75, 1,028 tests and six E2E passed. Next measure the bumper while driving.

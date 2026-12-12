@@ -202,3 +202,5 @@ F9.4 reshapes the original procedural player and clothing. No new external asset
 F9.5 uses original procedural car meshes and the existing paint and glass materials.
 
 F9.6 realigns the original Cais do Sodré gangway and railings with the existing pontoon. No new assets.
+
+F9.7 uses an original CSS map pin and bilingual prompts. No external assets.

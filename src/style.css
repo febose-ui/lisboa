@@ -168,6 +168,7 @@ body {
   cursor: pointer;
 }
 
+.lisboa-live-map .lisboa-gps[data-status="idle"],
 .lisboa-live-map .lisboa-minimap-frame,
 .lisboa-live-map .lisboa-bottom-left,
 .lisboa-live-map .lisboa-mission-card,

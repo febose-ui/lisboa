@@ -1,5 +1,31 @@
 # LISBOA engineering handoff
 
+## F9.7 Dispatch at Dawn guidance
+
+F9.6 landed in `53ebcd7`. In the first lesson after the envelope, the
+[old HUD](screenshots/r18/pre/starter/envelope.jpg) marked the distant shop
+while the card pointed left to a car. The [new HUD](screenshots/r20/opening/envelope.jpg)
+puts the yellow pointer, radar and distance on the hatchback until entry. Picking
+up the car early prompts the player to leave it to collect the envelope. Players
+can still skip the lesson or finish on foot. The delivery timer remains visible.
+
+Open the map with M and select [Chiado print shop](screenshots/r20/opening/printshop-pin.jpg)
+or Tipografia do Chiado. The button tracks the loaded map projection. The
+[route](screenshots/r20/opening/map.jpg) fits the map and the label includes
+the travel binding. Follow it or press T. The idle GPS card disappears after arrival.
+This works with the extended Almada map that broke the old test's fixed pixel maths.
+
+Run `node tools/play/starter.mjs .cache/opening` with the R20 origin. The
+[New Game run](screenshots/r20/opening/starter.json) uses real keys and mouse
+input for movement, acceleration, braking and map travel. It selected (−524, −325),
+earned [€75](screenshots/r20/opening/delivery.jpg) and unlocked Baixa Getaway
+with zero recoveries. It uses fast travel for the last leg, so it does not
+validate a continuous manual drive up the hill.
+
+Lint, format, build, 1,028 unit tests (one skipped) and six E2E cases passed.
+Fixture and Lisbon software checks recorded 372 and 31 frames. Metal Lisbon
+and Bica both recorded 1,801 frames, zero errors.
+
 ## F9.6 Cais do Sodré landing
 
 R20 recovered the F9.5 carry in `c706c42`. The Lisbon software smoke retry
@@ -1014,4 +1040,4 @@ landing. The old QA check at (−798, 328) landed on the edge and missed the fau
 
 ## Next
 
-Resolve opening guidance, map targeting and the compressed chase view. Fast still shortens the distant skyline; validate that tradeoff on a genuinely lower-end GPU when one is available.
+Check the compressed chase view with moving bumper measurements and drive the Chiado route. Fast still shortens the distant skyline; validate that tradeoff on a genuinely lower-end GPU when one is available.

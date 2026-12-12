@@ -125,6 +125,14 @@ async function loadGraph(url: string, almada: boolean) {
   });
 }
 
+// The delivery door is on the pedestrian side of the block. Route drivers to
+// the accessible kerb on Largo do Chiado inside the delivery radius.
+const printShop = {
+  id: "printshop",
+  label: { en: "Chiado print shop", "pt-PT": "Tipografia do Chiado" },
+  position: { x: -530, z: -326.2 },
+} as const;
+
 const stops = [
   { id: "alfragide", name: "Alfragide", position: { x: -6928.702, z: -2819.068 } },
   { id: "monsanto", name: "A5 · Monsanto", position: { x: -4762.745, z: -1981.045 } },
@@ -144,6 +152,7 @@ export function createLisbonRoadMap(
   let ui: MapUiHandle | undefined;
   let phoneActions: (() => readonly PhoneAction[]) | undefined;
   let busy = false;
+  let delivery = false;
   let position = start;
   let heading = startHeading;
   let speed = 0;
@@ -199,6 +208,7 @@ export function createLisbonRoadMap(
           position: centre,
           kind: "district",
         })),
+        missionDestination: () => (delivery ? printShop : undefined),
         phoneActions: () => phoneActions?.() ?? [],
         className: "lisboa-live-map",
         player: { position, heading },
@@ -208,11 +218,13 @@ export function createLisbonRoadMap(
           label: { en: name, "pt-PT": name },
           position,
         })),
-        defaultRoute: {
-          start: position,
-          end: destination.position,
-          label: { en: destination.name, "pt-PT": destination.name },
-        },
+        defaultRoute: delivery
+          ? undefined
+          : {
+              start: position,
+              end: destination.position,
+              label: { en: destination.name, "pt-PT": destination.name },
+            },
         maxSnapDistanceM: 120,
         turnPolicy: metadata.turns.length ? turnPolicy(metadata.turns) : undefined,
         onPauseChange,
@@ -302,7 +314,14 @@ export function createLisbonRoadMap(
           : heading;
       return { position, heading: goalHeading };
     },
-    update(next: Vec3, nextHeading: number, nextSpeed: number, nextHours: number) {
+    update(
+      next: Vec3,
+      nextHeading: number,
+      nextSpeed: number,
+      nextHours: number,
+      delivering = false,
+    ) {
+      delivery = delivering;
       position = next;
       heading = nextHeading;
       speed = nextSpeed;
