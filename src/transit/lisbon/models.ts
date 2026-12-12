@@ -129,6 +129,11 @@ export function createTransitMaterials() {
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -2,
     }),
+    wire: new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.58,
+      metalness: 0.32,
+    }),
     wake: new THREE.MeshBasicMaterial({
       color: "#ffffff",
       vertexColors: true,

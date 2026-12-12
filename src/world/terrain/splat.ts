@@ -1,4 +1,5 @@
 import type { GeoArea, RoadClass, Vec2, Vec3, WorldChunk } from "../../contracts";
+import { DISTRICTS } from "../districts";
 
 /** The five ground materials blended by the terrain shader. */
 export type TerrainSurface = "asphalt" | "calcada" | "grass" | "forest" | "dirt";
@@ -59,6 +60,26 @@ const GRASS: TerrainSplatWeights = {
   forest: 0,
   dirt: 0,
 };
+
+/** Dense Lisbon streets missing a landuse polygon are paved courts and gaps,
+ * not lawns. Only the close urban core uses this fallback; Monsanto and the
+ * rural fringe still default to grass. */
+const URBAN_FALLBACK: TerrainSplatWeights = {
+  asphalt: 0.18,
+  calcada: 0.62,
+  grass: 0.06,
+  forest: 0.02,
+  dirt: 0.12,
+};
+const GREEN_DISTRICTS = new Set(["monsanto"]);
+function urbanFallbackAt(x: number, z: number): TerrainSplatWeights {
+  for (const district of DISTRICTS) {
+    if (GREEN_DISTRICTS.has(district.id)) continue;
+    const score = Math.hypot(x - district.centre.x, z - district.centre.z) / district.radius;
+    if (score < 1.05) return URBAN_FALLBACK;
+  }
+  return GRASS;
+}
 
 function mix(
   from: TerrainSplatWeights,
@@ -522,7 +543,7 @@ export function splatWeightsAt(
   normal: Vec3 = { x: 0, y: 1, z: 0 },
 ): TerrainSplatWeights {
   if (underLiftedMass(context, x, z)) return GALLERY_FLOOR;
-  let weights = GRASS;
+  let weights = urbanFallbackAt(x, z);
   let open: TerrainSplatWeights | undefined;
 
   for (const { box, area, surface } of context.areas) {

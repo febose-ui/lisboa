@@ -125,6 +125,20 @@ describe("terrain surface splat", () => {
     expect(weightsFor(trail, 125, 625).dirt).toBeGreaterThan(0.8);
   });
 
+  it("keeps unmapped gaps in the close urban core paved rather than lawn", () => {
+    const empty = makeChunk("0,0", {
+      bounds,
+      columns: 2,
+      rows: 2,
+      samples: [0, 0, 0, 0],
+    });
+    const chiado = weightsFor(empty, -485, -310);
+    expect(chiado.calcada + chiado.asphalt).toBeGreaterThan(0.7);
+    expect(chiado.grass).toBeLessThan(0.1);
+    // Open ground outside the close district cores still defaults to grass.
+    expect(weightsFor(empty, 100, 100).grass).toBeGreaterThan(0.75);
+  });
+
   it("uses landuse polygons for forest, grass, dirt and urban calçada", () => {
     const forest = makeChunk(
       "0,0",

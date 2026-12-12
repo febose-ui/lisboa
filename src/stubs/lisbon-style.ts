@@ -165,13 +165,13 @@ const facadeHelpers = /* glsl */ `
   // Authored plaster swatches (sRGB), weighted toward lime white and Pombaline ochre.
   vec3 lisbonPlaster(float t) {
     if (t < 0.22) return lisbonLinear(vec3(0.93, 0.91, 0.86));
-    if (t < 0.40) return lisbonLinear(vec3(0.91, 0.74, 0.40));
-    if (t < 0.53) return lisbonLinear(vec3(0.89, 0.64, 0.57));
-    if (t < 0.61) return lisbonLinear(vec3(0.67, 0.78, 0.85));
-    if (t < 0.65) return lisbonLinear(vec3(0.70, 0.81, 0.71));
+    if (t < 0.40) return lisbonLinear(vec3(0.88, 0.69, 0.43));
+    if (t < 0.53) return lisbonLinear(vec3(0.85, 0.65, 0.59));
+    if (t < 0.61) return lisbonLinear(vec3(0.61, 0.72, 0.78));
+    if (t < 0.65) return lisbonLinear(vec3(0.64, 0.73, 0.65));
     if (t < 0.71) return lisbonLinear(vec3(0.80, 0.82, 0.80));
-    if (t < 0.80) return lisbonLinear(vec3(0.80, 0.50, 0.36));
-    if (t < 0.91) return lisbonLinear(vec3(0.95, 0.87, 0.68));
+    if (t < 0.80) return lisbonLinear(vec3(0.73, 0.48, 0.38));
+    if (t < 0.91) return lisbonLinear(vec3(0.91, 0.82, 0.64));
     return lisbonLinear(vec3(0.83, 0.81, 0.77));
   }
 
@@ -218,7 +218,12 @@ const facadeColor = /* glsl */ `
     float shade = lisbonHash(floor(courses));
     float tiles = smoothstep(0.01, 0.17, pitch);
     vec3 clay = mix(vec3(0.24, 0.066, 0.037), vec3(0.44, 0.147, 0.079), lisbonTint);
-    vec3 flatRoof = mix(vec3(0.32, 0.29, 0.25), vec3(0.49, 0.45, 0.39), lisbonTint);
+    float roofPatch = texture2D(lisbonMasonry, roofUV * 0.055).g;
+    float gravel = texture2D(lisbonMasonry, roofUV * 5.4).b;
+    vec2 slab = abs(fract(roofUV / vec2(4.2, 3.4)) - 0.5);
+    float seam = (1.0 - smoothstep(0.012, 0.035, min(slab.x, slab.y))) * (1.0 - tiles);
+    vec3 flatRoof = mix(vec3(0.19, 0.175, 0.15), vec3(0.35, 0.315, 0.27), lisbonTint);
+    flatRoof *= (0.73 + 0.38 * roofPatch) * (0.88 + 0.25 * gravel) * (1.0 - seam * 0.16);
     vec3 roof = lisbonRoofPainted ? diffuseColor.rgb : mix(flatRoof, clay, tiles);
     float fired = 0.73 + 0.23 * height + 0.16 * shade;
     diffuseColor.rgb = roof * (0.70 + 0.52 * weather.x) * mix(1.0, fired, tiles * tileDetail);
@@ -228,7 +233,10 @@ const facadeColor = /* glsl */ `
       ? masonry.yx + vec2(masonry.z, 0.0) : vLisbonFacade.xy;
     vec3 grain = texture2D(lisbonMasonry, wall * vec2(0.32, 0.22)).rgb;
     float pores = texture2D(lisbonMasonry, wall * 3.8).b;
+    float plasterPatch = texture2D(lisbonMasonry, wall * vec2(0.035, 0.025)).r;
+    float damp = 1.0 - 0.16 * (1.0 - smoothstep(0.2, 2.7, wall.y)) * smoothstep(0.35, 0.75, grain.g);
     plaster *= (0.69 + 0.41 * grain.r + 0.20 * grain.g) * (0.91 + 0.18 * pores);
+    plaster *= (0.86 + 0.24 * plasterPatch) * damp;
     lisbonRelief = 0.0025 * grain.b + 0.0011 * pores;
     diffuseColor.rgb = plaster;
     if (vLisbonFacade.z > 0.0) {
@@ -318,7 +326,9 @@ const facadeColor = /* glsl */ `
       facade = mix(facade, stone * (0.76 - 0.20 * blocks), plinth * (1.0 - cavity));
       facade = mix(facade, reveal, cavity);
       float sky = clamp(0.50 + joinery.y * 1.4 + eye.y * 0.36, 0.0, 1.0);
-      vec3 glass = mix(vec3(0.050, 0.076, 0.088), vec3(0.31, 0.415, 0.46), sky);
+      vec3 interiorPane = mix(vec3(0.028, 0.038, 0.043), vec3(0.15, 0.13, 0.10), sky);
+      interiorPane *= 0.78 + 0.34 * grain.r;
+      vec3 glass = mix(interiorPane, vec3(0.22, 0.29, 0.32), sky * 0.38);
       float curtains = smoothstep(0.047, 0.11, abs(joinery.x + (household - 0.5) * 0.13))
         * smoothstep(0.58, 0.88, household);
       glass = mix(glass, vec3(0.31, 0.255, 0.19) * (0.68 + 0.32 * grain.r), curtains);
@@ -340,8 +350,9 @@ const facadeColor = /* glsl */ `
       vec3 reflected = reflect(-viewDirection, facadeNormal);
       float sunGlint = pow(max(dot(reflected, lisbonSunDirection), 0.0), 72.0);
       float reflectionDaylight = 1.0 - lisbonWindowsAtNight * 0.88;
-      vec3 skyPane = mix(vec3(0.20, 0.27, 0.34), vec3(0.58, 0.68, 0.74), 0.25 + 0.75 * sunFacing);
-      glass = mix(glass, skyPane, (0.18 + 0.24 * sunFacing) * reflectionDaylight);
+      vec3 skyPane = mix(vec3(0.14, 0.19, 0.25), vec3(0.46, 0.57, 0.65), 0.25 + 0.75 * sunFacing);
+      float fresnel = pow(1.0 - max(dot(viewDirection, facadeNormal), 0.0), 2.0);
+      glass = mix(glass, skyPane, (0.07 + 0.22 * sunFacing + 0.34 * fresnel) * reflectionDaylight);
       glass += vec3(1.0, 0.82, 0.58) * sunGlint * (0.16 + 0.34 * sunFacing) * reflectionDaylight;
       facade = mix(facade, wood, frame);
       facade = mix(facade, timber, infill * (door ? 1.0 : closed));

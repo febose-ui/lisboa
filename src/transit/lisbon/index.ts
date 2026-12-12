@@ -1,4 +1,5 @@
 import { FERRY_HALF_LENGTH, FERRY_HALF_WIDTH, buildFerryGeometry } from "./ferry-model";
+import { MeshKit } from "../../world/landmarks/lisbon/kit";
 import { buildWake, positionWake } from "./ferry-wake";
 import * as THREE from "three";
 import type { TerrainSampler, Vec2, Vec3 } from "../../contracts";
@@ -281,12 +282,17 @@ export function createLisbonTransit(
   rails.name = "tram-rails";
   rails.receiveShadow = true;
   root.add(rails);
+  const overhead = new THREE.Mesh(new THREE.BufferGeometry(), materials.wire);
+  overhead.name = "tram-overhead-wires";
+  overhead.castShadow = false;
+  root.add(overhead);
   let railFocus: Vec2 | undefined;
   let railTimer = 0;
   let railMissing = 0;
 
   function buildRails(focus: Vec2) {
     const positions: number[] = [];
+    const overheadKit = new MeshKit();
     let missing = 0;
     const radius = 420;
     const tracks: { path: ReturnType<typeof polylinePath>; offset: number }[] = [
@@ -339,6 +345,77 @@ export function createLisbonTransit(
         }
       }
     }
+    // Original catenary furniture for the 28E: a straight contact wire follows
+    // the track height, while side poles and bracket wires cross the carriageway
+    // at roughly Lisbon's observed 30–35 m support spacing. The trolley poles
+    // in buildTramGeometry reach y 5.55, so the contact wire uses that height.
+    const wireStep = 4;
+    const supportStep = 32;
+    let contact: { x: number; y: number; z: number; s: number } | undefined;
+    for (let distance = 0; distance <= tramPath.length; distance += wireStep) {
+      const point = tramPath.at(Math.min(distance, tramPath.length));
+      const inFocus =
+        Math.abs(point.x - focus.x) <= radius && Math.abs(point.z - focus.z) <= radius;
+      if (!inFocus) {
+        contact = undefined;
+        continue;
+      }
+      const ground = terrain.getHeightAt(point.x, point.z);
+      if (ground === undefined) {
+        contact = undefined;
+        continue;
+      }
+      const end = { x: point.x, y: ground + 5.55, z: point.z, s: distance };
+      if (contact && end.s - contact.s <= wireStep * 1.5) {
+        overheadKit.beam(contact, end, 0.036, 0.036, "#202624");
+      }
+      contact = end;
+    }
+
+    for (let distance = 10; distance < tramPath.length; distance += supportStep) {
+      const point = tramPath.at(distance);
+      if (Math.abs(point.x - focus.x) > radius || Math.abs(point.z - focus.z) > radius) continue;
+      const ground = terrain.getHeightAt(point.x, point.z);
+      if (ground === undefined) continue;
+      const side = Math.floor(distance / supportStep) % 2 === 0 ? 1 : -1;
+      const lateral = side * 4.1;
+      const px = point.x - point.tz * lateral;
+      const pz = point.z + point.tx * lateral;
+      const poleGround = terrain.getHeightAt(px, pz);
+      if (poleGround === undefined || Math.abs(poleGround - ground) > 2.8) continue;
+      const top = { x: px, y: poleGround + 6.26, z: pz };
+      const contactPoint = { x: point.x, y: ground + 5.55, z: point.z };
+      overheadKit.beam({ x: px, y: poleGround + 0.04, z: pz }, top, 0.11, 0.11, "#343b38");
+      overheadKit.beam(top, contactPoint, 0.033, 0.033, "#202624");
+      overheadKit.beam(
+        { x: px, y: poleGround + 5.86, z: pz },
+        { x: point.x, y: ground + 5.48, z: point.z },
+        0.022,
+        0.022,
+        "#262c2a",
+      );
+      overheadKit.box(px, poleGround + 0.18, pz, 0.16, 0.18, 0.16, 0, "#2b3230");
+      overheadKit.box(point.x, ground + 5.55, point.z, 0.07, 0.045, 0.07, 0, "#c7c1aa");
+      // Opposite wall/pole span: the slight sag is what makes the wire legible
+      // against plaster at street level.
+      const opposite = -side * 5.2;
+      const ox = point.x - point.tz * opposite;
+      const oz = point.z + point.tx * opposite;
+      const otherGround = terrain.getHeightAt(ox, oz);
+      if (otherGround !== undefined && Math.abs(otherGround - ground) < 2.8) {
+        const a = { x: px, y: poleGround + 6.08, z: pz };
+        const b = { x: ox, y: otherGround + 6.02, z: oz };
+        const mid = {
+          x: (a.x + b.x) / 2,
+          y: (a.y + b.y) / 2 - 0.19,
+          z: (a.z + b.z) / 2,
+        };
+        overheadKit.beam(a, mid, 0.022, 0.022, "#202624");
+        overheadKit.beam(mid, b, 0.022, 0.022, "#202624");
+        overheadKit.beam(mid, contactPoint, 0.016, 0.016, "#202624");
+      }
+    }
+
     // Two-sided strips: wind each quad both ways so it faces up regardless.
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
@@ -349,6 +426,8 @@ export function createLisbonTransit(
     }
     rails.geometry.dispose();
     rails.geometry = geometry;
+    overhead.geometry.dispose();
+    overhead.geometry = overheadKit.build();
     railFocus = focus;
     railMissing = missing;
   }
@@ -547,6 +626,7 @@ export function createLisbonTransit(
         g.lights.dispose();
       }
       rails.geometry.dispose();
+      overhead.geometry.dispose();
       for (const m of Object.values(materials)) m.dispose();
     },
   };

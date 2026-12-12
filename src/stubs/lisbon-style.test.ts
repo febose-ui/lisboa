@@ -43,12 +43,14 @@ it("anchors facade coordinates to the wall base and marks gable fills for plain 
   const stonework = createLisbonStonework(scene);
   const balconies = scene.getObjectByName("lisbon:balconies") as InstancedMesh;
   const ledges = scene.getObjectByName("lisbon:stonework") as InstancedMesh;
+  const chimneys = scene.getObjectByName("lisbon:chimneys") as InstancedMesh;
   stonework.add("-1,-1", bounds, geometry);
   stonework.update({ x: -194, y: 32, z: -114 });
   expect(balconies.count).toBe(3);
   expect(ledges.count).toBe(12);
+  expect(chimneys.count).toBe(1);
   stonework.update({ x: -240, y: 32, z: -114 });
-  expect(balconies.count + ledges.count).toBe(0);
+  expect(balconies.count + ledges.count + chimneys.count).toBe(0);
   stonework.remove("-1,-1");
   stonework.update({ x: -194, y: 32, z: -114 });
   expect(balconies.count + ledges.count).toBe(0);

@@ -67,6 +67,54 @@ const RADIUS = 65;
 const REFRESH = 8;
 const MAX_LEDGES = 5200;
 const MAX_BALCONIES = 520;
+const MAX_CHIMNEYS = 360;
+const MAX_DORMERS = 300;
+
+function roofHash(x: number, z: number, salt: number) {
+  const value = Math.sin(x * 12.9898 + z * 78.233 + salt * 37.719) * 43758.5453;
+  return value - Math.floor(value);
+}
+
+/** Small original roof furniture, with its origin at the roof surface. */
+function chimneyGeometry() {
+  const kit = new MeshKit();
+  kit.box(0, 0.5, 0, 0.19, 0.5, 0.19, 0, "#8c4a32");
+  kit.box(0, 1.02, 0, 0.25, 0.07, 0.25, 0, "#b9a38d");
+  for (const x of [-0.07, 0.07]) {
+    kit.box(x, 1.22, 0, 0.058, 0.17, 0.058, 0, "#aa5534", 0.78);
+    kit.box(x, 1.4, 0, 0.07, 0.028, 0.07, 0, "#743822");
+  }
+  return kit.build();
+}
+
+/** A terracotta dormer front, origin at the lower edge of the roof slope. */
+function dormerGeometry() {
+  const kit = new MeshKit();
+  const plaster = "#ded4bd";
+  const timber = "#3c3229";
+  const clay = "#8c3424";
+  kit.box(0, 0.33, 0, 0.31, 0.33, 0.23, 0, plaster);
+  kit.box(0, 0.34, 0.237, 0.18, 0.22, 0.012, 0, "#172329");
+  kit.box(0, 0.34, 0.252, 0.215, 0.255, 0.012, 0, timber);
+  kit.box(0, 0.34, 0.266, 0.15, 0.19, 0.01, 0, "#263c46");
+  kit.box(0, 0.04, 0.25, 0.36, 0.04, 0.04, 0, "#b7a78e");
+  // Two thin pitched planes are enough at street distance and keep the batch tiny.
+  kit.quad(
+    { x: -0.38, y: 0.62, z: -0.29 },
+    { x: 0, y: 0.91, z: -0.29 },
+    { x: 0, y: 0.91, z: 0.31 },
+    { x: -0.38, y: 0.62, z: 0.31 },
+    clay,
+  );
+  kit.quad(
+    { x: 0.38, y: 0.62, z: 0.31 },
+    { x: 0, y: 0.91, z: 0.31 },
+    { x: 0, y: 0.91, z: -0.29 },
+    { x: 0.38, y: 0.62, z: -0.29 },
+    clay,
+  );
+  return kit.build();
+}
 
 function balconyMesh() {
   const kit = new MeshKit();
@@ -127,6 +175,29 @@ export function createLisbonStonework(scene: Scene) {
   balconies.receiveShadow = true;
   scene.add(balconies);
 
+  const roofMaterial = new MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.86,
+    metalness: 0.02,
+    side: 2,
+  });
+  const chimneys = new InstancedMesh(chimneyGeometry(), roofMaterial, MAX_CHIMNEYS);
+  chimneys.name = "lisbon:chimneys";
+  chimneys.count = 0;
+  chimneys.instanceMatrix.setUsage(DynamicDrawUsage);
+  chimneys.frustumCulled = false;
+  chimneys.castShadow = true;
+  chimneys.receiveShadow = true;
+  scene.add(chimneys);
+  const dormers = new InstancedMesh(dormerGeometry(), roofMaterial, MAX_DORMERS);
+  dormers.name = "lisbon:dormers";
+  dormers.count = 0;
+  dormers.instanceMatrix.setUsage(DynamicDrawUsage);
+  dormers.frustumCulled = false;
+  dormers.castShadow = true;
+  dormers.receiveShadow = true;
+  scene.add(dormers);
+
   const transform = new Object3D();
   const stone = new Color("#c5b8a1");
   const limestone = new Color("#d2c8b7");
@@ -162,6 +233,8 @@ export function createLisbonStonework(scene: Scene) {
       dirty = false;
       let count = 0;
       let balconyCount = 0;
+      let chimneyCount = 0;
+      let dormerCount = 0;
       occluders.length = 0;
       for (const { bounds, walls } of tiles.values()) {
         const dx = Math.max(bounds.minX - camera.x, 0, camera.x - bounds.maxX);
@@ -187,6 +260,43 @@ export function createLisbonStonework(scene: Scene) {
             width <= balcony.maxWidth &&
             bay >= balcony.minBay;
           transform.rotation.y = Math.atan2(-nx, -nz);
+
+          // Roof clutter follows the outside wall bays but sits just behind the
+          // parapet/eaves, so even simple footprints gain a Lisbon roofline
+          // without any extra streamed geometry or draw calls.
+          if (width >= 5.5 && height >= 5.4 && height < 42) {
+            const slots = Math.max(1, Math.floor(width / 12));
+            for (let slot = 0; slot < slots; slot++) {
+              const seed = roofHash(x, z, slot + width * 0.017);
+              const centre = ((slot + 0.28 + seed * 0.48) / slots) * width;
+              const inset = 0.72 + seed * 1.15;
+              const roofY = y + height - 0.04;
+              if (seed < 0.34 && chimneyCount < MAX_CHIMNEYS) {
+                transform.position.set(
+                  x - nz * centre - nx * inset,
+                  roofY,
+                  z + nx * centre - nz * inset,
+                );
+                const scale = 0.78 + roofHash(z, x, slot + 4) * 0.5;
+                transform.scale.set(scale, 1.08 + seed * 0.72, scale);
+                transform.updateMatrix();
+                chimneys.setMatrixAt(chimneyCount++, transform.matrix);
+              }
+              const dormerSeed = roofHash(x + 19.1, z - 7.7, slot + 2);
+              if (dormerSeed < 0.25 && dormerCount < MAX_DORMERS && height >= 6.2) {
+                const dormerCentre = ((slot + 0.55 + dormerSeed * 0.32) / slots) * width;
+                const dormerInset = 0.48 + dormerSeed * 0.75;
+                transform.position.set(
+                  x - nz * dormerCentre - nx * dormerInset,
+                  roofY + 0.03 + dormerInset * 0.58,
+                  z + nx * dormerCentre - nz * dormerInset,
+                );
+                transform.scale.setScalar(0.78 + dormerSeed * 0.9);
+                transform.updateMatrix();
+                dormers.setMatrixAt(dormerCount++, transform.matrix);
+              }
+            }
+          }
 
           function ledge(
             centre: number,
@@ -235,7 +345,11 @@ export function createLisbonStonework(scene: Scene) {
       }
       mesh.count = count;
       balconies.count = balconyCount;
+      chimneys.count = chimneyCount;
+      dormers.count = dormerCount;
       if (balconyCount) balconies.instanceMatrix.needsUpdate = true;
+      if (chimneyCount) chimneys.instanceMatrix.needsUpdate = true;
+      if (dormerCount) dormers.instanceMatrix.needsUpdate = true;
       if (!count) return;
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
@@ -247,6 +361,13 @@ export function createLisbonStonework(scene: Scene) {
       balconies.dispose();
       balconies.geometry.dispose();
       balconies.material.dispose();
+      scene.remove(chimneys);
+      chimneys.dispose();
+      chimneys.geometry.dispose();
+      scene.remove(dormers);
+      dormers.dispose();
+      dormers.geometry.dispose();
+      roofMaterial.dispose();
       geometry.dispose();
       material.dispose();
       tiles.clear();
