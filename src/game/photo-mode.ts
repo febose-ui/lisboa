@@ -231,6 +231,10 @@ export function createPhotoMode(runtime: GameRuntime, options: PhotoModeOptions 
 
   function setWeather(mode: string) {
     options.weather?.setMode(mode);
+    if (active) {
+      const targetWetness = clamp(clock.state.weather.precipitation * 1.2, 0, 1);
+      runtime.world?.environment?.setWetness(targetWetness);
+    }
     syncControls();
   }
 

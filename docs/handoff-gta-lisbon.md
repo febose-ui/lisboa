@@ -664,6 +664,14 @@ palette regression checks that rainy-night cloud shadow stays dim but city-lit. 
 format:check and build passed; Vitest 1004 passed plus 1 skipped (1005 total) in 142 files;
 fixture/Lisbon/Bica smokes passed at 1608/323/590 frames with zero errors.
 
+F9.1 follow-up: choosing rain in photo mode now also composes road wetness immediately. The
+clock remains frozen, so wetness could never integrate from zero; `TagusEnvironment.setWetness`
+lets the photographic weather control apply the current precipitation target explicitly, then
+normal drying resumes after exit. [Wet Rua Augusta](screenshots/r13/f9-clouds/night-rain-wet.png)
+shows the intended cobblestone reflection and was captured with zero browser errors. Gates after
+this follow-up: lint, format:check and build passed; Vitest 1004 passed plus 1 skipped (1005
+total); fixture/Lisbon/Bica smokes passed at 1790/353/603 frames with zero errors.
+
 ## Known issues
 
 - Lisbon smoke on SwiftShader is CPU-starved when run right after another smoke; rerun passes.

@@ -259,6 +259,12 @@ export class TagusEnvironment {
     return true;
   }
 
+  /** Set wetness directly for photographic weather composition. */
+  setWetness(value: number): void {
+    this.wetness = Math.min(1, Math.max(0, value));
+    this.stateValue = { ...this.stateValue, wetness: this.wetness };
+  }
+
   /** Rebuild the shoreline field after a batch of attaches, without a frame. */
   flushShoreField(): ShoreFieldStats | null {
     if (!this.shoreField) return null;

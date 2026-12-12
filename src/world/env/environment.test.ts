@@ -111,6 +111,13 @@ describe("TagusEnvironment", () => {
     );
     expect(drying.wetness).toBeLessThan(wet.wetness);
     expect(drying.wetness).toBeGreaterThan(0.5);
+
+    env.setWetness(0.94);
+    const frozen = env.update(
+      fixtureClock(12, { weatherKind: "clear", elapsedSeconds: 130 }),
+      camera,
+    );
+    expect(frozen.wetness).toBe(0.94);
     env.dispose();
   });
 
