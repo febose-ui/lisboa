@@ -4,6 +4,8 @@
 
 | Owner | Time | Scope |
 | --- | --- | --- |
+| Overnight lead (R16) | 2026-12-12 19:25 | R16 worktree only, R15 carry, F9 art, gameplay, QA, docs |
+| Overnight lead (R15, `overnight/gta-lisbon-dec12-r15`) | 2026-12-12 19:02 | R15 worktree only, F9 visual defects, first-twenty-minute game feel, runtime, rendering, gameplay, QA and docs |
 | Overnight lead (R14, `overnight/gta-lisbon-dec12-r14`) | 2026-12-12 18:07 | R14 worktree only, F9 polish onward, runtime, rendering, QA and docs |
 | Overnight lead (R12, `overnight/gta-lisbon-dec12-r12`) | 2026-12-12 15:47 | R12 worktree only, carry verification, F5 onward, runtime, art, tests, QA and docs |
 | Overnight lead (R9, `overnight/gta-lisbon-dec12-r9`) | 2026-12-12 12:57 | R9 worktree only, F1–F9 visual realism, performance, QA and milestone docs |
@@ -14,6 +16,8 @@
 | Overnight lead (R7, `overnight/gta-lisbon-dec11-r7`) | 2026-12-11 10:39 | R7 worktree only, C1–C14 review fixes, gameplay, entry point, QA and milestone docs |
 
 ## Handoff log
+
+- R16 (2026-12-12 19:33) Applied R15 board and 13-view baseline. Recorded pre-change review, starter map miss and obsolete ferry location in the handoff. Lint, format, build, 1005 tests plus one skip and three smokes passed (Lisbon on Metal). Next is F9.4.
 
 - R14 (2026-12-12 18:13) F9.3 dense night street-light spill: closer supplemental wall brackets, broader warm pools, fixed Rua Augusta evidence at 60 fps. Lint, format, build, 1005 tests plus one skip and three smokes passed. Next: character close-up proportions and driving chase-camera artefacts.
 

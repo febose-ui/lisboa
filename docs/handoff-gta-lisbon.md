@@ -705,7 +705,7 @@ with zero console or page errors. The Lisbon count is again a SwiftShader/CPU-lo
 a browser error. `npm run test:e2e` remains unsafe because its configuration is tied to the
 occupied port 5173 serving the older R8 checkout.
 
-## F9.3 Dense night street-light spill
+## F9.3 Dense night street-light spill (`06e64d4`)
 
 The fixed Rua Augusta night view showed bright shop windows and distant lamp lenses but almost no
 warm spill reaching the foreground pavement. The wall-lantern filler was also suppressed across a
@@ -724,6 +724,56 @@ bracket geometry in the dense street. Gates: lint, format:check and build passed
 passed plus 1 skipped (1006 total) in 142 files; fixture/Lisbon/Bica smokes passed at 1529/290/592
 frames over 30 s with zero errors. `npm run test:e2e` remains unsafe against the older checkout on
 hard-coded port 5173.
+
+## R16 carry and art review before F9.4
+
+R16 started at `06e64d4`, shared with R14 and R15. Applied the outstanding R15 patch
+and extracted its archive. It contained a branch-local board claim, [13 fixed canvas
+captures](screenshots/r15/baseline/) and [metrics](screenshots/r15/baseline/realism-review.json),
+with no runtime changes. The JSON received whitespace-only formatting. As in R12, the
+primary pack had 2,116 tiles. Used the R8 extended 2,132-tile pack for this checkout.
+Create `public/` before copying packs into a new worktree.
+
+From the repo root, start `npx vite --host 127.0.0.1 --port 5186 --strictPort`.
+In the test shell run the following, changing both ports together if needed.
+
+```sh
+export LISBOA_ORIGIN=http://127.0.0.1:5186
+export LISBOA_SMOKE_ORIGIN="$LISBOA_ORIGIN"
+node tools/play/realism-review.mjs .cache/review
+node tools/play/realism-review.mjs .cache/steady --districts --metrics-only
+node tools/play/starter.mjs .cache/starter
+node tools/play/story.mjs .cache/story
+node tools/play/neighbourhood.mjs .cache/neighbourhood
+```
+
+The carried short samples dip to 45 fps in Baixa and Bica despite 60 at the Praça and
+Belém. Measure again after streaming settles. The [player](screenshots/r15/baseline/player-close.png)
+has a tall glossy skull, widely set staring eyes, shoulders like two separate balls, thin
+hands and a strap that vanishes inside the jacket. The [compact](screenshots/r15/baseline/vehicle-close.png)
+has an oversized straight bumper sticking out beyond both corners. Its upright glass and
+abrupt roof edge make the cabin look like a box. A front three-quarter view is needed.
+
+In [Alfama](screenshots/r15/baseline/alfama-lane.png) the pavement is as wide as a square and the
+trees look clipped into bunches. [Baixa](screenshots/r15/baseline/baixa-cross.png) has hard
+black shade, repetitive shop displays and a raised kerb across the street. [Belém](screenshots/r15/baseline/belem-waterfront.png)
+loses the limestone detail of the tower in silhouette. In the opening, the instruction to find
+the turquoise car competes with the much farther yellow Chiado target and its countdown.
+Check the handoff from walking to driving and what happens if someone gets out early.
+
+Pre-change R16 play on Metal, port 5186. Starter passed the pickup, car, brake and menu
+lessons but the map click selected (−423, −44), 320 m from the delivery. Opening the map
+defaults to Rossio, regardless of mission. Ferry QA still used z=269, 57 m short of the
+Cais landing. Both need new checks. Café, safe house, repaint and five-star chase passed
+(65 s to clear in Alfama). In the keyboard drive, the Bica rear bumper went below the
+screen on a compressed boom. The existing camera audit only projects the car centre.
+The sun also blooms into a large white patch across the rear glass on the Chiado approach.
+
+Carry verification passed lint, format, build, 1,005 unit tests with one skipped, and
+fixture/Lisbon/Bica smokes at 455/1,803/60 frames with zero errors. Lisbon used
+`npm run smoke -- --lisbon --gpu` after a software-renderer timeout on the sound control.
+Bica also passed at 1,800 frames with `--gpu`. The three-street clearance audit sampled
+4,413 frames with no centre occlusion, offscreen centres or recoveries.
 
 ## Known issues
 
