@@ -474,14 +474,6 @@
     "weather": "clear"
   },
   {
-    "name": "mission-card",
-    "kind": "ui",
-    "action": "missions",
-    "target": "page",
-    "hour": 15,
-    "weather": "clear"
-  },
-  {
     "name": "wanted-stars",
     "kind": "ui",
     "action": "wanted",
@@ -503,6 +495,14 @@
     "action": "photo",
     "target": "page",
     "hour": 20.5,
+    "weather": "clear"
+  },
+  {
+    "name": "mission-card",
+    "kind": "ui",
+    "action": "missions",
+    "target": "page",
+    "hour": 15,
     "weather": "clear"
   }
 ]

@@ -260,6 +260,12 @@ export function createLisbonMissions(
       updateBrief();
       return true;
     },
+    startById(id: string) {
+      if (!startBrief(id)) return false;
+      menu.value = id;
+      updateBrief();
+      return true;
+    },
     hasSave() {
       try {
         return Boolean(localStorage.getItem(storageKey) ?? localStorage.getItem(autosaveKey));

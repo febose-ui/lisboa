@@ -559,6 +559,7 @@ async function boot() {
       driving ? play.vehicle.state.speedMps : 0,
       clock.state.timeOfDay,
       delivering,
+      currentMission?.objective?.label ?? null,
     );
 
     streetAudio.sample(now, p, transitTraffic);

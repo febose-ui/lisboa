@@ -320,6 +320,7 @@ export function createLisbonRoadMap(
       nextSpeed: number,
       nextHours: number,
       delivering = false,
+      missionLabel?: { en: string; "pt-PT": string } | null,
     ) {
       delivery = delivering;
       position = next;
@@ -332,6 +333,7 @@ export function createLisbonRoadMap(
       safeUiRefreshAt = now + 100;
       ui.setPlayer(position, heading, speed);
       ui.setClock(hours);
+      ui.setMission(missionLabel ?? null);
     },
   };
 }

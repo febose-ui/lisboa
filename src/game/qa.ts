@@ -405,6 +405,12 @@ export function installQA(
       return missions?.reportCrime(districtHeat ? districtHeat.crime(at, severity) : severity)
         .level;
     },
+    clearWanted() {
+      return missions?.clearWanted().level ?? 0;
+    },
+    startMission(id: string) {
+      return missions?.startById(id) ?? false;
+    },
     /** Repaint garages fitted so far and district notoriety (R7 C10). */
     get garages() {
       return garageSites?.garages ?? [];

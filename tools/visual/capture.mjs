@@ -130,6 +130,7 @@ async function clearUi(page) {
   await page.evaluate(() => {
     window.__lisboaQA?.photo?.exit?.();
     window.__lisboaQA?.view?.(null);
+    window.__lisboaQA?.clearWanted?.();
   });
   await closeVisible(page, '[data-action="close-map"]');
   await closeVisible(page, '[data-action="close-phone"]');
@@ -182,12 +183,12 @@ async function prepareUi(page, view) {
       );
       break;
     case "missions":
-      await page.keyboard.press("Escape");
-      await page.waitForFunction(() => document.querySelector("#game")?.dataset.screen === "pause");
-      await page.locator('[data-action="missions"]').last().click();
-      await page.waitForFunction(
-        () => document.querySelector("#game")?.dataset.screen === "missions",
-      );
+      await page.evaluate(() => {
+        window.__lisboaQA.freeze(false);
+        window.__lisboaQA.startMission("dispatch-at-dawn");
+      });
+      await page.waitForSelector("#mission-current:not([hidden])", { timeout: 20_000 });
+      await page.evaluate(() => window.__lisboaQA.freeze(true));
       break;
     case "wanted":
       await page.evaluate(() => {
