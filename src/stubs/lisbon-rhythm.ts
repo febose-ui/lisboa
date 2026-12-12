@@ -18,6 +18,7 @@ const COMMUTER = new Set([
   "rato",
 ]);
 const NIGHTLIFE = new Set(["bairro-alto", "bica", "cais-do-sodre", "santos", "principe-real"]);
+const TOURIST = new Set(["belem"]);
 
 /** A smooth bump of height 1 at `centre`, zero beyond `half` hours away. */
 function bump(hour: number, centre: number, half: number) {
@@ -33,6 +34,7 @@ export function pedestrianDemand(district: string, hour: number): number {
   const base = BUSY.has(district) ? 24 : QUIET.has(district) ? 5 : 13;
   let people = 4 + day * base;
   if (COMMUTER.has(district)) people += 10 * (bump(h, 8.6, 1.4) + bump(h, 18.4, 1.6));
+  if (TOURIST.has(district)) people += 11 * bump(h, 14.8, 5.2);
   if (NIGHTLIFE.has(district)) people += 22 * bump(h, 0.3, 3.6);
   return Math.round(people);
 }

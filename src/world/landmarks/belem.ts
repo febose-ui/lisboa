@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { TerrainSampler } from "../../contracts";
 import { TORRE_DE_BELEM, surveyDefinition } from "./anchors";
 import { CarvedStone, STONE, countMeshes, createLandmarkMaterials, enableShadows } from "./stone";
-import type { FootprintSurvey } from "./survey";
+import { toLocalXZ, type FootprintSurvey } from "./survey";
 import type { BuiltLandmark, LandmarkMeshStats } from "./arch";
 
 /**
@@ -20,6 +20,20 @@ export interface TorreDeBelemOptions {
   readonly foundationDepth?: number;
   readonly detail?: "full" | "reduced";
 }
+
+/**
+ * `way/118490306`, the surveyed pedestrian bridge to the tower (OSM ODbL).
+ * Only the polyline is data; the low stone deck and parapets built from it are
+ * original geometry. Keeping the real alignment matters because the generated
+ * footway already follows exactly this line.
+ */
+const ACCESS_BRIDGE_WORLD: readonly (readonly [number, number])[] = [
+  [-6855.981, 1727.407],
+  [-6864.934, 1735.397],
+  [-6881.925, 1750.56],
+  [-6898.236, 1748.602],
+  [-6899.347, 1754.98],
+];
 
 interface BelemDimensions {
   readonly width: number;
@@ -237,7 +251,128 @@ export function buildTorreDeBelem(options: TorreDeBelemOptions = {}): BuiltLandm
 
   // Bastion mass, embankment and cobbled deck.
   const foundation = options.foundationDepth ?? 0;
-  if (foundation > 0) planPrism(stone, bastionPoints, foundation + 0.06, -foundation, STONE.deep);
+  if (foundation > 0) {
+    planPrism(stone, bastionPoints, foundation + 0.06, -foundation, STONE.deep);
+    // A wave-washed waterline footing flares beyond the bastion, so the tower
+    // is visibly founded in the Tagus rather than floating over the terrain.
+    planPrism(
+      stone,
+      bastionPoints.map(([x, z]) => [x * 1.07 + Math.sign(x) * 0.35, z + 0.4] as const),
+      foundation + 0.42,
+      -foundation - 0.36,
+      STONE.deep,
+    );
+    // One continuous masonry apron follows the surveyed OSM ring. It covers
+    // the small grass lenses inside the monument footprint and makes the whole
+    // composition read as a stone embankment founded in the river.
+    planPrism(
+      stone,
+      survey.ring.map((point) => {
+        const local = toLocalXZ(point, survey.centre, survey.yaw);
+        return [local.x, local.z] as const;
+      }),
+      foundation + 0.18,
+      -foundation - 0.22,
+      STONE.deep,
+    );
+    // Rebuild the real access footway as a pale stone bridge slightly above
+    // the generated brown path. Each span follows the mapped polyline rather
+    // than an invented straight line, so the landing, bridge and shore path
+    // meet cleanly from every angle.
+    const access = ACCESS_BRIDGE_WORLD.map(([x, z]) =>
+      toLocalXZ({ x, z }, survey.centre, survey.yaw),
+    );
+    for (let index = 1; index < access.length; index++) {
+      const a = access[index - 1]!;
+      const b = access[index]!;
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const length = Math.hypot(dx, dz);
+      if (length < 0.2) continue;
+      const rotation = Math.atan2(-dz, dx);
+      const centre = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
+      stone.box(length + 0.7, 0.34, 2.72, { ...centre, y: 0.18, rotationY: rotation }, STONE.pale);
+      // Slender individual piers rather than a continuous wall, so the footway
+      // reads as a bridge over the inlet instead of a solid causeway.
+      const pierCount = Math.max(1, Math.ceil(length / 8));
+      for (let pier = 0; pier < pierCount; pier++) {
+        const t = (pier + 0.5) / pierCount;
+        stone.box(
+          1.5,
+          1.9,
+          1.85,
+          {
+            x: a.x + dx * t,
+            y: -0.72,
+            z: a.z + dz * t,
+            rotationY: rotation,
+          },
+          STONE.deep,
+        );
+      }
+      const across = { x: -dz / length, z: dx / length };
+      for (const side of [-1, 1]) {
+        stone.box(
+          length + 0.45,
+          0.5,
+          0.18,
+          {
+            x: centre.x + across.x * side * 1.26,
+            y: 0.58,
+            z: centre.z + across.z * side * 1.26,
+            rotationY: rotation,
+          },
+          STONE.mid,
+        );
+      }
+    }
+    // The tower block itself needs the same waterline masonry: the bastion
+    // alone stops at local z -1.6, while the tower plinth reaches almost 10 m
+    // farther landward. Without this apron the rear half of the monument was
+    // visibly hovering over the river surface.
+    planPrism(
+      stone,
+      [
+        [-dims.towerHalf - 1.05, towerBackZ - 0.85],
+        [dims.towerHalf + 1.05, towerBackZ - 0.85],
+        [dims.towerHalf + 1.05, towerFrontZ + 0.85],
+        [-dims.towerHalf - 1.05, towerFrontZ + 0.85],
+      ],
+      foundation + 0.08,
+      -foundation,
+      STONE.deep,
+    );
+    // OSM footway 118490306 is the real access bridge. It reaches the tower
+    // at about local (-11, -9.5); this short stone landing carries that
+    // footway across the last few metres of water to the tower plinth.
+    planPrism(
+      stone,
+      [
+        [-12.05, -11.05],
+        [-5.25, -11.05],
+        [-5.25, -7.75],
+        [-12.05, -7.75],
+      ],
+      foundation + 0.35,
+      -foundation,
+      STONE.pale,
+    );
+    for (const z of [-10.86, -7.94]) {
+      stone.box(6.55, 0.52, 0.2, { x: -8.65, y: 0.6, z }, STONE.mid);
+    }
+    // Darkened plinth doorway and a pale surround where the landing meets the
+    // tower, making the shore connection legible instead of a dead-end slab.
+    stone.box(0.2, 2.15, 1.42, { x: -dims.towerHalf - 0.83, y: 1.38, z: -9.4 }, "#332d25");
+    stone.box(0.24, 0.28, 1.86, { x: -dims.towerHalf - 0.86, y: 2.5, z: -9.4 }, STONE.light);
+    for (const side of [-1, 1])
+      stone.box(
+        0.24,
+        2.22,
+        0.18,
+        { x: -dims.towerHalf - 0.86, y: 1.38, z: -9.4 + side * 0.82 },
+        STONE.light,
+      );
+  }
   planPrism(stone, bastionPoints, dims.bastionTop, 0, STONE.warm);
   planPrism(
     stone,

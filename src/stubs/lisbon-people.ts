@@ -255,7 +255,7 @@ export function createLisbonCrowd(
         const keep = new Set<ChunkId>();
         for (const { chunk } of nearby) {
           if (!crowds.has(chunk.id)) {
-            const { navData, promenade } = walkNetwork(chunk, terrain, widths);
+            const { navData, promenade } = walkNetwork(chunk, terrain, widths, square.water);
             if (navData.links.length === 0) {
               empty.add(chunk.id);
               continue;

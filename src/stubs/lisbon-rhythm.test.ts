@@ -17,6 +17,11 @@ describe("Lisbon's street rhythm (R7 C9)", () => {
     expect(pedestrianDemand("monsanto", 0.5)).toBeLessThan(6);
   });
 
+  it("fills the Belém waterfront with visitors through the afternoon", () => {
+    expect(pedestrianDemand("belem", 15)).toBeGreaterThan(20);
+    expect(pedestrianDemand("belem", 15)).toBeGreaterThan(pedestrianDemand("belem", 3));
+  });
+
   it("puts buskers out by day in Alfama and Baixa and in the evening in Bairro Alto", () => {
     expect(buskersPlay("alfama", 15)).toBe(true);
     expect(buskersPlay("baixa", 11)).toBe(true);

@@ -186,6 +186,7 @@ export function walkNetwork(
   chunk: WorldChunk,
   terrain: TerrainSampler,
   widths: ReadonlyMap<string, number>,
+  water?: (x: number, z: number) => boolean | undefined,
 ) {
   const points = new Map<string, Vec3>();
   const links: WalkLink[] = [];
@@ -213,11 +214,34 @@ export function walkNetwork(
       const busy = road.name === "Rua Augusta" && length > 4;
       const rightX = busy ? (start.z - end.z) / length : 0;
       const rightZ = busy ? (end.x - start.x) / length : 0;
+      // Riverside footpaths are promenades too, not only Rua Augusta. The
+      // shore field is sampled a few metres either side of the centreline, so
+      // paths behind a narrow grass verge still qualify while park paths do
+      // not. Their points receive the extra visitor population in the crowd
+      // service, which concentrates life on the Belém and Tagus waterfronts.
+      const dirX = length > 0 ? (end.x - start.x) / length : 0;
+      const dirZ = length > 0 ? (end.z - start.z) / length : 0;
+      let waterfront = false;
+      if (water && length > 0) {
+        for (const t of [0, 0.5, 1]) {
+          const x = start.x + (end.x - start.x) * t;
+          const z = start.z + (end.z - start.z) * t;
+          for (const reach of [5, 10, 16]) {
+            for (const side of [-1, 1]) {
+              if (water(x - dirZ * reach * side, z + dirX * reach * side)) waterfront = true;
+            }
+          }
+        }
+      }
       let previous: Vec2 = start;
       for (let step = 1; step <= steps; step++) {
         const t = step / steps;
         const next = { x: start.x + (end.x - start.x) * t, z: start.z + (end.z - start.z) * t };
         link(previous, next);
+        if (waterfront) {
+          promenade.add(add(previous));
+          promenade.add(add(next));
+        }
         if (busy) {
           for (const side of [-1.4, 1.4]) {
             const a = { x: previous.x + rightX * side, z: previous.z + rightZ * side };
