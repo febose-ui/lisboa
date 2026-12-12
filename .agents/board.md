@@ -9,15 +9,10 @@
 | Overnight lead (R4, `overnight/gta-lisbon-dec11-r4`) | 2026-12-11 02:20 | R4 worktree, G6 onward, gameplay, entry point, QA and milestone docs |
 | Overnight lead (R6, `overnight/gta-lisbon-dec11-r6`) | 2026-12-11 05:47 | R6 worktree only, police consequences integration, gameplay, QA and milestone docs |
 | Overnight lead (R7, `overnight/gta-lisbon-dec11-r7`) | 2026-12-11 10:39 | R7 worktree only, C1–C14 review fixes, gameplay, entry point, QA and milestone docs |
-| Lead (R8, `overnight/gta-lisbon-dec11-r8`) | 2026-12-12 08:14 | R8 integration, Almada pipeline, main, global tooling, QA, documentation and verification |
-| Lead (R8 transit) | 2026-12-12 08:31 | src/transit/lisbon, tools/osm and 28E verification |
-| Lead (R8 crowd) | 2026-12-12 08:36 | src/ai/peds, photographer pose and fleet capture |
-| Lead (R8 controls) | 2026-12-12 08:55 | src/player, game, missions, HUD, input hints and browser checks |
-| Lead (R8 ferry) | 2026-12-12 08:59 | src/transit/lisbon, game camera and ferry playthrough |
-| Lead (R8 river) | 2026-12-12 09:17 | src/world/env, offshore renderer and route checks |
-| Lead (R8 radar) | 2026-12-12 09:19 | src/stubs/lisbon-minimap and matching tests |
 
 ## Handoff log
+
+- R8 (2026-12-12 10:52) E6 Terminal Fluvial de Cacilhas. Integrated checks passed lint, formatting and build. Vitest recorded 969 passed (969). Fixture, Lisbon and Bica recorded 1782/430/795 frames with zero console or page errors. Open the Cais do Sodré terminal and check the north-bank ferry approach.
 
 - R8 (2026-12-12 09:26) E5 Open water at the map edge. Integrated checks passed lint, formatting and build. Vitest recorded 966 passed (966). Fixture, Lisbon and Bica recorded 1727/329/770 frames with zero console or page errors. Open a walking route from the ferry arrival through Cacilhas terminal.
 

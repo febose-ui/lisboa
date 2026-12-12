@@ -168,3 +168,5 @@ E2 includes original Portuguese and English prompts and viewport captures.
 E3 adds original procedural vessel, passenger and wake art. All colours, shapes and foam noise are authored in code.
 
 E5 uses existing OpenStreetMap river relation 22661194. The extra 750 m is a visual continuation beyond the survey cut, with no added roads or destinations.
+
+E6 adds original procedural quay paving, railings, life rings, iron and timber hall geometry, benches, tiled walls, lamps and canvas lettering. OpenStreetMap way/39627722 supplies only the terminal outline; existing map attribution applies.

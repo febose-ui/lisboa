@@ -78,43 +78,44 @@ Earlier gameplay checks and the separate five-star pursuit use live traffic.
 
 ### Review fixes
 
-| Goal                                     | State | Commit         |
-| ---------------------------------------- | ----- | -------------- |
-| C1 False "Recovered the car" at Praça    | done  | `bff0f6b`      |
-| C2 Living Praça do Comércio              | done  | `8e25e1f`      |
-| C3 Ground and calçada readability        | done  | `9a8abb9`      |
-| C4 Landmarks at the spawn                | done  | `2e08afd`      |
-| C5 Arcades, façades and light            | done  | `b6961c2`      |
-| C6 Characters and reactions              | done  | `1aa51ec`      |
-| C7 HUD cleanup                           | done  | `930c691`      |
-| C8 Onboarding and first ten minutes      | done  | `7cfe4da`      |
-| C9 Living city systems                   | done  | `76839b7`      |
-| C10 Deeper crime and police play         | done  | `0d291fe`      |
-| C11 More missions and side activities    | done  | `728c2ad`      |
-| C12 Interiors and enterable places       | done  | `6de9f64`      |
-| C13 Laptop performance                   | done  | `b57d5a1`      |
-| C14 Codebase health                      | done  | `87d4d2a`      |
-| D1 Driving camera clearance              | done  | `97f8e37`      |
-| D2 Night and vehicle lighting            | done  | `b543c73`      |
-| D3 Belém waterfront and tower base       | done  | `5d307b1`      |
-| D4 Vehicles and characters               | done  | `c90e647`      |
-| D5 Street life                           | done  | `4902d31`      |
-| D6 Safe landings and first drive         | done  | `773554a`      |
-| D7 Low Tide and the noticeboard          | done  | `cfc2ff5`      |
-| D8 Neighbourhood services                | done  | `bb47a40`      |
-| D9 Daylight and weather                  | done  | `6303df4`      |
-| D10 Radio and district sound             | done  | `236d0c1`      |
-| D11 The Almada approach                  | done  | `8dde59e`      |
-| D12 Controls, captions and accessibility | done  | `ad1c403`      |
-| D13 Offline build and cinematic capture  | done  | `4d57136`      |
-| D14 Browser playthrough                  | done  | `0cabbaa`      |
-| D3+ Belém street life                    | done  | `78b06d2`      |
-| D4+ Fleet and driving views              | done  | `11640cf`      |
-| E1 Shared rails on the 28E               | done  | `06fc339`      |
-| E2 Remapped actions in play              | done  | `5f4ca8b`      |
-| E3 Tagus ferry and bow view              | done  | `6cf3364`      |
-| E4 Quays and bridge checkpoints          | done  | `42a0679`      |
-| E5 Open water at the map edge            | done  | `pending hash` |
+| Goal                                     | State | Commit    |
+| ---------------------------------------- | ----- | --------- |
+| C1 False "Recovered the car" at Praça    | done  | `bff0f6b` |
+| C2 Living Praça do Comércio              | done  | `8e25e1f` |
+| C3 Ground and calçada readability        | done  | `9a8abb9` |
+| C4 Landmarks at the spawn                | done  | `2e08afd` |
+| C5 Arcades, façades and light            | done  | `b6961c2` |
+| C6 Characters and reactions              | done  | `1aa51ec` |
+| C7 HUD cleanup                           | done  | `930c691` |
+| C8 Onboarding and first ten minutes      | done  | `7cfe4da` |
+| C9 Living city systems                   | done  | `76839b7` |
+| C10 Deeper crime and police play         | done  | `0d291fe` |
+| C11 More missions and side activities    | done  | `728c2ad` |
+| C12 Interiors and enterable places       | done  | `6de9f64` |
+| C13 Laptop performance                   | done  | `b57d5a1` |
+| C14 Codebase health                      | done  | `87d4d2a` |
+| D1 Driving camera clearance              | done  | `97f8e37` |
+| D2 Night and vehicle lighting            | done  | `b543c73` |
+| D3 Belém waterfront and tower base       | done  | `5d307b1` |
+| D4 Vehicles and characters               | done  | `c90e647` |
+| D5 Street life                           | done  | `4902d31` |
+| D6 Safe landings and first drive         | done  | `773554a` |
+| D7 Low Tide and the noticeboard          | done  | `cfc2ff5` |
+| D8 Neighbourhood services                | done  | `bb47a40` |
+| D9 Daylight and weather                  | done  | `6303df4` |
+| D10 Radio and district sound             | done  | `236d0c1` |
+| D11 The Almada approach                  | done  | `8dde59e` |
+| D12 Controls, captions and accessibility | done  | `ad1c403` |
+| D13 Offline build and cinematic capture  | done  | `4d57136` |
+| D14 Browser playthrough                  | done  | `0cabbaa` |
+| D3+ Belém street life                    | done  | `78b06d2` |
+| D4+ Fleet and driving views              | done  | `11640cf` |
+| E1 Shared rails on the 28E               | done  | `06fc339` |
+| E2 Remapped actions in play              | done  | `5f4ca8b` |
+| E3 Tagus ferry and bow view              | done  | `6cf3364` |
+| E4 Quays and bridge checkpoints          | done  | `42a0679` |
+| E5 Open water at the map edge            | done  | `9a45f05` |
+| E6 Terminal Fluvial de Cacilhas          | done  | `836144e` |
 
 ## C14 runtime structure
 
@@ -382,6 +383,18 @@ The ferry view and radar agree at the east and south limits of the Tagus. The gr
 
 [Browser evidence](screenshots/r8/e5/). Integrated checks passed lint, formatting and build. Vitest recorded 966 passed (966). Fixture, Lisbon and Bica recorded 1727/329/770 frames with zero console or page errors.
 
+## E6 Terminal Fluvial de Cacilhas
+
+The Cacilhas ferry now arrives at a paved quay with a covered, walkable route through Terminal Fluvial de Cacilhas to the street.
+
+OpenStreetMap way/39627722 now becomes separate east and west masses before rendering, collision, routing and radar consume it. The fourteen-metre centre is an original procedural concourse: a continuous terrain-following deck, calçada strips, railings, mooring fittings, life rings, blue ironwork, a terracotta roof, tiled waiting walls, timber benches, floodlights and exterior/interior CACILHAS, FERRY and SAÍDA boards. The hall has collision at its furnishings and edges, but none across the passenger line.
+
+`node tools/play/ferry.mjs .cache/r8/e6-final --walk` used real F, W and S input in Metal Chromium. After landing at (−985, 2,150), the player crossed the hall at z 2,160, reached the street at z 2,174, returned to the quay at z 2,150 and reboarded for Cais do Sodré. The recorded x positions stayed between −982.82 and −987.28 and the deck heights between 1.04 and 1.49 m. The same walkthrough passed again against the production preview. Compare [before](screenshots/r8/e6/cacilhas-before.jpg) with [arrival](screenshots/r8/e6/arrival.jpg), [hall](screenshots/r8/e6/hall.jpg), [street](screenshots/r8/e6/street.jpg) and [return](screenshots/r8/e6/return.jpg). Eight fixed day/night inspection views cover the high, quay, water and inland angles. `node tools/play/low-tide.mjs` passed all six chapters and replay, including Parallel Wake, with €1,050 retained.
+
+A production-preview measurement at the quay on Apple M4 Metal, 1280×800 Balanced, held 60 fps at 15:00 and 23:00. p95 was 16.8/16.7 ms, with 72/192 draws and 149,207/163,841 triangles. The night count includes the lit city and vessel visible behind the terminal. The separate ferry crossing measurement also held 60 fps at both hours with no browser errors.
+
+[Browser evidence](screenshots/r8/e6/). Integrated checks passed lint, formatting and build. Vitest recorded 969 passed (969). Fixture, Lisbon and Bica recorded 1782/430/795 frames with zero console or page errors. All six Playwright end-to-end scenarios passed.
+
 ## Known issues
 
 - Lisbon smoke on SwiftShader is CPU-starved when run right after another smoke; rerun passes.
@@ -395,4 +408,4 @@ The ferry view and radar agree at the east and south limits of the Tagus. The gr
 
 ## Next
 
-Open a walking route from the ferry arrival through Cacilhas terminal.
+Open the Cais do Sodré terminal and check the north-bank ferry approach.
