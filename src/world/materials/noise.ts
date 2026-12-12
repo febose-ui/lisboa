@@ -59,6 +59,35 @@ export function tileableFbm(x: number, y: number, seed: number, options: FbmOpti
   return normalization ? total / normalization : 0;
 }
 
+/** Precomputed tileable FBM sampler. Use this inside texture-generation loops;
+ * calling tileableFbm per pixel would rebuild every octave lattice per pixel. */
+export function createTileableFbmSampler(seed: number, options: FbmOptions = {}) {
+  const octaves = Math.max(1, Math.floor(options.octaves ?? 4));
+  const lacunarity = options.lacunarity ?? 2;
+  const gain = options.gain ?? 0.5;
+  const baseSize = Math.max(1, Math.floor(options.baseSize ?? 8));
+  const random = mulberry32(seed);
+  const layers: {
+    readonly size: number;
+    readonly lattice: Float32Array;
+    readonly amplitude: number;
+  }[] = [];
+  let amplitude = 1;
+  let normalization = 0;
+  for (let octave = 0; octave < octaves; octave++) {
+    const size = Math.max(1, Math.round(baseSize * lacunarity ** octave));
+    layers.push({ size, lattice: latticeNoise(size, random), amplitude });
+    normalization += amplitude;
+    amplitude *= gain;
+  }
+  return (x: number, y: number) => {
+    let total = 0;
+    for (const layer of layers)
+      total += sampleTileableLattice(layer.lattice, layer.size, x, y) * layer.amplitude;
+    return normalization ? total / normalization : 0;
+  };
+}
+
 /** Positive-domain hash suitable for deterministic per-building variation. */
 export function hash2(x: number, y: number, seed = 0) {
   let h =
