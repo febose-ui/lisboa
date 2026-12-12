@@ -7,7 +7,7 @@ import {
   outcomeCharge,
   type Outcome,
 } from "../gameplay/consequences";
-import { safeGroundPoint } from "./placement";
+import { groundLanding } from "./ground-landing";
 import { parked } from "./runtime";
 export function createOutcomes(runtime: GameRuntime) {
   const {
@@ -20,7 +20,6 @@ export function createOutcomes(runtime: GameRuntime) {
     player,
     officers,
     streamer,
-    groundHeight,
     chase,
     crowd,
     walker,
@@ -93,10 +92,14 @@ export function createOutcomes(runtime: GameRuntime) {
     } finally {
       play.travelling = false;
     }
-    const safe = safeGroundPoint(streamer.loaded.values(), facility.position, 0);
-    const spot = { x: safe.x, y: 0, z: safe.z };
-    play.lastStreamFocus = spot;
-    player.teleport({ ...spot, y: groundHeight(spot) }, safe.heading);
+    const safe = groundLanding(runtime, facility.position, 0, false);
+    if (!safe) {
+      outcomePending = false;
+      flash(tr("No clear landing near the facility", "Sem espaço livre junto às instalações"));
+      return;
+    }
+    play.lastStreamFocus = safe.position;
+    player.teleport(safe.position, safe.heading);
     if (chase) {
       chase.yaw = safe.heading;
       chase.snap(player.state);

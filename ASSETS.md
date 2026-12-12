@@ -138,3 +138,5 @@ original procedural geometry. They use no photographs, scans, manufacturer refer
 or third-party character/vehicle models.
 
 D5 uses original procedurally drawn shop signs, tile panels, graffiti, textile patterns and eleven instanced families of street props. All twelve shops are fictional.
+
+D6 adds no external artwork. The directional hint uses text arrows.

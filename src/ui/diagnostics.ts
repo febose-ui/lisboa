@@ -44,14 +44,14 @@ export function createDiagnosticsPublisher(host = defaultHost()): DiagnosticsPub
 
   const setCapture: DiagnosticsPublisher["setCapture"] = (capture) => {
     if (!host) return;
-    const previous = host.__lisboaQA ?? {};
+    const previous = (host.__lisboaQA ??= {});
     if (capture) {
       if (!captureOwned) {
         previousCapture = previous.captureTopDown;
         captureOwned = true;
       }
       installedCapture = capture;
-      host.__lisboaQA = { ...previous, captureTopDown: capture };
+      previous.captureTopDown = capture;
       return;
     }
     if (!captureOwned) return;
@@ -62,10 +62,8 @@ export function createDiagnosticsPublisher(host = defaultHost()): DiagnosticsPub
       captureOwned = false;
       return;
     }
-    const next: Record<string, unknown> = { ...previous };
-    if (previousCapture === undefined) delete next.captureTopDown;
-    else next.captureTopDown = previousCapture;
-    host.__lisboaQA = next;
+    if (previousCapture === undefined) delete previous.captureTopDown;
+    else previous.captureTopDown = previousCapture;
     previousCapture = undefined;
     installedCapture = undefined;
     captureOwned = false;
@@ -85,8 +83,8 @@ export function createDiagnosticsPublisher(host = defaultHost()): DiagnosticsPub
       }
 
       if (host) {
-        const previous = host.__lisboaQA ?? {};
-        host.__lisboaQA = { ...previous, map: diagnostics };
+        // Spreading the host would turn the game's live getters into frozen snapshots.
+        (host.__lisboaQA ??= {}).map = diagnostics;
       }
       return diagnostics;
     },
@@ -95,12 +93,7 @@ export function createDiagnosticsPublisher(host = defaultHost()): DiagnosticsPub
 
     dispose() {
       if (host && ownedMap) {
-        const previous = host.__lisboaQA ?? {};
-        if (previous.map === ownedMap) {
-          const next: Record<string, unknown> = { ...previous };
-          delete next.map;
-          host.__lisboaQA = next;
-        }
+        if (host.__lisboaQA?.map === ownedMap) delete host.__lisboaQA.map;
         ownedMap = null;
       }
       setCapture(null);

@@ -1,3 +1,4 @@
+import { keyName, padName, type Control } from "../player/controls";
 import type { Vec2 } from "../contracts";
 import type { GameLanguage } from "./game-settings";
 
@@ -11,34 +12,46 @@ import type { GameLanguage } from "./game-settings";
 export type Lesson = "walk" | "enter" | "drive" | "brake" | "menus";
 
 const LEARNED = "lisboa:first-drive";
-const LESSONS = {
+export const LESSONS = {
   walk: [
-    "Inês is waiting by the arch with an envelope. Walk across the square with WASD or the left stick; drag or use the right stick to look.",
-    "A Inês espera junto ao arco com um envelope. Atravesse a praça com WASD ou o analógico esquerdo; arraste ou use o analógico direito para olhar.",
+    "Inês is waiting by the arch with an envelope. Cross the square with {move} or the movement stick. Drag or use the camera stick to look.",
+    "A Inês espera junto ao arco com um envelope. Atravesse a praça com {move} ou o analógico de movimento. Arraste ou use o analógico da câmara para olhar.",
   ],
   enter: [
-    "Chiado is up the hill to the west. Your turquoise hatchback is parked at the kerb in front of the arcade: walk up to it and press E (X on a controller).",
-    "O Chiado fica na colina a oeste. O seu carro azul-turquesa está estacionado junto ao passeio em frente às arcadas: aproxime-se e prima E (X no comando).",
+    "Chiado is up the hill to the west. Walk to your turquoise hatchback at the kerb by the arcade and press {KeyE}.",
+    "O Chiado fica na colina a oeste. Aproxime-se do carro azul-turquesa junto ao passeio em frente às arcadas e prima {KeyE}.",
   ],
   drive: [
-    "W or the right trigger accelerates, A and D steer. The yellow dot on the radar is the print shop; a wedge on its rim points the way when it is far.",
-    "W ou o gatilho direito acelera, A e D viram. O ponto amarelo no radar é a tipografia; quando está longe, uma seta na borda indica o caminho.",
+    "Accelerate with {KeyW} and steer with {KeyA} and {KeyD}. Follow the yellow marker on the radar to the print shop.",
+    "Acelere com {KeyW} e vire com {KeyA} e {KeyD}. Siga o marcador amarelo no radar até à tipografia.",
   ],
   brake: [
-    "Space brakes (A on a controller) and Shift pulls the handbrake. If people are in the road, H sounds the horn and they step aside.",
-    "Espaço trava (A no comando) e Shift puxa o travão de mão. Se houver pessoas na rua, H toca a buzina e elas afastam-se.",
+    "Brake with {Space} or pull the handbrake with {ShiftLeft}. Sound the horn with {KeyH} to warn pedestrians.",
+    "Trave com {Space} ou puxe o travão de mão com {ShiftLeft}. Use a buzina com {KeyH} para avisar os peões.",
   ],
   menus: [
-    "M opens the city map: click a street to set a route, T to travel there. Esc pauses; missions, sound and radio are in the pause menu.",
-    "M abre o mapa da cidade: clique numa rua para traçar uma rota e T para viajar. Esc faz pausa; missões, som e rádio estão no menu de pausa.",
+    "Open the map with {KeyM}, click a street to set a route and press {KeyT} to travel. Press {Escape} for missions, sound and radio.",
+    "Abra o mapa com {KeyM}, clique numa rua para traçar uma rota e prima {KeyT} para viajar. Prima {Escape} para ver as missões, o som e o rádio.",
   ],
 } as const satisfies Record<Lesson, readonly [string, string]>;
+
+export function lessonHint(lesson: Lesson, language: GameLanguage) {
+  const pt = language === "pt-PT";
+  return LESSONS[lesson][pt ? 1 : 0].replace(/\{(\w+)\}/g, (_, name: Control | "move") => {
+    if (name === "move")
+      return (["KeyW", "KeyA", "KeyS", "KeyD"] as const).map((key) => keyName(key, pt)).join(" ");
+    const pad = padName(name);
+    return keyName(name, pt) + (pad === "—" ? "" : (pt ? " ou " : " or ") + pad);
+  });
+}
 
 /** How long the last card stays up once the player has read it. */
 const MENUS_SECONDS = 14;
 
 export interface OnboardingFrame {
   readonly position: Vec2;
+  readonly starter?: Vec2;
+  readonly viewHeading?: number;
   readonly driving: boolean;
   readonly speed: number;
   readonly braking: boolean;
@@ -47,6 +60,18 @@ export interface OnboardingFrame {
   readonly objectiveId?: string;
   readonly hide: boolean;
   readonly deltaSeconds?: number;
+}
+
+const DIRECTIONS = ["↑", "↖", "←", "↙", "↓", "↘", "→", "↗"] as const;
+
+/** The radar follows the delivery destination. During pickup guide the player
+ * to the parked car separately, relative to their current camera heading. */
+export function starterDirection({ position, starter, viewHeading = 0 }: OnboardingFrame) {
+  if (!starter) return "";
+  const dx = position.x - starter.x;
+  const dz = position.z - starter.z;
+  const octant = Math.round((Math.atan2(dx, dz) - viewHeading) / (Math.PI / 4));
+  return `${DIRECTIONS[((octant % 8) + 8) % 8]} ${Math.round(Math.hypot(dx, dz))} m`;
 }
 
 /** The next lesson after `lesson`, or the same one while it is not learned yet. */
@@ -80,12 +105,14 @@ export function createOnboarding(game: HTMLElement, startMission: () => boolean)
       <button type="button" class="onboarding-dismiss"></button>
     </header>
     <p aria-live="polite"></p>
+    <strong class="onboarding-car" hidden></strong>
     <ol class="onboarding-steps" aria-hidden="true"><li></li><li></li><li></li><li></li><li></li></ol>`;
   panel.setAttribute("aria-labelledby", "onboarding-title");
   game.append(panel);
   const heading = panel.querySelector("h2")!;
   const skip = panel.querySelector<HTMLButtonElement>(".onboarding-dismiss")!;
   const hint = panel.querySelector("p")!;
+  const car = panel.querySelector<HTMLElement>(".onboarding-car")!;
   const steps = [...panel.querySelectorAll("li")];
   const order: readonly Lesson[] = ["walk", "enter", "drive", "brake", "menus"];
   let language: GameLanguage = "en";
@@ -99,7 +126,7 @@ export function createOnboarding(game: HTMLElement, startMission: () => boolean)
     const index = language === "pt-PT" ? 1 : 0;
     heading.textContent = index ? "Entrega ao Amanhecer" : "Dispatch at Dawn";
     skip.textContent = index ? "Saltar" : "Skip";
-    hint.textContent = lesson ? LESSONS[lesson][index] : "";
+    hint.textContent = lesson ? lessonHint(lesson, language) : "";
   }
   function finish() {
     lesson = undefined;
@@ -169,6 +196,14 @@ export function createOnboarding(game: HTMLElement, startMission: () => boolean)
       const next = nextLesson(lesson, frame, { braked, drivenSeconds });
       if (next === "done") finish();
       else if (next !== lesson) show(next);
+      const direction = lesson === "enter" ? starterDirection(frame) : "";
+      const label = direction
+        ? `${direction} · ${language === "pt-PT" ? "Carro azul-turquesa" : "Turquoise hatchback"}`
+        : "";
+      if (car.textContent !== label) {
+        car.hidden = !label;
+        car.textContent = label;
+      }
     },
   };
 }

@@ -1,7 +1,7 @@
 import type { GameRuntime } from "./runtime";
 import type { Vec3 } from "../contracts";
 import { Frustum, Matrix4, type Object3D, Raycaster, Vector2, Vector3 } from "three";
-import { safeGroundPoint } from "./placement";
+import { groundLanding } from "./ground-landing";
 import type { createRecovery } from "./recovery";
 import type { createTravel } from "./travel";
 import type { createVehicleInteraction } from "./vehicle-interaction";
@@ -26,7 +26,6 @@ export function installQA(
     camera,
     scene,
     streamer,
-    groundHeight,
     player,
     chase,
     terrain,
@@ -77,15 +76,20 @@ export function installQA(
       } finally {
         play.travelling = false;
       }
-      const safe = safeGroundPoint(streamer.loaded.values(), { x, z }, heading);
-      const goal = { x: safe.x, y: 0, z: safe.z };
-      play.lastStreamFocus = goal;
-      const ground = { ...goal, y: groundHeight(goal) };
+      const driving = drive || play.vehicle.state.driverId === "player";
+      const safe = groundLanding(runtime, { x, z }, heading, driving);
+      if (!safe) throw new Error("No clear ground near the requested location");
+      play.lastStreamFocus = safe.position;
       if (drive && !play.vehicle.state.driverId) play.vehicle.enter("player");
-      if (play.vehicle.state.driverId === "player") play.motor?.reset(ground, safe.heading);
-      else player.teleport(ground, safe.heading);
+      if (play.vehicle.state.driverId === "player") play.motor?.reset(safe.position, safe.heading);
+      else player.teleport(safe.position, safe.heading);
       if (chase) chase.yaw = safe.heading;
-      return { x: safe.x, z: safe.z, heading: safe.heading, snapped: safe.snapped };
+      return {
+        x: safe.position.x,
+        z: safe.position.z,
+        heading: safe.heading,
+        snapped: safe.snapped,
+      };
     },
     /** Pins the camera at a world position looking at a target (screenshots); null releases it. */
     async view(eye: [number, number, number] | null, look?: [number, number, number]) {

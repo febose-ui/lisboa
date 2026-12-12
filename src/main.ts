@@ -1,3 +1,4 @@
+import { configureTimeMode } from "./game/time-mode";
 import { nearestRoad } from "./game/placement";
 import { Vector3 } from "three";
 import { createRuntime } from "./game/runtime";
@@ -167,15 +168,7 @@ async function boot() {
     viewMode.hidden = false;
     viewMode.addEventListener("click", toggleCamera);
   }
-  const timeMode = document.querySelector<HTMLSelectElement>("#time-mode");
-  if (real && timeMode) {
-    timeMode.hidden = false;
-    timeMode.addEventListener("change", () => clock.setTimeOfDay(Number(timeMode.value)));
-  }
-  // QA: start at a given hour (?hour=8), so time-of-day checks are reproducible.
-  const startHour = Number(search.get("hour"));
-  if (real && search.has("qa") && search.has("hour") && Number.isFinite(startHour))
-    clock.setTimeOfDay(((startHour % 24) + 24) % 24);
+  const syncTimeMode = configureTimeMode(real, search, clock);
   const weatherMode = document.querySelector<HTMLSelectElement>("#weather-mode");
   if (real && weatherMode) {
     weatherMode.hidden = false;
@@ -603,6 +596,8 @@ async function boot() {
       }
     }
     onboarding?.update({
+      starter: starter?.state.position,
+      viewHeading: chase?.yaw ?? actor.heading,
       position: p,
       driving,
       speed: Math.abs(v.speedMps),
@@ -886,6 +881,7 @@ async function boot() {
     });
     const minutes = Math.floor(clock.state.timeOfDay * 60);
     if (minutes !== lastMinutes) {
+      syncTimeMode();
       lastMinutes = minutes;
       time!.textContent = `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
     }

@@ -1,3 +1,4 @@
+import { groundLanding } from "./ground-landing";
 import type { GameRuntime } from "./runtime";
 import type { Vec3 } from "../contracts";
 import { insideBuilding, nearestRoad, stuckInBuilding } from "./placement";
@@ -21,16 +22,16 @@ export function createRecovery(runtime: GameRuntime) {
   let safeVehicle: { id: string; position: Vec3; heading: number; onDeck: boolean } | undefined;
   let safePlayer = player.state.position;
 
-  function recoverThroughSpawn(reset: (position: Vec3, heading: number) => void) {
+  function recoverThroughSpawn(reset: (position: Vec3, heading: number) => void, vehicle: boolean) {
     if (play.travelling) return;
     play.travelling = true;
     void streamer
       .update(spawn)
       .then(() => {
-        const y = terrain.getHeightAt(spawn.x, spawn.z);
-        if (y === undefined) return;
-        play.lastStreamFocus = spawn;
-        reset({ ...spawn, y }, heading);
+        const safe = groundLanding(runtime, spawn, heading, vehicle);
+        if (!safe) throw new Error("No free ground at spawn");
+        play.lastStreamFocus = safe.position;
+        reset(safe.position, safe.heading);
       })
       .catch(() =>
         flash(
@@ -69,19 +70,16 @@ export function createRecovery(runtime: GameRuntime) {
       groundOnly: true,
       maxDistance: 300,
     });
-    const spot = road ?? remembered?.position;
-    if (spot) {
-      const y = terrain.getHeightAt(spot.x, spot.z);
-      if (y !== undefined) {
-        const yaw = road?.heading ?? remembered?.heading ?? v.heading;
-        reset({ x: spot.x, y, z: spot.z }, Math.cos(yaw - v.heading) < 0 ? yaw + Math.PI : yaw);
-        return;
-      }
-    }
-    const y = terrain.getHeightAt(v.position.x, v.position.z);
-    if (y !== undefined && !insideBuilding(streamer.loaded.values(), v.position))
-      reset({ ...v.position, y }, v.heading);
-    else recoverThroughSpawn(reset);
+    const spot = road ?? remembered?.position ?? v.position;
+    const yaw = road?.heading ?? remembered?.heading ?? v.heading;
+    const safe = groundLanding(
+      runtime,
+      spot,
+      Math.cos(yaw - v.heading) < 0 ? yaw + Math.PI : yaw,
+      true,
+    );
+    if (safe) reset(safe.position, safe.heading);
+    else recoverThroughSpawn(reset, true);
   }
   function recoverPlayer(message: string) {
     const p = player.state.position;
@@ -102,9 +100,9 @@ export function createRecovery(runtime: GameRuntime) {
     const spot =
       nearestRoad(streamer.loaded.values(), p, { groundOnly: true, maxDistance: 300 }) ??
       safePlayer;
-    const y = terrain.getHeightAt(spot.x, spot.z);
-    if (y === undefined) recoverThroughSpawn(reset);
-    else reset({ x: spot.x, y, z: spot.z }, player.state.heading);
+    const safe = groundLanding(runtime, spot, player.state.heading, false);
+    if (!safe) recoverThroughSpawn(reset, false);
+    else reset(safe.position, safe.heading);
   }
   let recoveries = 0;
   const recoveryLog: { reason: string; x: number; y: number; z: number }[] = [];

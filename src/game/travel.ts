@@ -1,32 +1,38 @@
 import type { GameRuntime } from "./runtime";
 import type { MissionFrame } from "../gameplay/lisbon-story";
-import { safeGroundPoint } from "./placement";
+import { groundLanding } from "./ground-landing";
 import { parked } from "./runtime";
 export function createTravel(runtime: GameRuntime) {
-  const { play, streamer, landmarks, player, chase, roadMap, flash, tr, groundHeight, game } =
-    runtime;
+  const { play, streamer, landmarks, player, chase, roadMap, flash, tr, terrain, game } = runtime;
   async function restoreMissionCheckpoint(frame: MissionFrame) {
     if (play.travelling || play.ride || play.ridingBica) return false;
     play.travelling = true;
     try {
       await streamer.update(frame.position);
       landmarks?.refresh(frame.position);
-      play.lastStreamFocus = frame.position;
+      const driving = (frame.mode === "drive" || frame.mode === "taxi") && !!play.motor;
+      const feetY = frame.position.y - (driving && play.motor ? play.motor.spec.rideHeight : 0);
+      // A checkpoint on a bridge carries its actual deck elevation. Do not
+      // project it onto the riverbed or relocate it onto a road below.
+      const surface = terrain.getHeightAt(frame.position.x, frame.position.z);
+      const aboveDeck = surface !== undefined && feetY > surface + 2;
+      const safe = aboveDeck
+        ? { position: { ...frame.position, y: feetY }, heading: frame.heading }
+        : groundLanding(runtime, frame.position, frame.heading, driving);
+      if (!safe) return false;
+      play.lastStreamFocus = safe.position;
       play.autopilot = undefined;
-      if ((frame.mode === "drive" || frame.mode === "taxi") && play.motor) {
+      if (driving && play.motor) {
         play.motor.repair();
         if (!play.vehicle.state.driverId) play.vehicle.enter("player");
-        play.motor.reset(
-          { ...frame.position, y: frame.position.y - play.motor.spec.rideHeight },
-          frame.heading,
-        );
+        play.motor.reset(safe.position, safe.heading);
       } else {
         if (play.vehicle.state.driverId) {
           play.vehicle.exit("player");
           play.motor?.setInputs(parked);
         }
-        player.teleport(frame.position, frame.heading);
-        if (chase) chase.yaw = frame.heading;
+        player.teleport(safe.position, safe.heading);
+        if (chase) chase.yaw = safe.heading;
       }
       return true;
     } finally {
@@ -51,21 +57,31 @@ export function createTravel(runtime: GameRuntime) {
     try {
       const goal = { x: waypoint.position.x, y: 0, z: waypoint.position.z };
       await streamer.update(goal);
-      play.lastStreamFocus = goal;
-      const ground = { ...goal, y: groundHeight(goal) };
-      const side = { x: Math.cos(waypoint.heading) * 2.6, z: -Math.sin(waypoint.heading) * 2.6 };
-      if (play.vehicle.state.driverId === "player") {
-        play.motor?.reset(ground, waypoint.heading);
+      const driving = play.vehicle.state.driverId === "player";
+      const safe = groundLanding(runtime, goal, waypoint.heading, driving);
+      if (!safe) {
+        flash(tr("No clear ground at the waypoint", "Sem espaço livre no destino"));
+        return;
+      }
+      play.lastStreamFocus = safe.position;
+      if (driving) {
+        play.motor?.reset(safe.position, safe.heading);
       } else {
-        player.teleport(ground, waypoint.heading);
-        if (chase) chase.yaw = waypoint.heading;
-        // Bring the car along so the player can drive on from the waypoint.
-        const parked = safeGroundPoint(
-          streamer.loaded.values(),
-          { x: goal.x + side.x, z: goal.z + side.z },
-          waypoint.heading,
+        player.teleport(safe.position, safe.heading);
+        if (chase) chase.yaw = safe.heading;
+        // Bring the car along without parking it over the walking player.
+        const side = (play.motor?.spec.halfExtents.x ?? 1) + 1.6;
+        const parking = groundLanding(
+          runtime,
+          {
+            x: safe.position.x + Math.cos(safe.heading) * side,
+            z: safe.position.z - Math.sin(safe.heading) * side,
+          },
+          safe.heading,
+          true,
+          safe.position,
         );
-        play.motor?.reset({ ...parked, y: groundHeight({ ...parked, y: 0 }) }, parked.heading);
+        if (parking) play.motor?.reset(parking.position, parking.heading);
       }
       game.dataset.travel = `${goal.x.toFixed(0)},${goal.z.toFixed(0)}`;
       roadMap?.clearWaypoint();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nextLesson, type OnboardingFrame } from "./onboarding";
+import { nextLesson, starterDirection, type OnboardingFrame } from "./onboarding";
 
 const frame = (over: Partial<OnboardingFrame> = {}): OnboardingFrame => ({
   position: { x: 0, z: 0 },
@@ -17,6 +17,15 @@ describe("first-mission onboarding (R7 C8)", () => {
   it("walks to the envelope first, then sends the player to the car", () => {
     expect(nextLesson("walk", frame(), fresh)).toBe("walk");
     expect(nextLesson("walk", frame({ objectiveId: "printshop" }), fresh)).toBe("enter");
+  });
+
+  it("guides the player to the kerb relative to the camera as they turn", () => {
+    const starter = { x: -40, z: 0 };
+    expect(starterDirection(frame())).toBe("");
+    expect(starterDirection(frame({ starter }))).toBe("← 40 m");
+    expect(starterDirection(frame({ starter, viewHeading: Math.PI / 2 }))).toBe("↑ 40 m");
+    expect(starterDirection(frame({ starter, viewHeading: -Math.PI / 2 }))).toBe("↓ 40 m");
+    expect(starterDirection(frame({ starter, position: { x: -42, z: 2 } }))).toBe("↗ 3 m");
   });
 
   it("skips ahead when the player already took the car", () => {

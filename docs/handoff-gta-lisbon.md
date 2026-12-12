@@ -96,7 +96,8 @@ Earlier gameplay checks and the separate five-star pursuit use live traffic.
 | D2 Night and vehicle lighting         | done  | `b543c73`      |
 | D3 Belém waterfront and tower base    | done  | `5d307b1`      |
 | D4 Vehicles and characters            | done  | `c90e647`      |
-| D5 Street life                        | done  | `pending hash` |
+| D5 Street life                        | done  | `4902d31`      |
+| D6 Safe landings and first drive      | done  | `pending hash` |
 
 ## C14 runtime structure
 
@@ -228,6 +229,14 @@ Reproduce with `node tools/play/streets.mjs .cache/play/streets`. M4 Metal Balan
 
 [Browser evidence](screenshots/r8/d5/). Integrated checks passed lint, formatting and build. Vitest recorded 914 passed | 1 skipped (915). Fixture, Lisbon and Bica recorded 1799/492/862 frames with zero console or page errors.
 
+## D6 Safe landings and first drive
+
+Travel and recovery check the car’s footprint against props, buildings, trees and static colliders. The tutorial points towards the starter car and the time selector follows URL and clock changes.
+
+Run `node tools/play/starter.mjs` and `node tools/play/placement.mjs`. A fresh profile used Enter, movement keys, E, throttle and brake, then M, a Chiado waypoint click and T to deliver the envelope for €75 with zero errors or recoveries. Direct QA keeps the nearby smoke-test hatchback. New game parks at (−40.93, −61.89). Portas do Sol landed at (525.3, −517.46) with four contacts and drove free after both travel and recovery. The hour checks cover 23, 20.5, 8 and 15. The final narrow-road correction passed the targeted tests and all three interior visits.
+
+[Browser evidence](screenshots/r8/d6/). Integrated checks passed lint, formatting and build. Vitest recorded 935 passed (935). Fixture, Lisbon and Bica recorded 1758/358/994 frames with zero console or page errors.
+
 ## Known issues
 
 - Lisbon smoke on SwiftShader is CPU-starved when run right after another smoke; rerun passes.
@@ -240,10 +249,8 @@ Reproduce with `node tools/play/streets.mjs .cache/play/streets`. M4 Metal Balan
   It is presented as everyday heritage transport only — no mission or destruction involves it.
 - Lisbon smoke frame counts vary 130–260 on SwiftShader depending on machine load; G11 measures
   on the GPU instead.
-- The Portas do Sol spawn can wedge a car beside furniture.
-- The time selector disagrees with URL overrides.
 - Some OSM turn restrictions and absolute building heights remain estimates.
 
 ## Next
 
-D6 placement and first drive, then D7 story and D8 neighbourhood services.
+D7 story board and replay, followed by D8 shops and vehicle ownership.

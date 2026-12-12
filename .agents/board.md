@@ -10,11 +10,13 @@
 | Overnight lead (R6, `overnight/gta-lisbon-dec11-r6`) | 2026-12-11 05:47 | R6 worktree only, police consequences integration, gameplay, QA and milestone docs |
 | Overnight lead (R7, `overnight/gta-lisbon-dec11-r7`) | 2026-12-11 10:39 | R7 worktree only, C1–C14 review fixes, gameplay, entry point, QA and milestone docs |
 | Lead (R8, `overnight/gta-lisbon-dec11-r8`) | 2026-12-12 08:14 | R8 integration, Almada pipeline, main, global tooling, QA, documentation and verification |
-| R8 streets | 2026-12-12 03:22 | D5 streets, D9 time and weather, related QA |
-| R8 placement | 2026-12-12 03:22 | D6 placement, D12 accessibility, controls and settings, related QA |
-| R8 story | 2026-12-12 03:22 | D7 missions, D10 audio and captions, related QA |
+| R8 streets | 2026-12-12 08:18 | D3 Belém visitor services |
+| R8 placement | 2026-12-12 08:18 | D13 cinematic capture |
+| R8 story | 2026-12-12 08:18 | D4 fleet models and QA |
 
 ## Handoff log
+
+- R8 (2026-12-12 08:18) D6 Safe landings and first drive. Integrated checks passed lint, formatting and build. Vitest recorded 935 passed (935). Fixture, Lisbon and Bica recorded 1758/358/994 frames with zero console or page errors. D7 story board and replay, followed by D8 shops and vehicle ownership.
 
 - R8 (2026-12-12 08:14) D5 Street life. Integrated checks passed lint, formatting and build. Vitest recorded 914 passed | 1 skipped (915). Fixture, Lisbon and Bica recorded 1799/492/862 frames with zero console or page errors. D6 placement and first drive, then D7 story and D8 neighbourhood services.
 

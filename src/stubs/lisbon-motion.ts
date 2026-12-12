@@ -161,6 +161,19 @@ export function createStreetPhysics(
       return decks.has(handle);
     },
     deckSupport,
+    // Check the collider directly. The broad phase may still describe the
+    // previous tile when a teleport has just streamed a miradouro or terrace.
+    overlapsLandmark(base: Vec3, heading: number, half: Vec3) {
+      const centre = { ...base, y: base.y + half.y + 0.12 };
+      const box = new rapier.Cuboid(half.x, half.y, half.z);
+      const rotation = { x: 0, y: Math.sin(heading / 2), z: 0, w: Math.cos(heading / 2) };
+      for (const parts of statics.values()) {
+        for (const part of parts) {
+          if (isWall(part) && part.intersectsShape(box, centre, rotation)) return true;
+        }
+      }
+      return false;
+    },
     obstacleProbe(origin: Vec3, direction: Vec3, distance: number) {
       const ray = new rapier.Ray(origin, direction);
       return world.castRay(ray, distance, true, undefined, undefined, undefined, undefined, isWall)
