@@ -94,6 +94,7 @@ Earlier gameplay checks and the separate five-star pursuit use live traffic.
 | C14 Codebase health                   | done  | `87d4d2a` |
 | D1 Driving camera clearance           | done  | `97f8e37` |
 | D2 Night and vehicle lighting         | done  | `b543c73` |
+| D3 Belém waterfront and tower base    | done  | `5d307b1` |
 
 ## C14 runtime structure
 
@@ -175,6 +176,31 @@ on district. Lint, formatting, build and 867 unit tests (one skipped) passed. Fi
 Bica smokes passed with 1,800, 569 and 1,169 frames and zero browser errors; four Playwright
 end-to-end tests passed with two gated skips.
 
+## D3 Belém waterfront and tower grounding
+
+The tower no longer stands over a grass lens and open water. A continuous original masonry
+apron follows the surveyed OSM ring, with deeper wave-washed footings under both the bastion
+and the tower block. The real access footway (`way/118490306`, ODbL) is rebuilt as a pale
+stone bridge on that exact alignment, with individual piers, low parapets, a landing and a
+small plinth doorway. This is grounding and access scenery, not a tower interior; enterable
+monument interiors remain later interaction work.
+
+Belém now has an afternoon tourist demand curve. More importantly, the walk-network builder
+accepts the shore predicate and treats ground-level pedestrian paths within about 16 m of
+water as promenades, rather than reserving that status for Rua Augusta. The existing extra
+pavement population is therefore distributed along the Tagus footpaths. In the browser QA
+probe at 15:00 there were 152 pedestrians in the active Belém tiles, 38 of them in the
+waterfront rectangle, against one visible person in the before view. The crowd remains a
+streamed-street simulation rather than monument visitors on a walkable tower deck.
+
+[Before and after evidence](screenshots/r8/d3/) includes the empty shore, the former floating
+base, the stone access bridge and the active promenade. The matched daylight probe
+([results](screenshots/r8/d3/after/performance.json)) held 60 fps at Balanced on the Apple M4;
+Belém cost 65 draw calls and about 98k triangles with the crowd active. Lint, formatting,
+build and 872 unit tests (one skipped) passed. Fixture, Lisbon and Bica smokes passed with
+1,774, 476 and 874 frames and zero browser errors; four Playwright end-to-end tests passed
+with two gated skips.
+
 ## Known issues
 
 - Lisbon smoke on SwiftShader is CPU-starved when run right after another smoke; rerun passes.
@@ -187,13 +213,12 @@ end-to-end tests passed with two gated skips.
   It is presented as everyday heritage transport only — no mission or destruction involves it.
 - Lisbon smoke frame counts vary 130–260 on SwiftShader depending on machine load; G11 measures
   on the GPU instead.
-
-- Belém lacks waterfront activity and a grounded tower base.
-  The Portas do Sol spawn can wedge a car beside furniture. The time selector disagrees
-  with URL overrides. Some OSM turn restrictions and absolute building heights remain estimates.
+- The Portas do Sol spawn can wedge a car beside furniture.
+- The time selector disagrees with URL overrides.
+- Some OSM turn restrictions and absolute building heights remain estimates.
 
 ## Next
 
-D3 Belém comes next, followed by D4 vehicles and characters,
+D4 vehicles and characters come next, followed by
 D5 street life, D6 placement and onboarding, D7 story, D8 interactions, D9 weather, D10 audio,
 D11 Almada, D12 accessibility, D13 production and D14 playthrough automation.

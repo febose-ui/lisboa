@@ -97,7 +97,7 @@ include the shadow pass.
 | -------------------------------------------------------- | ---------: | ---------------: | ----------------- |
 | Arco da Rua Augusta, full                                |          3 |           10,036 | 26.7 ms (74 cold) |
 | Arco da Rua Augusta, reduced                             |          3 |            4,156 | 16 ms cold        |
-| Torre de Belém, full                                     |          1 |            6,218 | 7.1 ms            |
+| Torre de Belém, full                                     |          1 |            6,678 | 7.1 ms            |
 | Praça arcades, 4 wings                                   |          4 |           64,560 | 72 ms             |
 | Praça furniture (24 lamps, 10 benches, 8 bins, 2 kiosks) |          7 |           20,076 | 3.9 ms            |
 | 19 jacarandas, LOD 0 / LOD 1                             |          1 |   10,564 / 2,850 | ~1 ms             |
@@ -105,7 +105,7 @@ include the shadow pass.
 
 ```text
 arch       3 draws · 10,036 tris
-belem      1 draw  ·  6,218 tris
+belem      1 draw  ·  6,678 tris
 arcades    4 draws · 64,560 tris
 furniture  7 draws · 20,076 tris
 trees      1–2 draws per species, two LODs

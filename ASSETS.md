@@ -126,3 +126,9 @@ All camera tests use LISBOA geometry. No models or external footage were importe
 The D2 wall lanterns, lamp housings, segmented vehicle light clusters, light-field falloff and
 headlamp footprint are original procedural geometry and shading. Municipal lamp coordinates remain
 open data as credited above; no lamp textures, vehicle references, models or audio were imported.
+
+The D3 Belém waterline apron, footings, stone access bridge, piers, parapets, landing and
+plinth doorway are original procedural geometry. Only the access path alignment and monument
+outline come from OpenStreetMap (`way/118490306` and `way/24341353`, ODbL); no photographs,
+textures, scans or third-party models were imported. Waterfront visitors reuse the existing
+original pedestrian models.

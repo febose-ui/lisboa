@@ -16,9 +16,10 @@ D1 clears nearby signals, lamps, trees, signs and Praça furniture from the driv
 The reported red polygon came from the traffic light on the cross street. D2 replaces the flat
 lamp discs with a local street-light field sampled by roads, terrain and façades, adds original
 wall lanterns where central streets lack mapped lamps, and rebuilds vehicle lamp housings and
-beam falloff. The five-district night probe held 59–60 fps at Balanced. Unit baseline is 867
-passing tests plus one skip. See the [current handoff](docs/handoff-gta-lisbon.md) for checks
-and the archived reports.
+beam falloff. D3 grounds Torre de Belém in a masonry waterline apron, rebuilds its mapped access
+footway as a stone bridge and concentrates afternoon visitors on real waterfront promenades.
+Belém held 60 fps at Balanced. Unit baseline is 872 passing tests plus one skip. See the
+[current handoff](docs/handoff-gta-lisbon.md) for checks and the archived reports.
 
 Overnight R6 update: police consequences are live. Patrol cars deploy foot officers who can detain
 the player; detention releases at real PSP stations with a fine, severe injury discharges at real
