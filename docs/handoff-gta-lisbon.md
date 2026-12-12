@@ -116,6 +116,8 @@ Earlier gameplay checks and the separate five-star pursuit use live traffic.
 | E4 Quays and bridge checkpoints          | done  | `42a0679` |
 | E5 Open water at the map edge            | done  | `9a45f05` |
 | E6 Terminal Fluvial de Cacilhas          | done  | `836144e` |
+| E7 Cinematic rendering default           | done  | `a0b5be3` |
+| E8 Realistic visual transformation       | done  | `33017b2` |
 
 ## C14 runtime structure
 
@@ -395,6 +397,22 @@ A production-preview measurement at the quay on Apple M4 Metal, 1280×800 Balanc
 
 [Browser evidence](screenshots/r8/e6/). Integrated checks passed lint, formatting and build. Vitest recorded 969 passed (969). Fixture, Lisbon and Bica recorded 1782/430/795 frames with zero console or page errors. All six Playwright end-to-end scenarios passed.
 
+## E7 Cinematic rendering default
+
+Cinematic is now the adaptive hardware default rather than a manual showcase mode. The preset enables GTAO, SMAA, higher rendering resolution, bloom/HDR intermediates and PCF soft shadows, with automatic fallback through Balanced to Fast when sustained GPU cost is too high. The output grade gained contrast, saturation and warm shadow tint, and procedural window glass was brightened.
+
+[Browser evidence](screenshots/r8/e7/). Integrated checks passed lint, formatting and build. The full unit suite passed, the Lisbon browser smoke recorded 528 frames with zero console or page errors, and the Cinematic terminal view held 60 fps by day and night on Apple M4.
+
+## E8 Realistic visual transformation
+
+The city presentation received a coordinated procedural realism pass across lighting, atmosphere, materials, vegetation and characters. Shaded streets receive stronger sky and ground bounce; the cinematic grade lifts deep shadows without flattening contrast; clear skies include subtle moving cirrus. Facades have stronger plaster grain, runoff and weathering, denser geometric cornices/sills/balconies and sun-sensitive reflective window glass. Asphalt is now aged bitumen with exposed aggregate, wheel polishing, oil grime, kerbside dust, utility patches and segmented cracks. Calcada joints, basalt setts, stone wear and roughness respond at close range. Trees gained visible woody structure, irregular clustered foliage and per-instance variation; grass uses arched multi-blade tufts with splat-accurate placement and distance culling.
+
+The player was rebuilt as a sculpted skinned avatar with shaped clothing, face, hair, hands, trousers and sneakers. Crowd pedestrians use continuous anatomical limbs, reshaped heads and hair, hands, shoes, clothing and correct phone-grip anchoring while retaining one instanced draw. All art remains procedural/original; no external models or textures were added.
+
+Compare [Rua Augusta](screenshots/r8/e8/augusta-street.png), [Baixa](screenshots/r8/e8/baixa-street.png), [Alfama](screenshots/r8/e8/alfama-street.png), the [player](screenshots/r8/e8/player-front.png) and [crowd](screenshots/r8/e8/pedestrians-close.png). [Performance evidence](screenshots/r8/e8/perf/probe.json) on Apple M4 Metal at 1920x1080 Cinematic recorded 60 fps in Praca, Baixa, Alfama and Belem. p95 was 16.7 ms in every view; draw/triangle counts were 363/1.30m, 353/1.09m, 386/735k and 172/406k respectively, with zero long tasks.
+
+Integrated checks passed lint, formatting and build. Vitest recorded 987 passed (987) in 138 files. Fixture, Lisbon and Bica smokes recorded 1793/501/1001 frames with zero console or page errors. Pedestrian, player, vegetation, grass, terrain and road-material focused suites also passed.
+
 ## Known issues
 
 - Lisbon smoke on SwiftShader is CPU-starved when run right after another smoke; rerun passes.
@@ -408,4 +426,4 @@ A production-preview measurement at the quay on Apple M4 Metal, 1280×800 Balanc
 
 ## Next
 
-Open the Cais do Sodré terminal and check the north-bank ferry approach.
+Open the Cais do Sodré terminal and check the north-bank ferry approach. Validate the E8 visual transformation on a lower-end GPU and tune draw-heavy dense-street views there.

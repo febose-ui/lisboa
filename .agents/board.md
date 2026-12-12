@@ -12,6 +12,8 @@
 
 ## Handoff log
 
+- R8 (2026-12-12 12:27) E8 realistic visual transformation complete through `33017b2`. Integrated lint, formatting, build and 987/987 unit tests passed. Fixture, Lisbon and Bica smokes recorded 1793/501/1001 frames with zero errors. Apple M4 Cinematic held 60 fps in Praca, Baixa, Alfama and Belem. Next: Cais do Sodre terminal and lower-end GPU validation.
+
 - R8 (2026-12-12 11:29) E8 realistic visual transformation in progress/landed: cinematic lighting, cirrus, facade wear and sunlit glass, denser stonework/grass, detailed pedestrians, irregular trees, aged asphalt and terrain. Lint/build passed; 968/969 full-unit passes plus the corrected pedestrian invariant passed focused. Lisbon smoke passed 490 frames. Continue with full performance/e2e verification.
 
 - R8 (2026-12-12 10:52) E6 Terminal Fluvial de Cacilhas. Integrated checks passed lint, formatting and build. Vitest recorded 969 passed (969). Fixture, Lisbon and Bica recorded 1782/430/795 frames with zero console or page errors. Open the Cais do Sodré terminal and check the north-bank ferry approach.

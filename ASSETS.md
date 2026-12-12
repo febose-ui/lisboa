@@ -170,3 +170,7 @@ E3 adds original procedural vessel, passenger and wake art. All colours, shapes 
 E5 uses existing OpenStreetMap river relation 22661194. The extra 750 m is a visual continuation beyond the survey cut, with no added roads or destinations.
 
 E6 adds original procedural quay paving, railings, life rings, iron and timber hall geometry, benches, tiled walls, lamps and canvas lettering. OpenStreetMap way/39627722 supplies only the terminal outline; existing map attribution applies.
+
+E7 adds no external artwork. The cinematic change uses renderer-side procedural grading, antialiasing, occlusion and bloom.
+
+E8 adds original procedural cirrus noise, facade weathering, reflective window treatment, asphalt/calcada/grass detail, tree bark and foliage cards, player anatomy/clothing and crowd anatomy. No external models, textures or licensed media were added.
