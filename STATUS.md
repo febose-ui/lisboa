@@ -18,7 +18,9 @@ lamp discs with a local street-light field sampled by roads, terrain and façade
 wall lanterns where central streets lack mapped lamps, and rebuilds vehicle lamp housings and
 beam falloff. D3 grounds Torre de Belém in a masonry waterline apron, rebuilds its mapped access
 footway as a stone bridge and concentrates afternoon visitors on real waterfront promenades.
-Belém held 60 fps at Balanced. Unit baseline is 872 passing tests plus one skip. See the
+D4 puts original seats, dashboard details and visible occupants inside enclosed traffic cars,
+keeps parked cars empty until driven, adds rear-end detail and gives the instanced crowd an
+occasional cap variant. Unit baseline is 874 passing tests plus one skip. See the
 [current handoff](docs/handoff-gta-lisbon.md) for checks and the archived reports.
 
 Overnight R6 update: police consequences are live. Patrol cars deploy foot officers who can detain

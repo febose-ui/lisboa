@@ -132,3 +132,7 @@ plinth doorway are original procedural geometry. Only the access path alignment 
 outline come from OpenStreetMap (`way/118490306` and `way/24341353`, ODbL); no photographs,
 textures, scans or third-party models were imported. Waterfront visitors reuse the existing
 original pedestrian models.
+
+The D4 dashboards, seats, steering wheels, occupants, caps, tailgate details and exhausts are
+original procedural geometry. They use no photographs, scans, manufacturer references, textures
+or third-party character/vehicle models.

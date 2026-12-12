@@ -9,9 +9,11 @@
 | Overnight lead (R4, `overnight/gta-lisbon-dec11-r4`) | 2026-12-11 02:20 | R4 worktree, G6 onward, gameplay, entry point, QA and milestone docs |
 | Overnight lead (R6, `overnight/gta-lisbon-dec11-r6`) | 2026-12-11 05:47 | R6 worktree only, police consequences integration, gameplay, QA and milestone docs |
 | Overnight lead (R7, `overnight/gta-lisbon-dec11-r7`) | 2026-12-11 10:39 | R7 worktree only, C1–C14 review fixes, gameplay, entry point, QA and milestone docs |
-| Lead (R8, `overnight/gta-lisbon-dec11-r8`) | 2026-12-12 01:06 | R8 worktree only, D3 Belém, gameplay, QA and docs |
+| Lead (R8, `overnight/gta-lisbon-dec11-r8`) | 2026-12-12 01:31 | R8 worktree only, D5 street life, gameplay, QA and docs |
 
 ## Handoff log
+
+- R8 (2026-12-12 01:31) D4 `c90e647`: enclosed cars now have original dashboards, seats and visible driver/passenger figures behind glazing; occupancy toggles correctly for traffic, parked and driven cars; hatchback rear detail and instanced crowd caps added. Hatchback visual 4,552 triangles under budget. 874 unit passes (1 skipped), lint, format, build, 4 E2E passes (2 gated), smokes 1693/506/979 passed. Next D5 street life.
 
 - R8 (2026-12-12 01:06) D3 `5d307b1`: Torre de Belém waterline apron, footings, surveyed stone access bridge and landing; afternoon Belém visitor demand plus shore-aware promenade crowds. Browser QA counted 152 pedestrians in active tiles and 38 in the waterfront rectangle; Belém held 60 fps at Balanced. 872 unit passes (1 skipped), lint, format, build, 4 E2E passes (2 gated), smokes 1774/476/874 passed. Next D4 vehicles and characters.
 

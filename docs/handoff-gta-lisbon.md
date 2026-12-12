@@ -95,6 +95,7 @@ Earlier gameplay checks and the separate five-star pursuit use live traffic.
 | D1 Driving camera clearance           | done  | `97f8e37` |
 | D2 Night and vehicle lighting         | done  | `b543c73` |
 | D3 Belém waterfront and tower base    | done  | `5d307b1` |
+| D4 Vehicles and characters            | done  | `c90e647` |
 
 ## C14 runtime structure
 
@@ -201,6 +202,23 @@ build and 872 unit tests (one skipped) passed. Fixture, Lisbon and Bica smokes p
 1,774, 476 and 874 frames and zero browser errors; four Playwright end-to-end tests passed
 with two gated skips.
 
+## D4 vehicles and characters
+
+Enclosed traffic cars are no longer empty. Hatchbacks, sedans, taxis and police cars have an
+original dashboard, seats, a left-hand driving position, steering wheel and two simplified
+occupants behind translucent glazing. Traffic spawns occupied; owned parked cars start empty,
+the player's current car shows occupants only while driven, and the Praça parked-car baker now
+respects visibility through a parent group. The hatchback also gained a roof-edge high brake
+lamp, tailgate seams and an exhaust, while pedestrians gained an occasional original cap variant
+inside the same instanced crowd draw.
+
+[Evidence](screenshots/r8/d4/) keeps the previous Praça view for comparison and adds close side,
+front and rear views. The close chase view remains at 60 fps in the game HUD. The full hatchback
+visual is 4,552 triangles, still under its 5,000-triangle budget. Lint, formatting, production
+build and 874 unit tests (one skipped) passed. Fixture, Lisbon and Bica smokes passed with
+1,693, 506 and 979 frames and zero browser errors; four Playwright end-to-end tests passed with
+two gated skips.
+
 ## Known issues
 
 - Lisbon smoke on SwiftShader is CPU-starved when run right after another smoke; rerun passes.
@@ -219,6 +237,6 @@ with two gated skips.
 
 ## Next
 
-D4 vehicles and characters come next, followed by
-D5 street life, D6 placement and onboarding, D7 story, D8 interactions, D9 weather, D10 audio,
-D11 Almada, D12 accessibility, D13 production and D14 playthrough automation.
+D5 street life comes next, followed by D6 placement and onboarding, D7 story, D8 interactions,
+D9 weather, D10 audio, D11 Almada, D12 accessibility, D13 production and D14 playthrough
+automation.
