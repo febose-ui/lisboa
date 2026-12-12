@@ -98,7 +98,8 @@ Earlier gameplay checks and the separate five-star pursuit use live traffic.
 | D4 Vehicles and characters            | done  | `c90e647`      |
 | D5 Street life                        | done  | `4902d31`      |
 | D6 Safe landings and first drive      | done  | `773554a`      |
-| D7 Low Tide and the noticeboard       | done  | `pending hash` |
+| D7 Low Tide and the noticeboard       | done  | `cfc2ff5`      |
+| D8 Neighbourhood services             | done  | `pending hash` |
 
 ## C14 runtime structure
 
@@ -246,6 +247,14 @@ Use the board near (−19, 26), the pause menu or J at a job marker. Run `node t
 
 [Browser evidence](screenshots/r8/d7/). Integrated checks passed lint, formatting and build. Vitest recorded 936 passed (936). Fixture, Lisbon and Bica recorded 1772/393/894 frames with zero console or page errors.
 
+## D8 Neighbourhood services
+
+Press P for Inês, GPS contacts, gigs and a one-car garage. Visit the tasca, tailor, newsstand and mechanic with F. Register a stopped civilian car, including a stolen one, or buy a hatchback for €60.
+
+`node tools/play/neighbourhood.mjs` enters and leaves four fitted shops, routes to a photo, earns €12 and shares €4 in musician tips. Repeat claims were blocked. With €100 QA starting funds, the €60 car, €25 tune and €5 paint left €26. Save/load restored the jacket, finish and tuned delivery with four tyres grounded. Photos use a proximity check and C. The garage stores one small civilian vehicle and tuning takes effect on collection.
+
+[Browser evidence](screenshots/r8/d8/). Integrated checks passed lint, formatting and build. Vitest recorded 939 passed (939). Fixture, Lisbon and Bica recorded 1463/435/442 frames with zero console or page errors.
+
 ## Known issues
 
 - Lisbon smoke on SwiftShader is CPU-starved when run right after another smoke; rerun passes.
@@ -262,4 +271,4 @@ Use the board near (−19, 26), the pause menu or J at a job marker. Run `node t
 
 ## Next
 
-D8 neighbourhood services, then weather and audio.
+D9 weather and D10 sound, then the Almada extension.

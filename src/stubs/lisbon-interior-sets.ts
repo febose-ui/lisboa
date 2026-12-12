@@ -17,7 +17,7 @@ import {
   Vector3,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import type { InteriorKind } from "../gameplay/interiors";
+import type { InteriorKind, ShopKind } from "../gameplay/interiors";
 import { RESPRAY_COLOURS } from "../gameplay/garages";
 
 /**
@@ -43,7 +43,15 @@ export interface InteriorSet {
 
 /** Sets sit 320 m below the Praça, side by side. */
 const ORIGIN_Y = -320;
-const SET_X: Record<InteriorKind, number> = { safehouse: 0, cafe: 40, garage: 80 };
+const SET_X: Record<InteriorKind, number> = {
+  safehouse: 0,
+  cafe: 40,
+  garage: 80,
+  tasca: 120,
+  clothes: 160,
+  mechanic: 200,
+  news: 240,
+};
 
 interface Lamp {
   readonly at: Vector3;
@@ -493,7 +501,104 @@ function garage(): InteriorSet {
   );
 }
 
-const BUILDERS: Record<InteriorKind, () => InteriorSet> = { safehouse, cafe, garage };
+/** Four narrow shop bays. Each room uses one baked mesh. */
+function shop(kind: ShopKind) {
+  const b = new SetBuilder([
+    { at: new Vector3(1.7, 2.7, 0.5), strength: 0.85 },
+    { at: new Vector3(-1.6, 2.75, -1.2), strength: 0.8 },
+  ]);
+  const group = new Group();
+  const accent = { clothes: 0x286b75, news: 0x36517e, mechanic: 0x3e484f, tasca: 0x8c412c }[kind];
+  const timber = 0x875338,
+    cream = 0xead8ac;
+  room(b, 7, 5.2, 3.35, 0xf5ebd3, 0x92725c, 0xf4eee2);
+  b.box(7, 1.14, 0.12, accent, 0, 0.57, -2.53);
+  b.box(7, 0.09, 0.19, timber, 0, 1.15, -2.49);
+  for (const x of [-2, 0, 2]) {
+    b.cylinder(0.025, 0.55, 0x37291d, x, 3.07, -0.9);
+    b.cylinder(0.27, 0.18, accent, x, 2.8, -0.9);
+    b.sphere(0.102, 0xffde9d, x, 2.68, -0.9, true);
+  }
+  for (let i = 0; i < 20; i++) b.box(0.015, 0.006, 5.19, 0x705038, -3.35 + i * 0.35, 0, 0);
+  b.box(3.2, 0.98, 0.69, accent, -1.2, 0.49, -0.91);
+  b.box(3.32, 0.08, 0.8, cream, -1.2, 1.01, -0.91);
+  for (let i = 0; i < 8; i++) b.box(0.05, 0.91, 0.04, timber, -2.6 + i * 0.4, 0.47, -0.55);
+  b.box(0.36, 0.24, 0.31, 0x232e36, -2.36, 1.16, -0.95);
+  for (const y of [1.32, 1.98]) {
+    b.box(3.5, 0.07, 0.45, timber, -1.12, y, -2.32);
+    for (let i = 0; i < 12; i++) {
+      const colour = [0x3c725a, 0xc58a44, 0x863724, 0x33475e, 0xe5d6b7][
+        (i * 7 + Math.round(y * 3)) % 5
+      ]!;
+      const x = -2.68 + 0.28 * i;
+      if (kind === "tasca") {
+        b.cylinder(0.064, 0.27, colour, x, y + 0.17, -2.25, 8);
+        b.cylinder(0.027, 0.12, colour, x, y + 0.36, -2.25, 8);
+        b.cylinder(0.066, 0.09, cream, x, y + 0.16, -2.25, 8);
+      } else if (kind === "mechanic") {
+        b.box(0.21, 0.32, 0.28, colour, x, y + 0.19, -2.25);
+        b.box(0.1, 0.045, 0.12, 0x142331, x, y + 0.37, -2.25);
+      } else {
+        b.box(0.245, 0.32, 0.13, colour, x, y + 0.19, -2.25);
+        b.box(0.19, 0.035, 0.01, cream, x, y + 0.275, -2.18);
+        b.box(0.135, 0.115, 0.01, 0xd4be9e, x, y + 0.16, -2.18);
+      }
+    }
+  }
+  if (kind === "mechanic") {
+    for (let n = 0; n < 5; n++) b.cylinder(0.39, 0.2, 0x252326, 1.65, n * 0.21 + 0.1, -0.77, 20);
+    b.box(1.82, 1.1, 0.68, 0x983229, 1.88, 0.55, -2.1);
+    for (let i = 0; i < 5; i++) b.box(1.61, 0.045, 0.07, cream, 1.88, 0.21 + 0.18 * i, -1.73);
+  } else if (kind === "clothes") {
+    for (const x of [1.1, 2.85]) b.cylinder(0.033, 2, 0x212321, x, 1, -1.38);
+    b.box(1.84, 0.045, 0.05, 0x23231f, 1.98, 2, -1.38);
+    [0x964235, 0x187882, 0xdba046, 0x2d3f72, 0x8e4533, 0xd8d1b3].forEach((colour, i) => {
+      const x = 1.23 + i * 0.292;
+      b.box(0.21, 0.77, 0.48, colour, x, 1.48, -1.38);
+      b.box(0.12, 0.15, 0.23, cream, x, 1.89, -1.38);
+      b.box(0.23, 0.48, 0.13, colour, x, 1.53, -1.105);
+    });
+  } else if (kind === "news") {
+    for (let j = 0; j < 3; j++) {
+      b.box(1.87, 0.08, 0.33, timber, 1.94, 0.39 + j * 0.51, -1 - j * 0.28);
+      for (let i = 0; i < 4; i++) {
+        const x = 1.3 + i * 0.42;
+        b.box(0.395, 0.49, 0.068, cream, x, 0.669 + j * 0.51, -1 - j * 0.28);
+        b.box(0.35, 0.07, 0.01, i % 2 ? accent : 0xb2492f, x, 0.84 + j * 0.51, -0.962 - j * 0.28);
+        b.box(0.27, 0.19, 0.01, 0x58788b, x, 0.66 + j * 0.51, -0.962 - j * 0.28);
+      }
+    }
+  } else {
+    for (const x of [1.62, -2.25]) {
+      b.cylinder(0.07, 0.76, timber, x, 0.38, 0.72);
+      b.cylinder(0.61, 0.07, cream, x, 0.79, 0.72, 24);
+      b.cylinder(0.11, 0.18, 0xc56948, x, 0.915, 0.72);
+      b.sphere(0.155, 0x658047, x, 1.1, 0.72);
+      for (const side of [-1, 1]) {
+        b.cylinder(0.08, 0.47, timber, x + side * 0.78, 0.24, 0.72);
+        b.cylinder(0.23, 0.09, accent, x + side * 0.78, 0.49, 0.72);
+      }
+    }
+  }
+  return finish(
+    kind,
+    b,
+    group,
+    [],
+    undefined,
+    { eye: [2.88, 2.28, 2.41], look: [-0.55, 1.18, -0.82] },
+    { at: [-0.54, 0, 0.1], heading: 0.55 },
+  );
+}
+const BUILDERS: Record<InteriorKind, () => InteriorSet> = {
+  safehouse,
+  cafe,
+  garage,
+  tasca: () => shop("tasca"),
+  clothes: () => shop("clothes"),
+  mechanic: () => shop("mechanic"),
+  news: () => shop("news"),
+};
 
 /** Builds a set on first use and keeps it for later visits. */
 export function createInteriorSets(parent: Group | { add(group: Group): unknown }) {

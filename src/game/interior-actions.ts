@@ -9,7 +9,10 @@ import {
   sleep as sleepUntil,
 } from "../gameplay/interiors";
 
-export function createInteriorActions(runtime: GameRuntime) {
+export function createInteriorActions(
+  runtime: GameRuntime,
+  shopAction?: (id: InteriorActionId) => void,
+) {
   const {
     play,
     interiors,
@@ -153,7 +156,7 @@ export function createInteriorActions(runtime: GameRuntime) {
             ? tr("Not enough for a coffee", "Não chega para um café")
             : tr("You are fine for now", "Está bem por agora"),
         );
-    } else {
+    } else if (id === "jobs") {
       const title = missions.startNextJob();
       flash(
         title
@@ -162,7 +165,7 @@ export function createInteriorActions(runtime: GameRuntime) {
             ? tr("Finish the current job first", "Termine primeiro o trabalho atual")
             : tr("No jobs left on the board", "Não há mais trabalhos no quadro"),
       );
-    }
+    } else shopAction?.(id);
   }
   /** F at a door goes in; inside, F leaves and 1 or 2 picks an action. True when the key was used. */
   function interiorKey(code: string) {

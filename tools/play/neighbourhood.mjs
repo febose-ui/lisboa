@@ -1,0 +1,128 @@
+// Service integration in the live city. QA supplies travel and seed funds only.
+import assert from "node:assert/strict";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { chromium } from "@playwright/test";
+import local from "../local-preview.json" with { type: "json" };
+
+const origin = process.env.LISBOA_ORIGIN ?? `http://${local.host}:${local.port}`;
+const output = process.argv[2] ?? ".cache/play/neighbourhood";
+await mkdir(output, { recursive: true });
+const browser = await chromium.launch({
+  args:
+    process.platform === "darwin"
+      ? ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"]
+      : [],
+});
+try {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await page.routeWebSocket(origin.replace(/^http/, "ws") + "/**", () => {});
+  page.setDefaultTimeout(16000);
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => {
+    if (m.type() === "error") errors.push(m.text());
+  });
+  const key = async (code) => {
+    await page.keyboard.press(code, { delay: 75 });
+    await page.waitForTimeout(300);
+  };
+  const shot = async (name) => page.screenshot({ path: join(output, name + ".jpg"), quality: 84 });
+  const ready = async () =>
+    page.waitForFunction(
+      () => window.__lisboaQA?.mission && window.__lisboaQA.pedestrians.length,
+      null,
+      { timeout: 100000 },
+    );
+  const qa = (k) => page.evaluate((k) => window.__lisboaQA[k], k);
+  const go = async (x, z, h = 0, drive = false) => {
+    await page.evaluate((a) => window.__lisboaQA.teleport(...a), [x, z, h, drive]);
+    await page.waitForTimeout(700);
+  };
+  const service = async (id, x, z) => {
+    console.log("Visiting", id);
+    await go(x, z);
+    await page.waitForFunction((id) => window.__lisboaQA.places.some((p) => p.id === id), id);
+    const p = (await qa("places")).find((p) => p.id === id);
+    await go(
+      p.door.x - Math.sin(p.heading) * 1.6,
+      p.door.z - Math.cos(p.heading) * 1.6,
+      p.heading + Math.PI,
+    );
+    await key("KeyF");
+    await page.waitForFunction(
+      (id) => window.__lisboaQA.interior?.id === id && !window.__lisboaQA.fading,
+      id,
+    );
+    await key("Digit1");
+    if (id === "pistao") await key("Digit2");
+    await shot(id);
+    await key("KeyF");
+    await page.waitForFunction(() => !window.__lisboaQA.interior && !window.__lisboaQA.fading);
+  };
+  const contact = async (id, screenshot) => {
+    await key("KeyP");
+    const button = page.locator('[data-contact="' + id + '"]');
+    await button.waitFor();
+    if (screenshot) await shot(screenshot);
+    await button.click();
+    await page.waitForTimeout(600);
+  };
+  await page.goto(origin + "/?world=lisbon&qa=1&gfx=balanced&hour=15");
+  await ready();
+  await page.evaluate(() => window.__lisboaQA.addMoney(100));
+  const balance = await qa("money");
+  await service("candeia", 268, -262);
+  await service("linha", -346, -328);
+  await service("folha", -158, -455);
+  await contact("assignment");
+  await page.locator('[data-map="open"]').waitFor();
+  await shot("assignment");
+  await key("KeyM");
+  await go(2, 10);
+  await key("KeyC");
+  assert.equal(await qa("money"), balance + 12);
+  await key("KeyC");
+  assert.equal(await qa("money"), balance + 12);
+  await service("pistao", -302, -148);
+  assert.equal(await qa("money"), balance + 12 - 85);
+  await contact("repaint", "phone");
+  assert.equal(await qa("money"), balance + 12 - 90);
+  await page.locator("#mission-panel summary").click();
+  await page.locator("#mission-save").click();
+  await page.reload();
+  await ready();
+  await page.locator("#mission-panel summary").click();
+  await page.locator("#mission-load").click();
+  if (await page.locator("#mission-panel[open]").count())
+    await page.locator("#mission-panel summary").click();
+  await page.waitForFunction(() => document.querySelector("#game").dataset.jacket === "1");
+  const musician = (await qa("buskers")).find((spot) => spot.playing);
+  assert(musician, "A concert is nearby in the afternoon");
+  await go(musician.x, musician.z);
+  const previously = await qa("money");
+  await contact("music");
+  assert.equal(await qa("money"), previously + 4);
+  await shot("concert");
+  await contact("music");
+  assert.equal(await qa("money"), previously + 4);
+  await go(-60, -250);
+  await contact("deliver", "saved");
+  const car = await qa("car");
+  console.log("Delivered", car);
+  assert.equal(car.colour, 0x216c71);
+  await shot("delivery");
+  await go(-60, -250, 0, true);
+  await contact("store");
+  assert.deepEqual(errors, []);
+  const result = {
+    balance: await qa("money"),
+    jacket: await page.locator("#game").getAttribute("data-jacket"),
+    car,
+    errors,
+  };
+  await writeFile(join(output, "neighbourhood.json"), JSON.stringify(result, null, 2) + "\n");
+  console.log(result);
+} finally {
+  await browser.close();
+}

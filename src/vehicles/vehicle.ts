@@ -73,6 +73,7 @@ export interface VehicleHandle extends Vehicle {
   readonly disposed: boolean;
   readonly dents: Readonly<Record<ImpactSide, number>>;
   setActive(active: boolean): void;
+  setEngineTune(tuned: boolean): void;
   /** Reduces integrity by `amount`; returns the new 0..1 value. */
   damage(amount: number): number;
   repair(): void;
@@ -137,6 +138,11 @@ export class RapierVehicle implements VehicleHandle {
   private stateAccumulator = 0;
   private disposedFlag = false;
   private active = true;
+  private engineScale = 1;
+
+  setEngineTune(tuned: boolean) {
+    this.engineScale = tuned ? 1.15 : 1;
+  }
   private lastSteerAngle = 0;
   private hillHold = 0;
   private beforeWorldStep: Vec3 | undefined;
@@ -347,7 +353,7 @@ export class RapierVehicle implements VehicleHandle {
         brakeImpulse = Math.max(brakeImpulse, inputs.throttle * this.spec.brakeImpulse);
       } else {
         const taper = 1 - clamp01(speed / this.spec.maxSpeed);
-        engineForce = -inputs.throttle * this.spec.maxEngineForce * taper;
+        engineForce = -inputs.throttle * this.spec.maxEngineForce * this.engineScale * taper;
       }
     } else if (inputs.throttle < 0 && !inputs.brake) {
       if (speed > 0.4) {

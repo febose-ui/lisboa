@@ -182,7 +182,7 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
       },
       toggleMap: () => void roadMap?.toggle(),
       closeMap() {
-        if (!roadMap?.open) return false;
+        if (!roadMap?.open && !roadMap?.phoneOpen) return false;
         roadMap.close();
         return true;
       },

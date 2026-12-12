@@ -22,6 +22,8 @@ export function createPlayerAppearance(group: THREE.Group, parts: PlayerBones) {
   for (const { shoulder, forearm } of parts.arms) bones.push(shoulder, forearm);
   for (const { thigh, shin, foot } of parts.legs) bones.push(thigh, shin, foot);
   const pieces: THREE.BufferGeometry[] = [];
+  let vertices = 0;
+  const cloth: { index: number; shade: number }[] = [];
   const tint = new THREE.Color();
   function add(
     shape: THREE.BufferGeometry,
@@ -40,6 +42,7 @@ export function createPlayerAppearance(group: THREE.Group, parts: PlayerBones) {
     tint.set(color);
     for (let i = 0; i < position.count; i++) {
       const shade = 0.94 + Math.max(-1, Math.min(1, normals.getY(i))) * 0.06;
+      if (color === JACKET) cloth.push({ index: vertices + i, shade });
       colors.set([tint.r * shade, tint.g * shade, tint.b * shade], i * 3);
       const weight = bend
         ? 1 -
@@ -56,6 +59,7 @@ export function createPlayerAppearance(group: THREE.Group, parts: PlayerBones) {
     shape.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     shape.setAttribute("skinIndex", new THREE.BufferAttribute(joints, 4));
     shape.setAttribute("skinWeight", new THREE.BufferAttribute(weights, 4));
+    vertices += position.count;
     pieces.push(shape);
   }
   function oval(
@@ -279,6 +283,13 @@ export function createPlayerAppearance(group: THREE.Group, parts: PlayerBones) {
   group.add(mesh);
   mesh.bind(new THREE.Skeleton(bones));
   return {
+    setJacket(colour: string) {
+      const colours = geometry.getAttribute("color");
+      tint.set(colour);
+      for (const { index, shade } of cloth)
+        colours.setXYZ(index, tint.r * shade, tint.g * shade, tint.b * shade);
+      colours.needsUpdate = true;
+    },
     dispose() {
       geometry.dispose();
       material.dispose();

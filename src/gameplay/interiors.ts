@@ -10,7 +10,8 @@ import type { LocalizedText, Vec2 } from "../contracts";
  * These are the rules; the sets, doors and fades live in the stubs.
  */
 
-export type InteriorKind = "safehouse" | "cafe" | "garage";
+export type ShopKind = "tasca" | "clothes" | "mechanic" | "news";
+export type InteriorKind = "safehouse" | "cafe" | "garage" | ShopKind;
 
 export interface InteriorPlace {
   readonly id: string;
@@ -37,11 +38,12 @@ export function entryRefusal(kind: InteriorKind, context: EntryContext): EntryRe
   // Nobody hides somewhere a patrol just watched them walk into.
   if (context.observed) return "watched";
   // The café will not serve someone the police are looking for.
-  if (kind === "cafe" && context.wantedLevel > 0) return "wanted";
+  if (kind !== "safehouse" && context.wantedLevel > 0) return "wanted";
   return undefined;
 }
 
-export type InteriorActionId = "sleep" | "coffee" | "jobs";
+export type InteriorActionId =
+  "sleep" | "coffee" | "jobs" | "rumour" | "outfit" | "upgrade" | "buy" | "photo";
 
 export interface InteriorAction {
   readonly id: InteriorActionId;
@@ -56,6 +58,43 @@ export const COFFEE_HEAL = 25;
 export const SAFEHOUSE_DECAY = 3;
 
 export function interiorActions(kind: InteriorKind): readonly InteriorAction[] {
+  if (kind === "tasca")
+    return [
+      {
+        id: "rumour",
+        key: "Digit1",
+        label: { en: "1 Ask for a tip", "pt-PT": "1 Pedir uma dica" },
+      },
+    ];
+  if (kind === "clothes")
+    return [
+      {
+        id: "outfit",
+        key: "Digit1",
+        label: { en: "1 Change jacket", "pt-PT": "1 Mudar de casaco" },
+      },
+    ];
+  if (kind === "news")
+    return [
+      {
+        id: "photo",
+        key: "Digit1",
+        label: { en: "1 Take a photo assignment", "pt-PT": "1 Aceitar reportagem fotográfica" },
+      },
+    ];
+  if (kind === "mechanic")
+    return [
+      {
+        id: "buy",
+        key: "Digit1",
+        label: { en: "1 Buy used hatchback (€60)", "pt-PT": "1 Comprar carro usado (60 €)" },
+      },
+      {
+        id: "upgrade",
+        key: "Digit2",
+        label: { en: "2 Tune stored car (€25)", "pt-PT": "2 Afinar carro guardado (25 €)" },
+      },
+    ];
   if (kind === "safehouse")
     return [
       {

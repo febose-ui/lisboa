@@ -33,13 +33,17 @@ import { createInteriorSets, type InteriorSet } from "./lisbon-interior-sets";
 
 export interface PlaceSite {
   readonly id: string;
-  readonly kind: "safehouse" | "cafe";
+  readonly kind: Exclude<InteriorPlace["kind"], "garage">;
   readonly name: string;
   readonly anchor: Vec2;
 }
 
 /** Invented places on real streets. */
 export const PLACE_SITES: readonly PlaceSite[] = [
+  { id: "candeia", kind: "tasca", name: "Tasca da Candeia", anchor: { x: 268, z: -262 } },
+  { id: "linha", kind: "clothes", name: "Linha do Chiado", anchor: { x: -346, z: -328 } },
+  { id: "pistao", kind: "mechanic", name: "Oficina Pistão", anchor: { x: -302, z: -148 } },
+  { id: "folha", kind: "news", name: "Folha do Rossio", anchor: { x: -158, z: -455 } },
   {
     id: "casa-ines",
     kind: "safehouse",
@@ -195,7 +199,7 @@ export function createInteriors({
       );
       const facade = fitFacade(site.anchor, near, {
         classes: DOOR_STREETS,
-        minWall: site.kind === "cafe" ? 5 : 2.4,
+        minWall: site.kind !== "safehouse" ? 5 : 2.4,
         radius: 70,
       });
       if (!facade) continue;
@@ -208,15 +212,26 @@ export function createInteriors({
       group.position.set(facade.door.x, y, facade.door.z);
       group.rotation.y = facade.heading;
       group.add(new Mesh(front, material));
+      const shop = site.kind !== "safehouse";
       const texture =
-        site.kind === "cafe"
-          ? signTexture(site.name.toUpperCase(), "CAFÉ · PASTELARIA", "#5e3b23")
-          : signTexture("17", "", "#2a5c95");
+        site.kind === "safehouse"
+          ? signTexture("17", "", "#2a5c95")
+          : signTexture(
+              site.name.toUpperCase(),
+              {
+                cafe: "CAFÉ · PASTELARIA",
+                tasca: "PETISCOS",
+                news: "JORNAIS · REVISTAS",
+                mechanic: "AUTOMÓVEIS",
+                clothes: "VESTUÁRIO",
+              }[site.kind],
+              "#5e3b23",
+            );
       const sign = new Mesh(
-        site.kind === "cafe" ? new PlaneGeometry(3.4, 0.74) : new PlaneGeometry(0.34, 0.2),
+        shop ? new PlaneGeometry(3.4, 0.74) : new PlaneGeometry(0.34, 0.2),
         new MeshBasicMaterial({ map: texture, toneMapped: false }),
       );
-      if (site.kind === "cafe") sign.position.set(0, 3.55, 0.36);
+      if (shop) sign.position.set(0, 3.55, 0.36);
       else sign.position.set(-0.62, 2.0, 0.33);
       sign.rotation.y = Math.PI;
       group.add(sign);

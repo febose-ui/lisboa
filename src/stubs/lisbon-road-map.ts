@@ -1,7 +1,9 @@
+import { gameplayCode } from "../player/controls";
 import type { GeoSource, RoadEdge, RoadGraph, RoadNode, Vec2, Vec3 } from "../contracts";
 import { parseRoadGraph } from "../world/roads";
 import { mountMapUi, type MapUiHandle, type RouteTurnPolicy } from "../ui";
 import { DISTRICTS } from "../world/districts";
+import type { PhoneAction } from "../ui/ui";
 import type { GameLanguage } from "../ui/game-settings";
 
 export type MappedTurn = readonly [
@@ -123,6 +125,7 @@ export function createLisbonRoadMap(
   onPauseChange: (paused: boolean) => void,
 ) {
   let ui: MapUiHandle | undefined;
+  let phoneActions: (() => readonly PhoneAction[]) | undefined;
   let busy = false;
   let position = start;
   let heading = startHeading;
@@ -132,7 +135,7 @@ export function createLisbonRoadMap(
   let language: GameLanguage = "en";
   button.hidden = false;
 
-  const open = async () => {
+  const open = async (phone = false) => {
     if (busy) return;
     if (ui) {
       ui.openMap(ui.element.dataset.map !== "open");
@@ -167,6 +170,7 @@ export function createLisbonRoadMap(
           position: centre,
           kind: "district",
         })),
+        phoneActions: () => phoneActions?.() ?? [],
         className: "lisboa-live-map",
         player: { position, heading },
         clockHours: hours,
@@ -186,7 +190,8 @@ export function createLisbonRoadMap(
         onRouteChange: recordA5,
       });
       recordA5(ui.route);
-      ui.openMap(true);
+      if (phone) ui.openPhone(true);
+      else ui.openMap(true);
       button.textContent = language === "pt-PT" ? "Mapa" : "Map";
     } catch (error) {
       console.warn("Could not load Lisbon road map", error);
@@ -200,18 +205,29 @@ export function createLisbonRoadMap(
     void open();
   });
   window.addEventListener("keydown", (event) => {
+    const code = gameplayCode(event.code);
     if (
       !ui &&
-      event.code === "KeyM" &&
+      (code === "KeyM" || code === "KeyP") &&
       !event.repeat &&
       !(event.target instanceof HTMLElement && event.target.closest("input, select, textarea"))
     ) {
-      void open();
+      void open(code === "KeyP");
     }
   });
 
   return {
-    toggle: open,
+    toggle: () => open(),
+    setPhoneActions(actions: () => readonly PhoneAction[]) {
+      phoneActions = actions;
+    },
+    navigate(destination: Vec2, label: string) {
+      ui?.planTo(destination, { en: label, "pt-PT": label });
+      ui?.openMap(true);
+    },
+    get phoneOpen() {
+      return Boolean(ui?.element.querySelector(".lisboa-modal:not([hidden]) .lisboa-phone"));
+    },
     setLanguage(next: GameLanguage) {
       language = next;
       button.textContent = language === "pt-PT" ? "Mapa" : "Map";
@@ -234,6 +250,7 @@ export function createLisbonRoadMap(
       return ui?.element.dataset.map === "open";
     },
     close() {
+      ui?.openPhone(false);
       ui?.openMap(false);
     },
     /** Drops the route once the player has travelled to it. */

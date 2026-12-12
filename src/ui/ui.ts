@@ -1,3 +1,4 @@
+import { gameplayCode, controlHints } from "../player/controls";
 import {
   CONTRACT_VERSION,
   type BoundsXZ,
@@ -56,7 +57,15 @@ import type {
  * a small imperative handle with `dispose()`.
  */
 
+export interface PhoneAction {
+  readonly id: string;
+  readonly label: string;
+  readonly detail: string;
+  run(): void;
+}
+
 export interface MapUiOptions {
+  readonly phoneActions?: () => readonly PhoneAction[];
   readonly roadGraph: RoadGraph;
   readonly turnPolicy?: RouteOptions["turnPolicy"];
   /** `ChunkManifest.sources`; rendered verbatim in the credits panel. */
@@ -474,7 +483,9 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
     const table: UiStrings = STRINGS[locale];
     for (const node of root.querySelectorAll<HTMLElement>("[data-i18n]")) {
       const key = node.dataset.i18n as UiStringKey | undefined;
-      if (key && key in table) node.textContent = table[key];
+      if (key && key in table)
+        node.textContent =
+          key === "hint" ? controlHints(table[key], locale === "pt-PT") : table[key];
     }
     for (const node of root.querySelectorAll<HTMLElement>("[data-i18n-aria]")) {
       const key = node.dataset.i18nAria as UiStringKey | undefined;
@@ -528,6 +539,19 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
 
     if (phoneTab === "gps") {
       const section = el("section", "lisboa-phone-sec");
+      for (const action of options.phoneActions?.() ?? []) {
+        const button = el("button", "lisboa-dest");
+        button.type = "button";
+        button.dataset.contact = action.id;
+        const copy = el("div");
+        copy.append(el("strong", undefined, action.label), el("span", undefined, action.detail));
+        button.append(copy);
+        button.addEventListener("click", () => {
+          setPhoneOpen(false);
+          action.run();
+        });
+        section.append(button);
+      }
       section.append(el("h3", undefined, t("phoneGps")));
       if (destinations.length === 0) {
         section.append(el("p", "lisboa-small", t("gpsIdle")));
@@ -996,7 +1020,14 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
   }
 
   function setLocale(next: Locale): void {
-    if (locale === next) return;
+    if (locale === next) {
+      // The player may have changed a shortcut without changing language.
+      hint.textContent = pauseHint.textContent = controlHints(
+        STRINGS[locale].hint,
+        locale === "pt-PT",
+      );
+      return;
+    }
     locale = next;
     settings = { ...settings, locale };
     applyLocale();
@@ -1213,6 +1244,7 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
   mapCanvas.addEventListener("pointercancel", onPointerCancel);
 
   const onKeyDown = (event: KeyboardEvent): void => {
+    const code = gameplayCode(event.code);
     const target = event.target;
     if (
       target instanceof HTMLElement &&
@@ -1223,17 +1255,17 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
     ) {
       return;
     }
-    if (event.code === "KeyM" && !event.repeat) {
+    if (code === "KeyM" && !event.repeat) {
       event.preventDefault();
       setMapOpen(!mapOpen);
       return;
     }
-    if (event.code === "KeyP" && !event.repeat) {
+    if (code === "KeyP" && !event.repeat) {
       event.preventDefault();
       setPhoneOpen(!phoneOpen);
       return;
     }
-    if (event.code === "Escape") {
+    if (code === "Escape") {
       event.preventDefault();
       if (sheet) setSheetOpen(null);
       else if (phoneOpen) setPhoneOpen(false);
@@ -1242,13 +1274,13 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
       return;
     }
     if (!mapOpen) return;
-    if (event.code === "Equal" || event.code === "NumpadAdd") {
+    if (code === "Equal" || code === "NumpadAdd") {
       event.preventDefault();
       zoomAt(1.4);
-    } else if (event.code === "Minus" || event.code === "NumpadSubtract") {
+    } else if (code === "Minus" || code === "NumpadSubtract") {
       event.preventDefault();
       zoomAt(1 / 1.4);
-    } else if (event.code === "Digit0") {
+    } else if (code === "Digit0") {
       event.preventDefault();
       resetView();
     }

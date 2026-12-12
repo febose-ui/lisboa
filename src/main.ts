@@ -131,7 +131,10 @@ async function boot() {
   } = createVehicleInteraction(runtime);
   const outcomes = createOutcomes(runtime);
   const { arrest, resolveOutcome, checkPlayerHit } = outcomes;
-  const { interiorKey, repaintGarage } = createInteriorActions(runtime);
+  const neighbourhood = real
+    ? (await import("./game/neighbourhood")).createNeighbourhood(runtime, selectMotor)
+    : undefined;
+  const { interiorKey, repaintGarage } = createInteriorActions(runtime, neighbourhood?.service);
   const { radarBlips } = createRadarBlips(runtime);
   const recovery = createRecovery(runtime);
   const { watchdog, flipCar } = recovery;
@@ -209,7 +212,10 @@ async function boot() {
       play.headlampMode =
         play.headlampMode === "auto" ? "on" : play.headlampMode === "on" ? "off" : "auto";
     }
-    if (event.code === "KeyC" && missions) missions.photo();
+    if (event.code === "KeyC" && missions) {
+      missions.photo();
+      neighbourhood?.photo();
+    }
     if (event.code === "KeyF" && viewCamera.panorama) {
       viewCamera.cancelPanorama();
       return;
@@ -326,6 +332,7 @@ async function boot() {
     if (input?.interact && !wasInteracting && !keys.has("KeyE") && !interiorKey("KeyF"))
       interactWithCar();
     wasInteracting = input?.interact ?? false;
+    neighbourhood?.update();
     if (play.motor?.disposed && starter) selectMotor(starter);
     const driving = play.vehicle.state.driverId === "player";
     if (play.ride) play.ride = transit?.ride();
@@ -805,7 +812,7 @@ async function boot() {
         );
     }
     if (roadMap && !play.ridingBica && !play.ride)
-      controlText += tr(" · M map · T travel", " · M mapa · T viajar");
+      controlText += tr(" · P phone · M map · T travel", " · P telefone · M mapa · T viajar");
     const offer = walking && transit && !bica?.nearby(p) ? transit.boardable(p) : undefined;
     if (play.ride)
       controlText = play.ride.canAlight

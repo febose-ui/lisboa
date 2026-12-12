@@ -20,6 +20,7 @@ export interface PlayerRigParts {
 }
 
 export interface PlayerRig {
+  setJacket?(colour: string): void;
   readonly group: THREE.Group;
   readonly parts: PlayerRigParts;
   readonly height: number;
@@ -298,6 +299,7 @@ export function createPlayerRig(): PlayerRig {
       leftFoot: leftLeg.foot,
       rightFoot: rightLeg.foot,
     },
+    setJacket: appearance.setJacket,
     dispose: appearance.dispose,
   };
 }

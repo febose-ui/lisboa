@@ -23,6 +23,8 @@ keeps parked cars empty until driven, adds rear-end detail and gives the instanc
 occasional cap variant. Unit baseline is 874 passing tests plus one skip. See the
 [current handoff](docs/handoff-gta-lisbon.md) for checks and the archived reports.
 
+D8 Press P for Inês, GPS contacts, gigs and a one-car garage. Visit the tasca, tailor, newsstand and mechanic with F. Register a stopped civilian car, including a stolen one, or buy a hatchback for €60.
+
 D7 Six Low Tide missions link the river, Belém and the hill districts. Choose two handoffs, follow the story on 28E and photograph the launch from the ferry. The board supports unlocks, replay, introductions and chapter rewards.
 
 D6 Travel and recovery check the car’s footprint against props, buildings, trees and static colliders. The tutorial points towards the starter car and the time selector follows URL and clock changes.
