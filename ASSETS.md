@@ -178,3 +178,9 @@ E8 adds original procedural cirrus noise, facade weathering, reflective window t
 R10 F5 adds original procedural walking and running cycles, waiting gestures, garment cuts,
 wrist geometry and crowd contact shadows. The phone pose reuses the existing handset.
 The screenshots show LISBOA in Chromium. No new external artwork or recordings were used.
+
+R12 F6 adds original procedural Cais do Sodré quay, transport halls, concourse canopy,
+ticket readers, benches, rails, gangway, pontoon, lamps and canvas lettering. OpenStreetMap
+way/39658869 supplies only the terminal outline and existing map attribution applies. The
+Tagus water changes use existing generated noise plus new shader math; no external textures,
+models, photographs or recordings were added.

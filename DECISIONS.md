@@ -143,3 +143,14 @@ The hero skeleton and the crowd shader use the same leg lengths and heel-strike 
 Compute joint angles once per visible person. The instanced shader bends both positions
 and normals. A second draw reuses the visible instance buffer for soft foot shadows.
 The clothing tint indices refer to the merged cloth group so changing a jacket preserves denim.
+
+## R12 F6 Cais do Sodré and Tagus water
+
+Replace the Cais do Sodré terminal footprint at render/collision time rather than editing
+generated OSM chunks. The landmark owns the whole pier footprint because clipping it at
+the x −750 chunk seam left triangular domestic walls in the river. Ferry-terminal massing
+uses a bare-facade attribute: transport infrastructure should not receive the residential
+window shader merely because it came through the building pipeline. Keep the boarding
+landing on the gangway rather than at the vessel centreline, and reject any boarding point
+inside the oriented hull. Water reflections remain analytic shader cues, not a second
+scene render, because the Tagus already costs one draw per water-bearing chunk.

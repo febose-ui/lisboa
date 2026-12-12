@@ -290,3 +290,5 @@ R9 F4 (`12b9bda`) added procedural vehicle paint wear, more transparent glazing 
 R10 F5 shares planted-foot animation between the player and crowd. The bakery queue and
 tram stop mix waiting, checking a phone and conversation. Clothing changes now stay on
 the jacket. The restored Almada extension brings the local pack to 2,132 tiles.
+
+R12 F6 opened the north-bank ferry approach at Cais do Sodré. The OSM terminal footprint no longer becomes a domestic extrusion in the river; an original procedural pier terminal now provides a walkable concourse and gangway, the ferry landing moved to (−801, 326), hull-internal boarding is rejected, Tagus waves/reflections/foam were rescaled, and overlapping elevated deck support was corrected. Browser proof on Apple M4 held 60 fps at the fixed terminal view with 174 draws and 500,516 triangles. Lint, formatting, build and 997/997 active unit tests passed (one skipped); fixture/Lisbon/Bica smokes rendered 1800/480/883 frames over 30 seconds with zero console or page errors.

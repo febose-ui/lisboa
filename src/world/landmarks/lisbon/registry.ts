@@ -8,6 +8,7 @@ import type {
   WorldChunk,
 } from "../../../contracts";
 import { buildCacilhas, openCacilhas } from "./cacilhas";
+import { buildCaisDoSodre, openCaisDoSodre } from "./cais-do-sodre";
 import { buildBridge, isBridgeEdge } from "./bridge";
 import {
   CASTLE_CENTRE,
@@ -69,9 +70,21 @@ export function prepareLandmarkChunk(chunk: WorldChunk): WorldChunk {
   const roads = chunk.roads.filter((edge) => !isBridgeEdge(edge.id));
   // The Praça wings become an upper mass over an open arcade gallery.
   const split = chunk.buildings.flatMap((area) =>
-    area.id === lines.terminals.cacilhas.source ? openCacilhas(area) : splitArcadedWing(area),
+    area.id === lines.terminals.cacilhas.source
+      ? openCacilhas(area)
+      : area.id === lines.terminals["cais-do-sodre"].source
+        ? openCaisDoSodre(area)
+        : splitArcadedWing(area),
   );
   const buildings = split.filter((area) => {
+    // The transport-shed replacement owns the whole pier footprint. Keeping
+    // clipped pieces of the source extrusion leaves triangular housing walls
+    // in the river at the chunk seam.
+    if (
+      area.id === lines.terminals["cais-do-sodre"].source ||
+      area.id.startsWith(lines.terminals["cais-do-sodre"].source + ":")
+    )
+      return false;
     if (isCastlePart(area)) {
       captured.castle.set(`${area.id}@${chunk.id}`, area);
       return false;
@@ -171,6 +184,15 @@ export function createLisbonLandmarkSet(
       labelRadius: 65,
       requires: [chunkOf(lines.terminals.cacilhas)],
       build: () => buildCacilhas(terrain, materials),
+    },
+    {
+      key: "cais-do-sodre-terminal",
+      label: "Terminal Fluvial do Cais do Sodré",
+      distance: pointDistance(lines.terminals["cais-do-sodre"]),
+      buildRadius: 430,
+      labelRadius: 65,
+      requires: [chunkOf(lines.terminals["cais-do-sodre"])],
+      build: () => buildCaisDoSodre(terrain, materials),
     },
     {
       key: "ponte-25-de-abril",

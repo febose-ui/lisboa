@@ -94,9 +94,19 @@ export function groundLanding(
   }
   function option(p: Vec2, yaw: number, onRoad = false): Landing | undefined {
     const { x, z } = p;
-    const y = terrain.getHeightAt(x, z);
-    if (y === undefined || (insideBuilding(chunks, p, margin) && (!onRoad || !fitsLane(p, yaw))))
+    const terrainY = terrain.getHeightAt(x, z);
+    if (
+      terrainY === undefined ||
+      (insideBuilding(chunks, p, margin) && (!onRoad || !fitsLane(p, yaw)))
+    )
       return;
+    // Load landmark physics before probing. Ferry and lookout decks can stand
+    // several metres over a riverbed, but are still the intended landing.
+    landmarks?.refresh(p);
+    let y = terrainY;
+    const elevated = contacts?.deckSupport(x, z, terrainY + 4);
+    if (elevated && elevated.height > terrainY + 0.24 && elevated.height < terrainY + 4.8)
+      y = elevated.height;
     if (!anchor || (anchor.x - x) ** 2 + (anchor.z - z) ** 2 > 24 ** 2) {
       anchor = p;
       landmarks?.refresh(p);

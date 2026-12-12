@@ -23,22 +23,27 @@ export function createStreetPhysics(
   function deckSupport(x: number, z: number, feetY: number) {
     const high = feetY + 0.45;
     const low = feetY - 2;
+    let candidate = false;
     for (const { min, max } of decks.values()) {
       if (x < min.x || x > max.x || z < min.z || z > max.z || high < min.y || low > max.y) continue;
-      const hit = world.castRayAndGetNormal(
-        new rapier.Ray({ x, y: high, z }, { x: 0, y: -1, z: 0 }),
-        high - low,
-        false,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        isDeck,
-      );
-      if (hit && hit.normal.y > 0.62)
-        return { height: high - hit.timeOfImpact, normal: hit.normal };
-      return;
+      candidate = true;
+      break;
     }
+    if (!candidate) return;
+    // A yawed deck's conservative bounds can cover water beside it. Raycast
+    // every deck collider once rather than giving up when the first bounding
+    // box was only a near miss; overlapping gangways and pontoons depend on it.
+    const hit = world.castRayAndGetNormal(
+      new rapier.Ray({ x, y: high, z }, { x: 0, y: -1, z: 0 }),
+      high - low,
+      false,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      isDeck,
+    );
+    if (hit && hit.normal.y > 0.62) return { height: high - hit.timeOfImpact, normal: hit.normal };
   }
 
   function addMesh(geometry: BufferGeometry, indexCount?: number, transform?: Matrix4) {

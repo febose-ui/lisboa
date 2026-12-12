@@ -9,7 +9,7 @@ const dock = near(38.70067, -9.17379);
 const press = ground(-530, -345);
 const archive = ground(-5809.5, 1123.7);
 const bairro = ground(-771.2, -564.8);
-const pier = ground(-801, 269);
+const pier = ground(-801, 326);
 const rossio = ground(-253, -694);
 const market = ground(-854, 78.6);
 

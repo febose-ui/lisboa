@@ -26,6 +26,8 @@ export function installQA(
     camera,
     scene,
     streamer,
+    contacts,
+    landmarks,
     player,
     chase,
     terrain,
@@ -121,6 +123,13 @@ export function installQA(
     /** Terrain height (no decks) at a point, for landmark and spawn checks. */
     height(x: number, z: number) {
       return terrain.getHeightAt(x, z);
+    },
+    /** Elevated static deck hit at a point (bridge, terminals and miradouros). */
+    deckSupport(x: number, z: number, feetY: number) {
+      return contacts?.deckSupport(x, z, feetY);
+    },
+    get landmarks() {
+      return landmarks?.loaded ?? [];
     },
     /** Loaded road edges within `radius` of a point, with their serialized heights. */
     roadsNear(x: number, z: number, radius = 30) {

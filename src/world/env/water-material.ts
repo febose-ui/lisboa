@@ -135,9 +135,9 @@ const WATER_FRAGMENT = /* glsl */ `
     vec2 crossWind = vec2(-wind.y, wind.x);
     vec2 across = vec2(dot(plan, wind), dot(plan, crossWind));
     vec2 angled = vec2(0.73 * across.x - 0.68 * across.y, 0.68 * across.x + 0.73 * across.y);
-    vec4 swell = texture2D(uWeatherDetail, across * vec2(0.016, 0.028) - vec2(time * 0.009, 0.0));
-    vec4 chop = texture2D(uWeatherDetail, angled * vec2(0.052, 0.081) + vec2(0.31, time * 0.025));
-    vec4 ripples = texture2D(uWeatherDetail, across * vec2(0.24, 0.17) - vec2(time * 0.067, -time * 0.032));
+    vec4 swell = texture2D(uWeatherDetail, across * vec2(0.010, 0.018) - vec2(time * 0.009, 0.0));
+    vec4 chop = texture2D(uWeatherDetail, angled * vec2(0.032, 0.052) + vec2(0.31, time * 0.025));
+    vec4 ripples = texture2D(uWeatherDetail, across * vec2(0.13, 0.095) - vec2(time * 0.067, -time * 0.032));
     vec2 coarse = (swell.rg - 0.5) * vec2(0.43, 0.27);
     vec2 mid = (chop.rg - 0.5) * (0.25 + 0.16 * uChop);
     vec2 fine = (ripples.rg - 0.5) * (0.10 + 0.21 * uRain);
@@ -173,7 +173,7 @@ const WATER_FRAGMENT = /* glsl */ `
     vec3 sky = lisboaSkyGradient(reflected, uSunDirection, uSkyZenith, uSkyHorizon, uSkyTint, uSkyGlow);
     if (uCloudCover > 0.08 && reflected.y > 0.012) {
       vec2 clouds = lisboaClouds(reflected, uWeatherDetail, uWaterTime, uCloudCover);
-      sky = mix(sky, uCloudColor, clouds.y * 0.66);
+      sky = mix(sky, uCloudColor, clouds.y * 0.52);
     }
     float facing = clamp(dot(normal, view), 0.0, 1.0);
     float fresnel = 0.0204 + 0.9796 * pow(1.0 - facing, 5.0);
@@ -186,12 +186,37 @@ const WATER_FRAGMENT = /* glsl */ `
     float rough = clamp(uChop * 0.32 + uRain * 0.45, 0.0, 0.83);
     float glint = pow(alignment, uSpecularPower * mix(1.0, 0.21, rough));
     float shoulder = pow(alignment, mix(28.0, 13.0, rough)) * (0.11 + 0.11 * mottling);
-    colour += uSunColor * (glint * (1.85 - rough) + shoulder) * uSunIntensity * uDaylight;
+    // Glitter is a close-range phenomenon. At city and ferry distances the
+    // subpixel sparkle averages into a broad sun path instead of white noise.
+    float sparkleRange = mix(1.0, 0.16, smoothstep(70.0, 620.0, distanceToCamera));
+    colour += uSunColor * (glint * (1.85 - rough) * sparkleRange + shoulder * (0.45 + 0.55 * sparkleRange)) * uSunIntensity * uDaylight;
+
+    // Reflected waterfront mass and lamp windows break into vertical, drifting
+    // streaks near the quays. This is a cheap analytic reflection: it darkens
+    // the sky reflection instead of rendering the scene twice.
+    float streaks = texture2D(uWeatherDetail, vec2(vWaterPlan.x * 0.041 + uWaterTime * 0.006, vWaterPlan.y * 0.006)).b;
+    float shoreReflection = (1.0 - smoothstep(10.0, 95.0, shore)) * smoothstep(0.025, 0.22, fresnel);
+    vec3 cityReflection = mix(vec3(0.055, 0.067, 0.065), vec3(0.34, 0.285, 0.205), streaks);
+    cityReflection += vec3(0.32, 0.19, 0.065) * (1.0 - uDaylight) * smoothstep(0.55, 0.9, mottling);
+    colour = mix(colour, cityReflection, shoreReflection * (0.16 + 0.18 * streaks));
+
+    // The 25 de Abril crossing throws a long red-steel shadow and, at night,
+    // broken chains of deck lights onto the channel. Approximate its diagonal
+    // centreline in plan space and let the wave field chop the reflection.
+    float bridgeLine = abs(vWaterPlan.x + 3605.0 - 0.0799 * (vWaterPlan.y + 90.0));
+    float bridgeStreak = texture2D(uWeatherDetail, vec2(vWaterPlan.y * 0.028, bridgeLine * 0.11 - uWaterTime * 0.012)).a;
+    float bridgeReflection = (1.0 - smoothstep(18.0, 115.0, bridgeLine)) * smoothstep(0.2, 0.72, bridgeStreak);
+    vec3 bridgeColour = mix(vec3(0.18, 0.052, 0.032), vec3(0.56, 0.18, 0.075), bridgeStreak);
+    bridgeColour += vec3(0.55, 0.34, 0.12) * (1.0 - uDaylight) * smoothstep(0.62, 0.95, mottling);
+    colour = mix(colour, bridgeColour, bridgeReflection * (0.12 + 0.23 * (1.0 - uDaylight)));
 
     if (shore < uFoamWidth) {
-      float froth = smoothstep(0.41, 0.79, mottling);
+      float froth = smoothstep(0.43, 0.78, mottling);
+      float lace = texture2D(uWeatherDetail, vWaterPlan * vec2(0.115, 0.087) + vec2(uWaterTime * 0.018, -uWaterTime * 0.011)).a;
       float band = 1.0 - smoothstep(0.0, uFoamWidth, shore);
-      colour = mix(colour, uFoamColor * (0.52 + 0.48 * uDaylight), froth * band * 0.38);
+      float edge = 1.0 - smoothstep(0.0, max(1.2, uFoamWidth * 0.38), shore);
+      float foam = band * (0.12 + 0.38 * froth) + edge * smoothstep(0.48, 0.83, lace) * 0.42;
+      colour = mix(colour, uFoamColor * (0.52 + 0.48 * uDaylight), clamp(foam, 0.0, 0.68));
     }
     float fog = 1.0 - exp(-uFogDensity * uFogDensity * distanceToCamera * distanceToCamera);
     colour = mix(colour, uFogColor, clamp(fog * uAerialPerspective, 0.0, 1.0));

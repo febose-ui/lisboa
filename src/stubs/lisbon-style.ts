@@ -90,6 +90,7 @@ export function addLisbonFacadeCoordinates(geometry: BufferGeometry) {
   const positions = geometry.getAttribute("position");
   const normals = geometry.getAttribute("normal");
   const gables = geometry.getAttribute("buildingGable");
+  const bare = geometry.getAttribute("buildingBare");
   const indices = geometry.getIndex();
   const facade = new Float32Array(positions.count * 4);
   let wallTriangles = 0;
@@ -99,7 +100,7 @@ export function addLisbonFacadeCoordinates(geometry: BufferGeometry) {
       const a = indices.getX(offset);
       const b = indices.getX(offset + 1);
       const c = indices.getX(offset + 2);
-      if (gables?.getX(a) === 1) {
+      if (gables?.getX(a) === 1 || bare?.getX(a) === 1) {
         facade[a * 4 + 2] = facade[b * 4 + 2] = facade[c * 4 + 2] = -1;
         continue;
       }

@@ -115,7 +115,7 @@ const FERRY_ROUTES = [
       { x: -975, z: 2080 },
     ],
     stations: [
-      { id: "cais-do-sodre", name: "Cais do Sodré", land: { x: -801, z: 269 } },
+      { id: "cais-do-sodre", name: "Cais do Sodré", land: { x: -801, z: 326 } },
       { id: "cacilhas", name: "Cacilhas", land: { x: -985, z: 2150 } },
     ],
     cars: 2,
@@ -554,6 +554,16 @@ export function createLisbonTransit(
           if (car.speed >= 0.3) continue;
           if (line.kind === "ferry") {
             if (!car.station || car.station.id !== pier?.id) continue;
+            // A berthed hull can pass within the broad quay-access radius.
+            // Never offer boarding to a point that is physically inside it.
+            const dx = p.x - car.x;
+            const dz = p.z - car.z;
+            const forwardX = -Math.sin(car.heading);
+            const forwardZ = -Math.cos(car.heading);
+            const along = dx * forwardX + dz * forwardZ;
+            const side = dx * forwardZ - dz * forwardX;
+            if (Math.abs(along) < line.halfLength + 0.8 && Math.abs(side) < line.halfWidth + 0.8)
+              continue;
           } else if (Math.hypot(p.x - car.x, p.z - car.z) >= line.halfLength + 5) continue;
           const toward = headsign(line, car);
           const roundTrip = line.landing?.size === 1;

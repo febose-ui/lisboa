@@ -18,7 +18,7 @@ import type { GameplaySystem } from "./runtime";
 
 export type { MissionFrame } from "./mission-kit";
 
-const quay = ground(-801, 269);
+const quay = ground(-801, 326);
 const cacilhas = ground(-985, 2150);
 const calhariz = ground(-752.4, -347.7);
 const conceicao = ground(-208, -176);

@@ -446,6 +446,7 @@ export function buildChunkBuildingGeometry(
   let pitchedRoofCount = 0;
   const gableStarts: number[] = [];
   const paintRanges: [number, number, number][] = [];
+  const bareRanges: [number, number][] = [];
   const styleRanges: [number, number, number, number][] = [];
   let seamEdgesSkipped = 0;
   let minY = Number.POSITIVE_INFINITY;
@@ -539,6 +540,8 @@ export function buildChunkBuildingGeometry(
     }
 
     if (paintFlag) paintRanges.push([firstVertex, positions.length / 3, paintFlag]);
+    if (area.tags.amenity === "ferry_terminal")
+      bareRanges.push([firstVertex, positions.length / 3]);
     if (options.facadeStyle) {
       const [tiles, whitewash] = options.facadeStyle(area);
       styleRanges.push([
@@ -567,6 +570,11 @@ export function buildChunkBuildingGeometry(
     const painted = new Uint8Array(vertices);
     for (const [start, end, flag] of paintRanges) painted.fill(flag, start, end);
     geometry.setAttribute("buildingPaint", new THREE.BufferAttribute(painted, 1));
+  }
+  if (bareRanges.length > 0) {
+    const bare = new Uint8Array(vertices);
+    for (const [start, end] of bareRanges) bare.fill(1, start, end);
+    geometry.setAttribute("buildingBare", new THREE.BufferAttribute(bare, 1));
   }
   if (styleRanges.length > 0) {
     const styles = new Uint8Array(vertices * 2);

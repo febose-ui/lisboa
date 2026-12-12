@@ -533,7 +533,7 @@ done
 ```
 
 R12 verified the carry on its own 5183 server because the older R8 server still owns 5173.
-`npm run lint`, `npm run format:check` and `npm run build` passed. Vitest recorded 994
+For the F5 carry, `npm run lint`, `npm run format:check` and `npm run build` passed. Vitest recorded 994
 passed and 1 skipped (995 total) in 140 files. Fixture/Lisbon/Bica smokes recorded
 1796/479/789 frames over 30 s with zero console or page errors. The stride probe hit both
 walk and sprint gates; [Belém life](screenshots/r12/f5/people/belem-life.json) held 59–60 fps
@@ -542,8 +542,45 @@ held 60 fps at 1280×720 Cinematic. [Cinematic](screenshots/r12/f5/cinematic/rea
 [Balanced](screenshots/r12/f5/balanced/realism-review.json) and [Fast](screenshots/r12/f5/fast/realism-review.json)
 district metrics all held 60 fps on Apple M4; Cinematic at 1920×1080 recorded p95 16.7–16.8 ms,
 79–265 draws and 0.24–0.92 M triangles across Praça, Baixa, Alfama, Bica and Belém.
-`npm run test:e2e` was not run because its configuration hard-codes the occupied 5173 port;
-running it there would test the older checkout.
+After F6, lint, format:check and build passed again; Vitest recorded 997 passed and 1
+skipped (998 total) in 141 files. Fixture/Lisbon/Bica smokes recorded 1800/480/883 frames
+over 30 s with zero console or page errors. `npm run test:e2e` was not run because its
+configuration hard-codes the occupied 5173 port; running it there would test the older checkout.
+
+## F6 Tagus water, ferry approach and Cais do Sodré
+
+The north-bank terminal no longer uses the mapped transportation footprint as a housing
+extrusion. `src/world/landmarks/lisbon/cais-do-sodre.ts` replaces the whole pier footprint
+with an original procedural stone quay, two low transport halls, a glazed central
+concourse, canopy, ticket readers, benches, signs, rails, gangway and pontoon. The source
+footprint is split seam-safely before collision/routing, then removed from generic massing;
+ferry-terminal vertices also carry a bare-facade attribute so domestic windows cannot be
+painted across transport sheds. The landing moved from the old in-building point at
+(-801, 269) to the open gangway at (-801, 326), and the Low Tide quay objective uses the
+same point. Boarding now rejects positions physically inside a berthed ferry hull even
+when the hull lies inside the broad quay-access radius.
+
+Tagus shading remains one opaque water draw per water-bearing chunk. The wave frequencies
+were broadened for river scale, high-frequency sun glitter now fades with camera distance,
+cloud reflections are less marbled, shoreline foam is broken into lace-like bands, and the
+shader adds cheap analytic waterfront streaks plus a chopped red/night-light reflection
+around the 25 de Abril centreline. This is not a planar scene reflection; it is an artful
+approximation within the existing performance budget. Static elevated-deck support now
+raycasts all deck colliders once when any conservative bounds match, fixing overlapping
+gangway/pontoon misses, and teleport landing can use an already-loaded elevated deck over
+a riverbed.
+
+Evidence: [tagus-cais](screenshots/r12/f6/tagus-cais.png) is the fixed R10 waterline camera,
+[terminal-water](screenshots/r12/f6/terminal-water.png),
+[terminal-concourse](screenshots/r12/f6/terminal-concourse.png) and
+[terminal-gangway](screenshots/r12/f6/terminal-gangway.png) are the repeatable terminal
+views. The fixed Cinematic view held 60 fps on Apple M4 at 1280x720, p95 16.8 ms, 174
+draws and 500,516 triangles with zero console/page errors. `tools/play/cais-terminal.mjs`
+warmed the landmark physics at the landward door, then stood at y 1.135 in the concourse
+and y 1.235 on the gangway, found the Cais do Sodré-Cacilhas offer at the gangway, and
+found no residual way/39658869 generic building pieces. Focused Vitest coverage passed
+43/43 across the terminal, boarding, story and Low Tide tests. The pontoon is the visual
+berth extension; the supported boarding proof is the gangway at (-801, 326).
 
 ## Known issues
 
@@ -558,4 +595,4 @@ running it there would test the older checkout.
 
 ## Next
 
-Open the Cais do Sodré terminal and check the north-bank ferry approach. Validate the E8 visual transformation on a lower-end GPU and tune draw-heavy dense-street views there.
+Validate the E8/F6 visual transformation on a lower-end GPU and tune draw-heavy dense-street views there. Then continue F7 performance scaling and F8 cinematic photo mode.
