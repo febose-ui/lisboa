@@ -672,6 +672,39 @@ shows the intended cobblestone reflection and was captured with zero browser err
 this follow-up: lint, format:check and build passed; Vitest 1004 passed plus 1 skipped (1005
 total); fixture/Lisbon/Bica smokes passed at 1790/353/603 frames with zero errors.
 
+## F9.2 Close-up passenger-car sculpture (`c8cbe5a`)
+
+The fixed close portrait showed the compact as a constant-width extruded brick: a blank painted
+rear face, invisible side glazing, wheel openings cut to the wrong width and solid disc-like
+wheels. The passenger-car shell now receives a plan-view taper after extrusion, strongest at
+the hatchback nose and milder on the classic body, while the cabin/waist keeps its width. The
+wheel-arch lip builder samples the same taper, so the dark trim follows the actual skin instead
+of the old maximum-width rectangle. Hatchback and saloon tails now have a framed sloped rear
+screen, a small wiper/trim blade, narrower light clusters and a less oversized black surround.
+A/B/C pillars are thinner, side rubbing strips and a raised shoulder break up the flanks, and
+the glazing material is double-sided so the side windows remain visible instead of reading as
+open holes. Wheels are slightly wider and use an open rim ring, hub cap and six spokes rather
+than a solid cylinder cap; tyre and sidewall segment counts were reduced at the same time to
+pay for that detail. Paint is less mirror-metallic, glass is darker, and paint-wear noise is
+three-dimensional rather than planar striping.
+
+Evidence: compare [before](screenshots/r14/f9-vehicle/baseline/vehicle-close.png) with the
+matching [after](screenshots/r14/f9-vehicle/review/vehicle-close.png) and the additional
+[side view](screenshots/r14/f9-vehicle/review/vehicle-side.png). These are canvas captures at
+the same repeatable Praça position. The after view held 60 fps at 1920x1080 Cinematic on Apple
+M4/Metal, p95 16.8 ms, 182 draws and 643,944 triangles, with zero browser console/page errors;
+the matching baseline recorded 59-60 fps, 183 draws and 659,134 triangles, so the visible detail
+did not increase the whole-scene cost. The deterministic hatchback visual cost is 20 meshes and
+4,540 triangles, with controller+world cost about 0.008 ms/step over 600 steps in the unit run.
+The sculpture is still intentionally low-poly: the front mask, pillar thickness, faceted shoulder
+and very simple lamp shapes remain the next vehicle-art limitations.
+
+Gates: lint passed; format:check passed; build passed; Vitest 1005 passed plus 1 skipped
+(1006 total) in 142 files; fixture/Lisbon/Bica smokes passed at 1798/122/553 frames over 30 s
+with zero console or page errors. The Lisbon count is again a SwiftShader/CPU-load outlier, not
+a browser error. `npm run test:e2e` remains unsafe because its configuration is tied to the
+occupied port 5173 serving the older R8 checkout.
+
 ## Known issues
 
 - Lisbon smoke on SwiftShader is CPU-starved when run right after another smoke; rerun passes.
@@ -685,4 +718,4 @@ total); fixture/Lisbon/Bica smokes passed at 1790/353/603 frames with zero error
 
 ## Next
 
-Continue the F9 play/polish loop from the fixed R13 views. The next promising defects are foreground street-light spill in dense night streets, vehicle/character close-up proportions, and any chase-camera artefacts found while driving rather than standing still. Fast still shortens the distant skyline; validate that tradeoff on a genuinely lower-end GPU when one is available.
+Continue the F9 play/polish loop from the fixed R13 views. The next promising defects are foreground street-light spill in dense night streets, character close-up proportions, the remaining simplified vehicle front/pillar shapes, and any chase-camera artefacts found while driving rather than standing still. Fast still shortens the distant skyline; validate that tradeoff on a genuinely lower-end GPU when one is available.

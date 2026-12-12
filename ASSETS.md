@@ -186,3 +186,11 @@ Tagus water changes use existing generated noise plus new shader math; no extern
 models, photographs or recordings were added.
 
 R12 F7 adds no external assets; it only tunes procedural world streaming budgets.
+
+R13 F8/F9.1 adds no external assets; photo mode and cloud shading use only renderer-side
+procedural geometry, noise and composition.
+
+R14 F9.2 adds original procedural passenger-car sculpture: plan-tapered shells, arch lips,
+rear screens and wipers, thinner pillars, shoulder/rubbing strips, revised light clusters,
+open-spoke wheels and procedural paint-wear shading. No manufacturer references, vehicle
+models, textures, scans, photographs or recordings were added.

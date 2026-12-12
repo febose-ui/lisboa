@@ -2,6 +2,12 @@
 
 The playable real-data preview is served at `http://127.0.0.1:5173/`. It opens at the title screen. `/?world=lisbon` starts at Praça do Comércio with street and city views.
 
+F9.2 gives close-up passenger cars tapered nose/tail shells, taper-following arch lips,
+framed rear glass, thinner pillars, visible side glazing, shoulder/trim breaks and open-spoke
+wheels without raising the fixed-scene cost. The deterministic hatchback is 20 meshes and
+4,540 triangles. Vitest baseline is 1005 passing plus one skip. See the
+[current handoff](docs/handoff-gta-lisbon.md#f92-close-up-passenger-car-sculpture-c8cbe5a).
+
 F9.1 breaks the hard black night-rain cloud slabs into warped multi-octave cloud shapes and
 adds dim warm-grey city illumination. Photo-mode rain now composes wet cobblestones immediately
 even while the clock is frozen. The fixed rainy Rua Augusta view still held 60 fps at

@@ -175,3 +175,14 @@ Night rain clouds should be shaped by domain-wrapped multi-octave value noise an
 by the city. Hard thresholding a single low-frequency noise lattice produced black geometric
 slabs. Keep the warm-grey lift small: over Lisbon the cloud deck is visible in light pollution,
 but it must still read as night weather rather than dusk.
+
+## R14 F9.2 Sculpted vehicle shells
+
+Apply plan taper as a post-pass to the extruded passenger-car body and derive arch-lip width
+from the same function. Editing the source profile alone cannot represent plan-view narrowing,
+while independent arch placement immediately exposed the old constant-width box. Keep visible
+wheel detail in open rim rings and spokes, but pay for it by reducing tyre/sidewall radial
+segments; close-ups need readable holes and spokes more than perfectly round hidden tyre edges.
+Use a dark backing panel under transparent rear glass instead of another vehicle material, so
+the rear screen reads without adding a per-car material/draw family. Vehicle realism remains
+procedural and low-poly rather than manufacturer-specific.
