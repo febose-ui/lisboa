@@ -1,6 +1,47 @@
 # LISBOA engineering handoff
 
-R12 runs on `overnight/gta-lisbon-dec12-r12` from R9 `c6582a0`. The interrupted R10
+## In progress
+
+Use the existing `overnight/gta-lisbon-oneshot-20261212` worktree. The primary checkout
+is read-only. This branch fast-forwarded from `06e64d4` to R16/R17 `99de22c`. R15 evidence
+staged by a previous session was byte-identical to that commit. The packs were already
+here from R13 (worktree suffix e91c1b0de0a5f83e). Verified all 4,264 Lisbon and 72 fixture
+LOD files are nonempty. npm ci installed 168 packages. Chromium was present.
+
+Applied r16.patch and r16_untracked.tgz from the designated carry directory. See F9.4 for
+the portrait comparison. The following commands assume port 5197 is free. Check with
+`lsof -nP -iTCP:5197 -sTCP:LISTEN` and use a new free port throughout if occupied.
+
+```sh
+export LISBOA_ORIGIN=http://127.0.0.1:5197 LISBOA_NO_HMR=1
+export LISBOA_SMOKE_ORIGIN="$LISBOA_ORIGIN" LISBOA_E2E_ORIGIN="$LISBOA_ORIGIN"
+npx vite --host 127.0.0.1 --port 5197 --strictPort
+```
+
+Dec 11 `4e78b17` and `0bd9f78` diverged at G3. A merge-tree trial identified 22 conflicts.
+The owner chose to retain the later playable systems for overlaps and integrate unique
+Dec 11 features, tests and evidence. No other overnight tip is missing from this base.
+After the carry, run `git merge --no-edit --no-commit overnight/gta-lisbon-dec11` here,
+reconcile the OSM grid, roadway clearance, districts, cab and QA evidence, then gate.
+Do not start O0.1 measurements until that integration passes.
+
+Opening check using the previous session's local extended-map diagnostic
+(`node .cache/expanded-opening.mjs .cache/recheck-opening`) reached the envelope,
+hatchback, acceleration, brake and map using real input. Clicked (−524, −325), earned
+€75 at Chiado, zero recoveries and zero errors. The checked-in starter still hardcodes
+the old bounds. O0.2 must derive the projection from the loaded map. O9.2 must gate
+both installQA and the map diagnostics publisher behind qa=1 and update QA clients.
+
+R16 carry `b30ba81` passed lint, format, build and Vitest (1,006 passed, 1 skipped,
+1,007 total in 142 files). Fixture, Lisbon and Bica recorded 570, 130 and 457 frames
+in 30 seconds each, zero console or page errors. Walk and sprint crossed both stride
+gates. Inspected both pairs of stride images, eight opening frames and the three
+carried character images. The strap is visible but the collar has a deep shadow and
+the hands are still very thin. The R16 archives are now in applied/. E2E awaits O1.3.
+
+### Earlier checkout history
+
+R12 ran on `overnight/gta-lisbon-dec12-r12` from R9 `c6582a0`. The interrupted R10
 carry (`r10.patch` plus `r10_untracked.tgz`) was applied with `git apply --3way` and
 extracted at the worktree root on 12 Dec; it contains the F5 people/movement pass and
 its audit evidence. The primary generated pack had only 2,116 tiles, so R12 synchronized
@@ -78,6 +119,13 @@ Earlier gameplay checks and the separate five-star pursuit use live traffic.
 | G10 Audio                  | done  | `cfbd177` |
 | G11 Performance            | done  | `a2aacce` |
 | G12 Polish                 | done  | `bccd4a4` |
+
+### One-shot goals
+
+| Goal      | State                       | Commit    | Evidence                                                    |
+| --------- | --------------------------- | --------- | ----------------------------------------------------------- |
+| R16 carry | Verified                    | `b30ba81` | [F9.4 portrait](screenshots/r16/player/realism-review.json) |
+| O0.1      | Awaiting Dec 11 integration | —         | Full gate, fixed views and tier measurements pending        |
 
 ### Review fixes
 

@@ -18,6 +18,8 @@
 
 ## Handoff log
 
+- One-shot lead (2026-12-12 19:56) recovered R16 portrait work in `b30ba81`. Lint, format, build, 1006 passed plus one skipped and fixture/Lisbon/Bica 570/130/457 passed. Next reconcile Dec 11 unique features against current gameplay before O0.1.
+
 - R16 (2026-12-12 19:33) Applied R15 board and 13-view baseline. Recorded pre-change review, starter map miss and obsolete ferry location in the handoff. Lint, format, build, 1005 tests plus one skip and three smokes passed (Lisbon on Metal). Next is F9.4.
 
 - R14 (2026-12-12 18:13) F9.3 dense night street-light spill: closer supplemental wall brackets, broader warm pools, fixed Rua Augusta evidence at 60 fps. Lint, format, build, 1005 tests plus one skip and three smokes passed. Next: character close-up proportions and driving chase-camera artefacts.
