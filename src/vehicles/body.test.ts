@@ -41,4 +41,20 @@ describe("sculpted car bodies", () => {
       expect(tail.max.x - tail.min.x).toBeGreaterThan(1);
     });
   }
+
+  it("keeps UVs only on the tail lens material when merging lamp geometry", () => {
+    const materials = paint();
+    materials.taillight.userData.tailLens = true;
+    const { group } = buildSculptedBody(vehicleSpec("hatchback"), "hatchback", materials);
+    const attributes = new Map<string, string[]>();
+    group.traverse((object) => {
+      if (object instanceof THREE.Mesh)
+        attributes.set(
+          (object.material as THREE.Material).name,
+          Object.keys(object.geometry.attributes),
+        );
+    });
+    expect(attributes.get("taillight")).toContain("uv");
+    expect(attributes.get("body")).not.toContain("uv");
+  });
 });

@@ -1,7 +1,9 @@
+import { createStreetLighting } from "./lisbon-lamp-pools";
 import { tileDistanceSquared } from "../game/active-tiles";
 import { createFrameInstallation } from "../world/streaming/frame-installation";
 import {
   Box3,
+  Color,
   Frustum,
   Group,
   HemisphereLight,
@@ -167,7 +169,9 @@ export async function createStreamedScene(
     groundDetail && createLisbonBuildingMaterial(groundDetail, renderer.shadowMap.enabled);
   const stonework = real && renderer.shadowMap.enabled ? createLisbonStonework(scene) : undefined;
   // Night fill: moonlit sky above, warm sodium bounce from lamps and windows below.
-  const streetGlow = real ? new HemisphereLight("#4a5c86", "#b08260", 0) : undefined;
+  const streetGlow = real ? new HemisphereLight("#849cce", "#ad8469", 0) : undefined;
+  const sunsetSky = new Color("#ffdfae"),
+    sunsetBounce = new Color("#ffc386");
   if (streetGlow) {
     streetGlow.name = "lisbon-street-glow";
     scene.add(streetGlow);
@@ -189,6 +193,10 @@ export async function createStreamedScene(
   const wetStreets = environment && createWetStreets(environment);
   wetStreets?.apply(roadMaterials.surface, "road");
   wetStreets?.apply(groundMaterial, "terrain");
+  const lighting = real ? createStreetLighting() : undefined;
+  lighting?.apply(roadMaterials.surface);
+  lighting?.apply(groundMaterial);
+  lighting?.apply(buildingMaterial, true);
   if (environment?.sunLight.castShadow) {
     // A tight 280 m frustum at 2048² gives ~14 cm texels around the player.
     // main.ts re-renders it every 24 m of camera travel.
@@ -401,6 +409,7 @@ export async function createStreamedScene(
       streamer.dispose();
       workerLoader?.dispose();
       details?.dispose();
+      lighting?.dispose();
       grass?.dispose();
       impostors?.dispose();
       buildingMaterial.dispose();
@@ -415,6 +424,13 @@ export async function createStreamedScene(
   function updateDistantVisibility(camera: Camera) {
     if (!real) return;
     details?.updateVegetation(camera.position);
+    if (details && environment)
+      lighting?.update(
+        camera.position,
+        revision,
+        Math.max(1 - environment.state.daylight, 0.42 * environment.state.sunset),
+        details.visitLights,
+      );
     grass?.update(camera.position, revision);
     stonework?.update(camera.position);
     camera.updateMatrixWorld();
@@ -518,6 +534,7 @@ export async function createStreamedScene(
     footSurface,
     captureRoadSurface,
     environment,
+    lighting,
     updateDistantVisibility,
     visitStreetProps(eye: Vector3, centre: Vec2, visit: (object: Object3D) => void) {
       const reach = 14 + Math.hypot(eye.x - centre.x, eye.z - centre.z);
@@ -544,7 +561,9 @@ export async function createStreamedScene(
       if (!buildingStyle) return 0;
       buildingStyle.night.value = Math.max(0, 1 - daylight) ** 2;
       if (streetGlow) {
-        streetGlow.intensity = 0.5 * Math.max(0, 1 - daylight) ** 0.85 + 0.6 * sunset;
+        streetGlow.color.set("#849cce").lerp(sunsetSky, sunset);
+        streetGlow.groundColor.set("#ad8469").lerp(sunsetBounce, sunset);
+        streetGlow.intensity = 0.69 * Math.max(0, 1 - daylight) ** 0.85 + 0.86 * sunset;
       }
       return buildingStyle.night.value;
     },

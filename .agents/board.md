@@ -9,7 +9,7 @@
 | Overnight lead (R4, `overnight/gta-lisbon-dec11-r4`) | 2026-12-11 02:20 | R4 worktree, G6 onward, gameplay, entry point, QA and milestone docs |
 | Overnight lead (R6, `overnight/gta-lisbon-dec11-r6`) | 2026-12-11 05:47 | R6 worktree only, police consequences integration, gameplay, QA and milestone docs |
 | Overnight lead (R7, `overnight/gta-lisbon-dec11-r7`) | 2026-12-11 10:39 | R7 worktree only, C1–C14 review fixes, gameplay, entry point, QA and milestone docs |
-| Lead (R8, `overnight/gta-lisbon-dec11-r8`) | 2026-12-11 20:19 | R8 worktree only, C12 carry, performance, refactor, gameplay, QA and docs |
+| Lead (R8, `overnight/gta-lisbon-dec11-r8`) | 2026-12-11 23:30 | R8 worktree only, D2 lighting, gameplay, QA and docs |
 
 ## Handoff log
 

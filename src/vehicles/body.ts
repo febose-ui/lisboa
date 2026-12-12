@@ -244,19 +244,36 @@ function buildCar(spec: VehicleSpec, paint: SculptedPaint, sedan: boolean): Scul
   const headlights: THREE.Mesh[] = [];
   const taillights: THREE.Mesh[] = [];
   for (const side of [-1, 1]) {
+    const headX = side * hx * 0.64;
+    // Dark bezels make the lenses read as inset fittings rather than glowing
+    // rectangles stuck onto the body. Forward is −Z, so smaller z is outward.
+    box(group, paint.trim, [0.46, 0.17, 0.028], [headX, groundY + 0.62, nose + 0.006]);
     headlights.push(
-      box(group, paint.headlight, [0.38, 0.12, 0.05], [side * hx * 0.64, groundY + 0.62, nose]),
+      box(
+        group,
+        paint.headlight,
+        [0.2, 0.1, 0.022],
+        [headX + side * 0.065, groundY + 0.62, nose - 0.012],
+      ),
+      box(
+        group,
+        paint.headlight,
+        [0.1, 0.1, 0.022],
+        [headX - side * 0.105, groundY + 0.62, nose - 0.012],
+      ),
     );
     // Indicator below each headlamp.
     box(group, paint.accent, [0.14, 0.05, 0.03], [side * hx * 0.72, groundY + 0.47, nose - 0.01]);
+    const tailX = side * hx * 0.7;
+    const tailY = sedan ? belt - 0.12 : belt - 0.2;
+    box(group, paint.trim, [0.44, 0.22, 0.03], [tailX, tailY, tail - 0.002]);
     taillights.push(
-      box(
-        group,
-        paint.taillight,
-        [0.36, 0.17, 0.05],
-        [side * hx * 0.7, sedan ? belt - 0.12 : belt - 0.2, tail],
-      ),
+      box(group, paint.taillight, [0.25, 0.12, 0.02], [tailX + side * 0.035, tailY, tail + 0.018]),
     );
+    // Original cluster layout: amber at the outer edge, a pale reversing strip
+    // towards the centre and a dark trim gap around the red lens.
+    box(group, paint.accent, [0.052, 0.12, 0.019], [tailX + side * 0.172, tailY, tail + 0.018]);
+    box(group, paint.chrome, [0.066, 0.12, 0.019], [tailX - side * 0.122, tailY, tail + 0.018]);
     // Reflector strip in the bumper.
     box(
       group,
@@ -390,6 +407,7 @@ export function mergeByMaterial(group: THREE.Group): void {
   for (const mesh of meshes) {
     const baked = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
     for (const name of Object.keys(baked.attributes)) {
+      if (name === "uv" && (mesh.material as THREE.Material).userData.tailLens) continue;
       if (name !== "position" && name !== "normal") baked.deleteAttribute(name);
     }
     baked.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inverse, mesh.matrixWorld));
@@ -416,18 +434,23 @@ function concatenate(geometries: readonly THREE.BufferGeometry[]): THREE.BufferG
   for (const geometry of geometries) count += geometry.getAttribute("position").count;
   const positions = new Float32Array(count * 3);
   const normals = new Float32Array(count * 3);
+  const textured = geometries.every((geometry) => geometry.getAttribute("uv"));
+  const uvs = textured ? new Float32Array(count * 2) : undefined;
   let offset = 0;
   for (const geometry of geometries) {
     const position = geometry.getAttribute("position");
     const normal = geometry.getAttribute("normal");
+    const uv = geometry.getAttribute("uv");
     for (let i = 0; i < position.count; i++) {
       positions.set([position.getX(i), position.getY(i), position.getZ(i)], (offset + i) * 3);
       if (normal) normals.set([normal.getX(i), normal.getY(i), normal.getZ(i)], (offset + i) * 3);
+      if (uvs && uv) uvs.set([uv.getX(i), uv.getY(i)], (offset + i) * 2);
     }
     offset += position.count;
   }
   const merged = new THREE.BufferGeometry();
   merged.setAttribute("position", new THREE.BufferAttribute(positions, 3));
   merged.setAttribute("normal", new THREE.BufferAttribute(normals, 3));
+  if (uvs) merged.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
   return merged;
 }

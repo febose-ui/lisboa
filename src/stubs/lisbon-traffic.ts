@@ -39,6 +39,7 @@ export function createLisbonTraffic(
   laneDirections: ReadonlyMap<string, { forward: number; reverse: number }> = new Map(),
   signals: Readonly<Record<string, readonly Vec2[]>> = {},
   closedRoad = false,
+  streetLight?: (p: Vec3) => number,
 ) {
   const lod = createTrafficLod(scene);
   window.addEventListener("pagehide", (event) => {
@@ -274,7 +275,7 @@ export function createLisbonTraffic(
         if (!vehicle || vehicle === current) continue;
         syncVehicleVisual(visual, vehicle.pose);
         lod.update(visual, visual.group.position.distanceToSquared(focus), lamps);
-        visual.setLights(lamps);
+        visual.setLights(lamps, false, streetLight?.(vehicle.state.position));
         visual.setBeacon?.(traffic.hasPoliceOrder(id) ? clock.state.elapsedSeconds : undefined);
         visual.updateDamage(vehicle, delta);
         const { position, speedMps } = vehicle.state;

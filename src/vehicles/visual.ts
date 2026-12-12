@@ -21,7 +21,7 @@ export interface VehicleVisual {
   readonly group: THREE.Group;
   readonly wheels: readonly VehicleVisualWheel[];
   /** Lamp glow: 0 off, 1 dipped beam. Brake lamps brighten with `braking`. */
-  setLights(headlights: number, braking?: boolean): void;
+  setLights(headlights: number, braking?: boolean, street?: number): void;
   setBeacon?(time: number | undefined): void;
   /** Repaints the body and roof panels (R7 C10 repaint garages). */
   setPaint?(colour: number): void;
@@ -88,6 +88,8 @@ interface Paint {
   readonly taillight: THREE.MeshStandardMaterial;
 }
 
+const warmBounce = new THREE.Color("#ffd697");
+
 function makePaint(spec: VehicleSpec): Paint {
   return {
     chrome: reflective(
@@ -132,7 +134,7 @@ function makePaint(spec: VehicleSpec): Paint {
     }),
     taillight: new THREE.MeshStandardMaterial({
       color: 0x8e2a24,
-      emissive: 0xff2a1a,
+      emissive: 0xff130b,
       emissiveIntensity: 0.08,
     }),
   };
@@ -278,6 +280,25 @@ export function createVehicleVisual(
   const group = new THREE.Group();
   group.name = `vehicle-${type}`;
   const paint = makePaint(spec);
+  // A hot centre behind a ribbed red diffuser. Only the core crosses the
+  // existing bloom threshold, so the lens keeps a visible darker rim.
+  paint.taillight.userData.tailLens = true;
+  paint.taillight.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec2 tailUv;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\ntailUv=uv;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying vec2 tailUv;")
+      .replace(
+        "#include <emissivemap_fragment>",
+        `#include <emissivemap_fragment>
+      vec2 axis=tailUv*2.0-1.0;
+      float core=exp(-dot(axis*axis,vec2(2.4,5.0)));
+      float lens=0.006+0.035*exp(-dot(axis,axis))+core*0.9;
+      totalEmissiveRadiance *= vec3(1.0,1.0+core*8.0,1.0+core*2.5)*lens*(0.82+0.18*cos(tailUv.y*44.0));
+      `,
+      );
+  };
   let body: SculptedBody | undefined;
   let beacon: VehicleVisual["setBeacon"];
   const shell = new THREE.Group();
@@ -347,9 +368,22 @@ export function createVehicleVisual(
     paintColour() {
       return paint.body.color.getHex();
     },
-    setLights(headlights: number, braking = false) {
-      paint.headlight.emissiveIntensity = 0.05 + 2.6 * headlights;
-      paint.taillight.emissiveIntensity = braking ? 2.4 : 0.08 + 0.9 * headlights;
+    setLights(headlights: number, braking = false, street = 0) {
+      paint.body.emissiveIntensity = paint.roof.emissiveIntensity = street;
+      if (street > 0) {
+        paint.body.emissive
+          .copy(paint.body.color)
+          .multiplyScalar(0.22)
+          .addScalar(0.009)
+          .multiply(warmBounce);
+        paint.roof.emissive
+          .copy(paint.roof.color)
+          .multiplyScalar(0.28)
+          .addScalar(0.01)
+          .multiply(warmBounce);
+      }
+      paint.headlight.emissiveIntensity = 0.04 + 0.78 * headlights;
+      paint.taillight.emissiveIntensity = braking ? 3.4 : 0.06 + 1.8 * headlights;
     },
     dispose() {
       damage.dispose();

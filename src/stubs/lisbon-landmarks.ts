@@ -43,7 +43,6 @@ import { DOM_JOSE_STATUE, buildDomJoseStatue } from "./lisbon-statue";
 import { tileDistanceSquared } from "../game/active-tiles";
 import { buildPiers, isPillar } from "./lisbon-piers";
 import { floodShaded, floodlightLevel } from "../world/landmarks/lisbon/kit";
-import { buildLampPools, setLampPoolGlow } from "./lisbon-lamp-pools";
 
 const arch = surveyDefinition(ARCO_DA_RUA_AUGUSTA);
 const archTile = chunkIdAt(arch.centre);
@@ -141,7 +140,7 @@ export function createLisbonDetails(
       statue?: ReturnType<typeof buildDomJoseStatue>;
       piers?: ReturnType<typeof buildPiers>;
       furniture?: BuiltFurniture;
-      pools?: ReturnType<typeof buildLampPools>;
+      pools?: Vec3[];
       trees?: BuiltVegetation;
       bounds: BoundsXZ;
       treeBounds?: BoundsXZ;
@@ -261,7 +260,6 @@ export function createLisbonDetails(
       tile.statue?.dispose();
       tile.piers?.dispose();
       if (tile.furniture) disposePracaFurniture(tile.furniture);
-      tile.pools?.dispose();
       if (tile.trees) {
         treeCount -= tile.trees.stats.instances;
         streetTreeCount -= tile.streetTrees;
@@ -282,8 +280,14 @@ export function createLisbonDetails(
       tiles.get(archTile)?.furniture?.group.children.forEach(visit);
       for (const { bounds, trees, streetLamps } of tiles.values()) {
         if (tileDistanceSquared(focus, bounds) > reach ** 2) continue;
-        if (streetLamps?.group.visible) visit(streetLamps.mesh);
+        if (streetLamps?.group.visible) streetLamps.group.children.forEach(visit);
         if (trees?.group.visible) trees.group.children.forEach(visit);
+      }
+    },
+    visitLights(add: (lamp: Vec3) => void) {
+      for (const tile of tiles.values()) {
+        tile.pools?.forEach(add);
+        if (tile.near) tile.streetLamps?.lights.forEach(add);
       }
     },
     updateVegetation(focus: Vec2) {
@@ -331,12 +335,14 @@ export function createLisbonDetails(
           },
         );
         praca.group.add(praca.furniture.group);
-        praca.pools = buildLampPools(lamps ?? [], terrain, 8.5);
-        if (praca.pools) praca.group.add(praca.pools.mesh);
+        praca.pools = (lamps ?? []).map(({ x, z }) => ({
+          x,
+          y: terrain.getHeightAt(x, z) ?? 4,
+          z,
+        }));
       }
       praca?.furniture?.setLampGlow(lampGlow);
       tiles.get(statueTile)?.statue?.setNight(floodlightLevel(daylight));
-      setLampPoolGlow(floodlightLevel(daylight));
       const flood = floodlightLevel(daylight);
       for (const id of [archTile, belemTile]) {
         const materials = tiles.get(id)?.landmark?.materials;

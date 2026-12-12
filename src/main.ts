@@ -617,14 +617,27 @@ async function boot() {
     motors?.setVehicleReflections(0.12 + 0.88 * daylightNow);
     const headlamps =
       play.headlampMode === "on" ? 1 : play.headlampMode === "off" || !driving ? 0 : lamps;
-    play.motorVisual?.setLights(headlamps, driving && (braking || handbrake));
+    const lighting = world?.lighting;
+    const beam = indoors ? 0 : headlamps;
+    if (play.motor)
+      lighting?.headlights(
+        play.motor.pose.position,
+        play.motor.state.heading,
+        play.motor.spec.halfExtents.z,
+        beam,
+      );
+    play.motorVisual?.setLights(
+      headlamps,
+      driving && (braking || handbrake),
+      indoors ? 0 : lighting?.sample(p),
+    );
     for (const { handle, visual } of owned.values()) {
       if (handle === play.motor || !motors) continue;
       motors.syncVehicleVisual(visual, handle.pose);
       visual.updateDamage(handle, frameSeconds);
-      visual.setLights(lamps);
+      visual.setLights(0, false, lighting?.sample(handle.pose.position));
     }
-    if (headlampBeam) headlampBeam.intensity = 45 * headlamps;
+    if (headlampBeam) headlampBeam.intensity = 9 * beam;
     const roadTraffic = traffic?.draw(lamps, frameSeconds, focus, play.motor);
     if (transit) {
       const blockers = [play.vehicle.state.position];

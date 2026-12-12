@@ -243,6 +243,7 @@ export async function createRuntime(options: BootOptions) {
           world?.roadMetadata.directionalLanes,
           world?.roadMetadata.signals,
           search.has("qa") && search.get("traffic") === "0",
+          world?.lighting?.sample,
         ),
       ),
     real
