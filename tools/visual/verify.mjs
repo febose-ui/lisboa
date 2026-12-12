@@ -38,12 +38,9 @@ await localGame(
     const results = [];
     for (const preset of presets) {
       const captureOut = join(outRoot, preset);
-      await run(process.execPath, [
-        "tools/visual/capture.mjs",
-        `--origin=${origin}`,
-        `--out=${captureOut}`,
-        `--gfx=${preset}`,
-      ]);
+      await run(process.execPath, ["tools/visual/capture.mjs", captureOut, `--preset=${preset}`], {
+        env: { ...process.env, LISBOA_ORIGIN: origin },
+      });
       const baseline = join("docs/screenshots/v0/baseline", preset);
       if (!existsSync(baseline))
         throw new Error(
