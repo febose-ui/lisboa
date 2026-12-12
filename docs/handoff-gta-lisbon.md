@@ -646,7 +646,7 @@ Gates: lint passed; format:check passed; build passed; Vitest 1003 passed plus 1
 30 s and zero errors. `npm run test:e2e` remains unsafe to run against hard-coded port 5173
 because that port serves the older R8 checkout.
 
-## F9.1 Night rain cloud deck
+## F9.1 Night rain cloud deck (`49de3dc`, wetness follow-up `73812c8`)
 
 The first F9 polish target came from the new photo-mode showcase: rain clouds read as hard
 black geometric slabs against the night sky. `lisboaClouds` now domain-warps the projected
@@ -685,4 +685,4 @@ total); fixture/Lisbon/Bica smokes passed at 1790/353/603 frames with zero error
 
 ## Next
 
-Continue with the F9 play/polish loop: use the new photo mode and the fixed R13 views to find the next visual or gameplay defect, fix one goal per commit, and keep validating performance. Fast still shortens the distant skyline; validate that tradeoff on a genuinely lower-end GPU when one is available.
+Continue the F9 play/polish loop from the fixed R13 views. The next promising defects are foreground street-light spill in dense night streets, vehicle/character close-up proportions, and any chase-camera artefacts found while driving rather than standing still. Fast still shortens the distant skyline; validate that tradeoff on a genuinely lower-end GPU when one is available.
