@@ -4,6 +4,9 @@ type Contour = readonly [y: number, width: number, depth: number, z?: number, x?
 
 // Closed elliptical cross-sections give clothes a continuous silhouette through each joint.
 export function createContouredGeometry(rings: readonly Contour[], sides = 16) {
+  // Build from the bottom up even for limbs authored from shoulder/hip to tip.
+  // Descending rings otherwise wind the whole surface inside out.
+  if (rings[0]![0] > rings[rings.length - 1]![0]) rings = [...rings].reverse();
   const positions: number[] = [];
   const indices: number[] = [];
   for (const [y, width, depth, z = 0, x = 0] of rings) {

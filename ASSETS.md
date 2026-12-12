@@ -174,3 +174,7 @@ E6 adds original procedural quay paving, railings, life rings, iron and timber h
 E7 adds no external artwork. The cinematic change uses renderer-side procedural grading, antialiasing, occlusion and bloom.
 
 E8 adds original procedural cirrus noise, facade weathering, reflective window treatment, asphalt/calcada/grass detail, tree bark and foliage cards, player anatomy/clothing and crowd anatomy. No external models, textures or licensed media were added.
+
+R10 F5 adds original procedural walking and running cycles, waiting gestures, garment cuts,
+wrist geometry and crowd contact shadows. The phone pose reuses the existing handset.
+The screenshots show LISBOA in Chromium. No new external artwork or recordings were used.

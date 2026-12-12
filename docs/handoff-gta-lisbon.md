@@ -1,8 +1,11 @@
 # LISBOA engineering handoff
 
-The active branch is `overnight/gta-lisbon-dec11-r8` from R7 `728c2ad`. Work here only.
-R8 found the complete interior changes already in this checkout. Nothing was imported from
-another worktree. The primary checkout and the older worker branches remain untouched.
+R12 runs on `overnight/gta-lisbon-dec12-r12` from R9 `c6582a0`. The interrupted R10
+carry (`r10.patch` plus `r10_untracked.tgz`) was applied with `git apply --3way` and
+extracted at the worktree root on 12 Dec; it contains the F5 people/movement pass and
+its audit evidence. The primary generated pack had only 2,116 tiles, so R12 synchronized
+the read-only R8 generated Lisbon output instead, restoring the 2,132-tile manifest with
+the 20-tile Almada extension and four edge replacements. No other worktree was edited.
 
 ## Current build
 
@@ -461,6 +464,86 @@ Focused environment, solar, sky and lamp-pool tests passed. Integrated checks pa
 The first vehicle material pass made the close car less like a clean toy: procedural road film and stone-chip speckling now concentrates low on the painted shell, glazing is transparent enough to reveal dashboard, seats and occupants, and wheel spokes are recessed steel-wheel detail rather than bright flat chrome. The existing panel seams, lamp clusters, brake/headlight logic, visible interior, damage deformation and suspension motion were retained; physics were untouched.
 
 Evidence: [F4 vehicle close-up](screenshots/r9/f4/vehicle-close.png). The deterministic hatchback visual cost remains 4,540 triangles against the suite's 5,000-triangle budget. Focused vehicle tests passed; lint, formatting and build passed. Vitest recorded 988 passed and 1 skipped (989 total) in 139 files. Fixture/Lisbon/Bica smokes recorded 1704/336/989 frames over 30 s each, with zero console or page errors. Remaining vehicle realism issues: proportions are still deliberately low-poly and the player's teal paint is too saturated; indicators are not yet independent animated lamps; dirt does not yet respond to mileage, weather or collision history.
+
+## R10 art review before F5
+
+R9 completed F1–F4. R10 repeated the [fixed cameras](screenshots/r10/audit/fixed/)
+with `node tools/play/realism-review.mjs docs/screenshots/r10/audit/fixed --size=1280x720`
+and [Belém](screenshots/r10/f5/before/) with `node tools/play/belem-life.mjs docs/screenshots/r10/f5/before`.
+Both capture the game in Metal Chromium. Time of day and framing repeat, crowd positions vary.
+
+The [bakery queue](screenshots/r10/f5/before/cafe-15.jpg) looks like a line of shop dummies.
+Hands hang clear of cuffs, several sleeves disappear against the body and every customer
+holds the same rigid stance. One of the player's jeans legs is green. The [front view](screenshots/r10/audit/fixed/player-close.png)
+shows daylight at the shoulders and wrists. Runners kick back too high while the planted
+shoe floats. The three people on the tram bench look straight ahead in formation.
+Start with connected anatomy, foot contact, weight transfer and individual gestures.
+
+The most serious location error remains the [north quay](screenshots/r10/audit/fixed/tagus-cais.png).
+The water cuts straight through residential windows, and white noise covers the whole river.
+Fix the terminal footprint and water response in F6. Alfama's hollow treetops and cliff-like
+building bases, uniformly empty tables on Rua Augusta and the very bright untextured
+interior walls are good F9 targets. [Night rain](screenshots/r10/audit/polish/rain-and-lamps.png)
+reads well at lamp height but the pavement returns little more than a soft glow.
+
+## F5 People and movement
+
+[Opening and night rain](screenshots/r10/audit/polish/), [interiors](screenshots/r10/audit/interiors/),
+[ferry](screenshots/r10/audit/ferry/), [pursuit](screenshots/r10/audit/chase/) and
+[district drives](screenshots/r10/audit/drive/) were replayed on the inherited build.
+The opening delivered Dispatch at Dawn for €75 after staging the last approach. Three units
+responded to five stars. The search ended after 63 seconds in Alfama and the repaint also
+worked. The café, safe house, Cacilhas landing, walk to the street and reboarding passed.
+The first Bica input reached a wall after two metres. Starting at (−843, −246)
+with heading 2.81 instead, W drove [25 m downhill](screenshots/r10/audit/drive/bica-descent.png)
+at 60 fps, ending at 15.61 m/s. The [side-on walking and sprint captures](screenshots/r10/f5/stride/)
+caught a backward lean. After correcting the pitch, a rig test checks forward lean and the
+support ankle in world space.
+
+Compare the [bakery before](screenshots/r10/f5/before/cafe-15.jpg) and
+[after](screenshots/r10/f5/after/cafe-15.jpg), [stop before](screenshots/r10/f5/before/stop-15.jpg)
+and [after](screenshots/r10/f5/after/stop-15.jpg), and [player before](screenshots/r10/audit/fixed/player-close.png)
+and [after](screenshots/r10/f5/portraits/player-close.png). The player's jacket used authoring
+order to recolour a mesh sorted by material. Its indices now target the cloth group. Reversing
+descending contour rings restores outward-facing arms and legs. The crowd uses one animated
+draw and one shared contact-shadow draw, plus umbrellas in rain. Phone users look down,
+seated visitors talk and others glance around while waiting. The gait solver tracks stride
+distance, counter-swings arms and plants each foot on level ground. Five tests reconstruct
+ankle paths from hip and knee angles. Abrupt turns, acceleration and uneven slopes still
+lack terrain-aware foot placement.
+
+Run against this checkout with port 5173 free. For an alternate Vite port set both origin
+variables below to that port. The E2E suite currently requires 5173.
+
+```sh
+export LISBOA_ORIGIN=http://127.0.0.1:5173 LISBOA_SMOKE_ORIGIN=http://127.0.0.1:5173
+export LISBOA_E2E_ORIGIN=$LISBOA_ORIGIN LISBOA_NO_HMR=1
+node tools/play/polish.mjs .cache/play/opening --quick
+node tools/play/interiors.mjs .cache/play/interiors
+node tools/play/ferry.mjs .cache/play/ferry --walk
+node tools/play/chase.mjs .cache/play/chase
+node tools/play/belem-life.mjs .cache/play/people
+node tools/play/stride.mjs .cache/play/stride
+LISBOA_QUERY='&qa=1' node tools/play/drive-audit.mjs .cache/play/stride '[{"name":"bica-descent","x":-843,"z":-246,"heading":2.81,"drive":true,"keys":[["KeyW",2950]]}]'
+node tools/play/realism-review.mjs .cache/play/portraits --only=player-close,crowd-close --size=1280x720
+node tools/play/realism-review.mjs .cache/play/cinematic --districts --metrics-only
+for gfx in balanced fast; do
+  node tools/play/realism-review.mjs .cache/play/$gfx --gfx=$gfx --size=960x540 --districts --metrics-only
+done
+```
+
+R12 verified the carry on its own 5183 server because the older R8 server still owns 5173.
+`npm run lint`, `npm run format:check` and `npm run build` passed. Vitest recorded 994
+passed and 1 skipped (995 total) in 140 files. Fixture/Lisbon/Bica smokes recorded
+1796/479/789 frames over 30 s with zero console or page errors. The stride probe hit both
+walk and sprint gates; [Belém life](screenshots/r12/f5/people/belem-life.json) held 59–60 fps
+and found the cafe, stop, promenade and umbrella actors. [Portrait metrics](screenshots/r12/f5/portraits/realism-review.json)
+held 60 fps at 1280×720 Cinematic. [Cinematic](screenshots/r12/f5/cinematic/realism-review.json),
+[Balanced](screenshots/r12/f5/balanced/realism-review.json) and [Fast](screenshots/r12/f5/fast/realism-review.json)
+district metrics all held 60 fps on Apple M4; Cinematic at 1920×1080 recorded p95 16.7–16.8 ms,
+79–265 draws and 0.24–0.92 M triangles across Praça, Baixa, Alfama, Bica and Belém.
+`npm run test:e2e` was not run because its configuration hard-codes the occupied 5173 port;
+running it there would test the older checkout.
 
 ## Known issues
 

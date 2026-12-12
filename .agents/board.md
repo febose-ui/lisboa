@@ -4,6 +4,7 @@
 
 | Owner | Time | Scope |
 | --- | --- | --- |
+| Overnight lead (R12, `overnight/gta-lisbon-dec12-r12`) | 2026-12-12 15:47 | R12 worktree only, carry verification, F5 onward, runtime, art, tests, QA and docs |
 | Overnight lead (R9, `overnight/gta-lisbon-dec12-r9`) | 2026-12-12 12:57 | R9 worktree only, F1–F9 visual realism, performance, QA and milestone docs |
 | Overnight lead (Opus, branch `overnight/gta-lisbon-dec11`) | 2026-12-10 23:16 | Whole worktree on this branch only (G1–G12 gameplay pass); not `main` |
 | Overnight lead (R3, `overnight/gta-lisbon-dec11-r3`) | 2026-12-11 01:25 | R3 worktree only, G4–G12 integration, entry point, gameplay, QA and milestone docs |

@@ -91,7 +91,14 @@ describe("player appearance geometry", () => {
     // Some vertices change, none of them turn the skin tone, some stay fixed.
     expect(changed.length).toBeGreaterThan(3);
     expect(changed.length).toBeLessThan(before.length);
+    const cloth = mesh.geometry.groups.find(
+      (group: { materialIndex?: number }) => group.materialIndex === 1,
+    )!;
+    const clothIndices = new Set(
+      mesh.geometry.index!.array.slice(cloth.start, cloth.start + cloth.count),
+    );
     for (const [, , , i] of changed) {
+      expect(clothIndices.has(i)).toBe(true);
       // Recoloured vertices read as the new jacket red, never as skin.
       expect(colours.getX(i)).toBeGreaterThan(colours.getY(i) * 1.5);
     }

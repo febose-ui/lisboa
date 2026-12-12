@@ -1,4 +1,4 @@
-import { HalfFloatType, UnsignedByteType, Vector2, WebGLRenderTarget } from "three";
+import { DepthTexture, HalfFloatType, UnsignedByteType, Vector2, WebGLRenderTarget } from "three";
 import type { Camera, Scene, WebGLRenderer } from "three";
 import { FXAAShader } from "three/examples/jsm/shaders/FXAAShader.js";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
@@ -41,6 +41,11 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
     type: HalfFloatType,
   });
   const composer = new EffectComposer(renderer, target);
+  // GTAO reconstructs normals from the depth of the actual rendered poses.
+  // This avoids drawing every tile and all instances a second time with a
+  // normal override that cannot reproduce custom vertex animation.
+  const sceneDepth = new DepthTexture(target.width, target.height);
+  composer.renderTarget2.depthTexture = sceneDepth;
   const bloom = new UnrealBloomPass(new Vector2(size.x, size.y), 0.22, 0.55, 0.88);
   const { output, grade } = createGradedOutput();
   const fxaa = new ShaderPass(FXAAShader);
@@ -62,7 +67,7 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
         import("three/examples/jsm/postprocessing/SMAAPass.js"),
       ]);
       if (disposed) return;
-      ao = new GTAOPass(scene, camera);
+      ao = new GTAOPass(scene, camera, size.x, size.y, { depthTexture: sceneDepth });
       ao.updateGtaoMaterial({
         radius: 2.1,
         distanceExponent: 1.4,
@@ -74,6 +79,7 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
       ao.blendIntensity = 1.0;
       ao.enabled = quality === "cinematic";
       composer.insertPass(ao, 1);
+      resizeOcclusion();
       smaa = new SMAAPass();
       smaa.enabled = quality === "cinematic";
       fxaa.enabled = !smaa.enabled;
@@ -83,6 +89,12 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
     }
   }
 
+  function resizeOcclusion() {
+    // The denoised lighting term is low frequency. Keep full resolution for
+    // scene colour, depth, silhouettes and morphological edge detection.
+    const { width, height } = composer.renderTarget2;
+    ao?.setSize(Math.max(1, Math.round(width * 0.55)), Math.max(1, Math.round(height * 0.55)));
+  }
   return {
     setQuality(next: GraphicsQuality) {
       quality = next;
@@ -113,7 +125,8 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
       composer.setPixelRatio(ratio);
       composer.setSize(width, height);
       fxaa.uniforms.resolution!.value.set(1 / (width * ratio), 1 / (height * ratio));
-      if (quality === "balanced") bloom.setSize(width * ratio * 0.65, height * ratio * 0.65);
+      resizeOcclusion();
+      bloom.setSize(width * ratio * 0.65, height * ratio * 0.65);
     },
     /** `night` is 0 in daylight and 1 at full night; it lifts the lamp and window bloom. */
     render(night: number, wetness = 0) {
@@ -121,6 +134,10 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
       bloom.strength = 0.16 + 0.3 * night + 0.1 * wetness;
       bloom.threshold = 0.9 - 0.18 * night;
       grade.value = 1.11 - 0.08 * night - 0.07 * wetness;
+      // Cinematic has an odd number of buffer swaps. Start each frame on
+      // the target whose depth attachment is sampled by the AO pass.
+      composer.readBuffer = composer.renderTarget2;
+      composer.writeBuffer = composer.renderTarget1;
       composer.render();
     },
     dispose() {

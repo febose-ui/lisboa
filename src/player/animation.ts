@@ -10,6 +10,8 @@ export interface AnimationState {
   readonly blend: number;
   /** Normalized locomotion cycle in [0, 1). */
   readonly phase: number;
+  /** Ground covered per full cycle in metres. */
+  readonly stride?: number;
   /** Multiplier for the clip playback rate. */
   readonly speedScale: number;
   /** Forward body lean in radians, positive leans into the movement. */
@@ -104,6 +106,7 @@ export class LocomotionAnimator {
       previous: this.previousValue,
       blend: this.blendValue,
       phase: this.phaseValue,
+      stride: this.clipValue === "run" ? this.runStride : this.walkStride,
       speedScale: this.speedScale(),
       lean: this.leanValue,
       elapsed: this.elapsedValue,

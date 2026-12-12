@@ -85,6 +85,9 @@ type Ring = readonly [
  * are possible. Both ends are capped.
  */
 export function sweep(rings: readonly Ring[], sides = 18): THREE.BufferGeometry {
+  // Build from the bottom up even for limbs authored from shoulder/hip to tip.
+  // Descending rings otherwise wind the whole surface inside out.
+  if (rings[0]![0] > rings[rings.length - 1]![0]) rings = [...rings].reverse();
   const positions: number[] = [];
   for (const [y, width, depth, z = 0, x = 0, power = 2] of rings) {
     const exponent = 2 / power;
@@ -161,7 +164,7 @@ export function createPlayerAppearance(group: THREE.Group, parts: PlayerBones) {
   for (const { thigh, shin, foot } of parts.legs) bones.push(thigh, shin, foot);
   const buckets = new Map<MaterialKey, THREE.BufferGeometry[]>();
   for (const key of MATERIAL_ORDER) buckets.set(key, []);
-  let vertices = 0;
+  let clothVertices = 0;
   const cloth: { index: number; shade: number }[] = [];
   const tint = new THREE.Color();
 
@@ -188,7 +191,7 @@ export function createPlayerAppearance(group: THREE.Group, parts: PlayerBones) {
       let shade = 0.965 + Math.max(-1, Math.min(1, normals.getY(i))) * 0.035;
       if (options.tone) shade *= options.tone(x, y, z);
       if (options.noise) shade *= 1 + softNoise(x * 34, y * 34, z * 34) * options.noise;
-      if (color === JACKET) cloth.push({ index: vertices + i, shade });
+      if (color === JACKET) cloth.push({ index: clothVertices + i, shade });
       colors.set([tint.r * shade, tint.g * shade, tint.b * shade], i * 3);
       let weight = 0;
       if (options.bend) {
@@ -206,7 +209,7 @@ export function createPlayerAppearance(group: THREE.Group, parts: PlayerBones) {
     shape.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     shape.setAttribute("skinIndex", new THREE.BufferAttribute(joints, 4));
     shape.setAttribute("skinWeight", new THREE.BufferAttribute(weights, 4));
-    vertices += position.count;
+    if (material === "cloth") clothVertices += position.count;
     buckets.get(material)!.push(shape);
   }
 
@@ -769,10 +772,10 @@ export function createPlayerAppearance(group: THREE.Group, parts: PlayerBones) {
     // instead of a flat-topped slab; maximum width sits mid-deltoid.
     const sleeve = sweep(
       [
-        [0.038, 0.024, 0.031, 0, side * -0.006, 2],
-        [0.02, 0.039, 0.049, 0, side * -0.001, 2.1],
-        [0.0, 0.047, 0.057, 0, side * 0.004, 2.15],
-        [-0.04, 0.05, 0.06, 0, side * 0.008, 2.15],
+        [0.045, 0.034, 0.042, 0, side * -0.048, 2],
+        [0.02, 0.057, 0.059, 0, side * -0.027, 2.1],
+        [0.0, 0.065, 0.068, 0, side * -0.015, 2.15],
+        [-0.04, 0.064, 0.067, 0, side * -0.008, 2.15],
         [-0.09, 0.049, 0.057, 0, side * 0.006, 2.1],
         [-0.14, 0.046, 0.052, 0, side * 0.003, 2.1],
         [-0.19, 0.044, 0.048, 0, 0, 2.05],
@@ -830,6 +833,7 @@ export function createPlayerAppearance(group: THREE.Group, parts: PlayerBones) {
 
     // Hand: palm, four fingers held together in a relaxed curl and a thumb.
     // Palm width runs along z (the palm faces the thigh), thickness along x.
+    oval(forearm, SKIN, "skin", [0.023, 0.048, 0.029], [0, -0.259, 0]);
     const palm = new THREE.SphereGeometry(1, 14, 12);
     sculpt(palm, (x, y, z, out) => {
       // An ellipsoid squared into a palm: longer than wide, thicker at the
@@ -984,7 +988,7 @@ export function createPlayerAppearance(group: THREE.Group, parts: PlayerBones) {
     // Stand the sweep on end: ring axis becomes the foot length axis, section
     // width stays across the foot, section depth becomes height.
     upper.rotateX(Math.PI / 2);
-    upper.translate(0, -0.024, -0.028);
+    upper.translate(0, -0.007, -0.028);
     add(upper, foot, "#b8b2a4", "leather", {
       noise: 0.05,
       tone: (x, y, z) => {
@@ -1015,7 +1019,7 @@ export function createPlayerAppearance(group: THREE.Group, parts: PlayerBones) {
     }
     // Heel counter cupping the back of the shoe.
     add(
-      new THREE.BoxGeometry(0.062, 0.045, 0.012).rotateX(0.14).translate(0, -0.014, 0.08),
+      new THREE.BoxGeometry(0.062, 0.045, 0.012).rotateX(0.14).translate(0, -0.014, 0.066),
       foot,
       "#a8a191",
       "leather",
@@ -1028,11 +1032,16 @@ export function createPlayerAppearance(group: THREE.Group, parts: PlayerBones) {
   // ------------------------------------------------------------------
   const mergedBuckets: THREE.BufferGeometry[] = [];
   const materials: THREE.MeshStandardMaterial[] = [];
+  let offset = 0;
+  let clothStart = 0;
   for (const key of MATERIAL_ORDER) {
     const pieces = buckets.get(key)!;
     if (!pieces.length) continue;
     const merged = pieces.length === 1 ? pieces[0]! : mergeGeometries(pieces);
     for (const piece of pieces) if (piece !== merged) piece.dispose();
+    // The final merge groups pieces by material, not by authoring order.
+    if (key === "cloth") clothStart = offset;
+    offset += merged.getAttribute("position").count;
     mergedBuckets.push(merged);
     materials.push(createMaterial(key));
   }
@@ -1049,7 +1058,7 @@ export function createPlayerAppearance(group: THREE.Group, parts: PlayerBones) {
       const colours = geometry.getAttribute("color");
       tint.set(colour);
       for (const { index, shade } of cloth)
-        colours.setXYZ(index, tint.r * shade, tint.g * shade, tint.b * shade);
+        colours.setXYZ(clothStart + index, tint.r * shade, tint.g * shade, tint.b * shade);
       colours.needsUpdate = true;
     },
     dispose() {

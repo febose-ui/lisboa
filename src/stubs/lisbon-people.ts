@@ -1,3 +1,4 @@
+import { crowdContacts } from "./lisbon-contact-shadows";
 import { createBelemLife } from "./lisbon-belem-life";
 import { weatherFootfall } from "../game/forecast";
 import { createUmbrellas } from "./lisbon-umbrellas";
@@ -102,6 +103,7 @@ export function createLisbonCrowd(
   );
   batch.object3D.name = "Lisbon pedestrians";
   scene.add(batch.object3D);
+  const contacts = crowdContacts(batch.object3D);
   let nextRefresh = 0;
   let nextDemand = 0;
   const empty = new Set<ChunkId>();
@@ -422,6 +424,8 @@ export function createLisbonCrowd(
       riverGullMesh.sync(riverGulls, focus, 380);
       umbrellas.begin(clock.state.weather.precipitation);
       const metrics = batch.update(focus, deltaSeconds, camera);
+      contacts.count = metrics.instances;
+      contacts.visible = contacts.count > 0;
       umbrellas.end();
       return metrics;
     },

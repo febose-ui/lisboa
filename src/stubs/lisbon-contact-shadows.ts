@@ -5,7 +5,7 @@ import type { VehiclePose } from "../vehicles";
 const UP = new THREE.Vector3(0, 1, 0);
 
 /** Small, surface-aligned ambient shadows that stay with the active character and car. */
-export function createContactShadows(scene: THREE.Scene) {
+function shadowMaterial() {
   const size = 32;
   const rgba = new Uint8Array(size * size * 4);
   for (let row = 0; row < size; row++) {
@@ -32,6 +32,30 @@ export function createContactShadows(scene: THREE.Scene) {
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -2,
   });
+  return { geometry, material, texture };
+}
+
+/** Reuse the visible walkers' exact instance order, transforms and GPU buffer. */
+export function crowdContacts(crowd: THREE.InstancedMesh) {
+  const { geometry, material, texture } = shadowMaterial();
+  geometry.scale(0.94, 1, 0.75).translate(0, 0.045, -0.045);
+  material.opacity = 0.42;
+  const contacts = new THREE.InstancedMesh(geometry, material, 0);
+  contacts.name = "Lisbon pedestrian contact shadows";
+  contacts.frustumCulled = false;
+  contacts.instanceMatrix = crowd.instanceMatrix;
+  crowd.add(contacts);
+  crowd.addEventListener("dispose", () => {
+    contacts.removeFromParent();
+    geometry.dispose();
+    material.dispose();
+    texture.dispose();
+    contacts.dispose();
+  });
+  return contacts;
+}
+export function createContactShadows(scene: THREE.Scene) {
+  const { geometry, material, texture } = shadowMaterial();
   const walker = new THREE.Mesh(geometry, material);
   const car = new THREE.Mesh(geometry, material);
   walker.name = "contact shadow: player";

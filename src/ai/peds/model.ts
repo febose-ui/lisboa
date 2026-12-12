@@ -31,7 +31,7 @@ const EYEWHITE = 14;
  * - legs (pedJoint 2) are continuous tubes spanning the hip pivot y 0.93 and the
  *   knee bend band y 0.42…0.60 around the knee pivot y 0.51, feet resting at y 0;
  * - arms (pedJoint 4) are continuous tubes spanning the shoulder pivot y 1.42 and
- *   the elbow bend band y 1.10…1.25 around the elbow pivot y 1.17;
+ *   the elbow bend band y 0.99…1.15 around the elbow pivot y 1.07;
  * - the head sits at y 1.50…1.78 centred near z -0.015 so the hairline displacement
  *   and the face features line up, and hair vertices fill y 1.60…1.80 where the
  *   per-instance hair length math can reach them;
@@ -411,7 +411,8 @@ export function createPedestrianMaterial(): MeshLambertMaterial {
         attribute float pedPart;
         attribute vec4 pedMotion;
         attribute vec4 pedStyle;
-        attribute vec3 pedPose;
+        attribute vec4 pedPose;
+        attribute vec4 pedLegs;
 
         vec3 pitchPed(vec3 v, float angle) {
           float c = cos(angle);
@@ -420,9 +421,9 @@ export function createPedestrianMaterial(): MeshLambertMaterial {
         }
 
         // Turn the two forearms towards each other around the pitched elbows.
-        vec3 framePhoto(vec3 v, bool normal, float side, float bend, float photo) {
+        vec3 framePhoto(vec3 v, bool normal, float side, float bend, float photo, float raise) {
           vec3 center = normal ? vec3(0.) : vec3(side * 0.230, 1.42, 0.) +
-            pitchPed(vec3(0., -0.35, 0.), photo * 1.04);
+            pitchPed(vec3(0., -0.35, 0.), raise);
           float angle = side * photo * bend * 0.70;
           float c = cos(angle), s = sin(angle);
           v.xy = mat2(c,s,-s,c) * (v.xy - center.xy) + center.xy;
@@ -432,7 +433,8 @@ export function createPedestrianMaterial(): MeshLambertMaterial {
         vec3 posePed(vec3 v, bool normal) {
           float phase = pedMotion.x * pedJoint.z;
           float pace = pedMotion.y;
-          float stride = phase * pace;
+          float stride = phase * pace * (0.32 + pedMotion.z * 0.34);
+          vec2 leg = pedJoint.z > 0.0 ? pedLegs.xy : pedLegs.zw;
           float pivot = normal ? 0.0 : pedJoint.y;
           vec3 center = vec3(0.0, pivot, 0.0);
           float sit = pedPose.x;
@@ -440,36 +442,56 @@ export function createPedestrianMaterial(): MeshLambertMaterial {
           // A negative gesture reserves the right hand for a fixed umbrella handle.
           bool holding = pedJoint.x == 4.0 && pedJoint.z > 0.0 && pedPose.y < 0.0;
           float gesture = max(0.0,pedPose.y) * step(0.0, pedJoint.z) * (0.75 + 0.35 * pedMotion.x);
-          float photo = pedPose.z;
+          float phone = pedPose.w;
+          float photo = pedPose.z + phone;
+          float raise = photo * 1.04 - phone * 0.70;
+          float curl = 0.18 + photo * 1.58 + phone * 0.18;
+          // Turn the whole head around the neck. Positive X tips the nose up.
+          if (pedJoint.x == 0.0 && position.y > 1.505) {
+            vec3 neck = normal ? vec3(0.) : vec3(0.,1.515,0.);
+            float look = (1.0 - photo) * (1.0 - pace) * (pedStyle.z - 0.5 + pedMotion.x * 0.23);
+            v = pitchPed(v-neck, -phone*0.49 + gesture*0.07);
+            v.xz = mat2(cos(look),sin(look),-sin(look),cos(look))*v.xz;
+            v += neck;
+          }
           if (pedJoint.x == 2.0) {
             vec3 knee = vec3(0.0, normal ? 0.0 : 0.51, 0.0);
             float bend = 1.0 - smoothstep(0.42, 0.60, position.y);
-            float kneeAngle = -max(0.0, -phase) * pace * 1.28 - sit * 1.57;
+            float kneeAngle = leg.y - sit * 1.57;
+            if (pedPart == 4.0) {
+              vec3 ankle = vec3(0., normal ? 0. : 0.10, 0.);
+              v = pitchPed(v - ankle, -leg.x - leg.y) + ankle;
+            }
             v = pitchPed(v - knee, kneeAngle * bend) + knee;
           }
           if (pedJoint.x == 4.0) {
             vec3 elbow = vec3(0.0, normal ? 0.0 : 1.07, 0.0);
             float bend = 1.0 - smoothstep(0.99, 1.15, position.y);
-            float elbowAngle = 0.18 + pedMotion.z * 0.66 + sit * 0.85 + gesture * 1.05 + photo * 1.58;
+            float elbowAngle = curl + max(0.,pedMotion.z) * 0.95 +
+              (1.0-photo) * (sit * 0.85 + gesture * 1.05 + pedStyle.w*0.21);
             v = pitchPed(v - elbow, (holding ? 1.5 : elbowAngle) * bend) + elbow;
           }
           if (pedJoint.x > 0.0) {
-            float angle = pedJoint.x <= 2.0 ? stride : -stride * 0.76;
+            float angle = pedJoint.x <= 2.0 ? leg.x : -stride - max(0.,pedMotion.z)*0.46;
             if (pedJoint.x == 2.0) angle += sit * 1.52;
-            if (pedJoint.x == 4.0) angle += gesture * 0.32 + photo * 1.04 + sit * 0.12;
+            if (pedJoint.x == 4.0) angle += raise + (1.-photo)*(gesture * 0.32 + sit * 0.12 - 0.09 + phase * 0.043);
             v = pitchPed(v - center, holding ? 0.0 : angle) + center;
           }
           if (photo > 0.0 && pedJoint.x == 4.0)
-            v = framePhoto(v, normal, pedJoint.z, 1.0 - smoothstep(0.99, 1.15, position.y), photo);
+            v = framePhoto(v, normal, pedJoint.z, 1.0 - smoothstep(0.99, 1.15, position.y), photo, raise);
           if (!normal && pedPart >= 9.0 && pedPart <= 11.0) {
             if (photo < 0.04) return vec3(0.);
-            vec3 grip = pitchPed(vec3(0.02, -0.29, -0.012), 0.18 + photo * 1.58);
-            grip = vec3(0.230, 1.42, 0.) + pitchPed(grip - vec3(0., 0.35, 0.), photo * 1.04);
-            v += framePhoto(grip, false, 1., 1., photo);
+            vec3 grip = pitchPed(vec3(0.02, -0.29, -0.012), curl);
+            grip = vec3(0.230, 1.42, 0.) + pitchPed(grip - vec3(0., 0.35, 0.), raise);
+            v += framePhoto(grip, false, 1., 1., photo, raise);
           }
           vec3 hips = vec3(0.0, normal ? 0.0 : 0.93, 0.0);
-          if (pedJoint.x != 1.0 && pedJoint.x != 2.0)
-            v = pitchPed(v - hips, -pedMotion.z * 0.19 - sit * 0.08) + hips;
+          if (pedJoint.x != 1.0 && pedJoint.x != 2.0) {
+            float shift = (pedStyle.y-.5)*.11*(1.-pace) + pedMotion.x * .022;
+            v = pitchPed(v - hips, -pedMotion.z * 0.19 - sit * 0.08 - phone*0.06);
+            v.xy = mat2(cos(shift), sin(shift), -sin(shift), cos(shift))*v.xy;
+            v += hips;
+          }
           if (!normal) v.y += pedMotion.w - sit * 0.47;
           return v;
         }`,
@@ -481,6 +503,12 @@ export function createPedestrianMaterial(): MeshLambertMaterial {
       .replace(
         "#include <begin_vertex>",
         `#include <begin_vertex>
+        // Vary waist, shoulder and coat cut independently of height.
+        float waist = 1.0 - smoothstep(0.0,0.32,abs(position.y - 1.08));
+        if (pedJoint.x == 0.0 && position.y < 1.48 && pedPart < 9.) {
+          transformed.xz *= 1.0 + waist * (pedStyle.y - 0.27) * 0.31;
+          if (pedPart == 0.) transformed.y -= (1.0-smoothstep(0.85,1.08,position.y))*pedStyle.x*0.1;
+        }
         transformed = posePed(transformed, false);
         if (pedPart == 3.0) {
           float nape = smoothstep(-0.06, 0.09, position.z);
@@ -496,6 +524,15 @@ export function createPedestrianMaterial(): MeshLambertMaterial {
         `#include <color_vertex>
         #ifdef USE_INSTANCING_COLOR
           vec3 skin = mix(vec3(0.21, 0.085, 0.043), vec3(0.72, 0.46, 0.30), pedStyle.x);
+          if (pedPart == 0.0) {
+            float sleeve = step(3.,pedJoint.x);
+            if (pedStyle.w < 0.33 && sleeve > 0. && position.y < 1.2) vColor.xyz = skin;
+            else {
+              float band = smoothstep(1.23,1.3,position.y)*(1.-smoothstep(1.32,1.39,position.y));
+              vColor.xyz = mix(vColor.xyz, vec3(.56,.52,.45), band*step(.76,pedStyle.y)*.65);
+              vColor.xyz *= .77 + .23*smoothstep(.86,1.07,position.y);
+            }
+          }
           if (pedPart == 1.0) vColor.xyz = mix(vec3(0.025, 0.033, 0.053), vec3(0.24, 0.18, 0.11), pedStyle.y);
           if (pedPart == 2.0) vColor.xyz = skin;
           if (pedPart == 3.0) vColor.xyz = mix(vec3(0.027, 0.015, 0.01), vec3(0.43, 0.32, 0.21), pedStyle.z * pedStyle.z);

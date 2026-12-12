@@ -324,10 +324,19 @@ export function createBelemLife(
           const actor = site.waiting[i]!;
           if (!safeFromCars(actor.state.position, vehicles)) continue;
           const time = clock.state.elapsedSeconds + i * 2.7;
-          const talk = Math.max(0, Math.sin(time * 1.35)) ** 3;
+          // A few commuters check a message, the rest look up the line.
+          // Keep seated pairs facing one another and alternate the speaker.
+          const phone =
+            i % 3 === 1 && (!actor.pose?.sit || name === "stop")
+              ? Math.min(1, Math.max(0, 0.6 + 1.8 * Math.sin(time * 0.46)))
+              : 0;
+          const talk =
+            name === "cafe" && (actor.pose?.sit || i === 4)
+              ? Math.max(0, Math.sin(time * 1.35)) ** 3
+              : 0;
           agents.push({
-            state: { ...actor.state, heading: actor.state.heading + 0.128 * Math.sin(time * 0.91) },
-            pose: { sit: actor.pose?.sit ?? 0, talk, photo: 0 },
+            state: { ...actor.state, heading: actor.state.heading },
+            pose: { sit: actor.pose?.sit ?? 0, talk, photo: 0, phone },
           });
         }
         site.sport?.(dt, hour > 6 && hour < 21 ? volume : 0, vehicles, agents);

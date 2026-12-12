@@ -1,3 +1,4 @@
+import { sampleGait } from "../game/gait";
 import * as THREE from "three";
 import { createPlayerAppearance } from "./appearance";
 import type { AnimationState, PlayerAnimationClip } from "./animation";
@@ -82,37 +83,25 @@ function poseForClip(state: AnimationState): Pose {
 
   switch (state.clip) {
     case "idle": {
-      const breath = Math.sin(phase * TWO_PI);
-      pose.bob = breath * 0.008;
+      const breath = Math.sin(phase);
+      pose.headY = breath * 0.07;
+      pose.torsoY = -breath * 0.032;
       pose.lean = 0.01;
       pose.armLeftZ = 0.12 + breath * 0.01;
       pose.armRightZ = -0.12 - breath * 0.01;
       break;
     }
-    case "walk": {
-      const amount = clamp(state.speedScale, 0.55, 1.35);
-      pose.legLeftX = swing * 0.52 * amount;
-      pose.legRightX = swingBack * 0.52 * amount;
-      pose.armLeftX = swingBack * 0.4 * amount;
-      pose.armRightX = swing * 0.4 * amount;
-      pose.bob = Math.abs(Math.cos(phase)) * 0.035;
-      pose.lean = 0.04 + state.lean;
-      pose.torsoY = swing * 0.07;
-      pose.headY = -swing * 0.035;
-      break;
-    }
+    case "walk":
     case "run": {
-      const amount = clamp(state.speedScale, 0.7, 1.2);
-      pose.legLeftX = swing * 0.98 * amount;
-      pose.legRightX = swingBack * 0.98 * amount;
-      pose.armLeftX = swingBack * 0.85 * amount;
-      pose.armRightX = swing * 0.85 * amount;
-      pose.armLeftZ = 0.18;
-      pose.armRightZ = -0.18;
-      pose.bob = Math.abs(Math.cos(phase)) * 0.07;
-      pose.lean = 0.1 + state.lean;
-      pose.torsoY = swing * 0.14;
-      pose.headY = -swing * 0.06;
+      const running = state.clip === "run";
+      const amplitude = running ? 0.74 : 0.35;
+      const swing = Math.cos(phase) * clamp(state.speedScale, 0.65, 1.1);
+      pose.armLeftX = -swing * amplitude - (running ? 0.4 : 0.09);
+      pose.armRightX = swing * amplitude - (running ? 0.4 : 0.09);
+      // The rig faces -Z, so forward lean is negative around X.
+      pose.lean = -0.02 - 0.72 * state.lean;
+      pose.torsoY = swing * (running ? 0.16 : 0.1);
+      pose.headY = -pose.torsoY * 0.7;
       break;
     }
     case "jump": {
@@ -317,10 +306,25 @@ export function applyPlayerPose(rig: PlayerRig, state: AnimationState): void {
   const pose = blendPose(previous, current, clamp(state.blend, 0, 1));
 
   const { parts } = rig;
+  const locomotion = (clip: string) => clip === "walk" || clip === "run";
+  const walking = locomotion(state.clip);
+  const weight = (walking ? state.blend : 0) + (locomotion(state.previous) ? 1 - state.blend : 0);
+  const run =
+    (state.clip === "run" ? state.blend : 0) + (state.previous === "run" ? 1 - state.blend : 0);
+  const stride = state.stride ?? (state.clip === "run" ? 2.35 : 1.45);
+  const gait = sampleGait(state.phase, stride, run);
+  const mix = (a: number, b: number) => a + (b - a) * weight;
+  // Lean from the waist so the hips cannot rotate the planted foot off the ground.
+  parts.torso.rotation.z = -gait.weight * 0.05 * weight;
+  pose.bob = mix(pose.bob, gait.bob);
+  pose.legLeftX = mix(pose.legLeftX, gait.left.hip);
+  pose.legRightX = mix(pose.legRightX, gait.right.hip);
+  pose.legLeftZ *= 1 - weight;
+  pose.legRightZ *= 1 - weight;
   parts.hips.position.y = HIPS_HEIGHT - pose.crouch + pose.bob;
-  parts.hips.rotation.x = pose.lean * 0.35;
+  parts.hips.rotation.x = pose.lean * 0.35 * (1 - weight);
   parts.hips.rotation.z = pose.roll;
-  parts.torso.rotation.x = pose.lean * 0.65;
+  parts.torso.rotation.x = pose.lean - parts.hips.rotation.x;
   parts.torso.rotation.y = pose.torsoY;
   parts.head.rotation.x = pose.headX - pose.lean * 0.45;
   parts.head.rotation.y = pose.headY;
@@ -355,4 +359,13 @@ export function applyPlayerPose(rig: PlayerRig, state: AnimationState): void {
     1.2,
     -pose.legRightX * 0.55 + pose.crouch * 1.4 + ankleRight * 0.6,
   );
+
+  if (weight > 0) {
+    if (parts.leftShin) parts.leftShin.rotation.x = mix(-kneeLeft, gait.left.knee);
+    if (parts.rightShin) parts.rightShin.rotation.x = mix(-kneeRight, gait.right.knee);
+    parts.leftFoot.rotation.x = mix(parts.leftFoot.rotation.x, -gait.left.hip - gait.left.knee);
+    parts.rightFoot.rotation.x = mix(parts.rightFoot.rotation.x, -gait.right.hip - gait.right.knee);
+    if (parts.leftForearm) parts.leftForearm.rotation.x += run * 0.81;
+    if (parts.rightForearm) parts.rightForearm.rotation.x += run * 0.81;
+  }
 }

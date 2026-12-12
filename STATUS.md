@@ -286,3 +286,7 @@ R9 F2 (`385b2be`) added procedural 28E catenary, urban pavement fallback, weathe
 R9 F3 (`5ee1abd`) rebalanced Lisbon lighting and atmosphere, removed the obsolete shadow-map warning, naturalised cirrus and strengthened night lamp contrast while holding 59–60 fps in steady M4 Cinematic views.
 
 R9 F4 (`12b9bda`) added procedural vehicle paint wear, more transparent glazing with visible cabins and recessed wheel detail while keeping the hatchback visual budget at 4,540 triangles.
+
+R10 F5 shares planted-foot animation between the player and crowd. The bakery queue and
+tram stop mix waiting, checking a phone and conversation. Clothing changes now stay on
+the jacket. The restored Almada extension brings the local pack to 2,132 tiles.

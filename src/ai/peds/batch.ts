@@ -1,3 +1,4 @@
+import { sampleGait } from "../../game/gait";
 import {
   Color,
   DynamicDrawUsage,
@@ -21,7 +22,12 @@ export { createPedestrianGeometry } from "./model";
 export interface PedestrianVisual {
   readonly state: PedestrianState;
   /** Optional held pose: seated, talking gesture, phone or camera raised (each 0…1). */
-  readonly pose?: { readonly sit: number; readonly talk: number; readonly photo: number };
+  readonly pose?: {
+    readonly sit: number;
+    readonly talk: number;
+    readonly photo: number;
+    readonly phone?: number;
+  };
 }
 
 export interface PedestrianSource {
@@ -78,7 +84,10 @@ function hashId(id: string): number {
     hash ^= id.charCodeAt(index);
     hash = Math.imul(hash, 16777619);
   }
-  return hash >>> 0;
+  // Mix the high bits too. Consecutive IDs otherwise share hair, hats and bags.
+  hash = Math.imul(hash ^ (hash >>> 16), 0x7feb352d);
+  hash = Math.imul(hash ^ (hash >>> 15), 0x846ca68b);
+  return (hash ^ (hash >>> 16)) >>> 0;
 }
 
 export function createPedestrianBatch(
@@ -95,10 +104,14 @@ export function createPedestrianBatch(
   const motion = new InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(
     DynamicDrawUsage,
   );
+  const legs = new InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(
+    DynamicDrawUsage,
+  );
+  geometry.setAttribute("pedLegs", legs);
   const styles = new InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(
     DynamicDrawUsage,
   );
-  const poses = new InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(
+  const poses = new InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(
     DynamicDrawUsage,
   );
   geometry.setAttribute("pedMotion", motion);
@@ -123,7 +136,10 @@ export function createPedestrianBatch(
   let instances = 0;
   let visible = true;
   let frame = 0;
-  const cycles = new Map<string, { phase: number; speed: number; frame: number }>();
+  const cycles = new Map<
+    string,
+    { phase: number; speed: number; frame: number; x: number; z: number; breath: number }
+  >();
 
   const metrics = (): PedestrianBatchMetrics => ({
     drawCalls: instances > 0 && visible ? 1 : 0,
@@ -165,10 +181,10 @@ export function createPedestrianBatch(
         }
         const hash = hashId(state.id);
         const scale = baseScale * (0.9 + (hash % 23) * 0.008);
-        const build = 0.84 + ((hash >>> 10) % 17) * 0.02;
+        const build = 0.85 + ((hash >>> 10) % 17) * 0.026;
         let cycle = cycles.get(state.id);
         if (!cycle) {
-          cycle = { phase: ((hash % 360) * Math.PI) / 180, speed: 0, frame };
+          cycle = { phase: (hash % 360) / 360, speed: 0, frame, x, z, breath: hash % 31 };
           cycles.set(state.id, cycle);
         }
         cycle.frame = frame;
@@ -176,19 +192,28 @@ export function createPedestrianBatch(
           state.activity === "idle" ? 0 : Math.hypot(state.velocity.x, state.velocity.z);
         cycle.speed += (speed - cycle.speed) * (1 - Math.exp(-9 * dt));
         const run = Math.min(1, Math.max(0, (cycle.speed - 1.8) / 1.5));
-        const amount = Math.min(1, cycle.speed / 1.2);
-        const rate = 1.65 * (1 - amount) + (2 * Math.PI * cycle.speed) / (1.38 + run * 0.58);
-        cycle.phase = (cycle.phase + rate * dt) % (2 * Math.PI);
-        const swing = Math.sin(cycle.phase);
-        if (state.activity === "stumble") motion.setXYZW(used, swing, 0.06, -1.35, -0.035);
+        const amount = Math.min(1, cycle.speed / 0.4);
+        // Use rendered displacement, including frames between simulation ticks.
+        // Changes in build or height must not change the world-space plant speed.
+        const distance = Math.min(0.7, Math.hypot(x - cycle.x, z - cycle.z));
+        cycle.x = x;
+        cycle.z = z;
+        cycle.breath += dt * (1.1 + (hash % 13) * 0.048);
+        const stride = 1.38 + run * 0.58;
+        cycle.phase = (cycle.phase + distance / (stride * scale)) % 1;
+        const gait = sampleGait(cycle.phase, stride, run);
+        const walking = state.activity === "stumble" ? 0 : amount;
+        legs.setXYZW(
+          used,
+          gait.left.hip * walking,
+          gait.left.knee * walking,
+          gait.right.hip * walking,
+          gait.right.knee * walking,
+        );
+        const idle = Math.sin(cycle.breath);
+        if (state.activity === "stumble") motion.setXYZW(used, idle, 0.06, -1.35, -0.035);
         else
-          motion.setXYZW(
-            used,
-            swing,
-            amount * (0.38 + run * 0.37),
-            run,
-            (1 - amount) * swing * 0.009 + amount * Math.abs(swing) * (0.025 + 0.065 * run),
-          );
+          motion.setXYZW(used, idle + (gait.swing - idle) * amount, amount, run, gait.bob * amount);
         const pose = pedestrian.pose;
 
         styles.setXYZW(
@@ -207,8 +232,15 @@ export function createPedestrianBatch(
           state.activity !== "stumble" &&
           !pose?.sit &&
           !pose?.photo &&
+          !pose?.phone &&
           options.holdUmbrella?.(hash, helper.matrix);
-        poses.setXYZ(used, pose?.sit ?? 0, holding ? -1 : (pose?.talk ?? 0), pose?.photo ?? 0);
+        poses.setXYZW(
+          used,
+          pose?.sit ?? 0,
+          holding ? -1 : (pose?.talk ?? 0),
+          pose?.photo ?? 0,
+          pose?.phone ?? 0,
+        );
         const tint = palette[hash % palette.length] ?? palette[0];
         if (tint) mesh.setColorAt(used, tint);
         used += 1;
@@ -217,7 +249,14 @@ export function createPedestrianBatch(
       mesh.count = used;
       instances = used;
       if (used > 0) {
-        for (const attribute of [motion, styles, poses, mesh.instanceMatrix, mesh.instanceColor]) {
+        for (const attribute of [
+          motion,
+          legs,
+          styles,
+          poses,
+          mesh.instanceMatrix,
+          mesh.instanceColor,
+        ]) {
           if (!attribute) continue;
           attribute.clearUpdateRanges();
           attribute.addUpdateRange(0, used * attribute.itemSize);

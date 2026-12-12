@@ -100,6 +100,7 @@ describe("Belém pavement and promenade", () => {
     const customers = life.agents().filter((a) => a.state.id.startsWith("belem-cafe"));
     expect(customers.filter((a) => a.pose?.sit)).toHaveLength(4);
     expect(customers.filter((a) => !a.pose?.sit)).toHaveLength(8);
+    expect(life.agents().some((actor) => actor.pose?.phone)).toBe(true);
     const umbrellas = createUmbrellas(24);
     const batch = createPedestrianBatch(life, { holdUmbrella: umbrellas.hold });
     umbrellas.begin(1);

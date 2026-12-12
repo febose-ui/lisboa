@@ -9,11 +9,14 @@ import preview from "../local-preview.json" with { type: "json" };
 
 const origin = process.env.LISBOA_ORIGIN ?? `http://${preview.host}:${preview.port}`;
 const output = process.argv.slice(2).find((arg) => !arg.startsWith("--")) ?? ".cache/play/realism";
+const quality = process.argv.find((arg) => arg.startsWith("--gfx="))?.slice(6) ?? "cinematic";
+assert(["cinematic", "balanced", "fast"].includes(quality));
+const benchmark = process.argv.includes("--districts");
 const sizeArg = process.argv.find((arg) => arg.startsWith("--size="))?.slice(7) ?? "1920x1080";
 const [width, height] = sizeArg.split("x").map(Number);
 await mkdir(output, { recursive: true });
 
-const views = [
+const cameras = [
   {
     name: "praca-overview",
     x: -11,
@@ -126,6 +129,21 @@ const views = [
   },
 ];
 
+const districts = new Set([
+  "praca-overview",
+  "baixa-cross",
+  "alfama-lane",
+  "bica-steep",
+  "belem-waterfront",
+]);
+const only = process.argv
+  .find((arg) => arg.startsWith("--only="))
+  ?.slice(7)
+  .split(",");
+const views = cameras.filter(
+  (view) => (!benchmark || districts.has(view.name)) && (!only || only.includes(view.name)),
+);
+assert(views.length, "No matching camera");
 const browser = await chromium.launch({
   args:
     process.platform === "darwin"
@@ -143,7 +161,7 @@ try {
     if (message.type() === "error") errors.push(`error: ${message.text()}`);
     else if (message.type() === "warning") warnings.push(`warning: ${message.text()}`);
   });
-  await page.goto(`${origin}/?world=lisbon&qa=1&gfx=cinematic&hour=15`);
+  await page.goto(`${origin}/?world=lisbon&qa=1&gfx=${quality}&hour=15`);
   await page.waitForFunction(
     () => document.querySelector("#game")?.dataset.state === "ready",
     null,
@@ -174,14 +192,18 @@ try {
     }, view);
     if (view.weather) await page.selectOption("#weather-mode", view.weather);
     else await page.selectOption("#weather-mode", "auto").catch(() => {});
-    await page.waitForTimeout(view.wait ?? 2600);
+    await page.waitForTimeout(benchmark ? 5000 : 2600);
     await page.evaluate(() => window.LisboaPerf.reset?.());
-    await page.waitForTimeout(1600);
+    await page.waitForTimeout(benchmark ? 3200 : 1600);
     const stats = await page.evaluate(() => {
       const snap = window.LisboaPerf.snapshot();
       const game = document.querySelector("#game");
       return {
         fps: +snap.fps.toFixed(1),
+        averageFps: +(1000 / snap.frameTimeMs.average).toFixed(2),
+        frames: snap.frames,
+        quality: game.dataset.graphics,
+        buffer: [game.querySelector("canvas").width, game.querySelector("canvas").height],
         p95Ms: +snap.frameTimeMs.p95.toFixed(2),
         draws: Math.round(snap.drawCallsPerFrame),
         triangles: Math.round(snap.trianglesPerFrame),
@@ -192,9 +214,12 @@ try {
         car: window.__lisboaQA.car,
       };
     });
-    await cleanCapture(true);
-    await canvas.screenshot({ path: join(output, `${view.name}.png`) });
-    await cleanCapture(false);
+    assert.equal(stats.quality.toLowerCase(), quality);
+    if (!process.argv.includes("--metrics-only")) {
+      await cleanCapture(true);
+      await canvas.screenshot({ path: join(output, `${view.name}.png`) });
+      await cleanCapture(false);
+    }
     rows.push({ name: view.name, ...stats });
     console.log(view.name, JSON.stringify(stats));
   }

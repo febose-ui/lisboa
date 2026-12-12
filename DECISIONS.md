@@ -136,3 +136,10 @@
 ## R9-F2 Procedural street realism stays instanced
 
 Catenary, roof clutter and facade detail are generated procedurally from existing route, terrain and facade data rather than baked into the streamed tiles. This preserves the original-art rule, keeps the 2,116 generated chunks unchanged, and costs only a small number of instanced or rebuilt local meshes. Unmapped ground in Lisbon's close urban core defaults to pavement because missing OSM landuse is absence of data, not evidence of a lawn.
+
+## R10 F5 Shared walking cycle
+
+The hero skeleton and the crowd shader use the same leg lengths and heel-strike phase.
+Compute joint angles once per visible person. The instanced shader bends both positions
+and normals. A second draw reuses the visible instance buffer for soft foot shadows.
+The clothing tint indices refer to the merged cloth group so changing a jacket preserves denim.
