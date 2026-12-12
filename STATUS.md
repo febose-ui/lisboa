@@ -23,6 +23,8 @@ keeps parked cars empty until driven, adds rear-end detail and gives the instanc
 occasional cap variant. Unit baseline is 874 passing tests plus one skip. See the
 [current handoff](docs/handoff-gta-lisbon.md) for checks and the archived reports.
 
+D3+ The waterfront now includes the Forno da Rosa counter and terrace, a pastry queue, a 15E shelter, runners, cyclists and evening promenade lamps.
+
 D14 `npm run playthrough` runs six fresh Chromium sessions and writes a [one-page report](screenshots/r8/d14/report.txt). The route and aerial Playwright checks now load real Lisbon data.
 
 D13 The first launch recommends a graphics setting. The static production build includes the generated terrain, route graph and simulation files. `npm run capture` records one minute from the game canvas.

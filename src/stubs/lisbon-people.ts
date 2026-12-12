@@ -1,3 +1,4 @@
+import { createBelemLife } from "./lisbon-belem-life";
 import { weatherFootfall } from "../game/forecast";
 import { createUmbrellas } from "./lisbon-umbrellas";
 import type { Camera, Scene } from "three";
@@ -53,6 +54,7 @@ export function createLisbonCrowd(
     );
   }
   const buskers = createBuskers(scene, streamer, terrain, clock);
+  const belem = createBelemLife(scene, streamer, terrain, clock, widths, square);
   // Gulls that follow the player along the whole river front, not only the
   // Praça: they circle over water near the focus and are recalled when left
   // behind (R7 C9).
@@ -93,6 +95,7 @@ export function createLisbonCrowd(
       *agents() {
         for (const crowd of crowds.values()) yield* crowd.agents();
         if (praca?.life) yield* praca.life.agents();
+        yield* belem.agents();
       },
     },
     { capacity, cullDistance: 205, holdUmbrella: umbrellas.hold },
@@ -118,6 +121,7 @@ export function createLisbonCrowd(
     *agents() {
       for (const crowd of crowds.values()) yield* crowd.agents();
       if (praca?.life) yield* praca.life.agents();
+      yield* belem.agents();
     },
     /** River gulls following the player along the Tagus, for QA. */
     get riverGulls() {
@@ -125,6 +129,7 @@ export function createLisbonCrowd(
     },
     /** Street musicians in Alfama, Baixa, Chiado and Bairro Alto (R7 C9). */
     buskers,
+    belem,
     /** The Praça do Comércio square life and birds, for QA. */
     get praca() {
       return praca;
@@ -249,6 +254,7 @@ export function createLisbonCrowd(
         weatherFootfall(clock.state.weather),
       );
       buskers.update(deltaSeconds, focus);
+      belem.update(deltaSeconds, focus, vehicles);
       gullFocus = focus;
       riverGulls.update(deltaSeconds);
       nextGullRecall -= deltaSeconds;
@@ -400,7 +406,7 @@ export function createLisbonCrowd(
           };
         });
       }
-      const musicians = [...buskers.obstacles()];
+      const musicians = [...buskers.obstacles(), ...belem.obstacles];
       const obstacles =
         parkedBoxes.length || musicians.length
           ? [...vehicles, ...parkedBoxes, ...musicians]

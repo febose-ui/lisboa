@@ -107,7 +107,8 @@ Earlier gameplay checks and the separate five-star pursuit use live traffic.
 | D11 The Almada approach                  | done  | `8dde59e`      |
 | D12 Controls, captions and accessibility | done  | `ad1c403`      |
 | D13 Offline build and cinematic capture  | done  | `4d57136`      |
-| D14 Browser playthrough                  | done  | `pending hash` |
+| D14 Browser playthrough                  | done  | `0cabbaa`      |
+| D3+ Belém street life                    | done  | `pending hash` |
 
 ## C14 runtime structure
 
@@ -317,6 +318,14 @@ All six passed in 1,217 seconds. Enter, walking, E and driving used real control
 
 [Browser evidence](screenshots/r8/d14/). Integrated checks passed lint, formatting and build. Vitest recorded 949 passed (949). Fixture, Lisbon and Bica recorded 1409/280/449 frames with zero console or page errors.
 
+## D3+ Belém street life
+
+The waterfront now includes the Forno da Rosa counter and terrace, a pastry queue, a 15E shelter, runners, cyclists and evening promenade lamps.
+
+`node tools/play/belem-life.mjs` checked nine views on the M4 at 59–60 fps with no browser errors. At 15:00 the plan added 12 café customers, seven at the shelter, seven runners and four cyclists to the existing promenade. Rain produced twenty umbrellas. The shelter is scenery. Boarding is available on the 28E. All 28 focused tests passed.
+
+[Browser evidence](screenshots/r8/belem-life/). Integrated checks passed lint, formatting and build. Vitest recorded 949 passed (949). Fixture, Lisbon and Bica recorded 1326/336/955 frames with zero console or page errors.
+
 ## Known issues
 
 - Lisbon smoke on SwiftShader is CPU-starved when run right after another smoke; rerun passes.
@@ -331,4 +340,4 @@ All six passed in 1,217 seconds. Enter, walking, E and driving used real control
 
 ## Next
 
-More Belém visitors, the fleet audit and shared-track signalling.
+D4 fleet and player vehicle verification.

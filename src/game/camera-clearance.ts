@@ -130,6 +130,7 @@ export function createDrivingView(runtime: GameRuntime) {
       clearance.begin(camera, centre, play.motor.spec.halfExtents.x, auditCamera);
       world.visitStreetProps(camera.position, centre, clearance.visit);
       garageSites?.visitSigns(clearance.visit);
+      runtime.crowd?.belem.visit(clearance.visit);
       interiors?.visitSigns(clearance.visit);
       if (auditCamera) {
         const eye = camera.position;
