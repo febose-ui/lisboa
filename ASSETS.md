@@ -198,3 +198,5 @@ models, textures, scans, photographs or recordings were added.
 R14 F9.3 adds no external assets; it tunes the original procedural bracket-lamp placement and analytic light-field shading.
 
 F9.4 reshapes the original procedural player and clothing. No new external assets.
+
+F9.5 uses original procedural car meshes and the existing paint and glass materials.

@@ -116,6 +116,15 @@ const cameras = [
     look: [-100, 2.45, -341],
   },
   {
+    name: "vehicle-front",
+    x: -8,
+    z: 33,
+    heading: 0.135,
+    drive: true,
+    eye: [-11.4, 1.25, 28.9],
+    look: [-8.3, 0.78, 33.0],
+  },
+  {
     name: "vehicle-close",
     x: -8,
     z: 33,

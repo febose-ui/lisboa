@@ -56,6 +56,34 @@ describe("sculpted car bodies", () => {
     });
   }
 
+  it("narrows the hatchback greenhouse and keeps the bumper ends inside the wings", () => {
+    const spec = vehicleSpec("hatchback");
+    const { group, roofY } = buildSculptedBody(spec, "hatchback", paint());
+    const { x, z } = spec.halfExtents;
+    const ground = roofY - 1.47;
+    let top = 0,
+      bottom = 0,
+      bumper = 0;
+    for (const mesh of group.children) {
+      if (!(mesh instanceof THREE.Mesh)) continue;
+      const pos = mesh.geometry.getAttribute("position");
+      for (let i = 0; i < pos.count; i++) {
+        const width = Math.abs(pos.getX(i)),
+          y = pos.getY(i);
+        if (mesh.material.name === "glass") {
+          if (y > roofY - 0.1) top = Math.max(top, width);
+          if (y < roofY - 0.45) bottom = Math.max(bottom, width);
+        }
+        if (mesh.material.name === "trim" && Math.abs(pos.getZ(i)) > z - 0.16 && y < ground + 0.42)
+          bumper = Math.max(bumper, width);
+      }
+    }
+    expect(top).toBeGreaterThan(x * 0.65);
+    expect(top).toBeLessThan(bottom * 0.91);
+    expect(bumper).toBeGreaterThan(x * 0.75);
+    expect(bumper).toBeLessThan(x * 0.9);
+  });
+
   it("brings commercial glazing out beyond the bevelled shell", () => {
     for (const type of ["bus", "van"] as const) {
       const spec = vehicleSpec(type);

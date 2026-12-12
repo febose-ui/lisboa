@@ -1,6 +1,75 @@
 # LISBOA engineering handoff
 
-## In progress
+## R20 carry review
+
+The session started on the primary checkout. R20 uses a new isolated branch from
+R19 at `f788f91`, which already includes the Dec 11 integration. The primary checkout
+stayed clean. Applied `r18.patch` with three-way merge and extracted `r18_untracked.tgz`.
+Only the board conflicted. Kept the R20 claim here and recorded the R18 work below.
+Used the extended R13 Lisbon output plus primary fixture and `npm ci`.
+
+Run from the R20 root. Keep the exports in both shells and check the port first.
+
+```sh
+export LISBOA_ORIGIN=http://127.0.0.1:5284 LISBOA_NO_HMR=1
+export LISBOA_SMOKE_ORIGIN="$LISBOA_ORIGIN" LISBOA_E2E_ORIGIN="$LISBOA_ORIGIN"
+npx vite --host 127.0.0.1 --port 5284 --strictPort
+# Second shell
+node tools/play/realism-review.mjs .cache/car --only=vehicle-front,vehicle-close
+node tools/play/realism-review.mjs .cache/day --only=baixa-cross,alfama-lane,belem-waterfront,player-portrait,storm-baixa,night-augusta
+node tools/play/starter.mjs .cache/opening
+node tools/play/story.mjs .cache/story
+```
+
+[Front and rear retest](screenshots/r20/car/realism-review.json) held 60 fps at
+1920×1080 Cinematic on Apple M4 with 16.8 ms p95. The inset bumper and grille now
+meet the body. The front wheel arch still has an angular black seam. The rear
+window is uniformly dark. Both the opening and story failures reproduced here.
+The real map click snapped to (−423, −44). Story reached €785 and stalled before
+boarding at Cais after six completions.
+
+F9.5 gates on R20 passed lint, format, build and default Vitest (1,027 passed,
+one skipped across 145 files after a crowd-test timeout under load). Fixture
+recorded 208 frames. SwiftShader timed out on Lisbon startup and Bica arrival.
+With `--gpu`, Lisbon and Bica passed at 1,802 and 1,799 frames, zero errors.
+
+### Art review before the next change
+
+[Daylight and weather frames](screenshots/r20/day/realism-review.json) put the
+portrait and all three day streets at 60 fps. The face is pinched below the eyes
+and the jacket shoulders are much wider than the hips. Baixa has a step across the
+junction where the cobbles should meet asphalt. Alfama has a basement roof level
+with the street, too much empty paving and identical clipped tree crowns. Belém
+needs better separation between the tower's stone courses in backlight. At night
+the same merchandise repeats behind adjacent doors. Night and storm averaged 54.29
+and 57.03 fps while other checks ran. Recheck in isolation. The storm frame clips
+the car because the probe explicitly overrides the eye and target. It cannot
+establish a chase-camera fault. Measure the moving bumper independently.
+
+## R18 review before F9.5
+
+R18 fast-forwarded from 99de22c to 58640c4, including F9.4 (b30ba81).
+No pending carry. Used the extended R8 Lisbon pack and primary fixture. Port 5173
+was free. Use the root commands below with both origins set to http://127.0.0.1:5173.
+
+The [front](screenshots/r18/before/vehicle-front.png) shows an exposed black dashboard
+bar, lamps colliding with the grille and square bumper ends hanging in space.
+The [rear](screenshots/r18/before/vehicle-close.png) has vertical glazing, a flat lid
+and a strong diagonal crease over the wheel. The revised player looks better in motion
+than in portrait. Fingers are still thin and the dark neck opening looks detached.
+Real Baixa streets would have lighter bounced shade and uninterrupted crossings.
+The raised kerb cuts across the road here. Alfama has a wide bare apron, ball-shaped
+tree crowns and a roof level with the footpath. The tower in Belém loses stone relief
+against the bright estuary. Night shopfronts repeat the same shelves and awnings.
+
+Metal keyboard runs at 1280×720 held 60 fps through the sampled sections of Bica,
+Baixa and Belém. The Alfama start met an obstacle within four metres. The Bica car
+was in frame at 58 km/h, but the storm Baixa shot cropped the bumper. The starter
+map click again selected (−423, −44), leaving the first delivery unfinished. The HUD
+points to a car 42 m away and a shop 607 m away at the same time. Neighbourhood,
+terminal, café, safe house and repaint passed.
+
+### Earlier one-shot checkout notes (historical)
 
 Use the existing `overnight/gta-lisbon-oneshot-20261212` worktree. The primary checkout
 is read-only. This branch fast-forwarded from `06e64d4` to R16/R17 `99de22c`. R15 evidence
@@ -837,6 +906,51 @@ Both [fixed views](screenshots/r16/player/realism-review.json) held 60 fps, p95 
 at 1080p Cinematic on M4. The [district sample](screenshots/r16/districts/realism-review.json)
 overlapped a production build and story run. Baixa averaged 54.88 fps there.
 
+## F9.5 Passenger-car front and glass
+
+Compare the [front before](screenshots/r18/before/vehicle-front.png) and
+[after](screenshots/r18/after/vehicle-front.png), and [rear before](screenshots/r18/before/vehicle-close.png)
+and [after](screenshots/r18/after/vehicle-close.png). The dashboard sits under the
+screen. The grille fits between the swept lamps. Shorter bumper corners turn into
+the wings. Glass and pillars narrow together under a crowned roof. Side panels
+still show a diagonal crease and the wheels look very dark against the pavement.
+
+From the repo root with the R18 server running, repeat the fixed views and benchmarks.
+
+```sh
+export LISBOA_ORIGIN=http://127.0.0.1:5173 LISBOA_NO_HMR=1
+export LISBOA_SMOKE_ORIGIN="$LISBOA_ORIGIN" LISBOA_E2E_ORIGIN="$LISBOA_ORIGIN"
+node tools/play/realism-review.mjs .cache/car --only=vehicle-front,vehicle-close
+node tools/play/realism-review.mjs .cache/cinematic --districts --metrics-only
+for q in balanced fast; do
+  node tools/play/realism-review.mjs .cache/$q --districts --metrics-only --gfx=$q --size=1280x720
+done
+```
+
+[Both car views](screenshots/r18/after/realism-review.json) averaged 60 fps with
+p95 16.8 ms, no browser errors. [Cinematic 1920×1080](screenshots/r18/cinematic/realism-review.json)
+on Apple M4 Metal, measured after a five-second settle, with no simultaneous drive.
+An earlier run overlapping the camera audit dipped to 57.16 in Alfama.
+
+| View   | Mean fps | p95 ms | Draws | Triangles |
+| ------ | -------: | -----: | ----: | --------: |
+| Praça  |       60 |   16.7 |   280 |    952575 |
+| Baixa  |       60 |   16.8 |   193 |    596583 |
+| Alfama |       60 |   16.7 |   154 |    439653 |
+| Bica   |    59.69 |   16.7 |   115 |    325962 |
+| Belém  |       60 |   16.8 |    79 |    239186 |
+
+[Balanced](screenshots/r18/balanced/realism-review.json) and
+[Fast](screenshots/r18/fast/realism-review.json) averaged 60 fps across all five
+at 1280×720. This is a reduced-resolution M4 check. No older GPU was available.
+
+The pre-change chase cleared five stars after 58 seconds in Alfama and passed the
+repaint escape. Prata, Augusta and Ouro passed 4,369 camera samples with no
+centre occlusion, missing frames or recoveries. Story completed six chapters and
+then stalled at the Cais objective. From São Vicente, landing at (−801, 326)
+put the player in water and sent them to (−814, 273). The gangway misses the marked
+landing. The old QA check at (−798, 328) landed on the edge and missed the fault.
+
 ## Known issues
 
 - Lisbon smoke on SwiftShader is CPU-starved when run right after another smoke; rerun passes.
@@ -850,4 +964,4 @@ overlapped a production build and story run. Baixa averaged 54.88 fps there.
 
 ## Next
 
-Continue the F9 play/polish loop from the fixed R13 views. The next promising defects are character close-up proportions, the remaining simplified vehicle front/pillar shapes, and any chase-camera artefacts found while driving rather than standing still. Fast still shortens the distant skyline; validate that tradeoff on a genuinely lower-end GPU when one is available.
+Connect the Cais gangway to the marked landing and test both story arcs. Resolve opening guidance, map targeting and the compressed chase view. Fast still shortens the distant skyline; validate that tradeoff on a genuinely lower-end GPU when one is available.

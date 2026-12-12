@@ -1,5 +1,7 @@
 # LISBOA status
 
+F9.5 reshapes passenger-car glass, pillars, grille, lamps and bumper returns. Both fixed views averaged 60 fps at 1080p Cinematic on M4. The story audit exposed a gap between the north-bank gangway and the Cais ferry landing.
+
 F9.4 adjusts the player silhouette, eyes, collar and satchel. Both 1080p portrait views held 60 fps on M4.
 
 The playable real-data preview is served at `http://127.0.0.1:5173/`. It opens at the title screen. `/?world=lisbon` starts at Praça do Comércio with street and city views.

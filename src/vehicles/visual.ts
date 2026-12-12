@@ -153,7 +153,7 @@ function makePaint(spec: VehicleSpec): Paint {
     glass: reflective(
       new THREE.MeshStandardMaterial({
         color: spec.glassColor,
-        roughness: 0.08,
+        roughness: 0.22,
         metalness: 0.04,
         transparent: true,
         opacity: 0.76,

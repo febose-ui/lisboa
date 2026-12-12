@@ -196,3 +196,9 @@ real-time lights; dense streets need broad warm coverage more than exact shadowe
 and the 60 fps budget leaves no room for hundreds of dynamic lights.
 
 F9.4 applies head proportions to every head-bound piece before skin binding to preserve alignment during animation.
+
+## F9.5 Passenger-car proportions
+
+Apply inward rake in chassis space after material batching. This keeps the roof,
+glass and pillars aligned while the centre of the windscreen stays on the wiper
+plane. Swept fittings share the existing materials and leave collision extents alone.

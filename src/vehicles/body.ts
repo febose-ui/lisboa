@@ -85,8 +85,9 @@ function box(
   size: [number, number, number],
   position: [number, number, number],
   rotationX = 0,
+  across = 1,
 ) {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material);
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size, across), material);
   mesh.position.set(...position);
   mesh.rotation.x = rotationX;
   group.add(mesh);
@@ -223,7 +224,7 @@ function buildCarCabin(spec: VehicleSpec, paint: SculptedPaint, sedan: boolean):
   const width = hx * 2;
   // Dashboard, centre console, pedal bulkhead and two seats. Portugal drives on
   // the right, so the driver sits on the left (local −X).
-  box(cabin, paint.trim, [width * 0.76, 0.18, 0.28], [0, belt + 0.03, -hz * 0.38]);
+  box(cabin, paint.trim, [width * 0.74, 0.14, 0.24], [0, belt - 0.015, -hz * 0.275]);
   box(cabin, paint.trim, [0.18, 0.16, hz * 0.52], [0, belt - 0.18, hz * 0.03]);
   box(cabin, paint.trim, [width * 0.68, 0.26, 0.12], [0, belt - 0.11, -hz * 0.28]);
   for (const side of [-1, 1]) {
@@ -338,6 +339,8 @@ function buildCar(
     paint.roof,
     [width * 0.84, 0.05, roofRear - roofFront],
     [0, roof, (roofFront + roofRear) / 2],
+    0,
+    6,
   );
 
   const rearGlassTopZ = roofRear + 0.035;
@@ -377,13 +380,13 @@ function buildCar(
 
   for (const side of [-1, 1]) {
     const x = side * width * 0.43;
-    box(group, paint.body, [0.035, roof - belt, 0.06], [x, (roof + belt) / 2, hz * 0.18]);
+    box(group, paint.trim, [0.038, roof - belt, 0.078], [x, (roof + belt) / 2, hz * 0.18]);
     const aLength = Math.hypot(roofFront - screenFoot, roof - belt);
     const aPitch = Math.atan2(roofFront - screenFoot, roof - belt);
     box(
       group,
       paint.body,
-      [0.035, aLength, 0.055],
+      [0.049, aLength, 0.073],
       [x, (roof + belt) / 2, (roofFront + screenFoot) / 2],
       aPitch,
     );
@@ -392,7 +395,7 @@ function buildCar(
     box(
       group,
       paint.body,
-      [0.04, cLength, 0.085],
+      [0.058, cLength, sedan ? 0.108 : 0.14],
       [x, (roof + belt) / 2, (roofRear + screenRear) / 2],
       cPitch,
     );
@@ -408,12 +411,18 @@ function buildCar(
       [0.008, 0.016, hz * 1.16],
       [side * (hx + 0.014), belt - 0.168, hz * 0.04],
     );
-    // Mirrors.
+    // Seat the mirror on a short black stalk above the shoulder.
+    box(
+      group,
+      paint.trim,
+      [0.16, 0.036, 0.055],
+      [side * hx * 0.95, belt + 0.075, screenFoot + 0.22],
+    );
     box(
       group,
       paint.body,
       [0.16, 0.09, 0.12],
-      [side * (hx + 0.05), belt + 0.05, screenFoot + 0.18],
+      [side * (hx + 0.05), belt + 0.105, screenFoot + 0.22],
     );
     // Door shut line and handle.
     box(
@@ -436,11 +445,30 @@ function buildCar(
   // the nominal nose and tail, so fittings sit on that skin rather than inside it.
   const nose = -hz - (classic ? 0.052 : 0.09);
   const tail = hz + (classic ? 0.052 : 0.09);
-  box(group, paint.trim, [width * 1.02, 0.22, 0.14], [0, groundY + 0.3, nose + 0.05]);
-  box(group, paint.trim, [width * 1.02, 0.22, 0.14], [0, groundY + 0.3, tail - 0.05]);
-  box(group, paint.trim, [width * 0.42, 0.12, 0.04], [0, groundY + 0.56, nose - 0.01]);
-  box(group, paint.chrome, [width * 0.44, 0.018, 0.045], [0, groundY + 0.62, nose - 0.012]);
-  box(group, paint.accent, [0.42, 0.1, 0.02], [0, groundY + 0.3, nose - 0.03]);
+  // Keep the plate area straight and return the corners into the tapered wings.
+  for (const end of [-1, 1]) {
+    const span = hx * (1 - (end < 0 ? frontTaper : rearTaper) - 0.026);
+    const face = end < 0 ? nose : tail;
+    const bumper = box(
+      group,
+      paint.trim,
+      [span * 2, 0.135, 0.16],
+      [0, groundY + 0.31, face - end * 0.048],
+      0,
+      8,
+    );
+    const pos = bumper.geometry.getAttribute("position");
+    for (let i = 0; i < pos.count; i++) {
+      const t = Math.max(0, Math.abs(pos.getX(i)) / span - 0.5) * 2;
+      pos.setZ(i, pos.getZ(i) - end * 0.072 * t * t);
+      pos.setY(i, pos.getY(i) + 0.025 * t);
+    }
+    bumper.geometry.computeVertexNormals();
+  }
+  box(group, paint.trim, [width * 0.335, 0.132, 0.036], [0, groundY + 0.56, nose + 0.004]);
+  for (const y of [0.53, 0.565, 0.6])
+    box(group, paint.chrome, [width * 0.31, 0.009, 0.012], [0, groundY + y, nose - 0.017]);
+  box(group, paint.accent, [0.42, 0.1, 0.02], [0, groundY + 0.31, nose - 0.039]);
   box(group, paint.accent, [0.42, 0.1, 0.02], [0, groundY + 0.5, tail + 0.01]);
   // Rear spoiler lip over the screen, and a tailgate handle.
   if (!sedan) {
@@ -465,10 +493,10 @@ function buildCar(
   const headlights: THREE.Mesh[] = [];
   const taillights: THREE.Mesh[] = [];
   for (const side of [-1, 1]) {
-    const headX = side * hx * 0.64;
+    const headX = side * hx * 0.594;
     // Dark bezels make the lenses read as inset fittings rather than glowing
     // rectangles stuck onto the body. Forward is −Z, so smaller z is outward.
-    box(group, paint.trim, [0.46, 0.17, 0.028], [headX, groundY + 0.62, nose + 0.006]);
+    box(group, paint.trim, [0.405, 0.156, 0.074], [headX, groundY + 0.62, nose + 0.028]);
     if (classic) {
       headlights.push(
         box(group, paint.headlight, [0.383, 0.127, 0.022], [headX, groundY + 0.62, nose - 0.012]),
@@ -489,8 +517,13 @@ function buildCar(
         ),
       );
     // Indicator below each headlamp.
-    box(group, paint.accent, [0.14, 0.05, 0.03], [side * hx * 0.72, groundY + 0.47, nose - 0.01]);
-    const tailX = side * hx * 0.7;
+    box(
+      group,
+      paint.accent,
+      [0.13, 0.036, 0.03],
+      [side * hx * 0.72, groundY + 0.482, nose - 0.006],
+    );
+    const tailX = side * hx * 0.674;
     const tailY = sedan ? belt - 0.12 : belt - 0.2;
     box(group, paint.trim, [0.35, 0.18, 0.03], [tailX, tailY, tail - 0.002]);
     taillights.push(
@@ -505,12 +538,37 @@ function buildCar(
       group,
       paint.taillight,
       [0.16, 0.04, 0.02],
-      [side * hx * 0.78, groundY + 0.33, tail + 0.03],
+      [side * hx * 0.55, groundY + 0.33, tail + 0.033],
     );
   }
   const cabin = buildCarCabin(spec, paint, sedan);
   group.add(cabin);
   mergeByMaterial(group, new Set([cabin]));
+  // Work in chassis coordinates after batching, so glass, trim and all three
+  // pillars share the same inward rake. Leave the wiper plane and cabin intact.
+  for (const mesh of group.children) {
+    if (!(mesh instanceof THREE.Mesh)) continue;
+    const geometry: THREE.BufferGeometry = mesh.geometry;
+    const pos = geometry.getAttribute("position");
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i),
+        y = pos.getY(i),
+        z = pos.getZ(i);
+      const rise = THREE.MathUtils.clamp((y - belt) / (roof - belt), 0, 1);
+      const edge = Math.abs(x) / hx;
+      pos.setX(i, x * (1 - (classic ? 0.06 : 0.14) * rise));
+      if (mesh.material === paint.roof && y > roof - 0.04)
+        pos.setY(i, y + 0.034 * (1 - (edge / 0.84) ** 2));
+      if (z < -hz && y > groundY + 0.51 && mesh.material !== paint.body) {
+        // Sweep the outer edge of each lens and its surround up the wing.
+        const sweep = Math.max(0, edge - 0.35);
+        pos.setY(i, y + sweep * 0.105);
+        pos.setZ(i, z + sweep * (classic ? 0.04 : 0.115));
+      }
+    }
+    geometry.computeVertexNormals();
+    geometry.computeBoundingSphere();
+  }
   return { group, cabin, headlights, taillights, roofY: roof };
 }
 

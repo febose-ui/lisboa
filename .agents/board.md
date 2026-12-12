@@ -4,6 +4,7 @@
 
 | Owner | Time | Scope |
 | --- | --- | --- |
+| Overnight lead (R20) | 2026-12-12 20:24 | R20 only, carry, visuals, gameplay, QA and docs |
 | One-shot lead (overnight/gta-lisbon-oneshot-20261212) | 2026-12-12 19:48 | whole game, release pass |
 | Overnight lead (R16) | 2026-12-12 19:25 | R16 worktree only, R15 carry, F9 art, gameplay, QA, docs |
 | Overnight lead (R15, `overnight/gta-lisbon-dec12-r15`) | 2026-12-12 19:02 | R15 worktree only, F9 visual defects, first-twenty-minute game feel, runtime, rendering, gameplay, QA and docs |
@@ -161,3 +162,5 @@
 - Sol (2026-12-10 22:31) ran the visual fidelity pass and committed the outstanding integration layer. A bare-earth post-pass over all 4,232 chunks, reversible from `.cache/lisbon/dsm-chunks`, removed the Baixa mounds. Added Cinematic/Balanced/Fast post-processing, the Lisbon plaster palette with surveyed OSM colours, calçada setts, tighter shadows, a night and dusk street glow and the D. José I monument. Build, lint, formatting, 627 tests and three 30-second smokes passed. Metal GPU screenshots were clean. Next: DGT LiDAR MDT-2m and orthophotos (these need a DGT login), original or CC0 character and vehicle models, Overture footprints and Sete Colinas control parity (waypoint travel, headlights, flip, look-back, bicycles).
 
 - Sol added sculpted vehicles with reflections and lamps, a jointed and clothed player rig, the meshed-road splat fix and the Sete Colinas control parity (T waypoint travel, B reset, X look behind, L headlights). Build, lint, formatting, 628 tests and the three 30-second smokes passed (863, 716 and 682 frames). The Metal Chromium travel check reached (−728, −3040) driving and on foot. Next: pedestrian models, Overture footprints, and DGT MDT-2m and ORTOS once the user supplies a DGT login.
+
+- R20 recovered R18 vehicle geometry and review. Verified 1,027 tests, one skip and three smokes (city on Metal). Next fix Cais arrival.
