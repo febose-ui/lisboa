@@ -1,4 +1,5 @@
-import type { GeoArea, RoadClass, Vec2, WorldChunk } from "../contracts";
+import { tagusHorizon } from "../world/env/tagus-horizon";
+import type { BoundsXZ, GeoArea, RoadClass, Vec2, WorldChunk } from "../contracts";
 import { roadProfile } from "../world/roads/profile";
 
 /**
@@ -172,14 +173,17 @@ export interface MinimapTiles {
 }
 
 export function createMinimapTiles(loaded: () => Iterable<WorldChunk>): MinimapTiles {
-  const cache = new Map<WorldChunk, { canvas: HTMLCanvasElement; used: number }>();
+  const cache = new Map<
+    WorldChunk,
+    { canvas: HTMLCanvasElement; used: number; water?: BoundsXZ }
+  >();
   let frame = 0;
 
   function tile(chunk: WorldChunk) {
     const hit = cache.get(chunk);
     if (hit) {
       hit.used = frame;
-      return hit.canvas;
+      return hit;
     }
     const { minX, minZ, maxX, maxZ } = chunk.bounds;
     const canvas = document.createElement("canvas");
@@ -189,15 +193,17 @@ export function createMinimapTiles(loaded: () => Iterable<WorldChunk>): MinimapT
     if (!context) return undefined;
     context.scale(TILE_PX_PER_M, TILE_PX_PER_M);
     context.translate(-minX, -minZ);
-    paintMinimapTile(context, chunk);
-    cache.set(chunk, { canvas, used: frame });
+    const surface = tagusHorizon(chunk);
+    paintMinimapTile(context, surface);
+    const entry = { canvas, used: frame, water: surface !== chunk ? surface.bounds : undefined };
+    cache.set(chunk, entry);
     if (cache.size > MAX_TILES) {
       let oldest: WorldChunk | undefined;
       for (const [key, value] of cache)
         if (!oldest || value.used < cache.get(oldest)!.used) oldest = key;
       if (oldest) cache.delete(oldest);
     }
-    return canvas;
+    return entry;
   }
 
   return {
@@ -218,8 +224,15 @@ export function createMinimapTiles(loaded: () => Iterable<WorldChunk>): MinimapT
           if (painted > 0) continue;
           painted++;
         }
-        const canvas = tile(chunk);
-        if (canvas) context.drawImage(canvas, minX, minZ, maxX - minX, maxZ - minZ);
+        const entry = tile(chunk);
+        if (!entry) continue;
+        // Continue the river beneath the radar rim without increasing the
+        // backing canvas size or stretching any mapped streets.
+        if (entry.water) {
+          context.fillStyle = MINIMAP_COLOURS.water;
+          context.fillRect(minX, minZ, entry.water.maxX - minX, entry.water.maxZ - minZ);
+        }
+        context.drawImage(entry.canvas, minX, minZ, maxX - minX, maxZ - minZ);
       }
     },
   };

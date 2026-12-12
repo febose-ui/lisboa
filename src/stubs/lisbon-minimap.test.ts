@@ -1,8 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { GeoArea, WorldChunk } from "../contracts";
 import { makeArea, makeChunk, makeRoad } from "../world/terrain/test-helpers";
 import { chunkBounds } from "../contracts";
-import { MINIMAP_COLOURS, minimapAreaFill, paintMinimapTile } from "./lisbon-minimap";
+import {
+  createMinimapTiles,
+  MINIMAP_COLOURS,
+  minimapAreaFill,
+  paintMinimapTile,
+} from "./lisbon-minimap";
 
 /** Records the colour of every fill and stroke a tile paints. */
 function recorder() {
@@ -83,4 +88,31 @@ describe("Lisbon minimap tiles (R7 C7)", () => {
     expect(avenue!.width).toBeGreaterThan(lane!.width);
     expect(strokes.indexOf(avenue!)).toBeGreaterThan(strokes.indexOf(lane!));
   });
+});
+
+it("continues the offshore fill past the radar rim without increasing the tile allocation", () => {
+  const tile = recorder().context;
+  const canvas = {
+    width: 0,
+    height: 0,
+    getContext: () => Object.assign(tile, { scale: vi.fn(), translate: vi.fn() }),
+  };
+  const ctx = Object.assign(recorder().context, { fillRect: vi.fn(), drawImage: vi.fn() });
+  const chunk: WorldChunk = {
+    ...makeChunk("5,6", { bounds: chunkBounds(5, 6), columns: 2, rows: 2, samples: [0, 0, 0, 0] }),
+    water: [makeArea("relation/22661194", { natural: "water" }, 1250, 1500, 1470, 1750)],
+  };
+  vi.stubGlobal("document", { createElement: () => canvas });
+  try {
+    const radar = createMinimapTiles(() => [chunk]);
+    for (let i = 0; i < 2; i++) radar.draw(ctx, { x: 1430, z: 1700 }, 120);
+    expect(canvas.width).toBe(300);
+    expect(canvas.height).toBe(300);
+    expect(ctx.fillRect).toHaveBeenCalledTimes(2);
+    expect(ctx.fillStyle).toBe(MINIMAP_COLOURS.water);
+    expect(ctx.fillRect).toHaveBeenCalledWith(1250, 1500, 970, 250);
+    expect(ctx.drawImage).toHaveBeenCalledWith(canvas, 1250, 1500, 250, 250);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

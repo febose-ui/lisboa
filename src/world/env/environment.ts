@@ -1,3 +1,4 @@
+import { tagusHorizon } from "./tagus-horizon";
 import * as THREE from "three";
 import { createWeatherDetailTexture } from "./weather-detail";
 import { dayOfYearFromClock, solarPosition, sunLight, type SolarPosition } from "./solar";
@@ -225,11 +226,12 @@ export class TagusEnvironment {
   attachChunk(chunk: WorldChunk): WaterGeometryStats | undefined {
     if (this.disposed) return undefined;
     this.detachChunk(chunk.id);
-    this.loadedChunks.set(chunk.id, chunk);
+    const surface = tagusHorizon(chunk);
+    this.loadedChunks.set(chunk.id, surface);
     this.shoreDirty = true;
     if (chunk.water.length === 0) return undefined;
 
-    const built = buildChunkWaterGeometry(chunk, { waterLevel: this.waterLevel });
+    const built = buildChunkWaterGeometry(surface, { waterLevel: this.waterLevel });
     if (built.stats.triangles === 0) {
       built.geometry.dispose();
       return built.stats;

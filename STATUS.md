@@ -23,6 +23,8 @@ keeps parked cars empty until driven, adds rear-end detail and gives the instanc
 occasional cap variant. Unit baseline is 874 passing tests plus one skip. See the
 [current handoff](docs/handoff-gta-lisbon.md) for checks and the archived reports.
 
+E5 The ferry view and radar agree at the east and south limits of the Tagus. The green terrain strip no longer cuts across either excursion.
+
 E4 Ferries board within 30 m of a usable quay. The two scenic loops disclose the return pier in English and Portuguese. Story markers now lead to the quay, and April Crossing places its gates in the southbound carriageway.
 
 E3 The Tagus fleet now has two decks, seating, lit cabins, passengers and an animated wake. Q switches between the bow and an exterior view.

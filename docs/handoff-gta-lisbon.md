@@ -113,7 +113,8 @@ Earlier gameplay checks and the separate five-star pursuit use live traffic.
 | E1 Shared rails on the 28E               | done  | `06fc339`      |
 | E2 Remapped actions in play              | done  | `5f4ca8b`      |
 | E3 Tagus ferry and bow view              | done  | `6cf3364`      |
-| E4 Quays and bridge checkpoints          | done  | `pending hash` |
+| E4 Quays and bridge checkpoints          | done  | `42a0679`      |
+| E5 Open water at the map edge            | done  | `pending hash` |
 
 ## C14 runtime structure
 
@@ -373,6 +374,14 @@ Ferries board within 30 m of a usable quay. The two scenic loops disclose the re
 
 [Browser evidence](screenshots/r8/e4/). Integrated checks passed lint, formatting and build. Vitest recorded 961 passed (961). Fixture, Lisbon and Bica recorded 1302/329/752 frames with zero console or page errors.
 
+## E5 Open water at the map edge
+
+The ferry view and radar agree at the east and south limits of the Tagus. The green terrain strip no longer cuts across either excursion.
+
+`node tools/play/round-trips.mjs docs/screenshots/r8/e5` verified the English and Portuguese runs in Metal Chromium, both F returns and the radar. Compare [east before](screenshots/r8/e4/barreiro-offshore.jpg) and [after](screenshots/r8/e5/barreiro-offshore.jpg), [south before](screenshots/r8/e4/trafaria-offshore.jpg) and [after](screenshots/r8/e5/trafaria-offshore.jpg). The mesh retains one draw per water tile. The radar still allocates a 300 × 300 tile. Tests cover attach, detach, foam mask, rejection of non-rectangular land boundaries and cache reuse. Before the radar change the Cacilhas probe recorded 60/59 fps by day/night at Balanced and 42/56 calls with no errors, and all six E2E cases passed.
+
+[Browser evidence](screenshots/r8/e5/). Integrated checks passed lint, formatting and build. Vitest recorded 966 passed (966). Fixture, Lisbon and Bica recorded 1727/329/770 frames with zero console or page errors.
+
 ## Known issues
 
 - Lisbon smoke on SwiftShader is CPU-starved when run right after another smoke; rerun passes.
@@ -386,4 +395,4 @@ Ferries board within 30 m of a usable quay. The two scenic loops disclose the re
 
 ## Next
 
-Repair the false offshore strip in the Tagus rendering without changing the mapped shore.
+Open a walking route from the ferry arrival through Cacilhas terminal.

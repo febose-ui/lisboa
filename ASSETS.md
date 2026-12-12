@@ -166,3 +166,5 @@ E1 derives shared-track intervals from the existing ODbL 28E alignment. Regenera
 E2 includes original Portuguese and English prompts and viewport captures.
 
 E3 adds original procedural vessel, passenger and wake art. All colours, shapes and foam noise are authored in code.
+
+E5 uses existing OpenStreetMap river relation 22661194. The extra 750 m is a visual continuation beyond the survey cut, with no added roads or destinations.

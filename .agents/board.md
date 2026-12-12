@@ -14,8 +14,12 @@
 | Lead (R8 crowd) | 2026-12-12 08:36 | src/ai/peds, photographer pose and fleet capture |
 | Lead (R8 controls) | 2026-12-12 08:55 | src/player, game, missions, HUD, input hints and browser checks |
 | Lead (R8 ferry) | 2026-12-12 08:59 | src/transit/lisbon, game camera and ferry playthrough |
+| Lead (R8 river) | 2026-12-12 09:17 | src/world/env, offshore renderer and route checks |
+| Lead (R8 radar) | 2026-12-12 09:19 | src/stubs/lisbon-minimap and matching tests |
 
 ## Handoff log
+
+- R8 (2026-12-12 09:26) E5 Open water at the map edge. Integrated checks passed lint, formatting and build. Vitest recorded 966 passed (966). Fixture, Lisbon and Bica recorded 1727/329/770 frames with zero console or page errors. Open a walking route from the ferry arrival through Cacilhas terminal.
 
 - R8 (2026-12-12 09:17) E4 Quays and bridge checkpoints. Integrated checks passed lint, formatting and build. Vitest recorded 961 passed (961). Fixture, Lisbon and Bica recorded 1302/329/752 frames with zero console or page errors. Repair the false offshore strip in the Tagus rendering without changing the mapped shore.
 
