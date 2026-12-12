@@ -106,7 +106,8 @@ Earlier gameplay checks and the separate five-star pursuit use live traffic.
 | D10 Radio and district sound             | done  | `236d0c1`      |
 | D11 The Almada approach                  | done  | `8dde59e`      |
 | D12 Controls, captions and accessibility | done  | `ad1c403`      |
-| D13 Offline build and cinematic capture  | done  | `pending hash` |
+| D13 Offline build and cinematic capture  | done  | `4d57136`      |
+| D14 Browser playthrough                  | done  | `pending hash` |
 
 ## C14 runtime structure
 
@@ -306,6 +307,16 @@ The first launch recommends a graphics setting. The static production build incl
 
 [Browser evidence](screenshots/r8/d13/). Integrated checks passed lint, formatting and build. Vitest recorded 949 passed (949). Fixture, Lisbon and Bica recorded 1176/150/307 frames with zero console or page errors.
 
+## D14 Browser playthrough
+
+`npm run playthrough` runs six fresh Chromium sessions and writes a [one-page report](screenshots/r8/d14/report.txt). The route and aerial Playwright checks now load real Lisbon data.
+
+With generated packs installed, run `npm ci`, `npx playwright install chromium` and `npm run playthrough`. An existing game at 127.0.0.1:5173 is reused. Otherwise the command opens and closes its own Vite server. Default output is `test-results/playthrough/`.
+
+All six passed in 1,217 seconds. Enter, walking, E and driving used real controls. A map click and T completed Dispatch at Dawn (€75). The five-star pursuit ended after 54 s in hiding. Café, safe house, garage and the accelerated Cacilhas ferry passed. The closed-road physics drive covered 6,548 m with no recovery, p99 16.8 ms, one zero-contact sample and a 100 ms worst frame during concurrent checks. Eight city stops over 617 seconds recorded zero failures or page errors. The longest stationary traffic sample was 38 s and the longest pedestrian hold was 10 s. All six Playwright e2e tests passed without skips.
+
+[Browser evidence](screenshots/r8/d14/). Integrated checks passed lint, formatting and build. Vitest recorded 949 passed (949). Fixture, Lisbon and Bica recorded 1409/280/449 frames with zero console or page errors.
+
 ## Known issues
 
 - Lisbon smoke on SwiftShader is CPU-starved when run right after another smoke; rerun passes.
@@ -320,4 +331,4 @@ The first launch recommends a graphics setting. The static production build incl
 
 ## Next
 
-D14 regression checks and the Belém, vehicle and transit follow-ups.
+More Belém visitors, the fleet audit and shared-track signalling.

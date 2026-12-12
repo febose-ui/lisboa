@@ -29,6 +29,8 @@ try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   page.setDefaultTimeout(60_000);
   const errors = [];
+  if (process.env.LISBOA_NO_HMR)
+    await page.routeWebSocket(origin.replace(/^http/, "ws") + "/**", () => {});
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (message) => {
     if (message.type() === "error") errors.push(message.text());

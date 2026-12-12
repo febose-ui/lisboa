@@ -15,6 +15,8 @@
 
 ## Handoff log
 
+- R8 (2026-12-12 08:54) D14 Browser playthrough. Integrated checks passed lint, formatting and build. Vitest recorded 949 passed (949). Fixture, Lisbon and Bica recorded 1409/280/449 frames with zero console or page errors. More Belém visitors, the fleet audit and shared-track signalling.
+
 - R8 (2026-12-12 08:54) D13 Offline build and cinematic capture. Integrated checks passed lint, formatting and build. Vitest recorded 949 passed (949). Fixture, Lisbon and Bica recorded 1176/150/307 frames with zero console or page errors. D14 regression checks and the Belém, vehicle and transit follow-ups.
 
 - R8 (2026-12-12 08:37) D12 Controls, captions and accessibility. Integrated checks passed lint, formatting and build. Vitest recorded 949 passed (949). Fixture, Lisbon and Bica recorded 1331/183/497 frames with zero console or page errors. D13 packaging and D14 regression checks.

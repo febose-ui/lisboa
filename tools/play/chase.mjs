@@ -29,6 +29,8 @@ const say = (line) => {
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   const errors = [];
+  if (process.env.LISBOA_NO_HMR)
+    await page.routeWebSocket(origin.replace(/^http/, "ws") + "/**", () => {});
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
     if (message.type() === "error") errors.push(message.text());

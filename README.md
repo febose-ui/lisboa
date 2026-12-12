@@ -119,7 +119,12 @@ With Vite running, open `http://127.0.0.1:5173/demo/terrain.html` to view the Mo
 
 ## QA and performance
 
-Install Chromium with `npx playwright install chromium`.
+Install Chromium with `npx playwright install chromium`. From a checkout with the two
+generated world packs, run `npm run playthrough`. It reuses the shared local server or
+starts and closes Vite itself. Each stage gets a fresh browser. The report, logs and images
+are in `test-results/playthrough/`. The starter uses real controls and map travel. Later
+checks use QA staging, a scheduled ferry advance, a closed-road autopilot drive and a
+ten-minute real-time city tour. Any failed stage sets a failing exit status.
 
 `npm run capture -- test-results/lisboa.webm` records a 60-second pass over the Praça
 from the game canvas, with no desktop or page overlay. With port 5173 free it uses

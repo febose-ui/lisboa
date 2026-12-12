@@ -40,6 +40,8 @@ const browser = await chromium.launch({
 const report = { minutes, stops: [], failures: [], errors: [] };
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  if (process.env.LISBOA_NO_HMR)
+    await page.routeWebSocket(origin.replace(/^http/, "ws") + "/**", () => {});
   page.on("pageerror", (error) => report.errors.push(error.message));
   page.on("console", (message) => {
     if (message.type() === "error") report.errors.push(message.text());
@@ -57,8 +59,8 @@ try {
   const t0 = Date.now();
   for (const [name, x, z, heading, hour] of stops) {
     await page.evaluate(
-      ([x, z, heading, hour]) => {
-        window.__lisboaQA.teleport(x, z, heading, false);
+      async ([x, z, heading, hour]) => {
+        await window.__lisboaQA.teleport(x, z, heading, false);
         window.__lisboaQA.setHour(hour);
       },
       [x, z, heading, hour],

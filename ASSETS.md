@@ -154,3 +154,5 @@ D11 uses © OpenStreetMap contributors (ODbL, 12 December 2026 Almada extract, w
 D12 uses original radar symbols and bilingual labels.
 
 D13 uses an original camera path and game-only footage. The capture script writes map attribution into indexed WebM files when FFmpeg is installed.
+
+D14 includes game-only ferry captures with existing map attribution.

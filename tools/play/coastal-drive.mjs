@@ -29,6 +29,8 @@ try {
   page = await browser.newPage({
     viewport: benchmark ? { width: 1440, height: 900 } : { width: 960, height: 540 },
   });
+  if (process.env.LISBOA_NO_HMR)
+    await page.routeWebSocket(origin.replace(/^http/, "ws") + "/**", () => {});
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
     if (message.type() === "error") errors.push(message.text());

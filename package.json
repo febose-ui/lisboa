@@ -10,6 +10,7 @@
     "dev": "vite",
     "preview": "vite preview",
     "capture": "node tools/play/capture.mjs",
+    "playthrough": "node tools/play/playthrough.mjs",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
     "lint": "eslint .",

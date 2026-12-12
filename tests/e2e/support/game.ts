@@ -46,6 +46,14 @@ export async function bootGame(page: Page, path = "/?world=fixture"): Promise<vo
   );
 }
 
+/** The city loads the graph lazily on the first map or phone request. */
+export async function openLisbonMap(page: Page) {
+  await bootGame(page, "/?world=lisbon&gfx=fast");
+  await page.keyboard.press("KeyM");
+  await page.locator('[data-map="open"]').waitFor({ timeout: 60_000 });
+  await page.waitForFunction(() => window.__lisboaQA?.map?.ready === true);
+}
+
 export async function diagnostics(page: Page): Promise<Diagnostics> {
   return page.evaluate(() => {
     const game = document.querySelector<HTMLElement>("#game");
