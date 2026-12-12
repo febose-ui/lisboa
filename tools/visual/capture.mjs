@@ -79,6 +79,7 @@ async function measure(page, presetName) {
       frameMs: {
         average: +(snap.frameTimeMs?.average ?? 0).toFixed(2),
         p95: +(snap.frameTimeMs?.p95 ?? 0).toFixed(2),
+        p99: +(snap.frameTimeMs?.p99 ?? 0).toFixed(2),
         max: +(snap.frameTimeMs?.max ?? 0).toFixed(2),
       },
       draws: Math.round(snap.drawCallsPerFrame ?? 0),
