@@ -25,15 +25,15 @@ const neutralCurve: ColourChannelCurve = {
 
 export const COLOUR_LOOKS: Readonly<Record<ColourLookName, ColourGradeSettings>> = Object.freeze({
   lisboa: {
-    saturation: 1.08,
-    contrast: 1.045,
+    saturation: 1.11,
+    contrast: 1.065,
     whiteBalance: [1.018, 1.0, 0.982],
     liftGammaGain: {
       shadows: [0.012, 0.005, -0.007],
       midtones: [1.0, 1.0, 0.992],
       highlights: [1.018, 1.006, 0.975],
     },
-    vignette: { strength: 0.14, shape: 1.45 },
+    vignette: { strength: 0.18, shape: 1.45 },
     grain: 0.012,
     chromaticAberration: 0,
   },

@@ -228,7 +228,7 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
       // relative multiplier around the calibrated 1.1 starting point, applied
       // only while OutputPass samples the renderer state.
       const baseExposure = renderer.toneMappingExposure;
-      const adaptation = Math.max(0.45, Math.min(2.2, eyeAdaptation.exposure / 1.1));
+      const adaptation = Math.max(0.72, Math.min(1.22, eyeAdaptation.exposure / 1.1));
       renderer.toneMappingExposure = baseExposure * adaptation;
       composer.render();
       renderer.toneMappingExposure = baseExposure;

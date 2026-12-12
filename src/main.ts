@@ -1009,10 +1009,10 @@ async function boot() {
     if (
       renderer.shadowMap.enabled &&
       world &&
-      now - lastShadowUpdateAt > 75 &&
+      now - lastShadowUpdateAt > 32 &&
       (world.shadowRevision !== lastShadowRevision ||
-        camera.position.distanceToSquared(lastShadowFocus) > 24 ** 2 ||
-        Math.abs(clock.state.timeOfDay - lastShadowHour) > 0.12)
+        camera.position.distanceToSquared(lastShadowFocus) > 0.5 ** 2 ||
+        Math.abs(clock.state.timeOfDay - lastShadowHour) > 0.015)
     ) {
       renderer.shadowMap.needsUpdate = true;
       lastShadowRevision = world.shadowRevision;

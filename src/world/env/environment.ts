@@ -1,4 +1,5 @@
 import { tagusHorizon } from "./tagus-horizon";
+import { createSkyReflection } from "../../stubs/lisbon-reflections";
 import * as THREE from "three";
 import { createWeatherDetailTexture } from "./weather-detail";
 import { dayOfYearFromClock, solarPosition, sunLight, type SolarPosition } from "./solar";
@@ -86,6 +87,12 @@ export interface EnvironmentState {
 }
 
 const DEFAULT_WATER_LEVEL = 0.35;
+const LIGHT_ORIGIN = new THREE.Vector3();
+const LIGHT_UP = new THREE.Vector3(0, 1, 0);
+const LIGHT_ORIENTATION = new THREE.Matrix4();
+const LIGHT_ORIENTATION_INVERSE = new THREE.Matrix4();
+const LIGHT_SPACE_FOCUS = new THREE.Vector3();
+const SUN_DIRECTION_SCRATCH = new THREE.Vector3();
 
 export class TagusEnvironment {
   readonly scene: THREE.Scene;
@@ -106,6 +113,9 @@ export class TagusEnvironment {
   private readonly loadedChunks = new Map<ChunkId, WorldChunk>();
   private readonly waterMeshes = new Map<ChunkId, THREE.Mesh>();
   private readonly previousFog: THREE.Scene["fog"];
+  private readonly previousEnvironment: THREE.Texture | null;
+  private readonly previousEnvironmentIntensity: number;
+  private readonly iblTexture: THREE.Texture | null;
   private readonly moonlitAmbient = new THREE.Color("#8497c6");
   private readonly fog: THREE.FogExp2;
   private readonly previousExposure: number | undefined;
@@ -122,6 +132,10 @@ export class TagusEnvironment {
     const waterLevel = options.waterLevel ?? DEFAULT_WATER_LEVEL;
 
     this.previousFog = scene.fog;
+    this.previousEnvironment = scene.environment;
+    this.previousEnvironmentIntensity = scene.environmentIntensity;
+    this.iblTexture = options.renderer ? createSkyReflection(options.renderer) : null;
+    if (this.iblTexture) scene.environment = this.iblTexture;
     this.fog = new THREE.FogExp2("#c6d7e4", 0.0002);
     scene.fog = this.fog;
 
@@ -305,17 +319,31 @@ export class TagusEnvironment {
 
     this.sunLight.color.setRGB(sun.color.r, sun.color.g, sun.color.b);
     this.sunLight.intensity = sun.intensity;
+    // Snap the shadow focus in light space. Without this, sub-texel camera
+    // movement makes otherwise static shadow edges crawl across facades.
+    SUN_DIRECTION_SCRATCH.set(solar.direction.x, solar.direction.y, solar.direction.z).normalize();
+    LIGHT_ORIENTATION.lookAt(LIGHT_ORIGIN, SUN_DIRECTION_SCRATCH, LIGHT_UP);
+    LIGHT_ORIENTATION_INVERSE.copy(LIGHT_ORIENTATION).invert();
+    LIGHT_SPACE_FOCUS.copy(camera.position).applyMatrix4(LIGHT_ORIENTATION_INVERSE);
+    const shadowWidth = this.sunLight.shadow.camera.right - this.sunLight.shadow.camera.left || 280;
+    const texel = shadowWidth / Math.max(1, this.sunLight.shadow.mapSize.x);
+    LIGHT_SPACE_FOCUS.x = Math.round(LIGHT_SPACE_FOCUS.x / texel) * texel;
+    LIGHT_SPACE_FOCUS.y = Math.round(LIGHT_SPACE_FOCUS.y / texel) * texel;
+    const shadowFocus = LIGHT_SPACE_FOCUS.applyMatrix4(LIGHT_ORIENTATION);
     this.sunLight.position.set(
-      camera.position.x + solar.direction.x * 1200,
-      camera.position.y + solar.direction.y * 1200,
-      camera.position.z + solar.direction.z * 1200,
+      shadowFocus.x + solar.direction.x * 1200,
+      shadowFocus.y + solar.direction.y * 1200,
+      shadowFocus.z + solar.direction.z * 1200,
     );
-    this.sunTarget.position.copy(camera.position);
+    this.sunTarget.position.copy(shadowFocus);
     this.sunTarget.updateMatrixWorld();
 
     this.hemisphere.color.copy(palette.zenith).lerp(palette.horizon, 0.55);
     this.hemisphere.groundColor.copy(palette.ground);
     this.hemisphere.intensity = 0.19 + 0.78 * palette.daylight + resolved.cloudCover * 0.34;
+    if (this.iblTexture)
+      this.scene.environmentIntensity =
+        0.018 + 0.15 * palette.daylight + 0.04 * palette.sunset - 0.014 * palette.night;
     this.ambient.color.set("#22334f").lerp(this.moonlitAmbient, palette.night);
     this.ambient.intensity = 0.09 + 0.1 * palette.night;
 
@@ -386,6 +414,11 @@ export class TagusEnvironment {
     this.scene.remove(this.mist.object);
     this.shoreField?.dispose();
     this.scene.fog = this.previousFog;
+    if (this.iblTexture) {
+      this.scene.environment = this.previousEnvironment;
+      this.scene.environmentIntensity = this.previousEnvironmentIntensity;
+      this.iblTexture.dispose();
+    }
     if (this.options.renderer && this.previousExposure !== undefined) {
       this.options.renderer.toneMappingExposure = this.previousExposure;
     }
