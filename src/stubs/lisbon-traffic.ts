@@ -104,6 +104,7 @@ export function createLisbonTraffic(
         const vehicle = vehicles.spawn({ ...spawn, position: { ...position, y } });
         const visual = createVehicleVisual(spawn.type, {
           castShadow: false,
+          driver: true,
           ...riderFor(spawn.id, spawn.type, clock.state.timeOfDay),
         });
         lod.add(spawn.type, visual);

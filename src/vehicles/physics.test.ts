@@ -526,6 +526,19 @@ describe("hatchback drive fixture", () => {
     expect(contacts(drive.vehicle)).toBeGreaterThanOrEqual(2);
   });
 
+  it("shows occupants in traffic cars and toggles them out of parked cars", () => {
+    const occupied = createVehicleVisual("hatchback", { driver: true });
+    visuals.push(occupied);
+    const cabin = occupied.group.getObjectByName("vehicle:cabin");
+    expect(cabin).toBeDefined();
+    expect(cabin?.visible).toBe(true);
+    occupied.setDriverVisible?.(false);
+    expect(cabin?.visible).toBe(false);
+    const parked = createVehicleVisual("hatchback");
+    visuals.push(parked);
+    expect(parked.group.getObjectByName("vehicle:cabin")?.visible).toBe(false);
+  });
+
   it("seats riders on traffic scooters and tuk-tuks", () => {
     const bare = metrics(visualOf("tuktuk")).triangles;
     const ridden = createVehicleVisual("tuktuk", { rider: { jacket: 0x3e5872, helmet: 0xe7e3da } });

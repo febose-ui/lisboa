@@ -20,6 +20,9 @@ export interface SculptedPaint {
   readonly headlight: THREE.Material;
   readonly taillight: THREE.Material;
   readonly chrome: THREE.Material;
+  /** Dark clothing and warm skin used for visible occupants. */
+  readonly occupant: THREE.Material;
+  readonly skin: THREE.Material;
 }
 
 export type BodyStyle = "hatchback" | "sedan" | "van" | "bus";
@@ -106,6 +109,8 @@ function profileMesh(
 
 export interface SculptedBody {
   readonly group: THREE.Group;
+  /** Separately merged passenger cabin, so occupancy can be toggled. */
+  readonly cabin?: THREE.Group;
   /** Emissive lamp meshes, front then rear. */
   readonly headlights: readonly THREE.Mesh[];
   readonly taillights: readonly THREE.Mesh[];
@@ -132,6 +137,69 @@ export function buildSculptedBody(
   if (style === "van") return buildVan(spec, paint);
   if (style === "bus") return buildBus(spec, paint);
   return buildCar(spec, paint, style === "sedan");
+}
+
+/** Dashboard, seats, a left-hand driver and passenger visible through the glazing. */
+function buildCarCabin(spec: VehicleSpec, paint: SculptedPaint, sedan: boolean): THREE.Group {
+  const cabin = new THREE.Group();
+  cabin.name = "vehicle:cabin";
+  const { x: hx, z: hz } = spec.halfExtents;
+  const { groundY } = frame(spec);
+  const belt = groundY + 0.9;
+  const width = hx * 2;
+  // Dashboard, centre console, pedal bulkhead and two seats. Portugal drives on
+  // the right, so the driver sits on the left (local −X).
+  box(cabin, paint.trim, [width * 0.76, 0.18, 0.28], [0, belt + 0.03, -hz * 0.38]);
+  box(cabin, paint.trim, [0.18, 0.16, hz * 0.52], [0, belt - 0.18, hz * 0.03]);
+  box(cabin, paint.trim, [width * 0.68, 0.26, 0.12], [0, belt - 0.11, -hz * 0.28]);
+  for (const side of [-1, 1]) {
+    const x = side * hx * 0.42;
+    box(cabin, paint.occupant, [0.42, 0.14, 0.46], [x, belt - 0.28, hz * 0.18]);
+    box(cabin, paint.occupant, [0.42, 0.52, 0.13], [x, belt + 0.02, hz * 0.38], -0.12);
+  }
+  const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.018, 6, 16), paint.trim);
+  wheel.position.set(-hx * 0.42, belt + 0.12, -hz * 0.28);
+  wheel.rotation.x = 1.05;
+  cabin.add(wheel);
+  // Original simplified occupants: torso, head, upper arms and legs. They are
+  // deliberately silhouette-like behind tinted glass, but have skin and warm
+  // clothing rather than being black voids.
+  const people = [
+    { x: -hx * 0.42, driver: true, shirt: paint.occupant },
+    { x: hx * 0.42, driver: false, shirt: paint.accent },
+  ];
+  for (const person of people) {
+    box(cabin, person.shirt, [0.3, 0.42, 0.2], [person.x, belt + 0.03, hz * 0.2], -0.08);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.105, 10, 7), paint.skin);
+    head.position.set(person.x, belt + 0.36, hz * 0.17);
+    cabin.add(head);
+    const hair = new THREE.Mesh(
+      new THREE.SphereGeometry(0.108, 10, 5, 0, Math.PI * 2, 0, 1.65),
+      paint.trim,
+    );
+    hair.position.set(person.x, belt + 0.385, hz * 0.17);
+    cabin.add(hair);
+    for (const side of [-1, 1]) {
+      box(
+        cabin,
+        person.shirt,
+        [0.07, 0.08, 0.34],
+        [person.x + side * 0.17, belt + 0.05, hz * 0.0],
+        person.driver ? 0.34 : 0.12,
+      );
+      box(
+        cabin,
+        paint.occupant,
+        [0.11, 0.12, 0.42],
+        [person.x + side * 0.08, belt - 0.34, -hz * 0.03],
+      );
+    }
+  }
+  // Sedans have a higher rear shelf; hatchbacks keep the second row visible.
+  if (sedan) box(cabin, paint.trim, [width * 0.72, 0.08, 0.28], [0, belt + 0.08, hz * 0.68]);
+  else box(cabin, paint.occupant, [width * 0.66, 0.34, 0.13], [0, belt - 0.02, hz * 0.58], -0.08);
+  mergeByMaterial(cabin);
+  return cabin;
 }
 
 function buildCar(spec: VehicleSpec, paint: SculptedPaint, sedan: boolean): SculptedBody {
@@ -241,6 +309,21 @@ function buildCar(spec: VehicleSpec, paint: SculptedPaint, sedan: boolean): Scul
     box(group, paint.trim, [0.02, 0.36, 0.02], [0.05, belt + 0.18, hz * 0.8 + 0.03], -0.95);
   }
   box(group, paint.chrome, [0.3, 0.03, 0.02], [0, belt - 0.24, tail + 0.0]);
+  // High brake lamp at the roof edge, tailgate seams and exhaust: small
+  // rear-end cues that keep the chase-view car from reading as one flat box.
+  const brakeZ = sedan ? hz * 0.56 : roofRear + 0.03;
+  box(group, paint.taillight, [width * 0.34, 0.035, 0.025], [0, roof - 0.1, brakeZ]);
+  for (const side of [-1, 1])
+    box(
+      group,
+      paint.trim,
+      [0.012, belt - groundY - 0.28, 0.018],
+      [side * hx * 0.48, (belt + groundY) / 2, tail + 0.014],
+    );
+  const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.16, 12), paint.chrome);
+  exhaust.position.set(-hx * 0.58, groundY + 0.19, tail + 0.06);
+  exhaust.rotation.x = Math.PI / 2;
+  group.add(exhaust);
   const headlights: THREE.Mesh[] = [];
   const taillights: THREE.Mesh[] = [];
   for (const side of [-1, 1]) {
@@ -282,8 +365,10 @@ function buildCar(spec: VehicleSpec, paint: SculptedPaint, sedan: boolean): Scul
       [side * hx * 0.78, groundY + 0.33, tail + 0.03],
     );
   }
-  mergeByMaterial(group);
-  return { group, headlights, taillights, roofY: roof };
+  const cabin = buildCarCabin(spec, paint, sedan);
+  group.add(cabin);
+  mergeByMaterial(group, new Set([cabin]));
+  return { group, cabin, headlights, taillights, roofY: roof };
 }
 
 function buildVan(spec: VehicleSpec, paint: SculptedPaint): SculptedBody {
@@ -395,13 +480,15 @@ function buildBus(spec: VehicleSpec, paint: SculptedPaint): SculptedBody {
  * Bake a group's direct and nested meshes into one mesh per material. Keeps a
  * sculpted body to a handful of draws instead of one per part.
  */
-export function mergeByMaterial(group: THREE.Group): void {
+export function mergeByMaterial(group: THREE.Group, skip?: ReadonlySet<THREE.Object3D>): void {
   group.updateMatrixWorld(true);
   const inverse = new THREE.Matrix4().copy(group.matrixWorld).invert();
   const buckets = new Map<THREE.Material, THREE.BufferGeometry[]>();
   const meshes: THREE.Mesh[] = [];
   group.traverse((object) => {
     if (!(object instanceof THREE.Mesh) || Array.isArray(object.material)) return;
+    for (let parent: THREE.Object3D | null = object; parent; parent = parent.parent)
+      if (skip?.has(parent)) return;
     meshes.push(object);
   });
   for (const mesh of meshes) {

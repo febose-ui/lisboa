@@ -4,7 +4,18 @@ import { buildSculptedBody, type SculptedPaint } from "./body";
 import { vehicleSpec } from "./specs";
 
 function paint(): SculptedPaint {
-  const names = ["body", "roof", "trim", "glass", "accent", "headlight", "taillight", "chrome"];
+  const names = [
+    "body",
+    "roof",
+    "trim",
+    "glass",
+    "accent",
+    "headlight",
+    "taillight",
+    "chrome",
+    "occupant",
+    "skin",
+  ];
   return Object.fromEntries(
     names.map((name) => {
       const material = new THREE.MeshBasicMaterial();
@@ -56,5 +67,17 @@ describe("sculpted car bodies", () => {
     });
     expect(attributes.get("taillight")).toContain("uv");
     expect(attributes.get("body")).not.toContain("uv");
+  });
+
+  it("builds a separately toggleable occupied cabin for enclosed cars", () => {
+    const { cabin } = buildSculptedBody(vehicleSpec("hatchback"), "hatchback", paint());
+    expect(cabin).toBeDefined();
+    expect(cabin?.name).toBe("vehicle:cabin");
+    const meshes: THREE.Mesh[] = [];
+    cabin?.traverse((object) => {
+      if (object instanceof THREE.Mesh) meshes.push(object);
+    });
+    expect(meshes.length).toBeGreaterThan(1);
+    expect(meshes.every((mesh) => mesh.parent === cabin)).toBe(true);
   });
 });

@@ -593,6 +593,7 @@ async function boot() {
     }
     if (play.motor && motorPose && motors && play.motorVisual) {
       motors.syncVehicleVisual(play.motorVisual, motorPose);
+      play.motorVisual.setDriverVisible?.(driving);
       play.motorVisual.updateDamage(play.motor, frameSeconds);
       const bay = indoors?.set.car;
       if (bay) {

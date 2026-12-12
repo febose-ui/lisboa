@@ -16,6 +16,7 @@ const SHOES = 4;
 const DETAIL = 5;
 const BAG = 6;
 const TRIM = 7;
+const HAT = 8;
 
 /** Feet at the local origin, facing -Z. Clothing and head variants share one indexed draw. */
 export function createPedestrianGeometry(): BufferGeometry {
@@ -94,6 +95,16 @@ export function createPedestrianGeometry(): BufferGeometry {
     -0.006,
     HAIR,
   );
+  // Occasional original cap: a low crown and a short forward brim. The shader
+  // hides both pieces for most pedestrians, so the crowd still has uncovered hair.
+  add(
+    new SphereGeometry(1, 10, 4, 0, 2 * Math.PI, 0, 1.35).scale(0.101, 0.056, 0.104),
+    0,
+    1.691,
+    -0.004,
+    HAT,
+  );
+  add(new BoxGeometry(0.126, 0.012, 0.062), 0, 1.665, -0.102, HAT);
   add(oval(0.018, 0.026, 0.02), 0, 1.619, -0.112, SKIN);
   add(new BoxGeometry(0.09, 0.102, 0.016), 0, 1.442, -0.101, DETAIL);
   add(new BoxGeometry(0.012, 0.36, 0.01), 0, 1.187, -0.111, TRIM);
@@ -240,7 +251,8 @@ export function createPedestrianMaterial(): MeshLambertMaterial {
           transformed.y += hairline * (0.052 - nape * (0.065 + pedStyle.z * 0.08));
         }
         if (pedPart == 6.0 && pedStyle.w < 0.66) transformed *= 0.0;
-        if (pedPart == 7.0 && pedStyle.w < 0.32) transformed *= 0.0;`,
+        if (pedPart == 7.0 && pedStyle.w < 0.32) transformed *= 0.0;
+        if (pedPart == 8.0 && pedStyle.z < 0.78) transformed *= 0.0;`,
       )
       .replace(
         "#include <color_vertex>",
@@ -253,6 +265,7 @@ export function createPedestrianMaterial(): MeshLambertMaterial {
           if (pedPart == 4.0) vColor.xyz = vec3(0.028, 0.021, 0.018);
           if (pedPart == 5.0) vColor.xyz = mix(vColor.xyz * 0.62, vec3(0.73, 0.65, 0.51), step(0.32, pedStyle.w));
           if (pedPart == 7.0) vColor.xyz *= 0.52;
+          if (pedPart == 8.0) vColor.xyz = mix(vec3(0.025, 0.03, 0.04), vec3(0.52, 0.43, 0.28), pedStyle.x);
           if (pedPart == 6.0) vColor.xyz = mix(vec3(0.035, 0.042, 0.037), vec3(0.26, 0.10, 0.045), pedStyle.y);
         #endif`,
       );

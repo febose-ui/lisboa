@@ -23,6 +23,8 @@ export interface VehicleVisual {
   /** Lamp glow: 0 off, 1 dipped beam. Brake lamps brighten with `braking`. */
   setLights(headlights: number, braking?: boolean, street?: number): void;
   setBeacon?(time: number | undefined): void;
+  /** Show or hide the seated cabin occupants. */
+  setDriverVisible?(visible: boolean): void;
   /** Repaints the body and roof panels (R7 C10 repaint garages). */
   setPaint?(colour: number): void;
   /** Current body colour as 0xRRGGBB. */
@@ -73,6 +75,8 @@ export interface VehicleVisualOptions {
   readonly rider?: { readonly jacket: number; readonly helmet: number };
   /** A delivery box on a scooter's rack. */
   readonly cargo?: boolean;
+  /** Show seated occupants in enclosed cars (traffic). Owned parked cars start empty. */
+  readonly driver?: boolean;
 }
 
 interface Paint {
@@ -84,6 +88,8 @@ interface Paint {
   readonly accent: THREE.MeshStandardMaterial;
   readonly tire: THREE.MeshStandardMaterial;
   readonly hub: THREE.MeshStandardMaterial;
+  readonly occupant: THREE.MeshStandardMaterial;
+  readonly skin: THREE.MeshStandardMaterial;
   readonly headlight: THREE.MeshStandardMaterial;
   readonly taillight: THREE.MeshStandardMaterial;
 }
@@ -118,14 +124,19 @@ function makePaint(spec: VehicleSpec): Paint {
     glass: reflective(
       new THREE.MeshStandardMaterial({
         color: spec.glassColor,
-        roughness: 0.06,
-        metalness: 0.9,
+        roughness: 0.08,
+        metalness: 0.35,
+        transparent: true,
+        opacity: 0.76,
+        depthWrite: false,
       }),
       1.2,
     ),
     accent: new THREE.MeshStandardMaterial({ color: spec.accentColor, roughness: 0.6 }),
     tire: new THREE.MeshStandardMaterial({ color: 0x17191a, roughness: 0.95 }),
     hub: new THREE.MeshStandardMaterial({ color: 0x8d9294, roughness: 0.45, metalness: 0.6 }),
+    occupant: new THREE.MeshStandardMaterial({ color: 0x243038, roughness: 0.88 }),
+    skin: new THREE.MeshStandardMaterial({ color: 0xb98464, roughness: 0.72 }),
     headlight: new THREE.MeshStandardMaterial({
       color: 0xf4e8c2,
       emissive: 0xfff1cf,
@@ -344,6 +355,7 @@ export function createVehicleVisual(
         object.receiveShadow = options.receiveShadow ?? false;
       }
     });
+    if (body.cabin) body.cabin.visible = options.driver ?? false;
   }
   const wheels = spec.wheels.map((wheel) => {
     const visual = makeWheel(wheel, spec, paint);
@@ -361,6 +373,9 @@ export function createVehicleVisual(
     wheels,
     updateDamage: damage.update,
     setBeacon: beacon,
+    setDriverVisible(visible: boolean) {
+      if (body?.cabin) body.cabin.visible = visible;
+    },
     setPaint(colour: number) {
       paint.body.color.setHex(colour);
       paint.roof.color.setHex(colour);

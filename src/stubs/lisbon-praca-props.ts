@@ -164,7 +164,11 @@ function bakeCar(type: VehicleType): BakedCar {
   const spec = vehicleSpec(type);
   const color = new THREE.Color();
   visual.group.traverse((object) => {
-    if (!(object instanceof THREE.Mesh) || !object.visible) return;
+    if (!(object instanceof THREE.Mesh)) return;
+    let hidden = false;
+    for (let parent: THREE.Object3D | null = object; parent; parent = parent.parent)
+      hidden ||= !parent.visible;
+    if (hidden) return;
     const material = Array.isArray(object.material) ? object.material[0] : object.material;
     if (!(material instanceof THREE.MeshStandardMaterial)) return;
     if (material.transparent && material.opacity < 0.5) return;
