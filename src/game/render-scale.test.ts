@@ -25,9 +25,10 @@ describe("adaptive framebuffer scale", () => {
 });
 
 describe("automatic graphics recommendation", () => {
-  it("uses Balanced by default and Fast on software or after sustained pressure", () => {
-    expect(automaticQuality(false, null)).toBe("balanced");
-    expect(automaticQuality(false, "unknown")).toBe("balanced");
+  it("uses Cinematic on hardware, honours a Balanced recommendation and uses Fast on software", () => {
+    expect(automaticQuality(false, null)).toBe("cinematic");
+    expect(automaticQuality(false, "unknown")).toBe("cinematic");
+    expect(automaticQuality(false, "balanced")).toBe("balanced");
     expect(automaticQuality(true, null)).toBe("fast");
     expect(automaticQuality(false, "fast")).toBe("fast");
   });

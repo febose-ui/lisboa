@@ -38,7 +38,9 @@ export function createRenderScale() {
 
 /** A session recommendation is weaker than a URL or saved user choice. */
 export function automaticQuality(software: boolean, recommendation: string | null) {
-  return software || recommendation === "fast" ? "fast" : "balanced";
+  if (software || recommendation === "fast") return "fast";
+  if (recommendation === "balanced") return "balanced";
+  return "cinematic";
 }
 
 /**

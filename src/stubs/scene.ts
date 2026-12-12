@@ -22,6 +22,7 @@ export function createStubScene(real = false) {
     renderer.toneMappingExposure = 1.1;
     renderer.shadowMap.enabled = !software;
     renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   }
 
   const camera = new THREE.PerspectiveCamera(54, 1, 0.1, real ? 1600 : 750);

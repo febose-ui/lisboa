@@ -316,7 +316,7 @@ const facadeColor = /* glsl */ `
       facade = mix(facade, stone * (0.76 - 0.20 * blocks), plinth * (1.0 - cavity));
       facade = mix(facade, reveal, cavity);
       float sky = clamp(0.50 + joinery.y * 1.4 + eye.y * 0.36, 0.0, 1.0);
-      vec3 glass = mix(vec3(0.025, 0.039, 0.040), vec3(0.19, 0.257, 0.291), sky);
+      vec3 glass = mix(vec3(0.050, 0.076, 0.088), vec3(0.31, 0.415, 0.46), sky);
       float curtains = smoothstep(0.047, 0.11, abs(joinery.x + (household - 0.5) * 0.13))
         * smoothstep(0.58, 0.88, household);
       glass = mix(glass, vec3(0.31, 0.255, 0.19) * (0.68 + 0.32 * grain.r), curtains);
@@ -414,7 +414,7 @@ const facadeSoftware = /* glsl */ `
       float sill = lisbonBox(cell + vec2(0.0, 0.31), vec2(0.28, 0.026), feather) * room;
       vec3 wallColour = mix(plaster, vec3(0.64, 0.58, 0.49), max(cornice, max(sill, surround)));
       float mullions = 1.0 - smoothstep(0.02, 0.02 + max(feather.x, feather.y), min(abs(cell.x), abs(cell.y - 0.03)));
-      vec3 glass = mix(vec3(0.037, 0.049, 0.053), vec3(0.14, 0.185, 0.202), smoothstep(-0.2, 0.23, cell.y));
+      vec3 glass = mix(vec3(0.058, 0.078, 0.088), vec3(0.24, 0.31, 0.34), smoothstep(-0.2, 0.23, cell.y));
       vec3 joinery = door ? vec3(0.10, 0.075, 0.054) : mix(glass, vec3(0.35, 0.31, 0.25), mullions);
       diffuseColor.rgb = mix(wallColour, joinery, opening);
       lisbonWarmWindow = door ? 0.0

@@ -14,7 +14,7 @@ import type { GraphicsQuality } from "./lisbon-post";
 /** Finish tone mapping, display conversion and the Lisbon grade in one pass. */
 function createGradedOutput() {
   const output = new OutputPass();
-  const grade = { value: 1.05 };
+  const grade = { value: 1.11 };
   output.uniforms.lisbonSaturation = grade;
   output.material.fragmentShader = output.material.fragmentShader
     .replace("varying vec2 vUv;", "varying vec2 vUv;\nuniform float lisbonSaturation;")
@@ -24,8 +24,8 @@ function createGradedOutput() {
       vec3 colour = gl_FragColor.rgb;
       float luminance = dot(colour, vec3(0.2126, 0.7152, 0.0722));
       vec3 graded = mix(vec3(luminance), colour, lisbonSaturation);
-      graded = mix(graded, (graded - 0.5) * 1.035 + 0.5, smoothstep(0.015, 0.30, luminance));
-      graded += vec3(0.010, 0.004, -0.008) * (1.0 - luminance);
+      graded = mix(graded, (graded - 0.5) * 1.065 + 0.5, smoothstep(0.015, 0.30, luminance));
+      graded += vec3(0.014, 0.005, -0.010) * (1.0 - luminance);
       vec2 offset = vUv - 0.5;
       graded *= 1.0 - 0.21 * dot(offset, offset) * 1.5;
       gl_FragColor.rgb = clamp(graded, 0.0, 1.0);
@@ -119,7 +119,7 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
       bloom.enabled = quality === "cinematic" || night > 0.05 || wetness > 0.25;
       bloom.strength = 0.16 + 0.3 * night + 0.1 * wetness;
       bloom.threshold = 0.9 - 0.18 * night;
-      grade.value = 1.05 - 0.08 * night - 0.07 * wetness;
+      grade.value = 1.11 - 0.08 * night - 0.07 * wetness;
       composer.render();
     },
     dispose() {

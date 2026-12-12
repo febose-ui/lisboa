@@ -195,17 +195,23 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
   resize();
 
   function adapt(frameMs: number, frames: number) {
-    if (post && !software && post.quality !== "cinematic" && frames > 0 && !document.hidden) {
-      if (automatic && post.quality === "balanced" && picker(frameMs, renderScale)) {
+    const adaptivePreset = post?.quality !== "cinematic" || automatic;
+    if (post && !software && adaptivePreset && frames > 0 && !document.hidden) {
+      if (
+        automatic &&
+        (post.quality === "cinematic" || post.quality === "balanced") &&
+        picker(frameMs, renderScale)
+      ) {
         automatic = false;
+        const fallback = post.quality === "cinematic" ? "balanced" : "fast";
         // Keep the reduced resolution. Restoring it here would cancel the
-        // benefit of dropping the post passes on a GPU-bound machine.
-        post.setQuality("fast");
+        // benefit of dropping the costly passes on a GPU-bound machine.
+        post.setQuality(fallback);
         resize();
-        if (graphicsMode) graphicsMode.value = "fast";
-        shell?.displayQuality("fast", false);
+        if (graphicsMode) graphicsMode.value = fallback;
+        shell?.displayQuality(fallback, false);
         try {
-          sessionStorage.setItem(recommendationKey, "fast");
+          sessionStorage.setItem(recommendationKey, fallback);
         } catch {
           // Still applies for this play session.
         }
