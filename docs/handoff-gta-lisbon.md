@@ -110,7 +110,8 @@ Earlier gameplay checks and the separate five-star pursuit use live traffic.
 | D14 Browser playthrough                  | done  | `0cabbaa`      |
 | D3+ Belém street life                    | done  | `78b06d2`      |
 | D4+ Fleet and driving views              | done  | `11640cf`      |
-| E1 Shared rails on the 28E               | done  | `pending hash` |
+| E1 Shared rails on the 28E               | done  | `06fc339`      |
+| E2 Remapped actions in play              | done  | `pending hash` |
 
 ## C14 runtime structure
 
@@ -344,6 +345,14 @@ A three-hour replay of six production trams at 0.1 s per step originally found 1
 
 [Browser evidence](screenshots/r8/e1/). Integrated checks passed lint, formatting and build. Vitest recorded 952 passed (952). Fixture, Lisbon and Bica recorded 865/162/533 frames with zero console or page errors.
 
+## E2 Remapped actions in play
+
+Shop, mission, phone and travel notices now follow the saved keyboard bindings. Remapped pause controls also resume play.
+
+`node tools/play/neighbourhood.mjs .cache/play/services --remap` swapped C and P, moved the map to U and selected Portuguese. The assignment, waypoint and garage prompts reflected the new keys. The service run with remapping and the default run both finished with €26, a saved jacket and four grounded tyres. `node tools/play/accessibility.mjs` checked K and a virtual stick button for pause and resume, including holding the button through both transitions. Standard menu confirmation and directional controls remain available. Twelve focused tests and all six browser e2e scenarios passed.
+
+[Browser evidence](screenshots/r8/e2/). Integrated checks passed lint, formatting and build. Vitest recorded 954 passed (954). Fixture, Lisbon and Bica recorded 750/234/831 frames with zero console or page errors.
+
 ## Known issues
 
 - Lisbon smoke on SwiftShader is CPU-starved when run right after another smoke; rerun passes.
@@ -357,4 +366,4 @@ A three-hour replay of six production trams at 0.1 s per step originally found 1
 
 ## Next
 
-Check remapped actions on HUD notices, photo jobs and map prompts.
+Ferry geometry, motion, and a deck view for the river crossing.

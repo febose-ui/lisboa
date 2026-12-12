@@ -866,12 +866,12 @@ async function boot() {
               ...interiorActions(indoors.place.kind).map(({ label }) => label[language]),
               tr("F leave", "F sair"),
             ].join(" · ");
+    controlText = controlHints(controlText, language === "pt-PT");
     if (now < noticeUntil && !play.ridingBica && !pursuitHud) controlText = notice;
     if (detaining > 0.12)
       controlText = driving
         ? tr("Police are boxing you in · Drive away!", "A polícia está a cercá-lo · Fuja!")
         : tr("Police are detaining you · Run!", "A polícia está a detê-lo · Fuja!");
-    controlText = controlHints(controlText, language === "pt-PT");
     if (controls!.textContent !== controlText) controls!.textContent = controlText;
 
     if (viewCamera.panorama && (forward !== 0 || (steer !== 0 && !walking) || driving))

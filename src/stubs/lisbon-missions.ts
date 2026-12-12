@@ -1,3 +1,4 @@
+import { actionPrompt } from "../ui/play-labels";
 import { createChapterBoard } from "../ui/chapter-board";
 import { createChapterMarkers } from "../ui/chapter-markers";
 import { resolveStory } from "../gameplay/low-tide";
@@ -449,7 +450,7 @@ export function createLisbonMissions(
         if (objectiveRemainingSeconds !== null)
           text += ` · ${Math.ceil(objectiveRemainingSeconds)} s`;
         if (objective.type === "photograph" && metres <= objective.radiusM)
-          text += tr(" · C take photo", " · C fotografar");
+          text += " · " + actionPrompt("capture", tr);
       }
       current.hidden = !objective;
       if (current.textContent !== text) current.textContent = text;

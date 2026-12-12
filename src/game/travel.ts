@@ -1,3 +1,4 @@
+import { actionPrompt } from "../ui/play-labels";
 import type { GameRuntime } from "./runtime";
 import type { MissionFrame } from "../gameplay/lisbon-story";
 import { groundLanding } from "./ground-landing";
@@ -44,12 +45,7 @@ export function createTravel(runtime: GameRuntime) {
     const waypoint = roadMap?.waypoint;
     if (play.travelling || play.ridingBica || play.ride) return;
     if (!waypoint) {
-      flash(
-        tr(
-          "Set a waypoint on the map first (M, then click a street)",
-          "Marque primeiro um destino no mapa (M e depois clique numa rua)",
-        ),
-      );
+      flash(actionPrompt("waypoint", tr));
       return;
     }
     play.travelling = true;

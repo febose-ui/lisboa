@@ -316,7 +316,12 @@ export function createGameShell(options: Options) {
         return;
       }
       const code = gameplayCode(event.code);
-      if ((screen ? event.code : code) === "Escape" && !event.repeat) {
+      // Esc always backs out of menus. The assigned pause key must resume
+      // play too, even when it is different from the menu's back key.
+      const backKey = screen ? event.code === "Escape" : code === "Escape";
+      const confirm =
+        event.code === "Enter" || event.code === "NumpadEnter" || event.code === "Space";
+      if ((backKey || (screen === "pause" && !confirm && code === "Escape")) && !event.repeat) {
         event.preventDefault();
         event.stopImmediatePropagation();
         back();
@@ -368,7 +373,7 @@ export function createGameShell(options: Options) {
         (candidate) => candidate?.connected,
       );
       const buttons = gamepad?.buttons ?? [];
-      const actions = pad.read(buttons, gamepad?.axes ?? []);
+      const actions = pad.read(buttons, gamepad?.axes ?? [], settings.bindings.gamepad.Escape);
       const captured = screen === "settings" && remap.pad(buttons);
       const wasPlaying = !screen;
       const closing = wasPlaying && actions.includes("back") && options.closeMap();
@@ -376,7 +381,12 @@ export function createGameShell(options: Options) {
         window.dispatchEvent(new KeyboardEvent(edge.type, { code: edge.code, cancelable: true }));
       }
       if (wasPlaying || captured) return;
+      if (screen === "pause" && actions.includes("resume")) {
+        back();
+        return;
+      }
       for (const action of actions) {
+        if (action === "resume") continue;
         if (action === "pause") {
           back();
           continue;

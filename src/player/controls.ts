@@ -149,7 +149,7 @@ export function padName(key: Control, bindings = active) {
 export function controlHints(text: string, pt: boolean) {
   if (active.keyboard === DEFAULT_BINDINGS.keyboard) return text;
   return text.replace(
-    /(^| · )(WASD|[A-Z]|[12]|Shift|Space|Espaço|Esc)(?= |$)/g,
+    /(^| · )(WASD|[B-Z]|[12]|Shift|Space|Espaço|Esc)(?= |$)/g,
     (_, prefix: string, label: string) => {
       if (label === "WASD")
         return (

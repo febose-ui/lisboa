@@ -69,6 +69,15 @@ try {
   await page.keyboard.press("KeyI");
   await page.locator('[data-key="KeyP"]').click();
   await page.keyboard.press("KeyO");
+  await page.locator('[data-key="Escape"]').click();
+  await page.keyboard.press("KeyK");
+  await page.locator('[data-pad="Escape"]').click();
+  await page.waitForTimeout(300);
+  await button(10, true);
+  await page.waitForFunction(
+    () => JSON.parse(localStorage.getItem("lisboa:settings")).bindings.gamepad.Escape === 10,
+  );
+  await button(10, false);
   await page.locator('[data-pad="KeyW"]').click();
   await page.waitForTimeout(300);
   await button(4, true);
@@ -138,11 +147,23 @@ try {
   await button(4, false);
   const c = await position();
   await shot("hud-pt");
+  await page.keyboard.press("KeyK");
+  await screen("pause");
+  await page.keyboard.press("KeyK");
+  await screen("play");
+  for (const target of ["pause", "play"]) {
+    await button(10, true);
+    await screen(target);
+    await page.waitForTimeout(200);
+    assert.equal(await page.locator("#game").getAttribute("data-screen"), target);
+    await button(10, false);
+    await page.waitForTimeout(100);
+  }
   await page.keyboard.press("KeyO");
   await page.locator(".lisboa-modal:not([hidden]) .lisboa-phone").waitFor({ timeout: 60000 });
-  await page.keyboard.press("Escape");
+  await page.keyboard.press("KeyK");
   await page.locator(".lisboa-modal:not([hidden]) .lisboa-phone").waitFor({ state: "hidden" });
-  await page.keyboard.press("Escape");
+  await page.keyboard.press("KeyK");
   await screen("pause");
   await page.locator('[data-view="pause"] [data-action="settings"]').click();
   await tab("bindingTitle");
@@ -155,7 +176,7 @@ try {
     JSON.stringify({ positions: [a, b, c], prefs, errors }, null, 2) + "\n",
   );
   console.log(
-    "PASS EN/PT settings, persistence, real keyboard and virtual pad movement, rebound phone, reset",
+    "PASS EN/PT settings, persistence, real keyboard and virtual pad movement, rebound phone and pause, reset",
     a.z,
     b.z,
     c.z,

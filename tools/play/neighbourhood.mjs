@@ -6,7 +6,11 @@ import { chromium } from "@playwright/test";
 import local from "../local-preview.json" with { type: "json" };
 
 const origin = process.env.LISBOA_ORIGIN ?? `http://${local.host}:${local.port}`;
-const output = process.argv[2] ?? ".cache/play/neighbourhood";
+const remap = process.argv.includes("--remap");
+const output =
+  process.argv.slice(2).find((arg) => arg !== "--remap") ?? ".cache/play/neighbourhood";
+const phoneKey = remap ? "KeyC" : "KeyP";
+const photoKey = remap ? "KeyP" : "KeyC";
 await mkdir(output, { recursive: true });
 const browser = await chromium.launch({
   args:
@@ -55,21 +59,48 @@ try {
       id,
     );
     await key("Digit1");
+    if (remap && (id === "folha" || id === "pistao")) {
+      const notice = await page.locator(".drive-notice").innerText();
+      assert.match(notice, id === "folha" ? / · P · 12 €/ : / · C para pedir a entrega/);
+      await shot("hint-" + id);
+    }
     if (id === "pistao") await key("Digit2");
     await shot(id);
     await key("KeyF");
     await page.waitForFunction(() => !window.__lisboaQA.interior && !window.__lisboaQA.fading);
   };
   const contact = async (id, screenshot) => {
-    await key("KeyP");
+    await key(phoneKey);
     const button = page.locator('[data-contact="' + id + '"]');
     await button.waitFor();
+    if (remap && id === "assignment") {
+      assert.match(await button.textContent(), /Fotografia · P · 12 €/);
+      await shot("hint-phone");
+    }
     if (screenshot) await shot(screenshot);
     await button.click();
     await page.waitForTimeout(600);
   };
   await page.goto(origin + "/?world=lisbon&qa=1&gfx=balanced&hour=15");
   await ready();
+  if (remap) {
+    await key("Escape");
+    await page.locator('[data-view="pause"] [data-action="settings"]').click();
+    await page.locator('.game-menu [name="language"]').selectOption("pt-PT");
+    await page.locator('[data-tab="bindingTitle"]').click();
+    for (const [command, binding] of [
+      ["KeyC", "KeyP"],
+      ["KeyM", "KeyU"],
+    ]) {
+      await page.locator('[data-key="' + command + '"]').click();
+      await page.keyboard.press(binding);
+    }
+    await key("Escape");
+    await key("Escape");
+    await key("KeyT");
+    assert.match(await page.locator(".drive-notice").innerText(), /mapa \(U e depois/);
+    await shot("hint-map");
+  }
   await page.evaluate(() => window.__lisboaQA.addMoney(100));
   const balance = await qa("money");
   await service("candeia", 268, -262);
@@ -78,11 +109,11 @@ try {
   await contact("assignment");
   await page.locator('[data-map="open"]').waitFor();
   await shot("assignment");
-  await key("KeyM");
+  await key(remap ? "KeyU" : "KeyM");
   await go(2, 10);
-  await key("KeyC");
+  await key(photoKey);
   assert.equal(await qa("money"), balance + 12);
-  await key("KeyC");
+  await key(photoKey);
   assert.equal(await qa("money"), balance + 12);
   await service("pistao", -302, -148);
   assert.equal(await qa("money"), balance + 12 - 85);

@@ -95,7 +95,7 @@ export function readPreferences(
 }
 
 export type MenuAction =
-  "previous" | "next" | "activate" | "back" | "pause" | "map" | "less" | "more";
+  "previous" | "next" | "activate" | "back" | "pause" | "resume" | "map" | "less" | "more";
 
 export class MenuGamepad {
   private held = new Set<MenuAction>();
@@ -103,12 +103,23 @@ export class MenuGamepad {
   read(
     buttons: readonly { readonly pressed: boolean }[],
     axes: readonly number[],
+    resumeButton: number | null = null,
   ): readonly MenuAction[] {
     const now = new Set<MenuAction>();
     if (buttons[0]?.pressed) now.add("activate");
     if (buttons[1]?.pressed) now.add("back");
     if (buttons[3]?.pressed) now.add("map");
     if (buttons[9]?.pressed) now.add("pause");
+    // Track the remapped button even in play. Holding it across the transition
+    // must not immediately close the menu that the same press just opened.
+    // Keep confirm and the D-pad available for navigating the pause menu.
+    if (
+      resumeButton !== null &&
+      resumeButton !== 0 &&
+      (resumeButton < 12 || resumeButton > 15) &&
+      buttons[resumeButton]?.pressed
+    )
+      now.add("resume");
     if (buttons[12]?.pressed || (axes[1] ?? 0) < -0.55) now.add("previous");
     if (buttons[13]?.pressed || (axes[1] ?? 0) > 0.55) now.add("next");
     if (buttons[14]?.pressed || (axes[0] ?? 0) < -0.55) now.add("less");

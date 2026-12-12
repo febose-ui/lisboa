@@ -38,6 +38,23 @@ describe("LISBOA controls and preferences", () => {
     expect(mapper.read(0.1).interact).toBe(true);
   });
 
+  it("requires a fresh press to resume with the assigned pause button", () => {
+    const pad = new MenuGamepad();
+    const held = Array.from({ length: 16 }, (_, i) => ({ pressed: i === 10 }));
+    expect(pad.read(held, [], 10)).toEqual(["resume"]);
+    expect(pad.read(held, [], 10)).toEqual([]);
+    pad.read([], [], 10);
+    expect(pad.read(held, [], 10)).toEqual(["resume"]);
+    expect(pad.read(held, [], null)).toEqual([]);
+    for (const [id, action] of [
+      [0, "activate"],
+      [13, "next"],
+    ] as const) {
+      const input = held.map((_, i) => ({ pressed: i === id }));
+      expect(pad.read(input, [], id)).toEqual([action]);
+    }
+  });
+
   it("uses standard controller menu buttons and directional edges", () => {
     const gamepad = new MenuGamepad();
     const buttons = (...pressed: number[]) =>

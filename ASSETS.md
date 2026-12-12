@@ -162,3 +162,5 @@ D3+ adds original Forno da Rosa signage, terrace, stop furnishings, bicycles and
 D4+ adds an original procedural saloon shell, glass, light details and paint variants. The fleet and pose sheets use only in-game geometry. The handset, screen and lens share the pedestrian draw.
 
 E1 derives shared-track intervals from the existing ODbL 28E alignment. Regenerate with `node --experimental-strip-types tools/osm/build-tram-blocks.mjs` after changing the route.
+
+E2 includes original Portuguese and English prompts and viewport captures.

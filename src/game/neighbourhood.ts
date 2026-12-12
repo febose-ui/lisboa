@@ -1,3 +1,4 @@
+import { actionPrompt } from "../ui/play-labels";
 import type { GameRuntime } from "./runtime";
 import type { PhoneAction } from "../ui/ui";
 import type { InteriorActionId } from "../gameplay/interiors";
@@ -57,7 +58,7 @@ export function createNeighbourhood(
       case "photo": {
         const photo = assignment() ?? tip();
         book.setStat("assignment", PHOTOS.indexOf(photo));
-        flash(tr(`Photograph ${photo.name} · C · €12`, `Fotografe ${photo.name} · C · 12 €`));
+        flash(`${tr("Photograph", "Fotografe")} ${photo.name} · ${actionPrompt("postcard", tr)}`);
         break;
       }
       case "buy":
@@ -66,11 +67,10 @@ export function createNeighbourhood(
         garage.park("hatchback", 0x94372c);
         registered = undefined;
         book.charge(60);
-        flash(tr("Car bought · P to request delivery", "Carro comprado · P para pedir a entrega"));
+        flash(actionPrompt("buy", tr));
         break;
       case "upgrade":
-        if (!garage.car())
-          return flash(tr("Store a car first · P", "Guarde um carro primeiro · P"));
+        if (!garage.car()) return flash(actionPrompt("store", tr));
         if (garage.car()?.tuned) return flash(tr("Already tuned", "Já afinado"));
         if (book.snapshot.moneyEur < 25) return noMoney();
         book.setStat("garage:tuned", 1);
@@ -107,12 +107,7 @@ export function createNeighbourhood(
       );
     registered = current.id;
     book.autosave();
-    flash(
-      tr(
-        "Car registered · P on foot for delivery",
-        "Carro registado · P a pé para pedir a entrega",
-      ),
-    );
+    flash(actionPrompt("registered", tr));
   }
 
   function deliver() {
@@ -216,7 +211,12 @@ export function createNeighbourhood(
     );
     const photo = assignment();
     if (photo)
-      route("assignment", photo.name, tr("Photo · C · €12", "Fotografia · C · 12 €"), photo);
+      route(
+        "assignment",
+        photo.name,
+        `${tr("Photo", "Fotografia")} · ${actionPrompt("postcard", tr)}`,
+        photo,
+      );
     const car = garage.car();
     if (play.vehicle.state.driverId)
       action(

@@ -1,3 +1,4 @@
+import { actionPrompt } from "../ui/play-labels";
 import type { GameRuntime } from "./runtime";
 import { vehicleHitSpeed } from "./vehicle-hit";
 import {
@@ -28,8 +29,7 @@ export function createOutcomes(runtime: GameRuntime) {
   events.on("vehicle:impact", ({ vehicleId, severity }) => {
     if (play.motor?.id !== vehicleId || play.motor.state.driverId !== "player") return;
     missions?.injure(crashInjury(severity));
-    if (play.motor.state.integrity === 0)
-      flash(tr("Vehicle wrecked · E exit", "Veículo destruído · E sair"));
+    if (play.motor.state.integrity === 0) flash(actionPrompt("wreck", tr));
   });
 
   const arrest = createArrestMeter();

@@ -1,3 +1,4 @@
+import { actionPrompt, ACTION_PROMPTS } from "../ui/play-labels";
 import { afterEach, describe, expect, it } from "vitest";
 import { readPreferences } from "../ui/game-settings";
 import { lessonHint } from "../ui/onboarding";
@@ -37,6 +38,27 @@ describe("controls by physical key and controller button", () => {
     expect(lessonHint("enter", "en")).toContain("F or LB");
     expect(controlHints("1 Order · F leave · P phone", false)).toBe("P Order · E leave · 1 phone");
     expect(controlHints("F sair · E entrar", true)).toBe("E sair · F entrar");
+    useBindings(assignBinding(swapped, "KeyA", "KeyI"));
+    expect(controlHints("A levantar-se…", true)).toBe("A levantar-se…");
+    expect(controlHints("WASD andar", true)).toBe("W I S D andar");
+  });
+  it("updates embedded prompts in both languages without rewriting ordinary words", () => {
+    const en = (english: string) => english;
+    const pt = (_: string, portuguese: string) => portuguese;
+    for (const id of Object.keys(ACTION_PROMPTS) as (keyof typeof ACTION_PROMPTS)[]) {
+      const [action, english, portuguese] = ACTION_PROMPTS[id];
+      useBindings(assignBinding(DEFAULT_BINDINGS, action, "Space"));
+      expect(english).toContain("{key}");
+      expect(portuguese).toContain("{key}");
+      expect(actionPrompt(id, en)).toContain("Space");
+      expect(actionPrompt(id, pt)).toContain("Espaço");
+    }
+    useBindings(assignBinding(DEFAULT_BINDINGS, "KeyP", "KeyC"));
+    expect(actionPrompt("capture", en)).toBe("P take photo");
+    expect(actionPrompt("postcard", pt)).toBe("P · 12 €");
+    expect(actionPrompt("registered", pt)).toContain("C a pé");
+    useBindings(DEFAULT_BINDINGS);
+    expect(actionPrompt("postcard", pt)).toBe("C · 12 €");
   });
   it("keeps menu presses out of play and releases a held button on disconnect", () => {
     const pad = new PadCommands();

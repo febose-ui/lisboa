@@ -13,8 +13,11 @@
 | Lead (R8 transit) | 2026-12-12 08:31 | src/transit/lisbon, tools/osm and 28E verification |
 | Lead (R8 crowd) | 2026-12-12 08:36 | src/ai/peds, photographer pose and fleet capture |
 | Lead (R8 controls) | 2026-12-12 08:55 | src/player, game, missions, HUD, input hints and browser checks |
+| Lead (R8 ferry) | 2026-12-12 08:59 | src/transit/lisbon, game camera and ferry playthrough |
 
 ## Handoff log
+
+- R8 (2026-12-12 09:02) E2 Remapped actions in play. Integrated checks passed lint, formatting and build. Vitest recorded 954 passed (954). Fixture, Lisbon and Bica recorded 750/234/831 frames with zero console or page errors. Ferry geometry, motion, and a deck view for the river crossing.
 
 - R8 (2026-12-12 08:55) E1 Shared rails on the 28E. Integrated checks passed lint, formatting and build. Vitest recorded 952 passed (952). Fixture, Lisbon and Bica recorded 865/162/533 frames with zero console or page errors. Check remapped actions on HUD notices, photo jobs and map prompts.
 
