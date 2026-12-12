@@ -1,0 +1,2466 @@
+{
+  "version": 1,
+  "origin": "http://127.0.0.1:5291",
+  "preset": "balanced",
+  "size": {
+    "width": 1920,
+    "height": 1080
+  },
+  "metricMs": 1200,
+  "settleMs": 700,
+  "views": [
+    {
+      "name": "praca-overview",
+      "kind": "scene",
+      "x": -11,
+      "z": 34,
+      "heading": 0.135,
+      "hour": 15,
+      "weather": "clear",
+      "eye": [38, 8.5, 108],
+      "look": [-10, 4.2, 5]
+    },
+    {
+      "name": "praca-arch",
+      "kind": "scene",
+      "x": -70,
+      "z": -18,
+      "heading": 0.1,
+      "hour": 15,
+      "weather": "clear",
+      "eye": [-63, 3.2, -6],
+      "look": [-83, 5.8, -32]
+    },
+    {
+      "name": "rua-augusta-day",
+      "kind": "scene",
+      "x": -107,
+      "z": -352,
+      "heading": -0.6,
+      "hour": 15,
+      "weather": "clear",
+      "eye": [-107, 1.85, -352],
+      "look": [-100, 2.45, -341]
+    },
+    {
+      "name": "rua-augusta-night",
+      "kind": "scene",
+      "x": -107,
+      "z": -352,
+      "heading": -0.6,
+      "hour": 23,
+      "weather": "clear",
+      "eye": [-107, 1.85, -352],
+      "look": [-100, 2.45, -341]
+    },
+    {
+      "name": "baixa-junction",
+      "kind": "scene",
+      "x": -128,
+      "z": -296,
+      "heading": -2.85,
+      "hour": 15,
+      "weather": "clear",
+      "eye": [-128, 1.9, -296],
+      "look": [-116, 2.2, -285]
+    },
+    {
+      "name": "calcada-asphalt-step",
+      "kind": "scene",
+      "x": -132,
+      "z": -292,
+      "heading": -2.85,
+      "hour": 15,
+      "weather": "clear",
+      "eye": [-132, 1.1, -292],
+      "look": [-122, 0.35, -284]
+    },
+    {
+      "name": "calcada-close",
+      "kind": "scene",
+      "x": -8,
+      "z": 30,
+      "heading": 0.1,
+      "hour": 15,
+      "weather": "clear",
+      "eye": [-8, 1.35, 30],
+      "look": [-7.2, 0.05, 25]
+    },
+    {
+      "name": "chiado-street",
+      "kind": "scene",
+      "x": -470,
+      "z": -330,
+      "heading": 1.5,
+      "hour": 15,
+      "weather": "clear",
+      "eye": [-470, 1.9, -330],
+      "look": [-486, 2.4, -318]
+    },
+    {
+      "name": "tram-wires-chiado",
+      "kind": "scene",
+      "x": -405,
+      "z": -345,
+      "heading": 1.1,
+      "hour": 15,
+      "weather": "clear",
+      "eye": [-405, 2, -345],
+      "look": [-424, 5.6, -334]
+    },
+    {
+      "name": "alfama-lane",
+      "kind": "scene",
+      "x": 446,
+      "z": -403,
+      "heading": 1.27,
+      "hour": 15,
+      "weather": "clear",
+      "eye": [446, 1.8, -403],
+      "look": [457, 2.45, -414]
+    },
+    {
+      "name": "alfama-stair",
+      "kind": "scene",
+      "x": 533,
+      "z": -524,
+      "heading": 2.15,
+      "hour": 15,
+      "weather": "clear",
+      "eye": [533, 2.1, -524],
+      "look": [544, 4.8, -540]
+    },
+    {
+      "name": "alfama-trees",
+      "kind": "scene",
+      "x": 455,
+      "z": -425,
+      "heading": 1.3,
+      "hour": 15,
+      "weather": "clear",
+      "eye": [455, 1.8, -425],
+      "look": [464, 3.6, -438]
+    },
+    {
+      "name": "graca-skyline",
+      "kind": "scene",
+      "x": 600,
+      "z": -610,
+      "heading": -2.4,
+      "hour": 17.5,
+      "weather": "clear",
+      "eye": [610, 24, -640],
+      "look": [180, 18, -300]
+    },
+    {
+      "name": "roofscape-baixa",
+      "kind": "scene",
+      "x": -140,
+      "z": -310,
+      "heading": -0.4,
+      "hour": 15,
+      "weather": "clear",
+      "eye": [-95, 32, -250],
+      "look": [-190, 10, -390]
+    },
+    {
+      "name": "miradouro-long-shadows",
+      "kind": "scene",
+      "x": 328,
+      "z": -160,
+      "heading": 2.9,
+      "hour": 20.2,
+      "weather": "clear",
+      "eye": [328, 3.2, -160],
+      "look": [120, 12, -120]
+    },
+    {
+      "name": "belem-backlit",
+      "kind": "scene",
+      "x": -6845,
+      "z": 1686,
+      "heading": 2.45,
+      "hour": 8.2,
+      "weather": "clear",
+      "eye": [-6852, 2.4, 1688],
+      "look": [-6910, 8, 1764]
+    },
+    {
+      "name": "belem-waterfront",
+      "kind": "scene",
+      "x": -6845,
+      "z": 1686,
+      "heading": 2.45,
+      "hour": 15,
+      "weather": "clear",
+      "eye": [-6852, 2.4, 1688],
+      "look": [-6910, 8, 1764]
+    },
+    {
+      "name": "cais-quay-sunrise",
+      "kind": "scene",
+      "x": -801,
+      "z": 269,
+      "heading": 0,
+      "hour": 7.4,
+      "weather": "clear",
+      "eye": [-760, 12, 340],
+      "look": [-812, 2, 260]
+    },
+    {
+      "name": "cais-quay-noon",
+      "kind": "scene",
+      "x": -801,
+      "z": 269,
+      "heading": 0,
+      "hour": 12.5,
+      "weather": "clear",
+      "eye": [-760, 12, 340],
+      "look": [-812, 2, 260]
+    },
+    {
+      "name": "cais-quay-sunset",
+      "kind": "scene",
+      "x": -801,
+      "z": 269,
+      "heading": 0,
+      "hour": 20.4,
+      "weather": "clear",
+      "eye": [-760, 12, 340],
+      "look": [-812, 2, 260]
+    },
+    {
+      "name": "tagus-glitter",
+      "kind": "scene",
+      "x": -760,
+      "z": 300,
+      "heading": 0.2,
+      "hour": 18.8,
+      "weather": "clear",
+      "eye": [-710, 5.5, 315],
+      "look": [-930, 0.2, 520]
+    },
+    {
+      "name": "tagus-horizon",
+      "kind": "scene",
+      "x": -760,
+      "z": 300,
+      "heading": 0.2,
+      "hour": 12.5,
+      "weather": "haze",
+      "eye": [-710, 8, 315],
+      "look": [-1450, 4, 1100]
+    },
+    {
+      "name": "bridge-distance",
+      "kind": "scene",
+      "x": -900,
+      "z": 330,
+      "heading": -0.5,
+      "hour": 15,
+      "weather": "clear",
+      "eye": [-820, 14, 330],
+      "look": [-2300, 55, 1080]
+    },
+    {
+      "name": "golden-hour-praca",
+      "kind": "scene",
+      "x": -11,
+      "z": 34,
+      "heading": 0.135,
+      "hour": 20.5,
+      "weather": "clear",
+      "eye": [38, 8.5, 108],
+      "look": [-10, 4.2, 5]
+    },
+    {
+      "name": "rain-night-augusta",
+      "kind": "scene",
+      "x": -107,
+      "z": -352,
+      "heading": -0.6,
+      "hour": 23,
+      "weather": "rain",
+      "eye": [-107, 1.85, -352],
+      "look": [-100, 2.45, -341]
+    },
+    {
+      "name": "storm-baixa",
+      "kind": "scene",
+      "x": -128,
+      "z": -296,
+      "heading": -2.85,
+      "hour": 15,
+      "weather": "storm",
+      "drive": true,
+      "eye": [-128, 1.9, -296],
+      "look": [-116, 2.2, -285]
+    },
+    {
+      "name": "fog-dawn-cais",
+      "kind": "scene",
+      "x": -801,
+      "z": 269,
+      "heading": 0,
+      "hour": 6.8,
+      "weather": "fog",
+      "eye": [-760, 10, 340],
+      "look": [-812, 2, 260]
+    },
+    {
+      "name": "crowd-close",
+      "kind": "scene",
+      "x": -5,
+      "z": 20,
+      "heading": 0.2,
+      "hour": 15,
+      "weather": "clear",
+      "eye": [-18, 1.75, -4],
+      "look": [8, 1.4, 24]
+    },
+    {
+      "name": "player-portrait",
+      "kind": "scene",
+      "x": -8,
+      "z": -33,
+      "heading": 0,
+      "hour": 15,
+      "weather": "clear",
+      "eye": [-8.44, 1.65, -34.15],
+      "look": [-8, 1.45, -33]
+    },
+    {
+      "name": "player-close",
+      "kind": "scene",
+      "x": -8,
+      "z": -33,
+      "heading": 0,
+      "hour": 15,
+      "weather": "clear",
+      "eye": [-8, 1.65, -36.5],
+      "look": [-8, 1.2, -33]
+    },
+    {
+      "name": "hero-car-front",
+      "kind": "scene",
+      "x": -8,
+      "z": 33,
+      "heading": 0.135,
+      "hour": 15,
+      "weather": "clear",
+      "drive": true,
+      "eye": [-11.4, 1.25, 28.9],
+      "look": [-8.3, 0.78, 33]
+    },
+    {
+      "name": "hero-car-side",
+      "kind": "scene",
+      "x": -8,
+      "z": 33,
+      "heading": 0.135,
+      "hour": 15,
+      "weather": "clear",
+      "drive": true,
+      "eye": [-4.2, 1.15, 33.2],
+      "look": [-8.3, 0.75, 33]
+    },
+    {
+      "name": "hero-car-rear",
+      "kind": "scene",
+      "x": -8,
+      "z": 33,
+      "heading": 0.135,
+      "hour": 15,
+      "weather": "clear",
+      "drive": true,
+      "eye": [-5.5, 1.3, 37.7],
+      "look": [-8.3, 0.8, 33]
+    },
+    {
+      "name": "hero-car-three-quarter",
+      "kind": "scene",
+      "x": -8,
+      "z": 33,
+      "heading": 0.135,
+      "hour": 15,
+      "weather": "clear",
+      "drive": true,
+      "eye": [-4.6, 1.45, 37.2],
+      "look": [-8.3, 0.85, 33]
+    },
+    {
+      "name": "taxi-rank",
+      "kind": "scene",
+      "x": -208,
+      "z": -212,
+      "heading": 0.4,
+      "hour": 15,
+      "weather": "clear",
+      "eye": [-203, 1.7, -207],
+      "look": [-213, 0.8, -216]
+    },
+    {
+      "name": "tram-28e-close",
+      "kind": "scene",
+      "x": 410,
+      "z": -476,
+      "heading": 1.3,
+      "hour": 15,
+      "weather": "clear",
+      "eye": [410, 1.8, -476],
+      "look": [421, 2.3, -488]
+    },
+    {
+      "name": "shopfront-azulejo",
+      "kind": "scene",
+      "x": -368,
+      "z": -355,
+      "heading": 1.5,
+      "hour": 15,
+      "weather": "clear",
+      "eye": [-368, 1.7, -355],
+      "look": [-378, 2.3, -348]
+    },
+    {
+      "name": "title-screen",
+      "kind": "ui",
+      "action": "title",
+      "target": "page",
+      "hour": 15,
+      "weather": "clear"
+    },
+    {
+      "name": "loading-screen",
+      "kind": "ui",
+      "action": "loading",
+      "target": "page",
+      "hour": 15,
+      "weather": "clear"
+    },
+    {
+      "name": "hud-onfoot",
+      "kind": "ui",
+      "action": "hud-onfoot",
+      "target": "page",
+      "x": -11,
+      "z": 34,
+      "heading": 0.135,
+      "hour": 15,
+      "weather": "clear"
+    },
+    {
+      "name": "hud-driving",
+      "kind": "ui",
+      "action": "hud-driving",
+      "target": "page",
+      "x": -11,
+      "z": 34,
+      "heading": 0.135,
+      "hour": 15,
+      "weather": "clear"
+    },
+    {
+      "name": "map-screen",
+      "kind": "ui",
+      "action": "map",
+      "target": "page",
+      "hour": 15,
+      "weather": "clear"
+    },
+    {
+      "name": "pause-menu",
+      "kind": "ui",
+      "action": "pause",
+      "target": "page",
+      "hour": 15,
+      "weather": "clear"
+    },
+    {
+      "name": "settings-screen",
+      "kind": "ui",
+      "action": "settings",
+      "target": "page",
+      "hour": 15,
+      "weather": "clear"
+    },
+    {
+      "name": "wanted-stars",
+      "kind": "ui",
+      "action": "wanted",
+      "target": "page",
+      "hour": 15,
+      "weather": "clear"
+    },
+    {
+      "name": "phone-ui",
+      "kind": "ui",
+      "action": "phone",
+      "target": "page",
+      "hour": 15,
+      "weather": "clear"
+    },
+    {
+      "name": "photo-mode-ui",
+      "kind": "ui",
+      "action": "photo",
+      "target": "page",
+      "hour": 20.5,
+      "weather": "clear"
+    },
+    {
+      "name": "mission-card",
+      "kind": "ui",
+      "action": "missions",
+      "target": "page",
+      "hour": 15,
+      "weather": "clear"
+    }
+  ],
+  "rows": [
+    {
+      "name": "title-screen",
+      "captured": true,
+      "target": "page"
+    },
+    {
+      "name": "loading-screen",
+      "captured": true,
+      "target": "page",
+      "transitional": true
+    },
+    {
+      "name": "praca-overview",
+      "target": "canvas",
+      "fps": 60,
+      "averageFps": 60,
+      "frameMs": {
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 161,
+      "triangles": 875996,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 147,
+        "textures": 22
+      },
+      "rendererPrograms": 56,
+      "rendererFrame": {
+        "frame": 429,
+        "calls": 1,
+        "triangles": 1,
+        "points": 0,
+        "lines": 0
+      },
+      "quality": "balanced",
+      "expectedQuality": "balanced",
+      "renderScale": "1.00",
+      "buffer": [1920, 1080],
+      "chunks": 35,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15.000023148148145,
+      "position": {
+        "x": -11,
+        "y": 2.769999980926514,
+        "z": 34
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "praca-arch",
+      "target": "canvas",
+      "fps": 60,
+      "averageFps": 60,
+      "frameMs": {
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 106,
+      "triangles": 474400,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 147,
+        "textures": 22
+      },
+      "rendererPrograms": 57,
+      "rendererFrame": {
+        "frame": 852,
+        "calls": 1,
+        "triangles": 1,
+        "points": 0,
+        "lines": 0
+      },
+      "quality": "balanced",
+      "expectedQuality": "balanced",
+      "renderScale": "1.00",
+      "buffer": [1920, 1080],
+      "chunks": 35,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15,
+      "position": {
+        "x": -70,
+        "y": 3.3539999961853026,
+        "z": -18
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "rua-augusta-day",
+      "target": "canvas",
+      "fps": 60,
+      "averageFps": 60.01,
+      "frameMs": {
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 143,
+      "triangles": 509717,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 198,
+        "textures": 23
+      },
+      "rendererPrograms": 61,
+      "rendererFrame": {
+        "frame": 1326,
+        "calls": 1,
+        "triangles": 1,
+        "points": 0,
+        "lines": 0
+      },
+      "quality": "balanced",
+      "expectedQuality": "balanced",
+      "renderScale": "1.00",
+      "buffer": [1920, 1080],
+      "chunks": 38,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15.000074074074064,
+      "position": {
+        "x": -107,
+        "y": 9.797999572753906,
+        "z": -352
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "rua-augusta-night",
+      "target": "canvas",
+      "fps": 60,
+      "averageFps": 60.01,
+      "frameMs": {
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 155,
+      "triangles": 509266,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 198,
+        "textures": 35
+      },
+      "rendererPrograms": 69,
+      "rendererFrame": {
+        "frame": 3335,
+        "calls": 1,
+        "triangles": 1,
+        "points": 0,
+        "lines": 0
+      },
+      "quality": "balanced",
+      "expectedQuality": "balanced",
+      "renderScale": "1.00",
+      "buffer": [1920, 1080],
+      "chunks": 38,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 23,
+      "position": {
+        "x": -107,
+        "y": 9.797999572753906,
+        "z": -352
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "baixa-junction",
+      "target": "canvas",
+      "fps": 60,
+      "averageFps": 60,
+      "frameMs": {
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 139,
+      "triangles": 516503,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 200,
+        "textures": 36
+      },
+      "rendererPrograms": 69,
+      "rendererFrame": {
+        "frame": 3982,
+        "calls": 1,
+        "triangles": 1,
+        "points": 0,
+        "lines": 0
+      },
+      "quality": "balanced",
+      "expectedQuality": "balanced",
+      "renderScale": "1.00",
+      "buffer": [1920, 1080],
+      "chunks": 39,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15.000013888888887,
+      "position": {
+        "x": -128,
+        "y": 11.21200008392334,
+        "z": -296
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "calcada-asphalt-step",
+      "target": "canvas",
+      "fps": 60,
+      "averageFps": 60.01,
+      "frameMs": {
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 152,
+      "triangles": 532063,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 206,
+        "textures": 37
+      },
+      "rendererPrograms": 69,
+      "rendererFrame": {
+        "frame": 4402,
+        "calls": 1,
+        "triangles": 1,
+        "points": 0,
+        "lines": 0
+      },
+      "quality": "balanced",
+      "expectedQuality": "balanced",
+      "renderScale": "1.00",
+      "buffer": [1920, 1080],
+      "chunks": 39,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15,
+      "position": {
+        "x": -127.26316748028833,
+        "y": 11.291520900511928,
+        "z": -293.43999116740787
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "calcada-close",
+      "target": "canvas",
+      "fps": 60,
+      "averageFps": 60.01,
+      "frameMs": {
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 162,
+      "triangles": 653495,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 226,
+        "textures": 39
+      },
+      "rendererPrograms": 70,
+      "rendererFrame": {
+        "frame": 4837,
+        "calls": 1,
+        "triangles": 1,
+        "points": 0,
+        "lines": 0
+      },
+      "quality": "balanced",
+      "expectedQuality": "balanced",
+      "renderScale": "1.00",
+      "buffer": [1920, 1080],
+      "chunks": 40,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15.000060185185177,
+      "position": {
+        "x": -8,
+        "y": 2.744000005722046,
+        "z": 30
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "chiado-street",
+      "target": "canvas",
+      "fps": 60,
+      "averageFps": 60.01,
+      "frameMs": {
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 84,
+      "triangles": 284907,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 196,
+        "textures": 40
+      },
+      "rendererPrograms": 70,
+      "rendererFrame": {
+        "frame": 5320,
+        "calls": 1,
+        "triangles": 1,
+        "points": 0,
+        "lines": 0
+      },
+      "quality": "balanced",
+      "expectedQuality": "balanced",
+      "renderScale": "1.00",
+      "buffer": [1920, 1080],
+      "chunks": 38,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15.000083333333322,
+      "position": {
+        "x": -470,
+        "y": 43,
+        "z": -330
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "tram-wires-chiado",
+      "target": "canvas",
+      "fps": 60,
+      "averageFps": 60,
+      "frameMs": {
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 95,
+      "triangles": 293081,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 205,
+        "textures": 40
+      },
+      "rendererPrograms": 70,
+      "rendererFrame": {
+        "frame": 5755,
+        "calls": 1,
+        "triangles": 1,
+        "points": 0,
+        "lines": 0
+      },
+      "quality": "balanced",
+      "expectedQuality": "balanced",
+      "renderScale": "1.00",
+      "buffer": [1920, 1080],
+      "chunks": 39,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15.000004629629629,
+      "position": {
+        "x": -405,
+        "y": 40.88999938964844,
+        "z": -345
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "alfama-lane",
+      "target": "canvas",
+      "fps": 60,
+      "averageFps": 60.01,
+      "frameMs": {
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 109,
+      "triangles": 318482,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 208,
+        "textures": 41
+      },
+      "rendererPrograms": 70,
+      "rendererFrame": {
+        "frame": 6232,
+        "calls": 1,
+        "triangles": 1,
+        "points": 0,
+        "lines": 0
+      },
+      "quality": "balanced",
+      "expectedQuality": "balanced",
+      "renderScale": "1.00",
+      "buffer": [1920, 1080],
+      "chunks": 38,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15.00009259259258,
+      "position": {
+        "x": 446,
+        "y": 60.72999877929688,
+        "z": -403
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "alfama-stair",
+      "target": "canvas",
+      "fps": 60,
+      "averageFps": 60,
+      "frameMs": {
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 87,
+      "triangles": 249858,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 215,
+        "textures": 41
+      },
+      "rendererPrograms": 71,
+      "rendererFrame": {
+        "frame": 6670,
+        "calls": 1,
+        "triangles": 1,
+        "points": 0,
+        "lines": 0
+      },
+      "quality": "balanced",
+      "expectedQuality": "balanced",
+      "renderScale": "1.00",
+      "buffer": [1920, 1080],
+      "chunks": 39,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15.000018518518516,
+      "position": {
+        "x": 533,
+        "y": 52.992000579833984,
+        "z": -524
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "alfama-trees",
+      "target": "canvas",
+      "fps": 60,
+      "averageFps": 60,
+      "frameMs": {
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 108,
+      "triangles": 363609,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 216,
+        "textures": 41
+      },
+      "rendererPrograms": 71,
+      "rendererFrame": {
+        "frame": 7090,
+        "calls": 1,
+        "triangles": 1,
+        "points": 0,
+        "lines": 0
+      },
+      "quality": "balanced",
+      "expectedQuality": "balanced",
+      "renderScale": "1.00",
+      "buffer": [1920, 1080],
+      "chunks": 39,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15,
+      "position": {
+        "x": 462.4366306477898,
+        "y": 59.67574547002775,
+        "z": -414.7792133686936
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "graca-skyline",
+      "target": "canvas",
+      "fps": 60,
+      "averageFps": 60.01,
+      "frameMs": {
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 181,
+      "triangles": 417782,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 241,
+        "textures": 41
+      },
+      "rendererPrograms": 71,
+      "rendererFrame": {
+        "frame": 7540,
+        "calls": 1,
+        "triangles": 1,
+        "points": 0,
+        "lines": 0
+      },
+      "quality": "balanced",
+      "expectedQuality": "balanced",
+      "renderScale": "1.00",
+      "buffer": [1920, 1080],
+      "chunks": 38,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 17.500032407407403,
+      "position": {
+        "x": 600,
+        "y": 47.369998931884766,
+        "z": -610
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "roofscape-baixa",
+      "target": "canvas",
+      "fps": 60,
+      "averageFps": 60.01,
+      "frameMs": {
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 99,
+      "triangles": 278209,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 261,
+        "textures": 41
+      },
+      "rendererPrograms": 71,
+      "rendererFrame": {
+        "frame": 8038,
+        "calls": 1,
+        "triangles": 1,
+        "points": 0,
+        "lines": 0
+      },
+      "quality": "balanced",
+      "expectedQuality": "balanced",
+      "renderScale": "1.00",
+      "buffer": [1920, 1080],
+      "chunks": 38,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15.000129629629612,
+      "position": {
+        "x": -132.94900854386296,
+        "y": 10.787572790023827,
+        "z": -312.1434925925825
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "miradouro-long-shadows",
+      "target": "canvas",
+      "fps": 60,
+      "averageFps": 60,
+      "frameMs": {
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 143,
+      "triangles": 335634,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 234,
+        "textures": 41
+      },
+      "rendererPrograms": 71,
+      "rendererFrame": {
+        "frame": 8503,
+        "calls": 1,
+        "triangles": 1,
+        "points": 0,
+        "lines": 0
+      },
+      "quality": "balanced",
+      "expectedQuality": "balanced",
+      "renderScale": "1.00",
+      "buffer": [1920, 1080],
+      "chunks": 41,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 20.20006481481481,
+      "position": {
+        "x": 334.989013671875,
+        "y": 10.82291468194453,
+        "z": -179.53900146484375
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "belem-backlit",
+      "target": "canvas",
+      "fps": 60,
+      "averageFps": 60.01,
+      "frameMs": {
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 43,
+      "triangles": 157013,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 122,
+        "textures": 40
+      },
+      "rendererPrograms": 68,
+      "rendererFrame": {
+        "frame": 9016,
+        "calls": 1,
+        "triangles": 1,
+        "points": 0,
+        "lines": 0
+      },
+      "quality": "balanced",
+      "expectedQuality": "balanced",
+      "renderScale": "1.00",
+      "buffer": [1920, 1080],
+      "chunks": 32,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 8.20015277777776,
+      "position": {
+        "x": -6845,
+        "y": 2.692000007629394,
+        "z": 1686
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "belem-waterfront",
+      "target": "canvas",
+      "fps": 60,
+      "averageFps": 60,
+      "frameMs": {
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 43,
+      "triangles": 157013,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 122,
+        "textures": 40
+      },
+      "rendererPrograms": 68,
+      "rendererFrame": {
+        "frame": 9436,
+        "calls": 1,
+        "triangles": 1,
+        "points": 0,
+        "lines": 0
+      },
+      "quality": "balanced",
+      "expectedQuality": "balanced",
+      "renderScale": "1.00",
+      "buffer": [1920, 1080],
+      "chunks": 32,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15,
+      "position": {
+        "x": -6845,
+        "y": 2.692000007629394,
+        "z": 1686
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "cais-quay-sunrise",
+      "target": "canvas",
+      "fps": 60,
+      "averageFps": 60,
+      "frameMs": {
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 103,
+      "triangles": 207106,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 154,
+        "textures": 43
+      },
+      "rendererPrograms": 68,
+      "rendererFrame": {
+        "frame": 9952,
+        "calls": 1,
+        "triangles": 1,
+        "points": 0,
+        "lines": 0
+      },
+      "quality": "balanced",
+      "expectedQuality": "balanced",
+      "renderScale": "1.00",
+      "buffer": [1920, 1080],
+      "chunks": 32,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 7.400152777777785,
+      "position": {
+        "x": -801,
+        "y": 1.162999939918518,
+        "z": 269
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "cais-quay-noon",
+      "target": "canvas",
+      "fps": 60,
+      "averageFps": 60.01,
+      "frameMs": {
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 104,
+      "triangles": 208872,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 155,
+        "textures": 44
+      },
+      "rendererPrograms": 69,
+      "rendererFrame": {
+        "frame": 10363,
+        "calls": 1,
+        "triangles": 1,
+        "points": 0,
+        "lines": 0
+      },
+      "quality": "balanced",
+      "expectedQuality": "balanced",
+      "renderScale": "1.00",
+      "buffer": [1920, 1080],
+      "chunks": 32,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 12.5,
+      "position": {
+        "x": -801,
+        "y": 1.162999939918518,
+        "z": 269
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "cais-quay-sunset",
+      "target": "canvas",
+      "fps": 60,
+      "averageFps": 60.01,
+      "frameMs": {
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 103,
+      "triangles": 208852,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 155,
+        "textures": 44
+      },
+      "rendererPrograms": 69,
+      "rendererFrame": {
+        "frame": 10771,
+        "calls": 1,
+        "triangles": 1,
+        "points": 0,
+        "lines": 0
+      },
+      "quality": "balanced",
+      "expectedQuality": "balanced",
+      "renderScale": "1.00",
+      "buffer": [1920, 1080],
+      "chunks": 32,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 20.4,
+      "position": {
+        "x": -801,
+        "y": 1.162999939918518,
+        "z": 269
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "tagus-glitter",
+      "target": "canvas",
+      "fps": 60,
+      "averageFps": 60,
+      "frameMs": {
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 48,
+      "triangles": 62828,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 172,
+        "textures": 44
+      },
+      "rendererPrograms": 69,
+      "rendererFrame": {
+        "frame": 11179,
+        "calls": 1,
+        "triangles": 1,
+        "points": 0,
+        "lines": 0
+      },
+      "quality": "balanced",
+      "expectedQuality": "balanced",
+      "renderScale": "1.00",
+      "buffer": [1920, 1080],
+      "chunks": 32,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 18.799999999999997,
+      "position": {
+        "x": -760,
+        "y": -2.4200000762939453,
+        "z": 300
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "tagus-horizon",
+      "target": "canvas",
+      "fps": 60,
+      "averageFps": 60,
+      "frameMs": {
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 49,
+      "triangles": 62830,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 173,
+        "textures": 44
+      },
+      "rendererPrograms": 70,
+      "rendererFrame": {
+        "frame": 11593,
+        "calls": 1,
+        "triangles": 1,
+        "points": 0,
+        "lines": 0
+      },
+      "quality": "balanced",
+      "expectedQuality": "balanced",
+      "renderScale": "1.00",
+      "buffer": [1920, 1080],
+      "chunks": 32,
+      "weather": "cloudy",
+      "front": "haze",
+      "hour": 12.5,
+      "position": {
+        "x": -760,
+        "y": -2.4200000762939453,
+        "z": 300
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "bridge-distance",
+      "target": "canvas",
+      "fps": 60,
+      "averageFps": 60,
+      "frameMs": {
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 62,
+      "triangles": 83883,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 181,
+        "textures": 44
+      },
+      "rendererPrograms": 70,
+      "rendererFrame": {
+        "frame": 12028,
+        "calls": 1,
+        "triangles": 1,
+        "points": 0,
+        "lines": 0
+      },
+      "quality": "balanced",
+      "expectedQuality": "balanced",
+      "renderScale": "1.00",
+      "buffer": [1920, 1080],
+      "chunks": 36,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15.000027777777774,
+      "position": {
+        "x": -900,
+        "y": -0.38999998569488525,
+        "z": 330
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "golden-hour-praca",
+      "target": "canvas",
+      "fps": 60,
+      "averageFps": 60.01,
+      "frameMs": {
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 163,
+      "triangles": 639610,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 202,
+        "textures": 41
+      },
+      "rendererPrograms": 73,
+      "rendererFrame": {
+        "frame": 12520,
+        "calls": 1,
+        "triangles": 1,
+        "points": 0,
+        "lines": 0
+      },
+      "quality": "balanced",
+      "expectedQuality": "balanced",
+      "renderScale": "1.00",
+      "buffer": [1920, 1080],
+      "chunks": 40,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 20.50013888888887,
+      "position": {
+        "x": -11,
+        "y": 2.769999980926514,
+        "z": 34
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "rain-night-augusta",
+      "target": "canvas",
+      "fps": 60,
+      "averageFps": 60,
+      "frameMs": {
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 163,
+      "triangles": 463850,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 241,
+        "textures": 41
+      },
+      "rendererPrograms": 75,
+      "rendererFrame": {
+        "frame": 14814,
+        "calls": 1,
+        "triangles": 1,
+        "points": 0,
+        "lines": 0
+      },
+      "quality": "balanced",
+      "expectedQuality": "balanced",
+      "renderScale": "1.00",
+      "buffer": [1920, 1080],
+      "chunks": 40,
+      "weather": "rain",
+      "front": "rain",
+      "hour": 23.000083333333322,
+      "position": {
+        "x": -107,
+        "y": 9.797999572753906,
+        "z": -352
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "storm-baixa",
+      "target": "canvas",
+      "fps": 60,
+      "averageFps": 60,
+      "frameMs": {
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 146,
+      "triangles": 444353,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 246,
+        "textures": 41
+      },
+      "rendererPrograms": 76,
+      "rendererFrame": {
+        "frame": 15503,
+        "calls": 1,
+        "triangles": 1,
+        "points": 0,
+        "lines": 0
+      },
+      "quality": "balanced",
+      "expectedQuality": "balanced",
+      "renderScale": "1.00",
+      "buffer": [1920, 1080],
+      "chunks": 40,
+      "weather": "rain",
+      "front": "storm",
+      "hour": 15,
+      "position": {
+        "x": -107,
+        "y": 9.797999572753906,
+        "z": -352
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "fog-dawn-cais",
+      "target": "canvas",
+      "fps": 60,
+      "averageFps": 60,
+      "frameMs": {
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 119,
+      "triangles": 203780,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 214,
+        "textures": 44
+      },
+      "rendererPrograms": 74,
+      "rendererFrame": {
+        "frame": 15992,
+        "calls": 1,
+        "triangles": 1,
+        "points": 0,
+        "lines": 0
+      },
+      "quality": "balanced",
+      "expectedQuality": "balanced",
+      "renderScale": "1.00",
+      "buffer": [1920, 1080],
+      "chunks": 38,
+      "weather": "fog",
+      "front": "fog",
+      "hour": 6.800092592592598,
+      "position": {
+        "x": -107,
+        "y": 9.797999572753906,
+        "z": -352
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "crowd-close",
+      "target": "canvas",
+      "fps": 60,
+      "averageFps": 60,
+      "frameMs": {
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 100,
+      "triangles": 382881,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 220,
+        "textures": 41
+      },
+      "rendererPrograms": 75,
+      "rendererFrame": {
+        "frame": 16478,
+        "calls": 1,
+        "triangles": 1,
+        "points": 0,
+        "lines": 0
+      },
+      "quality": "balanced",
+      "expectedQuality": "balanced",
+      "renderScale": "1.00",
+      "buffer": [1920, 1080],
+      "chunks": 39,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15.000111111111096,
+      "position": {
+        "x": -107,
+        "y": 9.797999572753906,
+        "z": -352
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "player-portrait",
+      "target": "canvas",
+      "fps": 60,
+      "averageFps": 60.01,
+      "frameMs": {
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 102,
+      "triangles": 450286,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 226,
+        "textures": 41
+      },
+      "rendererPrograms": 75,
+      "rendererFrame": {
+        "frame": 16898,
+        "calls": 1,
+        "triangles": 1,
+        "points": 0,
+        "lines": 0
+      },
+      "quality": "balanced",
+      "expectedQuality": "balanced",
+      "renderScale": "1.00",
+      "buffer": [1920, 1080],
+      "chunks": 39,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15,
+      "position": {
+        "x": -107,
+        "y": 9.797999572753906,
+        "z": -352
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "player-close",
+      "target": "canvas",
+      "fps": 60,
+      "averageFps": 60.01,
+      "frameMs": {
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 108,
+      "triangles": 467749,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 234,
+        "textures": 41
+      },
+      "rendererPrograms": 75,
+      "rendererFrame": {
+        "frame": 17309,
+        "calls": 1,
+        "triangles": 1,
+        "points": 0,
+        "lines": 0
+      },
+      "quality": "balanced",
+      "expectedQuality": "balanced",
+      "renderScale": "1.00",
+      "buffer": [1920, 1080],
+      "chunks": 39,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15,
+      "position": {
+        "x": -107,
+        "y": 9.797999572753906,
+        "z": -352
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "hero-car-front",
+      "target": "canvas",
+      "fps": 60,
+      "averageFps": 60,
+      "frameMs": {
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 82,
+      "triangles": 300989,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 234,
+        "textures": 41
+      },
+      "rendererPrograms": 75,
+      "rendererFrame": {
+        "frame": 17723,
+        "calls": 1,
+        "triangles": 1,
+        "points": 0,
+        "lines": 0
+      },
+      "quality": "balanced",
+      "expectedQuality": "balanced",
+      "renderScale": "1.00",
+      "buffer": [1920, 1080],
+      "chunks": 39,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15,
+      "position": {
+        "x": -107,
+        "y": 9.797999572753906,
+        "z": -352
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "hero-car-side",
+      "target": "canvas",
+      "fps": 60,
+      "averageFps": 60,
+      "frameMs": {
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 145,
+      "triangles": 443029,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 238,
+        "textures": 41
+      },
+      "rendererPrograms": 75,
+      "rendererFrame": {
+        "frame": 18140,
+        "calls": 1,
+        "triangles": 1,
+        "points": 0,
+        "lines": 0
+      },
+      "quality": "balanced",
+      "expectedQuality": "balanced",
+      "renderScale": "1.00",
+      "buffer": [1920, 1080],
+      "chunks": 39,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15,
+      "position": {
+        "x": -107,
+        "y": 9.797999572753906,
+        "z": -352
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "hero-car-rear",
+      "target": "canvas",
+      "fps": 60,
+      "averageFps": 60.01,
+      "frameMs": {
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 153,
+      "triangles": 598448,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 258,
+        "textures": 41
+      },
+      "rendererPrograms": 76,
+      "rendererFrame": {
+        "frame": 18554,
+        "calls": 1,
+        "triangles": 1,
+        "points": 0,
+        "lines": 0
+      },
+      "quality": "balanced",
+      "expectedQuality": "balanced",
+      "renderScale": "1.00",
+      "buffer": [1920, 1080],
+      "chunks": 39,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15,
+      "position": {
+        "x": -107,
+        "y": 9.797999572753906,
+        "z": -352
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "hero-car-three-quarter",
+      "target": "canvas",
+      "fps": 60,
+      "averageFps": 60,
+      "frameMs": {
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 154,
+      "triangles": 567747,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 258,
+        "textures": 41
+      },
+      "rendererPrograms": 76,
+      "rendererFrame": {
+        "frame": 18977,
+        "calls": 1,
+        "triangles": 1,
+        "points": 0,
+        "lines": 0
+      },
+      "quality": "balanced",
+      "expectedQuality": "balanced",
+      "renderScale": "1.00",
+      "buffer": [1920, 1080],
+      "chunks": 39,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15,
+      "position": {
+        "x": -107,
+        "y": 9.797999572753906,
+        "z": -352
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "taxi-rank",
+      "target": "canvas",
+      "fps": 60,
+      "averageFps": 60,
+      "frameMs": {
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 112,
+      "triangles": 301616,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 251,
+        "textures": 41
+      },
+      "rendererPrograms": 76,
+      "rendererFrame": {
+        "frame": 19439,
+        "calls": 1,
+        "triangles": 1,
+        "points": 0,
+        "lines": 0
+      },
+      "quality": "balanced",
+      "expectedQuality": "balanced",
+      "renderScale": "1.00",
+      "buffer": [1920, 1080],
+      "chunks": 41,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15.000060185185177,
+      "position": {
+        "x": -107,
+        "y": 9.797999572753906,
+        "z": -352
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "tram-28e-close",
+      "target": "canvas",
+      "fps": 60,
+      "averageFps": 60,
+      "frameMs": {
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 97,
+      "triangles": 345070,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 221,
+        "textures": 41
+      },
+      "rendererPrograms": 74,
+      "rendererFrame": {
+        "frame": 19931,
+        "calls": 1,
+        "triangles": 1,
+        "points": 0,
+        "lines": 0
+      },
+      "quality": "balanced",
+      "expectedQuality": "balanced",
+      "renderScale": "1.00",
+      "buffer": [1920, 1080],
+      "chunks": 38,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15.000097222222209,
+      "position": {
+        "x": -107,
+        "y": 9.797999572753906,
+        "z": -352
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "shopfront-azulejo",
+      "target": "canvas",
+      "fps": 60,
+      "averageFps": 60,
+      "frameMs": {
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 87,
+      "triangles": 305175,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 215,
+        "textures": 41
+      },
+      "rendererPrograms": 74,
+      "rendererFrame": {
+        "frame": 20408,
+        "calls": 1,
+        "triangles": 1,
+        "points": 0,
+        "lines": 0
+      },
+      "quality": "balanced",
+      "expectedQuality": "balanced",
+      "renderScale": "1.00",
+      "buffer": [1920, 1080],
+      "chunks": 38,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15.000083333333322,
+      "position": {
+        "x": -107,
+        "y": 9.797999572753906,
+        "z": -352
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "hud-onfoot",
+      "target": "page",
+      "fps": 60,
+      "averageFps": 60,
+      "frameMs": {
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 186,
+      "triangles": 701032,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 257,
+        "textures": 41
+      },
+      "rendererPrograms": 76,
+      "rendererFrame": {
+        "frame": 20990,
+        "calls": 1,
+        "triangles": 1,
+        "points": 0,
+        "lines": 0
+      },
+      "quality": "balanced",
+      "expectedQuality": "balanced",
+      "renderScale": "1.00",
+      "buffer": [1920, 1080],
+      "chunks": 40,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15.000810185185074,
+      "position": {
+        "x": -9.174329083484325,
+        "y": 2.7517432891723117,
+        "z": 33.752300765214734
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "hud-driving",
+      "target": "page",
+      "fps": 59,
+      "averageFps": 60.01,
+      "frameMs": {
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 184,
+      "triangles": 699465,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 257,
+        "textures": 41
+      },
+      "rendererPrograms": 76,
+      "rendererFrame": {
+        "frame": 21479,
+        "calls": 1,
+        "triangles": 1,
+        "points": 0,
+        "lines": 0
+      },
+      "quality": "balanced",
+      "expectedQuality": "balanced",
+      "renderScale": "1.00",
+      "buffer": [1920, 1080],
+      "chunks": 40,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15.00068981481472,
+      "position": {
+        "x": -9.174329083484325,
+        "y": 2.7517432891723117,
+        "z": 33.752300765214734
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "map-screen",
+      "target": "page",
+      "fps": 60,
+      "averageFps": 60.01,
+      "frameMs": {
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 0,
+      "triangles": 0,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 257,
+        "textures": 41
+      },
+      "rendererPrograms": 76,
+      "rendererFrame": {
+        "frame": 21692,
+        "calls": 1,
+        "triangles": 1,
+        "points": 0,
+        "lines": 0
+      },
+      "quality": "balanced",
+      "expectedQuality": "balanced",
+      "renderScale": "1.00",
+      "buffer": [1920, 1080],
+      "chunks": 40,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15.000240740740708,
+      "position": {
+        "x": -9.174329083484325,
+        "y": 2.7517432891723117,
+        "z": 33.752300765214734
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "pause-menu",
+      "target": "page",
+      "fps": 60,
+      "averageFps": 60,
+      "frameMs": {
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 0,
+      "triangles": 0,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 257,
+        "textures": 41
+      },
+      "rendererPrograms": 76,
+      "rendererFrame": {
+        "frame": 21875,
+        "calls": 1,
+        "triangles": 1,
+        "points": 0,
+        "lines": 0
+      },
+      "quality": "balanced",
+      "expectedQuality": "balanced",
+      "renderScale": "1.00",
+      "buffer": [1920, 1080],
+      "chunks": 40,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15.00023148148145,
+      "position": {
+        "x": -9.174329083484325,
+        "y": 2.7517432891723117,
+        "z": 33.752300765214734
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "settings-screen",
+      "target": "page",
+      "fps": 60,
+      "averageFps": 60,
+      "frameMs": {
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 0,
+      "triangles": 0,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 257,
+        "textures": 41
+      },
+      "rendererPrograms": 76,
+      "rendererFrame": {
+        "frame": 22061,
+        "calls": 1,
+        "triangles": 1,
+        "points": 0,
+        "lines": 0
+      },
+      "quality": "balanced",
+      "expectedQuality": "balanced",
+      "renderScale": "1.00",
+      "buffer": [1920, 1080],
+      "chunks": 40,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15.000236111111079,
+      "position": {
+        "x": -9.174329083484325,
+        "y": 2.7517432891723117,
+        "z": 33.752300765214734
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "wanted-stars",
+      "target": "page",
+      "fps": 60,
+      "averageFps": 60,
+      "frameMs": {
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 184,
+      "triangles": 692937,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 257,
+        "textures": 41
+      },
+      "rendererPrograms": 76,
+      "rendererFrame": {
+        "frame": 22562,
+        "calls": 1,
+        "triangles": 1,
+        "points": 0,
+        "lines": 0
+      },
+      "quality": "balanced",
+      "expectedQuality": "balanced",
+      "renderScale": "1.00",
+      "buffer": [1920, 1080],
+      "chunks": 40,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15.000717592592494,
+      "position": {
+        "x": -9.174329083484325,
+        "y": 2.7517432891723117,
+        "z": 33.752300765214734
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "phone-ui",
+      "target": "page",
+      "fps": 60,
+      "averageFps": 60,
+      "frameMs": {
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 0,
+      "triangles": 0,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 257,
+        "textures": 41
+      },
+      "rendererPrograms": 76,
+      "rendererFrame": {
+        "frame": 22766,
+        "calls": 1,
+        "triangles": 1,
+        "points": 0,
+        "lines": 0
+      },
+      "quality": "balanced",
+      "expectedQuality": "balanced",
+      "renderScale": "1.00",
+      "buffer": [1920, 1080],
+      "chunks": 40,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15.00023148148145,
+      "position": {
+        "x": -9.174329083484325,
+        "y": 2.7517432891723117,
+        "z": 33.752300765214734
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "photo-mode-ui",
+      "target": "page",
+      "fps": 60,
+      "averageFps": 60.01,
+      "frameMs": {
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 184,
+      "triangles": 676321,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 260,
+        "textures": 42
+      },
+      "rendererPrograms": 78,
+      "rendererFrame": {
+        "frame": 23449,
+        "calls": 1,
+        "triangles": 1,
+        "points": 0,
+        "lines": 0
+      },
+      "quality": "balanced",
+      "expectedQuality": "balanced",
+      "renderScale": "1.00",
+      "buffer": [1920, 1080],
+      "chunks": 40,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 20.50023148148145,
+      "position": {
+        "x": -9.174329083484325,
+        "y": 2.7517432891723117,
+        "z": 33.752300765214734
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "mission-card",
+      "target": "page",
+      "fps": 60,
+      "averageFps": 60,
+      "frameMs": {
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 184,
+      "triangles": 693313,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 261,
+        "textures": 42
+      },
+      "rendererPrograms": 79,
+      "rendererFrame": {
+        "frame": 23992,
+        "calls": 1,
+        "triangles": 1,
+        "points": 0,
+        "lines": 0
+      },
+      "quality": "balanced",
+      "expectedQuality": "balanced",
+      "renderScale": "1.00",
+      "buffer": [1920, 1080],
+      "chunks": 40,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15.000245370370337,
+      "position": {
+        "x": -9.174329083484325,
+        "y": 2.7517432891723117,
+        "z": 33.752300765214734
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    }
+  ],
+  "errors": [],
+  "warnings": []
+}

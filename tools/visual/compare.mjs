@@ -79,21 +79,44 @@ for (const name of names) {
       }
       const first = await decode(beforeData, beforeType);
       const second = await decode(afterData, afterType);
-      const downsample = (decoded) => {
+      const normaliseCompression = async (decoded) => {
+        // Blessed fixtures are JPEG so the repository stays reviewable. Round
+        // both sides through the same encoder before measuring; otherwise the
+        // calçada and water high-frequency detail is dominated by static JPEG
+        // quantisation noise rather than the candidate render.
+        const jpeg = decoded.canvas.toDataURL("image/jpeg", 0.85);
+        const image = new Image();
+        image.src = jpeg;
+        await image.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = decoded.canvas.width;
+        canvas.height = decoded.canvas.height;
+        const context = canvas.getContext("2d", { willReadFrequently: true });
+        context.drawImage(image, 0, 0);
+        return context.getImageData(0, 0, canvas.width, canvas.height);
+      };
+      const downsample = (image, width, height) => {
         const scale = 0.5;
         const canvas = document.createElement("canvas");
-        canvas.width = Math.max(1, Math.round(decoded.canvas.width * scale));
-        canvas.height = Math.max(1, Math.round(decoded.canvas.height * scale));
+        canvas.width = Math.max(1, Math.round(width * scale));
+        canvas.height = Math.max(1, Math.round(height * scale));
         const context = canvas.getContext("2d", { willReadFrequently: true });
         context.imageSmoothingEnabled = true;
         context.imageSmoothingQuality = "high";
-        context.drawImage(decoded.canvas, 0, 0, canvas.width, canvas.height);
+        const source = document.createElement("canvas");
+        source.width = width;
+        source.height = height;
+        source.getContext("2d").putImageData(image, 0, 0);
+        context.drawImage(source, 0, 0, canvas.width, canvas.height);
         return context.getImageData(0, 0, canvas.width, canvas.height);
       };
       const api = window.__lisboaVisualDiff;
-      // Compression-resistant structural metrics are measured at half resolution.
-      // Full-resolution images are still kept for the visual diff and review sheet.
-      const metrics = api.compareVisual(downsample(first), downsample(second));
+      const firstNormal = await normaliseCompression(first);
+      const secondNormal = await normaliseCompression(second);
+      const metrics = api.compareVisual(
+        downsample(firstNormal, first.canvas.width, first.canvas.height),
+        downsample(secondNormal, second.canvas.width, second.canvas.height),
+      );
       const diffCanvas = document.createElement("canvas");
       diffCanvas.width = first.canvas.width;
       diffCanvas.height = first.canvas.height;
