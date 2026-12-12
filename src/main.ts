@@ -27,6 +27,8 @@ import { createDrivingView } from "./game/camera-clearance";
 import { createGameCamera } from "./game/game-camera";
 import { createPhotoMode } from "./game/photo-mode";
 import { createStreetAudio } from "./game/street-audio";
+import "./ui/design/fonts.css";
+import "./ui/design/tokens.css";
 import "./style.css";
 
 async function boot() {
