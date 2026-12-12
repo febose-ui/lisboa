@@ -373,7 +373,8 @@ export class RapierVehicle implements VehicleHandle {
       this.spec.maxSteerHighSpeed +
       (this.spec.maxSteerLowSpeed - this.spec.maxSteerHighSpeed) * speedRatio;
     this.lastSteerAngle +=
-      (-inputs.steering * maxSteer - this.lastSteerAngle) * (1 - Math.exp(-13 * dt));
+      (-inputs.steering * maxSteer - this.lastSteerAngle) *
+      (1 - Math.exp(-(inputs.handbrake ? 18 : 9) * dt));
 
     if (this.type === "motorbike" && this.integrity > 0) {
       const up = upFromRotation(rotation);
@@ -512,7 +513,7 @@ export class RapierVehicle implements VehicleHandle {
       this.controller.setWheelFrictionSlip(index, this.spec.suspension.frictionSlip * grip);
       this.controller.setWheelSideFrictionStiffness(
         index,
-        this.spec.suspension.sideFriction * grip * (lockedRear ? 0.23 : 1),
+        this.spec.suspension.sideFriction * grip * (lockedRear ? 0.16 : 1),
       );
       this.controller.setWheelEngineForce(
         index,

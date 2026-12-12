@@ -101,7 +101,7 @@ const hatchback: VehicleSpec = {
   maxSpeed: 31,
   maxSteerLowSpeed: 0.52,
   maxSteerHighSpeed: 0.08,
-  brakeImpulse: 80,
+  brakeImpulse: 130,
   handbrakeImpulse: 150,
   suspension: hatchbackSuspension,
   wheels: fourWheels(0.72, -0.14, -1.2, 1.22, 0.32, "front"),

@@ -39,3 +39,13 @@ describe("districts", () => {
     }
   });
 });
+
+describe("riverfront districts", () => {
+  it("keeps Almada south of the Tagus and names the Lisbon waterfront", () => {
+    // Points sampled on the recorded Baixa → Belém drive along Av. 24 de Julho.
+    expect(districtAt({ x: -1140, z: 114 }).id).not.toBe("almada");
+    expect(districtAt({ x: -2332, z: 434 }).id).not.toBe("almada");
+    expect(districtAt({ x: -4501, z: 1115 }).id).toBe("alcantara");
+    expect(districtAt({ x: -985, z: 2150 }).id).toBe("almada"); // Cacilhas
+  });
+});

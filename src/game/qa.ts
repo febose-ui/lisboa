@@ -353,6 +353,8 @@ export function installQA(
         })),
         ride: play.ride && {
           label: play.ride.label,
+          speed: play.ride.speedMps,
+          driving: play.ride.cab?.driving,
           nextStop: play.ride.nextStop,
           canAlight: play.ride.canAlight,
           x: +play.ride.position.x.toFixed(1),

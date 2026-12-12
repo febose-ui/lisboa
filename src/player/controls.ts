@@ -16,6 +16,7 @@ export const ACTIONS = {
   KeyC: ["Take photo", "Tirar fotografia", null],
   KeyO: ["Photo mode", "Modo fotografia", null],
   KeyH: ["Horn", "Buzina", 10],
+  KeyG: ["Take / return tram controls", "Assumir / devolver comandos do elétrico", null],
   KeyL: ["Headlights", "Faróis", null],
   KeyR: ["Next station", "Próxima estação", null],
   KeyV: ["City / street view", "Vista da cidade / de rua", 8],

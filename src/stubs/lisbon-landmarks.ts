@@ -1,3 +1,4 @@
+import { buildingsAcrossRoads } from "../game/road-clearance";
 import { Group, MathUtils, type Object3D, type Scene } from "three";
 import {
   chunkIdAt,
@@ -65,10 +66,11 @@ const tilePillars = new Map<ChunkId, GeoArea[]>();
 const ARCH_PIER_RADIUS = 26;
 
 export function prepareLisbonLandmarkChunk(chunk: WorldChunk): WorldChunk {
+  const blocking = buildingsAcrossRoads(chunk.buildings, chunk.roads);
   const pillars: GeoArea[] = [];
   const buildings = chunk.buildings.filter((area) => {
     if (modelIds.has(area.id)) return false;
-    if (!isPillar(area)) return true;
+    if (!isPillar(area)) return !blocking.has(area.id);
     const p = area.footprint.outer[0];
     if (p && Math.hypot(p.x - arch.centre.x, p.z - arch.centre.z) > ARCH_PIER_RADIUS)
       pillars.push(area);

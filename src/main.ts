@@ -226,6 +226,8 @@ async function boot() {
     if (inputSource?.paused) return;
     if (interiorKey(code)) return;
     if (code === "KeyH" && play.vehicle.state.driverId === "player") audio?.honk();
+    if (code === "KeyG") play.ride?.cab?.toggle();
+    if (code === "KeyH" && play.ride?.cab?.driving) play.ride.cab.bell();
     if (code === "KeyR") audio?.nextStation();
     if (code === "KeyL" && play.vehicle.state.driverId === "player") {
       play.headlampMode =
@@ -372,6 +374,9 @@ async function boot() {
     neighbourhood?.update();
     const driving = play.vehicle.state.driverId === "player";
     if (play.ride) play.ride = transit?.ride();
+    play.ride?.cab?.throttle(
+      photoActive ? 0 : (input?.forward ?? pressed("KeyW") - pressed("KeyS")),
+    );
     const indoors = interiors?.inside;
     const walking = !driving && !play.ridingBica && !play.ride && !indoors;
     const transitTraffic = transit?.streetVehicles() ?? [];
@@ -892,6 +897,13 @@ async function boot() {
       controlText += cabView
         ? tr(" · Q exterior view", " · Q vista exterior")
         : tr(" · Q cab view", " · Q vista da cabina");
+    if (play.ride?.cab)
+      controlText += play.ride.cab.driving
+        ? tr(
+            " · W power · S brake · H bell · G hand back",
+            " · W acelerar · S travar · H campainha · G devolver",
+          )
+        : tr(" · G drive", " · G conduzir");
     if (play.ride?.kind === "ferry")
       controlText += cabView
         ? tr(" · Q exterior view", " · Q vista exterior")

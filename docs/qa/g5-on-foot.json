@@ -1,0 +1,184 @@
+{
+  "steps": [
+    {
+      "step": "crowd",
+      "people": 34,
+      "nearest": [
+        {
+          "id": "-1,-2-110",
+          "activity": "idle",
+          "down": 0,
+          "x": -17.2,
+          "z": -318.8,
+          "distance": 1.5
+        },
+        {
+          "id": "-1,-2-019",
+          "activity": "idle",
+          "down": 0,
+          "x": -22.2,
+          "z": -317.2,
+          "distance": 5
+        },
+        {
+          "id": "-1,-2-072",
+          "activity": "walk",
+          "down": 0,
+          "x": -11.4,
+          "z": -320.5,
+          "distance": 6.6
+        }
+      ]
+    },
+    {
+      "step": "walk",
+      "action": "free",
+      "health": 100,
+      "fallAngle": 0,
+      "punch": 0,
+      "punchesLanded": 0,
+      "knockdowns": 0,
+      "crimes": [],
+      "clip": "walk",
+      "climbing": false
+    },
+    {
+      "step": "run",
+      "action": "free",
+      "health": 100,
+      "fallAngle": 0,
+      "punch": 0,
+      "punchesLanded": 0,
+      "knockdowns": 0,
+      "crimes": [],
+      "clip": "run",
+      "climbing": false
+    },
+    {
+      "step": "face",
+      "target": {
+        "x": -17.8,
+        "z": -306,
+        "heading": 1.693
+      }
+    },
+    {
+      "step": "punch",
+      "punchesLanded": 1,
+      "crimes": [
+        {
+          "kind": "assault",
+          "x": -17.8,
+          "z": -306,
+          "witnesses": 5,
+          "time": 15.194
+        }
+      ],
+      "near": [
+        {
+          "id": "-1,-2-019",
+          "activity": "idle",
+          "down": 1,
+          "x": -18.7,
+          "z": -305.8,
+          "distance": 0.9
+        }
+      ]
+    },
+    {
+      "step": "after",
+      "near": [
+        {
+          "id": "-1,-2-019",
+          "activity": "walk",
+          "down": 0,
+          "x": -19.4,
+          "z": -308.1,
+          "distance": 2.6
+        },
+        {
+          "id": "-1,-2-051",
+          "activity": "walk",
+          "down": 0,
+          "x": -16.3,
+          "z": -320,
+          "distance": 14.1
+        },
+        {
+          "id": "-1,-2-085",
+          "activity": "walk",
+          "down": 0,
+          "x": -13.5,
+          "z": -319.9,
+          "distance": 14.6
+        },
+        {
+          "id": "-1,-2-072",
+          "activity": "idle",
+          "down": 0,
+          "x": -9.9,
+          "z": -321,
+          "distance": 17.1
+        }
+      ]
+    },
+    {
+      "step": "knockdown",
+      "fall": [0.626, 1.473, 1.571, 1.571, 1.571, 1.571, 1.571, 1.207, 0.737, 0.283, 0.031, 0],
+      "after": {
+        "action": "free",
+        "health": 75.5,
+        "fallAngle": 0,
+        "punch": 0,
+        "punchesLanded": 1,
+        "knockdowns": 1,
+        "crimes": [
+          {
+            "kind": "assault",
+            "x": -17.8,
+            "z": -306,
+            "witnesses": 5,
+            "time": 15.194
+          }
+        ],
+        "clip": "idle",
+        "climbing": false
+      }
+    },
+    {
+      "step": "cover",
+      "action": "cover",
+      "cover": {
+        "normalX": -0.8660254037844387,
+        "normalZ": 0.4999999999999998,
+        "distance": 0.6213231682777405
+      }
+    },
+    {
+      "step": "cover-slide",
+      "action": "cover",
+      "health": 85.5,
+      "fallAngle": 0,
+      "punch": 0,
+      "cover": {
+        "normalX": -0.8660254037844387,
+        "normalZ": 0.4999999999999998,
+        "distance": 0.5183064937591553
+      },
+      "punchesLanded": 1,
+      "knockdowns": 1,
+      "crimes": [
+        {
+          "kind": "assault",
+          "x": -17.8,
+          "z": -306,
+          "witnesses": 5,
+          "time": 15.194
+        }
+      ],
+      "clip": "idle",
+      "climbing": false
+    }
+  ],
+  "errors": []
+}

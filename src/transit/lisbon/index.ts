@@ -35,6 +35,9 @@ export interface TransitRide {
   readonly destination: string | undefined;
   /** Chase-camera distance behind and height above the vehicle. */
   readonly camera: { readonly distance: number; readonly height: number };
+  readonly cab?:
+    | { readonly driving: boolean; toggle(): void; throttle(value: number): void; bell(): void }
+    | undefined;
   alight(): { position: Vec3; heading: number } | undefined;
 }
 
@@ -683,6 +686,28 @@ export function createLisbonTransit(
           : line.kind === "tram"
             ? { distance: 12, height: 5.5 }
             : { distance: 10, height: 5 },
+      cab:
+        line === tram
+          ? {
+              get driving() {
+                return car.manual !== undefined;
+              },
+              toggle() {
+                car.manual = car.manual === undefined ? 0 : undefined;
+                if (car.manual === undefined) {
+                  car.lastStation = car.station;
+                  car.station = undefined;
+                  car.doorOpen = false;
+                }
+              },
+              throttle(value) {
+                if (car.manual !== undefined) car.manual = value;
+              },
+              bell() {
+                car.bells++;
+              },
+            }
+          : undefined,
       alight: () => {
         if (car.speed >= 0.3) return undefined;
         if (line.kind === "ferry") {
@@ -693,6 +718,12 @@ export function createLisbonTransit(
           // The berthed ship points up the approach towards the quay. Keep
           // that heading so the passenger faces inland at either end.
           return { position: { x: land.x, y, z: land.z }, heading: car.heading };
+        }
+        if (car.manual !== undefined) {
+          car.manual = undefined;
+          car.lastStation = car.station;
+          car.station = undefined;
+          car.doorOpen = false;
         }
         // Step off on the kerb side (right of travel).
         const side = line.halfWidth + 1.3;

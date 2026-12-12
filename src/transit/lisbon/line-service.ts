@@ -80,6 +80,7 @@ export interface LineCar {
   creep: number;
   /** Increments each time the bell rings. */
   bells: number;
+  manual: number | undefined;
   bellTimer: number;
   x: number;
   z: number;
@@ -120,6 +121,7 @@ export function createLineService(options: LineServiceOptions) {
     heldBySoft: 0,
     creep: 0,
     bells: 0,
+    manual: undefined,
     bellTimer: 0,
     x: 0,
     z: 0,
@@ -226,6 +228,10 @@ export function createLineService(options: LineServiceOptions) {
     const dt = Math.min(0.1, Math.max(0, seconds));
     if (!dt) return;
     for (const car of cars) {
+      if (car.manual !== undefined) {
+        driveManually(car, dt, obstacles, soft);
+        continue;
+      }
       if (car.dwell > 0) {
         car.dwell -= dt;
         car.speed = 0;
@@ -286,6 +292,48 @@ export function createLineService(options: LineServiceOptions) {
       } else car.bellTimer = 0;
       place(car);
     }
+  }
+
+  function driveManually(
+    car: LineCar,
+    dt: number,
+    obstacles: readonly Vec2[],
+    soft: readonly Vec2[],
+  ) {
+    car.dwell = 0;
+    const throttle = Math.max(-1, Math.min(1, car.manual ?? 0));
+    const top = cruiseMps * 1.3;
+    if (throttle > 0) {
+      const target = top * throttle;
+      car.speed =
+        car.speed < target
+          ? Math.min(target, car.speed + accelMps2 * 1.2 * dt)
+          : Math.max(target, car.speed - 0.4 * dt);
+    }
+    if (throttle < 0) car.speed = Math.max(0, car.speed + throttle * decelMps2 * 1.8 * dt);
+    if (throttle === 0) car.speed = Math.max(0, car.speed - 0.25 * dt); // coasting
+    const brakingDistance = (car.speed * car.speed) / (2 * decelMps2 * 1.6);
+    const lookahead = brakingDistance + stopGap + 12;
+    const hard = Math.min(clearance(car, obstacles, lookahead), trackClearance(car, lookahead));
+    const free = Math.min(hard, clearance(car, soft, lookahead));
+    const interlock = Math.sqrt(2 * decelMps2 * 1.6 * Math.max(0, free - 0.2));
+    car.blocked = interlock < car.speed + 0.01 && free < brakingDistance + 4;
+    car.speed = Math.min(car.speed, interlock);
+    const move = Math.min(car.speed * dt, Math.max(0, free));
+    car.distance = loop
+      ? wrap(car.distance + move)
+      : Math.min(length, Math.max(0, car.distance + move * car.direction));
+    if (!loop && (car.distance <= 0 || car.distance >= length)) car.speed = 0;
+    // Doors open whenever the driver stops at a platform.
+    const at = stations.find(
+      (s) =>
+        Math.abs(forward(s.distance, car.distance)) < 4 ||
+        Math.abs(forward(car.distance, s.distance)) < 4,
+    );
+    car.station = car.speed < 0.3 ? at : undefined;
+    car.doorOpen = car.station !== undefined;
+    if (car.station) car.lastStation = car.station;
+    place(car);
   }
 
   return {

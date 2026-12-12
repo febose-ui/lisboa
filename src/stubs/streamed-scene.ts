@@ -57,6 +57,8 @@ import { loadStreetInventory, type StreetInventoryTile } from "./lisbon-street-i
 import { addPracaPaving, applyPracaMosaic, loadPracaPaving, pracaRoadMeshes } from "./lisbon-plaza";
 import { createWetStreets } from "./lisbon-wet-streets";
 import { prepareLandmarkChunk } from "../world/landmarks/lisbon/registry";
+import { createSurfaceGrid } from "../vehicles/surface";
+import stoneCells from "../vehicles/lisbon/surfaces.json";
 import { asphaltGrip, surfaceGrip } from "../vehicles/grip";
 import type { FootSurface } from "../audio";
 
@@ -266,10 +268,14 @@ export async function createStreamedScene(
     real && renderer.shadowMap.enabled
       ? createLisbonGrass(scene, terrain, surfaceContext)
       : undefined;
+  const setts = real ? createSurfaceGrid(stoneCells) : undefined;
   function tyreGrip(point: Vec2, collider: number | undefined): number {
     const wet = environment?.state.wetness ?? 0;
     if (collider !== undefined && physics?.isDeck(collider)) return asphaltGrip(wet);
     const weights = surfaceWeights(point);
+    // Mapped setts override a generic asphalt road painted over the terrain.
+    if (setts?.at(point.x, point.z) === "stone" && weights && weights.asphalt > 0.5)
+      return surfaceGrip({ asphalt: 0, calcada: 1 }, wet);
     return weights ? surfaceGrip(weights, wet) : asphaltGrip(wet);
   }
   function footSurface(point: Vec2): FootSurface {
