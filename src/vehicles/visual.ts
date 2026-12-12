@@ -59,6 +59,7 @@ export function setVehicleReflections(intensity: number): void {
 }
 
 function reflective<T extends THREE.MeshStandardMaterial>(material: T, scale = 1): T {
+  if (material instanceof THREE.MeshPhysicalMaterial) addPaintWear(material);
   material.userData.envScale = scale;
   material.envMap = reflectionEnvironment;
   material.envMapIntensity = reflectionIntensity * scale;
@@ -98,6 +99,31 @@ interface Paint {
 
 const warmBounce = new THREE.Color("#ffd697");
 
+/** Original procedural paint wear: road film concentrates low on the shell and
+ * breaks into small stone-chip speckles, without a texture asset. */
+function addPaintWear(material: THREE.MeshPhysicalMaterial) {
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vCarPaintPosition;")
+      .replace(
+        "#include <begin_vertex>",
+        "#include <begin_vertex>\nvCarPaintPosition = transformed;",
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vCarPaintPosition;")
+      .replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>
+        float paintNoise = fract(sin(dot(floor(vCarPaintPosition.xz * 23.0), vec2(12.9898, 78.233))) * 43758.5453);
+        float roadFilm = 1.0 - smoothstep(-0.48, 0.18, vCarPaintPosition.y);
+        float chips = step(0.82, paintNoise) * roadFilm;
+        diffuseColor.rgb *= 1.0 - roadFilm * (0.045 + 0.065 * paintNoise);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.19, 0.17, 0.145), chips * 0.16);`,
+      );
+  };
+  material.customProgramCacheKey = () => "lisboa-car-paint-wear-v1";
+}
+
 function makePaint(spec: VehicleSpec): Paint {
   return {
     chrome: reflective(
@@ -126,17 +152,17 @@ function makePaint(spec: VehicleSpec): Paint {
     glass: reflective(
       new THREE.MeshStandardMaterial({
         color: spec.glassColor,
-        roughness: 0.08,
-        metalness: 0.35,
+        roughness: 0.055,
+        metalness: 0.18,
         transparent: true,
-        opacity: 0.76,
+        opacity: 0.62,
         depthWrite: false,
       }),
       1.2,
     ),
     accent: new THREE.MeshStandardMaterial({ color: spec.accentColor, roughness: 0.6 }),
     tire: new THREE.MeshStandardMaterial({ color: 0x17191a, roughness: 0.95 }),
-    hub: new THREE.MeshStandardMaterial({ color: 0x8d9294, roughness: 0.45, metalness: 0.6 }),
+    hub: new THREE.MeshStandardMaterial({ color: 0x555d61, roughness: 0.38, metalness: 0.72 }),
     occupant: new THREE.MeshStandardMaterial({ color: 0x243038, roughness: 0.88 }),
     skin: new THREE.MeshStandardMaterial({ color: 0xb98464, roughness: 0.72 }),
     headlight: new THREE.MeshStandardMaterial({
@@ -271,19 +297,19 @@ function makeWheel(wheel: VehicleWheelSpec, spec: VehicleSpec, paint: Paint): Ve
   sidewall.scale.z = width / (wheel.radius * 0.3);
   spin.add(sidewall);
   const rim = new THREE.Mesh(
-    new THREE.CylinderGeometry(wheel.radius * 0.62, wheel.radius * 0.62, width * 1.02, 20),
+    new THREE.CylinderGeometry(wheel.radius * 0.34, wheel.radius * 0.34, width * 1.02, 20),
     paint.hub,
   );
   rim.rotation.z = Math.PI / 2;
   spin.add(rim);
   const outer = Math.sign(wheel.x) || 1;
   for (let spoke = 0; spoke < 5; spoke++) {
-    const bar = new THREE.Mesh(
-      new THREE.BoxGeometry(0.03, wheel.radius * 1.12, 0.05),
-      paint.chrome,
-    );
+    const angle = (spoke / 5) * Math.PI * 2;
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.024, wheel.radius * 0.48, 0.04), paint.hub);
     bar.position.x = outer * width * 0.52;
-    bar.rotation.x = (spoke / 5) * Math.PI;
+    bar.position.y = Math.cos(angle) * wheel.radius * 0.27;
+    bar.position.z = Math.sin(angle) * wheel.radius * 0.27;
+    bar.rotation.x = -angle;
     spin.add(bar);
   }
   mergeByMaterial(spin);
