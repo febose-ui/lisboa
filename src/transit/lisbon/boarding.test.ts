@@ -55,7 +55,13 @@ describe("Tagus passenger landings", () => {
       expect(offer.board()?.destination).toBe(to);
       const end = transit.advanceToStop("ferry-cacilhas", to)!;
       expect(transit.ride()?.canAlight).toBe(true);
-      expect(transit.ride()?.alight()?.position).toEqual({ ...end.landing, y: 3 });
+      const exit = transit.ride()?.alight();
+      expect(exit?.position).toEqual({ ...end.landing, y: 3 });
+      // Forward is (−sin heading, −cos heading): inland is south at Cacilhas
+      // and north again on the Lisbon side.
+      const forwardZ = -Math.cos(exit!.heading);
+      expect(forwardZ).toBeGreaterThan(to === "cacilhas" ? 0.8 : -1);
+      if (to !== "cacilhas") expect(forwardZ).toBeLessThan(-0.8);
     }
   });
 });

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { chromium } from "@playwright/test";
 import { localGame } from "./local-game.mjs";
 
-const output = process.argv.slice(2).find((arg) => arg !== "--views") ?? ".cache/play/ferry";
+const output = process.argv.slice(2).find((arg) => !arg.startsWith("--")) ?? ".cache/play/ferry";
 await mkdir(output, { recursive: true });
 await localGame(async (origin) => {
   const browser = await chromium.launch({
@@ -94,10 +94,48 @@ await localGame(async (origin) => {
     const landed = await page.evaluate(() => window.__lisboaQA.player.position);
     assert.ok(Math.hypot(landed.x + 985, landed.z - 2150) < 30, JSON.stringify(landed));
     await canvas.screenshot({ path: join(output, "arrival.jpg") });
+    const concourse = [];
+    if (process.argv.includes("--walk")) {
+      const advance = async (key, target, direction, name) => {
+        await page.keyboard.down(key);
+        try {
+          await page.waitForFunction(
+            ([target, direction]) =>
+              direction * (window.__lisboaQA.player.position.z - target) >= 0,
+            [target, direction],
+            { timeout: 17000 },
+          );
+        } finally {
+          await page.keyboard.up(key);
+        }
+        const { position } = await page.evaluate(() => window.__lisboaQA.player);
+        concourse.push({ name, position });
+        assert.ok(
+          Math.abs(position.x + 985) < 3 && position.y > 0.65 && position.y < 2,
+          JSON.stringify(position),
+        );
+        await canvas.screenshot({ path: join(output, name + ".jpg") });
+      };
+      await advance("KeyW", 2160, 1, "hall");
+      await advance("KeyW", 2174, 1, "street");
+      await advance("KeyS", 2150, -1, "return");
+      const dock = await page.evaluate(() =>
+        window.__lisboaQA.advanceTransit("ferry-cacilhas", "cacilhas", "cais-do-sodre"),
+      );
+      assert.ok(dock?.landing);
+      await page.keyboard.press("KeyF", { delay: 95 });
+      await page.waitForFunction(
+        () => window.__lisboaQA.transit.ride?.label.includes("Cacilhas"),
+        null,
+        { timeout: 5000 },
+      );
+      console.log("Walked from the ferry through the terminal to the street and reboarded");
+    }
     assert.deepEqual(errors, []);
     await writeFile(
       join(output, "ferry.json"),
-      JSON.stringify({ start, departed, arrival, landed, metrics, errors }, null, 2) + "\n",
+      JSON.stringify({ start, departed, arrival, landed, metrics, concourse, errors }, null, 2) +
+        "\n",
     );
     console.log("Boarded at Cais do Sodré, sailed and landed in Cacilhas");
   } finally {

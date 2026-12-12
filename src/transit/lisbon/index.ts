@@ -600,7 +600,9 @@ export function createLisbonTransit(
           if (!land) return undefined;
           ride = undefined;
           const y = terrain.getHeightAt(land.x, land.z) ?? 1;
-          return { position: { x: land.x, y, z: land.z }, heading: car.heading + Math.PI };
+          // The berthed ship points up the approach towards the quay. Keep
+          // that heading so the passenger faces inland at either end.
+          return { position: { x: land.x, y, z: land.z }, heading: car.heading };
         }
         // Step off on the kerb side (right of travel).
         const side = line.halfWidth + 1.3;

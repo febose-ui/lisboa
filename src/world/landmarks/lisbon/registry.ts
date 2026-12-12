@@ -7,6 +7,7 @@ import type {
   Vec2,
   WorldChunk,
 } from "../../../contracts";
+import { buildCacilhas, openCacilhas } from "./cacilhas";
 import { buildBridge, isBridgeEdge } from "./bridge";
 import {
   CASTLE_CENTRE,
@@ -67,7 +68,9 @@ const captured = {
 export function prepareLandmarkChunk(chunk: WorldChunk): WorldChunk {
   const roads = chunk.roads.filter((edge) => !isBridgeEdge(edge.id));
   // The Praça wings become an upper mass over an open arcade gallery.
-  const split = chunk.buildings.flatMap(splitArcadedWing);
+  const split = chunk.buildings.flatMap((area) =>
+    area.id === lines.terminals.cacilhas.source ? openCacilhas(area) : splitArcadedWing(area),
+  );
   const buildings = split.filter((area) => {
     if (isCastlePart(area)) {
       captured.castle.set(`${area.id}@${chunk.id}`, area);
@@ -160,6 +163,15 @@ export function createLisbonLandmarkSet(
 ) {
   const materials = createKitMaterials();
   const definitions: LandmarkDefinition[] = [
+    {
+      key: "cacilhas-terminal",
+      label: "Terminal Fluvial de Cacilhas",
+      distance: pointDistance(lines.terminals.cacilhas),
+      buildRadius: 430,
+      labelRadius: 65,
+      requires: [chunkOf(lines.terminals.cacilhas)],
+      build: () => buildCacilhas(terrain, materials),
+    },
     {
       key: "ponte-25-de-abril",
       label: "Ponte 25 de Abril",
