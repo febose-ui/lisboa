@@ -547,7 +547,7 @@ skipped (998 total) in 141 files. Fixture/Lisbon/Bica smokes recorded 1800/480/8
 over 30 s with zero console or page errors. `npm run test:e2e` was not run because its
 configuration hard-codes the occupied 5173 port; running it there would test the older checkout.
 
-## F6 Tagus water, ferry approach and Cais do Sodré
+## F6 Tagus water, ferry approach and Cais do Sodré (`15703c6`)
 
 The north-bank terminal no longer uses the mapped transportation footprint as a housing
 extrusion. `src/world/landmarks/lisbon/cais-do-sodre.ts` replaces the whole pier footprint
@@ -582,6 +582,25 @@ found no residual way/39658869 generic building pieces. Focused Vitest coverage 
 43/43 across the terminal, boarding, story and Low Tide tests. The pontoon is the visual
 berth extension; the supported boarding proof is the gangway at (-801, 326).
 
+## F7 Performance scaling and dense streets
+
+The quality preset now scales the Lisbon streaming radius and LOD0 radius as well as
+post-processing. Cinematic keeps the existing 920/1180/340 m budgets. Balanced uses
+790/1010/285 m and Fast uses 650/850/230 m, so lower tiers stream less distant geometry
+and convert dense streets to impostors sooner. Dynamic resolution remains the first
+response to transient frame pressure.
+
+Evidence: [Cinematic](screenshots/r12/f7/cinematic.json), [Balanced](screenshots/r12/f7/balanced.json)
+and [Fast](screenshots/r12/f7/fast.json). At 1920x1080 Cinematic on Apple M4 every fixed
+district view held 60 fps with p95 16.7-16.8 ms, 79-267 draws and 0.24-0.94 M triangles.
+At 960x540 Balanced held 60 fps with 54-220 draws and 0.23-0.88 M triangles. Fast held
+59-60 fps with 73-181 draws and 0.27-0.82 M triangles; before tuning Fast reached 244
+draws and 0.94 M triangles at the Praça, so the densest measured view fell by 26% in
+draws and 13% in triangles while Alfama fell 28%/24%. No visual pop-in was accepted in
+the close fixed views; the tradeoff is shorter distant skyline persistence on Fast.
+Gates: lint, format:check, build, 997 passed plus one skipped unit test, and
+fixture/Lisbon/Bica smokes at 1800/418/906 frames with zero errors.
+
 ## Known issues
 
 - Lisbon smoke on SwiftShader is CPU-starved when run right after another smoke; rerun passes.
@@ -595,4 +614,4 @@ berth extension; the supported boarding proof is the gangway at (-801, 326).
 
 ## Next
 
-Validate the E8/F6 visual transformation on a lower-end GPU and tune draw-heavy dense-street views there. Then continue F7 performance scaling and F8 cinematic photo mode.
+Continue F8 cinematic photo mode, then keep the F9 play/polish loop moving. Fast still shortens the distant skyline; validate that tradeoff on a genuinely lower-end GPU when one is available.

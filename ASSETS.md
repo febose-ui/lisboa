@@ -184,3 +184,5 @@ ticket readers, benches, rails, gangway, pontoon, lamps and canvas lettering. Op
 way/39658869 supplies only the terminal outline and existing map attribution applies. The
 Tagus water changes use existing generated noise plus new shader math; no external textures,
 models, photographs or recordings were added.
+
+R12 F7 adds no external assets; it only tunes procedural world streaming budgets.

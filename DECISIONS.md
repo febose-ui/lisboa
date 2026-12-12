@@ -154,3 +154,7 @@ window shader merely because it came through the building pipeline. Keep the boa
 landing on the gangway rather than at the vessel centreline, and reject any boarding point
 inside the oriented hull. Water reflections remain analytic shader cues, not a second
 scene render, because the Tagus already costs one draw per water-bearing chunk.
+
+## R12 F7 Quality-tier world streaming
+
+Scale streaming radius and LOD0 distance with the selected quality preset instead of using post-processing as the only tier difference. Cinematic keeps the full skyline; Balanced and Fast trade distant persistence for less dense-street geometry. Dynamic resolution still handles transient pressure before preset changes.

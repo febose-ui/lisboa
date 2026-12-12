@@ -56,7 +56,9 @@ export async function createRuntime(options: BootOptions) {
   const world = streamed
     ? await (
         await import("../stubs/streamed-scene")
-      ).createStreamedScene(scene, renderer, real, contacts)
+      ).createStreamedScene(scene, renderer, real, contacts, {
+        quality: search.get("gfx") ?? undefined,
+      })
     : undefined;
   const streamer = world?.streamer ?? createChunkStreamer(events);
   const terrain = world?.terrain ?? streamer;
