@@ -164,3 +164,5 @@
 - Sol added sculpted vehicles with reflections and lamps, a jointed and clothed player rig, the meshed-road splat fix and the Sete Colinas control parity (T waypoint travel, B reset, X look behind, L headlights). Build, lint, formatting, 628 tests and the three 30-second smokes passed (863, 716 and 682 frames). The Metal Chromium travel check reached (−728, −3040) driving and on foot. Next: pedestrian models, Overture footprints, and DGT MDT-2m and ORTOS once the user supplies a DGT login.
 
 - R20 recovered R18 vehicle geometry and review. Verified 1,027 tests, one skip and three smokes (city on Metal). Next fix Cais arrival.
+
+- R20 F9.6 aligned the ferry decks and fixed first-frame landing queries. Eight main chapters, six Low Tide chapters, return sailing, neighbourhood, 1,028 unit and six E2E cases passed. Next fix the opening map and guidance.

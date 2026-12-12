@@ -33,15 +33,21 @@ await localGame(async (origin) => {
       content: "#game>:not(canvas),body>:not(#game){display:none!important}",
     });
 
-    // Stream in at the landward door first so the landmark's static colliders
-    // have one physics tick to enter Rapier's broad phase.
+    // Approach from outside the streamed district, as in Last Ferry. A dry
+    // land recovery elsewhere can have the same height as the deck.
+    await page.evaluate(() => window.__lisboaQA.teleport(446, -403, 0));
+    const recoveries = await page.evaluate(() => window.__lisboaQA.recoveries);
     await page.evaluate(async () => {
-      await window.__lisboaQA.teleport(-801, 250, Math.PI);
+      await window.__lisboaQA.teleport(-801, 326, Math.PI);
       await new Promise((resolve) => setTimeout(resolve, 1200));
     });
+    const arrival = await page.evaluate(() => window.__lisboaQA.player.position);
+    assert(Math.hypot(arrival.x + 801, arrival.z - 326) < 1, "arrival stayed at ferry marker");
+    assert.equal(await page.evaluate(() => window.__lisboaQA.recoveries), recoveries);
     const poses = [];
     for (const [name, x, z, heading] of [
       ["concourse", -801, 288, Math.PI],
+      ["landing", -801, 326, Math.PI],
       ["gangway", -798, 328, Math.PI],
       ["pontoon", -803, 345, Math.PI],
     ]) {
@@ -50,11 +56,20 @@ await localGame(async (origin) => {
           const qa = window.__lisboaQA;
           const result = await qa.teleport(x, z, heading);
           await new Promise((resolve) => setTimeout(resolve, 500));
-          return { ...result, player: { ...qa.player.position }, offer: qa.transit?.offer };
+          return {
+            ...result,
+            terrain: qa.height(x, z),
+            player: { ...qa.player.position },
+            offer: qa.transit?.offer,
+          };
         },
         [x, z, heading],
       );
       poses.push({ name, ...placed });
+      assert(
+        Math.hypot(placed.player.x - x, placed.player.z - z) < 1,
+        JSON.stringify({ name, ...placed }),
+      );
       assert(
         placed.player.y > 0.85 && placed.player.y < 1.8,
         `${name} should stand on the terminal deck, got y=${placed.player.y}`,

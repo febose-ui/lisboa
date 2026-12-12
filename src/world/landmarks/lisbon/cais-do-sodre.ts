@@ -9,7 +9,10 @@ const centreX = -801;
 const opening = 8;
 const deckY = 1.12;
 const axisYaw = 0.147;
-const gangwayYaw = 0.28;
+// Follow the boarding point at (-801, 326) to the pontoon at (-803, 345).
+// Positive local Z runs towards the river. Keep the pontoon square to the boat.
+const gangwayYaw = Math.atan2(-2, 19);
+const pontoonYaw = 0.28;
 
 /** Cut the passenger passage before rendering, collision, routing and radar see the footprint. */
 export function openCaisDoSodre(area: GeoArea): GeoArea[] {
@@ -188,18 +191,18 @@ export function buildCaisDoSodre(terrain: TerrainSampler, materials: KitMaterial
 
   // Gangway and floating pontoon toward the berthed ferry. They are walkable
   // deck geometry, with rails at the edges and open space in the middle.
-  body.box(-796, deckY - 0.02, 327, 4.5, 0.16, 20, gangwayYaw, "#9c9586");
-  deck.box(-796, deckY + 0.065, 327, 4.35, 0.05, 19.7, gangwayYaw, "#c7bda7");
-  body.box(-803, deckY - 0.01, 345, 8.3, 0.19, 7.2, gangwayYaw, "#6f746e");
-  deck.box(-803, deckY + 0.09, 345, 8.1, 0.05, 7, gangwayYaw, "#b9b19f");
+  body.box(centreX, deckY - 0.02, 326, 4.5, 0.16, 20, gangwayYaw, "#9c9586");
+  deck.box(centreX, deckY + 0.065, 326, 4.35, 0.05, 19.7, gangwayYaw, "#c7bda7");
+  body.box(-803, deckY - 0.01, 345, 8.3, 0.19, 7.2, pontoonYaw, "#6f746e");
+  deck.box(-803, deckY + 0.09, 345, 8.1, 0.05, 7, pontoonYaw, "#b9b19f");
   for (const side of [-1, 1]) {
     for (const lz of [-17, -9, 0, 9, 17]) {
-      const p = rotated(-796, 327, gangwayYaw, side * 4.15, lz);
+      const p = rotated(centreX, 326, gangwayYaw, side * 4.15, lz);
       body.box(p.x, deckY + 0.66, p.z, 0.07, 0.58, 0.07, gangwayYaw, steel);
       walls.box(p.x, deckY + 0.5, p.z, 0.09, 0.5, 0.09, gangwayYaw, steel);
     }
-    const railA = rotated(-796, 327, gangwayYaw, side * 4.15, -18);
-    const railB = rotated(-796, 327, gangwayYaw, side * 4.15, 18);
+    const railA = rotated(centreX, 326, gangwayYaw, side * 4.15, -18);
+    const railB = rotated(centreX, 326, gangwayYaw, side * 4.15, 18);
     body.beam(
       { x: railA.x, y: deckY + 1.16, z: railA.z },
       { x: railB.x, y: deckY + 1.16, z: railB.z },
@@ -216,8 +219,8 @@ export function buildCaisDoSodre(terrain: TerrainSampler, materials: KitMaterial
     );
   }
   for (const side of [-1, 1]) {
-    const a = rotated(-803, 345, gangwayYaw, side * 7.75, -6.6);
-    const b = rotated(-803, 345, gangwayYaw, side * 7.75, 6.6);
+    const a = rotated(-803, 345, pontoonYaw, side * 7.75, -6.6);
+    const b = rotated(-803, 345, pontoonYaw, side * 7.75, 6.6);
     body.beam(
       { x: a.x, y: deckY + 1.05, z: a.z },
       { x: b.x, y: deckY + 1.05, z: b.z },
@@ -240,10 +243,10 @@ export function buildCaisDoSodre(terrain: TerrainSampler, materials: KitMaterial
     [-6.2, 5.1],
     [6.2, 5.1],
   ] as const) {
-    const p = rotated(-803, 345, gangwayYaw, lx, lz);
-    body.box(p.x, deckY + 0.32, p.z, 0.18, 0.22, 0.18, gangwayYaw, "#263237");
-    walls.box(p.x, deckY + 0.32, p.z, 0.18, 0.22, 0.18, gangwayYaw, "#263237");
-    lights.box(p.x, deckY + 0.62, p.z, 0.13, 0.08, 0.13, gangwayYaw, "#ffe5ac", 1.1);
+    const p = rotated(-803, 345, pontoonYaw, lx, lz);
+    body.box(p.x, deckY + 0.32, p.z, 0.18, 0.22, 0.18, pontoonYaw, "#263237");
+    walls.box(p.x, deckY + 0.32, p.z, 0.18, 0.22, 0.18, pontoonYaw, "#263237");
+    lights.box(p.x, deckY + 0.62, p.z, 0.13, 0.08, 0.13, pontoonYaw, "#ffe5ac", 1.1);
   }
 
   // Warm lamps under the concourse canopy and at the landward threshold.

@@ -104,7 +104,9 @@ export function groundLanding(
     // several metres over a riverbed, but are still the intended landing.
     landmarks?.refresh(p);
     let y = terrainY;
-    const elevated = contacts?.deckSupport(x, z, terrainY + 4);
+    // Search down to the actual terrain. The normal two-metre walking probe
+    // skips low pontoons when cast from four metres above the riverbed.
+    const elevated = contacts?.deckSupport(x, z, terrainY + 4, 4);
     if (elevated && elevated.height > terrainY + 0.24 && elevated.height < terrainY + 4.8)
       y = elevated.height;
     if (!anchor || (anchor.x - x) ** 2 + (anchor.z - z) ** 2 > 24 ** 2) {

@@ -202,3 +202,10 @@ F9.4 applies head proportions to every head-bound piece before skin binding to p
 Apply inward rake in chassis space after material batching. This keeps the roof,
 glass and pillars aligned while the centre of the windscreen stays on the wiper
 plane. Swept fittings share the existing materials and leave collision extents alone.
+
+## F9.6 First-frame deck support
+
+Test candidate deck colliders directly after streaming. The physics world's spatial
+index can still describe the previous neighbourhood until the next physics step.
+Choose the highest support under the ray. Travel probes reach the riverbed while
+ordinary movement keeps its two-metre drop limit.

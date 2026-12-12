@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import localPreview from "../../tools/local-preview.json" with { type: "json" };
 
 const repositoryRoot = fileURLToPath(new URL("../..", import.meta.url));
-const origin = `http://${localPreview.host}:${localPreview.port}`;
+const origin = process.env.LISBOA_E2E_ORIGIN ?? `http://${localPreview.host}:${localPreview.port}`;
 
 /**
  * W15 end-to-end suite.

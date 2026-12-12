@@ -1,5 +1,7 @@
 # LISBOA status
 
+F9.6 connects the Cais do Sodré gangway to the ferry marker. The terminal check verifies the player stays on the marked landing and pontoon after streaming.
+
 F9.5 reshapes passenger-car glass, pillars, grille, lamps and bumper returns. Both fixed views averaged 60 fps at 1080p Cinematic on M4. The story audit exposed a gap between the north-bank gangway and the Cais ferry landing.
 
 F9.4 adjusts the player silhouette, eyes, collar and satchel. Both 1080p portrait views held 60 fps on M4.

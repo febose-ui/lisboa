@@ -6,6 +6,7 @@ import { nearestRoad } from "./game/placement";
 import { Vector3 } from "three";
 import { createRuntime } from "./game/runtime";
 import { createRecovery } from "./game/recovery";
+import { groundLanding } from "./game/ground-landing";
 import { createTravel } from "./game/travel";
 import { createOutcomes } from "./game/outcomes";
 import { createInteriorActions } from "./game/interior-actions";
@@ -258,8 +259,14 @@ async function boot() {
       if (play.ride) {
         const exit = play.ride.alight();
         if (exit) {
-          player.teleport(exit.position, exit.heading);
-          if (chase) chase.yaw = exit.heading;
+          // A ferry stop gives us the terrain height, which can be the
+          // riverbed several metres below the passenger deck.
+          const landing =
+            play.ride.kind === "ferry"
+              ? (groundLanding(runtime, exit.position, exit.heading, false) ?? exit)
+              : exit;
+          player.teleport(landing.position, landing.heading);
+          if (chase) chase.yaw = landing.heading;
           play.ride = undefined;
           cabView = false;
         } else

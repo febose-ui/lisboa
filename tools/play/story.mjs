@@ -16,7 +16,8 @@ await mkdir(output, { recursive: true });
 const browser = await chromium.launch({ args });
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-  if (process.env.LISBOA_NO_HMR) await page.routeWebSocket("ws://127.0.0.1:5173/**", () => {});
+  if (process.env.LISBOA_NO_HMR)
+    await page.routeWebSocket(origin.replace(/^http/, "ws") + "/**", () => {});
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (message) => {
@@ -239,11 +240,23 @@ try {
   await reached(1);
   await board("ferry-cacilhas", "cais-do-sodre", "cacilhas", 0);
   await reached(2);
+  // Let the ferry leave the police search area before skipping open water.
+  // Advancing the timetable alone does not advance the wanted clock.
+  await page.waitForFunction(
+    () => {
+      const qa = window.__lisboaQA;
+      return qa.transit.ride?.z > 600 && qa.mission.wanted.level === 0;
+    },
+    null,
+    { timeout: 150_000 },
+  );
   await rideTo("ferry-cacilhas", "cacilhas");
   await onFoot();
   await page.waitForFunction(() => window.__lisboaQA.mission.wanted.level === 0, null, {
     timeout: 35_000,
   });
+  const ashore = await page.evaluate(() => window.__lisboaQA.player.position);
+  assert(Math.hypot(ashore.x + 985, ashore.z - 2150) < 3, JSON.stringify(ashore));
   await finish("last-ferry");
   await canvas.screenshot({ path: join(output, "cacilhas.png") });
 

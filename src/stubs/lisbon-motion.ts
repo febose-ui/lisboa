@@ -12,7 +12,6 @@ export function createStreetPhysics(
   const decks = new Map<number, Box3>();
   const identity = { x: 0, y: 0, z: 0, w: 1 };
   const isWall = (collider: { handle: number }) => walls.has(collider.handle);
-  const isDeck = (collider: { handle: number }) => decks.has(collider.handle);
 
   function rememberDeck(collider: { handle: number }, geometry: BufferGeometry) {
     if (!geometry.boundingBox) geometry.computeBoundingBox();
@@ -20,30 +19,23 @@ export function createStreetPhysics(
       decks.set(collider.handle, geometry.boundingBox);
   }
 
-  function deckSupport(x: number, z: number, feetY: number) {
+  function deckSupport(x: number, z: number, feetY: number, drop = 2) {
     const high = feetY + 0.45;
-    const low = feetY - 2;
-    let candidate = false;
-    for (const { min, max } of decks.values()) {
+    const low = feetY - drop;
+    // Immediately after streaming, the world's broad phase still describes the
+    // previous street. Test candidate colliders directly and keep the highest
+    // surface where the gangway and floating pontoon overlap.
+    let ray: import("@dimforge/rapier3d").Ray | undefined;
+    let support: { height: number; normal: Vec3 } | undefined;
+    for (const [handle, { min, max }] of decks) {
       if (x < min.x || x > max.x || z < min.z || z > max.z || high < min.y || low > max.y) continue;
-      candidate = true;
-      break;
+      ray ??= new rapier.Ray({ x, y: high, z }, { x: 0, y: -1, z: 0 });
+      const hit = world.getCollider(handle).castRayAndGetNormal(ray, high - low, false);
+      if (!hit || hit.normal.y <= 0.62) continue;
+      const height = high - hit.timeOfImpact;
+      if (!support || height > support.height) support = { height, normal: hit.normal };
     }
-    if (!candidate) return;
-    // A yawed deck's conservative bounds can cover water beside it. Raycast
-    // every deck collider once rather than giving up when the first bounding
-    // box was only a near miss; overlapping gangways and pontoons depend on it.
-    const hit = world.castRayAndGetNormal(
-      new rapier.Ray({ x, y: high, z }, { x: 0, y: -1, z: 0 }),
-      high - low,
-      false,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      isDeck,
-    );
-    if (hit && hit.normal.y > 0.62) return { height: high - hit.timeOfImpact, normal: hit.normal };
+    return support;
   }
 
   function addMesh(geometry: BufferGeometry, indexCount?: number, transform?: Matrix4) {

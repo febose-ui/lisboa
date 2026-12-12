@@ -27,7 +27,7 @@ await localGame(async (origin) => {
     await page.waitForFunction(() => document.querySelector("#game")?.dataset.state === "ready");
     await page.evaluate(async () => {
       const qa = window.__lisboaQA;
-      await qa.teleport(-801, 269, 0);
+      await qa.teleport(-801, 326, 0);
       if (!(await qa.advanceTransit("ferry-cacilhas", "cais-do-sodre", "cacilhas")))
         throw new Error("Missing ferry at Cais do Sodré");
     });
@@ -129,7 +129,24 @@ await localGame(async (origin) => {
         null,
         { timeout: 5000 },
       );
-      console.log("Walked from the ferry through the terminal to the street and reboarded");
+      const home = await page.evaluate(() =>
+        window.__lisboaQA.advanceTransit("ferry-cacilhas", "cais-do-sodre"),
+      );
+      assert.ok(home?.landing);
+      await page.waitForFunction(() => window.__lisboaQA.transit.ride?.canAlight);
+      await page.keyboard.press("KeyF", { delay: 95 });
+      await page.waitForFunction(() => document.querySelector("#game").dataset.mode === "on-foot");
+      // Wait through two recovery checks so a fall to the riverbed cannot pass.
+      await page.waitForTimeout(1200);
+      const north = await page.evaluate(() => window.__lisboaQA.player.position);
+      assert(
+        Math.hypot(north.x - home.landing.x, north.z - home.landing.z) < 1 && north.y > 1,
+        JSON.stringify(north),
+      );
+      assert.equal(await page.evaluate(() => window.__lisboaQA.recoveries), 0);
+      concourse.push({ name: "north", position: north });
+      await canvas.screenshot({ path: join(output, "north.jpg") });
+      console.log("Walked through Cacilhas and returned to the Cais do Sodré deck");
     }
     assert.deepEqual(errors, []);
     await writeFile(

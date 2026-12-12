@@ -1,5 +1,55 @@
 # LISBOA engineering handoff
 
+## F9.6 Cais do Sodré landing
+
+R20 recovered the F9.5 carry in `c706c42`. The Lisbon software smoke retry
+also passed with 46 frames. [Before](screenshots/r18/pre/cais-terminal/terminal-gangway.png)
+the gangway ended in water east of the pontoon. [After](screenshots/r20/cais/terminal-gangway.png)
+it meets the pontoon and passes through the boarding point. The old test accepted
+a recovery to a different position if the height looked right. The revised
+[probe](screenshots/r20/cais/cais-terminal.json) checks X/Z as well as height
+and streams in from Alfama first. At (−801, 326) the player now stands at 1.235 m
+instead of falling to −2.064 m and recovering inland. At (−803, 345) they stand
+at 1.26 m instead of returning to the previous safe position.
+
+Run the commands below with the R20 exports and server described in the next section.
+
+```sh
+node tools/play/cais-terminal.mjs .cache/cais
+node tools/play/story.mjs .cache/story
+node tools/play/low-tide.mjs .cache/low-tide
+node tools/play/ferry.mjs .cache/ferry --walk
+node tools/play/neighbourhood.mjs .cache/neighbourhood
+npm run test:e2e
+```
+
+[Story](screenshots/r20/story/story.json) completed all eight chapters, saved,
+reloaded and retained €1,265 including the azulejo. The test now sails beyond
+the search before advancing the timetable. Advancing the boat alone left the
+search active at the destination. [Low Tide](screenshots/r20/low-tide/results.json)
+completed six chapters, retained €1,050 on replay and checked Portuguese.
+Both runners use QA positioning and stop advancement. They are separate from
+the keyboard-only opening. The [round trip](screenshots/r20/ferry/ferry.json)
+includes walking through Cacilhas and disembarking at the north pier without
+a recovery. The northbound exit now resolves the deck instead of spawning on
+the submerged terrain. The [north view](screenshots/r20/ferry/north.jpg)
+still shows the stale boarding notice briefly after the accelerated return.
+
+Playwright now uses the configured local origin for the server and browser.
+All six E2E cases passed. Fixture and Bica recorded 310 and 65 software frames.
+Lisbon passed on retry with 253 software frames. Metal Lisbon and Bica recorded 1,801
+and 1,799 frames, zero errors.
+
+[Neighbourhood](screenshots/r20/neighbourhood/neighbourhood.json) passed with €26,
+a saved jacket and personal car. Lint, formatting, build and Vitest passed with
+1,028 tests and one skipped. Two CPU-heavy cases exceeded five seconds under load.
+
+Repeat `node tools/play/realism-review.mjs .cache/solo --districts --metrics-only`.
+[Isolated M4 Cinematic at 1080p](screenshots/r20/districts/solo.json) measured
+60 fps at Praça, Baixa, Alfama and Belém. Bica averaged 59.06. All five p95s
+were 16.7–16.8 ms. [Overlapping Vitest](screenshots/r20/districts/realism-review.json)
+reduced Baixa to 41.35 while Bica held 60. Use isolated measurements for comparisons.
+
 ## R20 carry review
 
 The session started on the primary checkout. R20 uses a new isolated branch from
@@ -964,4 +1014,4 @@ landing. The old QA check at (−798, 328) landed on the edge and missed the fau
 
 ## Next
 
-Connect the Cais gangway to the marked landing and test both story arcs. Resolve opening guidance, map targeting and the compressed chase view. Fast still shortens the distant skyline; validate that tradeoff on a genuinely lower-end GPU when one is available.
+Resolve opening guidance, map targeting and the compressed chase view. Fast still shortens the distant skyline; validate that tradeoff on a genuinely lower-end GPU when one is available.

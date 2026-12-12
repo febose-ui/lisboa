@@ -64,6 +64,11 @@ describe("Cais do Sodré terminal opening", () => {
     const raycaster = new THREE.Raycaster();
     for (const [x, z] of [
       [-801, 288],
+      // Sample the whole approach at walking intervals, including both sides
+      // of the mission marker. Checking only the ends missed a gap over water.
+      ...Array.from({ length: 41 }, (_, i) => [-801, 305 + i]),
+      [-802, 326],
+      [-800, 326],
       [-798, 328],
       [-803, 345],
     ]) {

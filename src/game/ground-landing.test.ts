@@ -72,6 +72,31 @@ describe("vehicle and walker landing clearance", () => {
     const bus = groundLanding(runtime, bay, yaw, true, undefined, { x: 1.25, y: 0.75, z: 6 })!;
     expect(Math.hypot(bus.position.x - bay.x, bus.position.z - bay.z)).toBeGreaterThan(5);
   });
+  it("lands on the highest overlapping ferry deck before the first physics step", () => {
+    const physics = new rapier.World({ x: 0, y: -9.81, z: 0 });
+    const contacts = createStreetPhysics(rapier, physics);
+    const decks = [1.18, 1.21].map((y) => new BoxGeometry(8, 0.1, 20).translate(0, y - 0.05, 0));
+    try {
+      contacts.addStatic(
+        "pier",
+        decks.map((geometry) => ({ geometry, kind: "deck" })),
+      );
+      const runtime = {
+        streamer: { loaded: new Map() },
+        terrain: { getHeightAt: (x: number) => (x === 0 ? -2.064 : -0.652) },
+        contacts,
+        play: {},
+      } as unknown as GameRuntime;
+      expect(groundLanding(runtime, base, 0, false)?.position.y).toBeCloseTo(1.21);
+      expect(groundLanding(runtime, { x: 1, z: 0 }, 0, false)?.position.y).toBeCloseTo(1.21);
+      expect(contacts.deckSupport(5, 0, 1.2)).toBeUndefined();
+      contacts.removeStatic("pier");
+      expect(contacts.deckSupport(0, 0, 1.2)).toBeUndefined();
+    } finally {
+      physics.free();
+      decks.forEach((deck) => deck.dispose());
+    }
+  });
   it("tests freshly streamed viewpoint walls before the physics step, then tries an open road", () => {
     const physics = new rapier.World({ x: 0, y: -9.81, z: 0 });
     const contacts = createStreetPhysics(rapier, physics);

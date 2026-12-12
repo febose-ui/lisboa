@@ -18,7 +18,8 @@ const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 page.setDefaultTimeout(20000);
 // A reload mid-crossing would discard the live passenger. Keep Vite's HMR
 // channel out of this long-running tab only while editing in parallel.
-if (process.env.LISBOA_NO_HMR) await page.routeWebSocket("ws://127.0.0.1:5173/**", () => {});
+if (process.env.LISBOA_NO_HMR)
+  await page.routeWebSocket(origin.replace(/^http/, "ws") + "/**", () => {});
 page.on("pageerror", (error) => errors.push(error.message));
 page.on("console", (msg) => {
   if (msg.type() === "error") errors.push(msg.text());
