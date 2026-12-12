@@ -13,8 +13,12 @@ buffers and evicted pedestrian networks on 28E. Unit baseline is 858 passing, on
 C14 split runtime setup, car interaction, travel, interiors, police outcomes, camera, audio,
 settings and QA from the frame loop. The split reduced the entry point from 2,619 to 1,003 lines.
 D1 clears nearby signals, lamps, trees, signs and Praça furniture from the driving camera.
-The reported red polygon came from the traffic light on the cross street.
-See the [current handoff](docs/handoff-gta-lisbon.md) for checks and the archived reports.
+The reported red polygon came from the traffic light on the cross street. D2 replaces the flat
+lamp discs with a local street-light field sampled by roads, terrain and façades, adds original
+wall lanterns where central streets lack mapped lamps, and rebuilds vehicle lamp housings and
+beam falloff. The five-district night probe held 59–60 fps at Balanced. Unit baseline is 867
+passing tests plus one skip. See the [current handoff](docs/handoff-gta-lisbon.md) for checks
+and the archived reports.
 
 Overnight R6 update: police consequences are live. Patrol cars deploy foot officers who can detain
 the player; detention releases at real PSP stations with a fine, severe injury discharges at real

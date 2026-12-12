@@ -122,3 +122,7 @@ canvas. No external models, textures or audio were added.
 
 The D1 recordings show the game canvas and the existing OpenStreetMap signal placements.
 All camera tests use LISBOA geometry. No models or external footage were imported.
+
+The D2 wall lanterns, lamp housings, segmented vehicle light clusters, light-field falloff and
+headlamp footprint are original procedural geometry and shading. Municipal lamp coordinates remain
+open data as credited above; no lamp textures, vehicle references, models or audio were imported.

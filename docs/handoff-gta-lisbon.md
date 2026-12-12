@@ -92,7 +92,8 @@ Earlier gameplay checks and the separate five-star pursuit use live traffic.
 | C12 Interiors and enterable places    | done  | `6de9f64` |
 | C13 Laptop performance                | done  | `b57d5a1` |
 | C14 Codebase health                   | done  | `87d4d2a` |
-| D1 Driving camera clearance           | done  | R8        |
+| D1 Driving camera clearance           | done  | `97f8e37` |
+| D2 Night and vehicle lighting         | done  | `b543c73` |
 
 ## C14 runtime structure
 
@@ -147,6 +148,33 @@ obstructed, off-screen or missed frames and zero recoveries. It masked props on
 (one skipped), four end-to-end tests (two gated) and fixture, Lisbon and Bica
 smokes passed with 1,613, 278 and 684 frames respectively.
 
+## D2 night and vehicle lighting
+
+Night lighting no longer uses additive ground discs. A 256×256 texel field (1 m per texel,
+two channels for warmth and street height) is baked around the camera from the lamps on loaded
+near tiles. Roads, terrain and façades sample it in their existing shaders; the strongest local
+lamp wins rather than summing overlapping sources into white. The fill hemisphere is warmer at
+sunset and cooler after dark. Where the municipal lamp inventory leaves a mapped central street
+dark, original bracket lanterns are fitted to real walls that face a parallel ground-level street,
+kept 18 m apart and 14 m from mapped poles. This is a lighting approximation: it has no per-lamp
+shadows, and traffic headlights use lamp meshes rather than projecting individual road beams.
+
+The player's car combines one low-intensity physical spot with an analytical dipped-beam footprint
+in the road shader. Parked owned vehicles now keep their lamps dark. Car headlamps and tail lamps
+sit in dark housings with original segmented clusters. The tail lens shader needed UVs, but the
+vehicle merge silently discarded them; `mergeByMaterial` now preserves UVs for that material and
+the regression test inspects the merged geometry. Unoccupied rank vehicles no longer shine their
+headlamps simply because it is night.
+
+[Before and after evidence](screenshots/r8/d2/) includes Praça do Comércio, Rua Augusta, Baixa,
+Alfama and Belém at 20:30 and 23:00, plus [tail](screenshots/r8/d2/after/tail-close.jpg) and
+[headlamp](screenshots/r8/d2/after/front-close.jpg) close-ups. The matched probe
+([results](screenshots/r8/d2/after/lighting.json)) held 59–60 fps at Balanced on the Apple GPU;
+p95 was 16.7–16.8 ms in every pose. Night draw calls were 77–202 and triangles 93k–420k depending
+on district. Lint, formatting, build and 867 unit tests (one skipped) passed. Fixture, Lisbon and
+Bica smokes passed with 1,800, 569 and 1,169 frames and zero browser errors; four Playwright
+end-to-end tests passed with two gated skips.
+
 ## Known issues
 
 - Lisbon smoke on SwiftShader is CPU-starved when run right after another smoke; rerun passes.
@@ -160,12 +188,12 @@ smokes passed with 1,613, 278 and 684 frames respectively.
 - Lisbon smoke frame counts vary 130–260 on SwiftShader depending on machine load; G11 measures
   on the GPU instead.
 
-- Baixa remains dark after sunset. Belém lacks waterfront activity and a grounded tower base.
+- Belém lacks waterfront activity and a grounded tower base.
   The Portas do Sol spawn can wedge a car beside furniture. The time selector disagrees
   with URL overrides. Some OSM turn restrictions and absolute building heights remain estimates.
 
 ## Next
 
-D2 lighting comes next, followed by D3 Belém, D4 vehicles and characters,
+D3 Belém comes next, followed by D4 vehicles and characters,
 D5 street life, D6 placement and onboarding, D7 story, D8 interactions, D9 weather, D10 audio,
 D11 Almada, D12 accessibility, D13 production and D14 playthrough automation.
