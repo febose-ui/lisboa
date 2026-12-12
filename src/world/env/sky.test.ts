@@ -22,6 +22,18 @@ describe("sky palette", () => {
     expect(skyPalette(-24).sunset).toBe(0);
   });
 
+  it("keeps overcast night clouds dimly lit by the city instead of black", () => {
+    const clearNight = skyPalette(-24, { cloudCover: 0.05 });
+    const rainyNight = skyPalette(-24, { cloudCover: 0.93, precipitation: 0.78 });
+    const luminance = (colour: { r: number; g: number; b: number }) =>
+      colour.r * 0.2126 + colour.g * 0.7152 + colour.b * 0.0722;
+    expect(luminance(rainyNight.cloudShadow)).toBeGreaterThan(
+      luminance(clearNight.cloudShadow) * 1.5,
+    );
+    expect(luminance(rainyNight.cloudShadow)).toBeLessThan(0.025);
+    expect(rainyNight.cloudShadow.r).toBeGreaterThan(rainyNight.cloudShadow.b * 0.55);
+  });
+
   it("desaturates the dome under overcast weather", () => {
     const spread = (colour: { r: number; g: number; b: number }) =>
       Math.max(colour.r, colour.g, colour.b) - Math.min(colour.r, colour.g, colour.b);

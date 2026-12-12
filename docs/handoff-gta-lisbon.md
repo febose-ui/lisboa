@@ -646,6 +646,24 @@ Gates: lint passed; format:check passed; build passed; Vitest 1003 passed plus 1
 30 s and zero errors. `npm run test:e2e` remains unsafe to run against hard-coded port 5173
 because that port serves the older R8 checkout.
 
+## F9.1 Night rain cloud deck
+
+The first F9 polish target came from the new photo-mode showcase: rain clouds read as hard
+black geometric slabs against the night sky. `lisboaClouds` now domain-warps the projected
+cloud plane and combines broad, middle and fine noise octaves, so cloud edges break up instead
+of following the original low-frequency lattice. Night overcast palettes also pick up a dim
+warm-grey city-light component; they remain dark, but no longer become near-black cutouts.
+The shared water-reflection cloud function receives the same shape improvement without an
+extra render pass.
+
+Evidence: compare [before](screenshots/r13/f8/photo/showcase-night-rain-augusta.png) with
+[after](screenshots/r13/f9-clouds/night-rain-clouds.png). The revised fixed Rua Augusta rain
+view held 60 fps at 1920x1080 Cinematic on Apple M4, p95 16.8 ms, 283 draws and 624,814
+triangles ([metrics](screenshots/r13/f9-clouds/perf.json)), with zero browser errors. A new
+palette regression checks that rainy-night cloud shadow stays dim but city-lit. Gates: lint,
+format:check and build passed; Vitest 1004 passed plus 1 skipped (1005 total) in 142 files;
+fixture/Lisbon/Bica smokes passed at 1608/323/590 frames with zero errors.
+
 ## Known issues
 
 - Lisbon smoke on SwiftShader is CPU-starved when run right after another smoke; rerun passes.

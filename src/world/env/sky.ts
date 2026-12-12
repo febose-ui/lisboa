@@ -141,6 +141,9 @@ export function skyPalette(sunAltitudeDeg: number, weather: SkyWeather = {}): Sk
 
   const daylight = smoothstep(-8, 2, sunAltitudeDeg);
   const night = 1 - smoothstep(-10, 1, sunAltitudeDeg);
+  const urbanNight = night * Math.min(1, overcast * 1.25);
+  cloud.lerp(new THREE.Color("#2b242c"), urbanNight * 0.28);
+  cloudShadow.lerp(new THREE.Color("#2b242c"), urbanNight * 0.46);
   // Sunset glow is a band around the horizon: it must vanish both at midday
   // and well after the sun has set.
   const sunset = smoothstep(-10, -2, sunAltitudeDeg) * (1 - smoothstep(4, 16, sunAltitudeDeg));

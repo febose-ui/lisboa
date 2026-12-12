@@ -168,3 +168,10 @@ the original depth attachment after a composer swap forms a WebGL feedback loop.
 pass runs before the first buffer swap and costs one fullscreen draw only while the effect is
 enabled. Gameplay camera overrides may carry a target field of view so photographic focal
 length changes ease through the normal camera update rather than snapping.
+
+## R13 F9 Night cloud deck
+
+Night rain clouds should be shaped by domain-wrapped multi-octave value noise and lit faintly
+by the city. Hard thresholding a single low-frequency noise lattice produced black geometric
+slabs. Keep the warm-grey lift small: over Lisbon the cloud deck is visible in light pollution,
+but it must still read as night weather rather than dusk.

@@ -26,11 +26,15 @@ vec3 lisboaSkyGradient(
 export const CLOUD_GLSL = /* glsl */ `
 vec2 lisboaClouds(vec3 direction, sampler2D detail, float time, float cover) {
   vec2 projected = direction.xz / max(direction.y + 0.21, 0.18);
-  float broad = texture2D(detail, projected * 0.28 + vec2(time * 0.0016, time * 0.0007)).b;
-  float fine = texture2D(detail, projected * 0.58 - vec2(time * 0.0024, time * 0.0009)).a;
-  float density = broad * 0.78 + fine * 0.22;
+  vec2 warpSample = texture2D(detail, projected * 0.052 + vec2(0.37, 0.11)).ba;
+  vec2 warp = (warpSample - 0.5) * vec2(0.18, 0.12);
+  vec2 baseUv = projected * 0.24 + warp + vec2(time * 0.0012, time * 0.00052);
+  float broad = texture2D(detail, baseUv).b;
+  float middle = texture2D(detail, baseUv * 2.13 - warp * 1.45 + vec2(0.19, 0.53)).b;
+  float fine = texture2D(detail, baseUv * 4.07 + warp * 2.1 - vec2(time * 0.0017, time * 0.00061)).a;
+  float density = broad * 0.60 + middle * 0.28 + fine * 0.12;
   float threshold = mix(0.65, 0.25, cover);
-  float opacity = smoothstep(threshold, threshold + 0.17, density);
+  float opacity = smoothstep(threshold, threshold + 0.22, density);
   opacity *= smoothstep(0.012, 0.13, direction.y) * mix(0.26, 1.0, cover);
   return vec2(density, opacity);
 }

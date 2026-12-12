@@ -2,6 +2,10 @@
 
 The playable real-data preview is served at `http://127.0.0.1:5173/`. It opens at the title screen. `/?world=lisbon` starts at Praça do Comércio with street and city views.
 
+F9.1 breaks the hard black night-rain cloud slabs into warped multi-octave cloud shapes and
+adds dim warm-grey city illumination. The fixed rainy Rua Augusta view still held 60 fps at
+1920x1080 Cinematic on Apple M4.
+
 F8 adds a cinematic photo mode on O with a free camera, time and weather control, focus/depth
 of field, lens zoom, hidden interface and PNG capture. It uses one depth copy of the real scene
 render rather than a second scene render. The driving chase camera now wraps and damps heading
