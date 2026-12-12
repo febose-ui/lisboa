@@ -601,7 +601,7 @@ the close fixed views; the tradeoff is shorter distant skyline persistence on Fa
 Gates: lint, format:check, build, 997 passed plus one skipped unit test, and
 fixture/Lisbon/Bica smokes at 1800/418/906 frames with zero errors.
 
-## F8 Cinematic photo mode and smooth chase camera
+## F8 Cinematic photo mode and smooth chase camera (`25c2cde`)
 
 Photo mode is now a first-class photographic camera rather than the existing mission-only
 job-photo event. **O** enters it during play. The camera starts from the current view (or,
