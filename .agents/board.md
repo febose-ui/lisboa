@@ -170,3 +170,5 @@
 - R20 F9.7 unified first-drive targets and added the projected Chiado pin. New game earned €75, 1,028 tests and six E2E passed. Next measure the bumper while driving.
 
 - R20 F9.8 lifted the chase camera near walls. Verified 1,246 bumper frames, 4,429 clearance frames, 1,035 tests and three smokes. Next align mapped stone audio.
+
+- R20 F9.9 verified tyre rumble on Rua Augusta and Avenida 24 de Julho, 1,035 tests and three smokes. Next tune pursuit escalation and custody feedback.

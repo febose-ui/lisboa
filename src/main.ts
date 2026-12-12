@@ -632,9 +632,22 @@ async function boot() {
         driving && grounded
           ? Math.min(1, sideSpeed / 4 + (handbrake ? speed / 10 : braking ? speed / 50 : 0))
           : 0;
+      let stoneWheels = 0;
+      if (driving && grounded && motorPose && speed > 0.3) {
+        for (const wheel of motorPose.wheels) {
+          if (!wheel.contact || !wheel.contactPoint) continue;
+          if (
+            wheel.contactColliderHandle !== undefined &&
+            contacts?.isDeck(wheel.contactColliderHandle)
+          )
+            continue;
+          if (world?.footSurface(wheel.contactPoint) === "calcada") stoneWheels++;
+        }
+      }
       const foot = walking ? walker?.motion : undefined;
       audio.update(frameSeconds, p, actor.heading, driving ? Math.abs(forward) : null, {
         tyreSlip,
+        stoneContact: stoneWheels / (motorPose?.wheels.length || 1),
         shore: streetAudio.shore,
         crowdDensity: indoors ? 0 : crowd?.streetDemand(p),
         buskerDistance: indoors ? undefined : crowd?.buskers.nearest(p)?.distance,

@@ -14,7 +14,8 @@ const args =
 const browser = await chromium.launch({ args });
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-  if (process.env.LISBOA_NO_HMR) await page.routeWebSocket("ws://127.0.0.1:5173/**", () => {});
+  if (process.env.LISBOA_NO_HMR)
+    await page.routeWebSocket(origin.replace(/^http/, "ws") + "/**", () => {});
   await mkdir(output, { recursive: true });
   const shot = async (name) => page.screenshot({ path: join(output, name + ".jpg"), quality: 90 });
   const errors = [];
@@ -24,6 +25,7 @@ try {
       errors.push(message.text());
   });
   await page.addInitScript(() => {
+    performance.setResourceTimingBufferSize(5000);
     window.__audioContexts = [];
     window.AudioContext = class extends window.AudioContext {
       constructor(...options) {
@@ -126,6 +128,43 @@ try {
   await pause();
   await pause();
   await expectState("running");
+  // Observe the actual live graph before triggering the pursuit. Drive
+  // both roads with the same input so a disconnected surface feed fails.
+  await page.evaluate(async () => {
+    const resource = performance
+      .getEntriesByType("resource")
+      .find((r) => r.name.includes("/src/audio/engine-audio.ts"));
+    const { EngineAudio } = await import(resource.name);
+    const update = EngineAudio.prototype.update;
+    window.roadSamples = [];
+    EngineAudio.prototype.update = function (now, telemetry, slip, stone) {
+      if (Math.abs(telemetry.speedMps) > 1) window.roadSamples.push(stone);
+      return update.call(this, now, telemetry, slip, stone);
+    };
+  });
+  const roads = {};
+  for (const [name, x, z, h] of [
+    ["augusta", -97, -320, 0.295],
+    ["julho", -2657.9, 441.1, 1.9],
+  ]) {
+    await page.evaluate(([x, z, h]) => window.__lisboaQA.teleport(x, z, h, true), [x, z, h]);
+    await page.waitForTimeout(1700);
+    await page.evaluate(() => {
+      window.roadSamples.length = 0;
+    });
+    await page.keyboard.down("KeyW");
+    await page.waitForTimeout(1400);
+    await page.keyboard.up("KeyW");
+    const values = await page.evaluate(() => window.roadSamples);
+    roads[name] = {
+      frames: values.length,
+      contact: values.reduce((total, x) => total + x, 0) / values.length,
+    };
+  }
+  console.log(roads);
+  assert.ok(roads.augusta.frames > 10 && roads.julho.frames > 10);
+  assert.ok(roads.augusta.contact > 0.75 && roads.julho.contact < 0.25);
+  await page.evaluate(() => window.__lisboaQA.teleport(15, -200, 0.295, false));
   const caption = page.locator('.sound-caption[data-dispatch="true"]');
   await page.evaluate(() => window.__lisboaQA.crime(0.09));
   await caption.waitFor();
@@ -167,11 +206,11 @@ try {
       const result = await audio.startRendering();
       return [...Array(2)].map((_, index) => rms(result.getChannelData(index)));
     };
-    const tyre = async (slip) => {
+    const tyre = async (slip, stone = 0, speedMps = 14) => {
       const audio = context();
       const engine = new EngineAudio(audio, audio.destination);
       engine.setActive(true);
-      engine.update(0, { rpm: 3200, throttle: 0.1, load: 0.1, speedMps: 14 }, slip);
+      engine.update(0, { rpm: 3200, throttle: 0.1, load: 0.1, speedMps }, slip, stone);
       return waveform(audio);
     };
     const radio = [];
@@ -223,6 +262,11 @@ try {
     const walk = { speedMps: 2, grounded: true, surface: "calcada" };
     const rolling = await tyre(0);
     const skidding = await tyre(1);
+    const stone = await tyre(0, 1);
+    const half = await tyre(0, 0.5);
+    const stopped = await tyre(0, 0, 0);
+    const parkedStone = await tyre(0, 1, 0);
+    const difference = (a, b) => rms(a.map((sample, index) => sample - b[index]));
     return {
       silent: await street({}),
       siren: await street({ siren: movement }),
@@ -232,6 +276,9 @@ try {
       airborne: await street({ walk: { ...walk, grounded: false } }),
       tyres: {
         rolling: rms(rolling),
+        stone: difference(stone, rolling),
+        half: difference(half, rolling),
+        parked: difference(parkedStone, stopped),
         skidding: rms(skidding),
         difference: rms(skidding.map((sample, index) => sample - rolling[index])),
       },
@@ -247,6 +294,12 @@ try {
   }
   assert.ok(graph.feet.every((level) => level > 0.001));
   assert.ok(graph.tyres.rolling > 0.01 && graph.tyres.skidding > 0.01);
+  assert.ok(graph.tyres.parked < 1e-7, JSON.stringify(graph.tyres));
+  assert.ok(
+    graph.tyres.stone > 0.001 && graph.tyres.stone < graph.tyres.rolling * 0.5,
+    JSON.stringify(graph.tyres),
+  );
+  assert.ok(Math.abs(graph.tyres.half / graph.tyres.stone - 0.5) < 0.01);
   assert.ok(graph.tyres.difference > 0.002, JSON.stringify(graph.tyres));
   assert.ok(graph.radio.every(({ rms }) => rms > 0.003));
   for (const pair of Object.values(graph.buses))
@@ -256,7 +309,7 @@ try {
   await mkdir(output, { recursive: true });
   await writeFile(
     join(output, "audio.json"),
-    JSON.stringify({ stations, levels, graph, errors }, null, 2) + "\n",
+    JSON.stringify({ stations, levels, roads, graph, errors }, null, 2) + "\n",
   );
   console.log("Audio verified", stations, graph);
 } finally {

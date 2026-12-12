@@ -223,3 +223,10 @@ As the boom shortens, shift aim from the road to the chassis and trade lost
 distance for height. Probe the lifted path again to respect overhangs. Keep
 the resting camera distance for every vehicle class. Bumper projection runs
 only in camera audit mode.
+
+## F9.9 Stone paving
+
+Use the existing tyre noise source and a second bandpass feeding the engine
+bus. Smooth the contact changes across kerbs and reduce rumble during skids.
+Count wheels individually, excluding bridge decks and unloaded wheels. Use
+the same mapped surface override for walking and driving. No grip values change.

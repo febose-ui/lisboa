@@ -1,5 +1,21 @@
 # LISBOA engineering handoff
 
+## F9.9 Calçada underfoot and under the tyres
+
+F9.8 landed in `f21ebb5`. Run `node tools/play/audio.mjs .cache/audio` with
+the R20 origin. The [live graph](screenshots/r20/audio/audio.json) received
+100% stone contact over 67 moving frames on Rua Augusta and 12% over 73 on
+Avenida 24 de Julho. The previous Rua Augusta test point was close to Rua da
+Prata. Both points remain covered. Offline at 14 m/s, isolating the new
+resonance gave 0.00831 RMS on four tyres and 0.00416 on two. Parked output
+differed by less than 0.0000001. All five stations, mixer buses, mute, pause,
+footstep playback and English and Portuguese dispatch captions passed.
+I verified the signal numerically. Speaker listening remains untested.
+
+Lint, formatting, build and 1,035 tests passed with one skip. Software smokes
+passed over 210, 129 and 503 frames. Next fix the Baixa pursuit failure in
+`tools/play/pursuit.mjs` where a first assault generated two stars.
+
 ## F9.8 Reversing in narrow streets
 
 F9.7 landed in `d2e430b`. Its Bica software run also passed with 162 frames.

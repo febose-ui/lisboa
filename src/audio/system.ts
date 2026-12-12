@@ -379,7 +379,7 @@ export class AudioSystem {
     const heading = this.inVehicle && vehicle ? vehicle.heading : this.listenerHeading;
     setListenerTransform(graph.context, position, heading);
     graph.engine.setPosition(vehicle?.position ?? position);
-    graph.engine.update(now, this.telemetry, street?.tyreSlip);
+    graph.engine.update(now, this.telemetry, street?.tyreSlip, street?.stoneContact);
     graph.street.update(dt, now, street ?? {});
 
     graph.ambience.update(now, {

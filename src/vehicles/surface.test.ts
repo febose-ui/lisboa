@@ -17,7 +17,8 @@ describe("road surfaces", () => {
   it("knows Lisbon's stone streets from the mapped OSM surfaces", () => {
     const grid = createSurfaceGrid(data);
     // Points on the mapped centrelines (way midpoints).
-    expect(grid.at(-18, -320)).toBe("stone"); // Rua Augusta
+    expect(grid.at(-18, -320)).toBe("stone"); // near Rua da Prata
+    expect(grid.at(-97, -320)).toBe("stone"); // Rua Augusta
     expect(grid.at(630.9, -362)).toBe("stone"); // Rua de São Miguel, Alfama (way/45733412)
     expect(grid.at(795.6, -472.9)).toBe("stone"); // Rua dos Remédios (way/9258541)
     expect(grid.at(-924.4, -376.3)).toBe("asphalt"); // Calçada do Combro (way/149309263)

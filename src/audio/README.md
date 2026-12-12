@@ -56,6 +56,8 @@ driver horns. Vehicle impacts and grounded steps have their own short voices.
 hysteresis; `engine-audio.ts` turns rpm into firing frequency, two detuned saws,
 a sub, intake, exhaust, tyre and wind noise. Load, gear changes and shift dips
 are audible. Lateral slip and hard braking raise the tyre hiss and squeal.
+Mapped stone setts add a speed-dependent resonance from the tyre noise. Its
+level follows the fraction of wheels bearing on stone and drops during a skid.
 
 ## Radio stations
 

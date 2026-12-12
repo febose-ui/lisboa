@@ -1,5 +1,7 @@
 # LISBOA status
 
+F9.9 adds calçada rumble per grounded wheel and uses the same mapped setts for footsteps and tyre grip.
+
 F9.8 raises the chase camera when reversing close to a wall. Seven keyboard routes now measure the lower rear bumper.
 
 F9.7 guides the player to the car, then marks the print shop on the live map. Selecting the pin fits the route to the screen.

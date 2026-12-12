@@ -269,17 +269,22 @@ export async function createStreamedScene(
       ? createLisbonGrass(scene, terrain, surfaceContext)
       : undefined;
   const setts = real ? createSurfaceGrid(stoneCells) : undefined;
+  const mappedStone = { asphalt: 0, calcada: 1 };
+  function streetSurface(point: Vec2) {
+    const weights = surfaceWeights(point);
+    // Mapped setts override a generic asphalt road painted over the terrain.
+    return weights && weights.asphalt > 0.5 && setts?.at(point.x, point.z) === "stone"
+      ? mappedStone
+      : weights;
+  }
   function tyreGrip(point: Vec2, collider: number | undefined): number {
     const wet = environment?.state.wetness ?? 0;
     if (collider !== undefined && physics?.isDeck(collider)) return asphaltGrip(wet);
-    const weights = surfaceWeights(point);
-    // Mapped setts override a generic asphalt road painted over the terrain.
-    if (setts?.at(point.x, point.z) === "stone" && weights && weights.asphalt > 0.5)
-      return surfaceGrip({ asphalt: 0, calcada: 1 }, wet);
+    const weights = streetSurface(point);
     return weights ? surfaceGrip(weights, wet) : asphaltGrip(wet);
   }
   function footSurface(point: Vec2): FootSurface {
-    const weights = surfaceWeights(point);
+    const weights = streetSurface(point);
     if (!weights) return "soft";
     if (weights.calcada >= 0.3 && weights.calcada >= weights.asphalt) return "calcada";
     return weights.asphalt >= 0.35 ? "asphalt" : "soft";

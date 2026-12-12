@@ -11,6 +11,8 @@ export type FootSurface = "calcada" | "asphalt" | "soft";
 
 export interface StreetAudioFrame {
   readonly tyreSlip?: number;
+  /** Fraction of all tyres currently bearing on stone paving. */
+  readonly stoneContact?: number;
   readonly shore?: Vec3 | null;
   readonly crowdDensity?: number;
   readonly buskerDistance?: number;

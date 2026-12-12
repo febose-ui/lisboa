@@ -29,6 +29,8 @@ export class EngineAudio {
   private readonly tyre: AudioBufferSourceNode;
   private readonly tyreGain: GainNode;
   private readonly tyreFilter: BiquadFilterNode;
+  private readonly stoneFilter: BiquadFilterNode;
+  private readonly stoneGain: GainNode;
   private readonly wind: AudioBufferSourceNode;
   private readonly windGain: GainNode;
   private readonly sources: AudioScheduledSourceNode[] = [];
@@ -121,6 +123,15 @@ export class EngineAudio {
     this.tyre = context.createBufferSource();
     this.tyre.buffer = createNoiseBuffer(context, 2, "pink", `${options.seed ?? "engine"}-tyre`);
     this.tyre.loop = true;
+    // Feed the existing tyre noise through a separate chassis resonance.
+    // Keeping it below the skid band leaves braking and radio cues distinct.
+    this.stoneFilter = context.createBiquadFilter();
+    this.stoneFilter.type = "bandpass";
+    this.stoneFilter.Q.value = 1.6;
+    this.stoneFilter.frequency.value = 100;
+    this.stoneGain = context.createGain();
+    this.stoneGain.gain.value = 0;
+    this.tyre.connect(this.stoneFilter).connect(this.stoneGain).connect(this.master);
     this.tyreFilter = context.createBiquadFilter();
     this.tyreFilter.type = "bandpass";
     this.tyreFilter.frequency.value = 1500;
@@ -162,7 +173,7 @@ export class EngineAudio {
     setPannerPosition(this.panner, position, this.context.currentTime, 0.04);
   }
 
-  update(now: number, telemetry: EngineTelemetry, tyreSlip = 0): void {
+  update(now: number, telemetry: EngineTelemetry, tyreSlip = 0, stoneContact = 0): void {
     if (this.disposed) return;
     const rpm = clamp(telemetry.rpm, 500, 7200);
     const firing = (rpm / 60) * 2;
@@ -191,6 +202,13 @@ export class EngineAudio {
     this.intakeGain.gain.setTargetAtTime(this.active ? 0.035 + load * 0.12 : 0, now, 0.08);
     this.exhaustGain.gain.setTargetAtTime(this.active ? 0.05 + load * 0.12 : 0, now, 0.08);
     const slip = clamp01(tyreSlip);
+    const stone = clamp01(stoneContact) * clamp01((speed - 0.3) / 8);
+    this.stoneFilter.frequency.setTargetAtTime(90 + Math.min(speed, 30) * 9, now, 0.06);
+    this.stoneGain.gain.setTargetAtTime(
+      this.active ? stone * 0.58 * (1 - slip * 0.7) : 0,
+      now,
+      0.055,
+    );
     this.tyreFilter.frequency.setTargetAtTime(1500 + slip * 1600, now, 0.09);
     this.tyreFilter.Q.setTargetAtTime(0.5 + slip * 4.5, now, 0.09);
     this.tyreGain.gain.setTargetAtTime(
