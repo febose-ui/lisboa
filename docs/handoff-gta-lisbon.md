@@ -1,5 +1,38 @@
 # LISBOA engineering handoff
 
+## F9.8 Reversing in narrow streets
+
+F9.7 landed in `d2e430b`. Its Bica software run also passed with 162 frames.
+Reproduce with `node tools/play/bumper.mjs .cache/bumper` on the R20 server.
+The seven runs hold a real throttle or reverse input for 2.95 seconds. The
+audit checks the lower rear corners in camera space including near-plane loss.
+The [original Bica view](screenshots/r20/bumper-before/bica-reverse.jpg)
+showed the roof instead of the road behind the car. [After](screenshots/r20/bumper-after/bica-reverse.jpg)
+the camera rises as the available horizontal space shrinks. It checks clearance
+again along the lifted eye line. Compare [Alfama before](screenshots/r20/bumper-before/alfama-reverse.jpg)
+and [after](screenshots/r20/bumper-after/alfama-reverse.jpg). The roof glare
+in Bica is excessive from above.
+
+[Seven drives](screenshots/r20/bumper-after/bumper.json) lost zero of 1,246
+frames, down from 178/178 in Bica and 152/178 in Alfama on the two reverse
+starts alone. Run `node tools/play/camera-clearance.mjs .cache/clearance` for
+[three longer routes](screenshots/r20/camera-clearance/results.json). All 4,429
+samples kept the car visible and the camera clear, with zero recoveries.
+
+Rerun `node tools/play/realism-review.mjs .cache/views --districts --metrics-only --gfx=cinematic --size=1920x1080`.
+[M4 Metal Cinematic](screenshots/r20/camera-cinematic/realism-review.json)
+averaged 60 fps in Praça, Baixa, Alfama, Bica and Belém. Respective p95 ms,
+draws and triangles were 16.8/260/946177, 16.7/174/597209, 16.7/146/442214,
+16.8/115/325962 and 16.7/79/239186. The instantaneous Praça counter read 59.
+[Balanced](screenshots/r20/camera-balanced/realism-review.json) and
+[Fast](screenshots/r20/camera-fast/realism-review.json) averaged 60 at 1280x720
+on the same GPU. No physical low-end GPU tested.
+
+Lint, formatting and build passed. Vitest passed 1,035 with one skip on retry
+after a timeout under concurrent build load. Software smokes recorded 206, 77
+and 402 frames on fixture, Lisbon and Bica with no errors. Next align calçada
+audio with wheel contact and mapped stone streets.
+
 ## F9.7 Dispatch at Dawn guidance
 
 F9.6 landed in `53ebcd7`. In the first lesson after the envelope, the
@@ -1040,4 +1073,4 @@ landing. The old QA check at (−798, 328) landed on the edge and missed the fau
 
 ## Next
 
-Check the compressed chase view with moving bumper measurements and drive the Chiado route. Fast still shortens the distant skyline; validate that tradeoff on a genuinely lower-end GPU when one is available.
+Tame the roof glare visible from the raised camera and drive the Chiado route. Fast still shortens the distant skyline; validate that tradeoff on a genuinely lower-end GPU when one is available.

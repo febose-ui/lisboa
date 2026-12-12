@@ -17,6 +17,22 @@ export function dampAngle(current: number, target: number, rate: number, frameSe
   return wrapAngle(current + shortestAngle(current, target) * (1 - Math.exp(-rate * frameSeconds)));
 }
 
+/** Trade lost horizontal distance for elevation as a wall shortens the boom.
+ * Return how far to pull the aim back from the road towards the chassis. */
+export function frameTightCorner(eye: Vector3, base: Vec3, halfLength: number) {
+  const horizontal = Math.hypot(eye.x - base.x, eye.z - base.z);
+  // Start aiming down just inside the resting distance. A long bus must
+  // still use its usual chase view on an unobstructed road.
+  const reach = 7 + (halfLength - 1.86) * 1.85;
+  if (horizontal >= reach) return 0;
+  const t = Math.min(1, (reach - horizontal) / (reach * 0.32));
+  const blend = t * t * (3 - 2 * t);
+  const radius = reach - 0.85;
+  if (horizontal < radius)
+    eye.y = Math.max(eye.y, base.y + Math.sqrt(radius * radius - horizontal * horizontal));
+  return blend;
+}
+
 interface CameraFrame {
   p: Vec3;
   heading: number;
@@ -82,6 +98,7 @@ export function createGameCamera(runtime: GameRuntime) {
   }
   const target = new Vector3();
   const smoothTarget = new Vector3();
+  const closeAim = new Vector3();
   const cameraPosition = new Vector3();
   const vehicleCameraPivot = new Vector3();
   const vehicleCameraProbe = walkers?.composeCameraProbes(
@@ -167,6 +184,7 @@ export function createGameCamera(runtime: GameRuntime) {
       p.z - forwardZ * cameraDistance,
     );
     let cameraShortened = false;
+    let closeBlend = 0;
     if (panorama) {
       panorama.t += frameSeconds;
       const yaw = panorama.heading + (reduced ? 0 : Math.sin(panorama.t * 0.3) * 0.6);
@@ -213,6 +231,23 @@ export function createGameCamera(runtime: GameRuntime) {
             vehicleCameraProbe,
             0.38,
           ) ?? false;
+        if (play.motor && motorPose) {
+          const eyeY = camera.position.y;
+          closeBlend = frameTightCorner(
+            camera.position,
+            motorPose.groundPosition,
+            play.motor.spec.halfExtents.z,
+          );
+          if (camera.position.y > eyeY && walkers) {
+            cameraShortened =
+              walkers.constrainCameraBoom(
+                camera.position,
+                vehicleCameraPivot,
+                vehicleCameraProbe,
+                0.38,
+              ) || cameraShortened;
+          }
+        }
       }
       if (
         !hasSmoothTarget ||
@@ -223,7 +258,10 @@ export function createGameCamera(runtime: GameRuntime) {
         smoothTarget.copy(target);
       else smoothTarget.lerp(target, 1 - Math.exp(-10 * frameSeconds));
       hasSmoothTarget = true;
-      camera.lookAt(smoothTarget);
+      if (closeBlend && motorPose) {
+        closeAim.copy(motorPose.position).lerp(smoothTarget, 1 - closeBlend);
+        camera.lookAt(closeAim);
+      } else camera.lookAt(smoothTarget);
     }
     if (play.cameraOverride || panorama || indoors || (chase && walking && !aerial))
       hasSmoothTarget = false;

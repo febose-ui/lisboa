@@ -140,7 +140,20 @@ export function createDrivingView(runtime: GameRuntime) {
         const sample = clearance.sample(camera);
         sample.inside ||= wall === 0 || eye.y < groundHeight(eye);
         sample.blocked ||= wall !== undefined;
-        game!.dataset.cameraAudit = JSON.stringify(sample);
+        // The centre can remain visible after a compressed boom has cropped
+        // the bumper. Measure its lower corners using the live suspension tilt.
+        const { pose, spec } = play.motor;
+        let bumperY = Infinity;
+        for (const side of sides) {
+          sight
+            .copy(pose.groundPosition)
+            .addScaledVector(pose.forward, -spec.halfExtents.z - 0.1)
+            .addScaledVector(pose.up, 0.22)
+            .addScaledVector(pose.right, side * spec.halfExtents.x * 0.86)
+            .project(camera);
+          bumperY = Math.min(bumperY, Math.abs(sight.z) > 1 ? -2 : sight.y);
+        }
+        game!.dataset.cameraAudit = JSON.stringify({ ...sample, bumperY });
       }
     },
     restore: clearance.restore,

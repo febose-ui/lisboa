@@ -216,3 +216,10 @@ Redirect the on-screen destination during the car lesson only. Keep the saved
 objective at the shop so walking there still counts. The pin routes to a drivable
 kerb inside the delivery radius. The opening test clicks the same button players
 use, so it does not depend on the geographic extent of the loaded map.
+
+## F9.8 Reversing near walls
+
+As the boom shortens, shift aim from the road to the chassis and trade lost
+distance for height. Probe the lifted path again to respect overhangs. Keep
+the resting camera distance for every vehicle class. Bumper projection runs
+only in camera audit mode.
