@@ -336,3 +336,17 @@ of a window's frames are later than 1.5× the refresh interval. It steps up afte
 three consecutive windows with no more than 3 % late frames. After any change
 it ignores 1.5 s. The trusted-GPU branch is unchanged. Measurement is in
 HANDOFF.md.
+
+## 2026-12-13 · R17 capture resource limits
+
+The linked-program ceiling is 192 per hardware preset. The archived R0 manifests
+under docs/perf peak at 123, 127, 132 and 133 linked programs from Low through
+Ultra. The r27 pre-change Ultra sample at e1f9008 reaches 165. The ceiling
+allows additional weather and transit variants while keeping unexpected growth
+visible. It does not replace checking for new programs after warm-up.
+
+Preserve High's 512 MiB texture limit. Set Low and Medium to one quarter
+and one half of that allowance, and Ultra to 640 MiB to accommodate the
+larger buffers and shadow maps. These are engineering limits on tracked
+texture storage, not measures of total GPU memory. Pausing retains GPU
+resources, so audit them on menus even when WebGL submits no draws.

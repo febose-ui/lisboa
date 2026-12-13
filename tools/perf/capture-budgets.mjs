@@ -54,12 +54,17 @@ export function evaluateVisualCapture(budgets, capture) {
         view?.kind === "ui" &&
         ["settings", "pause", "phone", "map"].includes(view.action) &&
         row.draws === 0;
+      if (capture.version >= 3) {
+        failures.push(...resourceFailures(row, preset));
+        if (row.quality !== capture.preset)
+          failures.push(`${row.name}: expected ${capture.preset}, rendered ${row.quality}`);
+        if (row.softwareRendering) failures.push(`${row.name}: software rendering`);
+      }
       if (!retained) {
         if (!(row.draws > 0 && row.triangles > 0))
           failures.push(`${row.name}: no rendered geometry`);
         if (capture.version >= 3) {
           failures.push(...gpuFailures(row.name, preset, trustedGpu(row.profile)));
-          failures.push(...textureFailures(row.name, preset, row.profile?.textureMB));
         }
       }
     }
@@ -149,4 +154,18 @@ export function textureFailures(name, preset, storage) {
           " MiB",
       ]
     : [];
+}
+
+/** Retained menus still own the last scene's textures and linked programs. */
+export function resourceFailures(row, preset) {
+  const failures = textureFailures(row.name, preset, row.profile?.textureMB);
+  if (preset.maxPrograms === undefined) return failures;
+  const count = row.rendererPrograms;
+  if (!Number.isSafeInteger(count) || count < 1)
+    failures.push(`${row.name}: missing renderer program count`);
+  else if (count > preset.maxPrograms)
+    failures.push(
+      `${row.name}: ${count} programs exceed ${preset.maxPrograms} by ${count - preset.maxPrograms}`,
+    );
+  return failures;
 }

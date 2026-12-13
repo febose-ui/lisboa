@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   gpuFailures,
+  resourceFailures,
   trustedGpu,
   textureFailures,
   captureMetric,
@@ -127,6 +128,7 @@ it("aggregates cascades and grade, checks the total and refuses unavailable GPU 
 it("requires complete samples and only accepts a retained canvas for paused menus", () => {
   const row = {
     name: "map",
+    quality: "cinematic",
     frames: 300,
     elapsedMs: 5000,
     fps: 60,
@@ -188,4 +190,18 @@ it("uses the fenced sample when elapsed-time queries are inclusive", () => {
   const legacy = { status: "ready", totalMs: 4, frames: 3, passes: { opaque: 4 } };
   expect(trustedGpu({ gpu: legacy })).toBe(legacy);
   expect(trustedGpu(undefined)).toBeUndefined();
+});
+
+it("rejects missing and excessive program counts alongside texture overruns", () => {
+  const preset = { maxPrograms: 192, maxTextureMiB: 128 };
+  const row = { name: "map", profile: { textureMB: 128 }, rendererPrograms: 192 };
+  expect(resourceFailures(row, preset)).toEqual([]);
+  for (const rendererPrograms of [0, null, NaN, 1.5, undefined, Infinity])
+    expect(resourceFailures({ ...row, rendererPrograms }, preset)).toHaveLength(1);
+  expect(
+    resourceFailures({ ...row, rendererPrograms: 195, profile: { textureMB: 129 } }, preset),
+  ).toEqual([
+    "map: 129.00 MiB exceeds texture budget by 1.00 MiB",
+    "map: 195 programs exceed 192 by 3",
+  ]);
 });
