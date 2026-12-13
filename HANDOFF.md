@@ -386,3 +386,16 @@ The 92f772d report uses the runtime before the new bloom and program registry.
 - R1 reports include per-view CPU p95, frame timing, geometry, resources and
   buffer history. Fenced totals sum per-pass waits. The controller excludes
   those stalls and the interval immediately following them.
+
+### R12/R14 · 2026-12-13
+
+Apple M4, Chromium 159.0.8154.6 ANGLE Metal, Ultra 2560×1440 DPR 1.
+Compared 92f772d with 7fd00cd using the R1 command above with output
+roots .cache/r27-profile and .cache/r27-warm respectively. Built the
+[review sheet](docs/screenshots/rev/R12/compare.jpg) with
+`npm run vis:sheet -- .cache/r27-profile/ultra .cache/r27-warm/ultra .cache/r12-sheet`.
+Six of eight pairs exceed the tighter thresholds. The night image retains
+reflections with less glare. See docs/qa/visual-bugs.md for remaining defects.
+No fixtures were blessed. At 7fd00cd the first Praça sample showed 61 warmed
+programs and 62 new links, including PMREM, terrain and building shaders.
+The later sky setup change in 2a06642 targets this second wave.

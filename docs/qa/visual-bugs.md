@@ -150,3 +150,13 @@ The Ultra car-night-rain view at e1f9008 has a solid yellow windscreen reflectio
 a tiny intense red core on each tail lamp and little light spreading onto the
 surrounding metal. The Praça view of the same car has white highlights on the
 wheels. Check both scenes for loss of edge detail or broad veiling glare.
+
+### R12 comparison · 2026-12-13
+
+Reviewed docs/screenshots/rev/R12/compare.jpg and the full car-night-rain
+capture. The reconstructed lamp cores retain colour, the street still has
+long gold reflections, and Rua Augusta's awning no longer blooms into the
+next shop. The bright rear glass remains too opaque and the grille, rear
+hatch and body still read as flat panels. The comparison also includes a
+warm-up change and different dynamic scales. The large difference on the
+hero-car paving needs a repeat at matched dimensions before blessing.
