@@ -175,3 +175,9 @@ General mixes graphics, audio, language and input. No slider values appear
 on that page. Field of view sits apart from sensitivity. The controls list
 extends below the panel with no persistent navigation. The green and peach
 theme differs from the blue and limestone menu palette.
+
+Reviewed the R15 sheet and all seven High pages. The category list stays put
+while the bindings scroll, and range values are now visible. Display and
+Language still have excess empty space. On the smaller screens, check that
+the horizontal category list scrolls to the focused control. The four old
+settings views changed beyond their thresholds and remain unapproved.

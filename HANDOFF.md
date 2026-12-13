@@ -416,3 +416,14 @@ Of 34 jumps, 23 then 26 breached at least one budget. Both runs reported
 13 visible frames over 50 ms and no reveal timeouts. Worst visible frame
 was 400 ms then 266.6 ms. These runs include streaming changes and cannot
 isolate the effect of sky setup on frame pacing.
+
+### R15.7 · 2026-12-13
+
+Apple M4, Chromium 159.0.8154.6 ANGLE Metal, High 1920×1080.
+Compared d258a1d and the UI in 38563d5 using `LISBOA_PORT=5291 node tools/visual/capture.mjs .cache/menu-after/high --preset=high --only=settings-screen,settings-audio,settings-accessibility,settings-controls,settings-display,settings-camera,settings-language`.
+The earlier capture used .cache/menu-before/high and only the first four names.
+`npm run vis:sheet -- .cache/menu-before/high .cache/menu-after/high .cache/menu-sheet`
+produced the [settings comparison](docs/screenshots/rev/R15/compare.jpg).
+All four common views exceeded thresholds. See docs/qa/visual-bugs.md for
+review notes. No approved images were changed. The new views are excluded
+from reconstruction of the older reference build, which lacks those tabs.
