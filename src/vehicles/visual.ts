@@ -164,7 +164,7 @@ function makePaint(spec: VehicleSpec): Paint {
     ),
     accent: new THREE.MeshStandardMaterial({ color: spec.accentColor, roughness: 0.6 }),
     tire: new THREE.MeshStandardMaterial({ color: 0x17191a, roughness: 0.95 }),
-    hub: new THREE.MeshStandardMaterial({ color: 0x41494d, roughness: 0.55, metalness: 0.35 }),
+    hub: new THREE.MeshStandardMaterial({ color: 0x9aa3a5, roughness: 0.32, metalness: 0.68 }),
     occupant: new THREE.MeshStandardMaterial({ color: 0x243038, roughness: 0.88 }),
     skin: new THREE.MeshStandardMaterial({ color: 0xb98464, roughness: 0.72 }),
     headlight: new THREE.MeshStandardMaterial({
@@ -308,16 +308,16 @@ function makeWheel(wheel: VehicleWheelSpec, spec: VehicleSpec, paint: Paint): Ve
   rimRing.position.x = faceX;
   spin.add(rimRing);
   const hubCap = new THREE.Mesh(
-    new THREE.CylinderGeometry(wheel.radius * 0.15, wheel.radius * 0.15, 0.032, 12),
+    new THREE.CylinderGeometry(wheel.radius * 0.18, wheel.radius * 0.18, 0.032, 16),
     paint.hub,
   );
   hubCap.rotation.z = Math.PI / 2;
   hubCap.position.x = faceX - outer * 0.012;
   spin.add(hubCap);
   if (spec.type !== "motorbike" && spec.type !== "tuktuk") spin.position.x = outer * 0.02;
-  for (let spoke = 0; spoke < 6; spoke++) {
-    const angle = (spoke / 6) * Math.PI * 2;
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.024, wheel.radius * 0.43, 0.035), paint.hub);
+  for (let spoke = 0; spoke < 8; spoke++) {
+    const angle = (spoke / 8) * Math.PI * 2;
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.028, wheel.radius * 0.49, 0.038), paint.hub);
     bar.position.x = faceX - outer * 0.006;
     bar.position.y = Math.cos(angle) * wheel.radius * 0.27;
     bar.position.z = Math.sin(angle) * wheel.radius * 0.27;
