@@ -20,7 +20,7 @@ export function revealTracker(targetMs: number) {
 
 /** Cover chunk replacement, then allow the new camera to exercise actual
  * shader variants and texture uploads before fading back to the world. */
-export function coverTravel({ game, streamer }: GameRuntime) {
+export function coverTravel({ game, streamer, crowd }: GameRuntime) {
   const veil = document.createElement("div");
   veil.className = "travel-veil";
   veil.setAttribute("aria-hidden", "true");
@@ -31,6 +31,7 @@ export function coverTravel({ game, streamer }: GameRuntime) {
       veil.remove();
     },
     async reveal() {
+      crowd?.refreshAtLanding();
       const targetMs = game.dataset.frameCap === "30" ? 33.6 : 16.8;
       const stable = revealTracker(targetMs);
       // A paused or suspended renderer must not strand the player behind a veil.

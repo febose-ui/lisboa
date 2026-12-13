@@ -122,6 +122,12 @@ export function createLisbonCrowd(
     empty.delete(id);
   });
   return {
+    /** Rebuild pedestrian routes on the first frame at the destination.
+     * Waiting for the regular timer can defer this past the travel fade. */
+    refreshAtLanding() {
+      nextRefresh = 0;
+      nextDemand = 0;
+    },
     get umbrellaCount() {
       return umbrellas.object.count;
     },
