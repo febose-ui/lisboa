@@ -1,5 +1,6 @@
 import {
   GRAPHICS_PRESETS,
+  rainDrops,
   streamingDistances,
   type ResolvedPreset,
 } from "../game/graphics-presets";
@@ -200,12 +201,16 @@ export async function createStreamedScene(
     ? new TagusEnvironment(scene, {
         renderer,
         shadows: renderer.shadowMap.enabled,
+        rain: { drops: rainDrops("ultra") },
         skyRadius: 1450,
         utcOffsetHours: 1,
         shoreField: { cellSize: 10 },
         minimumFogDensity: renderer.shadowMap.enabled ? 0.00095 : 0.00155,
       })
     : undefined;
+  const setRainDensity = () =>
+    environment?.rain?.object.geometry.setDrawRange(0, rainDrops(quality) * 2);
+  setRainDensity();
   const wetStreets = environment && createWetStreets(environment);
   wetStreets?.apply(roadMaterials.surface, "road");
   wetStreets?.apply(groundMaterial, "terrain");
@@ -463,7 +468,7 @@ export async function createStreamedScene(
         Math.max(1 - environment.state.daylight, 0.42 * environment.state.sunset),
         details.visitLights,
       );
-    grass?.update(camera.position, revision);
+    grass?.update(camera.position, revision, GRAPHICS_PRESETS[quality].vegetationDensity);
     stonework?.update(camera.position);
     streetLife?.update(camera.position);
     camera.updateMatrixWorld();
@@ -555,10 +560,14 @@ export async function createStreamedScene(
     return canvas.toDataURL("image/png");
   }
   return {
+    get graphics() {
+      return GRAPHICS_PRESETS[quality];
+    },
     paceInstallation: frameInstallation.enable,
     setPreset(next: ResolvedPreset) {
       if (!real || next === quality) return;
       quality = next;
+      setRainDensity();
       const anisotropy = Math.min(
         GRAPHICS_PRESETS[next].textures.anisotropy,
         renderer.capabilities.getMaxAnisotropy(),

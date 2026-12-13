@@ -51,7 +51,8 @@ export function createLisbonCrowd(
   function demand(point: Vec2) {
     return Math.round(
       pedestrianDemand(districtAt(point).id, clock.state.timeOfDay) *
-        weatherFootfall(clock.state.weather),
+        weatherFootfall(clock.state.weather) *
+        (square.crowdScale ?? 1),
     );
   }
   const buskers = createBuskers(scene, streamer, terrain, clock);
@@ -85,7 +86,7 @@ export function createLisbonCrowd(
     .then((plaza) => {
       if (!plaza) return;
       const props = createPracaProps(scene, streamer, terrain, { plaza: () => plaza, ...square });
-      praca = createPracaHost(scene, streamer, terrain, plaza, props, square.crowdScale);
+      praca = createPracaHost(scene, streamer, terrain, plaza, props, () => square.crowdScale ?? 1);
     })
     .catch(() => undefined);
   const capacity = capacityPerTile * maxTiles + 150;

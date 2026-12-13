@@ -159,7 +159,8 @@ export function createLisbonGrass(
   mesh.receiveShadow = true;
   scene.add(mesh);
 
-  const patches = new WeakMap<WorldChunk, Map<string, readonly Tuft[]>>();
+  let coverage = 1;
+  let patches = new WeakMap<WorldChunk, Map<string, readonly Tuft[]>>();
   const blocked = new WeakMap<WorldChunk, ReturnType<typeof vegetationBlocks>>();
   const transform = new Object3D();
   const green = new Color("#71883f");
@@ -202,7 +203,7 @@ export function createLisbonGrass(
         const z = ((iz + grassSeed(ix, iz, 2)) * PATCH) / CELLS;
         const growth = grassSeed(ix, iz, 3);
         const density = grassSeed(Math.floor(ix / 4), Math.floor(iz / 4), 6);
-        if (growth < 0.08 + density * 0.27) continue;
+        if (1 - growth > (0.92 - density * 0.27) * coverage) continue;
         if (nearby.some((area) => containsArea(area, area.footprint, x, z))) continue;
         // The continuous splat is the ground truth: it already fades inside
         // mapped parks out into the pavement and keeps roads asphalt. Wherever
@@ -229,7 +230,12 @@ export function createLisbonGrass(
   }
 
   return {
-    update(camera: Vec3, revision: number) {
+    update(camera: Vec3, revision: number, requestedCoverage = 1) {
+      if (coverage !== requestedCoverage) {
+        coverage = requestedCoverage;
+        patches = new WeakMap();
+        lastX = Infinity;
+      }
       wind.value = performance.now() * 0.0014;
       const column = Math.floor(camera.x / PATCH);
       const row = Math.floor(camera.z / PATCH);

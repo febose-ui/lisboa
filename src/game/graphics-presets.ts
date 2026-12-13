@@ -1,4 +1,4 @@
-/** Versioned graphics preset contract. Runtime integration lands in the visual overhaul phases. */
+/** Shared graphics settings for display, streaming, population and rendering. */
 export type GraphicsPresetId = "low" | "medium" | "high" | "ultra" | "auto" | "custom";
 export type ResolvedPreset = Exclude<GraphicsPresetId, "auto" | "custom">;
 export type AntiAliasingMode = "off" | "fxaa" | "smaa" | "msaa-smaa" | "taa";
@@ -170,6 +170,10 @@ export function parseGraphicsPreset(value: unknown): GraphicsPresetId | undefine
 
 export function presetDefinition(id: GraphicsPresetId): GraphicsPresetDefinition {
   return GRAPHICS_PRESETS[id === "auto" || id === "custom" ? "high" : id];
+}
+
+export function rainDrops(quality: ResolvedPreset) {
+  return Math.round(3400 * GRAPHICS_PRESETS[quality].weatherDensity);
 }
 
 export const SOFTWARE_PIXEL_BUDGET = 960 * 540;

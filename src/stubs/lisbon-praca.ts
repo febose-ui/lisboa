@@ -136,7 +136,7 @@ export function createPracaHost(
   plaza: GeoArea | undefined,
   props?: PracaProps,
   /** Fraction of the hourly crowd to simulate (software renderers draw fewer people). */
-  crowdScale = 1,
+  crowdScale = () => 1,
 ): PracaLifeHost {
   const height = (x: number, z: number) => terrain.getHeightAt(x, z) ?? 4;
   let life: PracaLife | undefined;
@@ -244,7 +244,7 @@ export function createPracaHost(
       if (!near) return;
       rebuild();
       // Fewer people after dark, and almost no pigeons on the ground at night.
-      life?.update(dt, hour, vehicles, crowdScale * weatherScale);
+      life?.update(dt, hour, vehicles, crowdScale() * weatherScale);
       const threats: BirdThreat[] = [
         ...walkers,
         ...vehicles

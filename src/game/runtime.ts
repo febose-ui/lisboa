@@ -93,7 +93,9 @@ export async function createRuntime(options: BootOptions) {
             physics: contacts,
             water: (x, z) => world?.environment?.shoreField?.isWater(x, z),
             waterLevel: () => world?.environment?.state.waterLevel ?? 0,
-            crowdScale: software ? 0.4 : 1,
+            get crowdScale() {
+              return (software ? 0.4 : 1) * (world?.graphics.crowdDensity ?? 1);
+            },
           }),
         ),
         import("../stubs/lisbon-bica").then(async ({ createBica, loadBica }) => {
@@ -271,6 +273,7 @@ export async function createRuntime(options: BootOptions) {
           world?.roadMetadata.signals,
           search.has("qa") && search.get("traffic") === "0",
           world?.lighting?.sample,
+          () => world?.graphics.trafficDensity ?? 1,
         ),
       ),
     real

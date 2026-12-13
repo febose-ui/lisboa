@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   GRAPHICS_PRESETS,
+  rainDrops,
   streamingDistances,
   migrateGraphicsQuality,
   parseGraphicsPreset,
@@ -8,6 +9,12 @@ import {
 } from "./graphics-presets";
 
 describe("graphics presets", () => {
+  it("keeps the original rain field on High and scales the same seeded field across tiers", () => {
+    expect(rainDrops("high")).toBe(3400);
+    expect(rainDrops("low")).toBeLessThan(rainDrops("medium"));
+    expect(rainDrops("medium")).toBeLessThan(rainDrops("high"));
+    expect(rainDrops("high")).toBeLessThan(rainDrops("ultra"));
+  });
   it("maps legacy quality names without losing player intent", () => {
     expect(migrateGraphicsQuality("fast")).toBe("low");
     expect(migrateGraphicsQuality("balanced")).toBe("medium");

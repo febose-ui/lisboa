@@ -40,6 +40,7 @@ export function createLisbonTraffic(
   signals: Readonly<Record<string, readonly Vec2[]>> = {},
   closedRoad = false,
   streetLight?: (p: Vec3) => number,
+  density = () => 1,
 ) {
   const lod = createTrafficLod(scene);
   window.addEventListener("pagehide", (event) => {
@@ -187,16 +188,17 @@ export function createLisbonTraffic(
       if (chunks) rebuildGraph(chunks);
       const district = districtAt(focus).id;
       traffic.setDensityMultiplier(
-        closedRoad
-          ? 0
-          : district === "baixa" ||
-              district === "cais-do-sodre" ||
-              district === "avenida" ||
-              district === "marques"
-            ? 1.15
-            : district === "alfama" || district === "monsanto" || district === "mouraria"
-              ? 0.56
-              : 0.86,
+        density() *
+          (closedRoad
+            ? 0
+            : district === "baixa" ||
+                district === "cais-do-sodre" ||
+                district === "avenida" ||
+                district === "marques"
+              ? 1.15
+              : district === "alfama" || district === "monsanto" || district === "mouraria"
+                ? 0.56
+                : 0.86),
       );
       const parked: TrafficObstacle[] = [];
       for (const id of released) {
