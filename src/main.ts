@@ -1146,6 +1146,29 @@ async function boot() {
     }
   }
 
+  // Warm the shader and shadow depth programs while the loading screen still
+  // covers the canvas. Streaming materials are shared, so compiling the spawn
+  // neighbourhood also prepares most later tiles and avoids teleport hitches.
+  if (real && !runtime.software) {
+    loadingStage(94, "Compiling shaders…", "A compilar shaders…");
+    if (cascadedSun && world?.environment) {
+      const sun = world.environment.sunLight;
+      cascadedSun.update(
+        world.environment.state.sunDirection,
+        sun.color,
+        sun.intensity,
+        world.revision,
+      );
+    }
+    renderer.shadowMap.needsUpdate = true;
+    await renderer.compileAsync(scene, camera);
+    // The composer passes have their own programs (GTAO, SMAA, bloom, grade).
+    // Render one hidden frame under the loading shell so the first interactive
+    // frame does not pay their compile cost.
+    if (post)
+      post.render(world?.environment?.state.night ?? 0, world?.environment?.state.wetness ?? 0);
+    else renderer.render(scene, camera);
+  }
   loadingStage(100, "Ready", "Pronto");
   const locationLabel = document.querySelector(".location span");
   if (streamed && locationLabel) {
