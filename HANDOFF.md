@@ -442,3 +442,18 @@ that signature. Overall failures rose from 10 to 13 of 17 jumps under
 variable host load. Six of the nine stalls in the second run immediately
 followed a buffer change. Simulation includes the call to display.adapt.
 The other three stalls were at Alcântara and Belém. Both runs failed.
+
+### R2.4 and R14.5 · 2026-12-13
+
+The same High trace command and hardware at e96ecaa recorded three visible
+scene target changes with the presentation canvas held at 1632 pixels wide.
+No frame over 50 ms immediately followed those changes. The remaining three
+were in Chiado and Belém. Sixteen of seventeen destinations still exceeded
+a travel budget. The host load varied sharply during these experiments.
+
+On Apple M4 with Chromium 159.0.8154.6 ANGLE Metal, Ultra 2560×1440,
+`LISBOA_PORT=5291 node tools/visual/capture.mjs .cache/reconstruct-ultra/ultra --preset=ultra --only=rua-augusta-day,calcada-close,hero-car-three-quarter,hud-driving`
+at e96ecaa recorded p95 of 33.4 ms in all four views. The last two reached
+0.48 effective scene scale because the lower bound was multiplied by the
+preset scale. Commit 4772bc3 applies the 0.60 floor and 0.05 increments in
+absolute terms before the optional manual control. No budget was relaxed.

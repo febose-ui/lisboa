@@ -240,5 +240,66 @@
         "programs": 100
       }
     ]
+  },
+  {
+    "commit": "e96ecaa",
+    "preset": "high",
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "stops": 17,
+    "failed": 16,
+    "timeouts": 0,
+    "lateFrames": 271,
+    "over50": 3,
+    "visibleResizes": 3,
+    "stalls": [
+      {
+        "stop": "chiado",
+        "ms": 66.7,
+        "framesSinceResize": null,
+        "sceneWidth": 1224,
+        "outputWidth": 1632,
+        "previousCpu": {
+          "simulation": 0.5,
+          "streaming": 0,
+          "animation": 2.3,
+          "submit": 8.9,
+          "telemetry": 0.2
+        },
+        "programs": 101
+      },
+      {
+        "stop": "belem",
+        "ms": 66.6,
+        "framesSinceResize": 47,
+        "sceneWidth": 1305,
+        "outputWidth": 1632,
+        "previousCpu": {
+          "simulation": 0.8,
+          "streaming": 0,
+          "animation": 8.5,
+          "submit": 70.8,
+          "telemetry": 0.2
+        },
+        "programs": 100
+      },
+      {
+        "stop": "belem-drive",
+        "ms": 100,
+        "framesSinceResize": 15,
+        "sceneWidth": 1468,
+        "outputWidth": 1632,
+        "previousCpu": {
+          "simulation": 1.2,
+          "streaming": 0.2,
+          "animation": 15,
+          "submit": 92.9,
+          "telemetry": 0.2
+        },
+        "programs": 100
+      }
+    ]
   }
 ]
