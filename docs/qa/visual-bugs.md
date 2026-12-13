@@ -198,3 +198,10 @@ calcada-close. Preserve the dark border detail while distinguishing worn
 limestone from compacted gravel. Rua Augusta has strong colour separation
 but repeated cafe furniture, awnings, bottles and pastries along both
 frontages. Square windows form identical rows even on adjoining buildings.
+
+### R11.5 · 2026-12-13 · Graça
+
+Ultra tram-28e-close at d9f7b7c shows a blank solid windscreen, rectangular
+headlight, hidden destination panel, slab sides and a largely invisible
+undercarriage. A roof pole runs through a gap in the skyline. Keep the
+track, bell, service, camera and boarding behaviour unchanged for comparison.

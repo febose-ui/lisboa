@@ -173,13 +173,18 @@ export function createLisbonTransit(
   root.name = "lisbon-transit";
   scene.add(root);
 
-  function vehicleGroup(geometry: { body: THREE.BufferGeometry; lights: THREE.BufferGeometry }) {
+  function vehicleGroup(geometry: {
+    body: THREE.BufferGeometry;
+    lights: THREE.BufferGeometry;
+    glazing?: THREE.BufferGeometry;
+  }) {
     const group = new THREE.Group();
     const body = new THREE.Mesh(geometry.body, materials.body);
     body.castShadow = Boolean(options.shadows);
     body.receiveShadow = true;
     const lights = new THREE.Mesh(geometry.lights, materials.lights);
     group.add(body, lights);
+    if (geometry.glazing) group.add(new THREE.Mesh(geometry.glazing, materials.tramGlass));
     group.visible = false;
     group.rotation.order = "YXZ";
     root.add(group);
@@ -637,6 +642,7 @@ export function createLisbonTransit(
     dispose() {
       for (const line of linesList) for (const v of line.vehicles) v.body?.remove();
       scene.remove(root);
+      tramGeometry.glazing.dispose();
       wakeAssets.geometry.dispose();
       wakeAssets.foam.dispose();
       for (const g of [tramGeometry, ferryGeometry, distantFerry, funicularGeometry]) {
