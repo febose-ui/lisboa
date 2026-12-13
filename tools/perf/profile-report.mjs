@@ -1,7 +1,10 @@
 // Summarise complete GPU captures, retaining raw intervals for diagnosis.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { trustedGpu } from "./capture-budgets.mjs";
+
 const dir = process.argv[2] ?? ".cache/r1";
 const output = process.argv[3] ?? "docs/perf/r1-gpu-profile.md";
 const reports = await Promise.all(
@@ -11,48 +14,59 @@ const reports = await Promise.all(
     assert.equal(report.errors.length, 0);
     assert(report.rows.length >= 8);
     for (const row of report.rows) {
-      assert.equal(row.profile?.gpu?.status, "ready", row.name);
-      assert(row.profile.gpu.totalFrames > 0 && row.profile.gpu.frames > 0, row.name);
+      const gpu = trustedGpu(row.profile);
+      assert.equal(gpu?.status, "ready", row.name);
+      assert(gpu.totalFrames > 0 && gpu.frames > 0, row.name);
       assert(!row.softwareRendering, row.name);
+      row.trustedGpu = gpu;
     }
     return report;
   }),
 );
-const names = reports[0].rows.map((r) => r.name);
+const names = reports[0].rows.map((row) => row.name);
+for (const report of reports)
+  assert.deepEqual(
+    report.rows.map((row) => row.name),
+    names,
+  );
+
+const revision = execFileSync("git", ["rev-parse", "--short", "HEAD"], {
+  encoding: "utf8",
+}).trim();
 const means = {};
 for (const report of reports)
   for (const row of report.rows) {
-    for (const [pass, value] of Object.entries(row.profile.gpu.passes))
+    for (const [pass, value] of Object.entries(row.trustedGpu.passes))
       means[pass] = (means[pass] ?? 0) + value / (reports.length * names.length);
   }
 const priorities = Object.entries(means)
   .sort((a, b) => b[1] - a[1])
   .slice(0, 3);
+const methods = [
+  ...new Set(
+    reports.flatMap((report) =>
+      report.rows.map((row) => row.trustedGpu.method ?? "elapsed timer query"),
+    ),
+  ),
+];
 const lines = [
   "# R1 · GPU pass timings",
   "",
-  "Production runtime c528f42 on Apple M4 at DPR 1. Run the fixed-view rig against that preview with `LISBOA_PORT=5291 node tools/visual/capture.mjs .cache/r1/<preset> --preset=<preset> --only=" +
-    names.join(",") +
-    "` for each preset. Regenerate with `node tools/perf/profile-report.mjs .cache/r1`.",
+  `Production runtime ${revision} on Apple M4 at DPR 1. Run the fixed-view rig against that preview with \`LISBOA_PORT=5291 node tools/visual/capture.mjs .cache/r1/<preset> --preset=<preset> --only=${names.join(",")}\` for each preset. Regenerate with \`node tools/perf/profile-report.mjs .cache/r1\`.`,
   "",
-  "Across all captured framesets the largest mean intervals are " +
+  `Timing method: ${methods.join(", ")}. ANGLE Metal's elapsed timer queries are inclusive on this machine, so the capture harness serialises a short fenced window with one-pixel readbacks and subtracts an empty round trip. This makes neighbouring passes comparable, but it also drains the GPU pipeline; use the numbers for pass attribution and budget enforcement, not as proof of the unconstrained frame rate. Whole-frame pacing is enforced separately from the unfenced five-second frame-time sample.`,
+  "",
+  "Across all captured framesets the largest mean pass intervals are " +
     priorities.map(([pass, ms]) => pass + " (" + ms.toFixed(2) + " ms)").join(", ") +
-    ". The per-pass intervals can exceed the independently measured frame duration in aggregate. The pass measurements include backend scheduling and render-target transitions. They cannot establish how much time removing a shader would save. All four performance gates failed. The original limits remain in force.",
+    ".",
   "",
-  "Investigate the final sharpen and grade together by eliminating the intermediate display target. Check AA for redundant multisample resolves and avoid sampling resolved depth outside effects which require it. Measure the effect on whole frames with identical cameras. Compare opaque geometry separately with stable nested distance tiers.",
-  "",
-  "",
-  "Times are milliseconds per frame, averaged over the rolling sample. The total is an independent whole-frame query. Bold cells mark the three longest pass intervals per view. A dash means that the pass did not run.",
+  "Times are milliseconds per frame, averaged over the fenced sample. The total is the independent whole-frame fence. Bold cells mark the three longest pass intervals per view. A dash means that the pass did not run.",
   "",
 ];
 for (const report of reports) {
   const keys = [
-    ...new Set(report.rows.flatMap((row) => Object.keys(row.profile.gpu.passes))),
+    ...new Set(report.rows.flatMap((row) => Object.keys(row.trustedGpu.passes))),
   ].sort();
-  assert.deepEqual(
-    report.rows.map((row) => row.name),
-    names,
-  );
   lines.push(
     "## " + report.preset,
     "",
@@ -64,7 +78,7 @@ for (const report of reports) {
       .join(" | "),
   );
   for (const row of report.rows) {
-    const { gpu, textureMB } = row.profile;
+    const gpu = row.trustedGpu;
     const top = Object.keys(gpu.passes)
       .sort((a, b) => gpu.passes[b] - gpu.passes[a])
       .slice(0, 3);
@@ -72,11 +86,11 @@ for (const report of reports) {
       [
         row.name,
         gpu.totalMs.toFixed(3),
-        ...keys.map((k) => {
-          const value = gpu.passes[k]?.toFixed(3) ?? "—";
-          return top.includes(k) ? "**" + value + "**" : value;
+        ...keys.map((key) => {
+          const value = gpu.passes[key]?.toFixed(3) ?? "—";
+          return top.includes(key) ? "**" + value + "**" : value;
         }),
-        textureMB.toFixed(1),
+        row.profile.textureMB.toFixed(1),
       ].join(" | "),
     );
   }
