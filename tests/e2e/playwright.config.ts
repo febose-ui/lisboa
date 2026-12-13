@@ -10,7 +10,12 @@ const externalOrigin = process.env.LISBOA_E2E_ORIGIN?.replace(/\/$/, "");
 // Playwright owns this port. If the owner's live preview already occupies the
 // requested port (normally 5173), probe upward and pass the free port to Vite;
 // the shared preview is neither reused nor stopped.
-const port = externalOrigin ? requestedPort : await findFreePort(requestedPort, host);
+// Workers re-evaluate this file after the dev server has taken the port, so
+// the first resolution is handed down through the environment.
+const port = externalOrigin
+  ? requestedPort
+  : Number(process.env.LISBOA_E2E_RESOLVED_PORT) || (await findFreePort(requestedPort, host));
+process.env.LISBOA_E2E_RESOLVED_PORT = String(port);
 const origin = externalOrigin ?? `http://${hostForUrl(host)}:${port}`;
 
 /**
