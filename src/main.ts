@@ -71,6 +71,7 @@ async function boot() {
 
   let notice = "";
   let noticeUntil = 0;
+  let lastControlInputAt = performance.now();
   function flash(text: string) {
     notice = text;
     noticeUntil = performance.now() + 2600;
@@ -974,6 +975,11 @@ async function boot() {
               ...interiorActions(indoors.place.kind).map(({ label }) => label[language]),
               tr("F leave", "F sair"),
             ].join(" · ");
+    if (keys.size > 0 || Math.abs(forward) > 0.05 || Math.abs(steer) > 0.05)
+      lastControlInputAt = now;
+    const urgentControl =
+      now < noticeUntil || detaining > 0.12 || Boolean(door) || Boolean(indoors);
+    controls!.dataset.idle = String(!urgentControl && now - lastControlInputAt > 20_000);
     controlText = controlHints(controlText, language === "pt-PT");
     if (now < noticeUntil && !play.ridingBica && !pursuitHud) controlText = notice;
     if (detaining > 0.12)

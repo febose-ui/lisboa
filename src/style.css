@@ -1212,3 +1212,26 @@ input:focus-visible {
   font-size: var(--lb-text-hud);
   line-height: 1.45;
 }
+
+.controls {
+  transition:
+    opacity 240ms var(--lb-ease-standard),
+    transform 240ms var(--lb-ease-standard);
+}
+
+.controls[data-idle="true"] {
+  opacity: 0.16;
+  transform: translateY(0.25rem);
+}
+
+.controls[data-idle="true"]:hover,
+.controls[data-idle="true"]:focus-within {
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .controls {
+    transition: none;
+  }
+}
