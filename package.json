@@ -27,6 +27,7 @@
     "vis:bless": "node tools/visual/bless.mjs",
     "vis:sheet": "node tools/visual/sheet.mjs",
     "verify:visual": "node tools/visual/verify.mjs",
+    "verify:shadow-swim": "node tools/visual/shadow-swim.mjs",
     "perf:validate-capture": "node tools/perf/validate-capture.mjs",
     "stress:teleport": "node tools/play/teleport-stress.mjs"
   },

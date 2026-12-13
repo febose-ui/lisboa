@@ -79,6 +79,14 @@ export function installQA(
         return photoMode?.state;
       },
     },
+    /** The rendered camera's projection and world matrices (column-major). */
+    cameraState() {
+      camera.updateMatrixWorld();
+      return {
+        projection: camera.projectionMatrix.toArray(),
+        world: camera.matrixWorld.toArray(),
+      };
+    },
     /** What the camera sees at a canvas fraction (0–1): object path, hit point and normal. */
     pick(fx: number, fy: number) {
       const raycaster = new Raycaster();
