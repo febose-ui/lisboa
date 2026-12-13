@@ -9,9 +9,10 @@ export function createStubScene(real = false) {
   scene.fog = new THREE.FogExp2(real ? "#c4d4d7" : "#e7d6bc", real ? 0.00155 : 0.008);
 
   const renderer = new THREE.WebGLRenderer({
-    // Fast renders straight to the default framebuffer, so it needs real MSAA;
-    // the HDR post targets additionally use multisampled render targets below.
-    antialias: true,
+    // Lisbon resolves geometry AA in the post pipeline. Multisampling its
+    // full-screen output only adds canvas storage and a second resolve.
+    // The test scene still draws geometry straight to the canvas.
+    antialias: !real,
     powerPreference: real ? "high-performance" : "default",
   });
   const gl = renderer.getContext();

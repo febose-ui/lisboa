@@ -1,4 +1,11 @@
-import { HalfFloatType, NearestFilter, RGBAFormat, ShaderMaterial, WebGLRenderTarget } from "three";
+import {
+  HalfFloatType,
+  NearestFilter,
+  RedFormat,
+  RGBAFormat,
+  ShaderMaterial,
+  WebGLRenderTarget,
+} from "three";
 import type { WebGLRenderer, Texture } from "three";
 import { FullScreenQuad, Pass } from "three/examples/jsm/postprocessing/Pass.js";
 import { SCENE_METER } from "../game/eye-adaptation";
@@ -161,7 +168,8 @@ export class LuminanceProbePass extends Pass {
     for (const [w, h] of luminanceMipSizes(width, height)) {
       this.chain.push(
         new WebGLRenderTarget(w, h, {
-          format: RGBAFormat,
+          // Reduction levels carry one scalar. Only the final adaptation pair needs EV and gain.
+          format: RedFormat,
           type: HalfFloatType,
           depthBuffer: false,
           stencilBuffer: false,
