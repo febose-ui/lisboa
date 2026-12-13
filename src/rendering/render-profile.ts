@@ -2,6 +2,7 @@ import { trackTextureMemory } from "./texture-memory";
 import type { Camera, WebGLRenderer, DirectionalLight } from "three";
 import type { Pass } from "three/examples/jsm/postprocessing/Pass.js";
 import { GpuTimer } from "./gpu-timer";
+import { FencedTimer } from "./fenced-timer";
 
 import { CpuProfile, type CpuStage } from "./cpu-profile";
 const profiles = new WeakMap<WebGLRenderer, RenderProfile>();
@@ -12,6 +13,10 @@ export function renderProfile(renderer: WebGLRenderer) {
 export class RenderProfile {
   readonly cpuProfile = new CpuProfile();
   readonly gpu: GpuTimer;
+  /** Serialised timing for backends with inclusive queries; active only on request. */
+  readonly fenced: FencedTimer;
+  private fencedFrames = 0;
+  private fencedDone?: () => void;
   private readonly textures: ReturnType<typeof trackTextureMemory>;
   private readonly cpu = { simulation: 0, streaming: 0, animation: 0, submit: 0, telemetry: 0 };
   private started = 0;
@@ -24,21 +29,22 @@ export class RenderProfile {
     const gl = renderer.getContext() as WebGL2RenderingContext;
     this.textures = trackTextureMemory(gl);
     this.gpu = new GpuTimer(gl);
+    this.fenced = new FencedTimer(gl);
     profiles.set(renderer, this);
     const draw = renderer.renderBufferDirect;
     const shadows = renderer.shadowMap.render;
-    if (this.gpu.supported) {
+    {
       renderer.shadowMap.render = (lights, scene, camera) => {
         this.shadowNames.clear();
         for (const light of lights as DirectionalLight[])
           if (light.shadow)
             this.shadowNames.set(light.shadow.camera, `shadow${this.shadowNames.size}`);
         shadows.call(renderer.shadowMap, lights, scene, camera);
-        if (this.inScene) this.gpu.switchTo("opaque");
+        if (this.inScene) this.timer.switchTo("opaque");
       };
       renderer.renderBufferDirect = (camera, scene, geometry, material, object, group) => {
         if (this.inScene)
-          this.gpu.switchTo(
+          this.timer.switchTo(
             this.shadowNames.get(camera) ??
               (material.transparent ||
               ("transmission" in material && Number(material.transmission) > 0)
@@ -56,6 +62,17 @@ export class RenderProfile {
       profiles.delete(renderer);
     };
   }
+  private get timer(): GpuTimer | FencedTimer {
+    return this.fencedFrames > 0 ? this.fenced : this.gpu;
+  }
+  /** Time the next frames with fences; resolves with the fenced snapshot. */
+  measureFenced(frames: number) {
+    this.fenced.reset();
+    this.fencedFrames = Math.max(1, Math.floor(frames));
+    return new Promise<ReturnType<FencedTimer["snapshot"]>>((resolve) => {
+      this.fencedDone = () => resolve(this.fenced.snapshot());
+    });
+  }
   start() {
     this.started = performance.now();
   }
@@ -66,34 +83,41 @@ export class RenderProfile {
     if (stage === "telemetry") this.cpuProfile.record(this.cpu);
   }
   begin() {
-    // A prime cadence samples all phases of the shadow update cycle.
-    this.gpu.beginFrame(++this.frame % 5 === 0);
     this.inScene = true;
-    this.gpu.switchTo("opaque");
+    if (this.fencedFrames > 0) this.fenced.beginFrame();
+    // A prime cadence samples all phases of the shadow update cycle.
+    else this.gpu.beginFrame(++this.frame % 5 === 0);
+    this.timer.switchTo("opaque");
   }
   auxiliary(name?: string) {
     this.inScene = !name;
-    this.gpu.switchTo(name ?? "opaque");
+    this.timer.switchTo(name ?? "opaque");
   }
   pass<T extends Pass>(name: string, pass: T): T {
-    if (!this.gpu.supported) return pass;
     const original = pass.render;
     pass.render = (...args: Parameters<Pass["render"]>) => {
       this.inScene = false;
-      this.gpu.switchTo(name);
+      this.timer.switchTo(name);
       original.apply(pass, args);
     };
     return pass;
   }
   end() {
     this.inScene = false;
-    this.gpu.endFrame();
+    if (this.fencedFrames > 0) {
+      this.fenced.endFrame();
+      if (--this.fencedFrames === 0) {
+        this.fencedDone?.();
+        this.fencedDone = undefined;
+      }
+    } else this.gpu.endFrame();
   }
   snapshot() {
     return {
       textureMB: this.textures.megabytes(),
       cpuMs: { ...this.cpu },
       gpu: this.gpu.snapshot(),
+      gpuFenced: this.fenced.snapshot(),
     };
   }
   dispose() {

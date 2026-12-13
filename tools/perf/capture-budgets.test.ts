@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   gpuFailures,
+  trustedGpu,
   textureFailures,
   captureMetric,
   defaultCaptureSize,
@@ -161,4 +162,30 @@ it("rejects missing and excessive GPU storage on a capped preset", () => {
   expect(textureFailures("street", preset, 512)).toEqual([]);
   expect(textureFailures("street", preset, 512.25)[0]).toContain("by 0.25 MiB");
   expect(textureFailures("street", {}, undefined)).toEqual([]);
+});
+
+it("uses the fenced sample when elapsed-time queries are inclusive", () => {
+  const queries = {
+    status: "ready",
+    exclusive: true,
+    totalMs: 4,
+    frames: 3,
+    passes: { opaque: 4 },
+  };
+  const fenced = {
+    status: "ready",
+    method: "fenced",
+    totalMs: 6,
+    frames: 60,
+    passes: { opaque: 6 },
+  };
+  expect(trustedGpu({ gpu: queries, gpuFenced: fenced })).toBe(queries);
+  expect(trustedGpu({ gpu: { ...queries, exclusive: false }, gpuFenced: fenced })).toBe(fenced);
+  expect(trustedGpu({ gpu: { ...queries, exclusive: false } })).toEqual({
+    status: "inclusive queries without a fenced sample",
+  });
+  // Captures from before the trust flag keep their recorded intervals.
+  const legacy = { status: "ready", totalMs: 4, frames: 3, passes: { opaque: 4 } };
+  expect(trustedGpu({ gpu: legacy })).toBe(legacy);
+  expect(trustedGpu(undefined)).toBeUndefined();
 });

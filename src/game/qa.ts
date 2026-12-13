@@ -108,6 +108,10 @@ export function installQA(
       profiler?.gpu.reset();
       profiler?.cpuProfile.reset();
     },
+    /** Serialised per-pass GPU timing over the next frames (stalls the pipeline). */
+    measureGpuFenced(frames = 60) {
+      return renderProfile(renderer)?.measureFenced(frames) ?? Promise.resolve(null);
+    },
     cpuSummary() {
       return renderProfile(renderer)?.cpuProfile.summary();
     },

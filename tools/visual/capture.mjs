@@ -24,6 +24,7 @@ const only = flag("only", "")
   .filter(Boolean);
 const metricMs = Number(flag("metrics-ms", "5000"));
 const settleMs = Number(flag("settle-ms", "3000"));
+const fencedFrames = Number(flag("fenced-frames", "60"));
 const selected = views.filter((view) => !only.length || only.includes(view.name));
 assert(selected.length, "No views selected");
 assert(Number.isFinite(width) && Number.isFinite(height) && width > 320 && height > 240);
@@ -372,6 +373,17 @@ try {
       view.kind === "ui" ? await prepareUi(page, view) : await placeSceneView(page, view);
     await resetMeasurements(page);
     const stats = await measure(page, preset);
+    // Inclusive query backends (ANGLE Metal) need a separate serialised window.
+    // It follows the frame-time sample so its stalls never enter p95/p99/max.
+    if (stats.profile?.gpu?.exclusive === false && stats.draws > 0)
+      stats.profile.gpuFenced = await page.evaluate(
+        (frames) =>
+          Promise.race([
+            window.__lisboaQA.measureGpuFenced?.(frames) ?? null,
+            new Promise((resolve) => setTimeout(() => resolve(null), 8000)),
+          ]),
+        fencedFrames,
+      );
     assert.equal(stats.quality, preset);
     if (view.kind === "scene")
       assert.equal(stats.mode, needsDriver ? "vehicle" : "on-foot", view.name);

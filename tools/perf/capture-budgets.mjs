@@ -58,7 +58,7 @@ export function evaluateVisualCapture(budgets, capture) {
         if (!(row.draws > 0 && row.triangles > 0))
           failures.push(`${row.name}: no rendered geometry`);
         if (capture.version >= 3) {
-          failures.push(...gpuFailures(row.name, preset, row.profile?.gpu));
+          failures.push(...gpuFailures(row.name, preset, trustedGpu(row.profile)));
           failures.push(...textureFailures(row.name, preset, row.profile?.textureMB));
         }
       }
@@ -90,6 +90,16 @@ export function evaluateVisualCapture(budgets, capture) {
   }
   for (const name of views.keys()) if (!seen.has(name)) failures.push(`${name}: missing capture`);
   return { ok: failures.length === 0, failures };
+}
+
+/**
+ * Elapsed-time queries are budget evidence only when the backend reports
+ * exclusive intervals. Otherwise the rig's serialised (fenced) window is used.
+ */
+export function trustedGpu(profile) {
+  const gpu = profile?.gpu;
+  if (gpu?.exclusive !== false) return gpu;
+  return profile.gpuFenced ?? { status: "inclusive queries without a fenced sample" };
 }
 
 /** Pass limits allow 15% for attribution variance. Total GPU cost is a hard limit. */
