@@ -315,7 +315,14 @@ try {
   page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
   page.on("console", (message) => {
     if (message.type() === "error") errors.push(`error: ${message.text()}`);
-    else if (message.type() === "warning") warnings.push(`warning: ${message.text()}`);
+    else if (message.type() === "warning") {
+      if (
+        /GL_INVALID_|framebuffer is incomplete|context lost|too many errors/i.test(message.text())
+      ) {
+        const failure = "WebGL: " + message.text();
+        if (!errors.includes(failure)) errors.push(failure);
+      } else warnings.push(`warning: ${message.text()}`);
+    }
   });
   async function boot(vehicle) {
     await page.goto(gameUrl(preset, "&vehicle=" + encodeURIComponent(vehicle)));

@@ -86,3 +86,13 @@ the suspension bridge. Its tower disappears at the waterline with no
 reflection. The ferry in tagus-sunset has the same problem. Night-river
 shows broad, unrelated patches of light across the foreground. The separate
 minimap root remains visible in this audit.
+
+## 2026-12-13 · High dynamic resolution regression
+
+A High run at 97a07b9 returned nearly black output after reducing render
+scale, even while the frame sampler reported normal throughput. Chromium
+reported GL_INVALID_FRAMEBUFFER_OPERATION on the multisample resolve.
+The depth texture had been detached from render-target ownership, so
+resizing disposed only the colour storage. Keep it owned, use integer
+drawing-buffer dimensions, and treat invalid GL operations as capture
+failures. The repeated Praça and Rua Augusta shots show the city again.

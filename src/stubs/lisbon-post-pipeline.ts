@@ -100,7 +100,9 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
   const sceneDepth = new DepthTexture(target.width, target.height);
   sceneDepth.name = `camera-depth`;
   composer.renderTarget2.depthTexture = sceneDepth;
-  (sceneDepth as DepthTexture & { renderTarget: unknown }).renderTarget = null;
+  // Keep the depth attachment owned by the scene target. On resize Three
+  // must release its immutable storage alongside the MSAA colour buffer.
+  composer.setPixelRatio(1);
   const depthCopy = new DepthCopyPass(sceneDepth, target.width, target.height);
   depthCopy.enabled = false;
   const bloom = new UnrealBloomPass(new Vector2(size.x, size.y), 0.22, 0.55, 0.88);
@@ -265,13 +267,12 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
     },
     setSize(width: number, height: number) {
       bokehUniforms.aspect!.value = width / Math.max(1, height);
-      const ratio = renderer.getPixelRatio();
-      composer.setPixelRatio(ratio);
-      composer.setSize(width, height);
-      fxaa.uniforms.resolution!.value.set(1 / (width * ratio), 1 / (height * ratio));
-      sharpen.setSize(width * ratio, height * ratio);
+      const pixels = renderer.getDrawingBufferSize(size);
+      composer.setSize(pixels.x, pixels.y);
+      fxaa.uniforms.resolution!.value.set(1 / pixels.x, 1 / pixels.y);
+      sharpen.setSize(pixels.x, pixels.y);
       resizeOcclusion();
-      bloom.setSize(width * ratio * 0.65, height * ratio * 0.65);
+      bloom.setSize(Math.round(pixels.x * 0.65), Math.round(pixels.y * 0.65));
     },
     /** `night` is 0 in daylight and 1 at full night; it lifts the lamp and window bloom. */
     render(night: number, wetness = 0, compensation = 1) {
