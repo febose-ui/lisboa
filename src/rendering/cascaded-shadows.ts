@@ -1,3 +1,4 @@
+import { applyCityAir } from "../world/env/atmosphere";
 import { receiverFactory } from "./receiver-factory";
 import { sunFilter, penumbraScale } from "./soft-sun";
 import { BasicShadowMap, PCFShadowMap, type WebGLRenderer } from "three";
@@ -68,6 +69,7 @@ export function createCascadedSunShadows(options: CascadedSunOptions) {
   });
   csm.fade = true;
   csm.updateFrustums();
+  const direction = new Vector3();
   const pcss = options.filter === "pcss";
   options.renderer.shadowMap.type = pcss ? BasicShadowMap : PCFShadowMap;
   const receivers = receiverFactory(options.renderer, options.scene, (material) => {
@@ -81,6 +83,8 @@ export function createCascadedSunShadows(options: CascadedSunOptions) {
     material.onBeforeCompile = function (shader, renderer) {
       previous.call(this, shader, renderer);
       cascaded.call(this, shader, renderer);
+      shader.uniforms.lisboaLightDirection = { value: direction };
+      shader.fragmentShader = applyCityAir(shader.fragmentShader);
       shader.fragmentShader = writeLightMask(
         sunFilter(shader.fragmentShader, pcss, Boolean(options.debug)),
       );
@@ -98,7 +102,6 @@ export function createCascadedSunShadows(options: CascadedSunOptions) {
   });
   const centers = csm.lights.map(() => new Vector3());
   const previousSun = new Vector3();
-  const direction = new Vector3();
   const colour = new Color();
   let frame = 0;
   let lastRevision = -1;

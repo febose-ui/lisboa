@@ -309,6 +309,7 @@ export class TagusEnvironment {
     skyUniforms.uCloudCover.value = resolved.cloudCover;
     skyUniforms.uSunIntensity.value = sun.intensity;
     skyUniforms.uSunColor.value.setRGB(sun.color.r, sun.color.g, sun.color.b);
+    skyUniforms.uMoonPhase.value = ((clock.day + clock.timeOfDay / 24) * Math.PI * 2) / 29.53;
     skyUniforms.uTime.value = clock.elapsedSeconds;
     skyUniforms.uFogAmount.value =
       resolved.fogDensity > 0.0005 ? resolved.mist : resolved.fog * 0.4;

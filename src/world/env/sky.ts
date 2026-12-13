@@ -1,3 +1,4 @@
+import { sunTransmittance } from "./atmosphere";
 import * as THREE from "three";
 import { CLOUD_GLSL, NOISE_GLSL, SKY_GRADIENT_GLSL } from "./sky-glsl";
 import { createWeatherDetailTexture } from "./weather-detail";
@@ -134,12 +135,17 @@ export function skyPalette(sunAltitudeDeg: number, weather: SkyWeather = {}): Sk
 
   // Overcast light is dominated by the cloud deck: desaturate the dome.
   const overcast = Math.min(1, cloudCover * 0.85 + precipitation * 0.35);
-  const grey = new THREE.Color("#9aa7ad");
+  const daylight = smoothstep(-8, 2, sunAltitudeDeg);
+  const transmission = new THREE.Color().fromArray(sunTransmittance(sunAltitudeDeg, fog));
+  sunTint.lerp(transmission, daylight * 0.3);
+  zenith.multiplyScalar(0.84 + 0.16 * transmission.g);
+  const grey = new THREE.Color("#9aa7ad").multiplyScalar(0.025 + 0.975 * daylight);
   zenith.lerp(grey, overcast * 0.55);
   horizon.lerp(grey, overcast * 0.45);
-  const fogColor = horizon.clone().lerp(new THREE.Color("#b3bec4"), fog * 0.65);
+  const fogColor = horizon
+    .clone()
+    .lerp(new THREE.Color("#b3bec4").multiplyScalar(0.025 + 0.975 * daylight), fog * 0.65);
 
-  const daylight = smoothstep(-8, 2, sunAltitudeDeg);
   const night = 1 - smoothstep(-10, 1, sunAltitudeDeg);
   const urbanNight = night * Math.min(1, overcast * 1.25);
   cloud.lerp(new THREE.Color("#2b242c"), urbanNight * 0.28);
@@ -195,6 +201,7 @@ const SKY_FRAGMENT = /* glsl */ `
   uniform vec3 uCloudColor;
   uniform vec3 uCloudShadow;
   uniform float uDaylight;
+  uniform float uMoonPhase;
   uniform float uNight;
   uniform float uSunset;
   uniform float uTime;
@@ -239,18 +246,35 @@ const SKY_FRAGMENT = /* glsl */ `
     colour = mix(colour, uSkyGround, smoothstep(-0.01, -0.13, direction.y));
 
     // Sun disc (about half a degree) plus a soft bloom shoulder.
-    float disc = smoothstep(0.99986, 0.99994, mu);
+    float radius = length(direction-uSunDirection)/0.00465;
+    float disc = (1.0-smoothstep(0.88,1.12,radius)) *
+                 (0.44+0.56*sqrt(max(0.0,1.0-radius*radius)));
     float bloom = pow(mu, 900.0) * 0.35 + pow(mu, 90.0) * 0.08;
     colour += uSunColor * (disc + bloom) * uSunIntensity * 1.15;
 
-    float starFade = uNight * (1.0 - uCloudCover * 0.85);
+    float starFade = uNight * (1.0 - uCloudCover * 0.85) *
+        (1.0-smoothstep(0.004,0.08,dot(colour,vec3(0.2126,0.7152,0.0722))));
     if (starFade > 0.002 && direction.y > 0.02) colour += skyStars(direction, uTime) * starFade;
 
-    if (uCloudCover > 0.002 && direction.y > 0.012) {
+    if (uNight>0.01) {
+      vec3 moon = normalize(-uSunDirection + vec3(0.12,0.04,0.05));
+      vec3 right = normalize(cross(moon,vec3(0.0,1.0,0.0)));
+      vec3 delta = (direction-moon)/0.0052;
+      vec2 uv=vec2(dot(delta,right),dot(delta,cross(right,moon)));
+      float r=length(delta);
+      float lit=dot(vec3(uv,sqrt(max(0.0,1.0-r*r))),vec3(sin(uMoonPhase),0.0,cos(uMoonPhase)));
+      colour += vec3(0.68,0.8,1.0)*uNight*((1.0-smoothstep(0.87,1.13,r))*
+          (0.04+1.4*smoothstep(-0.15,0.15,lit))+0.065*exp(-0.28*r));
+    }
+    if (direction.y > 0.012) {
       vec2 clouds = lisboaClouds(direction, uWeatherDetail, uTime, uCloudCover);
       float thickness = smoothstep(0.22, 0.84, clouds.x);
       vec3 cloudColour = mix(uCloudColor, uCloudShadow, thickness * 0.78);
-      float silverLining = pow(mu, 9.0) * (1.0 - thickness);
+      vec3 stepSun = normalize(direction+uSunDirection*0.045);
+      float neighbour = lisboaClouds(stepSun,uWeatherDetail,uTime,uCloudCover).x;
+      float edge = clamp(0.45+(clouds.x-neighbour)*5.5,0.0,1.0);
+      cloudColour *= 0.66 + 0.46*edge;
+      float silverLining = pow(mu, 9.0) * (1.0 - thickness)*edge*2.0;
       cloudColour += uSunTint * (silverLining * 0.32 + pow(mu, 4.0) * 0.06) * uDaylight;
       colour = mix(colour, cloudColour, clouds.y);
     }
@@ -300,6 +324,7 @@ export interface SkyUniforms {
   uCloudColor: { value: THREE.Color };
   uCloudShadow: { value: THREE.Color };
   uDaylight: { value: number };
+  uMoonPhase: { value: number };
   uNight: { value: number };
   uSunset: { value: number };
   uTime: { value: number };
@@ -342,6 +367,7 @@ export function createSkyDome(options: SkyDomeOptions = {}): SkyDome {
     uCloudColor: { value: new THREE.Color("#eef2f4") },
     uCloudShadow: { value: new THREE.Color("#9fb0ba") },
     uDaylight: { value: 1 },
+    uMoonPhase: { value: 0 },
     uNight: { value: 0 },
     uSunset: { value: 0 },
     uTime: { value: 0 },

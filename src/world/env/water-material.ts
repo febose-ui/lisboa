@@ -1,3 +1,4 @@
+import { AERIAL_GLSL } from "./atmosphere";
 import * as THREE from "three";
 import { CLOUD_GLSL, SKY_GRADIENT_GLSL } from "./sky-glsl";
 import { createWeatherDetailTexture } from "./weather-detail";
@@ -90,6 +91,7 @@ const WATER_VERTEX = /* glsl */ `
 `;
 
 const WATER_FRAGMENT = /* glsl */ `
+  ${AERIAL_GLSL}
   ${SKY_GRADIENT_GLSL}
   ${CLOUD_GLSL}
 
@@ -218,8 +220,7 @@ const WATER_FRAGMENT = /* glsl */ `
       float foam = band * (0.12 + 0.38 * froth) + edge * smoothstep(0.48, 0.83, lace) * 0.42;
       colour = mix(colour, uFoamColor * (0.52 + 0.48 * uDaylight), clamp(foam, 0.0, 0.68));
     }
-    float fog = 1.0 - exp(-uFogDensity * uFogDensity * distanceToCamera * distanceToCamera);
-    colour = mix(colour, uFogColor, clamp(fog * uAerialPerspective, 0.0, 1.0));
+    colour = lisboaAir(colour,-vWaterView,cameraPosition.y,uFogDensity*uAerialPerspective,uFogColor,uSunDirection);
 
     gl_FragColor = vec4(colour, 1.0);
     #include <tonemapping_fragment>

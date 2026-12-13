@@ -13,7 +13,15 @@ vec3 lisboaSkyGradient(
   float glow
 ) {
   float height = clamp(direction.y, 0.0, 1.0);
-  vec3 colour = mix(horizon, zenith, pow(height, 0.62));
+  // Optical path through a curved atmosphere with Rayleigh and forward Mie lobes.
+  float cosine=clamp(dot(direction,sunDirection),-1.0,1.0);
+  float path=1.0/sqrt(0.012+height*height);
+  float rayleigh=0.75*(1.0+cosine*cosine);
+  float mie=0.36/pow(max(0.04,1.64-1.60*cosine),1.5);
+  vec3 transmission=exp(-vec3(0.085,0.144,0.271)*path);
+  vec3 colour=mix(horizon,zenith,pow(height,0.46));
+  colour*=0.86+0.14*rayleigh;
+  colour+=sunTint*(1.0-transmission)*min(3.0,mie)*0.16*smoothstep(-0.12,0.16,sunDirection.y);
   // Haze thickens towards the horizon; this is the warm band over the Tagus.
   colour = mix(colour, horizon, exp(-height * 9.0) * 0.38);
   float mu = max(dot(direction, sunDirection), 0.0);
@@ -33,9 +41,9 @@ vec2 lisboaClouds(vec3 direction, sampler2D detail, float time, float cover) {
   float middle = texture2D(detail, baseUv * 2.13 - warp * 1.45 + vec2(0.19, 0.53)).b;
   float fine = texture2D(detail, baseUv * 4.07 + warp * 2.1 - vec2(time * 0.0017, time * 0.00061)).a;
   float density = broad * 0.60 + middle * 0.28 + fine * 0.12;
-  float threshold = mix(0.65, 0.25, cover);
+  float threshold = mix(0.58, 0.25, cover);
   float opacity = smoothstep(threshold, threshold + 0.22, density);
-  opacity *= smoothstep(0.012, 0.13, direction.y) * mix(0.26, 1.0, cover);
+  opacity *= smoothstep(0.012, 0.13, direction.y) * mix(0.42, 1.0, cover);
   return vec2(density, opacity);
 }
 `;
