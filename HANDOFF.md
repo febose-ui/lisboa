@@ -110,3 +110,13 @@ captured 68 views without a browser error or texture issue.
 `npm run perf:validate-capture -- .cache/r0/medium/capture.json` rejected
 hud-driving at 100 ms maximum. See docs/perf/r0-medium-audit.json. The
 pursuit radar remained over the scene captures.
+
+### R0 Ultra audit · 2026-12-13
+
+Apple M4, Chromium 159.0.8154.6 ANGLE Metal, Ultra 2560×1440 DPR 1,
+runtime 5a7779a with d3121ef capture script under localGame.
+`LISBOA_PORT=5291 node tools/visual/capture.mjs .cache/r0/ultra --preset=ultra`
+captured 68 views without a browser error or texture issue. All 59 active
+3D views failed `npm run perf:validate-capture -- .cache/r0/ultra/capture.json`.
+See docs/perf/r0-ultra-audit.json. Machine load was elevated during this
+run. The data are retained and have not been blessed as regression fixtures.
