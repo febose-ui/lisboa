@@ -214,3 +214,27 @@ export function streamingDistances(quality: ResolvedPreset, software = false) {
     lodHysteresis: LOD_HYSTERESIS,
   };
 }
+
+/** Shared adaptive resolution limits and timing windows for all presets. */
+export const SCALE_POLICY = {
+  min: 0.6,
+  max: 1,
+  step: 0.05,
+  gpuDownMs: 180,
+  gpuUpMs: 230,
+  overload: 1.06,
+  headroom: 0.79,
+
+  /** Length of one judged window. */
+  windowMs: 1000,
+  /** A frame this much longer than the refresh interval counts as late. */
+  lateFactor: 1.5,
+  /** Step down when this share of a window's frames is late. */
+  downShare: 0.3,
+  /** A window this calm counts toward stepping back up. */
+  calmShare: 0.03,
+  /** Consecutive calm windows before stepping up. */
+  calmWindows: 3,
+  /** Time ignored after a change so its own hitch is not read as load. */
+  settleMs: 1500,
+} as const;

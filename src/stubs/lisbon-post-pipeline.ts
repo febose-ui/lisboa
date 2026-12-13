@@ -1,3 +1,4 @@
+import { scenePixels } from "../game/render-scale-smooth";
 import { compileSceneTarget } from "../rendering/program-registry";
 import { weightOcclusion } from "../rendering/indirect-occlusion";
 import { GRAPHICS_PRESETS } from "../game/graphics-presets";
@@ -93,7 +94,7 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
   const target = new WebGLRenderTarget(Math.max(1, size.x), Math.max(1, size.y), {
     type: HalfFloatType,
   });
-  const minSize = new Vector2(1, 1);
+
   const composer = new EffectComposer(renderer, target);
   // GTAO reconstructs normals from the depth of the actual rendered poses.
   // This avoids drawing every tile and all instances a second time with a
@@ -271,11 +272,8 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
     },
     setSize(width: number, height: number, sceneScale: number) {
       bokehUniforms.aspect!.value = width / Math.max(1, height);
-      const pixels = renderer
-        .getDrawingBufferSize(size)
-        .multiplyScalar(sceneScale)
-        .floor()
-        .max(minSize);
+      const pixels = renderer.getDrawingBufferSize(size);
+      pixels.set(scenePixels(pixels.x, sceneScale), scenePixels(pixels.y, sceneScale));
       renderer.domElement.dataset.sceneWidth = String(pixels.x);
       renderer.domElement.dataset.sceneHeight = String(pixels.y);
       composer.setSize(pixels.x, pixels.y);

@@ -1,26 +1,30 @@
 import { describe, expect, it } from "vitest";
-import { automaticQuality, createQualityPicker, createRenderScale } from "./render-scale";
+import { automaticQuality, createQualityPicker } from "./render-scale";
 
-const target = 1000 / 60;
-const samples = (scale: ReturnType<typeof createRenderScale>, count: number, ms: number) =>
-  Array.from({ length: count }, () => scale.sample(ms, target)).filter(
-    (value) => value !== undefined,
-  );
+import { createGpuScaleController } from "./render-scale-smooth";
 
 describe("adaptive framebuffer scale", () => {
   it("holds native scale through occasional long frames", () => {
-    const scale = createRenderScale();
-    for (let run = 0; run < 6; run++) {
-      expect(scale.sample(90, target)).toBeUndefined();
-      expect(samples(scale, 24, 16.7)).toEqual([]);
+    const scale = createGpuScaleController();
+    for (let i = 0; i < 6; i++) {
+      expect(scale.sample(90, null, 12.5)).toBe(1);
+      for (let j = 0; j < 24; j++) expect(scale.sample(16.7, null, 12.5)).toBe(1);
     }
   });
-
   it("lowers in steps under sustained load, then waits for stable frames to restore detail", () => {
-    const scale = createRenderScale();
-    expect(samples(scale, 240, 32)).toEqual([0.9, 0.8, 0.7]);
-    expect(samples(scale, 160, 16.7)).toEqual([]);
-    expect(samples(scale, 1100, 16.7)).toEqual([0.8, 0.9, 1]);
+    const scale = createGpuScaleController();
+    const changes = (count: number, ms: number) => {
+      const result = [];
+      for (let i = 0; i < count; i++) {
+        const previous = scale.current;
+        const next = scale.sample(ms, null, 12.5);
+        if (next !== previous) result.push(next);
+      }
+      return result;
+    };
+    expect(changes(240, 32)).toEqual([0.95, 0.9, 0.85]);
+    expect(changes(160, 16.7)).toEqual([]);
+    expect(changes(1100, 16.7)).toEqual([0.9, 0.95, 1]);
   });
 });
 

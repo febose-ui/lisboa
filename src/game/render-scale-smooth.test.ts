@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  createGpuScaleController,
-  createSmoothRenderScale,
-  quantizeRenderScale,
-} from "./render-scale-smooth";
+import { createGpuScaleController, scenePixels, quantizeRenderScale } from "./render-scale-smooth";
 
 describe("smooth render scale", () => {
   it("quantizes to five-percent steps inside the supported range", () => {
@@ -12,30 +8,30 @@ describe("smooth render scale", () => {
     expect(quantizeRenderScale(1.2)).toBe(1);
   });
 
-  it("steps down under sustained load and ramps rather than jumping", () => {
-    const scale = createSmoothRenderScale({ downAfterMs: 200 });
-    for (let i = 0; i < 12; i++) scale.sample(24, 16.7);
-    const frame = scale.sample(24, 16.7);
-    expect(frame.target).toBeCloseTo(0.95);
-    expect(frame.current).toBeLessThan(1);
-    expect(frame.current).toBeGreaterThan(0.95);
+  it("steps only once when pressure crosses the GPU observation window", () => {
+    const scale = createGpuScaleController();
+    for (let i = 0; i < 10; i++) expect(scale.sample(16.7, 15, 12)).toBe(1);
+    expect(scale.sample(16.7, 15, 12)).toBe(0.95);
   });
-
-  it("requires sustained headroom before restoring resolution", () => {
-    const scale = createSmoothRenderScale({ downAfterMs: 100, upAfterMs: 300 });
-    for (let i = 0; i < 8; i++) scale.sample(30, 16.7);
-    for (let i = 0; i < 25; i++) scale.sample(16, 16.7);
-    expect(scale.target).toBeLessThan(1);
-    for (let i = 0; i < 25; i++) scale.sample(16, 16.7);
-    expect(scale.target).toBeGreaterThan(0.6);
+  it("requires contiguous headroom even after the clock source changes", () => {
+    const scale = createGpuScaleController();
+    scale.reset(1, 0.7);
+    for (let i = 0; i < 13; i++) scale.sample(16.7, 6, 12);
+    scale.sample(16.7, null, 12);
+    expect(scale.sample(16.7, 6, 12)).toBe(0.7);
+    for (let i = 0; i < 13; i++) scale.sample(16.7, 6, 12);
+    expect(scale.current).toBe(0.75);
   });
-
-  it("does not adapt while paused or during a manual hold", () => {
-    const scale = createSmoothRenderScale();
-    scale.setScale(0.7, 5000);
-    for (let i = 0; i < 60; i++) scale.sample(40, 16.7);
-    expect(scale.target).toBe(0.7);
-    expect(scale.sample(40, 16.7, true).changed).toBe(false);
+  it("preserves an explicit scale while paused and rejects invalid intervals", () => {
+    const scale = createGpuScaleController();
+    scale.reset(1, 0.7);
+    for (let i = 0; i < 60; i++) expect(scale.sample(40, 20, 12, true)).toBe(0.7);
+    expect(scale.sample(NaN, 20, 12)).toBe(0.7);
+  });
+  it("rounds fractional target dimensions to the nearest physical pixel", () => {
+    expect(scenePixels(2048, 0.7 / 0.8)).toBe(1792);
+    expect(scenePixels(1152, 0.7 / 0.8)).toBe(1008);
+    expect(scenePixels(1, 0.2)).toBe(1);
   });
 });
 
