@@ -79,6 +79,9 @@ export function riverReflection(
   mirror.layers.set(RIVER_LAYER);
   let visibility: ReturnType<typeof riverVisibility> | undefined;
   let target: WebGLRenderTarget | undefined;
+  let lastRenderAt = -Infinity;
+  const pose = new Float32Array(16),
+    projection = new Float32Array(16);
   function dispose() {
     uniforms.uRiverMap.value = null;
     uniforms.uRiverMix.value = 0;
@@ -87,8 +90,20 @@ export function riverReflection(
     target?.dispose();
     target = undefined;
   }
+  function copyPose() {
+    pose.set(source.matrixWorld.elements);
+    projection.set(source.projectionMatrix.elements);
+  }
+  function samePose() {
+    return (
+      pose.every((value, index) => Math.abs(value - source.matrixWorld.elements[index]!) < 1e-5) &&
+      projection.every(
+        (value, index) => Math.abs(value - source.projectionMatrix.elements[index]!) < 1e-5,
+      )
+    );
+  }
   return {
-    render(enabled: boolean) {
+    render(enabled: boolean, refreshHz = Infinity, frozen = false) {
       uniforms.uRiverMix.value = 0;
       if (!enabled) {
         if (target || visibility) dispose();
@@ -107,6 +122,15 @@ export function riverReflection(
       if (!visibility.shouldRender() && target) {
         // Keep the last reflection for the first visible frame. A new
         // positive depth query refreshes it without a bright fallback flash.
+        uniforms.uRiverMix.value = 1;
+        return;
+      }
+      const now = performance.now();
+      if (
+        target &&
+        ((frozen && samePose()) ||
+          (Number.isFinite(refreshHz) && now - lastRenderAt < 1000 / Math.max(1, refreshHz)))
+      ) {
         uniforms.uRiverMix.value = 1;
         return;
       }
@@ -131,6 +155,8 @@ export function riverReflection(
         );
         uniforms.uRiverMap.value = target.texture;
         uniforms.uRiverMix.value = 1;
+        lastRenderAt = now;
+        copyPose();
       } finally {
         renderer.setRenderTarget(old);
         renderer.shadowMap.needsUpdate = refresh;

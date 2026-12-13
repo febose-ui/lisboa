@@ -79,6 +79,7 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
     camera,
     graphicsQuality,
     world?.environment,
+    () => runtime.play.qaFrozen,
   );
   if (post) world?.setPreset(post.quality);
   if (post)

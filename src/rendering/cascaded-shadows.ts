@@ -265,6 +265,19 @@ export function createCascadedSunShadows(options: CascadedSunOptions) {
           target: light.target.position.toArray().map((v) => +v.toFixed(2)),
           castShadow: light.castShadow,
           autoUpdate: light.shadow.autoUpdate,
+          needsUpdate: light.shadow.needsUpdate,
+          refreshPending: refreshPending[index],
+          frozen: options.frozen?.() === true,
+          frozenCameraTexels: frozenCameraKnown[index]
+            ? options.camera.position.distanceTo(frozenCameraPositions[index]!) /
+              Math.max(
+                1e-6,
+                (light.shadow.camera.right - light.shadow.camera.left) / options.mapSize,
+              )
+            : null,
+          frozenCameraRotation: frozenCameraKnown[index]
+            ? options.camera.quaternion.angleTo(frozenCameraRotations[index]!)
+            : null,
           hasMap: Boolean(light.shadow.map),
           camera: {
             left: light.shadow.camera.left,

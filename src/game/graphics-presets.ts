@@ -25,6 +25,8 @@ export interface GraphicsPresetDefinition {
   readonly ambientOcclusion: { readonly mode: AmbientOcclusionMode; readonly resolution: number };
   readonly bloom: boolean;
   readonly reflections: ReflectionMode;
+  /** Planar reflection updates per second; zero when the mode is not planar. */
+  readonly planarReflectionHz: number;
   readonly iblUpdatesPerMinute: number;
   readonly textures: { readonly size: TextureQuality; readonly anisotropy: number };
   readonly viewDistanceM: number;
@@ -63,6 +65,7 @@ export const GRAPHICS_PRESETS: Readonly<
     ambientOcclusion: { mode: "off", resolution: 0 },
     bloom: false,
     reflections: "analytic",
+    planarReflectionHz: 0,
     iblUpdatesPerMinute: 1,
     textures: { size: "low", anisotropy: 4 },
     viewDistanceM: 650,
@@ -93,6 +96,7 @@ export const GRAPHICS_PRESETS: Readonly<
     ambientOcclusion: { mode: "cheap", resolution: 0.5 },
     bloom: true,
     reflections: "analytic",
+    planarReflectionHz: 0,
     iblUpdatesPerMinute: 2,
     textures: { size: "medium", anisotropy: 8 },
     viewDistanceM: 850,
@@ -123,6 +127,7 @@ export const GRAPHICS_PRESETS: Readonly<
     ambientOcclusion: { mode: "gtao", resolution: 0.55 },
     bloom: true,
     reflections: "planar",
+    planarReflectionHz: 15,
     iblUpdatesPerMinute: 4,
     textures: { size: "high", anisotropy: 16 },
     viewDistanceM: 1180,
@@ -153,6 +158,7 @@ export const GRAPHICS_PRESETS: Readonly<
     ambientOcclusion: { mode: "gtao", resolution: 0.55 },
     bloom: true,
     reflections: "planar",
+    planarReflectionHz: 30,
     iblUpdatesPerMinute: 8,
     textures: { size: "ultra", anisotropy: 16 },
     viewDistanceM: 1500,

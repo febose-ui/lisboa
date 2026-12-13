@@ -38,6 +38,7 @@ export function createLisbonPost(
   camera: Camera,
   initial: GraphicsQuality,
   env?: import("../world/env/environment").TagusEnvironment,
+  frozen?: () => boolean,
 ) {
   const profile = renderProfile(renderer);
   const river = env
@@ -155,7 +156,12 @@ export function createLisbonPost(
       beginRenderFrame(renderer);
       profile?.begin();
       try {
-        river?.render(GRAPHICS_PRESETS[quality].reflections === "planar");
+        const preset = GRAPHICS_PRESETS[quality];
+        river?.render(
+          preset.reflections === "planar",
+          preset.planarReflectionHz,
+          frozen?.() === true,
+        );
         if (!pipeline) renderer.render(scene, camera);
         else pipeline.render(state?.night ?? 0, state?.wetness ?? 0, state?.exposure ?? 1);
       } finally {
