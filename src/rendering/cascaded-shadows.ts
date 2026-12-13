@@ -10,6 +10,7 @@ import { CSM } from "three/examples/jsm/csm/CSM.js";
 import {
   Color,
   Quaternion,
+  Vector2,
   Vector3,
   type Camera,
   type DirectionalLight,
@@ -76,6 +77,17 @@ export function createCascadedSunShadows(options: CascadedSunOptions) {
     shadowBias: -0.00018,
     lightIntensity: 0,
   });
+  // Live preset switches dispose one rig while already-compiled shadow programs
+  // drain. A stale four-cascade program may therefore sample uniforms owned by
+  // a two- or three-cascade rig for a frame. CSM truncates this array in
+  // _getExtendedBreaks, so pad it there rather than only when shaders compile.
+  const extendedBreaks = (csm as unknown as { _getExtendedBreaks: (target: Vector2[]) => void })
+    ._getExtendedBreaks;
+  (csm as unknown as { _getExtendedBreaks: (target: Vector2[]) => void })._getExtendedBreaks =
+    function (target: Vector2[]) {
+      extendedBreaks.call(this, target);
+      while (target.length < 4) target.push(new Vector2(1, 1));
+    };
   for (const light of csm.lights) reflectInRiver(light);
   csm.fade = true;
   csm.updateFrustums();
@@ -93,6 +105,9 @@ export function createCascadedSunShadows(options: CascadedSunOptions) {
     material.onBeforeCompile = function (shader, renderer) {
       previous.call(this, shader, renderer);
       cascaded.call(this, shader, renderer);
+      const cascadeBreaks = shader.uniforms.CSM_cascades?.value;
+      if (Array.isArray(cascadeBreaks))
+        while (cascadeBreaks.length < 4) cascadeBreaks.push(new Vector2(1, 1));
       shader.uniforms.lisboaLightDirection = { value: direction };
       Object.assign(shader.uniforms, CLOUD_SHADOW_UNIFORMS);
       shader.fragmentShader = applyCityAir(shader.fragmentShader);

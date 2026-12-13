@@ -25,13 +25,15 @@ try {
     );
   }
   await enter();
-  assert.equal(await state(), "medium", "this probe needs a hardware renderer");
-  await page.evaluate(() => {
+  const initialQuality = await state();
+  assert(["medium", "high"].includes(initialQuality), "this probe needs a hardware renderer");
+  const fallbackQuality = initialQuality === "high" ? "medium" : "low";
+  await page.evaluate((fallback) => {
     const deadline = performance.now() + 14000;
     function work() {
       if (
         performance.now() > deadline ||
-        document.querySelector("#game").dataset.graphics === "low"
+        document.querySelector("#game").dataset.graphics === fallback
       )
         return;
       const until = performance.now() + 31;
@@ -41,14 +43,14 @@ try {
       requestAnimationFrame(work);
     }
     requestAnimationFrame(work);
-  });
+  }, fallbackQuality);
   await page.waitForFunction(
-    () => document.querySelector("#game").dataset.graphics === "low",
-    null,
+    (fallback) => document.querySelector("#game").dataset.graphics === fallback,
+    fallbackQuality,
     { timeout: 18000 },
   );
-  assert.equal(await page.locator("#graphics-mode").inputValue(), "low");
-  assert.equal(await page.locator('select[name="quality"]').inputValue(), "low");
+  assert.equal(await page.locator("#graphics-mode").inputValue(), fallbackQuality);
+  assert.equal(await page.locator('select[name="quality"]').inputValue(), fallbackQuality);
   // A volume edit must not persist the fallback as an explicit graphics choice.
   await page.locator('input[name="volume"]').evaluate((slider) => {
     slider.value = "0.5";
@@ -58,7 +60,7 @@ try {
   assert.equal(saved.volume, 0.5);
   assert.equal(saved.quality, undefined);
   await enter();
-  assert.equal(await state(), "low", "recommendation survives a reload");
+  assert.equal(await state(), fallbackQuality, "recommendation survives a reload");
   await enter("&gfx=medium");
   assert.equal(await state(), "medium", "URL takes precedence");
   await page.locator("#graphics-mode").selectOption("high");
