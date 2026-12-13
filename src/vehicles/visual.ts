@@ -300,6 +300,22 @@ function makeWheel(wheel: VehicleWheelSpec, spec: VehicleSpec, paint: Paint): Ve
   spin.add(sidewall);
   const outer = Math.sign(wheel.x) || 1;
   const faceX = outer * width * 0.5;
+  // Ventilated brake disc and fixed caliper sit in the pivot rather than the
+  // spinning group: they remain visible through the open rim without spinning
+  // the caliper around the axle.
+  if (spec.type !== "motorbike" && spec.type !== "tuktuk") {
+    const rotor = new THREE.Mesh(
+      new THREE.CylinderGeometry(wheel.radius * 0.38, wheel.radius * 0.38, 0.026, 20),
+      paint.hub,
+    );
+    rotor.rotation.z = Math.PI / 2;
+    rotor.position.x = outer * width * 0.23;
+    pivot.add(rotor);
+    const caliper = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.105, 0.07), paint.taillight);
+    caliper.position.set(outer * width * 0.29, wheel.radius * 0.12, wheel.radius * 0.19);
+    caliper.rotation.x = -0.32;
+    pivot.add(caliper);
+  }
   const rimRing = new THREE.Mesh(
     new THREE.TorusGeometry(wheel.radius * 0.54, wheel.radius * 0.065, 4, 12),
     paint.hub,

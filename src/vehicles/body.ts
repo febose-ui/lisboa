@@ -144,6 +144,34 @@ function taperPlanWidth(
   return geometry;
 }
 
+/**
+ * Give the extruded lower shell a rounded shoulder. The profile extrusion is
+ * otherwise a flat metal slab: real body sides tuck in at the sill and belt,
+ * with the widest point around the wheel-centre/lower-door area. Scaling the
+ * cap vertices vertically turns the large side cap into a subtly curved press
+ * without changing collision extents or adding a dense lattice.
+ */
+function sculptLowerBodySides(
+  geometry: THREE.BufferGeometry,
+  sillY: number,
+  beltY: number,
+): THREE.BufferGeometry {
+  const position = geometry.getAttribute("position");
+  if (!(position instanceof THREE.BufferAttribute)) return geometry;
+  for (let i = 0; i < position.count; i++) {
+    const y = position.getY(i);
+    const rise = THREE.MathUtils.clamp((y - sillY) / Math.max(0.01, beltY - sillY), 0, 1);
+    const shoulder = Math.sin(rise * Math.PI);
+    const scale = 0.945 + shoulder * 0.055;
+    position.setX(i, position.getX(i) * scale);
+  }
+  position.needsUpdate = true;
+  geometry.computeVertexNormals();
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
 function addWheelArchLips(
   group: THREE.Group,
   material: THREE.Material,
@@ -310,12 +338,13 @@ function buildCar(
   const frontTaper = classic ? 0.1 : 0.16;
   const rearTaper = classic ? 0.07 : 0.11;
   taperPlanWidth(shell.geometry, hz, frontTaper, rearTaper);
+  sculptLowerBodySides(shell.geometry, sill, belt);
   addWheelArchLips(group, paint.trim, arches, sill, hx, hz, frontTaper, rearTaper);
 
   // Greenhouse: glass band from the windscreen to the rear screen.
   const screenFoot = -hz * 0.42;
   const roofRear = classic ? hz * 0.4 : sedan ? hz * 0.36 : hz * 0.7;
-  const screenRear = classic ? hz * 0.563 : sedan ? hz * 0.62 : hz * 0.9;
+  const screenRear = classic ? hz * 0.563 : sedan ? hz * 0.62 : hz * 0.82;
   const greenhouse: Point[] = sedan
     ? [
         [screenFoot, belt - 0.02],
@@ -346,7 +375,7 @@ function buildCar(
   const rearGlassTopZ = roofRear + 0.035;
   const rearGlassBottomZ = screenRear - 0.06;
   const rearGlassTopY = roof - 0.06;
-  const rearGlassBottomY = belt + 0.1;
+  const rearGlassBottomY = belt + (sedan ? 0.1 : 0.18);
   const rearGlassRise = rearGlassTopY - rearGlassBottomY;
   const rearGlassRun = rearGlassBottomZ - rearGlassTopZ;
   const rearGlassPitch = -Math.atan2(rearGlassRun, rearGlassRise);
@@ -378,15 +407,32 @@ function buildCar(
     rearGlassPitch,
   );
 
+  // Heated-screen filaments and a rear wiper break up the large hatch glass.
+  for (const offset of [-0.12, 0, 0.12])
+    box(
+      group,
+      paint.trim,
+      [width * 0.52, 0.006, 0.006],
+      [0, rearGlassY + offset, rearGlassZ - offset * 0.32],
+      rearGlassPitch,
+    );
+  box(
+    group,
+    paint.trim,
+    [0.018, 0.018, 0.28],
+    [-hx * 0.18, rearGlassBottomY + 0.055, rearGlassBottomZ + 0.07],
+    rearGlassPitch - 0.45,
+  );
+
   for (const side of [-1, 1]) {
     const x = side * width * 0.43;
-    box(group, paint.trim, [0.038, roof - belt, 0.078], [x, (roof + belt) / 2, hz * 0.18]);
+    box(group, paint.trim, [0.042, roof - belt, 0.128], [x, (roof + belt) / 2, hz * 0.18]);
     const aLength = Math.hypot(roofFront - screenFoot, roof - belt);
     const aPitch = Math.atan2(roofFront - screenFoot, roof - belt);
     box(
       group,
       paint.body,
-      [0.049, aLength, 0.073],
+      [0.044, aLength, 0.052],
       [x, (roof + belt) / 2, (roofFront + screenFoot) / 2],
       aPitch,
     );
@@ -395,7 +441,7 @@ function buildCar(
     box(
       group,
       paint.body,
-      [0.058, cLength, sedan ? 0.108 : 0.14],
+      [0.052, cLength, sedan ? 0.082 : 0.072],
       [x, (roof + belt) / 2, (roofRear + screenRear) / 2],
       cPitch,
     );
@@ -428,8 +474,8 @@ function buildCar(
     box(
       group,
       paint.trim,
-      [0.012, belt - sill - 0.12, 0.012],
-      [side * (hx + 0.005), (belt + sill) / 2 + 0.02, hz * 0.16],
+      [0.018, belt - sill - 0.12, 0.018],
+      [side * (hx + 0.008), (belt + sill) / 2 + 0.02, hz * 0.16],
     );
     box(group, paint.chrome, [0.02, 0.025, 0.12], [side * (hx + 0.01), belt - 0.12, -hz * 0.02]);
     box(group, paint.chrome, [0.02, 0.025, 0.12], [side * (hx + 0.01), belt - 0.12, hz * 0.42]);
@@ -516,6 +562,21 @@ function buildCar(
           [headX - side * 0.105, groundY + 0.62, nose - 0.012],
         ),
       );
+    // Round projector barrels and bright rings inside the rectangular lens.
+    // Even at chase distance these break the painted-sticker read of the nose.
+    for (const barrel of [-0.07, 0.075]) {
+      const lampX = headX + side * barrel;
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.047, 0.0065, 6, 18), paint.chrome);
+      ring.position.set(lampX, groundY + 0.62, nose - 0.027);
+      group.add(ring);
+      const projector = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.033, 0.038, 0.026, 14),
+        paint.headlight,
+      );
+      projector.rotation.x = Math.PI / 2;
+      projector.position.set(lampX, groundY + 0.62, nose - 0.031);
+      group.add(projector);
+    }
     // Indicator below each headlamp.
     box(
       group,
