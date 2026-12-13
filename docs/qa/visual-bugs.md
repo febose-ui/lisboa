@@ -181,3 +181,11 @@ while the bindings scroll, and range values are now visible. Display and
 Language still have excess empty space. On the smaller screens, check that
 the horizontal category list scrolls to the focused control. The four old
 settings views changed beyond their thresholds and remain unapproved.
+
+### R15.2 · 2026-12-13 · Player HUD
+
+Inspected the Low 1024×640, 390×844 and 844×390 on-foot PNGs in .cache/layout
+from 20f76d2. The header duplicates the title and is oversized on phones.
+The long faded control strip is unreadable over stone, the radar attribution
+is tiny, and the empty cash display distracts from the action. The noticeboard
+prompt meets the radar at the portrait size.

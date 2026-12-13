@@ -1,6 +1,7 @@
 import { recordWarmPrograms } from "./rendering/program-registry";
 import { renderProfile } from "./rendering/render-profile";
 import { accessibility, createHoldLatch } from "./game/accessibility";
+import { translate as localize } from "./ui/strings";
 import { VEHICLES_PT } from "./ui/play-labels";
 import { gameplayCode, controlHints } from "./player/controls";
 import { createWeatherCycle } from "./game/weather-cycle";
@@ -21,7 +22,7 @@ import { interiorActions, SAFEHOUSE_DECAY } from "./gameplay/interiors";
 import type { PlayerInput, PlayerState } from "./contracts";
 import { createObstacleBuffer } from "./game/traffic-obstacles";
 import { renderPlayerPose } from "./game/render-motion";
-import { districtAt } from "./world/districts";
+import { createHudContext } from "./ui/hud/context";
 import { GAME_SETTINGS_KEY, readPreferences } from "./ui/game-settings";
 import { LOADING_TIPS } from "./ui/loading-tips";
 import type { GameShell } from "./ui/game-shell";
@@ -76,7 +77,6 @@ async function boot() {
 
   let notice = "";
   let noticeUntil = 0;
-  let lastControlInputAt = performance.now();
   function flash(text: string) {
     notice = text;
     noticeUntil = performance.now() + 2600;
@@ -207,7 +207,7 @@ async function boot() {
   const sunController = createSunController(runtime, post?.quality ?? "medium");
   const pressed = (code: string) => Number(keys.has(code));
   let cabView = false;
-  let locationTimer = 0;
+  const hudContext = createHudContext(runtime, () => actorPosition());
   const actorPosition = () =>
     play.ride?.position ??
     (play.vehicle.state.driverId === "player"
@@ -499,18 +499,7 @@ async function boot() {
     if (play.qaFrozen) accumulator = 0;
 
     watchdog(frameSeconds, driving);
-    locationTimer += frameSeconds;
-    if (real && streamed && locationTimer > 0.5) {
-      locationTimer = 0;
-      const where = play.ride
-        ? play.ride.label
-        : (landmarks?.nearest(actorPosition(), 120) ?? districtAt(actorPosition()).name);
-      const label = document.querySelector(".location span");
-      const text =
-        where === "Almada" ? "Almada" : `${where}, ${where === "Cristo Rei" ? "Almada" : "Lisboa"}`;
-      if (label && label.textContent !== text) label.textContent = text;
-      game!.dataset.district = districtAt(actorPosition()).id;
-    }
+    hudContext.district(frameSeconds);
     const actor = play.ride
       ? play.ride
       : play.ridingBica && bica
@@ -821,6 +810,7 @@ async function boot() {
         language,
         health: progress?.health ?? 100,
         moneyEur: progress?.moneyEur ?? 0,
+        integrity: v.integrity,
         speedMps: v.speedMps,
         driving,
         route: roadMap?.route ?? [],
@@ -870,25 +860,18 @@ async function boot() {
         )
       : tr("WASD walk · Shift run · E enter car", "WASD andar · Shift correr · E entrar no carro");
     if (driving)
-      controlText = audio
-        ? tr(
-            "WASD drive · Space brake · Shift handbrake · L lights · E exit",
-            "WASD conduzir · Espaço travar · Shift travão de mão · L luzes · E sair",
-          )
-        : tr(
-            "WASD drive · Space brake · Shift handbrake · L lights · E exit",
-            "WASD conduzir · Espaço travar · Shift travão de mão · L luzes · E sair",
-          );
-    if (!driving && walking && motorPool) {
-      const nearby = nearestEnterable(p);
-      if (nearby)
-        controlText = tr(
-          `E enter ${nearby.spec.label} · WASD walk · Shift sprint`,
-          `E entrar · ${VEHICLES_PT[nearby.spec.type]} · WASD andar · Shift correr`,
-        );
-    }
-    if (roadMap && !play.ridingBica && !play.ride)
+      controlText = tr(
+        "WASD drive · Space brake · Shift handbrake · L lights · E exit",
+        "WASD conduzir · Espaço travar · Shift travão de mão · L luzes · E sair",
+      );
+    const nearby = !driving && walking && motorPool ? nearestEnterable(p) : undefined;
+    if (nearby)
+      controlText = localize(language, "enterNearbyVehicle", {
+        vehicle: language === "pt-PT" ? VEHICLES_PT[nearby.spec.type] : nearby.spec.label,
+      });
+    if (roadMap && !nearby && !play.ridingBica && !play.ride)
       controlText += tr(" · M map · T travel", " · M mapa · T viajar");
+    const defaultHints = controlText;
     const offer = walking && transit && !bica?.nearby(p) ? transit.boardable(p) : undefined;
     const waiting =
       walking && !offer && !play.ride && !play.ridingBica ? transit?.ferryAt(p) : undefined;
@@ -960,11 +943,13 @@ async function boot() {
               ...interiorActions(indoors.place.kind).map(({ label }) => label[language]),
               tr("F leave", "F sair"),
             ].join(" · ");
-    if (keys.size > 0 || Math.abs(forward) > 0.05 || Math.abs(steer) > 0.05)
-      lastControlInputAt = now;
     const urgentControl =
       now < noticeUntil || detaining > 0.12 || Boolean(door) || Boolean(indoors);
-    controls!.dataset.idle = String(!urgentControl && now - lastControlInputAt > 20_000);
+    controls!.hidden = !hudContext.showHints(
+      frameSeconds,
+      driving,
+      urgentControl || Boolean(nearby) || defaultHints !== controlText,
+    );
     controlText = controlHints(controlText, language === "pt-PT");
     if (now < noticeUntil && !play.ridingBica && !pursuitHud) controlText = notice;
     if (detaining > 0.12)

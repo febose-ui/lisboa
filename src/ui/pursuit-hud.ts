@@ -1,3 +1,5 @@
+import { driveDirection, meterPercent } from "./hud/instruments";
+import { translate as localize } from "./strings";
 import type { RoadGraph, Vec2 } from "../contracts";
 import { blipColour } from "./colour-vision";
 import type { createPoliceResponse } from "../gameplay/police";
@@ -14,6 +16,7 @@ export interface RadarBlip {
 interface HudStatus {
   readonly language: GameLanguage;
   readonly health: number;
+  readonly integrity: number;
   readonly moneyEur: number;
   readonly speedMps: number;
   readonly driving: boolean;
@@ -61,12 +64,18 @@ export function createPursuitHud(game: HTMLElement, graph: RoadGraph, radar: Rad
       <small class="drive-attribution">© OpenStreetMap</small>
       <output class="pursuit-hud pursuit-stars" aria-live="polite" hidden></output>
       <div class="drive-vitals">
+        <svg aria-hidden="true" viewBox="0 0 100 100">
+          <path d="M 4 65 A 48 48 0 0 0 96 65" pathLength="100"/>
+          <path class="health-arc" d="M 4 65 A 48 48 0 0 0 96 65" pathLength="100"/>
+        </svg>
         <meter min="0" max="100" value="100" aria-label="Health"></meter>
         <output class="drive-bank" aria-label="Money"></output>
       </div>
     </div>
     <div class="drive-speed" hidden>
       <output aria-label="Speed"></output><span>km/h</span>
+      <span class="drive-direction"></span>
+      <meter min="0" max="100" value="100"></meter>
     </div>
     <output class="drive-notice" aria-live="polite" hidden></output>`;
   game.after(panel);
@@ -75,6 +84,10 @@ export function createPursuitHud(game: HTMLElement, graph: RoadGraph, radar: Rad
   const health = panel.querySelector("meter")!;
   const bank = panel.querySelector<HTMLOutputElement>(".drive-bank")!;
   const speed = panel.querySelector<HTMLElement>(".drive-speed")!;
+  const condition = speed.querySelector("meter")!;
+  const direction = speed.querySelector<HTMLElement>(".drive-direction")!;
+  let cashUntil = 0;
+  let previousFunds: number | undefined;
   const speedValue = speed.querySelector("output")!;
   const notice = panel.querySelector<HTMLOutputElement>(".drive-notice")!;
   const context = canvas.getContext("2d");
@@ -96,6 +109,7 @@ export function createPursuitHud(game: HTMLElement, graph: RoadGraph, radar: Rad
       if (panel.hidden) return;
       if (language !== status.language) {
         language = status.language;
+        previousFunds = undefined;
         currency = new Intl.NumberFormat(language, {
           style: "currency",
           currency: "EUR",
@@ -104,12 +118,29 @@ export function createPursuitHud(game: HTMLElement, graph: RoadGraph, radar: Rad
         canvas.setAttribute("aria-label", translate(language, "Minimap", "Minimapa"));
         health.setAttribute("aria-label", translate(language, "Health", "Saúde"));
         bank.setAttribute("aria-label", translate(language, "Money", "Dinheiro"));
+        condition.setAttribute("aria-label", localize(language, "vehicleCondition"));
+        direction.setAttribute("aria-label", localize(language, "driveDirection"));
         speedValue.setAttribute("aria-label", translate(language, "Speed", "Velocidade"));
       }
-      health.value = status.health;
-      const funds = currency?.format(status.moneyEur) ?? "";
-      if (bank.textContent !== funds) bank.textContent = funds;
+      const percent = meterPercent(status.health / 100);
+      if (health.value !== percent) {
+        health.value = percent;
+        panel.style.setProperty("--health-remaining", String(percent));
+      }
+      if (previousFunds !== status.moneyEur) {
+        if (previousFunds !== undefined) cashUntil = 4;
+        previousFunds = status.moneyEur;
+        bank.textContent = currency?.format(status.moneyEur) ?? "";
+      }
+      cashUntil = Math.max(0, cashUntil - delta);
+      bank.hidden = cashUntil === 0;
       speed.hidden = !status.driving;
+      if (status.driving) {
+        const gear = driveDirection(status.speedMps);
+        if (direction.textContent !== gear) direction.textContent = gear;
+        const remaining = meterPercent(status.integrity);
+        if (condition.value !== remaining) condition.value = remaining;
+      }
       const currentSpeed = String(Math.round(Math.abs(status.speedMps) * 3.6));
       if (speedValue.textContent !== currentSpeed) speedValue.textContent = currentSpeed;
       notice.hidden = !status.notice;

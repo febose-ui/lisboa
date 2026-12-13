@@ -32,7 +32,6 @@
     .hud-secondary,
     .controls,
     .mission-current,
-    .drive-vitals,
     .pursuit-stars,
     .drive-speed,
     .drive-notice,
@@ -56,16 +55,7 @@
 }
 
 @media (forced-colors: active) {
-  #game
-    :is(
-      .hud,
-      .location,
-      .drive-vitals,
-      .pursuit-stars,
-      .drive-speed,
-      .drive-notice,
-      .sound-caption
-    ) {
+  #game :is(.hud, .location, .pursuit-stars, .drive-speed, .drive-notice, .sound-caption) {
     border: 2px solid CanvasText;
     forced-color-adjust: auto;
   }

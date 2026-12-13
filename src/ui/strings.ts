@@ -8,6 +8,9 @@ export type Locale = "pt-PT" | "en";
 export const LOCALES: readonly Locale[] = ["pt-PT", "en"];
 
 const EN = {
+  enterNearbyVehicle: "E enter {vehicle}",
+  vehicleCondition: "Vehicle condition",
+  driveDirection: "Drive direction",
   graphicsTab: "Graphics",
   displayTab: "Display",
   cameraTab: "Camera",
@@ -143,6 +146,9 @@ export type UiStringKey = keyof typeof EN;
 export type UiStrings = { readonly [K in UiStringKey]: string };
 
 const PT: UiStrings = {
+  enterNearbyVehicle: "E entrar · {vehicle}",
+  vehicleCondition: "Estado do veículo",
+  driveDirection: "Sentido de marcha",
   graphicsTab: "Gráficos",
   displayTab: "Ecrã",
   cameraTab: "Câmara",
