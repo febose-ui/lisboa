@@ -1102,3 +1102,7 @@ Phase 2's first increment texel-snaps the sun shadow focus in light space, refre
 Phase 9's first increment applies the Lisbon design tokens, self-hosted OFL Fraunces/Inter subsets, a polished title/pause/settings visual language and bilingual loading tips. Validation screenshots are in `.cache/visual/ui-p9/`; the title and settings screens showed no overlap or browser errors. Full graphics settings, responsive HUD work and accessibility hardening remain open.
 
 Verification after these increments: lint 0, format 0, build 0 and the full unit suite passed. No remote operation was performed.
+
+## 12 December visual overhaul increment
+
+A local branch `overnight/gta-lisbon-visual-overhaul-dec12` adds visual regression infrastructure, renderer colour/exposure improvements, time-aware sky IBL, initial Lisbon UI typography/design-system work, graphics-control additions, tree canopy improvements, cirrus cleanup and limestone paving corrections. It is verified as an increment but is not the complete visual overhaul. Read root `HANDOFF.md` before continuing.

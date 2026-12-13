@@ -330,3 +330,7 @@ R12 F6 opened the north-bank ferry approach at Cais do Sodré. The OSM terminal 
 R12 F7 scales streaming radius and LOD0 distance by quality tier. Apple M4 fixed district views held 60 fps at Cinematic 1920x1080; tuned Fast reduced the densest Praça view from 244 to 181 draws and Alfama from 129 to 93 draws while holding 59-60 fps at 960x540. Lint, formatting, build, 997/997 active tests and all three smokes passed.
 
 Visual overhaul branch `overnight/gta-lisbon-visual-overhaul-dec12`: V0 regression rig and baselines, V1 grading/adaptive exposure, first V2 shadow/sky-light increment, and first V9 interface/typography increment are committed locally through `c950305`. Full gates pass. Cascaded shadows, runtime graphics presets, materials/geometry passes and final QA remain open.
+
+## 12 December visual overhaul increment
+
+The local branch `overnight/gta-lisbon-visual-overhaul-dec12` contains a substantial but incomplete visual overhaul increment: deterministic visual tooling, adaptive colour/exposure work, Fast-path anti-aliasing, time-aware sky IBL, initial design-system/typography work, small-screen HUD improvements, graphics-control additions, tree canopy improvements, cirrus cleanup and limestone paving corrections. Full gates passed before commit `668f8e8` with 1084 unit tests passing. See `HANDOFF.md`; do not treat the eleven-phase overhaul as complete.
