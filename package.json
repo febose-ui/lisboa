@@ -26,7 +26,8 @@
     "vis:compare": "node tools/visual/compare.mjs",
     "vis:bless": "node tools/visual/bless.mjs",
     "vis:sheet": "node tools/visual/sheet.mjs",
-    "verify:visual": "node tools/visual/verify.mjs"
+    "verify:visual": "node tools/visual/verify.mjs",
+    "perf:validate-capture": "node tools/perf/validate-capture.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d": "^0.21.0",

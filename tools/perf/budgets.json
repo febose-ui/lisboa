@@ -17,5 +17,42 @@
     "trianglesPerFrame": 3000000,
     "initialTransferBytes": 8000000,
     "evaluated": false
+  },
+  "visualCapture": {
+    "description": "Fixed-view GPU capture budgets on Apple Silicon Metal Chromium. fps is advisory for short static probes; draw calls and triangles are hard scene-complexity ceilings.",
+    "presets": {
+      "fast": {
+        "viewport": "1440x900",
+        "maxDrawCallsPerFrame": 400,
+        "maxTrianglesPerFrame": 1000000,
+        "minFps": 55,
+        "p95FrameMs": 16.8
+      },
+      "balanced": {
+        "viewport": "1440x900",
+        "maxDrawCallsPerFrame": 600,
+        "maxTrianglesPerFrame": 2000000,
+        "minFps": 55,
+        "p95FrameMs": 16.8
+      },
+      "cinematic": {
+        "viewport": "1920x1080",
+        "maxDrawCallsPerFrame": 800,
+        "maxTrianglesPerFrame": 3000000,
+        "minFps": 55,
+        "p95FrameMs": 16.8,
+        "p99FrameMs": 20
+      },
+      "ultra": {
+        "viewport": "1920x1080",
+        "maxDrawCallsPerFrame": 900,
+        "maxTrianglesPerFrame": 3400000,
+        "minFps": 55,
+        "p95FrameMs": 16.8,
+        "p99FrameMs": 20
+      }
+    },
+    "ignoreViews": ["loading-screen", "title-screen"],
+    "texturePolicyIssues": 0
   }
 }

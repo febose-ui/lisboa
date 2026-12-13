@@ -48,6 +48,10 @@ await localGame(
         );
       const compareOut = join(outRoot, `${preset}-compare`);
       await run(process.execPath, ["tools/visual/compare.mjs", baseline, captureOut, compareOut]);
+      await run(process.execPath, [
+        "tools/perf/validate-capture.mjs",
+        join(captureOut, "capture.json"),
+      ]);
       results.push({ preset, captureOut, compareOut });
     }
     console.log(`visual verification passed: ${results.map((result) => result.preset).join(", ")}`);
