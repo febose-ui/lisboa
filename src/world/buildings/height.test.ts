@@ -105,6 +105,17 @@ describe("building heights", () => {
     expect(resolved.groundY).toBeCloseTo(10, 6);
     expect(resolved.uphillY).toBeCloseTo(20, 6);
     expect(resolved.baseY).toBeCloseTo(9.5, 6);
+    // Houses keep their height from the lowest corner, so terraces above
+    // them keep their view.
+    expect(resolved.topY).toBeCloseTo(30, 6);
+  });
+
+  it("keeps civic frontages above the uphill street", () => {
+    const sloped = fakeSampler((x) => 10 + x / 10);
+    const resolved = resolveBuildingHeight(
+      { footprint: rect(0, 0, 100, 50), tags: { building: "church", height: "20" } },
+      { sampler: sloped },
+    );
     // A 10 m fall across the footprint would bury half the uphill frontage;
     // three quarters of the height stays above the high side instead.
     expect(resolved.topY).toBeCloseTo(20 + 20 * UPHILL_HEIGHT_SHARE, 6);

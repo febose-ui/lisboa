@@ -218,9 +218,14 @@ export const BUILDING_TYPE_HEIGHTS: Readonly<Record<string, number>> = {
   hospital: 18,
 };
 
-/** Share of the resolved height that must stay above the uphill ground. On
- * Lisbon's slopes a height measured from the lowest corner buried the uphill
- * frontage, leaving roofs at street level (Basílica dos Mártires, Chiado). */
+/** Share of a civic building's height that must stay above the uphill
+ * ground. On Lisbon's slopes a height measured from the lowest corner buried
+ * the uphill frontage of churches and palaces, leaving roofs at street level
+ * (Basílica dos Mártires, Chiado). Houses keep their height from the lowest
+ * corner: the terrain is a smooth elevation model with no retaining walls,
+ * so lifting every sloped house pushed the Alfama rows below Santa Luzia and
+ * Santa Catarina up into the miradouro views. Their eaves are still kept
+ * clear of the uphill street by the roof resolver. */
 export const UPHILL_HEIGHT_SHARE = 0.75;
 
 function typeHeight(tags: Readonly<Record<string, string>>) {
@@ -288,7 +293,10 @@ export function resolveBuildingHeight(
   return {
     baseY: groundY + elevationAboveGround - foundationDepth,
     height,
-    topY: Math.max(groundY + height, uphillY + height * UPHILL_HEIGHT_SHARE),
+    topY:
+      typeHeight(input.tags) === undefined
+        ? groundY + height
+        : Math.max(groundY + height, uphillY + height * UPHILL_HEIGHT_SHARE),
     levels,
     district,
     source,
