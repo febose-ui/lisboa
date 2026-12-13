@@ -357,8 +357,8 @@ export function treeSkeleton(species: TreeSpecies, lod: 0 | 1 | 2): TreeSkeleton
   // Add a noisy inner shell spanning the scaffold tips; the smaller tip bunches
   // and alpha cards then break its rim instead of floating as separate balls.
   if (species === "broadleaf" || species === "jacaranda") {
-    const width = species === "jacaranda" ? 0.96 : 0.9;
-    const height = species === "jacaranda" ? 0.58 : 0.68;
+    const width = species === "jacaranda" ? 0.86 : 0.72;
+    const height = species === "jacaranda" ? 0.5 : 0.52;
     clumps.push({
       centre: [trunkTop[0], crownY + model.clump[1] * 0.1, trunkTop[2]],
       radii: [
@@ -509,9 +509,9 @@ export function treeGeometry(species: TreeSpecies, lod: 0 | 1 | 2): THREE.Buffer
         .set(color)
         .multiplyScalar(
           slot === 1
-            ? 0.54 + sunFacing * 0.4 + sparkle
+            ? 0.68 + sunFacing * 0.38 + sparkle
             : slot
-              ? 0.88 + sunFacing * 0.32 + sparkle
+              ? 0.95 + sunFacing * 0.28 + sparkle
               : 1,
         );
       veneer.toArray(colors, i * 3);
@@ -552,10 +552,10 @@ export function treeGeometry(species: TreeSpecies, lod: 0 | 1 | 2): THREE.Buffer
   // of noise clump the surface instead of rippling it evenly.
   const sphereDetail =
     lod === 0 ? ([7, 5] as const) : lod === 1 ? ([6, 4] as const) : ([5, 4] as const);
-  const cardCounts = lod === 0 ? 11 : lod === 1 ? 6 : 5;
+  const cardCounts = lod === 0 ? 12 : lod === 1 ? 8 : 7;
   // The displaced core is only the shaded interior mass; the pom-pom cards
   // carry the surface, so the skin can sit well inside the foliage shell.
-  const coreShrink = lod === 2 ? 0.6 : lod === 1 ? 0.66 : 0.7;
+  const coreShrink = lod === 2 ? 0.68 : lod === 1 ? 0.6 : 0.56;
   skeleton.clumps.forEach((clump, clumpIndex) => {
     const [cx, cy, cz] = clump.centre;
     const [rx, ry, rz] = clump.radii;
@@ -632,8 +632,8 @@ export function treeGeometry(species: TreeSpecies, lod: 0 | 1 | 2): THREE.Buffer
     const nx = Math.cos(theta) * Math.cos(phi + jitter),
       ny = Math.sin(phi + jitter),
       nz = Math.sin(theta) * Math.cos(phi + jitter);
-    const surface = 0.52 + noise(card, clumpIndex, 3, seed) * 0.34;
-    const width = rx * ((lod === 2 ? 0.85 : 0.6) + noise(card, clumpIndex, 4, seed) * 0.42);
+    const surface = 0.68 + noise(card, clumpIndex, 3, seed) * 0.28;
+    const width = rx * ((lod === 2 ? 0.92 : 0.72) + noise(card, clumpIndex, 4, seed) * 0.44);
     const plane = new THREE.PlaneGeometry(width, width * (species === "eucalyptus" ? 1.2 : 0.95));
     // Face the card outward from the clump centre with a random twist, so
     // foliage bunches are seen broadside instead of edge-on.
