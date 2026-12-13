@@ -566,15 +566,24 @@ function buildCar(
     // Even at chase distance these break the painted-sticker read of the nose.
     for (const barrel of [-0.07, 0.075]) {
       const lampX = headX + side * barrel;
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.047, 0.0065, 6, 18), paint.chrome);
+      // Revolve only the visible, convex face of the inset chrome bezel.
+      const ring = new THREE.Mesh(
+        new THREE.LatheGeometry(
+          [
+            new THREE.Vector2(0.0535, 0),
+            new THREE.Vector2(0.047, 0.0065),
+            new THREE.Vector2(0.0405, 0),
+          ],
+          18,
+        ),
+        paint.chrome,
+      );
+      ring.rotation.x = -Math.PI / 2;
       ring.position.set(lampX, groundY + 0.62, nose - 0.027);
       group.add(ring);
-      const projector = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.033, 0.038, 0.026, 14),
-        paint.headlight,
-      );
-      projector.rotation.x = Math.PI / 2;
-      projector.position.set(lampX, groundY + 0.62, nose - 0.031);
+      const projector = new THREE.Mesh(new THREE.CircleGeometry(0.038, 14), paint.headlight);
+      projector.rotation.x = Math.PI;
+      projector.position.set(lampX, groundY + 0.62, nose - 0.044);
       group.add(projector);
     }
     // Indicator below each headlamp.

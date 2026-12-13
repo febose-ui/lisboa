@@ -285,31 +285,47 @@ function makeWheel(wheel: VehicleWheelSpec, spec: VehicleSpec, paint: Paint): Ve
         : spec.type === "bus"
           ? 0.3
           : 0.24;
-  const tire = new THREE.Mesh(
-    new THREE.CylinderGeometry(wheel.radius, wheel.radius, width, 18),
-    paint.tire,
-  );
-  tire.rotation.z = Math.PI / 2;
-  spin.add(tire);
-  const sidewall = new THREE.Mesh(
-    new THREE.TorusGeometry(wheel.radius * 0.86, wheel.radius * 0.16, 5, 16),
-    paint.tire,
-  );
-  sidewall.rotation.y = Math.PI / 2;
-  sidewall.scale.z = width / (wheel.radius * 0.3);
-  spin.add(sidewall);
   const outer = Math.sign(wheel.x) || 1;
+  const enclosed = spec.type !== "motorbike" && spec.type !== "tuktuk";
+  if (enclosed) {
+    // One hollow casing instead of a solid cylinder covering the rotor.
+    const r = wheel.radius;
+    const half = width / 2;
+    const casing = new THREE.LatheGeometry(
+      [
+        new THREE.Vector2(r * 0.55, -half),
+        new THREE.Vector2(r * 0.98, -half * 0.86),
+        new THREE.Vector2(r * 1.02, 0),
+        new THREE.Vector2(r * 0.98, half * 0.86),
+        new THREE.Vector2(r * 0.55, half),
+      ],
+      18,
+    );
+    casing.rotateZ(Math.PI / 2);
+    spin.add(new THREE.Mesh(casing, paint.tire));
+  } else {
+    const tire = new THREE.Mesh(
+      new THREE.CylinderGeometry(wheel.radius, wheel.radius, width, 18),
+      paint.tire,
+    );
+    tire.rotation.z = Math.PI / 2;
+    spin.add(tire);
+    const sidewall = new THREE.Mesh(
+      new THREE.TorusGeometry(wheel.radius * 0.86, wheel.radius * 0.16, 5, 16),
+      paint.tire,
+    );
+    sidewall.rotation.y = Math.PI / 2;
+    sidewall.scale.z = width / (wheel.radius * 0.3);
+    spin.add(sidewall);
+  }
   const faceX = outer * width * 0.5;
   // Ventilated brake disc and fixed caliper sit in the pivot rather than the
   // spinning group: they remain visible through the open rim without spinning
   // the caliper around the axle.
-  if (spec.type !== "motorbike" && spec.type !== "tuktuk") {
-    const rotor = new THREE.Mesh(
-      new THREE.CylinderGeometry(wheel.radius * 0.38, wheel.radius * 0.38, 0.026, 20),
-      paint.hub,
-    );
-    rotor.rotation.z = Math.PI / 2;
-    rotor.position.x = outer * width * 0.23;
+  if (enclosed) {
+    const rotor = new THREE.Mesh(new THREE.CircleGeometry(wheel.radius * 0.38, 20), paint.hub);
+    rotor.rotation.y = (outer * Math.PI) / 2;
+    rotor.position.x = outer * (width * 0.23 + 0.013);
     pivot.add(rotor);
     const caliper = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.105, 0.07), paint.taillight);
     caliper.position.set(outer * width * 0.29, wheel.radius * 0.12, wheel.radius * 0.19);
@@ -324,11 +340,14 @@ function makeWheel(wheel: VehicleWheelSpec, spec: VehicleSpec, paint: Paint): Ve
   rimRing.position.x = faceX;
   spin.add(rimRing);
   const hubCap = new THREE.Mesh(
-    new THREE.CylinderGeometry(wheel.radius * 0.18, wheel.radius * 0.18, 0.032, 16),
+    enclosed
+      ? new THREE.CircleGeometry(wheel.radius * 0.18, 16)
+      : new THREE.CylinderGeometry(wheel.radius * 0.18, wheel.radius * 0.18, 0.032, 16),
     paint.hub,
   );
-  hubCap.rotation.z = Math.PI / 2;
-  hubCap.position.x = faceX - outer * 0.012;
+  if (enclosed) hubCap.rotation.y = (outer * Math.PI) / 2;
+  else hubCap.rotation.z = Math.PI / 2;
+  hubCap.position.x = faceX + outer * (enclosed ? 0.004 : -0.012);
   spin.add(hubCap);
   if (spec.type !== "motorbike" && spec.type !== "tuktuk") spin.position.x = outer * 0.02;
   for (let spoke = 0; spoke < 8; spoke++) {
@@ -337,7 +356,7 @@ function makeWheel(wheel: VehicleWheelSpec, spec: VehicleSpec, paint: Paint): Ve
     bar.position.x = faceX - outer * 0.006;
     bar.position.y = Math.cos(angle) * wheel.radius * 0.27;
     bar.position.z = Math.sin(angle) * wheel.radius * 0.27;
-    bar.rotation.x = -angle;
+    bar.rotation.x = angle;
     spin.add(bar);
   }
   mergeByMaterial(spin);
