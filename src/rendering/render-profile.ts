@@ -2,7 +2,7 @@ import { trackTextureMemory } from "./texture-memory";
 import type { Camera, WebGLRenderer, DirectionalLight } from "three";
 import type { Pass } from "three/examples/jsm/postprocessing/Pass.js";
 import { GpuTimer } from "./gpu-timer";
-import { FencedTimer } from "./fenced-timer";
+import { FencedTimer, readbackFence } from "./fenced-timer";
 
 import { CpuProfile, type CpuStage } from "./cpu-profile";
 const profiles = new WeakMap<WebGLRenderer, RenderProfile>();
@@ -29,7 +29,7 @@ export class RenderProfile {
     const gl = renderer.getContext() as WebGL2RenderingContext;
     this.textures = trackTextureMemory(gl);
     this.gpu = new GpuTimer(gl);
-    this.fenced = new FencedTimer(gl);
+    this.fenced = new FencedTimer(readbackFence(gl));
     profiles.set(renderer, this);
     const draw = renderer.renderBufferDirect;
     const shadows = renderer.shadowMap.render;

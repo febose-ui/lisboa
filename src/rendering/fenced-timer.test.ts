@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { FencedTimer } from "./fenced-timer";
+import { FencedTimer, readbackFence } from "./fenced-timer";
 
 /** A fake queue: each pass enqueues GPU work, finish() advances the clock by it. */
 function device(roundTripMs = 0.05) {
@@ -65,4 +65,37 @@ it("reports pending without frames and clears on reset", () => {
   timer.reset();
   expect(timer.snapshot().frames).toBe(0);
   expect(timer.recentFrameMs()).toBeNull();
+});
+
+it("fences with a one-pixel readback and restores the read binding", () => {
+  const calls: string[] = [];
+  const bound = { read: "scene" as unknown, renderbuffer: "rb0" as unknown };
+  const gl = {
+    READ_FRAMEBUFFER_BINDING: 1,
+    RENDERBUFFER_BINDING: 2,
+    READ_FRAMEBUFFER: 3,
+    RENDERBUFFER: 4,
+    RGBA8: 5,
+    COLOR_ATTACHMENT0: 6,
+    RGBA: 7,
+    UNSIGNED_BYTE: 8,
+    getParameter: (key: number) => (key === 1 ? bound.read : bound.renderbuffer),
+    createRenderbuffer: () => "fence-rb",
+    createFramebuffer: () => "fence-fb",
+    bindRenderbuffer: (_: number, rb: unknown) => (bound.renderbuffer = rb),
+    renderbufferStorage: () => calls.push("storage"),
+    framebufferRenderbuffer: () => calls.push("attach"),
+    bindFramebuffer: (_: number, fb: unknown) => {
+      bound.read = fb;
+      calls.push(`bind:${String(fb)}`);
+    },
+    readPixels: (...args: unknown[]) => calls.push(`read:${args.slice(0, 4).join(",")}`),
+  };
+  const fence = readbackFence(gl as unknown as WebGL2RenderingContext);
+  fence.finish();
+  fence.finish();
+  expect(calls.filter((c) => c === "storage")).toHaveLength(1);
+  expect(calls.filter((c) => c.startsWith("read:"))).toEqual(["read:0,0,1,1", "read:0,0,1,1"]);
+  expect(bound.read).toBe("scene");
+  expect(bound.renderbuffer).toBe("rb0");
 });

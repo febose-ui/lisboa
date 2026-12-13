@@ -1,13 +1,47 @@
 /**
  * Serialised GPU timing for backends whose elapsed-time queries are inclusive
  * (ANGLE Metal, see exclusiveGpuTiming). At every pass boundary the profiler
- * drains the queue with gl.finish() and charges the wait to the pass that just
+ * drains the queue (readbackFence) and charges the wait to the pass that just
  * ended. An immediate second finish measures the empty round trip, which is
  * subtracted. Stalling the pipeline changes frame pacing, so this runs only in
  * a dedicated QA window, never during a frame-time measurement.
  */
 export interface FenceDevice {
   finish(): void;
+}
+
+/**
+ * Chromium implements WebGL finish() as a flush, so it never waits for the
+ * GPU. A one-pixel readback from a private renderbuffer does: the read cannot
+ * complete before every earlier command in the queue. Bindings are restored
+ * so three.js's state cache stays valid.
+ */
+export function readbackFence(gl: WebGL2RenderingContext): FenceDevice {
+  let framebuffer: WebGLFramebuffer | null = null;
+  const pixel = new Uint8Array(4);
+  return {
+    finish() {
+      const read = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING) as WebGLFramebuffer | null;
+      if (!framebuffer) {
+        const renderbuffer = gl.getParameter(gl.RENDERBUFFER_BINDING) as WebGLRenderbuffer | null;
+        const storage = gl.createRenderbuffer();
+        framebuffer = gl.createFramebuffer();
+        gl.bindRenderbuffer(gl.RENDERBUFFER, storage);
+        gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, 1, 1);
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, framebuffer);
+        gl.framebufferRenderbuffer(
+          gl.READ_FRAMEBUFFER,
+          gl.COLOR_ATTACHMENT0,
+          gl.RENDERBUFFER,
+          storage,
+        );
+        gl.bindRenderbuffer(gl.RENDERBUFFER, renderbuffer);
+      }
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, framebuffer);
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, read);
+    },
+  };
 }
 
 type Sample = { passes: Record<string, number>; total: number };

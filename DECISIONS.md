@@ -318,7 +318,7 @@ inclusive (src/rendering/gpu-timer.ts). Dynamic resolution and the Auto
 benchmark then fall back to frame pacing, as they already do without the
 extension. Budget evidence on such a backend comes from `FencedTimer`
 (src/rendering/fenced-timer.ts). In a separate 60-frame QA window after the
-frame-time sample, it drains the queue with `gl.finish()` at each pass
+frame-time sample, it drains the queue with a one-pixel readback (Chromium implements WebGL `finish()` as a flush) at each pass
 boundary. It also subtracts an empty round trip. Serialising removes
 CPU/GPU overlap, so a fenced total is an upper bound on GPU work per frame.
 The gate (`trustedGpu` in tools/perf/capture-budgets.mjs) uses the fenced
