@@ -318,6 +318,10 @@ tests/e2e/playwright.config.ts accessibility` passed 2 of 2 at b399d96:
   `docs/perf/r3-exposure-flicker.json`.
 
 
+## R0 baseline repair · 2026-12-13
+
+The incomplete Medium blessed baseline was repaired without using current-renderer output: `.cache/r0/medium/rain-night-augusta.png` (the original valid 1440×900 R0 artifact, 1.7 MB with full pixel variance) was transcoded at the established 0.85 JPEG quality into `.cache/blessed/r0/medium/rain-night-augusta.jpg`. The later `.cache/reference` PNG was a solid-colour 5.7 KB capture and was not used. The Medium blessed baseline now has 68 JPEG views.
+
 ## R1/R2/R14 performance beat fix · 2026-12-13
 
 `b5ef2db` removes the fixed-view 33 ms beat on High. The frame-rate cap now
