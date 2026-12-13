@@ -58,3 +58,31 @@ export function createEyeAdaptation(options: EyeAdaptationOptions = {}) {
     },
   };
 }
+
+/** One meter for every post pass. The asynchronous read supplies a target,
+ * while the rendered frame clock drives continuous EV adaptation. */
+export function createSceneMeter() {
+  let logLuminance = Math.log(0.32);
+  let ev = 0;
+  let locked = false;
+  let output = 1;
+  return {
+    lock(value: boolean) {
+      locked = value;
+    },
+    get locked() {
+      return locked;
+    },
+    measure(value: number) {
+      if (!locked && Number.isFinite(value)) logLuminance = value;
+    },
+    update(seconds: number, compensation: number, brightness: number) {
+      if (locked) return output;
+      const target = clamp((Math.log(0.32) - logLuminance) / Math.LN2, -0.45, 0.38);
+      const tau = target > ev ? 1.5 : 0.6;
+      ev += (target - ev) * -Math.expm1(-clamp(seconds, 0, 0.1) / tau);
+      output = 2 ** ev * compensation * clamp(brightness, 0.5, 1.5);
+      return output;
+    },
+  };
+}

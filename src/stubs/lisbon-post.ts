@@ -101,6 +101,9 @@ export function createLisbonPost(
     get depthOfField() {
       return { ...depthOfField };
     },
+    setExposureLock(value: boolean) {
+      pipeline?.setExposureLock(value);
+    },
     setExposureOffset(next: number) {
       exposureOffset = Math.max(0.5, Math.min(1.5, next));
       pipeline?.setExposureOffset(exposureOffset);
@@ -130,7 +133,13 @@ export function createLisbonPost(
       loading = undefined;
       configure();
     },
-    render(night: number, wetness: number, sample = true) {
+    render(
+      state?: Pick<
+        import("../world/env/environment").EnvironmentState,
+        "night" | "wetness" | "exposure"
+      >,
+      sample = true,
+    ) {
       const probe = sample && timer?.supported && ++frame % 5 === 0 ? timer : undefined;
       probe?.beginFrame(true);
       probe?.switchTo("frame");
@@ -138,7 +147,7 @@ export function createLisbonPost(
       profile?.begin();
       try {
         if (!pipeline) renderer.render(scene, camera);
-        else pipeline.render(night, wetness);
+        else pipeline.render(state?.night ?? 0, state?.wetness ?? 0, state?.exposure ?? 1);
       } finally {
         profile?.end();
         probe?.endFrame();

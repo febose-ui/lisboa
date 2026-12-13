@@ -23,7 +23,6 @@ export function createStubScene(real = false) {
   if (real) {
     const toneMapping = requestedToneMapping(new URLSearchParams(window.location.search));
     renderer.toneMapping = toneMappingConstant(toneMapping);
-    renderer.toneMappingExposure = 1.1;
     renderer.shadowMap.enabled = !software;
     renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.type = THREE.PCFShadowMap;

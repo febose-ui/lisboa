@@ -24,7 +24,7 @@ import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPa
 import type { GraphicsQuality } from "./lisbon-post";
 import { COLOUR_LOOKS, type ColourLookName } from "../game/colour-grade";
 import type { AntiAliasingMode } from "../game/graphics-presets";
-import { createEyeAdaptation } from "../game/eye-adaptation";
+import { createSceneMeter } from "../game/eye-adaptation";
 import { antiAliasingSpec, defaultAntiAliasingMode } from "../rendering/anti-aliasing";
 import { createGradedOutput } from "../rendering/grade-output";
 import { LuminanceProbePass } from "../rendering/luminance-probe";
@@ -123,7 +123,7 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
   bokehUniforms.farClip!.value = photoCamera.far;
   let smaa: SMAAPass | undefined;
   const luminanceProbe = new LuminanceProbePass();
-  const eyeAdaptation = createEyeAdaptation({ key: 0.32, initialExposure: 1.1 });
+  const eyeAdaptation = createSceneMeter();
   class ScenePass extends RenderPass {
     override render(...args: Parameters<RenderPass["render"]>) {
       super.render(...args);
@@ -224,6 +224,9 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
       bokehUniforms.aperture!.value = settings.aperture;
       bokehUniforms.maxblur!.value = settings.maxblur;
     },
+    setExposureLock(value: boolean) {
+      eyeAdaptation.lock(value);
+    },
     setExposureOffset(next: number) {
       exposureOffset = Math.max(0.5, Math.min(1.5, next));
     },
@@ -269,7 +272,7 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
       bloom.setSize(width * ratio * 0.65, height * ratio * 0.65);
     },
     /** `night` is 0 in daylight and 1 at full night; it lifts the lamp and window bloom. */
-    render(night: number, wetness = 0) {
+    render(night: number, wetness = 0, compensation = 1) {
       bloom.enabled = GRAPHICS_PRESETS[quality].bloom;
       bloom.strength = 0.16 + 0.3 * night + 0.1 * wetness;
       bloom.threshold = 0.9 - 0.18 * night;
@@ -279,32 +282,24 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
       graded.setTime(performance.now() / 1000);
       composer.readBuffer = composer.renderTarget2;
       composer.writeBuffer = composer.renderTarget1;
-      const baseExposure = renderer.toneMappingExposure;
-      const adaptationMin = night > 0.45 ? 0.62 : 0.78;
-      const adaptationMax = night > 0.45 ? 1.32 : 1.16;
-      const adaptation = Math.max(
-        adaptationMin,
-        Math.min(adaptationMax, eyeAdaptation.exposure / 1.1),
+      const now = performance.now();
+      renderer.toneMappingExposure = eyeAdaptation.update(
+        (now - lastLuminanceAt) / 1000,
+        compensation,
+        exposureOffset,
       );
-      renderer.toneMappingExposure = baseExposure * adaptation * exposureOffset;
-      // Only a sampled frame needs the full log-luminance reduction chain.
-      luminanceProbe.enabled = ++luminanceFrame % 15 === 0 && !readingLuminance;
-      try {
-        composer.render();
-      } finally {
-        renderer.toneMappingExposure = baseExposure;
-      }
+      lastLuminanceAt = now;
+      luminanceProbe.enabled =
+        !eyeAdaptation.locked && ++luminanceFrame % 15 === 0 && !readingLuminance;
+      composer.render();
       if (luminanceProbe.enabled) {
         readingLuminance = true;
-        const now = performance.now();
-        const deltaSeconds = Math.min(1, Math.max(0.001, (now - lastLuminanceAt) / 1000));
-        lastLuminanceAt = now;
         luminanceProbe
           .readLogAverage(renderer)
-          .then((logAverage) => {
-            eyeAdaptation.sample(logAverage, deltaSeconds);
+          .then((logAverage) => eyeAdaptation.measure(logAverage))
+          .catch(() => {
+            /* Keep the last valid measurement through context loss. */
           })
-          .catch(() => eyeAdaptation.reset(renderer.toneMappingExposure))
           .finally(() => {
             readingLuminance = false;
           });

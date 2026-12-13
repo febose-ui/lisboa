@@ -8,6 +8,7 @@ export type Locale = "pt-PT" | "en";
 export const LOCALES: readonly Locale[] = ["pt-PT", "en"];
 
 const EN = {
+  exposureLock: "Lock exposure",
   profileDraws: "{calls} draws · {triangles} triangles",
   profilePrograms: "{count} programs · ~{size} MiB",
   profilePending: "measuring",
@@ -120,6 +121,7 @@ export type UiStringKey = keyof typeof EN;
 export type UiStrings = { readonly [K in UiStringKey]: string };
 
 const PT: UiStrings = {
+  exposureLock: "Bloquear exposição",
   profileDraws: "{calls} chamadas · {triangles} triângulos",
   profilePrograms: "{count} programas · ~{size} MiB",
   profilePending: "a medir",

@@ -56,7 +56,7 @@ export interface TagusEnvironmentOptions {
    * New water shades as deep until the next rebuild. Default 0.5 s.
    */
   readonly shoreRebuildSeconds?: number;
-  /** Optional renderer for exposure control. Never required. */
+  /** Optional renderer for sky irradiance. Never required. */
   readonly renderer?: THREE.WebGLRenderer;
   readonly shadows?: boolean;
   readonly skyRadius?: number;
@@ -118,7 +118,6 @@ export class TagusEnvironment {
   private readonly dynamicIbl: DynamicSkyReflection | null;
   private readonly moonlitAmbient = new THREE.Color("#8497c6");
   private readonly fog: THREE.FogExp2;
-  private readonly previousExposure: number | undefined;
   private shoreDirty = true;
   private lastShoreRebuild = Number.NEGATIVE_INFINITY;
   private lastElapsed = 0;
@@ -195,8 +194,6 @@ export class TagusEnvironment {
 
     this.mist = createMistBand(undefined, this.weatherDetail);
     scene.add(this.mist.object);
-
-    this.previousExposure = options.renderer?.toneMappingExposure;
 
     this.stateValue = {
       sun: solarPosition(12, 172, this.solarOptions()),
@@ -376,10 +373,6 @@ export class TagusEnvironment {
     this.applyWaterUniforms(solar, sun, palette, resolved, clock.elapsedSeconds);
     this.updateWeatherSystems(resolved, palette, clock.elapsedSeconds, camera.position);
 
-    if (this.options.renderer) {
-      this.options.renderer.toneMappingExposure = palette.exposure;
-    }
-
     let triangles = 0;
     for (const mesh of this.waterMeshes.values()) {
       const stats = mesh.userData.water as { triangles?: number } | undefined;
@@ -431,9 +424,6 @@ export class TagusEnvironment {
       this.scene.environment = this.previousEnvironment;
       this.scene.environmentIntensity = this.previousEnvironmentIntensity;
       this.dynamicIbl.dispose();
-    }
-    if (this.options.renderer && this.previousExposure !== undefined) {
-      this.options.renderer.toneMappingExposure = this.previousExposure;
     }
   }
 

@@ -55,3 +55,13 @@ away. The cab stayed in motion across UI states after the chase. Changed the
 rig to isolate walking shots, assert actor mode and vehicle type, move the
 chase after the other UI views and target a sampled tree from the municipal
 inventory. The original sheet is retained as defect evidence only.
+
+## 2026-12-13 · R3 lighting inspection
+
+Inspected the original High frames from the R0 production build in .cache/r0/high.
+Praça has little grounding at the lamp feet and an almost featureless sky. The
+right side of Rua Augusta has deep shade but the glass on the ground floor
+is uniformly blue even in recesses. Alfama has a sharp discontinuity between
+dark tree crowns and bright paving, with no distinct trunk shadow. The Graça
+roofscape dissolves into a narrow grey band and many roof planes have the same
+flat membrane. The original scene screenshots also contain the HUD.

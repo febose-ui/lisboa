@@ -195,7 +195,7 @@ async function boot() {
         weather: weatherCycle,
         captureFrame() {
           const state = world?.environment?.state;
-          if (post) post.render(state?.night ?? 0, state?.wetness ?? 0);
+          if (post) post.render(state);
           else renderer.render(scene, camera);
         },
         prepareCapture: (scale) => display.preparePhotoCapture(scale),
@@ -1059,7 +1059,7 @@ async function boot() {
     try {
       profile?.mark("animation");
       if (driving && !aerial && !indoors) clearance.prepare();
-      if (post) post.render(environment?.night ?? 0, environment?.wetness ?? 0);
+      if (post) post.render(environment);
       else renderer.render(scene, camera);
     } finally {
       clearance.restore();
@@ -1146,8 +1146,7 @@ async function boot() {
     // The composer passes have their own programs (GTAO, SMAA, bloom, grade).
     // Render one hidden frame under the loading shell so the first interactive
     // frame does not pay their compile cost.
-    if (post)
-      post.render(world?.environment?.state.night ?? 0, world?.environment?.state.wetness ?? 0);
+    if (post) post.render(world?.environment?.state);
     else renderer.render(scene, camera);
   }
   await display.firstBenchmark(sunController.update);

@@ -1,3 +1,4 @@
+import { translate } from "../ui/strings";
 import { Vector3 } from "three";
 import { gameplayCode } from "../player/controls";
 import type { Vec3 } from "../contracts";
@@ -38,6 +39,7 @@ interface WeatherControl {
 }
 
 interface PhotoPost {
+  setExposureLock(value: boolean): void;
   setDepthOfField(settings: PhotoDepthOfFieldSettings): void;
 }
 
@@ -123,6 +125,7 @@ export function createPhotoMode(runtime: GameRuntime, options: PhotoModeOptions 
         <option value="storm" data-copy="weatherStorm"></option>
         <option value="fog" data-copy="weatherFog"></option>
       </select></label>
+      <label><span data-copy="exposureLock"></span><input data-control="exposureLock" type="checkbox"></label>
       <label><span data-copy="focus"></span><input data-control="focus" type="range" min="2" max="160" step="1"><output data-output="focus"></output></label>
       <label><span data-copy="aperture"></span><input data-control="aperture" type="range" min="0" max="1" step="0.01"><output data-output="aperture"></output></label>
       <label><span data-copy="fov"></span><input data-control="fov" type="range" min="28" max="70" step="1"><output data-output="fov"></output></label>
@@ -176,6 +179,7 @@ export function createPhotoMode(runtime: GameRuntime, options: PhotoModeOptions 
       weatherRain: ["Rain", "Chuva"],
       weatherStorm: ["Storm", "Tempestade"],
       weatherFog: ["Fog", "Nevoeiro"],
+      exposureLock: [translate("en", "exposureLock"), translate("pt-PT", "exposureLock")],
       focus: ["Focus", "Foco"],
       aperture: ["Depth of field", "Profundidade de campo"],
       fov: ["Lens", "Objectiva"],
@@ -317,6 +321,8 @@ export function createPhotoMode(runtime: GameRuntime, options: PhotoModeOptions 
   function exit() {
     if (!active) return false;
     active = false;
+    options.post?.setExposureLock(false);
+    root.querySelector<HTMLInputElement>('[data-control="exposureLock"]')!.checked = false;
     velocity.set(0, 0, 0);
     play.cameraOverride = priorOverride;
     priorOverride = undefined;
@@ -393,7 +399,8 @@ export function createPhotoMode(runtime: GameRuntime, options: PhotoModeOptions 
   root.addEventListener("input", (event) => {
     const control = event.target;
     if (!(control instanceof HTMLInputElement)) return;
-    if (control.dataset.control === "time") setHour(control.valueAsNumber);
+    if (control.dataset.control === "exposureLock") options.post?.setExposureLock(control.checked);
+    else if (control.dataset.control === "time") setHour(control.valueAsNumber);
     else if (control.dataset.control === "focus") setDepthOfField({ focus: control.valueAsNumber });
     else if (control.dataset.control === "aperture")
       setDepthOfField({ aperture: control.valueAsNumber });

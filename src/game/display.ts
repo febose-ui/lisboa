@@ -140,7 +140,7 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
         () => {
           const env = world?.environment?.update(runtime.clock.state, camera);
           syncSun(post.quality);
-          post.render(env?.night ?? 0, env?.wetness ?? 0, false);
+          post.render(env, false);
         },
       );
       automatic = true;
