@@ -1,6 +1,6 @@
 import { DEFAULT_BINDINGS, readBindings, type Bindings } from "../player/controls";
 export type GameLanguage = "en" | "pt-PT";
-export type GameQuality = "cinematic" | "balanced" | "fast";
+export type GameQuality = "ultra" | "cinematic" | "balanced" | "fast";
 
 export interface GameSettings {
   readonly language: GameLanguage;
@@ -66,7 +66,9 @@ export function readPreferences(
   }
   const { quality, language } = value;
   const selectedQuality =
-    quality === "cinematic" || quality === "balanced" || quality === "fast" ? quality : undefined;
+    quality === "ultra" || quality === "cinematic" || quality === "balanced" || quality === "fast"
+      ? quality
+      : undefined;
   const settings: GameSettings = {
     language: language === "pt-PT" || language === "en" ? language : defaults.language,
     quality: selectedQuality ?? defaults.quality,

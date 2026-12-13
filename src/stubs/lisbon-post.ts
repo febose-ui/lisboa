@@ -1,9 +1,9 @@
 import type { Camera, Scene, WebGLRenderer } from "three";
 import type { createPostPipeline } from "./lisbon-post-pipeline";
 
-export type GraphicsQuality = "cinematic" | "balanced" | "fast";
+export type GraphicsQuality = "ultra" | "cinematic" | "balanced" | "fast";
 
-const GRAPHICS_QUALITIES: readonly GraphicsQuality[] = ["cinematic", "balanced", "fast"];
+const GRAPHICS_QUALITIES: readonly GraphicsQuality[] = ["ultra", "cinematic", "balanced", "fast"];
 
 export function parseGraphicsQuality(
   value: string | null | undefined,
@@ -11,8 +11,13 @@ export function parseGraphicsQuality(
   return GRAPHICS_QUALITIES.find((quality) => quality === value);
 }
 
-const PIXEL_BUDGET = { fast: 1920 * 1080, balanced: 4_000_000, cinematic: Infinity };
-const MAX_DPR = { fast: 1.25, balanced: 1.5, cinematic: 2 };
+const PIXEL_BUDGET = {
+  fast: 1920 * 1080,
+  balanced: 4_000_000,
+  cinematic: Infinity,
+  ultra: Infinity,
+};
+const MAX_DPR = { fast: 1.25, balanced: 1.5, cinematic: 2, ultra: 2 };
 const SOFTWARE_PIXEL_BUDGET = 960 * 540;
 
 /** Limit the 3D framebuffer independently of the page's full-resolution UI. */

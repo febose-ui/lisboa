@@ -145,7 +145,9 @@ export async function createStreamedScene(
           ? { viewDistance: 650, unloadDistance: 850, lod0Distance: 230, lodHysteresis: 24 }
           : options.quality === "balanced"
             ? { viewDistance: 790, unloadDistance: 1010, lod0Distance: 285, lodHysteresis: 24 }
-            : { viewDistance: 920, unloadDistance: 1180, lod0Distance: 340, lodHysteresis: 24 }
+            : options.quality === "ultra"
+              ? { viewDistance: 1180, unloadDistance: 1500, lod0Distance: 390, lodHysteresis: 24 }
+              : { viewDistance: 920, unloadDistance: 1180, lod0Distance: 340, lodHysteresis: 24 }
         : { viewDistance: 565, unloadDistance: 765, lod0Distance: 230, lodHysteresis: 24 }
       : {}),
   });
@@ -213,7 +215,10 @@ export async function createStreamedScene(
     // A tight 280 m frustum at 2048² gives ~14 cm texels around the player.
     // main.ts re-renders it every 24 m of camera travel.
     const shadow = environment.sunLight.shadow;
-    shadow.mapSize.set(3072, 3072);
+    shadow.mapSize.set(
+      options.quality === "ultra" ? 4096 : 3072,
+      options.quality === "ultra" ? 4096 : 3072,
+    );
     shadow.camera.left = shadow.camera.bottom = -140;
     shadow.camera.right = shadow.camera.top = 140;
     shadow.camera.far = 2600;

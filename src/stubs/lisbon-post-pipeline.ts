@@ -178,7 +178,7 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
     },
     setQuality(next: GraphicsQuality) {
       quality = next;
-      const cinematic = next === "cinematic";
+      const cinematic = next === "cinematic" || next === "ultra";
       // Balanced swaps twice: scene + optional bloom stay HDR in rt2,
       // OutputPass writes display RGB in rt1, then FXAA goes to screen.
       // That intermediate needs neither HDR precision nor a depth buffer.

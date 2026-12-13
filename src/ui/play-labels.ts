@@ -28,9 +28,10 @@ export const CITY_CHOICES = {
   "graphics-mode": {
     label: ["Graphics", "Gráficos"],
     options: {
-      fast: ["Fast", "Rápido"],
-      balanced: ["Balanced", "Equilibrado"],
-      cinematic: ["Cinematic", "Cinemático"],
+      fast: ["Low", "Baixo"],
+      balanced: ["Medium", "Médio"],
+      cinematic: ["High", "Alto"],
+      ultra: ["Ultra", "Ultra"],
     },
   },
 } as const satisfies Record<
