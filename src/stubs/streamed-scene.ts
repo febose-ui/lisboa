@@ -11,6 +11,7 @@ import { createStreetLighting } from "./lisbon-lamp-pools";
 import type { Wall } from "../game/wall-visibility";
 import { tileDistanceSquared } from "../game/active-tiles";
 import { createFrameInstallation } from "../world/streaming/frame-installation";
+import { chunkVisibilityBox } from "../world/streaming/chunk-visibility";
 import {
   Box3,
   Frustum,
@@ -244,6 +245,7 @@ export async function createStreamedScene(
       buildings?: BuiltChunkBuildings;
       impostors?: InstancedMesh;
       distantBounds?: Box3;
+      visibilityBox?: Box3;
       terrainHidden?: boolean;
       signals?: ReturnType<typeof createSignalTile>;
       near: boolean;
@@ -396,6 +398,7 @@ export async function createStreamedScene(
       signals,
       impostors: distant?.mesh,
       distantBounds: distantBounds?.isEmpty() ? undefined : distantBounds,
+      visibilityBox: chunkVisibilityBox(chunk.bounds),
       near,
     });
     const { rows, columns } = chunk.terrain.heightmap;
@@ -512,6 +515,13 @@ export async function createStreamedScene(
     }
     occludedBuildings = 0;
     for (const tile of tiles.values()) {
+      // The renderer walks every child of a visible group even when each child
+      // later fails its own frustum test. Test the conservative chunk volume
+      // once here and hide the group, so out-of-view tiles cost one object
+      // rather than every mesh, prop and road ribbon inside the tile.
+      const tileInView = tile.visibilityBox ? frustum.intersectsBox(tile.visibilityBox) : true;
+      tile.group.visible = tileInView;
+      if (!tileInView) continue;
       // Terrain and roadway vertices are in world coordinates. Tight boxes
       // reject slivers that the default 250 m tile spheres overdraw.
       const groundBox = tile.ground.geometry.boundingBox;

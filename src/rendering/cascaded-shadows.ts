@@ -115,6 +115,7 @@ export function createCascadedSunShadows(options: CascadedSunOptions) {
     };
   });
   const centers = csm.lights.map(() => new Vector3());
+  const refreshPending = csm.lights.map(() => false);
   const previousSun = new Vector3();
   const colour = new Color();
   let frame = 0;
@@ -133,7 +134,10 @@ export function createCascadedSunShadows(options: CascadedSunOptions) {
       options.camera.updateMatrixWorld();
       csm.update();
       const refresh = revision !== lastRevision || direction.distanceToSquared(previousSun) > 1e-7;
-      if (refresh) previousSun.copy(direction);
+      if (refresh) {
+        previousSun.copy(direction);
+        refreshPending.fill(true);
+      }
       lastRevision = revision;
       for (let index = 0; index < csm.lights.length; index++) {
         const light = csm.lights[index]!;
@@ -157,8 +161,17 @@ export function createCascadedSunShadows(options: CascadedSunOptions) {
         // produces a visible 33 ms beat. Keep the 2/4/8-frame cadence as the
         // maximum refresh rate once the frustum or sun actually moves.
         const moving = movedTexels > 0.02 || (index === 0 && !options.frozen?.());
-        shadow.needsUpdate = frame < 3 || refresh || (due && moving);
-        if (shadow.needsUpdate) center.copy(light.position);
+        // A content or sun revision must not redraw every cascade in one
+        // frame: a four-cascade repaint is a 10 ms opaque-pass spike. Queue
+        // the revision and drain it through the staggered cadence instead.
+        // Cascade zero is due every frame, so correctness reaches the near
+        // field immediately while distant architecture catches up within
+        // eight frames.
+        shadow.needsUpdate = frame < 3 || (due && (moving || refreshPending[index]));
+        if (shadow.needsUpdate) {
+          center.copy(light.position);
+          refreshPending[index] = false;
+        }
       }
       return csm.lights.some((light) => light.shadow.needsUpdate);
     },
