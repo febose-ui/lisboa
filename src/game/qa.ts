@@ -124,6 +124,16 @@ export function installQA(
     measureGpuFenced(frames = 60) {
       return renderProfile(renderer)?.measureFenced(frames) ?? Promise.resolve(null);
     },
+    /** Cheap per-frame trace without sorting the rolling GPU history. */
+    frameWork() {
+      return {
+        cpu: renderProfile(renderer)?.frameWork(),
+        programs: renderer.info.programs?.length ?? 0,
+        geometries: renderer.info.memory.geometries,
+        textures: renderer.info.memory.textures,
+        calls: renderer.info.render.calls,
+      };
+    },
     cpuSummary() {
       return renderProfile(renderer)?.cpuProfile.summary();
     },

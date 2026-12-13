@@ -118,10 +118,13 @@ export class RenderProfile {
       }
     } else this.gpu.endFrame();
   }
+  frameWork() {
+    return { ...this.cpu };
+  }
   snapshot() {
     return {
       textureMB: this.textures.megabytes(),
-      cpuMs: { ...this.cpu },
+      cpuMs: this.frameWork(),
       gpu: this.gpu.snapshot(),
       gpuFenced: this.fenced.snapshot(),
     };

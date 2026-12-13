@@ -32,6 +32,7 @@ const stops = [
   ["alfama-drive", 446, -403, true],
   ["belem-drive", -6845, 1686, true],
 ];
+const trace = process.env.TELEPORT_TRACE === "1";
 const repeat = Number(process.env.TELEPORT_REPEATS ?? 2);
 if (!Number.isSafeInteger(repeat) || repeat < 1) throw Error("Positive repeat count required");
 const browser = await chromium.launch({ args: gpuArgs });
@@ -43,7 +44,7 @@ try {
   page.on("console", (message) => {
     if (message.type() === "error") errors.push(`error: ${message.text()}`);
   });
-  await page.goto(`${origin}/?world=lisbon&qa=1&gfx=high&traffic=0`);
+  await page.goto(`${origin}/?world=lisbon&qa=1&gfx=high&traffic=0${trace ? "&profile=1" : ""}`);
   await page.waitForFunction(
     () => document.querySelector("#game")?.dataset.state === "ready" && window.__lisboaQA,
     null,
@@ -64,7 +65,7 @@ try {
     }
     for (const [name, x, z, drive] of stops) {
       const result = await page.evaluate(
-        async ({ name, x, z, drive }) => {
+        async ({ name, x, z, drive, trace }) => {
           const qa = window.__lisboaQA;
           const game = document.querySelector("#game");
           const started = performance.now();
@@ -73,6 +74,7 @@ try {
           let width = canvas.width,
             height = canvas.height;
           let sinceResize = null;
+          let previousWork;
           let last = started;
           let lastFrame = game.dataset.frame;
           let active = true;
@@ -88,13 +90,16 @@ try {
               height = canvas.height;
               sinceResize = 0;
             } else if (sinceResize !== null) sinceResize++;
+            const work = trace ? qa.frameWork() : undefined;
             samples.push({
+              ...(trace && now - last > 33 ? { previousWork, work } : {}),
               atMs: +(now - started).toFixed(1),
               frameMs: +(now - last).toFixed(2),
               width,
               height,
               sinceResize,
             });
+            previousWork = work;
             last = now;
             requestAnimationFrame(tick);
           }
@@ -133,7 +138,7 @@ try {
             frame: Number(game?.dataset.frame ?? 0),
           };
         },
-        { name, x, z, drive },
+        { name, x, z, drive, trace },
       );
       const summary = summarizeFrameSamples(result.samples);
       const failures = travelFailures(name, result.reveal, summary, budgets.teleport);
@@ -159,6 +164,7 @@ try {
     JSON.stringify(
       {
         origin,
+        trace,
         viewport: { width: 1920, height: 1080 },
         preset: "high",
         runs,
