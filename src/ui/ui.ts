@@ -19,7 +19,7 @@ import {
   type Vec3,
 } from "../contracts";
 import { createDiagnosticsPublisher } from "./diagnostics";
-import { asBounds, clamp, el, setText, uiButton } from "./dom";
+import { asBounds, clamp, el, setText } from "./dom";
 import {
   isPhoneTab,
   renderPhone as renderPhoneView,
@@ -27,6 +27,11 @@ import {
   type PhoneTab,
 } from "./phone/phone";
 import { renderCredits, renderMapSettings } from "./settings/map-sheet";
+import { buildHud } from "./hud/overlay-dom";
+import { buildMapPanel } from "./map/panel-dom";
+import { buildPhoneShell } from "./phone/shell";
+import { buildPauseDialog } from "./pause/dialog";
+import { buildSheet } from "./settings/sheet-dom";
 import { MAP_THEMES, MapPainter, type MapTheme } from "./map-painter";
 import {
   emptyRoutePlan,
@@ -252,180 +257,45 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
   style.textContent = UI_STYLES;
   root.append(style);
 
-  const minimapFrame = el("div", "lisboa-minimap-frame");
-  const minimapCanvas = el("canvas", "lisboa-minimap");
-  minimapCanvas.id = options.minimapId ?? "minimap";
-  minimapCanvas.dataset.role = "minimap";
-  minimapCanvas.dataset.i18nAria = "minimap";
-  const minimapMeta = el("div", "lisboa-minimap-meta");
-  const minimapRouteText = el("span", undefined, "");
-  const minimapClockText = el("span", undefined, "");
-  minimapMeta.append(minimapRouteText, minimapClockText);
-  minimapFrame.append(minimapCanvas, minimapMeta);
-
-  const gpsCard = el("section", "lisboa-gps");
-  const gpsMark = el("span", "lisboa-gps-mark");
-  gpsMark.setAttribute("aria-hidden", "true");
-  const gpsCopy = el("div", "lisboa-gps-copy");
-  const gpsKicker = el("p", "lisboa-kicker", "GPS");
-  const gpsTitle = el("p", "lisboa-gps-title", "");
-  const gpsDetail = el("p", "lisboa-gps-detail", "");
-  gpsCopy.append(gpsKicker, gpsTitle, gpsDetail);
-  gpsCard.append(gpsMark, gpsCopy);
-
-  const bottomLeft = el("div", "lisboa-bottom-left");
-  const speedCard = el("div", "lisboa-speed-card");
-  const speedValue = el("span", "lisboa-speed-value", "0");
-  const speedUnit = el("span", "lisboa-speed-unit", "");
-  speedCard.append(speedValue, speedUnit);
-  const statusRow = el("div", "lisboa-status-row");
-  const clockPill = el("span", "lisboa-pill", "");
-  const moneyPill = el("span", "lisboa-pill", "");
-  const healthWrap = el("span", "lisboa-health");
-  healthWrap.setAttribute("role", "progressbar");
-  healthWrap.setAttribute("aria-valuemin", "0");
-  healthWrap.setAttribute("aria-valuemax", "100");
-  healthWrap.dataset.i18nAria = "health";
-  const healthBar = el("span");
-  healthWrap.append(healthBar);
-  statusRow.append(clockPill, moneyPill, healthWrap);
-  bottomLeft.append(speedCard, statusRow);
-
-  const missionCard = el("section", "lisboa-mission-card");
-  const missionKicker = el("p", "lisboa-kicker");
-  missionKicker.dataset.i18n = "mission";
-  const missionText = el("p", "lisboa-mission-text", "");
-  missionCard.append(missionKicker, missionText);
-
-  const hint = el("p", "lisboa-hint");
-  hint.dataset.i18n = "hint";
-
-  const fixtureBadge = el("div", "lisboa-fixture-badge");
-  const fixtureLabel = el("span");
-  fixtureLabel.dataset.i18n = "fixtureBadge";
-  const fixtureDot = el("span", "lisboa-fixture-dot");
-  fixtureBadge.append(fixtureDot, fixtureLabel);
-  fixtureBadge.hidden = !options.fixture;
-
+  const {
+    minimapFrame,
+    minimapCanvas,
+    minimapRouteText,
+    minimapClockText,
+    gpsCard,
+    gpsTitle,
+    gpsDetail,
+    bottomLeft,
+    speedValue,
+    speedUnit,
+    clockPill,
+    moneyPill,
+    healthWrap,
+    healthBar,
+    missionCard,
+    missionText,
+    hint,
+    fixtureBadge,
+  } = buildHud(options);
   root.append(minimapFrame, gpsCard, bottomLeft, missionCard, hint, fixtureBadge);
 
-  // Full map.
-  const mapOverlay = el("div", "lisboa-map-overlay");
-  mapOverlay.hidden = true;
-  const mapPanel = el("section", "lisboa-map-panel");
-  mapPanel.tabIndex = -1;
-  mapPanel.setAttribute("role", "dialog");
-  mapPanel.setAttribute("aria-modal", "true");
-  mapPanel.setAttribute("aria-labelledby", "lisboa-map-title");
-  const mapHeader = el("header", "lisboa-map-head");
-  const mapHeading = el("div");
-  const mapKicker = el("p", "lisboa-kicker", "GPS");
-  const mapTitle = el("h2", undefined, "");
-  mapTitle.id = "lisboa-map-title";
-  mapTitle.dataset.i18n = "mapTitle";
-  mapHeading.append(mapKicker, mapTitle);
-  const mapActions = el("div", "lisboa-map-actions");
-  const zoomOut = uiButton("−", "zoom-out", "lisboa-icon-btn");
-  zoomOut.dataset.i18nAria = "zoomOut";
-  const zoomIn = uiButton("+", "zoom-in", "lisboa-icon-btn");
-  zoomIn.dataset.i18nAria = "zoomIn";
-  const resetViewButton = uiButton("", "reset-view", "lisboa-btn lisboa-btn-ghost");
-  resetViewButton.dataset.i18n = "resetView";
-  const closeMapButton = uiButton("", "close-map", "lisboa-btn lisboa-btn-primary");
-  closeMapButton.dataset.i18n = "close";
-  mapActions.append(zoomOut, zoomIn, resetViewButton, closeMapButton);
-  mapHeader.append(mapHeading, mapActions);
-  const mapStage = el("div", "lisboa-map-stage");
-  const mapCanvas = el("canvas", "lisboa-map-canvas");
-  mapCanvas.dataset.i18nAria = "mapTitle";
-  const scaleBar = el("div", "lisboa-scale-bar");
-  const scaleLine = el("span", "lisboa-scale-line");
-  const scaleText = el("span", undefined, "");
-  scaleBar.append(scaleText, scaleLine);
-  const mapPlace = el("div", "lisboa-map-place");
-  mapPlace.hidden = true;
-  const missionPin = uiButton("", "mission-route", "lisboa-mission-pin");
-  missionPin.hidden = true;
-  mapStage.append(mapCanvas, missionPin, scaleBar, mapPlace);
-  const mapFoot = el("footer", "lisboa-map-foot");
-  const legend = el("div", "lisboa-legend");
-  const mapHint = el("p", "lisboa-map-hint");
-  mapHint.dataset.i18n = "mapHint";
-  mapFoot.append(legend, mapHint);
-  mapPanel.append(mapHeader, mapStage, mapFoot);
-  mapOverlay.append(mapPanel);
+  const {
+    mapOverlay,
+    mapPanel,
+    mapStage,
+    mapCanvas,
+    scaleLine,
+    scaleText,
+    mapPlace,
+    missionPin,
+    legend,
+  } = buildMapPanel();
 
-  // Phone.
-  const phoneOverlay = el("div", "lisboa-modal");
-  phoneOverlay.hidden = true;
-  const phone = el("section", "lisboa-phone");
-  phone.tabIndex = -1;
-  phone.setAttribute("role", "dialog");
-  phone.setAttribute("aria-modal", "true");
-  phone.setAttribute("aria-labelledby", "lisboa-phone-title");
-  const phoneTop = el("div", "lisboa-phone-top");
-  const phoneClock = el("span", "lisboa-phone-time", "");
-  const notch = el("span", "lisboa-phone-notch");
-  const battery = el("span", "lisboa-phone-battery", "100%");
-  phoneTop.append(phoneClock, notch, battery);
-  const phoneHeader = el("header", "lisboa-phone-head");
-  const phoneTitle = el("h2", undefined, "");
-  phoneTitle.id = "lisboa-phone-title";
-  phoneTitle.dataset.i18n = "phoneTitle";
-  const closePhoneButton = uiButton("×", "close-phone", "lisboa-phone-close");
-  closePhoneButton.dataset.i18nAria = "close";
-  phoneHeader.append(phoneTitle, closePhoneButton);
-  const phoneTabs = el("nav", "lisboa-phone-tabs");
-  phoneTabs.dataset.i18nAria = "phoneTitle";
-  const phoneBody = el("div", "lisboa-phone-body");
-  const phoneHome = uiButton("", "close-phone", "lisboa-phone-home");
-  phoneHome.dataset.i18nAria = "closePanel";
-  phone.append(phoneTop, phoneHeader, phoneTabs, phoneBody, phoneHome);
-  phoneOverlay.append(phone);
+  const { phoneOverlay, phone, phoneClock, phoneTabs, phoneBody } = buildPhoneShell();
 
-  // Pause.
-  const pauseOverlay = el("div", "lisboa-modal");
-  pauseOverlay.hidden = true;
-  const pauseDialog = el("section", "lisboa-dialog lisboa-pause");
-  pauseDialog.setAttribute("role", "dialog");
-  pauseDialog.setAttribute("aria-modal", "true");
-  const pauseKicker = el("p", "lisboa-kicker", "LISBOA");
-  const pauseTitle = el("h2");
-  pauseTitle.dataset.i18n = "pause";
-  const pauseSubtitle = el("p", "lisboa-muted");
-  pauseSubtitle.dataset.i18n = "pauseSubtitle";
-  const pauseMenu = el("div", "lisboa-menu");
-  const resumeButton = uiButton("", "resume", "lisboa-btn lisboa-btn-primary");
-  resumeButton.dataset.i18n = "resume";
-  const pauseMapButton = uiButton("", "open-map");
-  pauseMapButton.dataset.i18n = "map";
-  const pauseSettingsButton = uiButton("", "open-settings");
-  pauseSettingsButton.dataset.i18n = "settings";
-  const pauseCreditsButton = uiButton("", "open-credits");
-  pauseCreditsButton.dataset.i18n = "credits";
-  pauseMenu.append(resumeButton, pauseMapButton, pauseSettingsButton, pauseCreditsButton);
-  const pauseHint = el("p", "lisboa-small");
-  pauseHint.dataset.i18n = "hint";
-  pauseDialog.append(pauseKicker, pauseTitle, pauseSubtitle, pauseMenu, pauseHint);
-  pauseOverlay.append(pauseDialog);
+  const { pauseOverlay, pauseHint } = buildPauseDialog();
 
-  // Settings and credits sheet.
-  const sheetOverlay = el("div", "lisboa-modal lisboa-modal-top");
-  sheetOverlay.hidden = true;
-  const sheetDialog = el("section", "lisboa-dialog lisboa-sheet");
-  sheetDialog.tabIndex = -1;
-  sheetDialog.setAttribute("role", "dialog");
-  sheetDialog.setAttribute("aria-modal", "true");
-  sheetDialog.setAttribute("aria-labelledby", "lisboa-sheet-title");
-  const sheetHeader = el("header", "lisboa-sheet-head");
-  const sheetTitle = el("h2", undefined, "");
-  sheetTitle.id = "lisboa-sheet-title";
-  const closeSheetButton = uiButton("×", "close-sheet", "lisboa-phone-close");
-  closeSheetButton.dataset.i18nAria = "close";
-  sheetHeader.append(sheetTitle, closeSheetButton);
-  const sheetBody = el("div", "lisboa-sheet-body");
-  sheetDialog.append(sheetHeader, sheetBody);
-  sheetOverlay.append(sheetDialog);
+  const { sheetOverlay, sheetDialog, sheetTitle, sheetBody } = buildSheet();
 
   root.append(mapOverlay, phoneOverlay, pauseOverlay, sheetOverlay);
 
