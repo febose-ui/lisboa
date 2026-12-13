@@ -277,3 +277,17 @@ interval. The overlapping run is excluded from evidence. Summing per-pass
 elapsed queries is unreliable on this configuration. Take a separate whole
 frame query every fifth render, so that timing coverage rotates relative to
 the shadow cadence. Continue to show raw pass intervals and flag overruns.
+
+## 2026-12-13 · R3 radiometry
+
+The direct beam uses 30,000 lux per linear unit and an unattenuated reference
+of 103,500 lux at the zenith. These are calibration choices. The sky probe
+and vehicle paint now share a PMREM target, refreshed for half a degree of
+sun motion or a quantized weather change. The ground bounce model uses an
+approximate limestone footprint around the Praça. It does not yet sample
+every district's terrain.
+
+The scene alpha channel carries a protected light fraction for opaque lit
+materials up to the GTAO composite. Unmodified opaque fragments retain full
+protection. The grade restores opaque output alpha. The exposure meter
+smooths EV on every frame, independently of the luminance readback cadence.

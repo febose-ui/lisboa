@@ -1,3 +1,4 @@
+import { skyIrradiance } from "../../rendering/sky-irradiance";
 import { tagusHorizon } from "./tagus-horizon";
 import { DynamicSkyReflection } from "../../stubs/lisbon-reflections";
 import * as THREE from "three";
@@ -62,6 +63,7 @@ export interface TagusEnvironmentOptions {
   readonly skyRadius?: number;
   /** Clear-air haze for views that end at the currently streamed horizon. */
   readonly minimumFogDensity?: number;
+  readonly groundAlbedo?: (x: number, z: number) => number;
   readonly rain?: boolean | { readonly drops?: number; readonly radius?: number };
   readonly palette?: Partial<WaterPalette>;
 }
@@ -159,9 +161,9 @@ export class TagusEnvironment {
     this.sunLight.target = this.sunTarget;
     scene.add(this.sunLight, this.sunTarget);
 
-    this.hemisphere = new THREE.HemisphereLight("#c6d7e4", "#5a5344", 0.7);
+    this.hemisphere = new THREE.HemisphereLight(0, 0, 0);
     this.hemisphere.name = "lisbon-sky-bounce";
-    this.ambient = new THREE.AmbientLight("#20304a", 0.08);
+    this.ambient = new THREE.AmbientLight(0, 0);
     this.ambient.name = "lisbon-night-floor";
     scene.add(this.hemisphere, this.ambient);
 
@@ -334,9 +336,20 @@ export class TagusEnvironment {
     this.sunTarget.position.copy(shadowFocus);
     this.sunTarget.updateMatrixWorld();
 
-    this.hemisphere.color.copy(palette.zenith).lerp(palette.horizon, 0.55);
-    this.hemisphere.groundColor.copy(palette.ground);
-    this.hemisphere.intensity = 0.19 + 0.78 * palette.daylight + resolved.cloudCover * 0.34;
+    const energy = skyIrradiance(
+      palette.daylight,
+      resolved.cloudCover,
+      palette.sunset,
+      palette.night,
+      sun.intensity * Math.max(0, solar.direction.y),
+      this.options.groundAlbedo?.(camera.position.x, camera.position.z) ?? 0.35,
+    );
+    this.hemisphere.color
+      .copy(palette.zenith)
+      .lerp(palette.horizon, 0.45)
+      .multiplyScalar(this.dynamicIbl ? 0.25 : 1);
+    this.hemisphere.groundColor.set("#e4c799").lerp(palette.ground, 0.32);
+    this.hemisphere.intensity = energy.bounce;
     if (
       this.dynamicIbl?.update({
         zenith: palette.zenith,
@@ -351,11 +364,9 @@ export class TagusEnvironment {
       })
     )
       this.scene.environment = this.dynamicIbl.texture;
-    if (this.dynamicIbl)
-      this.scene.environmentIntensity =
-        0.018 + 0.15 * palette.daylight + 0.04 * palette.sunset - 0.014 * palette.night;
+    if (this.dynamicIbl) this.scene.environmentIntensity = energy.sky;
     this.ambient.color.set("#22334f").lerp(this.moonlitAmbient, palette.night);
-    this.ambient.intensity = 0.09 + 0.1 * palette.night;
+    this.ambient.intensity = energy.floor;
 
     this.fog.color.copy(palette.fog);
     this.fog.density = resolved.fogDensity;

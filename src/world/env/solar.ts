@@ -1,3 +1,4 @@
+import { LUX_PER_UNIT } from "../../rendering/sky-irradiance";
 import { ORIGIN } from "../../contracts";
 import type { Vec3 } from "../../contracts";
 
@@ -284,10 +285,10 @@ export function sunLight(
   // Below the horizon the disc contributes no direct light. The 1.5 degree
   // shoulder keeps civil twilight from switching off instantly.
   const daylight = smoothstep(-1.5, 6, altitudeDeg);
-  const transmission = (1 - 0.72 * cloud) * (1 - 0.4 * fog) * (1 - 0.35 * rain);
+  const transmission = (1 - 0.94 * cloud ** 1.6) * (1 - 0.4 * fog) * (1 - 0.35 * rain);
   const altitudeGain = Math.pow(clamp(sine, 0, 1), 0.42);
   return {
-    intensity: 3.45 * daylight * altitudeGain * transmission,
+    intensity: (103500 / LUX_PER_UNIT) * daylight * altitudeGain * transmission,
     color: sunColor(altitudeDeg),
     daylight: smoothstep(-8, 2, altitudeDeg),
   };

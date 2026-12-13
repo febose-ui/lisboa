@@ -44,6 +44,7 @@ let reflectionIntensity = 1;
 const reflectiveMaterials = new Set<THREE.MeshStandardMaterial>();
 
 export function setVehicleEnvironment(texture: THREE.Texture | null): void {
+  if (reflectionEnvironment === texture) return;
   reflectionEnvironment = texture;
   for (const material of reflectiveMaterials) {
     material.envMap = texture;

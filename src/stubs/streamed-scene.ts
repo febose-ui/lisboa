@@ -10,10 +10,8 @@ import { tileDistanceSquared } from "../game/active-tiles";
 import { createFrameInstallation } from "../world/streaming/frame-installation";
 import {
   Box3,
-  Color,
   Frustum,
   Group,
-  HemisphereLight,
   Matrix4,
   Vector3,
   type Camera,
@@ -185,14 +183,6 @@ export async function createStreamedScene(
   const streetLife = stonework
     ? createStreetLife(scene, terrain, roadMetadata.mappedWidths)
     : undefined;
-  // Night fill: moonlit sky above, warm sodium bounce from lamps and windows below.
-  const streetGlow = real ? new HemisphereLight("#849cce", "#ad8469", 0) : undefined;
-  const sunsetSky = new Color("#ffdfae"),
-    sunsetBounce = new Color("#ffc386");
-  if (streetGlow) {
-    streetGlow.name = "lisbon-street-glow";
-    scene.add(streetGlow);
-  }
   const buildingMaterial = buildingStyle?.material ?? createBuildingMassingMaterial();
   const distantMaterial = createBuildingMassingMaterial();
   const impostors = real ? createBuildingImpostors() : undefined;
@@ -201,6 +191,10 @@ export async function createStreamedScene(
     ? new TagusEnvironment(scene, {
         renderer,
         shadows: renderer.shadowMap.enabled,
+        groundAlbedo(x, z) {
+          const d = Math.hypot(x / 105, z / 98);
+          return 0.28 + 0.24 * Math.max(0, Math.min(1, 2 - d));
+        },
         rain: { drops: rainDrops("ultra") },
         skyRadius: 1450,
         utcOffsetHours: 1,
@@ -613,21 +607,12 @@ export async function createStreamedScene(
         if (Math.hypot(dx, dz) < 450) tile.signals.update(display);
       }
     },
-    updateBuildingLight(
-      daylight: number,
-      sunset = 0,
-      sunDirection?: { x: number; y: number; z: number },
-    ) {
+    updateBuildingLight(daylight: number, sunDirection?: { x: number; y: number; z: number }) {
       wetStreets?.update(Math.max(0, 1 - daylight) ** 2);
       if (!buildingStyle) return 0;
       buildingStyle.night.value = Math.max(0, 1 - daylight) ** 2;
       if (sunDirection)
         buildingStyle.sun.value.set(sunDirection.x, sunDirection.y, sunDirection.z).normalize();
-      if (streetGlow) {
-        streetGlow.color.set("#849cce").lerp(sunsetSky, sunset);
-        streetGlow.groundColor.set("#ad8469").lerp(sunsetBounce, sunset);
-        streetGlow.intensity = 0.43 * Math.max(0, 1 - daylight) ** 0.9 + 0.76 * sunset;
-      }
       return buildingStyle.night.value;
     },
     get revision() {

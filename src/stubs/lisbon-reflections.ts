@@ -1,3 +1,4 @@
+import { skyChanged } from "../rendering/sky-irradiance";
 import {
   DataTexture,
   EquirectangularReflectionMapping,
@@ -8,37 +9,6 @@ import {
   type Texture,
   type WebGLRenderer,
 } from "three";
-
-/** Original sky gradient for paint and glass reflections: zenith, horizon, ground. */
-export function skyGradientPixels(width = 128, height = 64): Uint8Array {
-  const zenith = [86, 135, 196];
-  const horizon = [226, 233, 236];
-  const ground = [104, 98, 88];
-  const data = new Uint8Array(width * height * 4);
-  for (let row = 0; row < height; row++) {
-    // Row 0 is the bottom of the equirectangular image (looking down).
-    const v = row / (height - 1);
-    const colour =
-      v < 0.5
-        ? mix(ground, horizon, Math.pow(v / 0.5, 6))
-        : mix(horizon, zenith, Math.pow((v - 0.5) / 0.5, 0.55));
-    for (let column = 0; column < width; column++) {
-      // A soft bright band toward the sun side keeps highlights directional.
-      const sun = Math.max(0, Math.cos(((column / width) * 2 - 0.25) * Math.PI)) ** 8;
-      const lift = v >= 0.5 ? sun * 40 * (1 - (v - 0.5) * 1.6) : 0;
-      const index = (row * width + column) * 4;
-      data[index] = Math.min(255, colour[0]! + lift);
-      data[index + 1] = Math.min(255, colour[1]! + lift * 0.95);
-      data[index + 2] = Math.min(255, colour[2]! + lift * 0.8);
-      data[index + 3] = 255;
-    }
-  }
-  return data;
-}
-
-function mix(a: number[], b: number[], t: number) {
-  return a.map((value, index) => value + (b[index]! - value) * t);
-}
 
 export interface DynamicSkyReflectionState {
   readonly zenith: { readonly r: number; readonly g: number; readonly b: number };
@@ -101,7 +71,7 @@ export function dynamicSkyGradientPixels(
   const length = Math.hypot(...state.sunDirection) || 1;
   const sun = state.sunDirection.map((value) => value / length);
   for (let row = 0; row < height; row++) {
-    const y = (row / (height - 1)) * 2 - 1;
+    const y = Math.sin(((row + 0.5) / height - 0.5) * Math.PI);
     const horizontal = Math.sqrt(Math.max(0, 1 - y * y));
     for (let column = 0; column < width; column++) {
       const theta = (column / width) * Math.PI * 2 - Math.PI;
@@ -123,8 +93,9 @@ export function dynamicSkyGradientPixels(
  * cloud and night state changes enough to alter visible ambient colour. */
 export class DynamicSkyReflection {
   private readonly generator: PMREMGenerator;
-  private target: import("three").WebGLRenderTarget | null = null;
-  private key = "";
+  private target: ReturnType<PMREMGenerator["fromEquirectangular"]> | null = null;
+  private key = -1;
+  private lastSun: readonly number[] = [];
   private disposed = false;
 
   constructor(renderer: WebGLRenderer) {
@@ -137,26 +108,28 @@ export class DynamicSkyReflection {
 
   update(state: DynamicSkyReflectionState): boolean {
     if (this.disposed) return false;
-    const key = [
-      Math.round(state.sunDirection[0] * 24),
-      Math.round(state.sunDirection[1] * 24),
-      Math.round(state.sunDirection[2] * 24),
-      Math.round(state.cloudCover * 8),
-      Math.round(state.sunset * 8),
-      Math.round(state.night * 8),
-    ].join(":");
-    if (key === this.key && this.target) return false;
+    const key =
+      Math.round(state.cloudCover * 32) +
+      64 * Math.round(state.sunset * 32) +
+      4096 * Math.round(state.night * 32);
+    if (key === this.key && this.target && !skyChanged(this.lastSun, state.sunDirection))
+      return false;
     this.key = key;
-    const source = new DataTexture(dynamicSkyGradientPixels(state), 128, 64, RGBAFormat);
+    this.lastSun = [...state.sunDirection];
+    // Three maps atan(z,x) to longitude. The gradient convention puts +Z
+    // at its centre so exchange the horizontal components for the bake.
+    const [x, y, z] = state.sunDirection;
+    const oriented: DynamicSkyReflectionState = { ...state, sunDirection: [z, y, x] };
+    const source = new DataTexture(dynamicSkyGradientPixels(oriented), 128, 64, RGBAFormat);
     source.name = `sky-gradient`;
     source.mapping = EquirectangularReflectionMapping;
     source.colorSpace = SRGBColorSpace;
     source.magFilter = LinearFilter;
     source.minFilter = LinearFilter;
     source.needsUpdate = true;
-    const next = this.generator.fromEquirectangular(source);
+    const next = this.generator.fromEquirectangular(source, this.target ?? undefined);
     source.dispose();
-    this.target?.dispose();
+    next.texture.name = "lisbon-sky-irradiance";
     this.target = next;
     return true;
   }
@@ -167,22 +140,4 @@ export class DynamicSkyReflection {
     this.target = null;
     this.generator.dispose();
   }
-}
-
-/** Prefiltered environment for the vehicle and landmark metals. */
-export function createSkyReflection(renderer: WebGLRenderer): Texture {
-  const width = 128;
-  const height = 64;
-  const source = new DataTexture(skyGradientPixels(width, height), width, height, RGBAFormat);
-  source.name = `sky-gradient`;
-  source.mapping = EquirectangularReflectionMapping;
-  source.colorSpace = SRGBColorSpace;
-  source.magFilter = LinearFilter;
-  source.minFilter = LinearFilter;
-  source.needsUpdate = true;
-  const generator = new PMREMGenerator(renderer);
-  const target = generator.fromEquirectangular(source);
-  source.dispose();
-  generator.dispose();
-  return target.texture;
 }

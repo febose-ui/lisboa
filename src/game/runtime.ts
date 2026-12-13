@@ -204,10 +204,6 @@ export async function createRuntime(options: BootOptions) {
   const starter = motorPool?.spawn(vehicleOptions);
   const motor = starter;
   const vehicle = motor ?? createFixtureVehicles(events).spawn(vehicleOptions);
-  if (real && motors) {
-    const { createSkyReflection } = await import("../stubs/lisbon-reflections");
-    motors.setVehicleEnvironment(createSkyReflection(renderer));
-  }
   const starterVisual = motors?.createVehicleVisual(vehicleOptions.type, {
     castShadow: !software,
     sedan: previewModel === "sedan",
