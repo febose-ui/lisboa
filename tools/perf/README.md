@@ -135,3 +135,13 @@ W15 needs these lead-owned changes; it edits none of them:
 3. `window.__lisboaQA.captureTopDown(bounds, { size })` as above.
 
 See `tests/e2e/README.md` for the gated Playwright checks and the exact test expectations.
+
+## Teleport streaming stress
+
+`npm run stress:teleport` expects a game server on the port selected by
+`LISBOA_PORT`/`LISBOA_ORIGIN`, performs repeated cross-city walk and drive
+teleports on the High/cinematic preset at 1920×1080, and writes
+`.cache/play/teleport-stress/teleport-stress.json`. It reports worst frame,
+p95/p99, one-percent-low fps, time to three consecutive budget frames,
+renderer memory, streaming counts and console errors. The command exits
+non-zero above a 33 ms worst frame after the explicit warm-up jump.
