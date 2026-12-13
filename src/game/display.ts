@@ -1,3 +1,4 @@
+import { GRAPHICS_PRESETS } from "./graphics-presets";
 import { CITY_CHOICES } from "../ui/play-labels";
 import { useBindings } from "../player/controls";
 import type { GameRuntime } from "./runtime";
@@ -55,6 +56,7 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
   let automatic = !explicitQuality && !software;
   const graphicsQuality = explicitQuality ?? automaticQuality(software, recommendation);
   const post = postModule?.createLisbonPost(renderer, scene, camera, graphicsQuality);
+  if (post) world?.setPreset(post.quality);
   if (post)
     window.addEventListener("pagehide", (event) => {
       if (!event.persisted) post.dispose();
@@ -69,6 +71,10 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
     const height = Math.max(1, game.clientHeight);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
+    renderScale =
+      adaptiveRenderScale *
+      manualRenderScale *
+      (post && !software ? GRAPHICS_PRESETS[post.quality].renderScale : 1);
     if (post && postModule) {
       const ratio =
         postModule.renderPixelRatio(
@@ -77,12 +83,9 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
           height,
           window.devicePixelRatio,
           software,
-        ) *
-        adaptiveRenderScale *
-        manualRenderScale;
+        ) * renderScale;
       if (ratio !== renderer.getPixelRatio()) renderer.setPixelRatio(ratio);
     }
-    renderScale = adaptiveRenderScale * manualRenderScale;
     post?.setRenderScale(renderScale);
     renderer.setSize(width, height, false);
     post?.setSize(width, height);
@@ -90,6 +93,7 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
   function setGraphicsQuality(quality: GraphicsQuality) {
     if (!post || post.quality === quality) return;
     post.setQuality(quality);
+    world?.setPreset(quality);
     scaleController.reset();
     adaptiveRenderScale = 1;
     resize();
@@ -249,6 +253,7 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
         // Keep the reduced resolution. Restoring it here would cancel the
         // benefit of dropping the costly passes on a GPU-bound machine.
         post.setQuality(fallback);
+        world?.setPreset(fallback);
         resize();
         if (graphicsMode) graphicsMode.value = fallback;
         shell?.displayQuality(fallback, false);

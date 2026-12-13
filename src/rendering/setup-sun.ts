@@ -1,6 +1,6 @@
-import { cascadedShadowPreset, createCascadedSunShadows } from "./cascaded-shadows";
+import { createCascadedSunShadows } from "./cascaded-shadows";
 import type { GameRuntime } from "../game/runtime";
-import type { ResolvedPreset } from "../game/graphics-presets";
+import { GRAPHICS_PRESETS, type ResolvedPreset } from "../game/graphics-presets";
 
 export function setupSun(
   { real, world, renderer, scene, camera, search }: GameRuntime,
@@ -11,7 +11,7 @@ export function setupSun(
       ? createCascadedSunShadows({
           scene,
           camera,
-          ...cascadedShadowPreset(quality),
+          ...GRAPHICS_PRESETS[quality].shadows,
         })
       : undefined;
   if (cascadedSun && world?.environment) {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   GRAPHICS_PRESETS,
+  streamingDistances,
   migrateGraphicsQuality,
   parseGraphicsPreset,
   presetDefinition,
@@ -37,4 +38,15 @@ describe("graphics presets", () => {
       expect(preset.shadows.cascades).toBeLessThanOrEqual(4);
     }
   });
+});
+
+it("keeps loaded detail inside the streaming and eviction radii", () => {
+  for (const id of ["low", "medium", "high", "ultra"] as const) {
+    const preset = GRAPHICS_PRESETS[id];
+    const band = streamingDistances(id);
+    expect(band.viewDistance).toEqual(preset.viewDistanceM);
+    expect(band.lod0Distance).toBeLessThan(band.viewDistance);
+    expect(band.unloadDistance).toBeGreaterThan(band.viewDistance);
+    expect(streamingDistances(id, true).viewDistance).toBeLessThan(band.viewDistance);
+  }
 });

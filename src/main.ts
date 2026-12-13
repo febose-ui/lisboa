@@ -201,7 +201,8 @@ async function boot() {
         prepareCapture: (scale) => display.preparePhotoCapture(scale),
       })
     : undefined;
-  const cascadedSun = setupSun(runtime, post?.quality ?? "medium");
+  let sunQuality = post?.quality ?? "medium";
+  let cascadedSun = setupSun(runtime, sunQuality);
   const pressed = (code: string) => Number(keys.has(code));
   let cabView = false;
   let locationTimer = 0;
@@ -1026,6 +1027,11 @@ async function boot() {
       syncTimeMode();
       lastMinutes = minutes;
       time!.textContent = `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+    }
+    if (post && sunQuality !== post.quality) {
+      cascadedSun?.dispose();
+      sunQuality = post.quality;
+      cascadedSun = setupSun(runtime, sunQuality);
     }
     const environment = world?.environment?.update(clock.state, camera);
     if (cascadedSun && world?.environment && environment) {

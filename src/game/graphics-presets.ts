@@ -26,6 +26,10 @@ export interface GraphicsPresetDefinition {
   readonly iblUpdatesPerMinute: number;
   readonly textures: { readonly size: TextureQuality; readonly anisotropy: number };
   readonly viewDistanceM: number;
+  readonly unloadDistanceM: number;
+  readonly lod0DistanceM: number;
+  readonly pixelBudget: number;
+  readonly hdr: boolean;
   readonly lodMultiplier: number;
   readonly vegetationDensity: number;
   readonly crowdDensity: number;
@@ -43,6 +47,10 @@ export const GRAPHICS_PRESETS: Readonly<
 > = Object.freeze({
   low: {
     label: "Low",
+    unloadDistanceM: 850,
+    lod0DistanceM: 230,
+    pixelBudget: 1920 * 1080,
+    hdr: false,
     renderScale: 0.8,
     maxDevicePixelRatio: 1,
     antiAliasing: "fxaa",
@@ -66,6 +74,10 @@ export const GRAPHICS_PRESETS: Readonly<
   },
   medium: {
     label: "Medium",
+    unloadDistanceM: 1070,
+    lod0DistanceM: 285,
+    pixelBudget: 4_000_000,
+    hdr: false,
     renderScale: 0.9,
     maxDevicePixelRatio: 1.35,
     antiAliasing: "smaa",
@@ -89,6 +101,10 @@ export const GRAPHICS_PRESETS: Readonly<
   },
   high: {
     label: "High",
+    unloadDistanceM: 1450,
+    lod0DistanceM: 340,
+    pixelBudget: Infinity,
+    hdr: true,
     renderScale: 1,
     maxDevicePixelRatio: 2,
     antiAliasing: "msaa-smaa",
@@ -112,6 +128,10 @@ export const GRAPHICS_PRESETS: Readonly<
   },
   ultra: {
     label: "Ultra",
+    unloadDistanceM: 1820,
+    lod0DistanceM: 390,
+    pixelBudget: Infinity,
+    hdr: true,
     renderScale: 1,
     maxDevicePixelRatio: 2,
     antiAliasing: "msaa-smaa",
@@ -150,4 +170,17 @@ export function parseGraphicsPreset(value: unknown): GraphicsPresetId | undefine
 
 export function presetDefinition(id: GraphicsPresetId): GraphicsPresetDefinition {
   return GRAPHICS_PRESETS[id === "auto" || id === "custom" ? "high" : id];
+}
+
+export const SOFTWARE_PIXEL_BUDGET = 960 * 540;
+export const SOFTWARE_DPR = 0.75;
+export const LOD_HYSTERESIS = 24;
+export function streamingDistances(quality: ResolvedPreset, software = false) {
+  const preset = GRAPHICS_PRESETS[quality];
+  return {
+    viewDistance: software ? 565 : preset.viewDistanceM,
+    unloadDistance: software ? 765 : preset.unloadDistanceM,
+    lod0Distance: software ? 230 : preset.lod0DistanceM,
+    lodHysteresis: LOD_HYSTERESIS,
+  };
 }

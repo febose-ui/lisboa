@@ -63,6 +63,11 @@ interface LoadJob {
 
 export interface StreamingChunkStreamer extends ChunkStreamer {
   readonly diagnostics: StreamerDiagnostics;
+  setDistances(next: {
+    viewDistance: number;
+    unloadDistance: number;
+    lod0Distance: number;
+  }): Promise<void>;
   /** Resolves when the current queue has drained. */
   whenIdle(): Promise<void>;
   onRequest(listener: (entry: ManifestEntry, lod: WorldLod) => void): () => void;
@@ -109,10 +114,10 @@ function candidateChunkIds(x: number, z: number): ChunkId[] {
 export function createChunkStreamer(options: ChunkStreamerOptions): StreamingChunkStreamer {
   const manifest = options.manifest;
   const loader = options.loader;
-  const viewDistance = Math.max(0, options.viewDistance ?? 480);
-  const unloadDistance = Math.max(viewDistance, options.unloadDistance ?? 700);
-  const lod0Distance = Math.max(0, options.lod0Distance ?? 320);
-  const lod1Distance = Math.max(lod0Distance, options.lod1Distance ?? 640);
+  let viewDistance = Math.max(0, options.viewDistance ?? 480);
+  let unloadDistance = Math.max(viewDistance, options.unloadDistance ?? 700);
+  let lod0Distance = Math.max(0, options.lod0Distance ?? 320);
+  let lod1Distance = Math.max(lod0Distance, options.lod1Distance ?? 640);
   const lodHysteresis = Math.max(0, options.lodHysteresis ?? 0);
   const concurrency = Math.max(1, Math.floor(options.concurrency ?? 2));
 
@@ -314,6 +319,14 @@ export function createChunkStreamer(options: ChunkStreamerOptions): StreamingChu
         queued: queue.length,
         loaded: loaded.size,
       };
+    },
+    async setDistances(next) {
+      if (disposed) return;
+      viewDistance = Math.max(0, next.viewDistance);
+      unloadDistance = Math.max(viewDistance, next.unloadDistance);
+      lod0Distance = Math.max(0, next.lod0Distance);
+      lod1Distance = Math.max(lod0Distance, options.lod1Distance ?? 640);
+      if (focus) await streamer.update(focus);
     },
     async update(nextFocus) {
       if (disposed) return;

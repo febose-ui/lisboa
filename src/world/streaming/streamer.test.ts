@@ -63,6 +63,15 @@ function streamerWith(
 }
 
 describe("ChunkStreamer", () => {
+  it("reconciles quality distances without requiring a moving focus", async () => {
+    const streamer = streamerWith(instrumented().loader);
+    await streamer.update({ x: 625, z: 625 });
+    await streamer.setDistances({ viewDistance: 100, unloadDistance: 180, lod0Distance: 70 });
+    expect(streamer.loaded.size).toBe(1);
+    await streamer.setDistances({ viewDistance: 450, unloadDistance: 700, lod0Distance: 300 });
+    expect(streamer.loaded.size).toBe(9);
+    streamer.dispose();
+  });
   it("loads only nearby tiles, nearest first, within the concurrency cap", async () => {
     const probe = instrumented();
     const streamer = streamerWith(probe.loader);

@@ -1,3 +1,8 @@
+import {
+  GRAPHICS_PRESETS,
+  streamingDistances,
+  type ResolvedPreset,
+} from "../game/graphics-presets";
 import { createStreetLighting } from "./lisbon-lamp-pools";
 import type { Wall } from "../game/wall-visibility";
 import { tileDistanceSquared } from "../game/active-tiles";
@@ -68,9 +73,10 @@ export async function createStreamedScene(
   renderer: WebGLRenderer,
   real = false,
   physics?: ReturnType<typeof createStreetPhysics>,
-  options: { quality?: string } = {},
+  options: { quality?: ResolvedPreset } = {},
 ) {
-  const textureAnisotropy = options.quality === "low" ? 4 : options.quality === "medium" ? 8 : 16;
+  let quality = options.quality ?? "high";
+  const textureAnisotropy = GRAPHICS_PRESETS[quality].textures.anisotropy;
   configureTexturePolicy({
     anisotropy: Math.min(textureAnisotropy, renderer.capabilities.getMaxAnisotropy()),
   });
@@ -142,19 +148,7 @@ export async function createStreamedScene(
           return chunk;
         }
       : loadChunk,
-    // Hardware GPUs stream farther so the skyline reads across the valley.
-    // Software rasterizers (no shadow map) keep the smaller budget.
-    ...(real
-      ? renderer.shadowMap.enabled
-        ? options.quality === "low"
-          ? { viewDistance: 650, unloadDistance: 850, lod0Distance: 230, lodHysteresis: 24 }
-          : options.quality === "medium"
-            ? { viewDistance: 790, unloadDistance: 1010, lod0Distance: 285, lodHysteresis: 24 }
-            : options.quality === "ultra"
-              ? { viewDistance: 1180, unloadDistance: 1500, lod0Distance: 390, lodHysteresis: 24 }
-              : { viewDistance: 920, unloadDistance: 1180, lod0Distance: 340, lodHysteresis: 24 }
-        : { viewDistance: 565, unloadDistance: 765, lod0Distance: 230, lodHysteresis: 24 }
-      : {}),
+    ...(real ? streamingDistances(quality, !renderer.shadowMap.enabled) : {}),
   });
   const terrain = createTerrainSampler(streamer.loaded);
   const details = real
@@ -224,8 +218,8 @@ export async function createStreamedScene(
     // main.ts re-renders it every 24 m of camera travel.
     const shadow = environment.sunLight.shadow;
     shadow.mapSize.set(
-      options.quality === "ultra" ? 4096 : 3072,
-      options.quality === "ultra" ? 4096 : 3072,
+      GRAPHICS_PRESETS[quality].shadows.mapSize,
+      GRAPHICS_PRESETS[quality].shadows.mapSize,
     );
     shadow.camera.left = shadow.camera.bottom = -140;
     shadow.camera.right = shadow.camera.top = 140;
@@ -562,6 +556,20 @@ export async function createStreamedScene(
   }
   return {
     paceInstallation: frameInstallation.enable,
+    setPreset(next: ResolvedPreset) {
+      if (!real || next === quality) return;
+      quality = next;
+      const anisotropy = Math.min(
+        GRAPHICS_PRESETS[next].textures.anisotropy,
+        renderer.capabilities.getMaxAnisotropy(),
+      );
+      configureTexturePolicy({ anisotropy });
+      if (groundDetail && renderer.shadowMap.enabled) {
+        groundDetail.anisotropy = anisotropy;
+        groundDetail.needsUpdate = true;
+      }
+      void streamer.setDistances(streamingDistances(next, !renderer.shadowMap.enabled));
+    },
     streamer,
     terrain,
     details,

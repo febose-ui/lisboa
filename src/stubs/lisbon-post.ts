@@ -1,3 +1,4 @@
+import { GRAPHICS_PRESETS, SOFTWARE_PIXEL_BUDGET, SOFTWARE_DPR } from "../game/graphics-presets";
 import { renderProfile } from "../rendering/render-profile";
 import { beginRenderFrame } from "../rendering/frame-counts";
 import type { Camera, Scene, WebGLRenderer } from "three";
@@ -9,15 +10,6 @@ export type GraphicsQuality = import("../game/graphics-presets").ResolvedPreset;
 
 export { migrateGraphicsQuality as parseGraphicsQuality } from "../game/graphics-presets";
 
-const PIXEL_BUDGET = {
-  low: 1920 * 1080,
-  medium: 4_000_000,
-  high: Infinity,
-  ultra: Infinity,
-};
-const MAX_DPR = { low: 1.25, medium: 1.5, high: 2, ultra: 2 };
-const SOFTWARE_PIXEL_BUDGET = 960 * 540;
-
 /** Limit the 3D framebuffer independently of the page's full-resolution UI. */
 export function renderPixelRatio(
   quality: GraphicsQuality,
@@ -26,9 +18,13 @@ export function renderPixelRatio(
   deviceRatio: number,
   software: boolean,
 ) {
-  const budget = software ? SOFTWARE_PIXEL_BUDGET : PIXEL_BUDGET[quality];
+  const budget = software ? SOFTWARE_PIXEL_BUDGET : GRAPHICS_PRESETS[quality].pixelBudget;
   const budgetRatio = Math.sqrt(budget / Math.max(1, width * height));
-  return Math.min(deviceRatio, software ? 0.75 : MAX_DPR[quality], budgetRatio);
+  return Math.min(
+    deviceRatio,
+    software ? SOFTWARE_DPR : GRAPHICS_PRESETS[quality].maxDevicePixelRatio,
+    budgetRatio,
+  );
 }
 
 /** Every hardware preset uses the post pipeline for at least FXAA. Fast keeps

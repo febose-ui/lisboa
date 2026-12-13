@@ -19,13 +19,6 @@ export interface CascadedSunOptions {
   readonly distanceM: number;
 }
 
-export function cascadedShadowPreset(quality: string) {
-  if (quality === "low") return { cascades: 2, mapSize: 1024, distanceM: 220 };
-  if (quality === "medium") return { cascades: 3, mapSize: 1280, distanceM: 380 };
-  if (quality === "ultra") return { cascades: 4, mapSize: 2048, distanceM: 900 };
-  return { cascades: 4, mapSize: 1536, distanceM: 650 };
-}
-
 function shadowedMaterials(value: unknown): Material[] {
   if (!value || typeof value !== "object") return [];
   if (Array.isArray(value)) return value.flatMap(shadowedMaterials);
@@ -68,7 +61,7 @@ export function createCascadedSunShadows(options: CascadedSunOptions) {
   csm.fade = true;
   csm.updateFrustums();
   type Compile = Material["onBeforeCompile"];
-  const originals = new WeakMap<Material, Compile>();
+  const originals = new Map<Material, Compile>();
   const configured = new WeakSet<Material>();
 
   function setupMaterial(material: Material) {
@@ -187,7 +180,10 @@ export function createCascadedSunShadows(options: CascadedSunOptions) {
     },
     dispose() {
       csm.remove();
+      for (const light of csm.lights) light.shadow.dispose();
       csm.dispose();
+      for (const [material, original] of originals) material.onBeforeCompile = original;
+      originals.clear();
     },
   };
 }

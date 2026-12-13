@@ -1,3 +1,4 @@
+import { GRAPHICS_PRESETS } from "../game/graphics-presets";
 import { renderProfile } from "../rendering/render-profile";
 import { markSceneComplete } from "../rendering/frame-counts";
 import {
@@ -168,7 +169,7 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
           samples: 16,
         });
         ao.blendIntensity = 1.0;
-        ao.enabled = quality === "high" || quality === "ultra";
+        ao.enabled = GRAPHICS_PRESETS[quality].ambientOcclusion.mode !== "off";
         composer.insertPass(timed("ao", ao), 2);
         resizeOcclusion();
       }
@@ -187,7 +188,8 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
     // The denoised lighting term is low frequency. Keep full resolution for
     // scene colour, depth, silhouettes and morphological edge detection.
     const { width, height } = composer.renderTarget2;
-    ao?.setSize(Math.max(1, Math.round(width * 0.55)), Math.max(1, Math.round(height * 0.55)));
+    const scale = GRAPHICS_PRESETS[quality].ambientOcclusion.resolution;
+    ao?.setSize(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)));
   }
 
   function syncAntiAliasing() {
@@ -199,7 +201,11 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
     }
     if (smaa) smaa.enabled = spec.smaa;
     fxaa.enabled = spec.fxaa || (spec.smaa && !smaa);
-    if ((spec.smaa || quality === "high" || quality === "ultra") && !pending && (!smaa || !ao))
+    if (
+      (spec.smaa || GRAPHICS_PRESETS[quality].ambientOcclusion.mode !== "off") &&
+      !pending &&
+      (!smaa || !ao)
+    )
       void loadCinematicPasses().catch((error: unknown) =>
         console.warn("Cinematic passes could not load", error),
       );
@@ -228,7 +234,7 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
     setQuality(next: GraphicsQuality) {
       quality = next;
       if (!antiAliasingOverridden) antiAliasingMode = defaultAntiAliasingMode(next);
-      const cinematic = next === "high" || next === "ultra";
+      const cinematic = GRAPHICS_PRESETS[next].hdr;
       const display = composer.renderTarget1;
       const type = cinematic ? HalfFloatType : UnsignedByteType;
       if (display.texture.type !== type) {
@@ -238,7 +244,10 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
       }
       composer.writeBuffer = display;
       composer.readBuffer = composer.renderTarget2;
-      if (ao) ao.enabled = cinematic;
+      if (ao) {
+        ao.enabled = GRAPHICS_PRESETS[next].ambientOcclusion.mode !== "off";
+        resizeOcclusion();
+      }
       syncAntiAliasing();
     },
     setAntiAliasing(next?: AntiAliasingMode) {
@@ -261,7 +270,7 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
     },
     /** `night` is 0 in daylight and 1 at full night; it lifts the lamp and window bloom. */
     render(night: number, wetness = 0) {
-      bloom.enabled = quality === "high" || quality === "ultra" || night > 0.05 || wetness > 0.25;
+      bloom.enabled = GRAPHICS_PRESETS[quality].bloom;
       bloom.strength = 0.16 + 0.3 * night + 0.1 * wetness;
       bloom.threshold = 0.9 - 0.18 * night;
       const look = COLOUR_LOOKS[colourLook];
@@ -278,9 +287,14 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
         Math.min(adaptationMax, eyeAdaptation.exposure / 1.1),
       );
       renderer.toneMappingExposure = baseExposure * adaptation * exposureOffset;
-      composer.render();
-      renderer.toneMappingExposure = baseExposure;
-      if (++luminanceFrame % 15 === 0 && !readingLuminance) {
+      // Only a sampled frame needs the full log-luminance reduction chain.
+      luminanceProbe.enabled = ++luminanceFrame % 15 === 0 && !readingLuminance;
+      try {
+        composer.render();
+      } finally {
+        renderer.toneMappingExposure = baseExposure;
+      }
+      if (luminanceProbe.enabled) {
         readingLuminance = true;
         const now = performance.now();
         const deltaSeconds = Math.min(1, Math.max(0.001, (now - lastLuminanceAt) / 1000));
