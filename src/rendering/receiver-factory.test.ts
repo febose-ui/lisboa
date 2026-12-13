@@ -10,7 +10,7 @@ import {
   ShaderLib,
 } from "three";
 import { receiverFactory } from "./receiver-factory";
-import { sunFilter, penumbraScale } from "./soft-sun";
+import { sunFilter, penumbraScale, vogelOffsets } from "./soft-sun";
 
 it("registers streamed and replaced receivers once and releases disposed materials", () => {
   const draw = vi.fn();
@@ -42,4 +42,18 @@ it("uses depth sampling for contact hardening and leaves comparison sampling int
   expect(sunFilter(source, true, false)).toContain("float blocker");
   expect(sunFilter(source, false, false)).toContain("#include <shadowmap_pars_fragment>");
   expect(penumbraScale(0.125, 2000)).toBeCloseTo(penumbraScale(0.25, 2000) * 2);
+});
+
+it("preserves the original blocker and filter positions under texel jitter", () => {
+  for (const phase of [0, 1.57]) {
+    const offsets = vogelOffsets(phase);
+    expect(offsets).toHaveLength(16);
+    offsets.forEach(([x, y], i) => {
+      const jitter = 4.93;
+      const theta = jitter + phase + i * 2.39996323;
+      const r = Math.sqrt((i + 0.5) / 16);
+      expect(x * Math.cos(jitter) - y * Math.sin(jitter)).toBeCloseTo(r * Math.cos(theta), 8);
+      expect(x * Math.sin(jitter) + y * Math.cos(jitter)).toBeCloseTo(r * Math.sin(theta), 8);
+    });
+  }
 });
