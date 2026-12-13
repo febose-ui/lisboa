@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
-import { GpuTimer, gpuStatistics } from "./gpu-timer";
+import { GpuTimer, exclusiveGpuTiming, gpuStatistics, rendererName } from "./gpu-timer";
 
-function device() {
+function device(exclusive = true) {
   const state = { available: false, disjoint: false };
   const gl = {
     getExtension: () => ({ TIME_ELAPSED_EXT: 1, GPU_DISJOINT_EXT: 2 }),
@@ -18,7 +18,11 @@ function device() {
       return 1250000;
     }),
   };
-  return { gl, state, timer: new GpuTimer(gl as unknown as WebGL2RenderingContext, 3, 2) };
+  return {
+    gl,
+    state,
+    timer: new GpuTimer(gl as unknown as WebGL2RenderingContext, 3, 2, exclusive),
+  };
 }
 it("averages intermittent passes over complete frames", () => {
   expect(gpuStatistics([{ shadow: 2, scene: 4 }, { scene: 6 }, { frame: 5 }])).toEqual({
@@ -84,4 +88,38 @@ it("keeps whole frames separate from pass queries", () => {
   state.available = true;
   timer.beginFrame();
   expect(timer.snapshot()).toMatchObject({ totalMs: 1.25, frames: 0, totalFrames: 1, passes: {} });
+});
+
+it("distrusts inclusive Metal spans for budget control but keeps them for profiling", () => {
+  expect(
+    exclusiveGpuTiming("ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"),
+  ).toBe(false);
+  expect(exclusiveGpuTiming("ANGLE (NVIDIA, Vulkan 1.3 NVIDIA GeForce RTX 4070)")).toBe(true);
+  expect(exclusiveGpuTiming("")).toBe(true);
+  for (const exclusive of [true, false]) {
+    const { timer, state } = device(exclusive);
+    timer.beginFrame(true);
+    timer.switchTo("opaque");
+    timer.endFrame();
+    state.available = true;
+    timer.beginFrame(true);
+    expect(timer.recentFrameMs()).toBe(1.25);
+    expect(timer.budgetFrameMs()).toBe(exclusive ? 1.25 : null);
+    expect(timer.snapshot().exclusive).toBe(exclusive);
+  }
+});
+
+it("reads the unmasked renderer and tolerates its absence", () => {
+  const gl = (info: object | null, value: unknown) =>
+    ({ getExtension: () => info, getParameter: () => value }) as unknown as WebGL2RenderingContext;
+  expect(rendererName(gl({ UNMASKED_RENDERER_WEBGL: 7 }, "ANGLE Metal"))).toBe("ANGLE Metal");
+  expect(rendererName(gl(null, "x"))).toBe("");
+  expect(
+    rendererName({
+      getExtension: () => {
+        throw Error("lost");
+      },
+      getParameter: () => "",
+    } as unknown as WebGL2RenderingContext),
+  ).toBe("");
 });

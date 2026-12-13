@@ -90,7 +90,7 @@ export function createLisbonPost(
 
   return {
     get gpuMs() {
-      return (profile?.gpu ?? timer)?.recentFrameMs() ?? null;
+      return (profile?.gpu ?? timer)?.budgetFrameMs() ?? null;
     },
     get quality() {
       return quality;

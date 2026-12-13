@@ -19,6 +19,29 @@ type Sample = Record<string, number>;
 type Interval = { name: string; query: WebGLQuery };
 type Batch = { intervals: Interval[]; valid: boolean };
 
+/**
+ * ANGLE's Metal backend resolves TIME_ELAPSED from command-buffer spans. An 8x8
+ * draw issued after a full-screen pass inherits that pass's duration, and whole
+ * frames read at or above the vsync interval while every deadline is met (see
+ * docs/perf/r1-query-calibration.json). Such readings remain useful as relative
+ * profiler data but must not drive budgets, resolution or preset choice.
+ */
+export function exclusiveGpuTiming(renderer: string) {
+  return !/ANGLE\b.*\bMetal\b/i.test(renderer);
+}
+
+export function rendererName(gl: Pick<WebGL2RenderingContext, "getExtension" | "getParameter">) {
+  try {
+    const info = gl.getExtension("WEBGL_debug_renderer_info") as {
+      UNMASKED_RENDERER_WEBGL: number;
+    } | null;
+    const name: unknown = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : undefined;
+    return typeof name === "string" ? name : "";
+  } catch {
+    return "";
+  }
+}
+
 export function gpuStatistics(samples: readonly Sample[]) {
   // Metal can charge several queries for the same command buffer. Measure
   // whole frames independently rather than treating those intervals as additive.
@@ -54,12 +77,16 @@ export class GpuTimer {
   private wholeFrame = false;
   private allocated = 0;
   private disposed = false;
+  /** False when the backend reports inclusive command-buffer spans. */
+  readonly exclusive: boolean;
   constructor(
     private readonly gl: QueryDevice,
     private readonly capacity = 256,
     private readonly windowSize = 120,
+    exclusive = exclusiveGpuTiming(rendererName(gl)),
   ) {
     this.extension = gl.getExtension("EXT_disjoint_timer_query_webgl2");
+    this.exclusive = exclusive;
   }
   get supported() {
     return Boolean(this.extension) && !this.disposed;
@@ -133,9 +160,14 @@ export class GpuTimer {
     }
     return count ? total / count : null;
   }
+  /** Whole-frame GPU time fit for budget control, or null when it cannot be trusted. */
+  budgetFrameMs() {
+    return this.exclusive ? this.recentFrameMs() : null;
+  }
   snapshot() {
     return {
       status: !this.supported ? "unavailable" : this.history.length ? "ready" : "pending",
+      exclusive: this.exclusive,
       ...gpuStatistics(this.history),
     };
   }

@@ -69,7 +69,12 @@ export async function benchmarkGraphics(
         } else gpu?.reset();
         prior = time;
       }
-      samples.push({ id, frameMs, submitMs, gpuMs: gpu?.snapshot().totalMs ?? null });
+      samples.push({
+        id,
+        frameMs,
+        submitMs,
+        gpuMs: gpu?.exclusive ? (gpu.snapshot().totalMs ?? null) : null,
+      });
     }
     return { samples, preset: chooseMeasuredPreset(samples) };
   } finally {
