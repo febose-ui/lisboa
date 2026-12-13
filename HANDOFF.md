@@ -209,3 +209,48 @@ library. Damage puffs now use procedural sprite alpha. At bb1b4cb
 `npm run build` on the same host completed the Vite step in 32.89 s,
 including 30.7 s preparing output. The entry was 121.48 kB or 44.90 kB
 gzipped. This build duration is unrelated to startup time.
+
+## 2026-12-13 · Timer trust, fenced timing, trees and the exposure stall
+
+Commits f426331 to 3bd0074.
+
+- **Timer trust (R2.4, f426331).** ANGLE Metal timer queries report inclusive
+  command-buffer spans, so they were driving the High resolution scale down to
+  0.6. They no longer feed resolution or preset control. See
+  `src/rendering/gpu-timer.ts` (`exclusiveGpuTiming`) and DECISIONS.md.
+- **Fenced pass timing (R1.1, 18c7f46 and 9d8b9ba).** `FencedTimer` drains the
+  queue at each pass boundary with a one-pixel readback and subtracts an empty
+  round trip. `capture.mjs` takes a 60-frame fenced window after the
+  frame-time sample whenever the queries are inclusive.
+- **R0 baselines (08012ab).** `docs/perf/r0-baseline-*.json` and the four
+  contact sheets were rebuilt from the original renderer at 5a7779a.
+- **Trees (R9.2, cbfe89b).** A new bark and foliage atlas, alpha-cut spray
+  cards around a lit crown volume, and foliage wind. See
+  `docs/screenshots/rev/R9/compare.jpg`.
+- **CPU profiles (R1.2, 43b72bf).** `capture.mjs --cpu-profile=<ms>` writes
+  `<view>.cpuprofile`. Summarise one with
+  `node tools/perf/cpu-hotspots.mjs <file> --top=N`.
+- **Exposure stall (R14.1, 3bd0074).** The profiles showed `getBufferSubData`
+  at 13.3–13.7 % of main-thread samples. Its only caller was the luminance
+  readback, and each call stalled 37–44 ms (median) about every 325 ms.
+  Exposure now adapts on the GPU in a one-pixel ping-pong target, and the
+  graded output samples it before the tone curve. Nothing is read back.
+
+Measurement: Apple M4, Chromium 159.0.8154.6 ANGLE Metal, High, 1920×1080,
+DPR 1. Unminified build of the tree (`npx vite build --minify false --outDir
+.cache/dist-prof`), run with `LISBOA_PORT=5291 node .cache/serial.mjs
+.cache/dist-prof .cache/prof2 high praca-overview,alfama-lane --cpu-profile=4000`.
+The 1-minute load average was 7.1 after. Before is the same command on
+cbfe89b.
+
+| View           | Commit  | p95 ms | p99 ms | >33 ms frames | Render scale | CPU work p95 ms | getBufferSubData |
+| -------------- | ------- | -----: | -----: | ------------: | -----------: | --------------: | ---------------: |
+| praca-overview | cbfe89b |   50.0 |   66.7 |            84 |         0.75 |            15.8 |           13.7 % |
+| praca-overview | 3bd0074 |   33.3 |   33.4 |            16 |         1.00 |             4.3 |             none |
+| alfama-lane    | cbfe89b |   50.0 |   66.8 |            83 |         0.75 |            15.3 |           13.3 % |
+| alfama-lane    | 3bd0074 |   33.3 |   33.4 |            38 |         1.00 |             6.5 |             none |
+
+Mean frame luminance moved from 151.4 to 156.3 (praca) and from 134.3 to
+133.7 (alfama), so the exposure is equivalent. The main thread is now
+73–78 % idle. The remaining 33 ms frames are therefore not caused by
+main-thread JavaScript; the next step is to look at GPU and compositor pacing.
