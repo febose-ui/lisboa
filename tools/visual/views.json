@@ -570,8 +570,9 @@
     "hour": 22,
     "weather": "rain",
     "drive": true,
-    "eye": [-126.8, 1.2, -284.8],
-    "look": [-126.29, 0.75, -290.25]
+    "carRelative": true,
+    "eye": [2.4, 1.08, 4.65],
+    "look": [0, 0.82, 0]
   },
   {
     "name": "title-screen",

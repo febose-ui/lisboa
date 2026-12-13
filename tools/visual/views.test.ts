@@ -16,3 +16,10 @@ it("keeps the fixed-view catalogue unique and reproducible", () => {
     } else expect(view.action).toBeTruthy();
   }
 });
+
+it("frames the wet hero car relative to its safe landing", () => {
+  const car = views.find((view) => view.name === "car-night-rain");
+  expect(car).toMatchObject({ kind: "scene", drive: true, carRelative: true, weather: "rain" });
+  expect(Math.hypot(...car!.eye!)).toBeLessThan(6);
+  expect(Math.hypot(...car!.look!)).toBeLessThan(1);
+});

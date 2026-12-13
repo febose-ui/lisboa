@@ -135,8 +135,22 @@ async function placeSceneView(page, view) {
     qa.freeze(true);
     if (spec.weather) qa.setWeather(spec.weather);
     if (spec.hour !== undefined) qa.setHour(spec.hour);
-    if (spec.x !== undefined && spec.z !== undefined)
-      await qa.teleport(spec.x, spec.z, spec.heading ?? 0, Boolean(spec.drive));
+    const landing =
+      spec.x !== undefined && spec.z !== undefined
+        ? await qa.teleport(spec.x, spec.z, spec.heading ?? 0, Boolean(spec.drive))
+        : undefined;
+    if (spec.carRelative) {
+      if (!landing || !spec.drive) throw Error("Car framing needs a driving landing");
+      // A blocked requested position can snap to either side of the street.
+      // Anchor both camera points to that same safe road surface.
+      const ground = qa.height(landing.x, landing.z);
+      if (!Number.isFinite(ground)) throw Error("Missing road elevation for car framing");
+      const relative = ([x, y, z]) => [landing.x + x, ground + y, landing.z + z];
+      const from = relative(spec.eye),
+        to = relative(spec.look);
+      await qa.view(from, to);
+      return { from, to, landing };
+    }
     const point = ([x, lift, z]) => [x, (qa.height(...(spec.groundAt ?? [x, z])) ?? 0) + lift, z];
     let eye = spec.eye,
       look = spec.look;
