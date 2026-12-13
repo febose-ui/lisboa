@@ -1,5 +1,6 @@
 import { DEFAULT_BINDINGS, readBindings, type Bindings } from "../player/controls";
 import type { ColourLookName } from "../game/colour-grade";
+import type { AntiAliasingMode } from "../game/graphics-presets";
 export type GameLanguage = "en" | "pt-PT";
 export type GameQuality = "ultra" | "cinematic" | "balanced" | "fast";
 
@@ -22,6 +23,7 @@ export interface GameSettings {
   readonly renderScale: number;
   readonly brightness: number;
   readonly colourLook: ColourLookName;
+  readonly antiAliasing: "auto" | AntiAliasingMode;
   readonly sensitivity: number;
   readonly deadzone: number;
   readonly invertY: boolean;
@@ -48,6 +50,7 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   renderScale: 1,
   brightness: 1,
   colourLook: "lisboa",
+  antiAliasing: "auto",
   sensitivity: 1,
   deadzone: 0.18,
   invertY: false,
@@ -105,6 +108,15 @@ export function readPreferences(
       value.colourLook === "lisboa"
         ? value.colourLook
         : defaults.colourLook,
+    antiAliasing:
+      value.antiAliasing === "off" ||
+      value.antiAliasing === "fxaa" ||
+      value.antiAliasing === "smaa" ||
+      value.antiAliasing === "msaa-smaa" ||
+      value.antiAliasing === "taa" ||
+      value.antiAliasing === "auto"
+        ? value.antiAliasing
+        : defaults.antiAliasing,
     sensitivity: finiteSetting(value.sensitivity, defaults.sensitivity, 0.25, 2.5),
     deadzone: finiteSetting(value.deadzone, defaults.deadzone, 0.05, 0.45),
     invertY: typeof value.invertY === "boolean" ? value.invertY : defaults.invertY,

@@ -1,5 +1,6 @@
 import type { Camera, Scene, WebGLRenderer } from "three";
 import type { ColourLookName } from "../game/colour-grade";
+import type { AntiAliasingMode } from "../game/graphics-presets";
 import type { createPostPipeline } from "./lisbon-post-pipeline";
 
 export type GraphicsQuality = "ultra" | "cinematic" | "balanced" | "fast";
@@ -58,6 +59,7 @@ export function createLisbonPost(
   let exposureOffset = 1;
   let colourLook: ColourLookName = "lisboa";
   let currentRenderScale = 1;
+  let antiAliasing: "auto" | AntiAliasingMode = "auto";
 
   function configure() {
     pipeline?.setQuality(quality);
@@ -71,6 +73,7 @@ export function createLisbonPost(
         pipeline.setExposureOffset(exposureOffset);
         pipeline.setColourLook(colourLook);
         pipeline.setRenderScale(currentRenderScale);
+        pipeline.setAntiAliasing(antiAliasing === "auto" ? undefined : antiAliasing);
         configure();
       })
       .catch((error: unknown) => console.warn("Graphics passes could not load", error))
@@ -107,6 +110,10 @@ export function createLisbonPost(
     setRenderScale(next: number) {
       currentRenderScale = Math.max(0.5, Math.min(1.5, next));
       pipeline?.setRenderScale(currentRenderScale);
+    },
+    setAntiAliasing(next: "auto" | AntiAliasingMode) {
+      antiAliasing = next;
+      pipeline?.setAntiAliasing(next === "auto" ? undefined : next);
     },
     setSize(nextWidth: number, nextHeight: number) {
       width = nextWidth;

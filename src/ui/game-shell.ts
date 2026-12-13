@@ -32,6 +32,9 @@ export const WORDS: Readonly<Record<string, Copy>> = {
   renderScale: ["Render scale", "Escala de renderização"],
   brightness: ["Brightness", "Brilho"],
   colourLook: ["Colour look", "Cor cinematográfica"],
+  antiAliasing: ["Anti-aliasing", "Anti-aliasing"],
+  aaAuto: ["Automatic", "Automático"],
+  aaOff: ["Off", "Desligado"],
   lookLisboa: ["Lisboa", "Lisboa"],
   lookNatural: ["Natural", "Natural"],
   lookGolden: ["Golden", "Dourado"],
@@ -116,6 +119,7 @@ export function createGameShell(options: Options) {
           <label><span data-copy="volume"></span><input name="volume" type="range" min="0" max="1" step="0.01"></label>
           <label><span data-copy="renderScale"></span><input name="renderScale" type="range" min="0.5" max="1" step="0.01"></label>
           <label><span data-copy="brightness"></span><input name="brightness" type="range" min="0.75" max="1.25" step="0.01"></label>
+          <label><span data-copy="antiAliasing" id="aa-label"></span><select name="antiAliasing" aria-labelledby="aa-label"><option value="auto" data-copy="aaAuto"></option><option value="off" data-copy="aaOff"></option><option value="fxaa">FXAA</option><option value="smaa">SMAA</option><option value="msaa-smaa">MSAA + SMAA</option><option value="taa">TAA</option></select></label>
           <label><span data-copy="colourLook" id="colour-look-label"></span><select name="colourLook" aria-labelledby="colour-look-label"><option value="lisboa" data-copy="lookLisboa"></option><option value="natural" data-copy="lookNatural"></option><option value="golden" data-copy="lookGolden"></option><option value="noir-night" data-copy="lookNoir"></option></select></label>
           <label><span data-copy="sensitivity"></span><input name="sensitivity" type="range" min="0.25" max="2.5" step="0.05"></label>
           <label><span data-copy="deadzone"></span><input name="deadzone" type="range" min="0.05" max="0.45" step="0.01"></label>
