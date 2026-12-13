@@ -145,6 +145,7 @@ async function placeSceneView(page, view) {
   const camera = await page.evaluate(async (spec) => {
     const qa = window.__lisboaQA;
     qa.freeze(true);
+    await qa.view(null);
     if (spec.weather) qa.setWeather(spec.weather);
     if (spec.hour !== undefined) qa.setHour(spec.hour);
     const landing =
@@ -224,7 +225,8 @@ async function clearUi(page) {
 async function applyWorldState(page, view) {
   await page.evaluate(async (spec) => {
     const qa = window.__lisboaQA;
-    qa.freeze(false);
+    // Pin requested chase velocity before the warm-up runs physics.
+    qa.freeze(Boolean(spec.speedKmh));
     if (spec.weather) qa.setWeather(spec.weather);
     if (spec.hour !== undefined) qa.setHour(spec.hour);
     if (spec.x !== undefined && spec.z !== undefined)
@@ -235,8 +237,7 @@ async function applyWorldState(page, view) {
         spec.action === "hud-driving",
         (spec.speedKmh ?? 0) / 3.6,
       );
-    if (spec.speedKmh) qa.freeze(true);
-    qa.view(null);
+    await qa.view(null);
   }, view);
   await settle(page);
 }
