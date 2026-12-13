@@ -333,6 +333,15 @@ describe("VehicleSystem lifecycle and reporting", () => {
 });
 
 describe("original vehicle visuals", () => {
+  it("aligns a moving QA reset with the car and defaults to rest", () => {
+    const { vehicle } = rig();
+    const position = { x: 0, y: 0, z: 0 };
+    vehicle.reset(position, 1.3, 80 / 3.6);
+    expect(vehicle.state.speedMps).toBeCloseTo(80 / 3.6, 4);
+    vehicle.reset(position, 1.3);
+    expect(vehicle.state.speedMps).toBe(0);
+  });
+
   it("builds an original low-poly hatchback", () => {
     const visual = visualOf("hatchback");
     const { meshes, triangles } = metrics(visual);

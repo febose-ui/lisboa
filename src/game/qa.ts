@@ -129,8 +129,9 @@ export function installQA(
       weather?.setMode(mode);
     },
     /** Streams the destination, then places the player (and car when driving). */
-    async teleport(x: number, z: number, heading = 0, drive = false) {
-      if (![x, z, heading].every(Number.isFinite)) throw new Error("teleport needs finite x, z");
+    async teleport(x: number, z: number, heading = 0, drive = false, speedMps = 0) {
+      if (![x, z, heading, speedMps].every(Number.isFinite))
+        throw new Error("teleport needs finite x, z");
       play.travelling = true;
       try {
         await streamer.update({ x, z });
@@ -142,7 +143,8 @@ export function installQA(
       if (!safe) throw new Error("No clear ground near the requested location");
       play.lastStreamFocus = safe.position;
       if (drive && !play.vehicle.state.driverId) play.vehicle.enter("player");
-      if (play.vehicle.state.driverId === "player") play.motor?.reset(safe.position, safe.heading);
+      if (play.vehicle.state.driverId === "player")
+        play.motor?.reset(safe.position, safe.heading, speedMps);
       else player.teleport(safe.position, safe.heading);
       if (chase) chase.yaw = safe.heading;
       return {

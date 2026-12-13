@@ -78,7 +78,7 @@ export interface VehicleHandle extends Vehicle {
   damage(amount: number): number;
   repair(): void;
   /** Teleports the chassis and clears its velocity. `position` is a ground point. */
-  reset(position: Vec3, heading: number): void;
+  reset(position: Vec3, heading: number, speedMps?: number): void;
 }
 
 export interface VehicleInternals {
@@ -412,14 +412,17 @@ export class RapierVehicle implements VehicleHandle {
     this.emitState();
   }
 
-  reset(position: Vec3, heading: number): void {
+  reset(position: Vec3, heading: number, speedMps = 0): void {
     if (this.disposedFlag) return;
     this.body.setTranslation(
       { x: position.x, y: position.y + this.spec.rideHeight, z: position.z },
       true,
     );
     this.body.setRotation(quaternionFromYaw(heading), true);
-    this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    this.body.setLinvel(
+      scaleVector(forwardFromRotation(quaternionFromYaw(heading)), speedMps),
+      true,
+    );
     this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
     this.inputs = NEUTRAL_INPUTS;
     this.beforeWorldStep = undefined;

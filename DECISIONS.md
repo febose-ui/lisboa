@@ -253,3 +253,18 @@ Copernicus and municipal-source attribution. A network regeneration was started
 first, but was still in Overpass acquisition after about twenty minutes; visual
 verification was the critical path. This choice does not alter source data,
 missions or generated-pack provenance.
+
+## 2026-12-13 · R0 fixed-view repeatability
+
+Two independent dev boots of the R0.6 capture rig on 422c5cb plus the rig changes,
+Apple M4, Chromium 159.0.8154.6 ANGLE Metal, High 1920×1080, LISBOA_PORT=5291.
+Ran `node tools/visual/capture.mjs .cache/repeat1 --only=praca-overview,hero-car-wheel,hero-car-interior,chase-80,settings-controls,motorbike-close`
+and `node tools/visual/capture.mjs .cache/repeat2 --only=praca-overview,hero-car-interior`.
+Compared just Praça (the interior framing changed) with
+`npm run vis:sheet -- .cache/noise-a .cache/repeat2 .cache/noise` after copying
+the first Praça PNG to .cache/noise-a. The diff-math comparison after JPEG
+normalisation and half-size sampling gave correlation 0.99923734, luma mean
+absolute difference 0.79746, RGB mean absolute difference 0.85408 and changed
+pixel fraction 0.006447. The exact values are in tools/visual/thresholds.json.
+This is one reference pair. Different weather, moving UI and other presets still
+need independent checks before setting final tolerances.

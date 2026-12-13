@@ -35,3 +35,8 @@ and an abrupt change in paving detail across the road. The car's rear lights
 look flat, the rear bumper is angular and the door reflections form long
 triangles. Both captures include a permanent keyboard strip. Local originals
 are under `.cache/before/`.
+
+R0.6: the first interior framing intersected a passenger's head. The revised
+view shows the dash and steering wheel, which need dimensional detail. The
+wheel close-up shows the caliper but angular arches. The chase test reads
+80 km/h at the frozen physics pose and still shows the interaction hint.

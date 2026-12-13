@@ -412,6 +412,163 @@
     "look": [-378, 2.3, -348]
   },
   {
+    "name": "praca-sunrise-fog",
+    "kind": "scene",
+    "x": -11,
+    "z": 34,
+    "heading": 0.135,
+    "hour": 6.5,
+    "weather": "fog",
+    "eye": [38, 8.5, 108],
+    "look": [-10, 4.2, 5]
+  },
+  {
+    "name": "cais-sodre-noon",
+    "kind": "scene",
+    "x": -760,
+    "z": 300,
+    "heading": 0.2,
+    "hour": 12,
+    "weather": "clear",
+    "eye": [-710, 5.5, 315],
+    "look": [-930, 0.2, 520]
+  },
+  {
+    "name": "tagus-sunset",
+    "kind": "scene",
+    "x": -760,
+    "z": 300,
+    "heading": 0.2,
+    "hour": 19.75,
+    "weather": "clear",
+    "eye": [-710, 5.5, 315],
+    "look": [-930, 0.2, 520]
+  },
+  {
+    "name": "night-river",
+    "kind": "scene",
+    "x": -760,
+    "z": 300,
+    "heading": 0.2,
+    "hour": 23,
+    "weather": "clear",
+    "eye": [-710, 5.5, 315],
+    "look": [-930, 0.2, 520]
+  },
+  {
+    "name": "bridge-sunset",
+    "kind": "scene",
+    "x": -3070,
+    "z": 940,
+    "heading": -0.5,
+    "hour": 19.75,
+    "weather": "clear",
+    "eye": [-3070, 4, 1260],
+    "look": [-3850, 55, 1470]
+  },
+  {
+    "name": "alfama-stair-wet",
+    "kind": "scene",
+    "x": 533,
+    "z": -524,
+    "heading": 2.15,
+    "hour": 22,
+    "weather": "rain",
+    "eye": [533, 2.1, -524],
+    "look": [544, 4.8, -540]
+  },
+  {
+    "name": "bairro-alto-night",
+    "kind": "scene",
+    "x": -768,
+    "z": -537,
+    "heading": 1.5,
+    "hour": 23,
+    "weather": "clear",
+    "eye": [-768, 1.7, -537],
+    "look": [-755, 2, -531]
+  },
+  {
+    "name": "santa-luzia",
+    "kind": "scene",
+    "x": 502,
+    "z": -446,
+    "heading": 2.9,
+    "hour": 9,
+    "weather": "clear",
+    "eye": [502, 2.1, -446],
+    "look": [539, 1, -412]
+  },
+  {
+    "name": "bica-rails",
+    "kind": "scene",
+    "x": -812,
+    "z": -342,
+    "heading": 1.5,
+    "hour": 17,
+    "weather": "clear",
+    "eye": [-812, 1.6, -342],
+    "look": [-835, 1, -270]
+  },
+  {
+    "name": "azulejo-close",
+    "kind": "scene",
+    "x": -368,
+    "z": -355,
+    "heading": 1.5,
+    "hour": 13,
+    "weather": "clear",
+    "eye": [-376.8, 1.6, -348.9],
+    "look": [-378, 1.65, -348]
+  },
+  {
+    "name": "tree-close",
+    "kind": "scene",
+    "x": 455,
+    "z": -425,
+    "heading": 1.3,
+    "hour": 14,
+    "weather": "clear",
+    "eye": [462, 1.7, -436],
+    "look": [464, 3.3, -438]
+  },
+  {
+    "name": "hero-car-interior",
+    "kind": "scene",
+    "x": -8,
+    "z": 33,
+    "heading": 0.135,
+    "hour": 15,
+    "weather": "clear",
+    "drive": true,
+    "eye": [-7.62, 1.19, 32.94],
+    "look": [-8.42, 0.99, 32.45]
+  },
+  {
+    "name": "hero-car-wheel",
+    "kind": "scene",
+    "x": -8,
+    "z": 33,
+    "heading": 0.135,
+    "hour": 15,
+    "weather": "clear",
+    "drive": true,
+    "eye": [-6.1, 0.48, 31.9],
+    "look": [-7.45, 0.32, 31.72]
+  },
+  {
+    "name": "car-night-rain",
+    "kind": "scene",
+    "x": -128,
+    "z": -296,
+    "heading": 0.135,
+    "hour": 22,
+    "weather": "rain",
+    "drive": true,
+    "eye": [-123, 1.2, -292],
+    "look": [-128, 0.75, -296]
+  },
+  {
     "name": "title-screen",
     "kind": "ui",
     "action": "title",
@@ -474,6 +631,45 @@
     "weather": "clear"
   },
   {
+    "name": "chase-80",
+    "kind": "ui",
+    "action": "hud-driving",
+    "target": "page",
+    "x": -11,
+    "z": 34,
+    "heading": 0.135,
+    "hour": 15,
+    "weather": "clear",
+    "speedKmh": 80
+  },
+  {
+    "name": "settings-audio",
+    "kind": "ui",
+    "action": "settings",
+    "target": "page",
+    "hour": 15,
+    "weather": "clear",
+    "tab": "mixer"
+  },
+  {
+    "name": "settings-accessibility",
+    "kind": "ui",
+    "action": "settings",
+    "target": "page",
+    "hour": 15,
+    "weather": "clear",
+    "tab": "accessibility"
+  },
+  {
+    "name": "settings-controls",
+    "kind": "ui",
+    "action": "settings",
+    "target": "page",
+    "hour": 15,
+    "weather": "clear",
+    "tab": "bindingTitle"
+  },
+  {
     "name": "wanted-stars",
     "kind": "ui",
     "action": "wanted",
@@ -504,5 +700,31 @@
     "target": "page",
     "hour": 15,
     "weather": "clear"
+  },
+  {
+    "name": "taxi-close",
+    "kind": "scene",
+    "x": -8,
+    "z": 33,
+    "heading": 0.135,
+    "hour": 15,
+    "weather": "clear",
+    "drive": true,
+    "eye": [-11.4, 1.25, 28.9],
+    "look": [-8.3, 0.78, 33],
+    "vehicle": "taxi"
+  },
+  {
+    "name": "motorbike-close",
+    "kind": "scene",
+    "x": -8,
+    "z": 33,
+    "heading": 0.135,
+    "hour": 15,
+    "weather": "clear",
+    "drive": true,
+    "eye": [-11.4, 1.25, 28.9],
+    "look": [-8.3, 0.78, 33],
+    "vehicle": "motorbike"
   }
 ]

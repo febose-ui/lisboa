@@ -7,10 +7,10 @@
     "changedPixelRatioMax": 0.12
   },
   "noiseFloor": {
-    "lumaCorrelationMin": 0.995,
-    "lumaMeanAbsDifferenceMax": 1.5,
-    "rgbMeanAbsDifferenceMax": 2.0,
-    "changedPixelRatioMax": 0.035
+    "lumaCorrelationMin": 0.9992373361545634,
+    "lumaMeanAbsDifferenceMax": 0.7974642672585208,
+    "rgbMeanAbsDifferenceMax": 0.8540811471193416,
+    "changedPixelRatioMax": 0.006446759259259259
   },
   "viewOverrides": {}
 }

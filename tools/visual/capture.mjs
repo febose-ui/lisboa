@@ -14,7 +14,10 @@ const output = positional[0] ?? ".cache/visual/capture";
 const flag = (name, fallback) =>
   process.argv.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
 const preset = flag("preset", "high");
-const [width, height] = flag("size", "1920x1080").split("x").map(Number);
+const budgets = JSON.parse(await readFile(new URL("../perf/budgets.json", root), "utf8"));
+const config = budgets.visualCapture.presets[preset];
+assert(config, "Unknown preset " + preset);
+const [width, height] = flag("size", config.viewport).split("x").map(Number);
 const only = flag("only", "")
   .split(",")
   .map((name) => name.trim())
@@ -113,6 +116,7 @@ async function measure(page, presetName) {
       front: game?.dataset.front,
       hour: window.__lisboaQA?.hour,
       position: window.__lisboaQA?.player?.position,
+      car: window.__lisboaQA.car,
       softwareRendering: Boolean(snap.softwareRendering),
       gpu: snap.renderer ?? null,
     };
@@ -122,7 +126,7 @@ async function measure(page, presetName) {
 async function placeSceneView(page, view) {
   await page.evaluate(async (spec) => {
     const qa = window.__lisboaQA;
-    qa.freeze(false);
+    qa.freeze(true);
     if (spec.weather) qa.setWeather(spec.weather);
     if (spec.hour !== undefined) qa.setHour(spec.hour);
     if (spec.x !== undefined && spec.z !== undefined)
@@ -165,7 +169,14 @@ async function applyWorldState(page, view) {
     if (spec.weather) qa.setWeather(spec.weather);
     if (spec.hour !== undefined) qa.setHour(spec.hour);
     if (spec.x !== undefined && spec.z !== undefined)
-      await qa.teleport(spec.x, spec.z, spec.heading ?? 0, spec.action === "hud-driving");
+      await qa.teleport(
+        spec.x,
+        spec.z,
+        spec.heading ?? 0,
+        spec.action === "hud-driving",
+        (spec.speedKmh ?? 0) / 3.6,
+      );
+    if (spec.speedKmh) qa.freeze(true);
     qa.view(null);
   }, view);
   await settle(page);
@@ -197,6 +208,7 @@ async function prepareUi(page, view) {
       await page.waitForFunction(
         () => document.querySelector("#game")?.dataset.screen === "settings",
       );
+      await page.locator(`[data-tab="${view.tab ?? "general"}"]`).click();
       break;
     case "missions":
       await page.evaluate(() => {
@@ -272,23 +284,34 @@ try {
     if (message.type() === "error") errors.push(`error: ${message.text()}`);
     else if (message.type() === "warning") warnings.push(`warning: ${message.text()}`);
   });
-  await page.goto(gameUrl(preset));
-  await page.waitForFunction(
-    () => document.querySelector("#game")?.dataset.state === "ready" && window.__lisboaQA,
-    null,
-    { timeout: 180_000 },
-  );
-  await page.addScriptTag({ path: "tools/perf/overlay.js" });
-  await page.evaluate(() => window.LisboaPerf.start({ panel: false }));
-  await hidePerfOverlay(page);
+  async function boot(vehicle) {
+    await page.goto(gameUrl(preset, "&vehicle=" + encodeURIComponent(vehicle)));
+    await page.waitForFunction(
+      () => document.querySelector("#game")?.dataset.state === "ready" && window.__lisboaQA,
+      null,
+      { timeout: 180_000 },
+    );
+    await page.addScriptTag({ path: "tools/perf/overlay.js" });
+    await page.evaluate(() => window.LisboaPerf.start({ panel: false }));
+    await hidePerfOverlay(page);
+  }
+  let activeVehicle;
+
   const canvas = page.locator("#game canvas[aria-label='Lisbon in 3D']");
 
   for (const view of selected) {
     if (view.action === "title" || view.action === "loading") continue;
+    const vehicle = view.vehicle ?? "hatchback";
+    if (activeVehicle !== vehicle) {
+      await boot(vehicle);
+      activeVehicle = vehicle;
+    }
     if (view.kind === "ui") await prepareUi(page, view);
     else await placeSceneView(page, view);
     await resetMeasurements(page);
     const stats = await measure(page, preset);
+    assert.equal(stats.quality, preset);
+    if (view.speedKmh) assert(Math.abs(stats.car.speed * 3.6 - view.speedKmh) < 0.1);
     for (const issue of stats.texturePolicyIssues)
       errors.push(`${view.name}: texture policy ${JSON.stringify(issue)}`);
     const target = view.target === "page" ? page : canvas;
@@ -296,7 +319,7 @@ try {
     rows.push({ name: view.name, target: view.target ?? "canvas", ...stats });
     console.log(view.name, JSON.stringify(stats));
   }
-  await page.evaluate(() => window.__lisboaQA?.freeze?.(false));
+  if (activeVehicle) await page.evaluate(() => window.__lisboaQA?.freeze?.(false));
   await page.close();
 } catch (error) {
   errors.push(`capture: ${error instanceof Error ? error.message : String(error)}`);
@@ -304,7 +327,8 @@ try {
   await browser.close();
 }
 const report = {
-  version: 1,
+  version: 2,
+  browser: browser.version(),
   origin,
   preset,
   size: { width, height },

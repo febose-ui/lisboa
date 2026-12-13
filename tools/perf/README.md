@@ -19,8 +19,9 @@ tools/perf/
 Use the npm scripts below from the repository root. The top-down script enables Node's TypeScript
 type stripping to load the geography helpers on the project's supported Node versions.
 
-The browser reports start their own server on `http://127.0.0.1:5173/`. Stop a running game
-server before using them. The offline top-down self-test needs no server.
+Set `LISBOA_PORT=5291` or another free port before running browser reports. Tools using
+`localGame` reuse an existing LISBOA server there or start and close their own preview.
+The offline top-down self-test needs no server.
 
 ## Performance overlay
 
@@ -140,7 +141,7 @@ See `tests/e2e/README.md` for the gated Playwright checks and the exact test exp
 
 `npm run stress:teleport` expects a game server on the port selected by
 `LISBOA_PORT`/`LISBOA_ORIGIN`, performs repeated cross-city walk and drive
-teleports on the High/cinematic preset at 1920×1080, and writes
+teleports on the High preset at 1920×1080, and writes
 `.cache/play/teleport-stress/teleport-stress.json`. It reports worst frame,
 p95/p99, one-percent-low fps, time to three consecutive budget frames,
 renderer memory, streaming counts and console errors. The command exits
