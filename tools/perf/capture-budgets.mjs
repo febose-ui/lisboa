@@ -1,0 +1,59 @@
+/** Pure visual-capture budget evaluation shared by the CLI and unit tests. */
+
+export function captureMetric(row, ...names) {
+  for (const name of names) {
+    const value = row?.[name];
+    if (typeof value === "number" && Number.isFinite(value)) return value;
+  }
+  return 0;
+}
+
+export function defaultCaptureSize(budgets, preset) {
+  const viewport = budgets?.visualCapture?.presets?.[preset]?.viewport;
+  if (typeof viewport !== "string") return "1920x1080";
+  const [width, height] = viewport.split("x").map(Number);
+  return Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0
+    ? `${width}x${height}`
+    : "1920x1080";
+}
+
+export function evaluateVisualCapture(budgets, capture) {
+  const visual = budgets?.visualCapture;
+  const preset = visual?.presets?.[capture?.preset];
+  if (!preset) {
+    return {
+      ok: false,
+      failures: [`No visual capture budget for preset ${capture?.preset ?? "unknown"}`],
+    };
+  }
+  const ignored = new Set(visual.ignoreViews ?? []);
+  const failures = [];
+  for (const row of capture.rows ?? []) {
+    if (ignored.has(row.name) || row.transitional) continue;
+    const drawCalls = captureMetric(row, "drawCallsPerFrame", "draws");
+    const triangles = captureMetric(row, "trianglesPerFrame", "triangles");
+    const fps = captureMetric(row, "fps");
+    const p95 = row.frameTimeMs?.p95 ?? 0;
+    const p99 = row.frameTimeMs?.p99 ?? 0;
+    const max = row.frameTimeMs?.max ?? 0;
+    if (drawCalls > preset.maxDrawCallsPerFrame)
+      failures.push(
+        `${row.name}: draw calls ${Math.round(drawCalls)} > ${preset.maxDrawCallsPerFrame}`,
+      );
+    if (triangles > preset.maxTrianglesPerFrame)
+      failures.push(
+        `${row.name}: triangles ${Math.round(triangles)} > ${preset.maxTrianglesPerFrame}`,
+      );
+    if (fps < preset.minFps) failures.push(`${row.name}: fps ${fps} < ${preset.minFps}`);
+    if (p95 > preset.p95FrameMs)
+      failures.push(`${row.name}: p95 ${p95} ms > ${preset.p95FrameMs} ms`);
+    if (preset.p99FrameMs !== undefined && p99 > preset.p99FrameMs)
+      failures.push(`${row.name}: p99 ${p99} ms > ${preset.p99FrameMs} ms`);
+    if (preset.maxFrameMs !== undefined && max > preset.maxFrameMs)
+      failures.push(`${row.name}: max frame ${max} ms > ${preset.maxFrameMs} ms`);
+    const textureIssues = row.texturePolicyIssues?.length ?? 0;
+    if (textureIssues > visual.texturePolicyIssues)
+      failures.push(`${row.name}: ${textureIssues} texture-policy issues`);
+  }
+  return { ok: failures.length === 0, failures };
+}

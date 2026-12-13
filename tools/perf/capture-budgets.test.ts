@@ -1,0 +1,79 @@
+import { describe, expect, it } from "vitest";
+import { captureMetric, defaultCaptureSize, evaluateVisualCapture } from "./capture-budgets.mjs";
+
+const budgets = {
+  visualCapture: {
+    texturePolicyIssues: 0,
+    ignoreViews: ["loading-screen"],
+    presets: {
+      cinematic: {
+        viewport: "1920x1080",
+        maxDrawCallsPerFrame: 800,
+        maxTrianglesPerFrame: 3_000_000,
+        minFps: 55,
+        p95FrameMs: 16.8,
+        p99FrameMs: 20,
+        maxFrameMs: 33,
+      },
+    },
+  },
+};
+
+describe("visual capture budget evaluation", () => {
+  it("accepts both canonical and capture-row complexity field names", () => {
+    expect(captureMetric({ drawCallsPerFrame: 12, draws: 99 }, "drawCallsPerFrame", "draws")).toBe(
+      12,
+    );
+    expect(captureMetric({ draws: 99 }, "drawCallsPerFrame", "draws")).toBe(99);
+    expect(captureMetric({ triangles: 1000 }, "trianglesPerFrame", "triangles")).toBe(1000);
+  });
+
+  it("enforces complexity and frame-time limits for capture rows", () => {
+    const result = evaluateVisualCapture(budgets, {
+      preset: "cinematic",
+      rows: [
+        {
+          name: "praca-overview",
+          draws: 801,
+          triangles: 3_000_001,
+          fps: 54,
+          frameTimeMs: { p95: 17, p99: 21, max: 34 },
+          texturePolicyIssues: [],
+        },
+      ],
+    });
+    expect(result.ok).toBe(false);
+    expect(result.failures.join("\n")).toMatch(/draw calls 801/);
+    expect(result.failures.join("\n")).toMatch(/triangles 3000001/);
+    expect(result.failures.join("\n")).toMatch(/fps 54/);
+    expect(result.failures.join("\n")).toMatch(/p95 17/);
+    expect(result.failures.join("\n")).toMatch(/p99 21/);
+    expect(result.failures.join("\n")).toMatch(/max frame 34/);
+  });
+
+  it("passes a compliant capture and skips ignored transitional views", () => {
+    const result = evaluateVisualCapture(budgets, {
+      preset: "cinematic",
+      rows: [
+        { name: "loading-screen", draws: 9999, fps: 1, transitional: true },
+        {
+          name: "rua-augusta-day",
+          draws: 200,
+          triangles: 400_000,
+          fps: 60,
+          frameTimeMs: { p95: 16.7, p99: 16.8, max: 16.8 },
+          texturePolicyIssues: [],
+        },
+      ],
+    });
+    expect(result).toEqual({ ok: true, failures: [] });
+  });
+
+  it("reads preset capture viewport dimensions", () => {
+    expect(defaultCaptureSize(budgets, "cinematic")).toBe("1920x1080");
+    expect(defaultCaptureSize(budgets, "missing")).toBe("1920x1080");
+    expect(defaultCaptureSize({ visualCapture: { presets: { fast: {} } } }, "fast")).toBe(
+      "1920x1080",
+    );
+  });
+});

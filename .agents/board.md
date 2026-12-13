@@ -4,7 +4,7 @@
 
 | Owner | Time | Scope |
 | --- | --- | --- |
-| Visual overhaul lead (`overnight/gta-lisbon-dec13-r24`) | 2026-12-13 07:07 | this worktree only, rendering, graphics, UI, visual QA, tooling and docs |
+| Visual overhaul lead (`overnight/gta-lisbon-dec13-r25`) | 2026-12-13 07:45 | this worktree only, rendering, graphics, UI, visual QA, tooling and docs |
 | Overnight lead (R20) | 2026-12-12 20:24 | R20 only, carry, visuals, gameplay, QA and docs |
 | One-shot lead (overnight/gta-lisbon-oneshot-20261212) | 2026-12-12 19:48 | whole game, release pass |
 | Overnight lead (R16) | 2026-12-12 19:25 | R16 worktree only, R15 carry, F9 art, gameplay, QA, docs |

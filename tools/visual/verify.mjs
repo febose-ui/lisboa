@@ -5,7 +5,9 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
+import { readFile } from "node:fs/promises";
 import { localGame } from "../play/local-game.mjs";
+import { defaultCaptureSize } from "../perf/capture-budgets.mjs";
 import { findFreePort, previewPort } from "../local-preview.mjs";
 
 const args = process.argv.slice(2);
@@ -17,6 +19,7 @@ const presets = (
 )
   .split(",")
   .filter(Boolean);
+const budgets = JSON.parse(await readFile("tools/perf/budgets.json", "utf8"));
 
 function run(command, commandArgs, options = {}) {
   return new Promise((resolve, reject) => {
@@ -38,9 +41,18 @@ await localGame(
     const results = [];
     for (const preset of presets) {
       const captureOut = join(outRoot, preset);
-      await run(process.execPath, ["tools/visual/capture.mjs", captureOut, `--preset=${preset}`], {
-        env: { ...process.env, LISBOA_ORIGIN: origin },
-      });
+      await run(
+        process.execPath,
+        [
+          "tools/visual/capture.mjs",
+          captureOut,
+          `--preset=${preset}`,
+          `--size=${defaultCaptureSize(budgets, preset)}`,
+        ],
+        {
+          env: { ...process.env, LISBOA_ORIGIN: origin },
+        },
+      );
       const baseline = join("docs/screenshots/v0/baseline", preset);
       if (!existsSync(baseline))
         throw new Error(

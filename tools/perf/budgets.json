@@ -26,14 +26,18 @@
         "maxDrawCallsPerFrame": 400,
         "maxTrianglesPerFrame": 1000000,
         "minFps": 55,
-        "p95FrameMs": 16.8
+        "p95FrameMs": 16.8,
+        "p99FrameMs": 20,
+        "maxFrameMs": 33
       },
       "balanced": {
         "viewport": "1440x900",
         "maxDrawCallsPerFrame": 600,
         "maxTrianglesPerFrame": 2000000,
         "minFps": 55,
-        "p95FrameMs": 16.8
+        "p95FrameMs": 16.8,
+        "p99FrameMs": 20,
+        "maxFrameMs": 33
       },
       "cinematic": {
         "viewport": "1920x1080",
@@ -41,7 +45,8 @@
         "maxTrianglesPerFrame": 3000000,
         "minFps": 55,
         "p95FrameMs": 16.8,
-        "p99FrameMs": 20
+        "p99FrameMs": 20,
+        "maxFrameMs": 33
       },
       "ultra": {
         "viewport": "1920x1080",
@@ -49,7 +54,8 @@
         "maxTrianglesPerFrame": 3400000,
         "minFps": 55,
         "p95FrameMs": 16.8,
-        "p99FrameMs": 20
+        "p99FrameMs": 20,
+        "maxFrameMs": 33
       }
     },
     "ignoreViews": ["loading-screen", "title-screen"],
