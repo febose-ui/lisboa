@@ -1,13 +1,7 @@
-import {
-  HalfFloatType,
-  NearestFilter,
-  RGBAFormat,
-  ShaderMaterial,
-  UnsignedByteType,
-  WebGLRenderTarget,
-} from "three";
+import { HalfFloatType, NearestFilter, RGBAFormat, ShaderMaterial, WebGLRenderTarget } from "three";
 import type { WebGLRenderer, Texture } from "three";
 import { FullScreenQuad, Pass } from "three/examples/jsm/postprocessing/Pass.js";
+import { SCENE_METER } from "../game/eye-adaptation";
 
 export const MIN_LOG_LUMINANCE = -8;
 export const MAX_LOG_LUMINANCE = 4;
@@ -34,21 +28,66 @@ void main() {
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }`;
 
-/**
- * GPU average-log-luminance probe. The HDR scene is reduced through a real
- * halving mip chain; only a one-pixel encoded result is consumed by the CPU,
- * asynchronously and at least a frame after it was written.
- */
-export class LuminanceProbePass extends Pass {
-  readonly target = new WebGLRenderTarget(1, 1, {
+const glslFloat = (value: number) => (Number.isInteger(value) ? value.toFixed(1) : String(value));
+
+/** Adaptation step in GLSL, generated from the same constants as
+ * `adaptSceneEv` so the CPU model stays the reference for the shader. */
+export const ADAPT_FRAGMENT = /* glsl */ `
+uniform sampler2D tLog;
+uniform sampler2D tPrevious;
+uniform float seconds;
+uniform float hasPrevious;
+uniform float hasLog;
+varying vec2 vUv;
+void main() {
+  float keyLog = ${glslFloat(SCENE_METER.keyLog)};
+  float ev = hasPrevious > 0.5 ? texture2D(tPrevious, vec2(0.5)).r : 0.0;
+  float logLuminance = hasLog > 0.5 ? texture2D(tLog, vec2(0.5)).r : keyLog;
+  // NaN or overflow from a lost context or a degenerate frame keeps the key.
+  if (!(logLuminance == logLuminance) || abs(logLuminance) > 60.0) logLuminance = keyLog;
+  if (!(ev == ev) || abs(ev) > 8.0) ev = 0.0;
+  float target = clamp((keyLog - logLuminance) / ${glslFloat(Math.LN2)}, ${glslFloat(SCENE_METER.minEv)}, ${glslFloat(SCENE_METER.maxEv)});
+  float tau = target > ev ? ${glslFloat(SCENE_METER.openingSeconds)} : ${glslFloat(SCENE_METER.closingSeconds)};
+  ev += (target - ev) * (1.0 - exp(-clamp(seconds, 0.0, ${glslFloat(SCENE_METER.maxStepSeconds)}) / tau));
+  gl_FragColor = vec4(ev, exp2(ev), 0.0, 1.0);
+}`;
+
+const onePixel = () =>
+  new WebGLRenderTarget(1, 1, {
     format: RGBAFormat,
-    type: UnsignedByteType,
+    type: HalfFloatType,
     depthBuffer: false,
     stencilBuffer: false,
+    minFilter: NearestFilter,
+    magFilter: NearestFilter,
   });
+
+/**
+ * GPU-resident eye adaptation. The HDR scene is reduced through a real
+ * halving mip chain to its log-average luminance every `measureEvery`
+ * frames, and a one-pixel ping-pong target integrates exposure every frame.
+ * The graded output samples `exposure` directly, so nothing is read back to
+ * the CPU: the former asynchronous readback stalled the main thread for
+ * 37-44 ms several times a second on ANGLE Metal.
+ */
+export class LuminanceProbePass extends Pass {
+  /** Texture uniform for the output pass: r is EV, g is the linear exposure. */
+  readonly exposure: { value: Texture };
+  /** Reduce the scene every n frames; adaptation still steps every frame. */
+  measureEvery = 4;
+  /** Seconds the next render integrates. Set by the owner before each frame. */
+  step = 0;
+  /** Photo mode: hold the current exposure. */
+  locked = false;
+  private readonly adaptation = [onePixel(), onePixel()] as const;
+  private current = 0;
+  private initialised = false;
+  private measured = false;
+  private frame = 0;
+  private pendingSeconds = 0;
   private readonly reduceLogMaterial: ShaderMaterial;
   private readonly reduceAverageMaterial: ShaderMaterial;
-  private readonly encodeMaterial: ShaderMaterial;
+  private readonly adaptMaterial: ShaderMaterial;
   private readonly quad: FullScreenQuad;
   private chain: WebGLRenderTarget[] = [];
   private chainWidth = 0;
@@ -57,6 +96,7 @@ export class LuminanceProbePass extends Pass {
   constructor() {
     super();
     this.needsSwap = false;
+    this.exposure = { value: this.adaptation[0].texture };
     const reduceFragment = (firstLevel: boolean) => /* glsl */ `
       uniform sampler2D tInput;
       uniform vec2 inputTexel;
@@ -92,17 +132,16 @@ export class LuminanceProbePass extends Pass {
       depthTest: false,
       depthWrite: false,
     });
-    this.encodeMaterial = new ShaderMaterial({
-      uniforms: { tInput: { value: null } },
+    this.adaptMaterial = new ShaderMaterial({
+      uniforms: {
+        tLog: { value: null },
+        tPrevious: { value: null },
+        seconds: { value: 0 },
+        hasPrevious: { value: 0 },
+        hasLog: { value: 0 },
+      },
       vertexShader: VERTEX,
-      fragmentShader: /* glsl */ `
-        uniform sampler2D tInput;
-        varying vec2 vUv;
-        void main() {
-          float logAverage = texture2D(tInput, vUv).r;
-          float encoded = clamp((logAverage - (${MIN_LOG_LUMINANCE.toFixed(1)})) / ${(MAX_LOG_LUMINANCE - MIN_LOG_LUMINANCE).toFixed(1)}, 0.0, 1.0);
-          gl_FragColor = vec4(encoded, 0.0, 0.0, 1.0);
-        }`,
+      fragmentShader: ADAPT_FRAGMENT,
       depthTest: false,
       depthWrite: false,
     });
@@ -156,43 +195,56 @@ export class LuminanceProbePass extends Pass {
           1,
       ),
     );
-    this.ensureChain(width, height);
     const previous = renderer.getRenderTarget();
-    let input: Texture = readBuffer.texture;
-    let inputWidth = width;
-    let inputHeight = height;
-    for (const [index, target] of this.chain.entries()) {
-      const material = index === 0 ? this.reduceLogMaterial : this.reduceAverageMaterial;
-      material.uniforms.tInput!.value = input;
-      (material.uniforms.inputTexel!.value as { x: number; y: number }).x = 1 / inputWidth;
-      (material.uniforms.inputTexel!.value as { x: number; y: number }).y = 1 / inputHeight;
-      this.quad.material = material;
-      renderer.setRenderTarget(target);
-      this.quad.render(renderer);
-      input = target.texture;
-      inputWidth = target.width;
-      inputHeight = target.height;
+    this.pendingSeconds += Math.max(0, this.step);
+    this.step = 0;
+    const measure = !this.locked && this.frame++ % Math.max(1, this.measureEvery) === 0;
+    if (measure) {
+      this.ensureChain(width, height);
+      let input: Texture = readBuffer.texture;
+      let inputWidth = width;
+      let inputHeight = height;
+      for (const [index, target] of this.chain.entries()) {
+        const material = index === 0 ? this.reduceLogMaterial : this.reduceAverageMaterial;
+        material.uniforms.tInput!.value = input;
+        (material.uniforms.inputTexel!.value as { x: number; y: number }).x = 1 / inputWidth;
+        (material.uniforms.inputTexel!.value as { x: number; y: number }).y = 1 / inputHeight;
+        this.quad.material = material;
+        renderer.setRenderTarget(target);
+        this.quad.render(renderer);
+        input = target.texture;
+        inputWidth = target.width;
+        inputHeight = target.height;
+      }
+      this.measured = true;
     }
-    this.encodeMaterial.uniforms.tInput!.value = input;
-    this.quad.material = this.encodeMaterial;
-    renderer.setRenderTarget(this.target);
-    this.quad.render(renderer);
+    if (!this.locked || !this.initialised) {
+      const read = this.adaptation[this.current]!;
+      const write = this.adaptation[1 - this.current]!;
+      const uniforms = this.adaptMaterial.uniforms;
+      uniforms.tPrevious!.value = read.texture;
+      uniforms.hasPrevious!.value = this.initialised ? 1 : 0;
+      uniforms.tLog!.value = this.chain.at(-1)?.texture ?? null;
+      uniforms.hasLog!.value = this.measured && this.chain.length ? 1 : 0;
+      uniforms.seconds!.value = this.initialised ? this.pendingSeconds : 0;
+      this.quad.material = this.adaptMaterial;
+      renderer.setRenderTarget(write);
+      this.quad.render(renderer);
+      this.current = 1 - this.current;
+      this.exposure.value = write.texture;
+      this.initialised = true;
+    }
+    // Locked time is not banked: unlocking resumes from the held exposure.
+    this.pendingSeconds = 0;
     renderer.setRenderTarget(previous);
-  }
-
-  async readLogAverage(renderer: WebGLRenderer) {
-    const buffer = new Uint8Array(4);
-    await renderer.readRenderTargetPixelsAsync(this.target, 0, 0, 1, 1, buffer);
-    const encoded = buffer[0]! / 255;
-    return MIN_LOG_LUMINANCE + encoded * (MAX_LOG_LUMINANCE - MIN_LOG_LUMINANCE);
   }
 
   override dispose() {
     this.disposeChain();
-    this.target.dispose();
+    for (const target of this.adaptation) target.dispose();
     this.reduceLogMaterial.dispose();
     this.reduceAverageMaterial.dispose();
-    this.encodeMaterial.dispose();
+    this.adaptMaterial.dispose();
     this.quad.dispose();
   }
 }

@@ -25,7 +25,6 @@ import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPa
 import type { GraphicsQuality } from "./lisbon-post";
 import { COLOUR_LOOKS, type ColourLookName } from "../game/colour-grade";
 import type { AntiAliasingMode } from "../game/graphics-presets";
-import { createSceneMeter } from "../game/eye-adaptation";
 import { antiAliasingSpec, defaultAntiAliasingMode } from "../rendering/anti-aliasing";
 import { createGradedOutput } from "../rendering/grade-output";
 import { LuminanceProbePass } from "../rendering/luminance-probe";
@@ -126,7 +125,7 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
   bokehUniforms.farClip!.value = photoCamera.far;
   let smaa: SMAAPass | undefined;
   const luminanceProbe = new LuminanceProbePass();
-  const eyeAdaptation = createSceneMeter();
+  graded.setExposureSource(luminanceProbe.exposure);
   class ScenePass extends RenderPass {
     override render(...args: Parameters<RenderPass["render"]>) {
       super.render(...args);
@@ -145,9 +144,7 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
   let quality: GraphicsQuality = "medium";
   let antiAliasingMode: AntiAliasingMode = defaultAntiAliasingMode(quality);
   let antiAliasingOverridden = false;
-  let luminanceFrame = 0;
-  let readingLuminance = false;
-  let lastLuminanceAt = performance.now();
+  let lastFrameAt = performance.now();
   let ao: GTAOPass | undefined;
   let pending = false;
   let disposed = false;
@@ -229,7 +226,7 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
       bokehUniforms.maxblur!.value = settings.maxblur;
     },
     setExposureLock(value: boolean) {
-      eyeAdaptation.lock(value);
+      luminanceProbe.locked = value;
     },
     setExposureOffset(next: number) {
       exposureOffset = Math.max(0.5, Math.min(1.5, next));
@@ -286,27 +283,12 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
       composer.readBuffer = composer.renderTarget2;
       composer.writeBuffer = composer.renderTarget1;
       const now = performance.now();
-      renderer.toneMappingExposure = eyeAdaptation.update(
-        (now - lastLuminanceAt) / 1000,
-        compensation,
-        exposureOffset,
-      );
-      lastLuminanceAt = now;
-      luminanceProbe.enabled =
-        !eyeAdaptation.locked && ++luminanceFrame % 15 === 0 && !readingLuminance;
+      // Automatic exposure lives on the GPU (see LuminanceProbePass); the
+      // CPU only supplies the frame clock and the user's offsets.
+      luminanceProbe.step = (now - lastFrameAt) / 1000;
+      lastFrameAt = now;
+      renderer.toneMappingExposure = compensation * Math.max(0.5, Math.min(1.5, exposureOffset));
       composer.render();
-      if (luminanceProbe.enabled) {
-        readingLuminance = true;
-        luminanceProbe
-          .readLogAverage(renderer)
-          .then((logAverage) => eyeAdaptation.measure(logAverage))
-          .catch(() => {
-            /* Keep the last valid measurement through context loss. */
-          })
-          .finally(() => {
-            readingLuminance = false;
-          });
-      }
     },
     dispose() {
       disposed = true;

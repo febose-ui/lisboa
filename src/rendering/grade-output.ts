@@ -1,5 +1,6 @@
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { Vector3 } from "three";
+import type { Texture } from "three";
 import type { ColourGradeSettings } from "../game/colour-grade";
 import { COLOUR_LOOKS, type ColourLookName } from "../game/colour-grade";
 import { COLOUR_LUT_GLSL, createColourLutTexture } from "./colour-lut";
@@ -11,6 +12,8 @@ export interface GradedOutput {
   /** Extra desaturation/saturation applied after the static LUT. 1 is neutral. */
   setDynamicSaturationScale(scale: number): void;
   setTime(seconds: number): void;
+  /** Sample automatic exposure from a GPU texture (g channel, linear) instead of a CPU value. */
+  setExposureSource(source: { value: Texture } | null): void;
 }
 
 /** Display-referred Lisbon grade as typed uniforms and a procedural 3D LUT. */
@@ -36,8 +39,12 @@ export function createGradedOutput(
     gradeLutSize: { value: lut.size },
     gradeUseLut: { value: 1 },
     gradeDynamicSaturation: { value: 1 },
+    gradeUseAdaptation: { value: 0 },
   };
-  Object.assign(pass.uniforms, uniforms);
+  const adaptation: { gradeAdaptation: { value: Texture | null } } = {
+    gradeAdaptation: { value: null },
+  };
+  Object.assign(pass.uniforms, uniforms, adaptation);
   pass.material.fragmentShader = pass.material.fragmentShader
     .replace(
       "varying vec2 vUv;",
@@ -57,6 +64,8 @@ uniform sampler2D gradeLut;
 uniform float gradeLutSize;
 uniform float gradeUseLut;
 uniform float gradeDynamicSaturation;
+uniform float gradeUseAdaptation;
+uniform sampler2D gradeAdaptation;
 float lisboaGrainHash(vec2 p) {
   return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
 }
@@ -73,7 +82,10 @@ if (gradeChromatic > 0.0) {
   vec2 chromaShift = (vUv - 0.5) * gradeChromatic * 0.006;
   gl_FragColor.r = texture2D(tDiffuse, vUv + chromaShift).r;
   gl_FragColor.b = texture2D(tDiffuse, vUv - chromaShift).b;
-}`,
+}
+#if defined( LINEAR_TONE_MAPPING ) || defined( REINHARD_TONE_MAPPING ) || defined( CINEON_TONE_MAPPING ) || defined( ACES_FILMIC_TONE_MAPPING ) || defined( AGX_TONE_MAPPING ) || defined( NEUTRAL_TONE_MAPPING ) || defined( CUSTOM_TONE_MAPPING )
+if (gradeUseAdaptation > 0.5) gl_FragColor.rgb *= texture2D(gradeAdaptation, vec2(0.5)).g;
+#endif`,
     )
     .replace(
       /}\s*$/,
@@ -147,6 +159,12 @@ if (gradeChromatic > 0.0) {
     },
     setTime(seconds) {
       uniforms.gradeTime.value = seconds;
+    },
+    setExposureSource(source) {
+      // Share the uniform object so a ping-pong swap is seen without a copy.
+      (pass.uniforms as Record<string, unknown>).gradeAdaptation =
+        source ?? adaptation.gradeAdaptation;
+      uniforms.gradeUseAdaptation.value = source ? 1 : 0;
     },
   };
 }

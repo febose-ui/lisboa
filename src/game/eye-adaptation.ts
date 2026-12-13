@@ -59,10 +59,37 @@ export function createEyeAdaptation(options: EyeAdaptationOptions = {}) {
   };
 }
 
+/** Shared constants for the scene meter. The GPU adaptation pass in
+ * `rendering/luminance-probe.ts` is generated from these, so the CPU model
+ * below stays the executable reference for what the shader does. */
+export const SCENE_METER = {
+  /** Log of the scene key that maps to 0 EV. */
+  keyLog: Math.log(0.32),
+  minEv: -0.45,
+  maxEv: 0.38,
+  /** Seconds to open up toward a darker scene. */
+  openingSeconds: 1.5,
+  /** Seconds to close down toward a brighter scene. */
+  closingSeconds: 0.6,
+  /** Longest step one update integrates, so a stall cannot snap exposure. */
+  maxStepSeconds: 0.1,
+} as const;
+
+/** One exponential adaptation step from `ev` toward the metered target. */
+export function adaptSceneEv(ev: number, logLuminance: number, seconds: number) {
+  const target = clamp(
+    (SCENE_METER.keyLog - logLuminance) / Math.LN2,
+    SCENE_METER.minEv,
+    SCENE_METER.maxEv,
+  );
+  const tau = target > ev ? SCENE_METER.openingSeconds : SCENE_METER.closingSeconds;
+  return ev + (target - ev) * -Math.expm1(-clamp(seconds, 0, SCENE_METER.maxStepSeconds) / tau);
+}
+
 /** One meter for every post pass. The asynchronous read supplies a target,
  * while the rendered frame clock drives continuous EV adaptation. */
 export function createSceneMeter() {
-  let logLuminance = Math.log(0.32);
+  let logLuminance = SCENE_METER.keyLog;
   let ev = 0;
   let locked = false;
   let output = 1;
@@ -78,9 +105,7 @@ export function createSceneMeter() {
     },
     update(seconds: number, compensation: number, brightness: number) {
       if (locked) return output;
-      const target = clamp((Math.log(0.32) - logLuminance) / Math.LN2, -0.45, 0.38);
-      const tau = target > ev ? 1.5 : 0.6;
-      ev += (target - ev) * -Math.expm1(-clamp(seconds, 0, 0.1) / tau);
+      ev = adaptSceneEv(ev, logLuminance, seconds);
       output = 2 ** ev * compensation * clamp(brightness, 0.5, 1.5);
       return output;
     },
