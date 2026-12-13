@@ -90,6 +90,9 @@ export function createLisbonPost(
   configure();
 
   return {
+    get profilingStall() {
+      return profile?.profilingStall ?? false;
+    },
     get gpuMs() {
       return (profile?.gpu ?? timer)?.budgetFrameMs() ?? null;
     },

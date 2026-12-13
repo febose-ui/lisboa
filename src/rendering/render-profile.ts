@@ -2,7 +2,7 @@ import { trackTextureMemory } from "./texture-memory";
 import type { Camera, WebGLRenderer, DirectionalLight } from "three";
 import type { Pass } from "three/examples/jsm/postprocessing/Pass.js";
 import { GpuTimer } from "./gpu-timer";
-import { FencedTimer, readbackFence } from "./fenced-timer";
+import { FencedTimer, readbackFence, type FenceDevice } from "./fenced-timer";
 
 import { CpuProfile, type CpuStage } from "./cpu-profile";
 const profiles = new WeakMap<WebGLRenderer, RenderProfile>();
@@ -16,6 +16,11 @@ export class RenderProfile {
   /** Serialised timing for backends with inclusive queries; active only on request. */
   readonly fenced: FencedTimer;
   private fencedFrames = 0;
+  // The frame interval passed to adapt() describes the preceding render.
+  private previousFenced = false;
+  get profilingStall() {
+    return this.previousFenced || this.fencedFrames > 0;
+  }
   private fencedDone?: () => void;
   private readonly textures: ReturnType<typeof trackTextureMemory>;
   private readonly cpu = { simulation: 0, streaming: 0, animation: 0, submit: 0, telemetry: 0 };
@@ -25,11 +30,11 @@ export class RenderProfile {
   private readonly shadowNames = new Map<Camera, string>();
   private readonly restore: () => void;
 
-  constructor(renderer: WebGLRenderer) {
+  constructor(renderer: WebGLRenderer, fence?: FenceDevice) {
     const gl = renderer.getContext() as WebGL2RenderingContext;
     this.textures = trackTextureMemory(gl);
     this.gpu = new GpuTimer(gl);
-    this.fenced = new FencedTimer(readbackFence(gl));
+    this.fenced = new FencedTimer(fence ?? readbackFence(gl));
     profiles.set(renderer, this);
     const draw = renderer.renderBufferDirect;
     const shadows = renderer.shadowMap.render;
@@ -84,7 +89,8 @@ export class RenderProfile {
   }
   begin() {
     this.inScene = true;
-    if (this.fencedFrames > 0) this.fenced.beginFrame();
+    this.previousFenced = this.fencedFrames > 0;
+    if (this.previousFenced) this.fenced.beginFrame();
     // A prime cadence samples all phases of the shadow update cycle.
     else this.gpu.beginFrame(++this.frame % 5 === 0);
     this.timer.switchTo("opaque");

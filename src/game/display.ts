@@ -114,10 +114,11 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
           window.devicePixelRatio,
           software,
         ) * renderScale;
-      if (ratio !== renderer.getPixelRatio()) renderer.setPixelRatio(ratio);
-    }
+      // setPixelRatio also calls setSize, reallocating the canvas twice
+      // when the viewport and pixel ratio change in the same frame.
+      renderer.setDrawingBufferSize(width, height, ratio);
+    } else renderer.setSize(width, height, false);
     post?.setRenderScale(renderScale);
-    renderer.setSize(width, height, false);
     post?.setSize(width, height);
   }
   function setGraphicsQuality(quality: GraphicsQuality) {
@@ -338,7 +339,9 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
   resize();
 
   function adapt(frameMs: number, frames: number, paused = false) {
-    if (post && !software && frames > 0 && !document.hidden) {
+    // A serialised profiling frame includes deliberate readback stalls.
+    // Neither the fallback picker nor dynamic resolution should learn from it.
+    if (post && !software && frames > 0 && !document.hidden && !post.profilingStall) {
       if (
         cap() !== 30 &&
         automatic &&
