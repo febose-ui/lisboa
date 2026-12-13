@@ -9,6 +9,7 @@ import { CLOUD_SHADOW_UNIFORMS, addCloudLight, patchCloudShadows } from "./cloud
 import { CSM } from "three/examples/jsm/csm/CSM.js";
 import {
   Color,
+  Quaternion,
   Vector3,
   type Camera,
   type DirectionalLight,
@@ -115,6 +116,9 @@ export function createCascadedSunShadows(options: CascadedSunOptions) {
     };
   });
   const centers = csm.lights.map(() => new Vector3());
+  const frozenCameraPositions = csm.lights.map(() => new Vector3());
+  const frozenCameraRotations = csm.lights.map(() => new Quaternion());
+  const frozenCameraKnown = csm.lights.map(() => false);
   const refreshPending = csm.lights.map(() => false);
   const previousSun = new Vector3();
   const colour = new Color();
@@ -161,7 +165,19 @@ export function createCascadedSunShadows(options: CascadedSunOptions) {
         // produces a visible 33 ms beat. Keep the 2/4/8-frame cadence as the
         // maximum refresh rate once the frustum crosses half a texel or the
         // sun actually moves, matching the cascade cadence contract.
-        const moving = movedTexels >= 0.5 || (index === 0 && !options.frozen?.());
+        const frozen = options.frozen?.() === true;
+        let moving = movedTexels >= 0.5 || (index === 0 && !frozen);
+        if (frozen && frozenCameraKnown[index] === true) {
+          // QA freeze pins simulation and the fixed-view camera. Orthographic
+          // refitting can still jitter by fractions of a millimetre and the
+          // accumulated city makes each unnecessary distant repaint costly,
+          // so use the actual camera pose as the stillness test. A teleport
+          // or manual camera move remains a real update trigger.
+          const cameraTexels =
+            options.camera.position.distanceTo(frozenCameraPositions[index]!) / texel;
+          const cameraRotation = options.camera.quaternion.angleTo(frozenCameraRotations[index]!);
+          moving = cameraTexels >= 0.5 || cameraRotation > 0.0004;
+        }
         // A content or sun revision must not redraw every cascade in one
         // frame: a four-cascade repaint is a 10 ms opaque-pass spike. Queue
         // the revision and drain it through the staggered cadence instead.
@@ -171,6 +187,9 @@ export function createCascadedSunShadows(options: CascadedSunOptions) {
         shadow.needsUpdate = frame < 3 || (due && (moving || refreshPending[index] === true));
         if (shadow.needsUpdate) {
           center.copy(light.position);
+          frozenCameraPositions[index]!.copy(options.camera.position);
+          frozenCameraRotations[index]!.copy(options.camera.quaternion);
+          frozenCameraKnown[index] = true;
           refreshPending[index] = false;
         }
       }
