@@ -1,28 +1,36 @@
-import { makeDataTexture } from "../rendering/texture-factory";
 import * as THREE from "three";
 import type { VehicleHandle } from "./vehicle";
 
 type Dents = VehicleHandle["dents"];
 
-function smokeTexture(): THREE.DataTexture {
-  const size = 32;
-  const bytes = new Uint8Array(size * size * 4);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const i = (y * size + x) * 4;
-      const radius = Math.hypot(x - 15.5, y - 15.5) / 15.5;
-      const grain = 0.79 + 0.21 * Math.sin(x * 0.67 + y * 0.73) ** 2;
-      bytes[i] = bytes[i + 1] = bytes[i + 2] = 255;
-      bytes[i + 3] = 255 * Math.max(0, 1 - radius * radius) ** 2 * grain;
-    }
-  }
-  const texture = makeDataTexture(
-    { name: `vehicle-damage`, role: "color", sampling: "linear" },
-    bytes,
-    size,
-    size,
-  );
-  return texture;
+/** Evaluate the radial puff in sprite space, independent of the city renderer.
+ * The angle changes between puffs so overlapping wisps do not line up. */
+function smokeMaterial(index: number) {
+  const material = new THREE.SpriteMaterial({
+    depthWrite: false,
+    transparent: true,
+    rotation: index * 2.39996,
+  });
+  material.name = "vehicle-smoke";
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      "varying vec2 puffPosition;\n" +
+      shader.vertexShader.replace(
+        "#include <uv_vertex>",
+        "#include <uv_vertex>\n puffPosition=uv*2.0-1.0;",
+      );
+    shader.fragmentShader =
+      "varying vec2 puffPosition;\n" +
+      shader.fragmentShader.replace(
+        "#include <map_fragment>",
+        `
+      float puffRadius=max(0.0,1.0-dot(puffPosition,puffPosition));
+      float eddy=sin(9.0*puffPosition.x+2.0*sin(5.0*puffPosition.y))*sin(7.0*puffPosition.y-3.0*puffPosition.x);
+      diffuseColor.a*=puffRadius*puffRadius*(0.82+0.18*eddy);
+    `,
+      );
+  };
+  return material;
 }
 
 export function createDamageVisual(
@@ -36,7 +44,6 @@ export function createDamageVisual(
   const point = new THREE.Vector3();
   const basis = new THREE.Matrix4();
   const inverse = new THREE.Matrix4();
-  let texture: THREE.DataTexture | undefined;
   const puffs: { sprite: THREE.Sprite; origin: THREE.Vector3; age: number }[] = [];
   let nextPuff = 0;
   let cursor = 0;
@@ -88,15 +95,8 @@ export function createDamageVisual(
         deform(dents);
       const { integrity } = vehicle.state;
       if (integrity < 0.4 && nextPuff <= 0) {
-        if (!texture) texture = smokeTexture();
         if (puffs.length < 7) {
-          const sprite = new THREE.Sprite(
-            new THREE.SpriteMaterial({
-              map: texture,
-              depthWrite: false,
-              transparent: true,
-            }),
-          );
+          const sprite = new THREE.Sprite(smokeMaterial(puffs.length));
           root.add(sprite);
           puffs.push({ sprite, origin: new THREE.Vector3(), age: 2 });
         }
@@ -122,7 +122,6 @@ export function createDamageVisual(
     },
     dispose() {
       for (const { sprite } of puffs) sprite.material.dispose();
-      texture?.dispose();
     },
   };
 }
