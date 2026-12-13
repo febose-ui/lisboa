@@ -57,8 +57,8 @@
   {
     "name": "calcada-asphalt-step",
     "kind": "scene",
-    "x": -129.8,
-    "z": -295.4,
+    "x": -132.6,
+    "z": -296.2,
     "heading": -2.85,
     "hour": 15,
     "weather": "clear",
@@ -156,8 +156,8 @@
   {
     "name": "miradouro-long-shadows",
     "kind": "scene",
-    "x": -975,
-    "z": -208,
+    "x": -974.2,
+    "z": -210.4,
     "heading": 2.9,
     "hour": 20.2,
     "weather": "clear",
@@ -499,7 +499,7 @@
     "heading": 2.9,
     "hour": 9,
     "weather": "clear",
-    "eye": [553.1, 2.12, -457.8],
+    "eye": [552, 2.12, -456.8],
     "look": [580, -6.5, -429],
     "groundAt": [553.68, -456.62]
   },
@@ -546,8 +546,8 @@
     "hour": 15,
     "weather": "clear",
     "drive": true,
-    "eye": [-7.62, 1.19, 32.94],
-    "look": [-8.42, 0.99, 32.45]
+    "eye": [-7.64, 1.2, 33.41],
+    "look": [-8.56, 0.93, 31.46]
   },
   {
     "name": "hero-car-wheel",
