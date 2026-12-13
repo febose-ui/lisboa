@@ -1,0 +1,105 @@
+{
+  "command": "LISBOA_PORT=5291 node .cache/serial.mjs .cache/dist-cur .cache/r3 high praca-overview,praca-arch,rua-augusta-day,alfama-lane,graca-skyline && node tools/visual/light-audit.mjs .cache/r3/high",
+  "hardware": "Apple M4",
+  "browser": "Chromium 159.0.8154.6 ANGLE Metal",
+  "preset": "high",
+  "resolution": "1920x1080 DPR 1",
+  "commit": "working tree on 9f01385 (committed as R3.4)",
+  "acceptance": {
+    "ratio": [3, 6],
+    "arcadeEv": 1.5
+  },
+  "r0": "docs/perf/r0-light-audit.json (original boxes; the R0 frames differ from these views, so the new boxes are not applied to them)",
+  "results": [
+    {
+      "name": "praca-overview",
+      "boxes": {
+        "lit": [546, 704, 304, 30],
+        "shade": [116, 526, 20, 32],
+        "note": "Open paving and the inside of one west-wing arcade bay (R3, 9f01385+). Different planes."
+      },
+      "lit": {
+        "mean": 0.4040001263637337,
+        "clipped": 0
+      },
+      "shade": {
+        "mean": 0.0661058571806293,
+        "clipped": 0
+      },
+      "ratio": 6.111411962480627,
+      "ev": 2.611505734534311
+    },
+    {
+      "name": "praca-arch",
+      "boxes": {
+        "lit": [600, 900, 300, 60],
+        "shade": [145, 550, 80, 60],
+        "note": "Open paving and the inside of the nearest arcade bay. Different planes."
+      },
+      "lit": {
+        "mean": 0.41760211382131135,
+        "clipped": 0
+      },
+      "shade": {
+        "mean": 0.08021409149169086,
+        "clipped": 0
+      },
+      "ratio": 5.206094166940351,
+      "ev": 2.380201407199036
+    },
+    {
+      "name": "rua-augusta-day",
+      "boxes": {
+        "lit": [1090, 710, 105, 45],
+        "shade": [1440, 710, 105, 45],
+        "note": "Opposite sides of the paving at equal depth."
+      },
+      "lit": {
+        "mean": 0.29515804615525865,
+        "clipped": 0
+      },
+      "shade": {
+        "mean": 0.05344089489669211,
+        "clipped": 0
+      },
+      "ratio": 5.5230745429288906,
+      "ev": 2.465471599070773
+    },
+    {
+      "name": "alfama-lane",
+      "boxes": {
+        "lit": [100, 820, 300, 60],
+        "shade": [560, 730, 240, 30],
+        "note": "Open setts and the solid core of the street-tree shadow on the same pavement (R3, 9f01385+)."
+      },
+      "lit": {
+        "mean": 0.37865083579088193,
+        "clipped": 0
+      },
+      "shade": {
+        "mean": 0.11072727135123134,
+        "clipped": 0
+      },
+      "ratio": 3.41967097328522,
+      "ev": 1.7738575215892045
+    },
+    {
+      "name": "graca-skyline",
+      "boxes": {
+        "lit": [715, 860, 45, 30],
+        "shade": [790, 940, 50, 40],
+        "note": "One flat roof below the miradouro, about 60 m out: its sunlit half and the core of a cast shadow (R3, 9f01385+)."
+      },
+      "lit": {
+        "mean": 0.2567749646530708,
+        "clipped": 0
+      },
+      "shade": {
+        "mean": 0.07474050996125953,
+        "clipped": 0
+      },
+      "ratio": 3.4355527515956976,
+      "ev": 1.780542235238674
+    }
+  ]
+}

@@ -8,8 +8,13 @@ const dir = process.argv[2];
 const regions = {
   "praca-overview": {
     lit: [546, 704, 304, 30],
-    shade: [144, 538, 18, 17],
-    note: "Open paving and shaded arcade reveal. Different planes.",
+    shade: [116, 526, 20, 32],
+    note: "Open paving and the inside of one west-wing arcade bay (R3, 9f01385+). Different planes.",
+  },
+  "praca-arch": {
+    lit: [600, 900, 300, 60],
+    shade: [145, 550, 80, 60],
+    note: "Open paving and the inside of the nearest arcade bay. Different planes.",
   },
   "rua-augusta-day": {
     lit: [1090, 710, 105, 45],
@@ -17,14 +22,14 @@ const regions = {
     note: "Opposite sides of the paving at equal depth.",
   },
   "alfama-lane": {
-    lit: [590, 660, 130, 50],
-    shade: [744, 606, 24, 5],
-    note: "No broad paving shadow at baseline. Narrow verge sample is provisional.",
+    lit: [100, 820, 300, 60],
+    shade: [560, 730, 240, 30],
+    note: "Open setts and the solid core of the street-tree shadow on the same pavement (R3, 9f01385+).",
   },
   "graca-skyline": {
-    lit: [683, 648, 52, 16],
-    shade: [623, 676, 58, 14],
-    note: "Terrace paving and shade below the retaining wall.",
+    lit: [715, 860, 45, 30],
+    shade: [790, 940, 50, 40],
+    note: "One flat roof below the miradouro, about 60 m out: its sunlit half and the core of a cast shadow (R3, 9f01385+).",
   },
 };
 const browser = await chromium.launch({ args: ["--disable-gpu"] });
