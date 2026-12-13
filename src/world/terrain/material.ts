@@ -381,7 +381,7 @@ let calcadaOverlay: THREE.MeshStandardMaterial | undefined;
  */
 export function calcadaOverlayMaterial(): THREE.MeshStandardMaterial {
   if (!calcadaOverlay) {
-    calcadaOverlay = createTerrainSplatMaterial({ palette: { calcada: "#dcd7ca" } });
+    calcadaOverlay = createTerrainSplatMaterial({ palette: { calcada: "#b0a591" } });
     calcadaOverlay.name = "calcada-overlay";
     calcadaOverlay.polygonOffset = true;
     calcadaOverlay.polygonOffsetFactor = -1;
