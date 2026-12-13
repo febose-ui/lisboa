@@ -13,7 +13,7 @@ import {
   Vector2,
   WebGLRenderTarget,
 } from "three";
-import type { Camera, Scene, WebGLRenderer } from "three";
+import type { Camera, PerspectiveCamera, Scene, WebGLRenderer } from "three";
 import { FXAAShader } from "three/examples/jsm/shaders/FXAAShader.js";
 import { BokehShader } from "three/examples/jsm/shaders/BokehShader.js";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
@@ -31,6 +31,7 @@ import { antiAliasingSpec, defaultAntiAliasingMode } from "../rendering/anti-ali
 import { createGradedOutput } from "../rendering/grade-output";
 import { LuminanceProbePass } from "../rendering/luminance-probe";
 import { createSharpenPass, sharpeningForRenderScale } from "../rendering/sharpen";
+import { TemporalAntiAliasPass } from "../rendering/taa";
 
 class DepthCopyPass extends Pass {
   private readonly target: WebGLRenderTarget;
@@ -129,15 +130,26 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
   const luminanceProbe = new LuminanceProbePass();
   graded.setExposureSource(luminanceProbe.exposure);
   const bloom = new BloomPyramid(luminanceProbe.exposure);
+  const taa = new TemporalAntiAliasPass(camera as PerspectiveCamera, sceneDepth, scene);
+  taa.enabled = false;
   class ScenePass extends RenderPass {
     override render(...args: Parameters<RenderPass["render"]>) {
-      super.render(...args);
+      // Only the scene draw (and GTAO, which reads its depth) is jittered.
+      // Later passes see the exact projection.
+      taa.jitter();
+      try {
+        super.render(...args);
+      } finally {
+        taa.unjitter();
+      }
       markSceneComplete(renderer);
     }
   }
   composer.addPass(new ScenePass(scene, camera));
   composer.addPass(timed("luminance", luminanceProbe));
   composer.addPass(timed("depth", depthCopy));
+  // Shares the "aa" GPU budget: only one anti-aliasing resolve runs at a time.
+  composer.addPass(timed("aa", taa));
   composer.addPass(timed("dof", bokeh));
   composer.addPass(timed("bloom", bloom));
   composer.addPass(timed("grade", output));
@@ -153,6 +165,12 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
   let cinematicReady: Promise<void> | undefined;
   let disposed = false;
   let exposureOffset = 1;
+  let renderScale = 1;
+  const applySharpening = () =>
+    sharpen.setStrength(
+      sharpeningForRenderScale(renderScale) + (taa.enabled ? taa.sharpenBoost : 0),
+    );
+  taa.onTune = applySharpening;
   let colourLook: ColourLookName = "lisboa";
   async function loadCinematicPasses() {
     pending = true;
@@ -175,6 +193,15 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
         weightOcclusion(ao.blendMaterial, composer.renderTarget2.texture);
         ao.blendIntensity = 1.0;
         ao.enabled = GRAPHICS_PRESETS[quality].ambientOcclusion.mode !== "off";
+        const occlusionRender = ao.render.bind(ao);
+        ao.render = (...args) => {
+          taa.repeatJitter();
+          try {
+            occlusionRender(...args);
+          } finally {
+            taa.unjitter();
+          }
+        };
         composer.insertPass(timed("ao", ao), 2);
         resizeOcclusion();
       }
@@ -206,6 +233,9 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
     }
     if (smaa) smaa.enabled = spec.smaa;
     fxaa.enabled = spec.fxaa || (spec.smaa && !smaa);
+    if (taa.enabled !== spec.temporal) taa.invalidate();
+    taa.enabled = spec.temporal;
+    applySharpening();
     if (
       (spec.smaa || GRAPHICS_PRESETS[quality].ambientOcclusion.mode !== "off") &&
       !pending &&
@@ -256,6 +286,7 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
       }
       composer.writeBuffer = display;
       composer.readBuffer = composer.renderTarget2;
+      taa.invalidate();
       if (ao) {
         ao.enabled = GRAPHICS_PRESETS[next].ambientOcclusion.mode !== "off";
         resizeOcclusion();
@@ -268,7 +299,12 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
       syncAntiAliasing();
     },
     setRenderScale(scale: number) {
-      sharpen.setStrength(sharpeningForRenderScale(scale));
+      renderScale = scale;
+      applySharpening();
+    },
+    /** Drop temporal history, for example after a cut or a paused redraw. */
+    invalidateHistory() {
+      taa.invalidate();
     },
     setSize(width: number, height: number, sceneScale: number) {
       bokehUniforms.aspect!.value = width / Math.max(1, height);
@@ -279,6 +315,7 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
       composer.setSize(pixels.x, pixels.y);
       fxaa.uniforms.resolution!.value.set(1 / pixels.x, 1 / pixels.y);
       sharpen.setSize(pixels.x, pixels.y);
+      taa.setSize(pixels.x, pixels.y);
       resizeOcclusion();
     },
     /** `night` is 0 in daylight and 1 at full night; it lifts the lamp and window bloom. */
@@ -306,6 +343,7 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
       bloom.dispose();
       luminanceProbe.dispose();
       depthCopy.dispose();
+      taa.dispose();
       bokeh.dispose();
       output.dispose();
       fxaa.dispose();

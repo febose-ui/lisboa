@@ -360,3 +360,49 @@ The local mesh count and command are in HANDOFF.md. This gives the cabin
 a continuous opening and leaves the door frames, seats and dash visible
 when parked. The new upper bound is provisional until the in-city GPU,
 shadow and traffic measurements pass. No existing triangle budget changed.
+
+## 2026-12-13 · R12.1 Temporal anti-aliasing is the High and Ultra default
+
+High and Ultra now default to `taa`. SMAA and MSAA + SMAA stay selectable in
+Settings. Low keeps FXAA and Medium keeps SMAA. Both are cheaper than a second
+full-resolution history and a motion pass, and neither preset targets the
+wire and railing detail TAA exists for. The test "resolves High and Ultra
+temporally" replaces the old "morphological filtering on cinematic-class
+presets" test.
+
+The design (src/rendering/taa.ts):
+
+- an 8-point Halton(2,3) jitter on the scene draw and GTAO;
+- reprojection from the difference of the unjittered current and previous
+  view-projections;
+- a motion-vector pass for vehicles, trams, ferries and the skinned player
+  (render layer 9);
+- YCoCg variance clipping, then sharpening through the existing sharpen pass.
+
+Instanced crowds write no motion vectors. Clipping alone keeps them
+ghost-free at walking speed.
+
+The weight of the current frame eases from 0.04 to 0.006 over 64 frames of a
+motionless camera. The resolve then converges on the supersampled image
+instead of carrying a few percent of each jitter offset.
+
+Evidence, from `node tools/visual/shimmer.mjs docs/perf/r12-shimmer.json
+--preset=high --aa=smaa,taa --frames=300` on tram-wires-chiado at 1920×1080:
+
+- The slow 4° pan has 69 % less second-difference shimmer with TAA, against
+  SMAA (the R0 default).
+- On a still camera both modes sit below one 8-bit luma step. Std-dev is 0.115
+  for SMAA and 0.150 for TAA on a frozen world, and 0.304 and 0.248 on a live
+  world.
+
+The brief's "≥ 50 % static reduction" therefore does not hold. SMAA is
+deterministic on a frozen frame, so no temporal method can halve its sub-LSB
+residue. On a pan, per-pixel std-dev mostly measures the image moving (31 luma
+in both modes), so the second difference is the shimmer measure there. Both
+measures are recorded.
+
+The chase strip (`tools/visual/chase-strip.mjs`, 80 km/h coastal route) shows
+the hero car as sharp as SMAA once motion vectors are drawn.
+
+QA readback runs now hold dynamic resolution (`play.qaMeasuring`). Without the
+hold, a readback stall resized the buffers and reset TAA history mid-run.

@@ -14,9 +14,11 @@ export interface AntiAliasingSpec {
 export function antiAliasingSpec(mode: AntiAliasingMode): AntiAliasingSpec {
   return {
     mode,
-    samples: mode === "msaa-smaa" || mode === "taa" ? 4 : 0,
+    // TAA resolves geometry and shading aliasing over time. A multisample
+    // buffer or a morphological pass on top only spends bandwidth.
+    samples: mode === "msaa-smaa" ? 4 : 0,
     fxaa: mode === "fxaa",
-    smaa: mode === "smaa" || mode === "msaa-smaa" || mode === "taa",
+    smaa: mode === "smaa" || mode === "msaa-smaa",
     temporal: mode === "taa",
   };
 }

@@ -1,6 +1,7 @@
 import { reducedFlashing } from "../../game/photosensitivity";
 import { buildContactArc, contactArc } from "./tram-model";
 import { reflectInRiver } from "../../rendering/river-reflection";
+import { markMoving } from "../../rendering/motion-vectors";
 import { FERRY_HALF_LENGTH, FERRY_HALF_WIDTH, buildFerryGeometry } from "./ferry-model";
 import { MeshKit } from "../../world/landmarks/lisbon/kit";
 import { buildWake, positionWake } from "./ferry-wake";
@@ -190,6 +191,7 @@ export function createLisbonTransit(
     if (geometry.glazing) group.add(new THREE.Mesh(geometry.glazing, materials.tramGlass));
     group.visible = false;
     group.rotation.order = "YXZ";
+    markMoving(group);
     root.add(group);
     return { group, body, lights };
   }

@@ -1016,6 +1016,7 @@ async function boot() {
     } finally {
       clearance.restore();
     }
+    play.qaAfterRender?.();
     profile?.mark("submit");
     game!.dataset.frame = String(++frames);
     game!.dataset.mode = play.ridingBica || play.ride ? "transit" : driving ? "vehicle" : "on-foot";

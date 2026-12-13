@@ -370,6 +370,10 @@ export async function createRuntime(options: BootOptions) {
       { eye: [number, number, number]; look: [number, number, number]; fov?: number } | undefined,
     /** QA capture freeze: fixed simulation, clock and crowd motion hold still. */
     qaFrozen: false,
+    /** QA measurement hook, called once after each presented game frame. */
+    qaAfterRender: undefined as (() => void) | undefined,
+    /** Set while a QA measurement reads back every frame; holds dynamic resolution. */
+    qaMeasuring: false,
   };
   return {
     play,

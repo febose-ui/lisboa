@@ -1,6 +1,7 @@
 import { sampleGait } from "../game/gait";
 import * as THREE from "three";
 import { createPlayerAppearance } from "./appearance";
+import { markMoving } from "../rendering/motion-vectors";
 import type { AnimationState, PlayerAnimationClip } from "./animation";
 
 export interface PlayerRigParts {
@@ -270,6 +271,7 @@ export function createPlayerRig(): PlayerRig {
     arms: [left, right],
     legs: [leftLeg, rightLeg],
   });
+  markMoving(group);
   return {
     group,
     height: 1.8,

@@ -10,6 +10,7 @@ import type { Vec3 } from "../contracts";
 import { Frustum, Matrix4, type Object3D, Raycaster, Vector2, Vector3 } from "three";
 import { groundLanding } from "./ground-landing";
 import { inspectSceneTexturePolicy } from "../rendering/texture-policy";
+import { rgbaToLuma, TemporalStability } from "../rendering/temporal-stability";
 import type { createRecovery } from "./recovery";
 import type { createTravel } from "./travel";
 import type { createVehicleInteraction } from "./vehicle-interaction";
@@ -269,6 +270,69 @@ export function installQA(
         }
       }
       play.cameraOverride = { eye, look };
+    },
+    /**
+     * Shimmer metric (R12.1): renders `frames` presented frames while the
+     * pinned camera looks from `lookFrom` to `lookTo` in equal steps, one step
+     * per presented frame, and reads each final image back. A still view
+     * passes the same look twice. Returns the TemporalStability result.
+     */
+    measureTemporalStability(options: {
+      eye: [number, number, number];
+      lookFrom: [number, number, number];
+      lookTo: [number, number, number];
+      frames: number;
+      warmup?: number;
+      box?: number;
+    }) {
+      const gl = renderer.getContext();
+      const frames = Math.max(3, Math.floor(options.frames));
+      const warmup = Math.max(0, Math.floor(options.warmup ?? 24));
+      const box = Math.max(1, Math.floor(options.box ?? 2));
+      const look = (t: number): [number, number, number] => [
+        options.lookFrom[0] + (options.lookTo[0] - options.lookFrom[0]) * t,
+        options.lookFrom[1] + (options.lookTo[1] - options.lookFrom[1]) * t,
+        options.lookFrom[2] + (options.lookTo[2] - options.lookFrom[2]) * t,
+      ];
+      play.cameraOverride = { eye: options.eye, look: look(0) };
+      play.qaMeasuring = true;
+      return new Promise<ReturnType<TemporalStability["result"]>>((resolve, reject) => {
+        let rendered = 0;
+        let metric: TemporalStability | undefined;
+        let pixels: Uint8Array | undefined;
+        play.qaAfterRender = () => {
+          try {
+            rendered++;
+            const step = rendered - warmup;
+            if (step >= 1) {
+              // The final pass drew to the canvas in this task, so the
+              // drawing buffer still holds this frame.
+              const width = gl.drawingBufferWidth,
+                height = gl.drawingBufferHeight;
+              pixels ??= new Uint8Array(width * height * 4);
+              gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+              gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+              const image = rgbaToLuma(pixels, width, height, box);
+              metric ??= new TemporalStability(image.width, image.height);
+              metric.push(image.luma);
+            }
+            if (step >= frames) {
+              play.qaAfterRender = undefined;
+              play.qaMeasuring = false;
+              resolve(metric!.result());
+              return;
+            }
+            play.cameraOverride = {
+              eye: options.eye,
+              look: look(Math.max(0, step) / frames),
+            };
+          } catch (error) {
+            play.qaAfterRender = undefined;
+            play.qaMeasuring = false;
+            reject(error instanceof Error ? error : new Error(String(error)));
+          }
+        };
+      });
     },
     /** Drives the player's car along `path` (game X/Z) at `speed` m/s, `offset` m right of it. */
     autopilot(path: { x: number; z: number }[] | null, speed = 15, offset = 0) {

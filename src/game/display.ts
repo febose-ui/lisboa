@@ -371,7 +371,17 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
   function adapt(frameMs: number, frames: number, paused = false) {
     // A serialised profiling frame includes deliberate readback stalls.
     // Neither the fallback picker nor dynamic resolution should learn from it.
-    if (post && !software && !uncapped && frames > 0 && !document.hidden && !post.profilingStall) {
+    // A QA readback run stalls on purpose too, and a resize mid-run would
+    // discard the temporal history it is measuring.
+    if (
+      post &&
+      !software &&
+      !uncapped &&
+      frames > 0 &&
+      !document.hidden &&
+      !post.profilingStall &&
+      !runtime.play.qaMeasuring
+    ) {
       if (
         cap() !== 30 &&
         automatic &&

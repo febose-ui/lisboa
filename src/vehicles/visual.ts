@@ -438,6 +438,13 @@ function makeWheel(
 }
 
 // A small fixed palette bounds the number of traffic LOD geometries.
+/**
+ * Render layer the temporal anti-aliasing pass draws motion vectors from. The
+ * vehicle library may not import the renderer, so the number is repeated here;
+ * `src/rendering/motion-vectors.test.ts` holds both in step.
+ */
+export const VEHICLE_MOTION_LAYER = 9;
+
 const COMPACT_PAINT = [
   0x47617e, 0x975539, 0xd0c8b5, 0x506048, 0xcaa042, 0x8e3233, 0xacc5bb, 0x3e4651,
 ];
@@ -558,6 +565,8 @@ export function createVehicleVisual(
     spec.halfExtents.x,
     spec.halfExtents.z,
   );
+  // Vehicles move through the world, so temporal AA needs their own motion.
+  group.traverse((child) => child.layers.enable(VEHICLE_MOTION_LAYER));
   return {
     group,
     wheels,
