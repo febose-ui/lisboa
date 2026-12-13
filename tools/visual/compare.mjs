@@ -111,8 +111,17 @@ for (const name of names) {
         return context.getImageData(0, 0, canvas.width, canvas.height);
       };
       const api = window.__lisboaVisualDiff;
-      const firstNormal = await normaliseCompression(first);
-      const secondNormal = await normaliseCompression(second);
+      if (
+        first.canvas.width !== second.canvas.width ||
+        first.canvas.height !== second.canvas.height
+      )
+        throw new Error(viewName + " viewport changed");
+      // A blessed JPEG already carries one generation of quantisation.
+      // Encode the PNG side exactly once, never re-encode the fixture.
+      const firstNormal =
+        beforeType === "image/jpeg" ? first.image : await normaliseCompression(first);
+      const secondNormal =
+        afterType === "image/jpeg" ? second.image : await normaliseCompression(second);
       const metrics = api.compareVisual(
         downsample(firstNormal, first.canvas.width, first.canvas.height),
         downsample(secondNormal, second.canvas.width, second.canvas.height),
@@ -124,11 +133,20 @@ for (const name of names) {
       const diff = context.createImageData(diffCanvas.width, diffCanvas.height);
       api.writeDiffImage(first.image, second.image, diff);
       context.putImageData(diff, 0, 0);
+      // Retain only sheet-sized previews. Full Ultra pairs and diffs would
+      // otherwise keep several gigabytes of canvas backing stores alive.
+      function preview(source) {
+        const thumb = document.createElement("canvas");
+        thumb.height = Math.min(214, source.height);
+        thumb.width = Math.round((source.width * thumb.height) / source.height);
+        thumb.getContext("2d").drawImage(source, 0, 0, thumb.width, thumb.height);
+        return thumb;
+      }
       window.__lisboaVisualRows.push({
         name: viewName,
-        before: first.canvas,
-        after: second.canvas,
-        diff: diffCanvas,
+        before: preview(first.canvas),
+        after: preview(second.canvas),
+        diff: preview(diffCanvas),
         metrics,
       });
       return { metrics, diffPng: diffCanvas.toDataURL("image/png") };
@@ -169,7 +187,10 @@ const sheet = await page.evaluate(() => {
   const width = 2048;
   const gap = 14;
   const labelHeight = 34;
-  const imageHeight = 214;
+  const imageHeight = Math.min(
+    214,
+    Math.floor(16000 / Math.max(1, rows.length)) - labelHeight - gap,
+  );
   const imageWidth = Math.floor((width - gap * 4) / 3);
   const rowHeight = labelHeight + imageHeight + gap;
   const canvas = document.createElement("canvas");
@@ -215,6 +236,9 @@ await browser.close();
 
 for (const name of missingInCandidate)
   rows.push({ name, missing: true, failures: ["missing in candidate capture"] });
+for (const name of extraInCandidate)
+  rows.push({ name, missing: true, failures: ["missing in baseline"] });
+if (!names.length) rows.push({ name: "capture", missing: true, failures: ["no matching images"] });
 const report = {
   version: 1,
   baselineDir,

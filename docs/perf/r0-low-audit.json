@@ -18,16 +18,8 @@
       "heading": 0.135,
       "hour": 15,
       "weather": "clear",
-      "eye": [
-        38,
-        8.5,
-        108
-      ],
-      "look": [
-        -10,
-        4.2,
-        5
-      ]
+      "eye": [38, 8.5, 108],
+      "look": [-10, 4.2, 5]
     },
     {
       "name": "praca-arch",
@@ -37,16 +29,8 @@
       "heading": 0.1,
       "hour": 15,
       "weather": "clear",
-      "eye": [
-        -63,
-        3.2,
-        -6
-      ],
-      "look": [
-        -83,
-        5.8,
-        -32
-      ]
+      "eye": [-63, 3.2, -6],
+      "look": [-83, 5.8, -32]
     },
     {
       "name": "rua-augusta-day",
@@ -56,16 +40,8 @@
       "heading": -0.6,
       "hour": 15,
       "weather": "clear",
-      "eye": [
-        -107,
-        1.85,
-        -352
-      ],
-      "look": [
-        -100,
-        2.45,
-        -341
-      ]
+      "eye": [-107, 1.85, -352],
+      "look": [-100, 2.45, -341]
     },
     {
       "name": "rua-augusta-night",
@@ -75,16 +51,8 @@
       "heading": -0.6,
       "hour": 23,
       "weather": "clear",
-      "eye": [
-        -107,
-        1.85,
-        -352
-      ],
-      "look": [
-        -100,
-        2.45,
-        -341
-      ]
+      "eye": [-107, 1.85, -352],
+      "look": [-100, 2.45, -341]
     },
     {
       "name": "baixa-junction",
@@ -94,16 +62,8 @@
       "heading": -2.85,
       "hour": 15,
       "weather": "clear",
-      "eye": [
-        -128,
-        1.9,
-        -296
-      ],
-      "look": [
-        -116,
-        2.2,
-        -285
-      ]
+      "eye": [-128, 1.9, -296],
+      "look": [-116, 2.2, -285]
     },
     {
       "name": "calcada-asphalt-step",
@@ -113,16 +73,8 @@
       "heading": -2.85,
       "hour": 15,
       "weather": "clear",
-      "eye": [
-        -129.8,
-        1.15,
-        -295.4
-      ],
-      "look": [
-        -126.1,
-        0.05,
-        -294.4
-      ]
+      "eye": [-129.8, 1.15, -295.4],
+      "look": [-126.1, 0.05, -294.4]
     },
     {
       "name": "calcada-close",
@@ -132,16 +84,8 @@
       "heading": 0.1,
       "hour": 15,
       "weather": "clear",
-      "eye": [
-        24,
-        1.25,
-        12.8
-      ],
-      "look": [
-        24.15,
-        0.04,
-        7.8
-      ]
+      "eye": [24, 1.25, 12.8],
+      "look": [24.15, 0.04, 7.8]
     },
     {
       "name": "chiado-street",
@@ -151,16 +95,8 @@
       "heading": 1.5,
       "hour": 15,
       "weather": "clear",
-      "eye": [
-        -470,
-        1.9,
-        -330
-      ],
-      "look": [
-        -486,
-        2.4,
-        -318
-      ]
+      "eye": [-470, 1.9, -330],
+      "look": [-486, 2.4, -318]
     },
     {
       "name": "tram-wires-chiado",
@@ -170,16 +106,8 @@
       "heading": 1.1,
       "hour": 15,
       "weather": "clear",
-      "eye": [
-        -405,
-        2,
-        -345
-      ],
-      "look": [
-        -424,
-        5.6,
-        -334
-      ]
+      "eye": [-405, 2, -345],
+      "look": [-424, 5.6, -334]
     },
     {
       "name": "alfama-lane",
@@ -189,16 +117,8 @@
       "heading": 1.27,
       "hour": 15,
       "weather": "clear",
-      "eye": [
-        446,
-        1.8,
-        -403
-      ],
-      "look": [
-        457,
-        2.45,
-        -414
-      ]
+      "eye": [446, 1.8, -403],
+      "look": [457, 2.45, -414]
     },
     {
       "name": "alfama-stair",
@@ -208,16 +128,8 @@
       "heading": 2.15,
       "hour": 15,
       "weather": "clear",
-      "eye": [
-        533,
-        2.1,
-        -524
-      ],
-      "look": [
-        544,
-        4.8,
-        -540
-      ]
+      "eye": [533, 2.1, -524],
+      "look": [544, 4.8, -540]
     },
     {
       "name": "alfama-trees",
@@ -227,16 +139,8 @@
       "heading": 1.3,
       "hour": 15,
       "weather": "clear",
-      "eye": [
-        455,
-        1.8,
-        -425
-      ],
-      "look": [
-        464,
-        3.6,
-        -438
-      ]
+      "eye": [455, 1.8, -425],
+      "look": [464, 3.6, -438]
     },
     {
       "name": "graca-skyline",
@@ -246,16 +150,8 @@
       "heading": -2.4,
       "hour": 17.5,
       "weather": "clear",
-      "eye": [
-        610,
-        24,
-        -640
-      ],
-      "look": [
-        180,
-        18,
-        -300
-      ]
+      "eye": [610, 24, -640],
+      "look": [180, 18, -300]
     },
     {
       "name": "roofscape-baixa",
@@ -265,16 +161,8 @@
       "heading": -0.4,
       "hour": 15,
       "weather": "clear",
-      "eye": [
-        -95,
-        32,
-        -250
-      ],
-      "look": [
-        -190,
-        10,
-        -390
-      ]
+      "eye": [-95, 32, -250],
+      "look": [-190, 10, -390]
     },
     {
       "name": "miradouro-long-shadows",
@@ -284,20 +172,9 @@
       "heading": 2.9,
       "hour": 20.2,
       "weather": "clear",
-      "eye": [
-        -975,
-        2.4,
-        -208
-      ],
-      "look": [
-        -998,
-        8,
-        -140
-      ],
-      "groundAt": [
-        -976.41,
-        -205.05
-      ]
+      "eye": [-975, 2.4, -208],
+      "look": [-998, 8, -140],
+      "groundAt": [-976.41, -205.05]
     },
     {
       "name": "belem-backlit",
@@ -307,16 +184,8 @@
       "heading": 2.45,
       "hour": 8.2,
       "weather": "clear",
-      "eye": [
-        -6852,
-        2.4,
-        1688
-      ],
-      "look": [
-        -6910,
-        8,
-        1764
-      ]
+      "eye": [-6852, 2.4, 1688],
+      "look": [-6910, 8, 1764]
     },
     {
       "name": "belem-waterfront",
@@ -326,16 +195,8 @@
       "heading": 2.45,
       "hour": 15,
       "weather": "clear",
-      "eye": [
-        -6852,
-        2.4,
-        1688
-      ],
-      "look": [
-        -6910,
-        8,
-        1764
-      ]
+      "eye": [-6852, 2.4, 1688],
+      "look": [-6910, 8, 1764]
     },
     {
       "name": "cais-quay-sunrise",
@@ -345,16 +206,8 @@
       "heading": 0,
       "hour": 7.4,
       "weather": "clear",
-      "eye": [
-        -760,
-        12,
-        340
-      ],
-      "look": [
-        -812,
-        2,
-        260
-      ]
+      "eye": [-760, 12, 340],
+      "look": [-812, 2, 260]
     },
     {
       "name": "cais-quay-noon",
@@ -364,16 +217,8 @@
       "heading": 0,
       "hour": 12.5,
       "weather": "clear",
-      "eye": [
-        -760,
-        12,
-        340
-      ],
-      "look": [
-        -812,
-        2,
-        260
-      ]
+      "eye": [-760, 12, 340],
+      "look": [-812, 2, 260]
     },
     {
       "name": "cais-quay-sunset",
@@ -383,16 +228,8 @@
       "heading": 0,
       "hour": 20.4,
       "weather": "clear",
-      "eye": [
-        -760,
-        12,
-        340
-      ],
-      "look": [
-        -812,
-        2,
-        260
-      ]
+      "eye": [-760, 12, 340],
+      "look": [-812, 2, 260]
     },
     {
       "name": "tagus-glitter",
@@ -402,16 +239,8 @@
       "heading": 0.2,
       "hour": 18.8,
       "weather": "clear",
-      "eye": [
-        -710,
-        5.5,
-        315
-      ],
-      "look": [
-        -930,
-        0.2,
-        520
-      ]
+      "eye": [-710, 5.5, 315],
+      "look": [-930, 0.2, 520]
     },
     {
       "name": "tagus-horizon",
@@ -421,16 +250,8 @@
       "heading": 0.2,
       "hour": 12.5,
       "weather": "haze",
-      "eye": [
-        -710,
-        8,
-        315
-      ],
-      "look": [
-        -1450,
-        4,
-        1100
-      ]
+      "eye": [-710, 8, 315],
+      "look": [-1450, 4, 1100]
     },
     {
       "name": "bridge-distance",
@@ -440,16 +261,8 @@
       "heading": -0.5,
       "hour": 15,
       "weather": "clear",
-      "eye": [
-        -820,
-        14,
-        330
-      ],
-      "look": [
-        -2300,
-        55,
-        1080
-      ]
+      "eye": [-820, 14, 330],
+      "look": [-2300, 55, 1080]
     },
     {
       "name": "golden-hour-praca",
@@ -459,16 +272,8 @@
       "heading": 0.135,
       "hour": 20.5,
       "weather": "clear",
-      "eye": [
-        38,
-        8.5,
-        108
-      ],
-      "look": [
-        -10,
-        4.2,
-        5
-      ]
+      "eye": [38, 8.5, 108],
+      "look": [-10, 4.2, 5]
     },
     {
       "name": "rain-night-augusta",
@@ -478,16 +283,8 @@
       "heading": -0.6,
       "hour": 23,
       "weather": "rain",
-      "eye": [
-        -107,
-        1.85,
-        -352
-      ],
-      "look": [
-        -100,
-        2.45,
-        -341
-      ]
+      "eye": [-107, 1.85, -352],
+      "look": [-100, 2.45, -341]
     },
     {
       "name": "storm-baixa",
@@ -498,16 +295,8 @@
       "hour": 15,
       "weather": "storm",
       "drive": true,
-      "eye": [
-        -128,
-        1.9,
-        -296
-      ],
-      "look": [
-        -116,
-        2.2,
-        -285
-      ]
+      "eye": [-128, 1.9, -296],
+      "look": [-116, 2.2, -285]
     },
     {
       "name": "fog-dawn-cais",
@@ -517,16 +306,8 @@
       "heading": 0,
       "hour": 6.8,
       "weather": "fog",
-      "eye": [
-        -760,
-        10,
-        340
-      ],
-      "look": [
-        -812,
-        2,
-        260
-      ]
+      "eye": [-760, 10, 340],
+      "look": [-812, 2, 260]
     },
     {
       "name": "crowd-close",
@@ -537,16 +318,8 @@
       "heading": 0.2,
       "hour": 15,
       "weather": "clear",
-      "eye": [
-        -18,
-        1.75,
-        -4
-      ],
-      "look": [
-        8,
-        1.4,
-        24
-      ]
+      "eye": [-18, 1.75, -4],
+      "look": [8, 1.4, 24]
     },
     {
       "name": "player-portrait",
@@ -556,16 +329,8 @@
       "heading": 0,
       "hour": 15,
       "weather": "clear",
-      "eye": [
-        -8.44,
-        1.65,
-        -34.15
-      ],
-      "look": [
-        -8,
-        1.45,
-        -33
-      ]
+      "eye": [-8.44, 1.65, -34.15],
+      "look": [-8, 1.45, -33]
     },
     {
       "name": "player-close",
@@ -575,16 +340,8 @@
       "heading": 0,
       "hour": 15,
       "weather": "clear",
-      "eye": [
-        -8,
-        1.65,
-        -36.5
-      ],
-      "look": [
-        -8,
-        1.2,
-        -33
-      ]
+      "eye": [-8, 1.65, -36.5],
+      "look": [-8, 1.2, -33]
     },
     {
       "name": "hero-car-front",
@@ -595,16 +352,8 @@
       "hour": 15,
       "weather": "clear",
       "drive": true,
-      "eye": [
-        -11.4,
-        1.25,
-        28.9
-      ],
-      "look": [
-        -8.3,
-        0.78,
-        33
-      ]
+      "eye": [-11.4, 1.25, 28.9],
+      "look": [-8.3, 0.78, 33]
     },
     {
       "name": "hero-car-side",
@@ -615,16 +364,8 @@
       "hour": 15,
       "weather": "clear",
       "drive": true,
-      "eye": [
-        -4.2,
-        1.15,
-        33.2
-      ],
-      "look": [
-        -8.3,
-        0.75,
-        33
-      ]
+      "eye": [-4.2, 1.15, 33.2],
+      "look": [-8.3, 0.75, 33]
     },
     {
       "name": "hero-car-rear",
@@ -635,16 +376,8 @@
       "hour": 15,
       "weather": "clear",
       "drive": true,
-      "eye": [
-        -5.5,
-        1.3,
-        37.7
-      ],
-      "look": [
-        -8.3,
-        0.8,
-        33
-      ]
+      "eye": [-5.5, 1.3, 37.7],
+      "look": [-8.3, 0.8, 33]
     },
     {
       "name": "hero-car-three-quarter",
@@ -655,16 +388,8 @@
       "hour": 15,
       "weather": "clear",
       "drive": true,
-      "eye": [
-        -4.6,
-        1.45,
-        37.2
-      ],
-      "look": [
-        -8.3,
-        0.85,
-        33
-      ]
+      "eye": [-4.6, 1.45, 37.2],
+      "look": [-8.3, 0.85, 33]
     },
     {
       "name": "taxi-rank",
@@ -674,16 +399,8 @@
       "heading": 0.4,
       "hour": 15,
       "weather": "clear",
-      "eye": [
-        -203,
-        1.7,
-        -207
-      ],
-      "look": [
-        -213,
-        0.8,
-        -216
-      ]
+      "eye": [-203, 1.7, -207],
+      "look": [-213, 0.8, -216]
     },
     {
       "name": "tram-28e-close",
@@ -693,16 +410,8 @@
       "heading": 1.3,
       "hour": 15,
       "weather": "clear",
-      "eye": [
-        579,
-        1.65,
-        -1065
-      ],
-      "look": [
-        584,
-        1.9,
-        -1060
-      ],
+      "eye": [579, 1.65, -1065],
+      "look": [584, 1.9, -1060],
       "tramStop": "graca"
     },
     {
@@ -713,16 +422,8 @@
       "heading": 1.5,
       "hour": 15,
       "weather": "clear",
-      "eye": [
-        -368,
-        1.7,
-        -355
-      ],
-      "look": [
-        -378,
-        2.3,
-        -348
-      ]
+      "eye": [-368, 1.7, -355],
+      "look": [-378, 2.3, -348]
     },
     {
       "name": "praca-sunrise-fog",
@@ -732,16 +433,8 @@
       "heading": 0.135,
       "hour": 6.5,
       "weather": "fog",
-      "eye": [
-        38,
-        8.5,
-        108
-      ],
-      "look": [
-        -10,
-        4.2,
-        5
-      ]
+      "eye": [38, 8.5, 108],
+      "look": [-10, 4.2, 5]
     },
     {
       "name": "cais-sodre-noon",
@@ -751,16 +444,8 @@
       "heading": 0.2,
       "hour": 12,
       "weather": "clear",
-      "eye": [
-        -710,
-        5.5,
-        315
-      ],
-      "look": [
-        -930,
-        0.2,
-        520
-      ]
+      "eye": [-710, 5.5, 315],
+      "look": [-930, 0.2, 520]
     },
     {
       "name": "tagus-sunset",
@@ -770,16 +455,8 @@
       "heading": 0.2,
       "hour": 19.75,
       "weather": "clear",
-      "eye": [
-        -710,
-        5.5,
-        315
-      ],
-      "look": [
-        -930,
-        0.2,
-        520
-      ]
+      "eye": [-710, 5.5, 315],
+      "look": [-930, 0.2, 520]
     },
     {
       "name": "night-river",
@@ -789,16 +466,8 @@
       "heading": 0.2,
       "hour": 23,
       "weather": "clear",
-      "eye": [
-        -710,
-        5.5,
-        315
-      ],
-      "look": [
-        -930,
-        0.2,
-        520
-      ]
+      "eye": [-710, 5.5, 315],
+      "look": [-930, 0.2, 520]
     },
     {
       "name": "bridge-sunset",
@@ -808,16 +477,8 @@
       "heading": -0.5,
       "hour": 19.75,
       "weather": "clear",
-      "eye": [
-        -3070,
-        4,
-        1260
-      ],
-      "look": [
-        -3850,
-        55,
-        1470
-      ]
+      "eye": [-3070, 4, 1260],
+      "look": [-3850, 55, 1470]
     },
     {
       "name": "alfama-stair-wet",
@@ -827,16 +488,8 @@
       "heading": 2.15,
       "hour": 22,
       "weather": "rain",
-      "eye": [
-        533,
-        2.1,
-        -524
-      ],
-      "look": [
-        544,
-        4.8,
-        -540
-      ]
+      "eye": [533, 2.1, -524],
+      "look": [544, 4.8, -540]
     },
     {
       "name": "bairro-alto-night",
@@ -846,16 +499,8 @@
       "heading": 1.5,
       "hour": 23,
       "weather": "clear",
-      "eye": [
-        -768,
-        1.7,
-        -537
-      ],
-      "look": [
-        -766,
-        2,
-        -523
-      ]
+      "eye": [-768, 1.7, -537],
+      "look": [-766, 2, -523]
     },
     {
       "name": "santa-luzia",
@@ -865,20 +510,9 @@
       "heading": 2.9,
       "hour": 9,
       "weather": "clear",
-      "eye": [
-        552.1,
-        1.95,
-        -460.1
-      ],
-      "look": [
-        566,
-        0.5,
-        -430
-      ],
-      "groundAt": [
-        553.68,
-        -456.62
-      ]
+      "eye": [552.1, 1.95, -460.1],
+      "look": [566, 0.5, -430],
+      "groundAt": [553.68, -456.62]
     },
     {
       "name": "bica-rails",
@@ -888,16 +522,8 @@
       "heading": 1.5,
       "hour": 17,
       "weather": "clear",
-      "eye": [
-        -812,
-        1.6,
-        -342
-      ],
-      "look": [
-        -835,
-        1,
-        -270
-      ]
+      "eye": [-812, 1.6, -342],
+      "look": [-835, 1, -270]
     },
     {
       "name": "azulejo-close",
@@ -907,20 +533,9 @@
       "heading": 1.5,
       "hour": 13,
       "weather": "clear",
-      "eye": [
-        551.39,
-        1.2,
-        -461.53
-      ],
-      "look": [
-        550.75,
-        1.15,
-        -462.89
-      ],
-      "groundAt": [
-        553.68,
-        -456.62
-      ]
+      "eye": [551.39, 1.2, -461.53],
+      "look": [550.75, 1.15, -462.89],
+      "groundAt": [553.68, -456.62]
     },
     {
       "name": "tree-close",
@@ -930,16 +545,8 @@
       "heading": 1.3,
       "hour": 14,
       "weather": "clear",
-      "eye": [
-        462,
-        1.7,
-        -436
-      ],
-      "look": [
-        464,
-        3.3,
-        -438
-      ]
+      "eye": [462, 1.7, -436],
+      "look": [464, 3.3, -438]
     },
     {
       "name": "hero-car-interior",
@@ -950,16 +557,8 @@
       "hour": 15,
       "weather": "clear",
       "drive": true,
-      "eye": [
-        -7.62,
-        1.19,
-        32.94
-      ],
-      "look": [
-        -8.42,
-        0.99,
-        32.45
-      ]
+      "eye": [-7.62, 1.19, 32.94],
+      "look": [-8.42, 0.99, 32.45]
     },
     {
       "name": "hero-car-wheel",
@@ -970,16 +569,8 @@
       "hour": 15,
       "weather": "clear",
       "drive": true,
-      "eye": [
-        -6.1,
-        0.48,
-        31.9
-      ],
-      "look": [
-        -7.45,
-        0.32,
-        31.72
-      ]
+      "eye": [-6.1, 0.48, 31.9],
+      "look": [-7.45, 0.32, 31.72]
     },
     {
       "name": "car-night-rain",
@@ -990,16 +581,8 @@
       "hour": 22,
       "weather": "rain",
       "drive": true,
-      "eye": [
-        -123,
-        1.2,
-        -292
-      ],
-      "look": [
-        -128,
-        0.75,
-        -296
-      ]
+      "eye": [-123, 1.2, -292],
+      "look": [-128, 0.75, -296]
     },
     {
       "name": "title-screen",
@@ -1143,16 +726,8 @@
       "hour": 15,
       "weather": "clear",
       "drive": true,
-      "eye": [
-        -11.4,
-        1.25,
-        28.9
-      ],
-      "look": [
-        -8.3,
-        0.78,
-        33
-      ],
+      "eye": [-11.4, 1.25, 28.9],
+      "look": [-8.3, 0.78, 33],
       "vehicle": "taxi"
     },
     {
@@ -1164,16 +739,8 @@
       "hour": 15,
       "weather": "clear",
       "drive": true,
-      "eye": [
-        -11.4,
-        1.25,
-        28.9
-      ],
-      "look": [
-        -8.3,
-        0.78,
-        33
-      ],
+      "eye": [-11.4, 1.25, 28.9],
+      "look": [-8.3, 0.78, 33],
       "vehicle": "motorbike"
     }
   ],
@@ -1193,16 +760,8 @@
       "name": "praca-overview",
       "target": "canvas",
       "camera": {
-        "from": [
-          38,
-          9.742000031471253,
-          108
-        ],
-        "to": [
-          -10,
-          6.999999952316284,
-          5
-        ]
+        "from": [38, 9.742000031471253, 108],
+        "to": [-10, 6.999999952316284, 5]
       },
       "fps": 60.0039346842416,
       "frames": 305,
@@ -1245,10 +804,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 24,
       "weather": "clear",
       "front": "clear",
@@ -1278,16 +834,8 @@
       "name": "praca-arch",
       "target": "canvas",
       "camera": {
-        "from": [
-          -63,
-          6.19000005722046,
-          -6
-        ],
-        "to": [
-          -83,
-          8.782000017166137,
-          -32
-        ]
+        "from": [-63, 6.19000005722046, -6],
+        "to": [-83, 8.782000017166137, -32]
       },
       "fps": 60.002754224784105,
       "frames": 305,
@@ -1330,10 +878,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 26,
       "weather": "clear",
       "front": "clear",
@@ -1363,16 +908,8 @@
       "name": "rua-augusta-day",
       "target": "canvas",
       "camera": {
-        "from": [
-          -107,
-          11.647999572753905,
-          -352
-        ],
-        "to": [
-          -100,
-          11.951999855041503,
-          -341
-        ]
+        "from": [-107, 11.647999572753905, -352],
+        "to": [-100, 11.951999855041503, -341]
       },
       "fps": 60.001573811772104,
       "frames": 305,
@@ -1415,10 +952,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 27,
       "weather": "clear",
       "front": "clear",
@@ -1448,16 +982,8 @@
       "name": "rua-augusta-night",
       "target": "canvas",
       "camera": {
-        "from": [
-          -107,
-          11.647999572753905,
-          -352
-        ],
-        "to": [
-          -100,
-          11.951999855041503,
-          -341
-        ]
+        "from": [-107, 11.647999572753905, -352],
+        "to": [-100, 11.951999855041503, -341]
       },
       "fps": 60.00275422478406,
       "frames": 305,
@@ -1500,10 +1026,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 27,
       "weather": "clear",
       "front": "clear",
@@ -1533,16 +1056,8 @@
       "name": "baixa-junction",
       "target": "canvas",
       "camera": {
-        "from": [
-          -128,
-          13.11200008392334,
-          -296
-        ],
-        "to": [
-          -116,
-          13.425999641418457,
-          -285
-        ]
+        "from": [-128, 13.11200008392334, -296],
+        "to": [-116, 13.425999641418457, -285]
       },
       "fps": 60.00275422478402,
       "frames": 305,
@@ -1585,10 +1100,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 27,
       "weather": "clear",
       "front": "clear",
@@ -1618,16 +1130,8 @@
       "name": "calcada-asphalt-step",
       "target": "canvas",
       "camera": {
-        "from": [
-          -129.8,
-          12.455599937438965,
-          -295.4
-        ],
-        "to": [
-          -126.1,
-          11.257000255584718,
-          -294.4
-        ]
+        "from": [-129.8, 12.455599937438965, -295.4],
+        "to": [-126.1, 11.257000255584718, -294.4]
       },
       "fps": 60.002754224784105,
       "frames": 305,
@@ -1670,10 +1174,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 27,
       "weather": "clear",
       "front": "clear",
@@ -1703,16 +1204,8 @@
       "name": "calcada-close",
       "target": "canvas",
       "camera": {
-        "from": [
-          24,
-          3.7184000301361086,
-          12.8
-        ],
-        "to": [
-          24.15,
-          2.4780000591278077,
-          7.8
-        ]
+        "from": [24, 3.7184000301361086, 12.8],
+        "to": [24.15, 2.4780000591278077, 7.8]
       },
       "fps": 60.00197374913648,
       "frames": 304,
@@ -1755,10 +1248,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 27,
       "weather": "clear",
       "front": "clear",
@@ -1788,16 +1278,8 @@
       "name": "chiado-street",
       "target": "canvas",
       "camera": {
-        "from": [
-          -470,
-          44.9,
-          -330
-        ],
-        "to": [
-          -486,
-          45.74599990844727,
-          -318
-        ]
+        "from": [-470, 44.9, -330],
+        "to": [-486, 45.74599990844727, -318]
       },
       "fps": 60.00078948407209,
       "frames": 304,
@@ -1840,10 +1322,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 26,
       "weather": "clear",
       "front": "clear",
@@ -1873,16 +1352,8 @@
       "name": "tram-wires-chiado",
       "target": "canvas",
       "camera": {
-        "from": [
-          -405,
-          42.88999938964844,
-          -345
-        ],
-        "to": [
-          -424,
-          46.73200073242188,
-          -334
-        ]
+        "from": [-405, 42.88999938964844, -345],
+        "to": [-424, 46.73200073242188, -334]
       },
       "fps": 60.00197374913648,
       "frames": 304,
@@ -1925,10 +1396,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 26,
       "weather": "clear",
       "front": "clear",
@@ -1958,16 +1426,8 @@
       "name": "alfama-lane",
       "target": "canvas",
       "camera": {
-        "from": [
-          446,
-          62.529998779296875,
-          -403
-        ],
-        "to": [
-          457,
-          62.92999877929688,
-          -414
-        ]
+        "from": [446, 62.529998779296875, -403],
+        "to": [457, 62.92999877929688, -414]
       },
       "fps": 60.00393468424159,
       "frames": 305,
@@ -2010,10 +1470,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 25,
       "weather": "clear",
       "front": "clear",
@@ -2043,16 +1500,8 @@
       "name": "alfama-stair",
       "target": "canvas",
       "camera": {
-        "from": [
-          533,
-          55.092000579833986,
-          -524
-        ],
-        "to": [
-          544,
-          53.7859992980957,
-          -540
-        ]
+        "from": [533, 55.092000579833986, -524],
+        "to": [544, 53.7859992980957, -540]
       },
       "fps": 60.00275422478402,
       "frames": 305,
@@ -2095,10 +1544,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 27,
       "weather": "clear",
       "front": "clear",
@@ -2128,16 +1574,8 @@
       "name": "alfama-trees",
       "target": "canvas",
       "camera": {
-        "from": [
-          455,
-          63.91999893188476,
-          -425
-        ],
-        "to": [
-          464,
-          65.71999969482422,
-          -438
-        ]
+        "from": [455, 63.91999893188476, -425],
+        "to": [464, 65.71999969482422, -438]
       },
       "fps": 60.00197374913648,
       "frames": 304,
@@ -2180,10 +1618,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 27,
       "weather": "clear",
       "front": "clear",
@@ -2213,16 +1648,8 @@
       "name": "graca-skyline",
       "target": "canvas",
       "camera": {
-        "from": [
-          610,
-          76.81999969482422,
-          -640
-        ],
-        "to": [
-          180,
-          42.1200008392334,
-          -300
-        ]
+        "from": [610, 76.81999969482422, -640],
+        "to": [180, 42.1200008392334, -300]
       },
       "fps": 60.00157381177215,
       "frames": 305,
@@ -2265,10 +1692,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 27,
       "weather": "clear",
       "front": "clear",
@@ -2298,16 +1722,8 @@
       "name": "roofscape-baixa",
       "target": "canvas",
       "camera": {
-        "from": [
-          -95,
-          43.53999996185303,
-          -250
-        ],
-        "to": [
-          -190,
-          23.5,
-          -390
-        ]
+        "from": [-95, 43.53999996185303, -250],
+        "to": [-190, 23.5, -390]
       },
       "fps": 60.00157381177215,
       "frames": 305,
@@ -2350,10 +1766,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 28,
       "weather": "clear",
       "front": "clear",
@@ -2383,16 +1796,8 @@
       "name": "miradouro-long-shadows",
       "target": "canvas",
       "camera": {
-        "from": [
-          -975,
-          37.96973877716065,
-          -208
-        ],
-        "to": [
-          -998,
-          43.56973877716065,
-          -140
-        ]
+        "from": [-975, 37.96973877716065, -208],
+        "to": [-998, 43.56973877716065, -140]
       },
       "fps": 60.00275422478419,
       "frames": 305,
@@ -2435,10 +1840,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 22,
       "weather": "clear",
       "front": "clear",
@@ -2468,16 +1870,8 @@
       "name": "belem-backlit",
       "target": "canvas",
       "camera": {
-        "from": [
-          -6852,
-          4.79800009727478,
-          1688
-        ],
-        "to": [
-          -6910,
-          7.3040000081062315,
-          1764
-        ]
+        "from": [-6852, 4.79800009727478, 1688],
+        "to": [-6910, 7.3040000081062315, 1764]
       },
       "fps": 60.001573811771976,
       "frames": 305,
@@ -2520,10 +1914,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 22,
       "weather": "clear",
       "front": "clear",
@@ -2553,16 +1944,8 @@
       "name": "belem-waterfront",
       "target": "canvas",
       "camera": {
-        "from": [
-          -6852,
-          4.79800009727478,
-          1688
-        ],
-        "to": [
-          -6910,
-          7.3040000081062315,
-          1764
-        ]
+        "from": [-6852, 4.79800009727478, 1688],
+        "to": [-6910, 7.3040000081062315, 1764]
       },
       "fps": 60.00157381177232,
       "frames": 305,
@@ -2605,10 +1988,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 22,
       "weather": "clear",
       "front": "clear",
@@ -2638,16 +2018,8 @@
       "name": "cais-quay-sunrise",
       "target": "canvas",
       "camera": {
-        "from": [
-          -760,
-          11.629999995231628,
-          340
-        ],
-        "to": [
-          -812,
-          3,
-          260
-        ]
+        "from": [-760, 11.629999995231628, 340],
+        "to": [-812, 3, 260]
       },
       "fps": 60.003158060950646,
       "frames": 304,
@@ -2690,10 +2062,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 23,
       "weather": "clear",
       "front": "clear",
@@ -2723,16 +2092,8 @@
       "name": "cais-quay-noon",
       "target": "canvas",
       "camera": {
-        "from": [
-          -760,
-          11.629999995231628,
-          340
-        ],
-        "to": [
-          -812,
-          3,
-          260
-        ]
+        "from": [-760, 11.629999995231628, 340],
+        "to": [-812, 3, 260]
       },
       "fps": 60.003158060950646,
       "frames": 304,
@@ -2775,10 +2136,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 23,
       "weather": "clear",
       "front": "clear",
@@ -2808,16 +2166,8 @@
       "name": "cais-quay-sunset",
       "target": "canvas",
       "camera": {
-        "from": [
-          -760,
-          11.629999995231628,
-          340
-        ],
-        "to": [
-          -812,
-          3,
-          260
-        ]
+        "from": [-760, 11.629999995231628, 340],
+        "to": [-812, 3, 260]
       },
       "fps": 60.003158060950646,
       "frames": 304,
@@ -2860,10 +2210,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 23,
       "weather": "clear",
       "front": "clear",
@@ -2893,16 +2240,8 @@
       "name": "tagus-glitter",
       "target": "canvas",
       "camera": {
-        "from": [
-          -710,
-          4.649999976158142,
-          315
-        ],
-        "to": [
-          -930,
-          0.2,
-          520
-        ]
+        "from": [-710, 4.649999976158142, 315],
+        "to": [-930, 0.2, 520]
       },
       "fps": 60.00237633173605,
       "frames": 303,
@@ -2945,10 +2284,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 24,
       "weather": "clear",
       "front": "clear",
@@ -2978,16 +2314,8 @@
       "name": "tagus-horizon",
       "target": "canvas",
       "camera": {
-        "from": [
-          -710,
-          7.149999976158142,
-          315
-        ],
-        "to": [
-          -1450,
-          4,
-          1100
-        ]
+        "from": [-710, 7.149999976158142, 315],
+        "to": [-1450, 4, 1100]
       },
       "fps": 60.00275422478402,
       "frames": 305,
@@ -3030,10 +2358,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 24,
       "weather": "cloudy",
       "front": "haze",
@@ -3063,16 +2388,8 @@
       "name": "bridge-distance",
       "target": "canvas",
       "camera": {
-        "from": [
-          -820,
-          12.039999961853027,
-          330
-        ],
-        "to": [
-          -2300,
-          55,
-          1080
-        ]
+        "from": [-820, 12.039999961853027, 330],
+        "to": [-2300, 55, 1080]
       },
       "fps": 60.00157381177232,
       "frames": 305,
@@ -3115,10 +2432,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 25,
       "weather": "clear",
       "front": "clear",
@@ -3148,16 +2462,8 @@
       "name": "golden-hour-praca",
       "target": "canvas",
       "camera": {
-        "from": [
-          38,
-          9.742000031471253,
-          108
-        ],
-        "to": [
-          -10,
-          6.999999952316284,
-          5
-        ]
+        "from": [38, 9.742000031471253, 108],
+        "to": [-10, 6.999999952316284, 5]
       },
       "fps": 60.00157381177232,
       "frames": 305,
@@ -3200,10 +2506,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 26,
       "weather": "clear",
       "front": "clear",
@@ -3233,16 +2536,8 @@
       "name": "rain-night-augusta",
       "target": "canvas",
       "camera": {
-        "from": [
-          -107,
-          11.647999572753905,
-          -352
-        ],
-        "to": [
-          -100,
-          11.951999855041503,
-          -341
-        ]
+        "from": [-107, 11.647999572753905, -352],
+        "to": [-100, 11.951999855041503, -341]
       },
       "fps": 60.001573811771976,
       "frames": 305,
@@ -3285,10 +2580,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 27,
       "weather": "rain",
       "front": "rain",
@@ -3318,16 +2610,8 @@
       "name": "storm-baixa",
       "target": "canvas",
       "camera": {
-        "from": [
-          -128,
-          13.11200008392334,
-          -296
-        ],
-        "to": [
-          -116,
-          13.425999641418457,
-          -285
-        ]
+        "from": [-128, 13.11200008392334, -296],
+        "to": [-116, 13.425999641418457, -285]
       },
       "fps": 60.001573811771976,
       "frames": 305,
@@ -3370,10 +2654,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 27,
       "weather": "rain",
       "front": "storm",
@@ -3403,16 +2684,8 @@
       "name": "fog-dawn-cais",
       "target": "canvas",
       "camera": {
-        "from": [
-          -760,
-          9.629999995231628,
-          340
-        ],
-        "to": [
-          -812,
-          3,
-          260
-        ]
+        "from": [-760, 9.629999995231628, 340],
+        "to": [-812, 3, 260]
       },
       "fps": 60.001573811771976,
       "frames": 305,
@@ -3455,10 +2728,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 27,
       "weather": "fog",
       "front": "fog",
@@ -3488,16 +2758,8 @@
       "name": "crowd-close",
       "target": "canvas",
       "camera": {
-        "from": [
-          7.079999999999999,
-          4.122459902286529,
-          22.770000000000003
-        ],
-        "to": [
-          10.28,
-          3.6916999015808107,
-          25.17
-        ]
+        "from": [7.079999999999999, 4.122459902286529, 22.770000000000003],
+        "to": [10.28, 3.6916999015808107, 25.17]
       },
       "fps": 60.00197374913648,
       "frames": 304,
@@ -3540,10 +2802,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 25,
       "weather": "clear",
       "front": "clear",
@@ -3573,16 +2832,8 @@
       "name": "player-portrait",
       "target": "canvas",
       "camera": {
-        "from": [
-          -8.44,
-          4.576260029792786,
-          -34.15
-        ],
-        "to": [
-          -8,
-          4.353999996185303,
-          -33
-        ]
+        "from": [-8.44, 4.576260029792786, -34.15],
+        "to": [-8, 4.353999996185303, -33]
       },
       "fps": 60.00237633173605,
       "frames": 303,
@@ -3625,10 +2876,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 27,
       "weather": "clear",
       "front": "clear",
@@ -3658,16 +2906,8 @@
       "name": "player-close",
       "target": "canvas",
       "camera": {
-        "from": [
-          -8,
-          4.579000067710876,
-          -36.5
-        ],
-        "to": [
-          -8,
-          4.103999996185303,
-          -33
-        ]
+        "from": [-8, 4.579000067710876, -36.5],
+        "to": [-8, 4.103999996185303, -33]
       },
       "fps": 60.002376331735356,
       "frames": 303,
@@ -3710,10 +2950,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 27,
       "weather": "clear",
       "front": "clear",
@@ -3743,16 +2980,8 @@
       "name": "hero-car-front",
       "target": "canvas",
       "camera": {
-        "from": [
-          -11.4,
-          4.023999977111817,
-          28.9
-        ],
-        "to": [
-          -8.3,
-          3.52300000667572,
-          33
-        ]
+        "from": [-11.4, 4.023999977111817, 28.9],
+        "to": [-8.3, 3.52300000667572, 33]
       },
       "fps": 60.00237633173605,
       "frames": 303,
@@ -3795,10 +3024,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 27,
       "weather": "clear",
       "front": "clear",
@@ -3828,16 +3054,8 @@
       "name": "hero-car-side",
       "target": "canvas",
       "camera": {
-        "from": [
-          -4.2,
-          3.8556000423431396,
-          33.2
-        ],
-        "to": [
-          -8.3,
-          3.4930000066757203,
-          33
-        ]
+        "from": [-4.2, 3.8556000423431396, 33.2],
+        "to": [-8.3, 3.4930000066757203, 33]
       },
       "fps": 60.00237633173605,
       "frames": 303,
@@ -3880,10 +3098,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 27,
       "weather": "clear",
       "front": "clear",
@@ -3913,16 +3128,8 @@
       "name": "hero-car-rear",
       "target": "canvas",
       "camera": {
-        "from": [
-          -5.5,
-          4.015000033378601,
-          37.7
-        ],
-        "to": [
-          -8.3,
-          3.5430000066757206,
-          33
-        ]
+        "from": [-5.5, 4.015000033378601, 37.7],
+        "to": [-8.3, 3.5430000066757206, 33]
       },
       "fps": 60.00315806095099,
       "frames": 304,
@@ -3965,10 +3172,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 27,
       "weather": "clear",
       "front": "clear",
@@ -3998,16 +3202,8 @@
       "name": "hero-car-three-quarter",
       "target": "canvas",
       "camera": {
-        "from": [
-          -4.6,
-          4.15600004196167,
-          37.2
-        ],
-        "to": [
-          -8.3,
-          3.5930000066757204,
-          33
-        ]
+        "from": [-4.6, 4.15600004196167, 37.2],
+        "to": [-8.3, 3.5930000066757204, 33]
       },
       "fps": 60.00237633173605,
       "frames": 303,
@@ -4050,10 +3246,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 27,
       "weather": "clear",
       "front": "clear",
@@ -4083,16 +3276,8 @@
       "name": "taxi-rank",
       "target": "canvas",
       "camera": {
-        "from": [
-          -203,
-          14.461999893188477,
-          -207
-        ],
-        "to": [
-          -213,
-          14.251999855041506,
-          -216
-        ]
+        "from": [-203, 14.461999893188477, -207],
+        "to": [-213, 14.251999855041506, -216]
       },
       "fps": 60.00237633173605,
       "frames": 303,
@@ -4135,10 +3320,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 26,
       "weather": "clear",
       "front": "clear",
@@ -4168,16 +3350,8 @@
       "name": "tram-28e-close",
       "target": "canvas",
       "camera": {
-        "from": [
-          569.8943761182743,
-          84.49172830756964,
-          -1078.615254077306
-        ],
-        "to": [
-          570.5114826303808,
-          84.3144470912115,
-          -1086.2059839205235
-        ]
+        "from": [569.8943761182743, 84.49172830756964, -1078.615254077306],
+        "to": [570.5114826303808, 84.3144470912115, -1086.2059839205235]
       },
       "fps": 60.00356456819203,
       "frames": 303,
@@ -4220,10 +3394,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 25,
       "weather": "clear",
       "front": "clear",
@@ -4253,16 +3424,8 @@
       "name": "shopfront-azulejo",
       "target": "canvas",
       "camera": {
-        "from": [
-          -368,
-          40.43999938964844,
-          -355
-        ],
-        "to": [
-          -378,
-          41.35399932861328,
-          -348
-        ]
+        "from": [-368, 40.43999938964844, -355],
+        "to": [-378, 41.35399932861328, -348]
       },
       "fps": 60.0031580609503,
       "frames": 304,
@@ -4305,10 +3468,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 24,
       "weather": "clear",
       "front": "clear",
@@ -4338,16 +3498,8 @@
       "name": "praca-sunrise-fog",
       "target": "canvas",
       "camera": {
-        "from": [
-          38,
-          9.742000031471253,
-          108
-        ],
-        "to": [
-          -10,
-          6.999999952316284,
-          5
-        ]
+        "from": [38, 9.742000031471253, 108],
+        "to": [-10, 6.999999952316284, 5]
       },
       "fps": 60.00197374913648,
       "frames": 304,
@@ -4390,10 +3542,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 29,
       "weather": "fog",
       "front": "fog",
@@ -4423,16 +3572,8 @@
       "name": "cais-sodre-noon",
       "target": "canvas",
       "camera": {
-        "from": [
-          -710,
-          4.649999976158142,
-          315
-        ],
-        "to": [
-          -930,
-          0.2,
-          520
-        ]
+        "from": [-710, 4.649999976158142, 315],
+        "to": [-930, 0.2, 520]
       },
       "fps": 60.00237633173605,
       "frames": 303,
@@ -4475,10 +3616,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 26,
       "weather": "clear",
       "front": "clear",
@@ -4508,16 +3646,8 @@
       "name": "tagus-sunset",
       "target": "canvas",
       "camera": {
-        "from": [
-          -710,
-          4.649999976158142,
-          315
-        ],
-        "to": [
-          -930,
-          0.2,
-          520
-        ]
+        "from": [-710, 4.649999976158142, 315],
+        "to": [-930, 0.2, 520]
       },
       "fps": 60.00237633173605,
       "frames": 303,
@@ -4560,10 +3690,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 26,
       "weather": "clear",
       "front": "clear",
@@ -4593,16 +3720,8 @@
       "name": "night-river",
       "target": "canvas",
       "camera": {
-        "from": [
-          -710,
-          4.649999976158142,
-          315
-        ],
-        "to": [
-          -930,
-          0.2,
-          520
-        ]
+        "from": [-710, 4.649999976158142, 315],
+        "to": [-930, 0.2, 520]
       },
       "fps": 60.00356456819203,
       "frames": 303,
@@ -4645,10 +3764,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 26,
       "weather": "clear",
       "front": "clear",
@@ -4678,16 +3794,8 @@
       "name": "bridge-sunset",
       "target": "canvas",
       "camera": {
-        "from": [
-          -3070,
-          4,
-          1260
-        ],
-        "to": [
-          -3850,
-          55,
-          1470
-        ]
+        "from": [-3070, 4, 1260],
+        "to": [-3850, 55, 1470]
       },
       "fps": 60.00356456819203,
       "frames": 303,
@@ -4730,10 +3838,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 26,
       "weather": "clear",
       "front": "clear",
@@ -4763,16 +3868,8 @@
       "name": "alfama-stair-wet",
       "target": "canvas",
       "camera": {
-        "from": [
-          533,
-          55.092000579833986,
-          -524
-        ],
-        "to": [
-          544,
-          53.7859992980957,
-          -540
-        ]
+        "from": [533, 55.092000579833986, -524],
+        "to": [544, 53.7859992980957, -540]
       },
       "fps": 60.001573811771976,
       "frames": 305,
@@ -4815,10 +3912,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 20,
       "weather": "rain",
       "front": "rain",
@@ -4848,16 +3942,8 @@
       "name": "bairro-alto-night",
       "target": "canvas",
       "camera": {
-        "from": [
-          -768,
-          67.23799896240234,
-          -537
-        ],
-        "to": [
-          -766,
-          66.62999877929687,
-          -523
-        ]
+        "from": [-768, 67.23799896240234, -537],
+        "to": [-766, 66.62999877929687, -523]
       },
       "fps": 60.00197374913648,
       "frames": 304,
@@ -4900,10 +3986,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 21,
       "weather": "clear",
       "front": "clear",
@@ -4933,16 +4016,8 @@
       "name": "santa-luzia",
       "target": "canvas",
       "camera": {
-        "from": [
-          552.1,
-          47.260198196411146,
-          -460.1
-        ],
-        "to": [
-          566,
-          45.81019819641114,
-          -430
-        ]
+        "from": [552.1, 47.260198196411146, -460.1],
+        "to": [566, 45.81019819641114, -430]
       },
       "fps": 60.00197374913648,
       "frames": 304,
@@ -4985,10 +4060,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 21,
       "weather": "clear",
       "front": "clear",
@@ -5018,16 +4090,8 @@
       "name": "bica-rails",
       "target": "canvas",
       "camera": {
-        "from": [
-          -812,
-          55.172000122070315,
-          -342
-        ],
-        "to": [
-          -835,
-          43.47999954223633,
-          -270
-        ]
+        "from": [-812, 55.172000122070315, -342],
+        "to": [-835, 43.47999954223633, -270]
       },
       "fps": 60.00197374913648,
       "frames": 304,
@@ -5070,10 +4134,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 23,
       "weather": "clear",
       "front": "clear",
@@ -5103,16 +4164,8 @@
       "name": "azulejo-close",
       "target": "canvas",
       "camera": {
-        "from": [
-          551.39,
-          46.510198196411146,
-          -461.53
-        ],
-        "to": [
-          550.75,
-          46.46019819641114,
-          -462.89
-        ]
+        "from": [551.39, 46.510198196411146, -461.53],
+        "to": [550.75, 46.46019819641114, -462.89]
       },
       "fps": 60.0031580609503,
       "frames": 304,
@@ -5155,10 +4208,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 21,
       "weather": "clear",
       "front": "clear",
@@ -5188,16 +4238,8 @@
       "name": "tree-close",
       "target": "canvas",
       "camera": {
-        "from": [
-          462,
-          63.91999969482422,
-          -436
-        ],
-        "to": [
-          464,
-          65.41999969482423,
-          -438
-        ]
+        "from": [462, 63.91999969482422, -436],
+        "to": [464, 65.41999969482423, -438]
       },
       "fps": 60.00118814233987,
       "frames": 303,
@@ -5240,10 +4282,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 23,
       "weather": "clear",
       "front": "clear",
@@ -5273,16 +4312,8 @@
       "name": "hero-car-interior",
       "target": "canvas",
       "camera": {
-        "from": [
-          -7.62,
-          3.9262000131607055,
-          32.94
-        ],
-        "to": [
-          -8.42,
-          3.734200005531311,
-          32.45
-        ]
+        "from": [-7.62, 3.9262000131607055, 32.94],
+        "to": [-8.42, 3.734200005531311, 32.45]
       },
       "fps": 60.00356456819203,
       "frames": 303,
@@ -5325,10 +4356,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 26,
       "weather": "clear",
       "front": "clear",
@@ -5358,16 +4386,8 @@
       "name": "hero-car-wheel",
       "target": "canvas",
       "camera": {
-        "from": [
-          -6.1,
-          3.205000023841858,
-          31.9
-        ],
-        "to": [
-          -7.45,
-          3.0561600131988524,
-          31.72
-        ]
+        "from": [-6.1, 3.205000023841858, 31.9],
+        "to": [-7.45, 3.0561600131988524, 31.72]
       },
       "fps": 60.00237633173605,
       "frames": 303,
@@ -5410,10 +4430,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 26,
       "weather": "clear",
       "front": "clear",
@@ -5443,16 +4460,8 @@
       "name": "car-night-rain",
       "target": "canvas",
       "camera": {
-        "from": [
-          -123,
-          12.394000244140624,
-          -292
-        ],
-        "to": [
-          -128,
-          11.96200008392334,
-          -296
-        ]
+        "from": [-123, 12.394000244140624, -292],
+        "to": [-128, 11.96200008392334, -296]
       },
       "fps": 60.00237633173605,
       "frames": 303,
@@ -5495,10 +4504,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 29,
       "weather": "rain",
       "front": "rain",
@@ -5568,10 +4574,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 28,
       "weather": "clear",
       "front": "clear",
@@ -5641,10 +4644,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 28,
       "weather": "clear",
       "front": "clear",
@@ -5714,10 +4714,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 28,
       "weather": "clear",
       "front": "clear",
@@ -5787,10 +4784,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 28,
       "weather": "clear",
       "front": "clear",
@@ -5860,10 +4854,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 28,
       "weather": "clear",
       "front": "clear",
@@ -5933,10 +4924,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 28,
       "weather": "clear",
       "front": "clear",
@@ -6006,10 +4994,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 28,
       "weather": "clear",
       "front": "clear",
@@ -6079,10 +5064,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 28,
       "weather": "clear",
       "front": "clear",
@@ -6152,10 +5134,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 28,
       "weather": "clear",
       "front": "clear",
@@ -6225,10 +5204,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 28,
       "weather": "clear",
       "front": "clear",
@@ -6298,10 +5274,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 28,
       "weather": "clear",
       "front": "clear",
@@ -6371,10 +5344,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 28,
       "weather": "clear",
       "front": "clear",
@@ -6444,10 +5414,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 28,
       "weather": "clear",
       "front": "clear",
@@ -6477,16 +5444,8 @@
       "name": "taxi-close",
       "target": "canvas",
       "camera": {
-        "from": [
-          -11.4,
-          4.023999977111817,
-          28.9
-        ],
-        "to": [
-          -8.3,
-          3.52300000667572,
-          33
-        ]
+        "from": [-11.4, 4.023999977111817, 28.9],
+        "to": [-8.3, 3.52300000667572, 33]
       },
       "fps": 60.00193554630795,
       "frames": 310,
@@ -6529,10 +5488,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 21,
       "weather": "clear",
       "front": "clear",
@@ -6562,16 +5518,8 @@
       "name": "motorbike-close",
       "target": "canvas",
       "camera": {
-        "from": [
-          -11.4,
-          4.023999977111817,
-          28.9
-        ],
-        "to": [
-          -8.3,
-          3.52300000667572,
-          33
-        ]
+        "from": [-11.4, 4.023999977111817, 28.9],
+        "to": [-8.3, 3.52300000667572, 33]
       },
       "fps": 60.001954461057366,
       "frames": 307,
@@ -6614,10 +5562,7 @@
       "quality": "low",
       "expectedQuality": "low",
       "renderScale": "1.00",
-      "buffer": [
-        1440,
-        900
-      ],
+      "buffer": [1440, 900],
       "chunks": 21,
       "weather": "clear",
       "front": "clear",
