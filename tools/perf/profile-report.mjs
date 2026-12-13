@@ -3,10 +3,11 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { trustedGpu } from "./capture-budgets.mjs";
+import { evaluateVisualCapture, trustedGpu } from "./capture-budgets.mjs";
 
 const dir = process.argv[2] ?? ".cache/r1";
 const output = process.argv[3] ?? "docs/perf/r1-gpu-profile.md";
+const budgets = JSON.parse(await readFile(new URL("budgets.json", import.meta.url), "utf8"));
 const reports = await Promise.all(
   ["low", "medium", "high", "ultra"].map(async (preset) => {
     const report = JSON.parse(await readFile(join(dir, preset, "capture.json"), "utf8"));
@@ -30,9 +31,13 @@ for (const report of reports)
     names,
   );
 
-const revision = execFileSync("git", ["rev-parse", "--short", "HEAD"], {
-  encoding: "utf8",
-}).trim();
+const revision = execFileSync(
+  "git",
+  ["rev-parse", "--short", "--verify", "--end-of-options", process.argv[4] ?? "HEAD"],
+  {
+    encoding: "utf8",
+  },
+).trim();
 const means = {};
 for (const report of reports)
   for (const row of report.rows) {
@@ -52,7 +57,7 @@ const methods = [
 const lines = [
   "# R1 · GPU pass timings",
   "",
-  `Production runtime ${revision} on Apple M4 at DPR 1. Run the fixed-view rig against that preview with \`LISBOA_PORT=5291 node tools/visual/capture.mjs .cache/r1/<preset> --preset=<preset> --only=${names.join(",")}\` for each preset. Regenerate with \`node tools/perf/profile-report.mjs .cache/r1\`.`,
+  `Production runtime ${revision} on Apple M4 at DPR 1. Run the fixed-view rig against that preview with \`LISBOA_PORT=5291 node tools/visual/capture.mjs ${dir}/<preset> --preset=<preset> --only=${names.join(",")}\` for each preset. Regenerate with \`node tools/perf/profile-report.mjs ${dir} ${output} ${revision}\`.`,
   "",
   `Timing method: ${methods.join(", ")}. ANGLE Metal's elapsed timer queries are inclusive on this machine, so the capture harness serialises a short fenced window with one-pixel readbacks and subtracts an empty round trip. This makes neighbouring passes comparable, but it also drains the GPU pipeline; use the numbers for pass attribution and budget enforcement, not as proof of the unconstrained frame rate. Whole-frame pacing is enforced separately from the unfenced five-second frame-time sample.`,
   "",
@@ -94,6 +99,32 @@ for (const report of reports) {
       ].join(" | "),
     );
   }
-  lines.push("");
+  const gate = evaluateVisualCapture(budgets, report);
+  lines.push(
+    "",
+    gate.ok ? "**Capture budgets passed.**" : "**Capture budgets failed.**",
+    "",
+    "View | Buffer widths (px) | FPS | p50 / p95 / p99 / max (ms) | >33 / >50 ms | CPU p95 (ms) | Draws | Triangles | Programs | Geometry / textures | Heap (MiB)",
+    "--- | --- | --- | --- | --- | --- | --- | --- | --- | --- | ---",
+  );
+  for (const row of report.rows) {
+    const t = row.frameTimeMs;
+    lines.push(
+      [
+        row.name,
+        row.bufferChanges?.map((step) => step.width).join(" → ") || row.buffer[0],
+        row.fps.toFixed(2),
+        [t.p50, t.p95, t.p99, t.max].join(" / "),
+        t.over33 + " / " + t.over50,
+        row.cpuWorkMs?.total.p95 ?? "—",
+        row.draws,
+        row.triangles,
+        row.rendererPrograms,
+        row.rendererMemory.geometries + " / " + row.rendererMemory.textures,
+        row.jsHeapMB ?? "—",
+      ].join(" | "),
+    );
+  }
+  lines.push("", ...gate.failures.map((failure) => "- " + failure), "");
 }
 await writeFile(output, lines.join("\n") + "\n");

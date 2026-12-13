@@ -12,3 +12,7 @@ export function textureFailures(
   preset: { maxTextureMiB?: number },
   storage: unknown,
 ): string[];
+export function resourceFailures(
+  row: { name: string; rendererPrograms?: unknown; profile?: { textureMB?: number } },
+  preset: { maxPrograms?: number; maxTextureMiB?: number },
+): string[];
