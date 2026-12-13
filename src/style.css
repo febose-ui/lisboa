@@ -1235,3 +1235,68 @@ input:focus-visible {
     transition: none;
   }
 }
+
+@media (max-width: 680px) {
+  .hud {
+    right: auto;
+    width: min(23rem, calc(100vw - 1rem));
+    grid-template-columns: auto 1fr;
+    gap: 0.2rem 0.55rem;
+    box-sizing: border-box;
+  }
+
+  .location {
+    grid-column: 1 / -1;
+    gap: 0.65rem;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  #view-mode,
+  #road-map,
+  #game-pause,
+  #time-mode,
+  #weather-mode,
+  #graphics-mode,
+  .hud button,
+  .hud select {
+    min-height: 1.65rem;
+    padding: 0.2rem 0.42rem;
+    font-size: 0.68rem;
+  }
+
+  .hud-secondary {
+    top: calc(var(--lb-safe-top) + 10.6rem);
+    right: 0.5rem;
+    max-width: 12.5rem;
+    gap: 0.35rem;
+  }
+
+  .hud-secondary button {
+    min-height: 1.65rem;
+    padding: 0.22rem 0.48rem;
+    font-size: 0.68rem;
+  }
+
+  .credits {
+    max-width: 12rem;
+    font-size: 0.55rem;
+  }
+
+  .controls {
+    max-width: min(15.5rem, 48vw);
+    padding: 0.42rem 0.55rem;
+    font-size: 0.68rem;
+    line-height: 1.35;
+  }
+
+  .drive-radar canvas {
+    width: clamp(96px, 30vw, 126px);
+  }
+
+  .drive-vitals {
+    min-width: 6.5rem;
+    font-size: 0.68rem;
+  }
+}

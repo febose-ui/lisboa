@@ -880,19 +880,19 @@ async function boot() {
     );
     let controlText = walker
       ? tr(
-          "WASD walk · Shift sprint · Space jump · Q punch · X cover · Drag to look",
-          "WASD andar · Shift correr · Espaço saltar · Q soco · X abrigo · Arrastar para olhar",
+          "WASD walk · Shift sprint · Space jump · Q punch · X cover",
+          "WASD andar · Shift correr · Espaço saltar · Q soco · X abrigo",
         )
       : tr("WASD walk · Shift run · E enter car", "WASD andar · Shift correr · E entrar no carro");
     if (driving)
       controlText = audio
         ? tr(
-            "WASD drive · Space brake · Shift handbrake · H horn · L lights · X look back · B reset · E exit",
-            "WASD conduzir · Espaço travar · Shift travão de mão · H buzina · L luzes · X olhar atrás · B endireitar · E sair",
+            "WASD drive · Space brake · Shift handbrake · L lights · E exit",
+            "WASD conduzir · Espaço travar · Shift travão de mão · L luzes · E sair",
           )
         : tr(
-            "WASD drive · Space brake · Shift handbrake · L lights · X look back · B reset · E exit",
-            "WASD conduzir · Espaço travar · Shift travão de mão · L luzes · X olhar atrás · B endireitar · E sair",
+            "WASD drive · Space brake · Shift handbrake · L lights · E exit",
+            "WASD conduzir · Espaço travar · Shift travão de mão · L luzes · E sair",
           );
     if (!driving && walking && motorPool) {
       const nearby = nearestEnterable(p);
@@ -903,7 +903,7 @@ async function boot() {
         );
     }
     if (roadMap && !play.ridingBica && !play.ride)
-      controlText += tr(" · P phone · M map · T travel", " · P telemóvel · M mapa · T viajar");
+      controlText += tr(" · M map · T travel", " · M mapa · T viajar");
     const offer = walking && transit && !bica?.nearby(p) ? transit.boardable(p) : undefined;
     const waiting =
       walking && !offer && !play.ride && !play.ridingBica ? transit?.ferryAt(p) : undefined;
