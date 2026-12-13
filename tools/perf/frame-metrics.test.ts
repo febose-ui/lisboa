@@ -4,6 +4,7 @@ import {
   percentile,
   summarizeFrameSamples,
   timeToStableMs,
+  travelFailures,
 } from "./frame-metrics.mjs";
 
 describe("frame metrics", () => {
@@ -41,4 +42,20 @@ describe("frame metrics", () => {
     expect(result.over25Ms).toBe(2);
     expect(result.over33Ms).toBe(1);
   });
+});
+
+it("requires a real reveal and stable submitted frames without a visible hitch", () => {
+  const budget = { stableMs: 1500, maxOver50: 0, maxFrameMs: 33 };
+  const good = summarizeFrameSamples([1, 2, 3].map((i) => ({ atMs: i * 16.7, frameMs: 16.7 })));
+  expect(travelFailures("test", "stable", good, budget)).toEqual([]);
+  expect(travelFailures("test", "timeout", good, budget)).toHaveLength(1);
+  expect(travelFailures("test", "stable", summarizeFrameSamples([]), budget)).toHaveLength(1);
+  expect(
+    travelFailures(
+      "test",
+      "stable",
+      { ...good, timeToStableMs: 1501, over50Ms: 1, worstMs: 61 },
+      budget,
+    ),
+  ).toHaveLength(3);
 });

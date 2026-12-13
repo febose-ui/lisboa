@@ -23,3 +23,9 @@ export function summarizeFrameSamples(
   readonly onePercentLowFps: number;
   readonly timeToStableMs: number | null;
 };
+export function travelFailures(
+  name: string,
+  reveal: string | undefined,
+  timing: ReturnType<typeof summarizeFrameSamples>,
+  budget: { stableMs: number; maxOver50: number; maxFrameMs: number },
+): string[];

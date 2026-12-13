@@ -4,7 +4,8 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium } from "@playwright/test";
 import { previewOrigin } from "../local-preview.mjs";
-import { summarizeFrameSamples } from "../perf/frame-metrics.mjs";
+import budgets from "../perf/budgets.json" with { type: "json" };
+import { summarizeFrameSamples, travelFailures } from "../perf/frame-metrics.mjs";
 
 const output = process.argv[2] ?? ".cache/play/teleport-stress";
 const origin = process.env.LISBOA_ORIGIN ?? previewOrigin();
@@ -15,16 +16,24 @@ const gpuArgs =
 const stops = [
   ["praca", -11, 34, false],
   ["alfama", 446, -403, false],
-  ["belem", -6845, 1686, true],
   ["baixa", -128, -296, false],
-  ["cais", -801, 269, true],
   ["graca", 600, -610, false],
   ["chiado", -470, -330, false],
+  ["bairro-alto", -760, -560, false],
+  ["cais", -801, 269, true],
+  ["belem", -6845, 1686, true],
+  ["bica", -974, -210, true],
+  ["alcantara", -3070, 940, true],
+  ["estrela", -2038, -664, true],
+  ["restelo", -6353, 494, true],
+  ["santos", -1693, 125, true],
+  ["monsanto", -4633, -2076, true],
   ["praca-drive", -11, 34, true],
   ["alfama-drive", 446, -403, true],
   ["belem-drive", -6845, 1686, true],
 ];
 const repeat = Number(process.env.TELEPORT_REPEATS ?? 2);
+if (!Number.isSafeInteger(repeat) || repeat < 1) throw Error("Positive repeat count required");
 const browser = await chromium.launch({ args: gpuArgs });
 const errors = [];
 const runs = [];
@@ -43,9 +52,16 @@ try {
   await mkdir(output, { recursive: true });
   // One warm-up teleport outside the measured set: first use legitimately includes
   // shader and texture upload work that the loading warm-up cannot fully predict.
-  await page.evaluate(() => window.__lisboaQA.teleport(-801, 269, 0, true));
+  await page.evaluate(() => window.__lisboaQA.teleport(-801, 269, 0, false));
   await page.waitForTimeout(900);
   for (let round = 0; round < repeat; round++) {
+    // QA preserves an occupied car across jumps. Start each round on foot.
+    if (round) {
+      await page.reload();
+      await page.waitForFunction(
+        () => document.querySelector("#game")?.dataset.state === "ready" && window.__lisboaQA,
+      );
+    }
     for (const [name, x, z, drive] of stops) {
       const result = await page.evaluate(
         async ({ name, x, z, drive }) => {
@@ -54,9 +70,15 @@ try {
           const started = performance.now();
           const samples = [];
           let last = started;
+          let lastFrame = game.dataset.frame;
           let active = true;
           function tick(now) {
             if (!active) return;
+            if (lastFrame === game.dataset.frame) {
+              requestAnimationFrame(tick);
+              return;
+            }
+            lastFrame = game.dataset.frame;
             samples.push({ atMs: +(now - started).toFixed(1), frameMs: +(now - last).toFixed(2) });
             last = now;
             requestAnimationFrame(tick);
@@ -65,7 +87,14 @@ try {
           const teleportStarted = performance.now();
           await qa.teleport(x, z, 0, drive);
           const teleportResolvedMs = +(performance.now() - teleportStarted).toFixed(1);
-          while (performance.now() - started < 2100)
+          const reveal = game.dataset.travelReveal;
+          // Use the animation timeline clock for both endpoints. performance.now()
+          // in the reveal callback may already be several ms into this frame.
+          const revealedAt = document.timeline.currentTime ?? performance.now();
+          const warmup = samples.splice(0);
+          last = revealedAt;
+          lastFrame = game.dataset.frame;
+          while (performance.now() - revealedAt < 2100)
             await new Promise((resolve) => setTimeout(resolve, 25));
           active = false;
           return {
@@ -74,7 +103,10 @@ try {
             z,
             drive,
             teleportResolvedMs,
-            samples,
+            mode: game.dataset.mode,
+            reveal,
+            warmup,
+            samples: samples.map((s) => ({ ...s, atMs: s.atMs - (revealedAt - started) })),
             renderer: qa.rendererInfo(),
             streaming: qa.streaming,
             heapMB: performance.memory
@@ -86,7 +118,17 @@ try {
         { name, x, z, drive },
       );
       const summary = summarizeFrameSamples(result.samples);
-      runs.push({ ...result, samples: undefined, summary });
+      const failures = travelFailures(name, result.reveal, summary, budgets.teleport);
+      if (result.mode !== (drive ? "vehicle" : "on-foot"))
+        failures.push(name + " unexpected mode " + result.mode);
+      errors.push(...failures);
+      runs.push({
+        ...result,
+        samples: undefined,
+        warmup: summarizeFrameSamples(result.warmup),
+        summary,
+        failures,
+      });
       console.log(
         `${round + 1}/${name}: worst ${summary.worstMs} ms, 1% low ${summary.onePercentLowFps} fps, stable ${summary.timeToStableMs ?? "never"} ms`,
       );
@@ -116,8 +158,4 @@ if (errors.length) {
   process.exit(1);
 }
 const worst = Math.max(...runs.map((run) => run.summary.worstMs));
-if (worst > 33) {
-  console.error(`teleport stress failed: worst frame ${worst} ms > 33 ms`);
-  process.exit(1);
-}
 console.log(`teleport stress passed: worst frame ${worst} ms across ${runs.length} jumps`);

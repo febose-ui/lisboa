@@ -1,3 +1,4 @@
+import { coverTravel } from "./travel-reveal";
 import { proceduralTextureInventory } from "../rendering/texture-factory";
 import { renderProfile } from "../rendering/render-profile";
 import { SKY_BALANCE } from "../rendering/sky-irradiance";
@@ -201,27 +202,35 @@ export function installQA(
     async teleport(x: number, z: number, heading = 0, drive = false, speedMps = 0) {
       if (![x, z, heading, speedMps].every(Number.isFinite))
         throw new Error("teleport needs finite x, z");
+      const veil = coverTravel(runtime);
+      const frozen = play.qaFrozen;
       play.travelling = true;
+      play.qaFrozen = true;
       try {
         await streamer.update({ x, z });
+        const driving = drive || play.vehicle.state.driverId === "player";
+        const safe = groundLanding(runtime, { x, z }, heading, driving);
+        if (!safe) throw new Error("No clear ground near the requested location");
+        play.lastStreamFocus = safe.position;
+        if (drive && !play.vehicle.state.driverId) play.vehicle.enter("player");
+        if (play.vehicle.state.driverId === "player")
+          play.motor?.reset(safe.position, safe.heading, speedMps);
+        else player.teleport(safe.position, safe.heading);
+        if (chase) chase.yaw = safe.heading;
+        await veil.reveal();
+        return {
+          x: safe.position.x,
+          z: safe.position.z,
+          heading: safe.heading,
+          snapped: safe.snapped,
+        };
+      } catch (error) {
+        veil.cancel();
+        throw error;
       } finally {
+        play.qaFrozen = frozen;
         play.travelling = false;
       }
-      const driving = drive || play.vehicle.state.driverId === "player";
-      const safe = groundLanding(runtime, { x, z }, heading, driving);
-      if (!safe) throw new Error("No clear ground near the requested location");
-      play.lastStreamFocus = safe.position;
-      if (drive && !play.vehicle.state.driverId) play.vehicle.enter("player");
-      if (play.vehicle.state.driverId === "player")
-        play.motor?.reset(safe.position, safe.heading, speedMps);
-      else player.teleport(safe.position, safe.heading);
-      if (chase) chase.yaw = safe.heading;
-      return {
-        x: safe.position.x,
-        z: safe.position.z,
-        heading: safe.heading,
-        snapped: safe.snapped,
-      };
     },
     /** Pins the camera at a world position looking at a target (screenshots); null releases it. */
     async view(eye: [number, number, number] | null, look?: [number, number, number]) {

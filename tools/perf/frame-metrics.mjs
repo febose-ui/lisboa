@@ -42,3 +42,18 @@ export function summarizeFrameSamples(samples, stableFrameMs = 16.8) {
     timeToStableMs: timeToStableMs(samples, stableFrameMs),
   };
 }
+
+/** Preserve stalls under cover separately from those the player can see. */
+export function travelFailures(name, reveal, timing, budget) {
+  const failures = [];
+  if (reveal !== "stable") failures.push(`${name}: reveal ${reveal ?? "missing"}`);
+  if (!timing.frames || timing.timeToStableMs === null || timing.timeToStableMs > budget.stableMs)
+    failures.push(`${name}: no stable sequence within ${budget.stableMs} ms`);
+  if (timing.over50Ms > budget.maxOver50)
+    failures.push(`${name}: ${timing.over50Ms} frames over 50 ms after reveal`);
+  if (timing.worstMs > budget.maxFrameMs)
+    failures.push(
+      `${name}: worst visible frame ${timing.worstMs} ms exceeds ${budget.maxFrameMs} ms`,
+    );
+  return failures;
+}

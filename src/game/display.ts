@@ -222,6 +222,7 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
         invertLookY: settings.invertY,
       });
     frameRateCap = settings.frameRateCap;
+    game.dataset.frameCap = String(cap());
     manualRenderScale = settings.renderScale;
     post?.setExposureOffset(settings.brightness);
     post?.setColourLook(settings.colourLook, settings.filmGrain, settings.vignette);

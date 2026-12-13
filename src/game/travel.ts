@@ -1,3 +1,4 @@
+import { coverTravel } from "./travel-reveal";
 import { actionPrompt } from "../ui/play-labels";
 import type { GameRuntime } from "./runtime";
 import type { MissionFrame } from "../gameplay/lisbon-story";
@@ -51,6 +52,8 @@ export function createTravel(runtime: GameRuntime) {
       return;
     }
     play.travelling = true;
+    const veil = coverTravel(runtime);
+    let arrived = false;
     flash(tr("Travelling…", "A viajar…"));
     try {
       const goal = { x: waypoint.position.x, y: 0, z: waypoint.position.z };
@@ -81,10 +84,13 @@ export function createTravel(runtime: GameRuntime) {
         );
         if (parking) play.motor?.reset(parking.position, parking.heading);
       }
+      await veil.reveal();
+      arrived = true;
       game.dataset.travel = `${goal.x.toFixed(0)},${goal.z.toFixed(0)}`;
       roadMap?.clearWaypoint();
       flash(tr("Arrived at the waypoint", "Chegou ao destino"));
     } finally {
+      if (!arrived) veil.cancel();
       play.travelling = false;
     }
   }
