@@ -167,3 +167,11 @@ The archived High sheet and r27 driving capture show a tiny navigation circle
 and a narrow speed readout. The renderer holds the same radius at all speeds.
 Map drag stops abruptly on pointer release. Inspect route anchoring, north
 orientation and phone-sized legibility during the viewport sweep.
+
+### R15.7 · 2026-12-13 · Settings
+
+Inspected all four High settings PNGs from d258a1d in .cache/menu-before/high.
+General mixes graphics, audio, language and input. No slider values appear
+on that page. Field of view sits apart from sensitivity. The controls list
+extends below the panel with no persistent navigation. The green and peach
+theme differs from the blue and limestone menu palette.

@@ -637,6 +637,36 @@
     "weather": "clear"
   },
   {
+    "name": "settings-display",
+    "kind": "ui",
+    "action": "settings",
+    "target": "page",
+    "hour": 15,
+    "weather": "clear",
+    "tab": "display",
+    "sinceR15": true
+  },
+  {
+    "name": "settings-camera",
+    "kind": "ui",
+    "action": "settings",
+    "target": "page",
+    "hour": 15,
+    "weather": "clear",
+    "tab": "camera",
+    "sinceR15": true
+  },
+  {
+    "name": "settings-language",
+    "kind": "ui",
+    "action": "settings",
+    "target": "page",
+    "hour": 15,
+    "weather": "clear",
+    "tab": "language",
+    "sinceR15": true
+  },
+  {
     "name": "settings-audio",
     "kind": "ui",
     "action": "settings",

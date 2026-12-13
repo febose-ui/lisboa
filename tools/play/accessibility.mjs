@@ -57,8 +57,11 @@ try {
   await tab("accessibility");
   await option("accessibleMarkers").check();
   await option("reducedMotion").check();
+  await tab("camera");
   await option("cameraShake").uncheck();
+  await tab("display");
   await range("textScale", 1.25);
+  await tab("accessibility");
   await shot("accessibility");
   await tab("mixer");
   await range("radioVolume", 0.48);
@@ -92,7 +95,7 @@ try {
   assert.equal(prefs.radioVolume, 0.48);
   assert.equal(prefs.dispatchVolume, 0.8);
   assert.equal(prefs.cameraShake, false);
-  await tab("general");
+  await tab("language");
   await option("language").selectOption("pt-PT");
   for (const [value, caption] of Object.entries({
     auto: "Automático",
@@ -108,13 +111,14 @@ try {
       caption,
     );
   }
-  await shot("general-pt");
+  await shot("language-pt");
   await page.reload();
   await open();
   assert.deepEqual((await state()).bindings, prefs.bindings);
   assert.equal(await option("language").inputValue(), "pt-PT");
-  await tab("accessibility");
+  await tab("display");
   assert.equal(await option("textScale").inputValue(), "1.25");
+  await tab("accessibility");
   assert.equal(await option("accessibleMarkers").isChecked(), true);
   assert.equal(
     await page.evaluate(() => getComputedStyle(document.documentElement).fontSize),

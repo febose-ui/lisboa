@@ -86,6 +86,7 @@ try {
   if (remap) {
     await key("Escape");
     await page.locator('[data-view="pause"] [data-action="settings"]').click();
+    await page.locator('[data-tab="language"]').click();
     await page.locator('.game-menu [name="language"]').selectOption("pt-PT");
     await page.locator('[data-tab="bindingTitle"]').click();
     for (const [command, binding] of [

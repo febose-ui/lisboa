@@ -8,6 +8,11 @@ export type Locale = "pt-PT" | "en";
 export const LOCALES: readonly Locale[] = ["pt-PT", "en"];
 
 const EN = {
+  graphicsTab: "Graphics",
+  displayTab: "Display",
+  cameraTab: "Camera",
+  controlsTab: "Controls",
+  graphicsHelp: "Higher render scales sharpen distant details. Lower the scale to ease GPU load.",
   captionSize: "Caption size",
   captionBackground: "Caption background",
   colourVision: "Colour vision",
@@ -138,6 +143,12 @@ export type UiStringKey = keyof typeof EN;
 export type UiStrings = { readonly [K in UiStringKey]: string };
 
 const PT: UiStrings = {
+  graphicsTab: "Gráficos",
+  displayTab: "Ecrã",
+  cameraTab: "Câmara",
+  controlsTab: "Comandos",
+  graphicsHelp:
+    "Uma escala de renderização maior melhora a nitidez à distância. Reduza a escala para aliviar a carga da placa gráfica.",
   captionSize: "Tamanho das legendas",
   captionBackground: "Fundo das legendas",
   colourVision: "Visão das cores",

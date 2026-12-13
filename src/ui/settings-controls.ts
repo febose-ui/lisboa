@@ -16,9 +16,12 @@ import { FIELD_OF_VIEW } from "../game/accessibility";
 const both = (key: UiStringKey) => [STRINGS.en[key], STRINGS["pt-PT"][key]] as const;
 
 export const SETTINGS_COPY = {
-  general: ["General", "Geral"],
+  general: both("graphicsTab"),
+  display: both("displayTab"),
+  camera: both("cameraTab"),
+  graphicsHelp: both("graphicsHelp"),
   accessibility: ["Accessibility", "Acessibilidade"],
-  bindingTitle: ["Bindings", "Comandos"],
+  bindingTitle: both("controlsTab"),
   mixer: ["Audio", "Áudio"],
   radioVolume: ["Radio", "Rádio"],
   engineVolume: ["Engine", "Motor"],
@@ -76,30 +79,67 @@ const vision = `<label><span data-copy="colourVision" id="colour-vision-label"><
   .map(([value, copy]) => `<option value="${value}" data-copy="${copy}"></option>`)
   .join("")}</select></label>`;
 
-export const settingsNav = `<nav class="settings-tabs">${(["general", "accessibility", "mixer", "bindingTitle"] as const).map((tab) => `<button type="button" aria-pressed="${tab === "general"}" data-tab="${tab}" data-copy="${tab}"></button>`).join("")}</nav>`;
+export const settingsNav = `<nav class="settings-tabs">${(["general", "display", "camera", "bindingTitle", "mixer", "accessibility", "language"] as const).map((tab) => `<button type="button" aria-pressed="${tab === "general"}" data-tab="${tab}" data-copy="${tab}"></button>`).join("")}</nav>`;
 const slider = (key: keyof typeof SETTINGS_COPY, min = 0, max = 1, step = 0.01) =>
   `<label><span data-copy="${key}"></span><input type="range" min="${min}" max="${max}" step="${step}" name="${key}"><span aria-hidden="true" data-value="${key}"></span></label>`;
 const toggle = (key: keyof typeof SETTINGS_COPY) =>
   `<label><span data-copy="${key}"></span><input type="checkbox" name="${key}"></label>`;
 export const settingsPanels = `
+<div data-page="general">
+<div class="game-settings-list settings-scales">
+          <label><span data-copy="quality" id="game-quality-label"></span>
+            <select name="quality" aria-labelledby="game-quality-label"><option value="auto" data-copy="auto"></option><option value="custom" data-copy="custom" disabled></option><option value="ultra" data-copy="ultra"></option><option value="high" data-copy="high"></option><option value="medium" data-copy="medium"></option><option value="low" data-copy="low"></option></select>
+          </label>
+          <button type="button" data-action="benchmark" data-copy="benchmark"></button>
+          <label><span data-copy="renderScale"></span><input name="renderScale" type="range" min="0.5" max="1" step="0.01"><span aria-hidden="true" data-value="renderScale"></span></label>
+          <label><span data-copy="antiAliasing" id="aa-label"></span><select name="antiAliasing" aria-labelledby="aa-label"><option value="auto" data-copy="aaAuto"></option><option value="off" data-copy="aaOff"></option><option value="fxaa">FXAA</option><option value="smaa">SMAA</option><option value="msaa-smaa">MSAA + SMAA</option><option value="taa">TAA</option></select></label>
+          <label><span data-copy="frameRateCap"></span><select name="frameRateCap"><option value="auto" data-copy="auto"></option><option>30</option><option>60</option><option>120</option></select></label>
+          <label><span data-copy="colourLook" id="colour-look-label"></span><select name="colourLook" aria-labelledby="colour-look-label"><option value="lisboa" data-copy="lookLisboa"></option><option value="natural" data-copy="lookNatural"></option><option value="golden" data-copy="lookGolden"></option><option value="noir-night" data-copy="lookNoir"></option></select></label>
+          <label><span data-copy="filmGrain"></span><input name="filmGrain" type="checkbox"></label>
+          <label><span data-copy="vignette"></span><input name="vignette" type="checkbox"></label>
+</div>
+<p data-copy="graphicsHelp"></p>
+</div>
+<div data-page="display" hidden>
+<div class="game-settings-list settings-scales">
+          <label><span data-copy="brightness"></span><input name="brightness" type="range" min="0.75" max="1.25" step="0.01"><span aria-hidden="true" data-value="brightness"></span></label>
+${slider("textScale", 0.8, 1.5, 0.05)}</div>
+        <div class="game-city-settings" hidden><h3 data-copy="city"></h3></div>
+</div>
+<div data-page="camera" hidden>
+<div class="game-settings-list settings-scales">
+${degrees("fieldOfView", FIELD_OF_VIEW.min, FIELD_OF_VIEW.max)}
+          <label><span data-copy="sensitivity"></span><input name="sensitivity" type="range" min="0.25" max="2.5" step="0.05"><span aria-hidden="true" data-value="sensitivity"></span></label>
+          <label><span data-copy="invert"></span><input name="invertY" type="checkbox"></label>
+${toggle("cameraShake")}</div>
+</div>
+<div data-page="language" hidden>
+<div class="game-settings-list settings-scales">
+          <label><span data-copy="language" id="game-language-label"></span>
+            <select name="language" aria-labelledby="game-language-label"><option value="en">English</option><option value="pt-PT">Português</option></select>
+          </label>
+</div>
+</div>
+
   <div data-page="accessibility" hidden>
     <div class="game-settings-list settings-scales">
-      ${slider("textScale", 0.8, 1.5, 0.05)}
       ${toggle("captions")}${slider("captionSize", 0.8, 1.8, 0.05)}${slider("captionBackground", 0, 1, 0.05)}
       ${vision}${toggle("accessibleMarkers")}${toggle("highContrast")}
-      ${degrees("fieldOfView", FIELD_OF_VIEW.min, FIELD_OF_VIEW.max)}
-      ${toggle("reducedMotion")}${toggle("cameraShake")}${toggle("reduceFlashing")}
-      ${toggle("toggleSprint")}${toggle("swapSticks")}
+      ${toggle("reducedMotion")}${toggle("reduceFlashing")}
+      ${toggle("toggleSprint")}
     </div>
     <p data-copy="visionHelp"></p>
     <p data-copy="markerHelp"></p>
   </div>
   <div data-page="mixer" hidden>
     <div class="game-settings-list settings-scales">
+          <label><span data-copy="volume"></span><input name="volume" type="range" min="0" max="1" step="0.01"><span aria-hidden="true" data-value="volume"></span></label>
       ${(["radioVolume", "engineVolume", "streetVolume", "ambienceVolume", "dispatchVolume"] as const).map((key) => slider(key)).join("")}
     </div>
   </div>
   <div data-page="bindingTitle" hidden>
+<div class="game-settings-list settings-scales">          <label><span data-copy="deadzone"></span><input name="deadzone" type="range" min="0.05" max="0.45" step="0.01"><span aria-hidden="true" data-value="deadzone"></span></label>
+${toggle("swapSticks")}</div>
     <div class="binding-summary"><p data-copy="remapInfo"></p><button type="button" data-action="reset-bindings" data-copy="resetBindings"></button></div>
     <div class="binding-table">
       <div class="binding-line binding-header"><span data-copy="command"></span><span data-copy="keyboard"></span><span data-copy="gamepad"></span></div>

@@ -2,6 +2,7 @@
 // Usage: LISBOA_PORT=5291 node tools/visual/reference.mjs high low medium ultra
 import { spawn } from "node:child_process";
 import { preview } from "vite";
+import views from "./views.json" with { type: "json" };
 import {
   findFreePort,
   previewOrigin,
@@ -9,6 +10,7 @@ import {
   previewServerOptions,
 } from "../local-preview.mjs";
 
+const originalViews = views.filter((view) => !view.sinceR15).map((view) => view.name);
 const presets = process.argv.slice(2);
 const supported = ["low", "medium", "high", "ultra"];
 if (presets.some((preset) => !supported.includes(preset))) throw Error("Unknown preset");
@@ -24,7 +26,12 @@ try {
     await new Promise((resolve, reject) => {
       const job = spawn(
         process.execPath,
-        ["tools/visual/capture.mjs", ".cache/reference/" + preset, "--preset=" + preset],
+        [
+          "tools/visual/capture.mjs",
+          ".cache/reference/" + preset,
+          "--preset=" + preset,
+          "--only=" + originalViews.join(","),
+        ],
         { env: { ...process.env, LISBOA_ORIGIN: previewOrigin() }, stdio: "inherit" },
       );
       job.once("error", reject);

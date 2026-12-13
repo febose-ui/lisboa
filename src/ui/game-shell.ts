@@ -116,29 +116,6 @@ export function createGameShell(options: Options) {
           <button type="button" data-action="back" data-copy="back"></button>
         </header>
         ${settingsNav}
-        <div data-page="general">
-        <div class="game-settings-list">
-          <label><span data-copy="language" id="game-language-label"></span>
-            <select name="language" aria-labelledby="game-language-label"><option value="en">English</option><option value="pt-PT">Português</option></select>
-          </label>
-          <label><span data-copy="quality" id="game-quality-label"></span>
-            <select name="quality" aria-labelledby="game-quality-label"><option value="auto" data-copy="auto"></option><option value="custom" data-copy="custom" disabled></option><option value="ultra" data-copy="ultra"></option><option value="high" data-copy="high"></option><option value="medium" data-copy="medium"></option><option value="low" data-copy="low"></option></select>
-          </label>
-          <button type="button" data-action="benchmark" data-copy="benchmark"></button>
-          <label><span data-copy="volume"></span><input name="volume" type="range" min="0" max="1" step="0.01"></label>
-          <label><span data-copy="renderScale"></span><input name="renderScale" type="range" min="0.5" max="1" step="0.01"></label>
-          <label><span data-copy="brightness"></span><input name="brightness" type="range" min="0.75" max="1.25" step="0.01"></label>
-          <label><span data-copy="antiAliasing" id="aa-label"></span><select name="antiAliasing" aria-labelledby="aa-label"><option value="auto" data-copy="aaAuto"></option><option value="off" data-copy="aaOff"></option><option value="fxaa">FXAA</option><option value="smaa">SMAA</option><option value="msaa-smaa">MSAA + SMAA</option><option value="taa">TAA</option></select></label>
-          <label><span data-copy="frameRateCap"></span><select name="frameRateCap"><option value="auto" data-copy="auto"></option><option>30</option><option>60</option><option>120</option></select></label>
-          <label><span data-copy="filmGrain"></span><input name="filmGrain" type="checkbox"></label>
-          <label><span data-copy="vignette"></span><input name="vignette" type="checkbox"></label>
-          <label><span data-copy="colourLook" id="colour-look-label"></span><select name="colourLook" aria-labelledby="colour-look-label"><option value="lisboa" data-copy="lookLisboa"></option><option value="natural" data-copy="lookNatural"></option><option value="golden" data-copy="lookGolden"></option><option value="noir-night" data-copy="lookNoir"></option></select></label>
-          <label><span data-copy="sensitivity"></span><input name="sensitivity" type="range" min="0.25" max="2.5" step="0.05"></label>
-          <label><span data-copy="deadzone"></span><input name="deadzone" type="range" min="0.05" max="0.45" step="0.01"></label>
-          <label><span data-copy="invert"></span><input name="invertY" type="checkbox"></label>
-        </div>
-        <div class="game-city-settings" hidden><h3 data-copy="city"></h3></div>
-        </div>
         ${settingsPanels}
       </section>
       <section data-view="credits" hidden>

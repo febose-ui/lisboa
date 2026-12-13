@@ -42,3 +42,14 @@ describe("PT-PT and English controls and play copy", () => {
     for (const name of Object.values(VEHICLES_PT)) expect(name.trim()).not.toBe("");
   });
 });
+
+it("pairs every settings tab with one panel and keeps setting names unique", () => {
+  const keys = (markup: string, expression: RegExp) =>
+    [...markup.matchAll(expression)].map((match) => match[1]!).sort();
+  const tabs = keys(settingsNav, /data-tab="([^"]+)"/g);
+  expect(tabs).toHaveLength(7);
+  expect(keys(settingsPanels, /data-page="([^"]+)"/g)).toEqual(tabs);
+  const fields = keys(settingsPanels, /name="([^"]+)"/g);
+  expect(new Set(fields).size).toBe(fields.length);
+  for (const key of keys(settingsPanels, /data-value="([^"]+)"/g)) expect(fields).toContain(key);
+});

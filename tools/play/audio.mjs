@@ -172,7 +172,7 @@ try {
   await shot("dispatch-en");
   await pause();
   await settings.click();
-  await page.locator('[data-tab="general"]').click();
+  await page.locator('[data-tab="language"]').click();
   await page.locator('select[name="language"]').selectOption("pt-PT");
   await pause();
   await pause();
