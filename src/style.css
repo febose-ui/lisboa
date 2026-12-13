@@ -1204,3 +1204,11 @@ input:focus-visible {
     transform: none;
   }
 }
+
+.loading-tip {
+  max-width: min(34rem, 78vw);
+  min-height: 2.5em;
+  color: var(--lb-limestone-100);
+  font-size: var(--lb-text-hud);
+  line-height: 1.45;
+}

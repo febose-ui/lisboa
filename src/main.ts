@@ -20,6 +20,7 @@ import type { TrafficObstacle } from "./ai/traffic";
 import { renderPlayerPose } from "./game/render-motion";
 import { districtAt } from "./world/districts";
 import { GAME_SETTINGS_KEY, readPreferences } from "./ui/game-settings";
+import { LOADING_TIPS } from "./ui/loading-tips";
 import type { GameShell } from "./ui/game-shell";
 import type { createOnboarding } from "./ui/onboarding";
 import { createDisplay } from "./game/display";
@@ -39,6 +40,7 @@ async function boot() {
   if (!game || !controls || !time || !loading) throw new Error("Missing game shell");
   const loadingShell = document.querySelector<HTMLElement>("#loading-shell");
   const loadingProgress = document.querySelector<HTMLProgressElement>("#loading-progress");
+  const loadingTip = document.querySelector<HTMLElement>("#loading-tip");
   let storedSettings: string | null = null;
   let storedQuality: string | null = null;
   try {
@@ -61,6 +63,10 @@ async function boot() {
       );
     }
     loading!.textContent = tr(en, pt);
+    if (loadingTip) {
+      const tip = LOADING_TIPS[Math.floor(progress / 22) % LOADING_TIPS.length]!;
+      loadingTip.textContent = language === "pt-PT" ? tip.pt : tip.en;
+    }
   }
 
   let notice = "";
