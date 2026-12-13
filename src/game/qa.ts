@@ -1,6 +1,7 @@
 import { proceduralTextureInventory } from "../rendering/texture-factory";
 import { renderProfile } from "../rendering/render-profile";
 import { SKY_BALANCE } from "../rendering/sky-irradiance";
+import { CLOUD_SHADOW_UNIFORMS } from "../rendering/cloud-shadows";
 import { framePasses } from "../rendering/frame-counts";
 import type { GameRuntime } from "./runtime";
 import type { Vec3 } from "../contracts";
@@ -131,7 +132,7 @@ export function installQA(
       world?.environment?.strikeLightning();
     },
     /** Light balance: every light's linear intensity plus the IBL scale. */
-    lighting(balance?: { ibl?: number; hemisphere?: number }) {
+    lighting(balance?: { ibl?: number; hemisphere?: number; cloudShadows?: number }) {
       if (balance) Object.assign(SKY_BALANCE, balance);
       const lights: Record<string, unknown>[] = [];
       scene.traverse((object) => {
@@ -159,6 +160,11 @@ export function installQA(
         exposure: renderer.toneMappingExposure,
         balance: { ...SKY_BALANCE },
         lightning: world?.environment?.state.lightning ?? 0,
+        cloudShadow: {
+          cover: CLOUD_SHADOW_UNIFORMS.lisboaCloudCover.value,
+          strength: CLOUD_SHADOW_UNIFORMS.lisboaCloudShadow.value,
+          time: CLOUD_SHADOW_UNIFORMS.lisboaCloudTime.value,
+        },
       };
     },
     /** Colour-space and mipmap policy violations across material texture slots. */

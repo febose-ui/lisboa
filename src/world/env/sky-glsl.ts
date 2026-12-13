@@ -32,8 +32,7 @@ vec3 lisboaSkyGradient(
 
 // The dome and the river sample the same moving cloud layers.
 export const CLOUD_GLSL = /* glsl */ `
-vec2 lisboaClouds(vec3 direction, sampler2D detail, float time, float cover) {
-  vec2 projected = direction.xz / max(direction.y + 0.21, 0.18);
+vec2 lisboaCloudField(vec2 projected, sampler2D detail, float time, float cover) {
   vec2 warpSample = texture2D(detail, projected * 0.052 + vec2(0.37, 0.11)).ba;
   vec2 warp = (warpSample - 0.5) * vec2(0.18, 0.12);
   vec2 baseUv = projected * 0.24 + warp + vec2(time * 0.0012, time * 0.00052);
@@ -42,9 +41,11 @@ vec2 lisboaClouds(vec3 direction, sampler2D detail, float time, float cover) {
   float fine = texture2D(detail, baseUv * 4.07 + warp * 2.1 - vec2(time * 0.0017, time * 0.00061)).a;
   float density = broad * 0.60 + middle * 0.28 + fine * 0.12;
   float threshold = mix(0.58, 0.25, cover);
-  float opacity = smoothstep(threshold, threshold + 0.22, density);
-  opacity *= smoothstep(0.012, 0.13, direction.y) * mix(0.42, 1.0, cover);
-  return vec2(density, opacity);
+  return vec2(density, smoothstep(threshold, threshold + 0.22, density) * mix(0.42, 1.0, cover));
+}
+vec2 lisboaClouds(vec3 direction, sampler2D detail, float time, float cover) {
+  vec2 field = lisboaCloudField(direction.xz / max(direction.y + 0.21, 0.18), detail, time, cover);
+  return vec2(field.x, field.y * smoothstep(0.012, 0.13, direction.y));
 }
 `;
 

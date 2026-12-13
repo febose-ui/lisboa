@@ -6,7 +6,7 @@ export const LUX_PER_UNIT = 30_000;
  * measure the sun-to-sky balance (`__lisboaQA.lighting({ ibl, hemisphere })`);
  * the shipped values are the defaults. The R3 light audit set the clear-day
  * sky to 8 % more IBL and 4 % more hemisphere fill than the earlier model. */
-export const SKY_BALANCE = { ibl: 1, hemisphere: 1 };
+export const SKY_BALANCE = { ibl: 1, hemisphere: 1, cloudShadows: 1 };
 
 export function skyIrradiance(
   day: number,

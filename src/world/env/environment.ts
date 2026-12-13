@@ -345,7 +345,8 @@ export class TagusEnvironment {
     CLOUD_SHADOW_UNIFORMS.lisboaCloudDetail.value = skyUniforms.uWeatherDetail.value;
     CLOUD_SHADOW_UNIFORMS.lisboaCloudTime.value = clock.elapsedSeconds;
     CLOUD_SHADOW_UNIFORMS.lisboaCloudCover.value = resolved.cloudCover;
-    CLOUD_SHADOW_UNIFORMS.lisboaCloudShadow.value = cloudShadowStrength(resolved.cloudCover);
+    CLOUD_SHADOW_UNIFORMS.lisboaCloudShadow.value =
+      cloudShadowStrength(resolved.cloudCover) * SKY_BALANCE.cloudShadows;
     skyUniforms.uFogAmount.value =
       resolved.fogDensity > 0.0005 ? resolved.mist : resolved.fog * 0.4;
     applySkyPalette(this.sky, palette);

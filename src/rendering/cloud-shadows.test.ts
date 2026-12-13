@@ -19,7 +19,15 @@ describe("cloud shadows", () => {
     const declared = source.indexOf("float lisboaCloudLight =");
     expect(declared).toBeGreaterThan(source.indexOf("void main()"));
     expect(declared).toBeLessThan(source.indexOf("directLight.color *= lisboaCloudLight;"));
-    expect(source).toContain("vec2 lisboaClouds(");
+    expect(source).toContain("vec2 lisboaCloudField(");
+  });
+
+  it("anchors the shadow field to the world, not to the camera", () => {
+    const source = patchCloudShadows(lit(), ANCHOR);
+    const shade = source.slice(source.indexOf("float lisboaCloudShade("));
+    const body = shade.slice(0, shade.indexOf("\n}") + 2);
+    expect(body).toContain("lisboaCloudField(");
+    expect(body).not.toContain("cameraPosition");
   });
 
   it("leaves shaders without the anchor or with their own clouds alone", () => {
