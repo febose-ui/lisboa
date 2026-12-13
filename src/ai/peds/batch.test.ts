@@ -174,3 +174,23 @@ describe("pedestrian batch rendering hook", () => {
     batch.dispose();
   });
 });
+
+it("draws only close walkers into cascades and restores the entire visible batch", () => {
+  const system = createPedestrianSystem({ navData: fixture.navData });
+  system.spawn({ id: "far", heading: 0, position: { x: 0, y: 0, z: -45 } });
+  system.spawn({ id: "close", heading: 0, position: { x: 0, y: 0, z: -10 } });
+  let distance = 40;
+  const batch = createPedestrianBatch(system, { shadowRange: () => distance });
+  const mesh = batch.object3D;
+  batch.update({ x: 0, z: 0 });
+  expect(mesh.castShadow).toBe(true);
+  expect(mesh.count).toBe(2);
+  (mesh.onBeforeShadow as () => void)();
+  expect(mesh.count).toBe(1);
+  (mesh.onAfterShadow as () => void)();
+  expect(mesh.count).toBe(2);
+  distance = 0;
+  batch.update({ x: 0, z: 0 });
+  expect(mesh.castShadow).toBe(false);
+  batch.dispose();
+});

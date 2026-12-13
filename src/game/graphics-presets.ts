@@ -31,6 +31,7 @@ export interface GraphicsPresetDefinition {
   readonly pixelBudget: number;
   readonly hdr: boolean;
   readonly lodMultiplier: number;
+  readonly pedestrianShadowDistanceM: number;
   readonly vegetationDensity: number;
   readonly crowdDensity: number;
   readonly trafficDensity: number;
@@ -62,6 +63,7 @@ export const GRAPHICS_PRESETS: Readonly<
     textures: { size: "low", anisotropy: 4 },
     viewDistanceM: 650,
     lodMultiplier: 0.68,
+    pedestrianShadowDistanceM: 0,
     vegetationDensity: 0.55,
     crowdDensity: 0.55,
     trafficDensity: 0.65,
@@ -89,6 +91,7 @@ export const GRAPHICS_PRESETS: Readonly<
     textures: { size: "medium", anisotropy: 8 },
     viewDistanceM: 850,
     lodMultiplier: 0.84,
+    pedestrianShadowDistanceM: 0,
     vegetationDensity: 0.78,
     crowdDensity: 0.8,
     trafficDensity: 0.85,
@@ -116,6 +119,7 @@ export const GRAPHICS_PRESETS: Readonly<
     textures: { size: "high", anisotropy: 16 },
     viewDistanceM: 1180,
     lodMultiplier: 1,
+    pedestrianShadowDistanceM: 40,
     vegetationDensity: 1,
     crowdDensity: 1,
     trafficDensity: 1,
@@ -143,6 +147,7 @@ export const GRAPHICS_PRESETS: Readonly<
     textures: { size: "ultra", anisotropy: 16 },
     viewDistanceM: 1500,
     lodMultiplier: 1.15,
+    pedestrianShadowDistanceM: 40,
     vegetationDensity: 1.15,
     crowdDensity: 1.1,
     trafficDensity: 1,

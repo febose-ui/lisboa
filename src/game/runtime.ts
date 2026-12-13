@@ -93,6 +93,7 @@ export async function createRuntime(options: BootOptions) {
             physics: contacts,
             water: (x, z) => world?.environment?.shoreField?.isWater(x, z),
             waterLevel: () => world?.environment?.state.waterLevel ?? 0,
+            shadowRange: () => world?.graphics.pedestrianShadowDistanceM ?? 0,
             get crowdScale() {
               return (software ? 0.4 : 1) * (world?.graphics.crowdDensity ?? 1);
             },

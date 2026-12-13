@@ -36,6 +36,7 @@ export function createLisbonCrowd(
     waterLevel?: () => number;
     /** Fraction of the Praça crowd to simulate. */
     crowdScale?: number;
+    shadowRange?: () => number;
   } = {},
 ) {
   const crowds = new Map<ChunkId, PedestrianSimulation>();
@@ -100,7 +101,13 @@ export function createLisbonCrowd(
         yield* belem.agents();
       },
     },
-    { capacity, cullDistance: 205, holdUmbrella: umbrellas.hold },
+    {
+      capacity,
+      cullDistance: 205,
+      receiveShadow: true,
+      shadowRange: square.shadowRange,
+      holdUmbrella: umbrellas.hold,
+    },
   );
   batch.object3D.name = "Lisbon pedestrians";
   scene.add(batch.object3D);

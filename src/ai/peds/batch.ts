@@ -6,6 +6,8 @@ import {
   InstancedBufferAttribute,
   InstancedMesh,
   Matrix4,
+  MeshDepthMaterial,
+  RGBADepthPacking,
   Object3D,
   Sphere,
 } from "three";
@@ -42,6 +44,7 @@ export interface PedestrianBatchOptions {
   readonly yOffset?: number;
   readonly scale?: number;
   readonly castShadow?: boolean;
+  readonly shadowRange?: () => number;
   readonly receiveShadow?: boolean;
   /** Original CC0 coat palette. */
   readonly colors?: readonly number[];
@@ -134,6 +137,26 @@ export function createPedestrianBatch(
   const bounds = new Sphere(undefined, 1.28 * baseScale);
   const viewProjection = new Matrix4();
   let instances = 0;
+  const near: PedestrianVisual[] = [],
+    distant: PedestrianVisual[] = [];
+  let casterCount = 0;
+  if (options.shadowRange) {
+    const depth = new MeshDepthMaterial({ depthPacking: RGBADepthPacking });
+    const pose = material.onBeforeCompile;
+    depth.onBeforeCompile = (shader, renderer) => {
+      const fragment = shader.fragmentShader;
+      pose.call(material, shader, renderer);
+      shader.fragmentShader = fragment;
+    };
+    mesh.customDepthMaterial = depth;
+    // Keep near casters in a contiguous prefix of the same animated buffers.
+    mesh.onBeforeShadow = () => {
+      mesh.count = casterCount;
+    };
+    mesh.onAfterShadow = () => {
+      mesh.count = instances;
+    };
+  }
   let visible = true;
   let frame = 0;
   const cycles = new Map<
@@ -161,24 +184,40 @@ export function createPedestrianBatch(
         instances = 0;
         return metrics();
       }
-      const cullOffscreen = camera && !mesh.castShadow;
+      const range = options.shadowRange?.() ?? 0;
+      const origin = camera?.position ?? focus;
+      if (options.shadowRange) mesh.castShadow = range > 0 && !!origin;
+      const cullOffscreen = camera && (!mesh.castShadow || !!options.shadowRange);
       if (cullOffscreen) {
         camera.updateMatrixWorld();
         frustum.setFromProjectionMatrix(
           viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
         );
       }
-      let used = 0;
+      near.length = distant.length = 0;
       for (const pedestrian of source.agents()) {
-        if (used >= capacity) break;
         const state = pedestrian.state;
         if (state.activity === "ride") continue;
         const { x, y, z } = state.position;
         if (focus && (x - focus.x) ** 2 + (z - focus.z) ** 2 > cullDistanceSquared) continue;
+        if (range > 0 && origin && (x - origin.x) ** 2 + (z - origin.z) ** 2 <= range * range) {
+          near.push(pedestrian);
+          continue;
+        }
         if (cullOffscreen) {
           bounds.center.set(x, y + yOffset + 0.85 * baseScale, z);
           if (!frustum.intersectsSphere(bounds)) continue;
         }
+        distant.push(pedestrian);
+      }
+      casterCount = Math.min(capacity, near.length);
+      if (options.shadowRange) mesh.castShadow = casterCount > 0;
+      let used = 0;
+      const total = Math.min(capacity, near.length + distant.length);
+      for (let i = 0; i < total; i++) {
+        const pedestrian = (i < near.length ? near[i] : distant[i - near.length])!;
+        const state = pedestrian.state;
+        const { x, z } = state.position;
         const hash = hashId(state.id);
         const scale = baseScale * (0.9 + (hash % 23) * 0.008);
         const build = 0.85 + ((hash >>> 10) % 17) * 0.026;
@@ -272,6 +311,7 @@ export function createPedestrianBatch(
     },
     dispose() {
       mesh.removeFromParent();
+      mesh.customDepthMaterial?.dispose();
       mesh.dispose();
       geometry.dispose();
       material.dispose();
