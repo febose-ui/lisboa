@@ -1,0 +1,5660 @@
+{
+  "version": 2,
+  "browser": "159.0.8154.6",
+  "origin": "http://127.0.0.1:5291",
+  "preset": "medium",
+  "size": {
+    "width": 1440,
+    "height": 900
+  },
+  "metricMs": 5000,
+  "settleMs": 3000,
+  "views": [
+    {
+      "name": "praca-overview",
+      "kind": "scene",
+      "x": -11,
+      "z": 34,
+      "heading": 0.135,
+      "hour": 15,
+      "weather": "clear",
+      "eye": [38, 8.5, 108],
+      "look": [-10, 4.2, 5]
+    },
+    {
+      "name": "praca-arch",
+      "kind": "scene",
+      "x": -70,
+      "z": -18,
+      "heading": 0.1,
+      "hour": 15,
+      "weather": "clear",
+      "eye": [-63, 3.2, -6],
+      "look": [-83, 5.8, -32]
+    },
+    {
+      "name": "rua-augusta-day",
+      "kind": "scene",
+      "x": -107,
+      "z": -352,
+      "heading": -0.6,
+      "hour": 15,
+      "weather": "clear",
+      "eye": [-107, 1.85, -352],
+      "look": [-100, 2.45, -341]
+    },
+    {
+      "name": "rua-augusta-night",
+      "kind": "scene",
+      "x": -107,
+      "z": -352,
+      "heading": -0.6,
+      "hour": 23,
+      "weather": "clear",
+      "eye": [-107, 1.85, -352],
+      "look": [-100, 2.45, -341]
+    },
+    {
+      "name": "baixa-junction",
+      "kind": "scene",
+      "x": -128,
+      "z": -296,
+      "heading": -2.85,
+      "hour": 15,
+      "weather": "clear",
+      "eye": [-128, 1.9, -296],
+      "look": [-116, 2.2, -285]
+    },
+    {
+      "name": "calcada-asphalt-step",
+      "kind": "scene",
+      "x": -129.8,
+      "z": -295.4,
+      "heading": -2.85,
+      "hour": 15,
+      "weather": "clear",
+      "eye": [-129.8, 1.15, -295.4],
+      "look": [-126.1, 0.05, -294.4]
+    },
+    {
+      "name": "calcada-close",
+      "kind": "scene",
+      "x": 24,
+      "z": 18,
+      "heading": 0.1,
+      "hour": 15,
+      "weather": "clear",
+      "eye": [24, 1.25, 12.8],
+      "look": [24.15, 0.04, 7.8]
+    },
+    {
+      "name": "chiado-street",
+      "kind": "scene",
+      "x": -470,
+      "z": -330,
+      "heading": 1.5,
+      "hour": 15,
+      "weather": "clear",
+      "eye": [-470, 1.9, -330],
+      "look": [-486, 2.4, -318]
+    },
+    {
+      "name": "tram-wires-chiado",
+      "kind": "scene",
+      "x": -405,
+      "z": -345,
+      "heading": 1.1,
+      "hour": 15,
+      "weather": "clear",
+      "eye": [-405, 2, -345],
+      "look": [-424, 5.6, -334]
+    },
+    {
+      "name": "alfama-lane",
+      "kind": "scene",
+      "x": 446,
+      "z": -403,
+      "heading": 1.27,
+      "hour": 15,
+      "weather": "clear",
+      "eye": [446, 1.8, -403],
+      "look": [457, 2.45, -414]
+    },
+    {
+      "name": "alfama-stair",
+      "kind": "scene",
+      "x": 533,
+      "z": -524,
+      "heading": 2.15,
+      "hour": 15,
+      "weather": "clear",
+      "eye": [533, 2.1, -524],
+      "look": [544, 4.8, -540]
+    },
+    {
+      "name": "alfama-trees",
+      "kind": "scene",
+      "x": 465.4,
+      "z": -410,
+      "heading": 1.3,
+      "hour": 15,
+      "weather": "clear",
+      "eye": [465.4, 1.75, -410],
+      "look": [465.4, 3.3, -420.3]
+    },
+    {
+      "name": "graca-skyline",
+      "kind": "scene",
+      "x": 600,
+      "z": -610,
+      "heading": -2.4,
+      "hour": 17.5,
+      "weather": "clear",
+      "eye": [610, 24, -640],
+      "look": [180, 18, -300]
+    },
+    {
+      "name": "roofscape-baixa",
+      "kind": "scene",
+      "x": -140,
+      "z": -310,
+      "heading": -0.4,
+      "hour": 15,
+      "weather": "clear",
+      "eye": [-95, 32, -250],
+      "look": [-190, 10, -390]
+    },
+    {
+      "name": "miradouro-long-shadows",
+      "kind": "scene",
+      "x": -975,
+      "z": -208,
+      "heading": 2.9,
+      "hour": 20.2,
+      "weather": "clear",
+      "eye": [-975, 2.4, -208],
+      "look": [-998, 8, -140],
+      "groundAt": [-976.41, -205.05]
+    },
+    {
+      "name": "belem-backlit",
+      "kind": "scene",
+      "x": -6845,
+      "z": 1686,
+      "heading": 2.45,
+      "hour": 8.2,
+      "weather": "clear",
+      "eye": [-6852, 2.4, 1688],
+      "look": [-6910, 8, 1764]
+    },
+    {
+      "name": "belem-waterfront",
+      "kind": "scene",
+      "x": -6845,
+      "z": 1686,
+      "heading": 2.45,
+      "hour": 15,
+      "weather": "clear",
+      "eye": [-6852, 2.4, 1688],
+      "look": [-6910, 8, 1764]
+    },
+    {
+      "name": "cais-quay-sunrise",
+      "kind": "scene",
+      "x": -801,
+      "z": 269,
+      "heading": 0,
+      "hour": 7.4,
+      "weather": "clear",
+      "eye": [-760, 12, 340],
+      "look": [-812, 2, 260]
+    },
+    {
+      "name": "cais-quay-noon",
+      "kind": "scene",
+      "x": -801,
+      "z": 269,
+      "heading": 0,
+      "hour": 12.5,
+      "weather": "clear",
+      "eye": [-760, 12, 340],
+      "look": [-812, 2, 260]
+    },
+    {
+      "name": "cais-quay-sunset",
+      "kind": "scene",
+      "x": -801,
+      "z": 269,
+      "heading": 0,
+      "hour": 20.4,
+      "weather": "clear",
+      "eye": [-760, 12, 340],
+      "look": [-812, 2, 260]
+    },
+    {
+      "name": "tagus-glitter",
+      "kind": "scene",
+      "x": -760,
+      "z": 300,
+      "heading": 0.2,
+      "hour": 18.8,
+      "weather": "clear",
+      "eye": [-710, 5.5, 315],
+      "look": [-930, 0.2, 520]
+    },
+    {
+      "name": "tagus-horizon",
+      "kind": "scene",
+      "x": -760,
+      "z": 300,
+      "heading": 0.2,
+      "hour": 12.5,
+      "weather": "haze",
+      "eye": [-710, 8, 315],
+      "look": [-1450, 4, 1100]
+    },
+    {
+      "name": "bridge-distance",
+      "kind": "scene",
+      "x": -2740,
+      "z": 820,
+      "heading": -0.5,
+      "hour": 15,
+      "weather": "clear",
+      "eye": [-2680, 12, 1050],
+      "look": [-3850, 55, 1470]
+    },
+    {
+      "name": "golden-hour-praca",
+      "kind": "scene",
+      "x": -11,
+      "z": 34,
+      "heading": 0.135,
+      "hour": 20.5,
+      "weather": "clear",
+      "eye": [38, 8.5, 108],
+      "look": [-10, 4.2, 5]
+    },
+    {
+      "name": "rain-night-augusta",
+      "kind": "scene",
+      "x": -107,
+      "z": -352,
+      "heading": -0.6,
+      "hour": 23,
+      "weather": "rain",
+      "eye": [-107, 1.85, -352],
+      "look": [-100, 2.45, -341]
+    },
+    {
+      "name": "storm-baixa",
+      "kind": "scene",
+      "x": -128,
+      "z": -296,
+      "heading": -2.85,
+      "hour": 15,
+      "weather": "storm",
+      "drive": true,
+      "eye": [-128, 1.9, -296],
+      "look": [-116, 2.2, -285]
+    },
+    {
+      "name": "fog-dawn-cais",
+      "kind": "scene",
+      "x": -801,
+      "z": 269,
+      "heading": 0,
+      "hour": 6.8,
+      "weather": "fog",
+      "eye": [-760, 10, 340],
+      "look": [-812, 2, 260]
+    },
+    {
+      "name": "crowd-close",
+      "crowdDistance": 4,
+      "kind": "scene",
+      "x": -5,
+      "z": 20,
+      "heading": 0.2,
+      "hour": 15,
+      "weather": "clear",
+      "eye": [-18, 1.75, -4],
+      "look": [8, 1.4, 24]
+    },
+    {
+      "name": "player-portrait",
+      "kind": "scene",
+      "x": -8,
+      "z": -33,
+      "heading": 0,
+      "hour": 15,
+      "weather": "clear",
+      "eye": [-8.44, 1.65, -34.15],
+      "look": [-8, 1.45, -33]
+    },
+    {
+      "name": "player-close",
+      "kind": "scene",
+      "x": -8,
+      "z": -33,
+      "heading": 0,
+      "hour": 15,
+      "weather": "clear",
+      "eye": [-8, 1.65, -36.5],
+      "look": [-8, 1.2, -33]
+    },
+    {
+      "name": "hero-car-front",
+      "kind": "scene",
+      "x": -8,
+      "z": 33,
+      "heading": 0.135,
+      "hour": 15,
+      "weather": "clear",
+      "drive": true,
+      "eye": [-11.4, 1.25, 28.9],
+      "look": [-8.3, 0.78, 33]
+    },
+    {
+      "name": "hero-car-side",
+      "kind": "scene",
+      "x": -8,
+      "z": 33,
+      "heading": 0.135,
+      "hour": 15,
+      "weather": "clear",
+      "drive": true,
+      "eye": [-4.2, 1.15, 33.2],
+      "look": [-8.3, 0.75, 33]
+    },
+    {
+      "name": "hero-car-rear",
+      "kind": "scene",
+      "x": -8,
+      "z": 33,
+      "heading": 0.135,
+      "hour": 15,
+      "weather": "clear",
+      "drive": true,
+      "eye": [-5.5, 1.3, 37.7],
+      "look": [-8.3, 0.8, 33]
+    },
+    {
+      "name": "hero-car-three-quarter",
+      "kind": "scene",
+      "x": -8,
+      "z": 33,
+      "heading": 0.135,
+      "hour": 15,
+      "weather": "clear",
+      "drive": true,
+      "eye": [-4.6, 1.45, 37.2],
+      "look": [-8.3, 0.85, 33]
+    },
+    {
+      "name": "taxi-rank",
+      "kind": "scene",
+      "x": -208,
+      "z": -212,
+      "heading": 0.4,
+      "hour": 15,
+      "weather": "clear",
+      "eye": [-203, 1.7, -207],
+      "look": [-213, 0.8, -216]
+    },
+    {
+      "name": "tram-28e-close",
+      "kind": "scene",
+      "x": 579,
+      "z": -1065,
+      "heading": 1.3,
+      "hour": 15,
+      "weather": "clear",
+      "eye": [579, 1.65, -1065],
+      "look": [584, 1.9, -1060],
+      "tramStop": "graca"
+    },
+    {
+      "name": "shopfront-azulejo",
+      "kind": "scene",
+      "x": -368,
+      "z": -355,
+      "heading": 1.5,
+      "hour": 15,
+      "weather": "clear",
+      "eye": [-368, 1.7, -355],
+      "look": [-378, 2.3, -348]
+    },
+    {
+      "name": "praca-sunrise-fog",
+      "kind": "scene",
+      "x": -11,
+      "z": 34,
+      "heading": 0.135,
+      "hour": 6.5,
+      "weather": "fog",
+      "eye": [38, 8.5, 108],
+      "look": [-10, 4.2, 5]
+    },
+    {
+      "name": "cais-sodre-noon",
+      "kind": "scene",
+      "x": -760,
+      "z": 300,
+      "heading": 0.2,
+      "hour": 12,
+      "weather": "clear",
+      "eye": [-710, 5.5, 315],
+      "look": [-930, 0.2, 520]
+    },
+    {
+      "name": "tagus-sunset",
+      "kind": "scene",
+      "x": -760,
+      "z": 300,
+      "heading": 0.2,
+      "hour": 19.75,
+      "weather": "clear",
+      "eye": [-710, 5.5, 315],
+      "look": [-930, 0.2, 520]
+    },
+    {
+      "name": "night-river",
+      "kind": "scene",
+      "x": -760,
+      "z": 300,
+      "heading": 0.2,
+      "hour": 23,
+      "weather": "clear",
+      "eye": [-710, 5.5, 315],
+      "look": [-930, 0.2, 520]
+    },
+    {
+      "name": "bridge-sunset",
+      "kind": "scene",
+      "x": -3070,
+      "z": 940,
+      "heading": -0.5,
+      "hour": 19.75,
+      "weather": "clear",
+      "eye": [-3070, 4, 1260],
+      "look": [-3850, 55, 1470]
+    },
+    {
+      "name": "alfama-stair-wet",
+      "kind": "scene",
+      "x": 533,
+      "z": -524,
+      "heading": 2.15,
+      "hour": 22,
+      "weather": "rain",
+      "eye": [533, 2.1, -524],
+      "look": [544, 4.8, -540]
+    },
+    {
+      "name": "bairro-alto-night",
+      "kind": "scene",
+      "x": -768,
+      "z": -537,
+      "heading": 1.5,
+      "hour": 23,
+      "weather": "clear",
+      "eye": [-768, 1.7, -537],
+      "look": [-766, 2, -523]
+    },
+    {
+      "name": "santa-luzia",
+      "kind": "scene",
+      "x": 552.1,
+      "z": -460.1,
+      "heading": 2.9,
+      "hour": 9,
+      "weather": "clear",
+      "eye": [552.1, 1.95, -460.1],
+      "look": [566, 0.5, -430],
+      "groundAt": [553.68, -456.62]
+    },
+    {
+      "name": "bica-rails",
+      "kind": "scene",
+      "x": -812,
+      "z": -342,
+      "heading": 1.5,
+      "hour": 17,
+      "weather": "clear",
+      "eye": [-812, 1.6, -342],
+      "look": [-835, 1, -270]
+    },
+    {
+      "name": "azulejo-close",
+      "kind": "scene",
+      "x": 551.39,
+      "z": -461.53,
+      "heading": 1.5,
+      "hour": 13,
+      "weather": "clear",
+      "eye": [551.39, 1.2, -461.53],
+      "look": [550.75, 1.15, -462.89],
+      "groundAt": [553.68, -456.62]
+    },
+    {
+      "name": "tree-close",
+      "kind": "scene",
+      "x": 466.6,
+      "z": -425.1,
+      "heading": 1.3,
+      "hour": 14,
+      "weather": "clear",
+      "eye": [466.6, 1.65, -425.1],
+      "look": [466.6, 3.8, -428.1]
+    },
+    {
+      "name": "hero-car-interior",
+      "kind": "scene",
+      "x": -8,
+      "z": 33,
+      "heading": 0.135,
+      "hour": 15,
+      "weather": "clear",
+      "drive": true,
+      "eye": [-7.62, 1.19, 32.94],
+      "look": [-8.42, 0.99, 32.45]
+    },
+    {
+      "name": "hero-car-wheel",
+      "kind": "scene",
+      "x": -8,
+      "z": 33,
+      "heading": 0.135,
+      "hour": 15,
+      "weather": "clear",
+      "drive": true,
+      "eye": [-6.1, 0.48, 31.9],
+      "look": [-7.45, 0.32, 31.72]
+    },
+    {
+      "name": "car-night-rain",
+      "kind": "scene",
+      "x": -128,
+      "z": -296,
+      "heading": 0.135,
+      "hour": 22,
+      "weather": "rain",
+      "drive": true,
+      "eye": [-126.8, 1.2, -284.8],
+      "look": [-126.29, 0.75, -290.25]
+    },
+    {
+      "name": "title-screen",
+      "kind": "ui",
+      "action": "title",
+      "target": "page",
+      "hour": 15,
+      "weather": "clear"
+    },
+    {
+      "name": "loading-screen",
+      "kind": "ui",
+      "action": "loading",
+      "target": "page",
+      "hour": 15,
+      "weather": "clear"
+    },
+    {
+      "name": "hud-onfoot",
+      "kind": "ui",
+      "action": "hud-onfoot",
+      "target": "page",
+      "x": -11,
+      "z": 34,
+      "heading": 0.135,
+      "hour": 15,
+      "weather": "clear"
+    },
+    {
+      "name": "hud-driving",
+      "kind": "ui",
+      "action": "hud-driving",
+      "target": "page",
+      "x": -11,
+      "z": 34,
+      "heading": 0.135,
+      "hour": 15,
+      "weather": "clear"
+    },
+    {
+      "name": "map-screen",
+      "kind": "ui",
+      "action": "map",
+      "target": "page",
+      "hour": 15,
+      "weather": "clear"
+    },
+    {
+      "name": "pause-menu",
+      "kind": "ui",
+      "action": "pause",
+      "target": "page",
+      "hour": 15,
+      "weather": "clear"
+    },
+    {
+      "name": "settings-screen",
+      "kind": "ui",
+      "action": "settings",
+      "target": "page",
+      "hour": 15,
+      "weather": "clear"
+    },
+    {
+      "name": "settings-audio",
+      "kind": "ui",
+      "action": "settings",
+      "target": "page",
+      "hour": 15,
+      "weather": "clear",
+      "tab": "mixer"
+    },
+    {
+      "name": "settings-accessibility",
+      "kind": "ui",
+      "action": "settings",
+      "target": "page",
+      "hour": 15,
+      "weather": "clear",
+      "tab": "accessibility"
+    },
+    {
+      "name": "settings-controls",
+      "kind": "ui",
+      "action": "settings",
+      "target": "page",
+      "hour": 15,
+      "weather": "clear",
+      "tab": "bindingTitle"
+    },
+    {
+      "name": "wanted-stars",
+      "kind": "ui",
+      "action": "wanted",
+      "target": "page",
+      "hour": 15,
+      "weather": "clear"
+    },
+    {
+      "name": "phone-ui",
+      "kind": "ui",
+      "action": "phone",
+      "target": "page",
+      "hour": 15,
+      "weather": "clear"
+    },
+    {
+      "name": "photo-mode-ui",
+      "kind": "ui",
+      "action": "photo",
+      "target": "page",
+      "hour": 20.5,
+      "weather": "clear"
+    },
+    {
+      "name": "mission-card",
+      "kind": "ui",
+      "action": "missions",
+      "target": "page",
+      "hour": 15,
+      "weather": "clear"
+    },
+    {
+      "name": "chase-80",
+      "kind": "ui",
+      "action": "hud-driving",
+      "target": "page",
+      "x": -11,
+      "z": 34,
+      "heading": 0.135,
+      "hour": 15,
+      "weather": "clear",
+      "speedKmh": 80
+    },
+    {
+      "name": "taxi-close",
+      "kind": "scene",
+      "x": -8,
+      "z": 33,
+      "heading": 0.135,
+      "hour": 15,
+      "weather": "clear",
+      "drive": true,
+      "eye": [-11.4, 1.25, 28.9],
+      "look": [-8.3, 0.78, 33],
+      "vehicle": "taxi"
+    },
+    {
+      "name": "motorbike-close",
+      "kind": "scene",
+      "x": -8,
+      "z": 33,
+      "heading": 0.135,
+      "hour": 15,
+      "weather": "clear",
+      "drive": true,
+      "eye": [-11.4, 1.25, 28.9],
+      "look": [-8.3, 0.78, 33],
+      "vehicle": "motorbike"
+    }
+  ],
+  "rows": [
+    {
+      "name": "title-screen",
+      "captured": true,
+      "target": "page"
+    },
+    {
+      "name": "loading-screen",
+      "captured": true,
+      "target": "page",
+      "transitional": true
+    },
+    {
+      "name": "praca-overview",
+      "target": "canvas",
+      "camera": {
+        "from": [38, 9.742000031471253, 108],
+        "to": [-10, 6.999999952316284, 5]
+      },
+      "fps": 60.00318953831433,
+      "frames": 301,
+      "elapsedMs": 5016.4,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 199,
+      "triangles": 1003482,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 162,
+        "textures": 45
+      },
+      "rendererPrograms": 117,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 8584,
+        "calls": 191,
+        "triangles": 999801,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 175,
+          "triangles": 999785
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 35,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15,
+      "mode": "on-foot",
+      "position": {
+        "x": -11,
+        "y": 2.769999980926514,
+        "z": 34
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "praca-arch",
+      "target": "canvas",
+      "camera": {
+        "from": [-63, 6.19000005722046, -6],
+        "to": [-83, 8.782000017166137, -32]
+      },
+      "fps": 60.00315806095056,
+      "frames": 304,
+      "elapsedMs": 5066.4000000000015,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 136,
+      "triangles": 625156,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 162,
+        "textures": 45
+      },
+      "rendererPrograms": 117,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 17662,
+        "calls": 134,
+        "triangles": 640362,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 118,
+          "triangles": 640346
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 35,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15,
+      "mode": "on-foot",
+      "position": {
+        "x": -70,
+        "y": 3.3539999961853026,
+        "z": -18
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "rua-augusta-day",
+      "target": "canvas",
+      "camera": {
+        "from": [-107, 11.647999572753905, -352],
+        "to": [-100, 11.951999855041503, -341]
+      },
+      "fps": 60.003158060950604,
+      "frames": 304,
+      "elapsedMs": 5066.399999999998,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 178,
+      "triangles": 628101,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 209,
+        "textures": 45
+      },
+      "rendererPrograms": 118,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 27471,
+        "calls": 210,
+        "triangles": 806806,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 194,
+          "triangles": 806790
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 38,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15,
+      "mode": "on-foot",
+      "position": {
+        "x": -107,
+        "y": 9.797999572753906,
+        "z": -352
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "rua-augusta-night",
+      "target": "canvas",
+      "camera": {
+        "from": [-107, 11.647999572753905, -352],
+        "to": [-100, 11.951999855041503, -341]
+      },
+      "fps": 60.002754224784105,
+      "frames": 305,
+      "elapsedMs": 5083.0999999999985,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 194,
+      "triangles": 723088,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 209,
+        "textures": 57
+      },
+      "rendererPrograms": 126,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 42971,
+        "calls": 198,
+        "triangles": 762407,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 169,
+          "triangles": 762378
+        },
+        "post": {
+          "calls": 29,
+          "triangles": 29
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 38,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 23,
+      "mode": "on-foot",
+      "position": {
+        "x": -107,
+        "y": 9.797999572753906,
+        "z": -352
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "baixa-junction",
+      "target": "canvas",
+      "camera": {
+        "from": [-128, 13.11200008392334, -296],
+        "to": [-116, 13.425999641418457, -285]
+      },
+      "fps": 60.003158060950646,
+      "frames": 304,
+      "elapsedMs": 5066.399999999994,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 176,
+      "triangles": 654516,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 211,
+        "textures": 58
+      },
+      "rendererPrograms": 126,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 52486,
+        "calls": 175,
+        "triangles": 694873,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 159,
+          "triangles": 694857
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 39,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15,
+      "mode": "on-foot",
+      "position": {
+        "x": -128,
+        "y": 11.21200008392334,
+        "z": -296
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "calcada-asphalt-step",
+      "target": "canvas",
+      "camera": {
+        "from": [-129.8, 12.455599937438965, -295.4],
+        "to": [-126.1, 11.257000255584718, -294.4]
+      },
+      "fps": 60.00157381177206,
+      "frames": 305,
+      "elapsedMs": 5083.200000000004,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 132,
+      "triangles": 572746,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 215,
+        "textures": 59
+      },
+      "rendererPrograms": 126,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 61445,
+        "calls": 128,
+        "triangles": 531219,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 112,
+          "triangles": 531203
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 39,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15,
+      "mode": "on-foot",
+      "position": {
+        "x": -128.8,
+        "y": 11.267600021362306,
+        "z": -295.4
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "calcada-close",
+      "target": "canvas",
+      "camera": {
+        "from": [24, 3.7184000301361086, 12.8],
+        "to": [24.15, 2.4780000591278077, 7.8]
+      },
+      "fps": 60.002754224784105,
+      "frames": 305,
+      "elapsedMs": 5083.0999999999985,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 190,
+      "triangles": 729141,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 233,
+        "textures": 61
+      },
+      "rendererPrograms": 127,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 71050,
+        "calls": 192,
+        "triangles": 750517,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 176,
+          "triangles": 750501
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 40,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15,
+      "mode": "on-foot",
+      "position": {
+        "x": 24,
+        "y": 2.5199999809265137,
+        "z": 18
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "chiado-street",
+      "target": "canvas",
+      "camera": {
+        "from": [-470, 44.9, -330],
+        "to": [-486, 45.74599990844727, -318]
+      },
+      "fps": 60.00197374913648,
+      "frames": 304,
+      "elapsedMs": 5066.5,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 108,
+      "triangles": 361643,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 205,
+        "textures": 62
+      },
+      "rendererPrograms": 123,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 80587,
+        "calls": 108,
+        "triangles": 360822,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 92,
+          "triangles": 360806
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 38,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15,
+      "mode": "on-foot",
+      "position": {
+        "x": -470,
+        "y": 43,
+        "z": -330
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "tram-wires-chiado",
+      "target": "canvas",
+      "camera": {
+        "from": [-405, 42.88999938964844, -345],
+        "to": [-424, 46.73200073242188, -334]
+      },
+      "fps": 60.003158060950476,
+      "frames": 304,
+      "elapsedMs": 5066.400000000009,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 110,
+      "triangles": 366080,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 210,
+        "textures": 62
+      },
+      "rendererPrograms": 123,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 89546,
+        "calls": 112,
+        "triangles": 371157,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 96,
+          "triangles": 371141
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 39,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15,
+      "mode": "on-foot",
+      "position": {
+        "x": -405,
+        "y": 40.88999938964844,
+        "z": -345
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "alfama-lane",
+      "target": "canvas",
+      "camera": {
+        "from": [446, 62.529998779296875, -403],
+        "to": [457, 62.92999877929688, -414]
+      },
+      "fps": 60.003158060950646,
+      "frames": 304,
+      "elapsedMs": 5066.399999999994,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 128,
+      "triangles": 403167,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 212,
+        "textures": 63
+      },
+      "rendererPrograms": 124,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 98964,
+        "calls": 116,
+        "triangles": 373747,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 100,
+          "triangles": 373731
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 38,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15,
+      "mode": "on-foot",
+      "position": {
+        "x": 446,
+        "y": 60.72999877929688,
+        "z": -403
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "alfama-stair",
+      "target": "canvas",
+      "camera": {
+        "from": [533, 55.092000579833986, -524],
+        "to": [544, 53.7859992980957, -540]
+      },
+      "fps": 60.003158060950646,
+      "frames": 304,
+      "elapsedMs": 5066.399999999994,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 108,
+      "triangles": 340260,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 225,
+        "textures": 63
+      },
+      "rendererPrograms": 124,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 108161,
+        "calls": 107,
+        "triangles": 342457,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 91,
+          "triangles": 342441
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 39,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15,
+      "mode": "on-foot",
+      "position": {
+        "x": 533,
+        "y": 52.992000579833984,
+        "z": -524
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "alfama-trees",
+      "target": "canvas",
+      "camera": {
+        "from": [465.4, 60.26800003051758, -410],
+        "to": [465.4, 63.18699829101563, -420.3]
+      },
+      "fps": 60.00078948407209,
+      "frames": 304,
+      "elapsedMs": 5066.600000000006,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 136,
+      "triangles": 477922,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 230,
+        "textures": 63
+      },
+      "rendererPrograms": 124,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 117018,
+        "calls": 139,
+        "triangles": 486064,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 123,
+          "triangles": 486048
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 39,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15,
+      "mode": "on-foot",
+      "position": {
+        "x": 462.10056424878024,
+        "y": 59.6996217216409,
+        "z": -414.53469190740884
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "graca-skyline",
+      "target": "canvas",
+      "camera": {
+        "from": [610, 76.81999969482422, -640],
+        "to": [180, 42.1200008392334, -300]
+      },
+      "fps": 60.00157381177215,
+      "frames": 305,
+      "elapsedMs": 5083.199999999997,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 212,
+      "triangles": 523021,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 249,
+        "textures": 63
+      },
+      "rendererPrograms": 124,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 126461,
+        "calls": 210,
+        "triangles": 518043,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 194,
+          "triangles": 518027
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 38,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 17.5,
+      "mode": "on-foot",
+      "position": {
+        "x": 600,
+        "y": 47.369998931884766,
+        "z": -610
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "roofscape-baixa",
+      "target": "canvas",
+      "camera": {
+        "from": [-95, 43.53999996185303, -250],
+        "to": [-190, 23.5, -390]
+      },
+      "fps": 60.003158060950646,
+      "frames": 304,
+      "elapsedMs": 5066.399999999994,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 120,
+      "triangles": 362635,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 271,
+        "textures": 63
+      },
+      "rendererPrograms": 124,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 136176,
+        "calls": 106,
+        "triangles": 324769,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 90,
+          "triangles": 324753
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 38,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15,
+      "mode": "on-foot",
+      "position": {
+        "x": -132.94900854386296,
+        "y": 10.787572790023827,
+        "z": -312.1434925925825
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "miradouro-long-shadows",
+      "target": "canvas",
+      "camera": {
+        "from": [-975, 37.96973877716065, -208],
+        "to": [-998, 43.56973877716065, -140]
+      },
+      "fps": 60.00275422478402,
+      "frames": 305,
+      "elapsedMs": 5083.100000000006,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 104,
+      "triangles": 352575,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 243,
+        "textures": 62
+      },
+      "rendererPrograms": 124,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 145976,
+        "calls": 104,
+        "triangles": 352094,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 88,
+          "triangles": 352078
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 38,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 20.200000000000003,
+      "mode": "on-foot",
+      "position": {
+        "x": -975,
+        "y": 36.65,
+        "z": -208
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "belem-backlit",
+      "target": "canvas",
+      "camera": {
+        "from": [-6852, 4.79800009727478, 1688],
+        "to": [-6910, 7.3040000081062315, 1764]
+      },
+      "fps": 60.00157381177232,
+      "frames": 305,
+      "elapsedMs": 5083.1999999999825,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 65,
+      "triangles": 179365,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 130,
+        "textures": 62
+      },
+      "rendererPrograms": 120,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 156184,
+        "calls": 66,
+        "triangles": 181817,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 50,
+          "triangles": 181801
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 32,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 8.200000000000003,
+      "mode": "on-foot",
+      "position": {
+        "x": -6845,
+        "y": 2.692000007629394,
+        "z": 1686
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "belem-waterfront",
+      "target": "canvas",
+      "camera": {
+        "from": [-6852, 4.79800009727478, 1688],
+        "to": [-6910, 7.3040000081062315, 1764]
+      },
+      "fps": 60.003158060950646,
+      "frames": 304,
+      "elapsedMs": 5066.399999999994,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 64,
+      "triangles": 179239,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 130,
+        "textures": 62
+      },
+      "rendererPrograms": 120,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 165202,
+        "calls": 66,
+        "triangles": 181817,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 50,
+          "triangles": 181801
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 32,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15,
+      "mode": "on-foot",
+      "position": {
+        "x": -6845,
+        "y": 2.692000007629394,
+        "z": 1686
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "cais-quay-sunrise",
+      "target": "canvas",
+      "camera": {
+        "from": [-760, 11.629999995231628, 340],
+        "to": [-812, 3, 260]
+      },
+      "fps": 60.00237633173605,
+      "frames": 303,
+      "elapsedMs": 5049.799999999988,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 121,
+      "triangles": 230469,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 160,
+        "textures": 65
+      },
+      "rendererPrograms": 119,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 175087,
+        "calls": 121,
+        "triangles": 232041,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 105,
+          "triangles": 232025
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 32,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 7.399999999999999,
+      "mode": "on-foot",
+      "position": {
+        "x": -801,
+        "y": 1.162999939918518,
+        "z": 269
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "cais-quay-noon",
+      "target": "canvas",
+      "camera": {
+        "from": [-760, 11.629999995231628, 340],
+        "to": [-812, 3, 260]
+      },
+      "fps": 60.00197374913648,
+      "frames": 304,
+      "elapsedMs": 5066.5,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 119,
+      "triangles": 228684,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 160,
+        "textures": 65
+      },
+      "rendererPrograms": 119,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 183935,
+        "calls": 119,
+        "triangles": 229791,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 103,
+          "triangles": 229775
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 32,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 12.5,
+      "mode": "on-foot",
+      "position": {
+        "x": -801,
+        "y": 1.162999939918518,
+        "z": 269
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "cais-quay-sunset",
+      "target": "canvas",
+      "camera": {
+        "from": [-760, 11.629999995231628, 340],
+        "to": [-812, 3, 260]
+      },
+      "fps": 60.00356456819203,
+      "frames": 303,
+      "elapsedMs": 5049.700000000012,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 121,
+      "triangles": 229759,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 160,
+        "textures": 65
+      },
+      "rendererPrograms": 119,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 192783,
+        "calls": 121,
+        "triangles": 230699,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 105,
+          "triangles": 230683
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 32,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 20.4,
+      "mode": "on-foot",
+      "position": {
+        "x": -801,
+        "y": 1.162999939918518,
+        "z": 269
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "tagus-glitter",
+      "target": "canvas",
+      "camera": {
+        "from": [-710, 4.649999976158142, 315],
+        "to": [-930, 0.2, 520]
+      },
+      "fps": 60.003158060950646,
+      "frames": 304,
+      "elapsedMs": 5066.399999999994,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 71,
+      "triangles": 77252,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 177,
+        "textures": 65
+      },
+      "rendererPrograms": 119,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 201767,
+        "calls": 71,
+        "triangles": 78772,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 55,
+          "triangles": 78756
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 32,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 18.799999999999997,
+      "mode": "on-foot",
+      "position": {
+        "x": -760,
+        "y": -2.4200000762939453,
+        "z": 300
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "tagus-horizon",
+      "target": "canvas",
+      "camera": {
+        "from": [-710, 7.149999976158142, 315],
+        "to": [-1450, 4, 1100]
+      },
+      "fps": 60.00237633173605,
+      "frames": 303,
+      "elapsedMs": 5049.799999999988,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 70,
+      "triangles": 67987,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 180,
+        "textures": 66
+      },
+      "rendererPrograms": 121,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 210836,
+        "calls": 77,
+        "triangles": 75765,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 61,
+          "triangles": 75749
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 32,
+      "weather": "cloudy",
+      "front": "haze",
+      "hour": 12.5,
+      "mode": "on-foot",
+      "position": {
+        "x": -760,
+        "y": -2.4200000762939453,
+        "z": 300
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "bridge-distance",
+      "target": "canvas",
+      "camera": {
+        "from": [-2680, 12, 1050],
+        "to": [-3850, 55, 1470]
+      },
+      "fps": 60.001573811771976,
+      "frames": 305,
+      "elapsedMs": 5083.200000000012,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 64,
+      "triangles": 194784,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 174,
+        "textures": 63
+      },
+      "rendererPrograms": 121,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 220976,
+        "calls": 65,
+        "triangles": 204157,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 49,
+          "triangles": 204141
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 37,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15,
+      "mode": "on-foot",
+      "position": {
+        "x": -2740,
+        "y": 3.930000066757202,
+        "z": 820
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "golden-hour-praca",
+      "target": "canvas",
+      "camera": {
+        "from": [38, 9.742000031471253, 108],
+        "to": [-10, 6.999999952316284, 5]
+      },
+      "fps": 60.003158060950646,
+      "frames": 304,
+      "elapsedMs": 5066.399999999994,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 204,
+      "triangles": 792207,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 196,
+        "textures": 63
+      },
+      "rendererPrograms": 124,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 231371,
+        "calls": 198,
+        "triangles": 802097,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 182,
+          "triangles": 802081
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 35,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 20.5,
+      "mode": "on-foot",
+      "position": {
+        "x": -11,
+        "y": 2.769999980926514,
+        "z": 34
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "rain-night-augusta",
+      "target": "canvas",
+      "camera": {
+        "from": [-107, 11.647999572753905, -352],
+        "to": [-100, 11.951999855041503, -341]
+      },
+      "fps": 60.00197374913648,
+      "frames": 304,
+      "elapsedMs": 5066.5,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 192,
+      "triangles": 670308,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 243,
+        "textures": 63
+      },
+      "rendererPrograms": 125,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 247840,
+        "calls": 169,
+        "triangles": 511745,
+        "points": 0,
+        "lines": 3400
+      },
+      "passes": {
+        "scene": {
+          "calls": 140,
+          "triangles": 511716
+        },
+        "post": {
+          "calls": 29,
+          "triangles": 29
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 38,
+      "weather": "rain",
+      "front": "rain",
+      "hour": 23,
+      "mode": "on-foot",
+      "position": {
+        "x": -107,
+        "y": 9.797999572753906,
+        "z": -352
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "storm-baixa",
+      "target": "canvas",
+      "camera": {
+        "from": [-128, 13.11200008392334, -296],
+        "to": [-116, 13.425999641418457, -285]
+      },
+      "fps": 60.003158060950646,
+      "frames": 304,
+      "elapsedMs": 5066.399999999994,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 191,
+      "triangles": 561789,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 248,
+        "textures": 63
+      },
+      "rendererPrograms": 126,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 257218,
+        "calls": 188,
+        "triangles": 520153,
+        "points": 0,
+        "lines": 3400
+      },
+      "passes": {
+        "scene": {
+          "calls": 172,
+          "triangles": 520137
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 39,
+      "weather": "rain",
+      "front": "storm",
+      "hour": 15,
+      "mode": "vehicle",
+      "position": {
+        "x": -107,
+        "y": 9.797999572753906,
+        "z": -352
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -126.29,
+        "y": 11.97,
+        "z": -290.25,
+        "speed": 0,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "fog-dawn-cais",
+      "target": "canvas",
+      "camera": {
+        "from": [-760, 9.629999995231628, 340],
+        "to": [-812, 3, 260]
+      },
+      "fps": 60.00237633173592,
+      "frames": 303,
+      "elapsedMs": 5049.799999999999,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 125,
+      "triangles": 240271,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 158,
+        "textures": 49
+      },
+      "rendererPrograms": 112,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 9289,
+        "calls": 130,
+        "triangles": 244891,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 114,
+          "triangles": 244875
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 37,
+      "weather": "fog",
+      "front": "fog",
+      "hour": 6.800000000000001,
+      "mode": "on-foot",
+      "position": {
+        "x": -801,
+        "y": 1.162999939918518,
+        "z": 269
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "crowd-close",
+      "target": "canvas",
+      "camera": {
+        "from": [7.079999999999999, 4.122459902286529, 22.770000000000003],
+        "to": [10.28, 3.6916999015808107, 25.17]
+      },
+      "fps": 60.001573811772104,
+      "frames": 305,
+      "elapsedMs": 5083.200000000001,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 106,
+      "triangles": 478032,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 183,
+        "textures": 46
+      },
+      "rendererPrograms": 113,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 19276,
+        "calls": 103,
+        "triangles": 490187,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 87,
+          "triangles": 490171
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 38,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15,
+      "mode": "on-foot",
+      "position": {
+        "x": -5,
+        "y": 2.690000057220459,
+        "z": 20
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "player-portrait",
+      "target": "canvas",
+      "camera": {
+        "from": [-8.44, 4.576260029792786, -34.15],
+        "to": [-8, 4.353999996185303, -33]
+      },
+      "fps": 60.003495349243636,
+      "frames": 309,
+      "elapsedMs": 5149.700000000001,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 162,
+      "triangles": 642830,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 201,
+        "textures": 46
+      },
+      "rendererPrograms": 113,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 29442,
+        "calls": 158,
+        "triangles": 654799,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 142,
+          "triangles": 654783
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 38,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15,
+      "mode": "on-foot",
+      "position": {
+        "x": -8,
+        "y": 2.903999996185303,
+        "z": -33
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "player-close",
+      "target": "canvas",
+      "camera": {
+        "from": [-8, 4.579000067710876, -36.5],
+        "to": [-8, 4.103999996185303, -33]
+      },
+      "fps": 60.00197374913648,
+      "frames": 304,
+      "elapsedMs": 5066.5,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 163,
+      "triangles": 644520,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 208,
+        "textures": 46
+      },
+      "rendererPrograms": 113,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 38503,
+        "calls": 137,
+        "triangles": 483642,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 121,
+          "triangles": 483626
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 38,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15,
+      "mode": "on-foot",
+      "position": {
+        "x": -8,
+        "y": 2.903999996185303,
+        "z": -33
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "hero-car-front",
+      "target": "canvas",
+      "camera": {
+        "from": [-11.4, 4.023999977111817, 28.9],
+        "to": [-8.3, 3.52300000667572, 33]
+      },
+      "fps": 60.002754224784105,
+      "frames": 305,
+      "elapsedMs": 5083.0999999999985,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 138,
+      "triangles": 472997,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 213,
+        "textures": 47
+      },
+      "rendererPrograms": 114,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 47615,
+        "calls": 112,
+        "triangles": 324607,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 96,
+          "triangles": 324591
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 38,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15,
+      "mode": "vehicle",
+      "position": {
+        "x": -8,
+        "y": 2.903999996185303,
+        "z": -33
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8,
+        "y": 3.32,
+        "z": 33,
+        "speed": 0,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "hero-car-side",
+      "target": "canvas",
+      "camera": {
+        "from": [-4.2, 3.8556000423431396, 33.2],
+        "to": [-8.3, 3.4930000066757203, 33]
+      },
+      "fps": 60.00197374913648,
+      "frames": 304,
+      "elapsedMs": 5066.5,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 190,
+      "triangles": 599340,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 221,
+        "textures": 48
+      },
+      "rendererPrograms": 114,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 56710,
+        "calls": 189,
+        "triangles": 613289,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 173,
+          "triangles": 613273
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 38,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15,
+      "mode": "vehicle",
+      "position": {
+        "x": -8,
+        "y": 2.903999996185303,
+        "z": -33
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8,
+        "y": 3.32,
+        "z": 33,
+        "speed": 0,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "hero-car-rear",
+      "target": "canvas",
+      "camera": {
+        "from": [-5.5, 4.015000033378601, 37.7],
+        "to": [-8.3, 3.5430000066757206, 33]
+      },
+      "fps": 60.00315806095056,
+      "frames": 304,
+      "elapsedMs": 5066.4000000000015,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 200,
+      "triangles": 743715,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 235,
+        "textures": 48
+      },
+      "rendererPrograms": 115,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 65737,
+        "calls": 204,
+        "triangles": 772966,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 188,
+          "triangles": 772950
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 38,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15,
+      "mode": "vehicle",
+      "position": {
+        "x": -8,
+        "y": 2.903999996185303,
+        "z": -33
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8,
+        "y": 3.32,
+        "z": 33,
+        "speed": 0,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "hero-car-three-quarter",
+      "target": "canvas",
+      "camera": {
+        "from": [-4.6, 4.15600004196167, 37.2],
+        "to": [-8.3, 3.5930000066757204, 33]
+      },
+      "fps": 60.003158060950476,
+      "frames": 304,
+      "elapsedMs": 5066.400000000009,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 195,
+      "triangles": 711715,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 235,
+        "textures": 48
+      },
+      "rendererPrograms": 115,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 74679,
+        "calls": 167,
+        "triangles": 559554,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 151,
+          "triangles": 559538
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 38,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15,
+      "mode": "vehicle",
+      "position": {
+        "x": -8,
+        "y": 2.903999996185303,
+        "z": -33
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8,
+        "y": 3.32,
+        "z": 33,
+        "speed": 0,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "taxi-rank",
+      "target": "canvas",
+      "camera": {
+        "from": [-203, 14.461999893188477, -207],
+        "to": [-213, 14.251999855041506, -216]
+      },
+      "fps": 60.002754224784084,
+      "frames": 305,
+      "elapsedMs": 5083.1,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 120,
+      "triangles": 404671,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 186,
+        "textures": 46
+      },
+      "rendererPrograms": 118,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 9230,
+        "calls": 119,
+        "triangles": 389643,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 103,
+          "triangles": 389627
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 39,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15,
+      "mode": "on-foot",
+      "position": {
+        "x": -217.74406360185012,
+        "y": 13.392658675545968,
+        "z": -209.44353728403368
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "tram-28e-close",
+      "target": "canvas",
+      "camera": {
+        "from": [583.955111953924, 84.3897456371592, -1067.7978431142762],
+        "to": [583.664760678417, 84.87391438919181, -1060.187606840887]
+      },
+      "fps": 60.00315806095056,
+      "frames": 304,
+      "elapsedMs": 5066.4000000000015,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 180,
+      "triangles": 426405,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 174,
+        "textures": 49
+      },
+      "rendererPrograms": 110,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 19243,
+        "calls": 169,
+        "triangles": 401993,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 153,
+          "triangles": 401977
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 37,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15,
+      "mode": "on-foot",
+      "position": {
+        "x": 579,
+        "y": 83.07600250244141,
+        "z": -1065
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "shopfront-azulejo",
+      "target": "canvas",
+      "camera": {
+        "from": [-368, 40.43999938964844, -355],
+        "to": [-378, 41.35399932861328, -348]
+      },
+      "fps": 60.001573811772104,
+      "frames": 305,
+      "elapsedMs": 5083.200000000001,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 105,
+      "triangles": 368582,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 212,
+        "textures": 49
+      },
+      "rendererPrograms": 115,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 29137,
+        "calls": 107,
+        "triangles": 374323,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 91,
+          "triangles": 374307
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 37,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15,
+      "mode": "on-foot",
+      "position": {
+        "x": -368,
+        "y": 38.73999938964844,
+        "z": -355
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "praca-sunrise-fog",
+      "target": "canvas",
+      "camera": {
+        "from": [38, 9.742000031471253, 108],
+        "to": [-10, 6.999999952316284, 5]
+      },
+      "fps": 60.00235303345226,
+      "frames": 306,
+      "elapsedMs": 5099.800000000003,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 220,
+      "triangles": 650900,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 233,
+        "textures": 51
+      },
+      "rendererPrograms": 114,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 39379,
+        "calls": 225,
+        "triangles": 685560,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 209,
+          "triangles": 685544
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 40,
+      "weather": "fog",
+      "front": "fog",
+      "hour": 6.5,
+      "mode": "on-foot",
+      "position": {
+        "x": -11,
+        "y": 2.769999980926514,
+        "z": 34
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "cais-sodre-noon",
+      "target": "canvas",
+      "camera": {
+        "from": [-710, 4.649999976158142, 315],
+        "to": [-930, 0.2, 520]
+      },
+      "fps": 60.002754224784105,
+      "frames": 305,
+      "elapsedMs": 5083.0999999999985,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 69,
+      "triangles": 84969,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 196,
+        "textures": 51
+      },
+      "rendererPrograms": 116,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 49230,
+        "calls": 70,
+        "triangles": 85609,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 54,
+          "triangles": 85593
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 40,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 12,
+      "mode": "on-foot",
+      "position": {
+        "x": -760,
+        "y": -2.4200000762939453,
+        "z": 300
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "tagus-sunset",
+      "target": "canvas",
+      "camera": {
+        "from": [-710, 4.649999976158142, 315],
+        "to": [-930, 0.2, 520]
+      },
+      "fps": 60.0035645681922,
+      "frames": 303,
+      "elapsedMs": 5049.699999999997,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 71,
+      "triangles": 86806,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 196,
+        "textures": 51
+      },
+      "rendererPrograms": 116,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 58214,
+        "calls": 72,
+        "triangles": 86517,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 56,
+          "triangles": 86501
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 40,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 19.75,
+      "mode": "on-foot",
+      "position": {
+        "x": -760,
+        "y": -2.4200000762939453,
+        "z": 300
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "night-river",
+      "target": "canvas",
+      "camera": {
+        "from": [-710, 4.649999976158142, 315],
+        "to": [-930, 0.2, 520]
+      },
+      "fps": 60.00197374913657,
+      "frames": 304,
+      "elapsedMs": 5066.499999999993,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 84,
+      "triangles": 87166,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 196,
+        "textures": 62
+      },
+      "rendererPrograms": 124,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 73688,
+        "calls": 85,
+        "triangles": 88644,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 56,
+          "triangles": 88615
+        },
+        "post": {
+          "calls": 29,
+          "triangles": 29
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 40,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 23,
+      "mode": "on-foot",
+      "position": {
+        "x": -760,
+        "y": -2.4200000762939453,
+        "z": 300
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "bridge-sunset",
+      "target": "canvas",
+      "camera": {
+        "from": [-3070, 4, 1260],
+        "to": [-3850, 55, 1470]
+      },
+      "fps": 60.00275422478402,
+      "frames": 305,
+      "elapsedMs": 5083.100000000006,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 59,
+      "triangles": 180601,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 134,
+        "textures": 62
+      },
+      "rendererPrograms": 120,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 84146,
+        "calls": 60,
+        "triangles": 189978,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 44,
+          "triangles": 189962
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 38,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 19.75,
+      "mode": "on-foot",
+      "position": {
+        "x": -3070,
+        "y": 4.28000020980835,
+        "z": 940
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "alfama-stair-wet",
+      "target": "canvas",
+      "camera": {
+        "from": [533, 55.092000579833986, -524],
+        "to": [544, 53.7859992980957, -540]
+      },
+      "fps": 60.00197374913648,
+      "frames": 304,
+      "elapsedMs": 5066.5,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 123,
+      "triangles": 345400,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 138,
+        "textures": 62
+      },
+      "rendererPrograms": 121,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 101523,
+        "calls": 124,
+        "triangles": 349822,
+        "points": 0,
+        "lines": 3400
+      },
+      "passes": {
+        "scene": {
+          "calls": 95,
+          "triangles": 349793
+        },
+        "post": {
+          "calls": 29,
+          "triangles": 29
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 32,
+      "weather": "rain",
+      "front": "rain",
+      "hour": 22,
+      "mode": "on-foot",
+      "position": {
+        "x": 533,
+        "y": 52.992000579833984,
+        "z": -524
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "bairro-alto-night",
+      "target": "canvas",
+      "camera": {
+        "from": [-768, 67.23799896240234, -537],
+        "to": [-766, 66.62999877929687, -523]
+      },
+      "fps": 60.0026752785157,
+      "frames": 314,
+      "elapsedMs": 5233.099999999991,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 132,
+      "triangles": 471877,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 143,
+        "textures": 62
+      },
+      "rendererPrograms": 121,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 119415,
+        "calls": 120,
+        "triangles": 432321,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 91,
+          "triangles": 432292
+        },
+        "post": {
+          "calls": 29,
+          "triangles": 29
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 36,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 23,
+      "mode": "on-foot",
+      "position": {
+        "x": -768,
+        "y": 65.53799896240234,
+        "z": -537
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 4
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "santa-luzia",
+      "target": "canvas",
+      "camera": {
+        "from": [552.1, 47.260198196411146, -460.1],
+        "to": [566, 45.81019819641114, -430]
+      },
+      "fps": 60.001954461057366,
+      "frames": 307,
+      "elapsedMs": 5116.5,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 99,
+      "triangles": 343175,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 152,
+        "textures": 63
+      },
+      "rendererPrograms": 122,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 130382,
+        "calls": 98,
+        "triangles": 342169,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 82,
+          "triangles": 342153
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 34,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 9,
+      "mode": "on-foot",
+      "position": {
+        "x": 552.1,
+        "y": 46.31199836730956,
+        "z": -460.1
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "bica-rails",
+      "target": "canvas",
+      "camera": {
+        "from": [-812, 55.172000122070315, -342],
+        "to": [-835, 43.47999954223633, -270]
+      },
+      "fps": 60.00262511484871,
+      "frames": 320,
+      "elapsedMs": 5333.100000000006,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 105,
+      "triangles": 327783,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 136,
+        "textures": 63
+      },
+      "rendererPrograms": 122,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 141355,
+        "calls": 109,
+        "triangles": 335034,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 93,
+          "triangles": 335018
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 36,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 17,
+      "mode": "on-foot",
+      "position": {
+        "x": -812,
+        "y": 53.572000122070314,
+        "z": -342
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "azulejo-close",
+      "target": "canvas",
+      "camera": {
+        "from": [551.39, 46.510198196411146, -461.53],
+        "to": [550.75, 46.46019819641114, -462.89]
+      },
+      "fps": 60.00230778106864,
+      "frames": 312,
+      "elapsedMs": 5199.799999999988,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 144,
+      "triangles": 515883,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 163,
+        "textures": 64
+      },
+      "rendererPrograms": 122,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 152583,
+        "calls": 148,
+        "triangles": 523785,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 132,
+          "triangles": 523769
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 35,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 13,
+      "mode": "on-foot",
+      "position": {
+        "x": 551.39,
+        "y": 46.7166383895874,
+        "z": -461.53
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "tree-close",
+      "target": "canvas",
+      "camera": {
+        "from": [466.6, 61.92279876708984, -425.1],
+        "to": [466.6, 64.42079986572266, -428.1]
+      },
+      "fps": 60.00275422478436,
+      "frames": 305,
+      "elapsedMs": 5083.099999999977,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 86,
+      "triangles": 364830,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 163,
+        "textures": 64
+      },
+      "rendererPrograms": 122,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 161839,
+        "calls": 93,
+        "triangles": 380596,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 77,
+          "triangles": 380580
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 35,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 14,
+      "mode": "on-foot",
+      "position": {
+        "x": 466.6,
+        "y": 60.27279876708984,
+        "z": -425.1
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "hero-car-interior",
+      "target": "canvas",
+      "camera": {
+        "from": [-7.62, 3.9262000131607055, 32.94],
+        "to": [-8.42, 3.734200005531311, 32.45]
+      },
+      "fps": 60.00235303345209,
+      "frames": 306,
+      "elapsedMs": 5099.8000000000175,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 165,
+      "triangles": 624094,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 207,
+        "textures": 64
+      },
+      "rendererPrograms": 123,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 171996,
+        "calls": 164,
+        "triangles": 634132,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 148,
+          "triangles": 634116
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 39,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15,
+      "mode": "vehicle",
+      "position": {
+        "x": 466.6,
+        "y": 60.27279876708984,
+        "z": -425.1
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8,
+        "y": 3.32,
+        "z": 33,
+        "speed": 0,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "hero-car-wheel",
+      "target": "canvas",
+      "camera": {
+        "from": [-6.1, 3.205000023841858, 31.9],
+        "to": [-7.45, 3.0561600131988524, 31.72]
+      },
+      "fps": 60.001954461057366,
+      "frames": 307,
+      "elapsedMs": 5116.5,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 156,
+      "triangles": 544690,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 215,
+        "textures": 64
+      },
+      "rendererPrograms": 123,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 181176,
+        "calls": 155,
+        "triangles": 558565,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 139,
+          "triangles": 558549
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 39,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15,
+      "mode": "vehicle",
+      "position": {
+        "x": 466.6,
+        "y": 60.27279876708984,
+        "z": -425.1
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8,
+        "y": 3.32,
+        "z": 33,
+        "speed": 0,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "car-night-rain",
+      "target": "canvas",
+      "camera": {
+        "from": [-126.8, 12.82199993133545, -284.8],
+        "to": [-126.29, 12.136440223693848, -290.25]
+      },
+      "fps": 60.0023077810683,
+      "frames": 312,
+      "elapsedMs": 5199.8000000000175,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 186,
+      "triangles": 484739,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 239,
+        "textures": 64
+      },
+      "rendererPrograms": 124,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 198269,
+        "calls": 191,
+        "triangles": 497444,
+        "points": 0,
+        "lines": 3400
+      },
+      "passes": {
+        "scene": {
+          "calls": 162,
+          "triangles": 497415
+        },
+        "post": {
+          "calls": 29,
+          "triangles": 29
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 41,
+      "weather": "rain",
+      "front": "rain",
+      "hour": 22,
+      "mode": "vehicle",
+      "position": {
+        "x": 466.6,
+        "y": 60.27279876708984,
+        "z": -425.1
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -129.78,
+        "y": 11.63,
+        "z": -301.73,
+        "speed": 0,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "hud-onfoot",
+      "target": "page",
+      "fps": 60.00228580136387,
+      "frames": 315,
+      "elapsedMs": 5249.799999999999,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 208,
+      "triangles": 818113,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 153,
+        "textures": 44
+      },
+      "rendererPrograms": 117,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 9332,
+        "calls": 207,
+        "triangles": 839236,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 191,
+          "triangles": 839220
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 32,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15.002476851851512,
+      "mode": "on-foot",
+      "position": {
+        "x": -11,
+        "y": 2.769999980926514,
+        "z": 34
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.28,
+        "y": 3.31,
+        "z": 33.02,
+        "speed": 0,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "hud-driving",
+      "target": "page",
+      "fps": 59.02472393237565,
+      "frames": 302,
+      "elapsedMs": 5116.5,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 1,
+        "over50": 1,
+        "average": 16.94,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 100
+      },
+      "draws": 201,
+      "triangles": 788156,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 157,
+        "textures": 44
+      },
+      "rendererPrograms": 117,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 18835,
+        "calls": 173,
+        "triangles": 635598,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 157,
+          "triangles": 635582
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 32,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15.002430555555222,
+      "mode": "vehicle",
+      "position": {
+        "x": -11,
+        "y": 2.769999980926514,
+        "z": 34
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -10.97,
+        "y": 3.33,
+        "z": 33.99,
+        "speed": 0,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "map-screen",
+      "target": "page",
+      "fps": 60.00315806095058,
+      "frames": 304,
+      "elapsedMs": 5066.4,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 0,
+      "triangles": 0,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 153,
+        "textures": 44
+      },
+      "rendererPrograms": 117,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 3501,
+        "calls": 212,
+        "triangles": 841656,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 196,
+          "triangles": 841640
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 32,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15.000893518518396,
+      "mode": "on-foot",
+      "position": {
+        "x": -11,
+        "y": 2.769999980926514,
+        "z": 34
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.29,
+        "y": 3.31,
+        "z": 33.02,
+        "speed": 0,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "pause-menu",
+      "target": "page",
+      "fps": 60.00237633173592,
+      "frames": 303,
+      "elapsedMs": 5049.799999999999,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 0,
+      "triangles": 0,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 153,
+        "textures": 44
+      },
+      "rendererPrograms": 117,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 6901,
+        "calls": 212,
+        "triangles": 841656,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 196,
+          "triangles": 841640
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 32,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15.00087499999988,
+      "mode": "on-foot",
+      "position": {
+        "x": -11,
+        "y": 2.769999980926514,
+        "z": 34
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.29,
+        "y": 3.31,
+        "z": 33.02,
+        "speed": 0,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "settings-screen",
+      "target": "page",
+      "fps": 60.002376331735874,
+      "frames": 303,
+      "elapsedMs": 5049.800000000003,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 0,
+      "triangles": 0,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 153,
+        "textures": 44
+      },
+      "rendererPrograms": 117,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 10284,
+        "calls": 207,
+        "triangles": 839236,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 191,
+          "triangles": 839220
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 32,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15.00087037037025,
+      "mode": "on-foot",
+      "position": {
+        "x": -11,
+        "y": 2.769999980926514,
+        "z": 34
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.28,
+        "y": 3.31,
+        "z": 33.02,
+        "speed": 0,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "settings-audio",
+      "target": "page",
+      "fps": 60.00356456819212,
+      "frames": 303,
+      "elapsedMs": 5049.700000000004,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 0,
+      "triangles": 0,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 153,
+        "textures": 44
+      },
+      "rendererPrograms": 117,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 13667,
+        "calls": 176,
+        "triangles": 647552,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 160,
+          "triangles": 647536
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 32,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15.00087499999988,
+      "mode": "on-foot",
+      "position": {
+        "x": -11,
+        "y": 2.769999980926514,
+        "z": 34
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.27,
+        "y": 3.31,
+        "z": 33.02,
+        "speed": 0,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "settings-accessibility",
+      "target": "page",
+      "fps": 60.002376331735874,
+      "frames": 303,
+      "elapsedMs": 5049.800000000003,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 0,
+      "triangles": 0,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 153,
+        "textures": 44
+      },
+      "rendererPrograms": 117,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 17050,
+        "calls": 207,
+        "triangles": 839236,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 191,
+          "triangles": 839220
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 32,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15.00087037037025,
+      "mode": "on-foot",
+      "position": {
+        "x": -11,
+        "y": 2.769999980926514,
+        "z": 34
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.27,
+        "y": 3.31,
+        "z": 33.02,
+        "speed": 0,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "settings-controls",
+      "target": "page",
+      "fps": 60.00197374913648,
+      "frames": 304,
+      "elapsedMs": 5066.5,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 0,
+      "triangles": 0,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 153,
+        "textures": 44
+      },
+      "rendererPrograms": 117,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 20433,
+        "calls": 210,
+        "triangles": 838104,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 194,
+          "triangles": 838088
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 32,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15.00087037037025,
+      "mode": "on-foot",
+      "position": {
+        "x": -11,
+        "y": 2.769999980926514,
+        "z": 34
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.26,
+        "y": 3.31,
+        "z": 33.02,
+        "speed": 0,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "wanted-stars",
+      "target": "page",
+      "fps": 60.00195446105745,
+      "frames": 307,
+      "elapsedMs": 5116.499999999993,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 206,
+      "triangles": 815233,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 153,
+        "textures": 44
+      },
+      "rendererPrograms": 117,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 29511,
+        "calls": 227,
+        "triangles": 861201,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 211,
+          "triangles": 861185
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 32,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15.002425925925593,
+      "mode": "on-foot",
+      "position": {
+        "x": -11,
+        "y": 2.769999980926514,
+        "z": 34
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.24,
+        "y": 3.31,
+        "z": 33.02,
+        "speed": 0,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "phone-ui",
+      "target": "page",
+      "fps": 60.002376331735874,
+      "frames": 303,
+      "elapsedMs": 5049.800000000003,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 0,
+      "triangles": 0,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 153,
+        "textures": 44
+      },
+      "rendererPrograms": 117,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 33319,
+        "calls": 227,
+        "triangles": 861201,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 211,
+          "triangles": 861185
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 32,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15.00087499999988,
+      "mode": "on-foot",
+      "position": {
+        "x": -11,
+        "y": 2.769999980926514,
+        "z": 34
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.23,
+        "y": 3.31,
+        "z": 33.02,
+        "speed": 0,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "photo-mode-ui",
+      "target": "page",
+      "fps": 60.00352961938924,
+      "frames": 306,
+      "elapsedMs": 5099.700000000012,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 207,
+      "triangles": 811070,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 154,
+        "textures": 46
+      },
+      "rendererPrograms": 119,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 43128,
+        "calls": 208,
+        "triangles": 833007,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 190,
+          "triangles": 832989
+        },
+        "post": {
+          "calls": 18,
+          "triangles": 18
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 32,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 20.50087499999988,
+      "mode": "on-foot",
+      "position": {
+        "x": -11,
+        "y": 2.769999980926514,
+        "z": 34
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.22,
+        "y": 3.31,
+        "z": 33.02,
+        "speed": 0,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "mission-card",
+      "target": "page",
+      "fps": 60.002376331735874,
+      "frames": 303,
+      "elapsedMs": 5049.800000000003,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 206,
+      "triangles": 814986,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 155,
+        "textures": 46
+      },
+      "rendererPrograms": 120,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 53089,
+        "calls": 210,
+        "triangles": 838120,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 194,
+          "triangles": 838104
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 32,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15.00092129629617,
+      "mode": "on-foot",
+      "position": {
+        "x": -11,
+        "y": 2.769999980926514,
+        "z": 34
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.21,
+        "y": 3.31,
+        "z": 33.02,
+        "speed": 0,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "chase-80",
+      "target": "page",
+      "fps": 60.00117649365664,
+      "frames": 306,
+      "elapsedMs": 5099.900000000009,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 203,
+      "triangles": 809206,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 159,
+        "textures": 46
+      },
+      "rendererPrograms": 120,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 63221,
+        "calls": 206,
+        "triangles": 830642,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 190,
+          "triangles": 830626
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 32,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15,
+      "mode": "vehicle",
+      "position": {
+        "x": -11,
+        "y": 2.769999980926514,
+        "z": 34
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -11,
+        "y": 3.35,
+        "z": 34,
+        "speed": 22.22,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "taxi-close",
+      "target": "canvas",
+      "camera": {
+        "from": [-11.4, 4.023999977111817, 28.9],
+        "to": [-8.3, 3.52300000667572, 33]
+      },
+      "fps": 60.002754224784084,
+      "frames": 305,
+      "elapsedMs": 5083.1,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 134,
+      "triangles": 476416,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 183,
+        "textures": 44
+      },
+      "rendererPrograms": 117,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 8516,
+        "calls": 134,
+        "triangles": 487126,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 118,
+          "triangles": 487110
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 32,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15,
+      "mode": "vehicle",
+      "position": {
+        "x": -11,
+        "y": 2.769999980926514,
+        "z": 34
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "taxi",
+        "integrity": 1,
+        "x": -8,
+        "y": 3.32,
+        "z": 33,
+        "speed": 0,
+        "contacts": 4,
+        "colour": 1382682,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "motorbike-close",
+      "target": "canvas",
+      "camera": {
+        "from": [-11.4, 4.023999977111817, 28.9],
+        "to": [-8.3, 3.52300000667572, 33]
+      },
+      "fps": 60.002553300140434,
+      "frames": 329,
+      "elapsedMs": 5483.099999999999,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 115,
+      "triangles": 470074,
+      "jsHeapMB": 92.89,
+      "rendererMemory": {
+        "geometries": 169,
+        "textures": 44
+      },
+      "rendererPrograms": 113,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 9111,
+        "calls": 134,
+        "triangles": 517322,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 118,
+          "triangles": 517306
+        },
+        "post": {
+          "calls": 16,
+          "triangles": 16
+        }
+      },
+      "quality": "medium",
+      "expectedQuality": "medium",
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "chunks": 32,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15,
+      "mode": "vehicle",
+      "position": {
+        "x": -11,
+        "y": 2.769999980926514,
+        "z": 34
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "motorbike",
+        "integrity": 1,
+        "x": -8,
+        "y": 3.32,
+        "z": 33,
+        "speed": 0,
+        "contacts": 2,
+        "colour": 10761773,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    }
+  ],
+  "errors": [],
+  "warnings": []
+}

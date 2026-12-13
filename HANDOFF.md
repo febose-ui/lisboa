@@ -100,3 +100,13 @@ The Praça paving and shaded arcade reveal differed by 2.02 EV. Graça
 measured 1.64:1. Alfama's 2.83:1 is provisional because only a narrow sliver
 of shade is visible at the verge. There is no broad paving shadow there to
 use as a control. These are diagnostic samples, not acceptance results.
+
+### R0 Medium audit · 2026-12-13
+
+Apple M4, Chromium 159.0.8154.6 ANGLE Metal, Medium 1440×900 DPR 1,
+runtime 5a7779a and rig 40998f3 under localGame.
+`LISBOA_PORT=5291 node tools/visual/capture.mjs .cache/r0/medium --preset=medium`
+captured 68 views without a browser error or texture issue.
+`npm run perf:validate-capture -- .cache/r0/medium/capture.json` rejected
+hud-driving at 100 ms maximum. See docs/perf/r0-medium-audit.json. The
+pursuit radar remained over the scene captures.
