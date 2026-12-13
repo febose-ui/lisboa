@@ -11,7 +11,7 @@ export interface TerrainSplatPalette {
 /** Warm Lisbon-limestone palette. All colours are original authored values. */
 export const DEFAULT_TERRAIN_PALETTE: TerrainSplatPalette = {
   asphalt: "#3b3c3b",
-  calcada: "#b3a58f",
+  calcada: "#a3947d",
   grass: "#6c7548",
   forest: "#47502f",
   dirt: "#8a7151",
