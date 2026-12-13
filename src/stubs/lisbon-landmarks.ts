@@ -297,7 +297,7 @@ export function createLisbonDetails(
       if (!treesDirty && Math.hypot(focus.x - treeFocus.x, focus.z - treeFocus.z) < 10) return;
       treesDirty = false;
       treeFocus = { x: focus.x, z: focus.z };
-      for (const { trees, treeBounds, near, streetTrees, streetLamps, bounds } of tiles.values()) {
+      for (const { trees, treeBounds, near, streetLamps, bounds } of tiles.values()) {
         // At this range the pole width projects to less than one pixel.
         // Keep the entire batch while any part of its tile is close.
         if (streetLamps)
@@ -316,7 +316,7 @@ export function createLisbonDetails(
         if (lod === trees.lod) continue;
         trees.setLod(lod);
         trees.group.traverse((part) => {
-          part.castShadow = hardware && lod === 0 && !streetTrees;
+          part.castShadow = hardware && lod === 0;
         });
       }
     },
