@@ -268,3 +268,12 @@ absolute difference 0.79746, RGB mean absolute difference 0.85408 and changed
 pixel fraction 0.006447. The exact values are in tools/visual/thresholds.json.
 This is one reference pair. Different weather, moving UI and other presets still
 need independent checks before setting final tolerances.
+
+## 2026-12-13 · Independent whole-frame timing
+
+An exploratory High 1080p Chromium Metal run on the M4 with another capture
+running produced summed elapsed queries of 128.38 ms at a mean 29.67 ms frame
+interval. The overlapping run is excluded from evidence. Summing per-pass
+elapsed queries is unreliable on this configuration. Take a separate whole
+frame query every fifth render, so that timing coverage rotates relative to
+the shadow cadence. Continue to show raw pass intervals and flag overruns.

@@ -163,3 +163,9 @@ tracks allocated 2D and cube map texels including explicit mip levels. It
 excludes driver overhead, renderbuffers, allocations before instrumentation
 and automatic mip generation for mutable textures. Unknown formats use four
 bytes per texel.
+
+Every fifth profiled render takes one query around the full frame. The other
+renders measure the individual passes. Use the independent whole-frame mean
+for the GPU total. ANGLE can include overlapping command-buffer time in
+separate elapsed queries, so summing pass means can overstate actual cost.
+Validate reports with `npm run perf:validate-capture -- path/to/capture.json`.

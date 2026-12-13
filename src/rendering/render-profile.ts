@@ -14,6 +14,7 @@ export class RenderProfile {
   private readonly textures: ReturnType<typeof trackTextureMemory>;
   private readonly cpu = { simulation: 0, streaming: 0, animation: 0, submit: 0 };
   private started = 0;
+  private frame = 0;
   private inScene = false;
   private readonly shadowNames = new Map<Camera, string>();
   private readonly restore: () => void;
@@ -63,7 +64,8 @@ export class RenderProfile {
     this.started = now;
   }
   begin() {
-    this.gpu.beginFrame();
+    // A prime cadence samples all phases of the shadow update cycle.
+    this.gpu.beginFrame(++this.frame % 5 === 0);
     this.inScene = true;
     this.gpu.switchTo("opaque");
   }

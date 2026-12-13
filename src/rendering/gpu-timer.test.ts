@@ -21,10 +21,11 @@ function device() {
   return { gl, state, timer: new GpuTimer(gl as unknown as WebGL2RenderingContext, 3, 2) };
 }
 it("averages intermittent passes over complete frames", () => {
-  expect(gpuStatistics([{ shadow: 2, scene: 4 }, { scene: 6 }])).toEqual({
+  expect(gpuStatistics([{ shadow: 2, scene: 4 }, { scene: 6 }, { frame: 5 }])).toEqual({
     frames: 2,
     passes: { shadow: 1, scene: 5 },
-    totalMs: 6,
+    totalFrames: 1,
+    totalMs: 5,
   });
   expect(gpuStatistics([]).totalMs).toBeNull();
 });
@@ -72,4 +73,15 @@ it("reports unavailable without inventing timings", () => {
   timer.switchTo("opaque");
   timer.endFrame();
   expect(timer.snapshot().status).toBe("unavailable");
+});
+it("keeps whole frames separate from pass queries", () => {
+  const { timer, state, gl } = device();
+  timer.beginFrame(true);
+  timer.switchTo("opaque");
+  timer.switchTo("bloom");
+  timer.endFrame();
+  expect(gl.beginQuery).toHaveBeenCalledTimes(1);
+  state.available = true;
+  timer.beginFrame();
+  expect(timer.snapshot()).toMatchObject({ totalMs: 1.25, frames: 0, totalFrames: 1, passes: {} });
 });

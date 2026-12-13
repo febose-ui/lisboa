@@ -20,14 +20,27 @@ type Interval = { name: string; query: WebGLQuery };
 type Batch = { intervals: Interval[]; valid: boolean };
 
 export function gpuStatistics(samples: readonly Sample[]) {
+  // Metal can charge several queries for the same command buffer. Measure
+  // whole frames independently rather than treating those intervals as additive.
   const sums: Sample = {};
-  for (const frame of samples)
-    for (const [name, value] of Object.entries(frame)) sums[name] = (sums[name] ?? 0) + value;
-  for (const name of Object.keys(sums)) sums[name] = sums[name]! / samples.length;
+  let passFrames = 0;
+  let totalFrames = 0;
+  let total = 0;
+  for (const sample of samples) {
+    if (sample.frame !== undefined) {
+      total += sample.frame;
+      totalFrames++;
+    } else {
+      passFrames++;
+      for (const [name, value] of Object.entries(sample)) sums[name] = (sums[name] ?? 0) + value;
+    }
+  }
+  for (const name of Object.keys(sums)) sums[name] = sums[name]! / passFrames;
   return {
-    frames: samples.length,
+    frames: passFrames,
+    totalFrames,
     passes: sums,
-    totalMs: samples.length ? Object.values(sums).reduce((a, b) => a + b, 0) : null,
+    totalMs: totalFrames ? total / totalFrames : null,
   };
 }
 
@@ -38,6 +51,7 @@ export class GpuTimer {
   private readonly history: Sample[] = [];
   private batch?: Batch;
   private active?: string;
+  private wholeFrame = false;
   private allocated = 0;
   private disposed = false;
   constructor(
@@ -50,14 +64,16 @@ export class GpuTimer {
   get supported() {
     return Boolean(this.extension) && !this.disposed;
   }
-  beginFrame() {
+  beginFrame(wholeFrame = false) {
     if (!this.extension || this.disposed) return;
     this.endFrame();
     if (this.gl.getParameter(this.extension.GPU_DISJOINT_EXT)) this.clear();
     else this.poll();
     this.batch = { intervals: [], valid: true };
+    this.wholeFrame = wholeFrame;
   }
   switchTo(name?: string) {
+    if (name && this.wholeFrame) name = "frame";
     const batch = this.batch;
     if (!this.extension || !batch || this.active === name) return;
     const target = this.extension.TIME_ELAPSED_EXT;
