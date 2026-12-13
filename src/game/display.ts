@@ -1,3 +1,4 @@
+import { Vector2 } from "three";
 import budgets from "../../tools/perf/budgets.json";
 import { applyAccessibility, wantsHighContrast } from "./accessibility";
 import { setReduceFlashing } from "./photosensitivity";
@@ -96,6 +97,7 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
       : frameRateCap;
   let manualRenderScale = 1;
   let renderScale = 1;
+  const viewport = new Vector2();
   function resize() {
     const width = Math.max(1, game.clientWidth);
     const height = Math.max(1, game.clientHeight);
@@ -116,11 +118,16 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
         ) * renderScale;
       // setPixelRatio also calls setSize, reallocating the canvas twice
       // when the viewport and pixel ratio change in the same frame.
-      renderer.setDrawingBufferSize(width, height, ratio);
+      // Even assigning the same width clears a WebGL canvas. Keep the
+      // paused scene intact for settings edits that leave the buffer alone.
+      renderer.getSize(viewport);
+      if (renderer.getPixelRatio() !== ratio || viewport.x !== width || viewport.y !== height)
+        renderer.setDrawingBufferSize(width, height, ratio);
     } else renderer.setSize(width, height, false);
     post?.setRenderScale(renderScale);
     post?.setSize(width, height);
   }
+  let preparing: Promise<void> | undefined;
   function setGraphicsQuality(quality: GraphicsQuality) {
     if (!post || post.quality === quality) return;
     post.setQuality(quality);
@@ -128,6 +135,18 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
     scaleController.reset();
     adaptiveRenderScale = 1;
     resize();
+    // The benchmark owns its camera and draws its own warm-up frames.
+    // In the settings menu, submit the new variants while input is paused.
+    if (!benchmarking && !software && game.dataset.state === "ready") {
+      syncSun(quality);
+      const pending = post.warm().catch((error: unknown) => {
+        console.warn("Preset shader preparation failed", error);
+      });
+      preparing = pending;
+      void pending.then(() => {
+        if (preparing === pending) preparing = undefined;
+      });
+    }
   }
   let benchmarking = false;
   let syncSun: (quality: GameQuality) => void = () => {};
@@ -140,6 +159,7 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
     )
       return;
     benchmarking = true;
+    await preparing;
     const cover = document.querySelector<HTMLElement>("#loading-shell");
     const status = document.querySelector<HTMLElement>("#loading");
     const hidden = cover?.hidden;
@@ -405,8 +425,8 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
     adapt,
     schedule: (frame: (time: number) => void) => paceFrames(frame, cap),
     preparePhotoCapture,
-    get benchmarking() {
-      return benchmarking;
+    get preparingGraphics() {
+      return benchmarking || preparing !== undefined;
     },
     async warmScene(sync: (quality: GameQuality) => void) {
       // The sky probe changes the environment defines of every PBR material.
@@ -416,7 +436,12 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
       camera.lookAt(spawn.x, spawn.y + 1, spawn.z);
       camera.updateMatrixWorld();
       const environment = world?.environment?.update(runtime.clock.state, camera);
+      runtime.motors?.setVehicleEnvironment(scene.environment);
       sync(post?.quality ?? "medium");
+      world?.details?.update(environment?.daylight ?? 1);
+      world?.updateBuildingLight(environment?.daylight ?? 1, environment?.sunDirection);
+      world?.updateDistantVisibility(camera);
+      runtime.crowd?.render(spawn, 0, camera);
       renderer.shadowMap.needsUpdate = true;
       if (post) {
         await post.warm();

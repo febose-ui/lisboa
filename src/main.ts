@@ -358,7 +358,7 @@ async function boot() {
   const obstacleBuffer = createObstacleBuffer();
   const profile = renderProfile(renderer);
   function frame(now: number) {
-    if (display.benchmarking) {
+    if (display.preparingGraphics) {
       elapsed = now;
       return;
     }
