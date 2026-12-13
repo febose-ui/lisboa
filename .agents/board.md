@@ -4,7 +4,7 @@
 
 | Owner | Time | Scope |
 | --- | --- | --- |
-| Visual overhaul lead (`overnight/gta-lisbon-dec13-r23`) | 2026-12-13 05:12 | this worktree only, rendering, graphics, UI, visual QA, tooling and docs |
+| Visual overhaul lead (`overnight/gta-lisbon-dec13-r23`) | 2026-12-13 06:53 | this worktree only, rendering, graphics, UI, visual QA, tooling and docs |
 | Overnight lead (R20) | 2026-12-12 20:24 | R20 only, carry, visuals, gameplay, QA and docs |
 | One-shot lead (overnight/gta-lisbon-oneshot-20261212) | 2026-12-12 19:48 | whole game, release pass |
 | Overnight lead (R16) | 2026-12-12 19:25 | R16 worktree only, R15 carry, F9 art, gameplay, QA, docs |
@@ -19,6 +19,8 @@
 | Overnight lead (R7, `overnight/gta-lisbon-dec11-r7`) | 2026-12-11 10:39 | R7 worktree only, C1–C14 review fixes, gameplay, entry point, QA and milestone docs |
 
 ## Handoff log
+
+- Visual overhaul lead (2026-12-13 06:53) continued through `cce5f54`: full unit suite 1090/1090 passed, GPU Lisbon smoke passed 1800 frames/30s with zero errors, near cascade shadow detail tightened, and flat roof membranes weathered. Next judge facade repetition and atmospheric perspective; detailed local notes are in `.cache/visual-overhaul-state.md`.
 
 - One-shot lead (2026-12-12 19:56) recovered R16 portrait work in `b30ba81`. Lint, format, build, 1006 passed plus one skipped and fixture/Lisbon/Bica 570/130/457 passed. Next reconcile Dec 11 unique features against current gameplay before O0.1.
 
