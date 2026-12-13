@@ -1,3 +1,4 @@
+import { translate } from "./strings";
 import type { MapDiagnostics } from "./types";
 import { routeDiagnostics, type RoutePlan } from "./route";
 
@@ -99,4 +100,47 @@ export function createDiagnosticsPublisher(host = defaultHost()): DiagnosticsPub
       setCapture(null);
     },
   };
+}
+
+/** Text-only profiler for the opt-in QA view. Reuses one element across updates. */
+export function mountRenderDiagnostics(
+  read: () => ReturnType<import("../rendering/render-profile").RenderProfile["snapshot"]> & {
+    calls: number;
+    triangles: number;
+    programs: number;
+  },
+) {
+  const panel = document.createElement("pre");
+  panel.id = "render-diagnostics";
+  panel.style.cssText =
+    "position:fixed;right:12px;top:12px;z-index:10000;pointer-events:none;background:#071e2bf0;color:#fffcf2;padding:14px;font:14px/1.5 monospace";
+  document.body.append(panel);
+  const rows = (values: Record<string, number>) =>
+    Object.entries(values).map(([name, value]) => name.padEnd(16) + value.toFixed(2) + " ms");
+  const update = () => {
+    const { cpuMs, gpu, calls, triangles, programs, textureMB } = read();
+    const locale = document.documentElement.lang === "pt-PT" ? "pt-PT" : "en";
+    panel.textContent = [
+      "CPU",
+      ...rows(cpuMs),
+      "GPU " +
+        (gpu.totalMs === null
+          ? translate(
+              locale,
+              gpu.status === "unavailable" ? "profileUnavailable" : "profilePending",
+            )
+          : gpu.totalMs.toFixed(2) + " ms"),
+      ...rows(gpu.passes),
+      translate(locale, "profileDraws", { calls, triangles }),
+      translate(locale, "profilePrograms", { count: programs, size: textureMB.toFixed(1) }),
+    ].join("\n");
+  };
+  update();
+  const timer = window.setInterval(update, 500);
+  window.addEventListener("pagehide", (event) => {
+    if (!event.persisted) {
+      window.clearInterval(timer);
+      panel.remove();
+    }
+  });
 }

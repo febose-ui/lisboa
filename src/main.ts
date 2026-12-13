@@ -1,3 +1,4 @@
+import { renderProfile } from "./rendering/render-profile";
 import { VEHICLES_PT } from "./ui/play-labels";
 import { gameplayCode, controlHints } from "./player/controls";
 import { createWeatherCycle } from "./game/weather-cycle";
@@ -27,7 +28,7 @@ import { createDisplay } from "./game/display";
 import { createDrivingView } from "./game/camera-clearance";
 import { createGameCamera } from "./game/game-camera";
 import { createPhotoMode } from "./game/photo-mode";
-import { cascadedShadowPreset, createCascadedSunShadows } from "./rendering/cascaded-shadows";
+import { setupSun } from "./rendering/setup-sun";
 import { createStreetAudio } from "./game/street-audio";
 import "./ui/design/fonts.css";
 import "./ui/design/tokens.css";
@@ -200,23 +201,7 @@ async function boot() {
         prepareCapture: (scale) => display.preparePhotoCapture(scale),
       })
     : undefined;
-  const cascadedSun =
-    real && world?.environment && renderer.shadowMap.enabled
-      ? createCascadedSunShadows({
-          scene,
-          camera,
-          ...cascadedShadowPreset(post?.quality ?? "medium"),
-        })
-      : undefined;
-  if (cascadedSun && world?.environment) {
-    world.environment.sunLight.castShadow = false;
-    world.environment.sunLight.intensity = 0;
-  }
-  if (cascadedSun && search.has("qa"))
-    Object.defineProperty(window, "__lisboaShadows", {
-      value: cascadedSun,
-      configurable: true,
-    });
+  const cascadedSun = setupSun(runtime, post?.quality ?? "medium");
   const pressed = (code: string) => Number(keys.has(code));
   let cabView = false;
   let locationTimer = 0;
@@ -367,7 +352,9 @@ async function boot() {
   let previousWalker: PlayerState | undefined;
   let latestWalker: PlayerState | undefined;
 
+  const profile = renderProfile(renderer);
   function frame(now: number) {
+    profile?.start();
     const frameMs = now - elapsed;
     const frameSeconds = Math.min(frameMs / 1000, 0.1);
     elapsed = now;
@@ -563,6 +550,7 @@ async function boot() {
           ? play.vehicle.state
           : player.state;
     const p = actor.position;
+    profile?.mark("simulation");
     // The QA camera override streams around its eye instead of the actor.
     const focus = play.cameraOverride
       ? { x: play.cameraOverride.eye[0], y: 0, z: play.cameraOverride.eye[2] }
@@ -614,6 +602,7 @@ async function boot() {
         void streamer.update(p);
       }
     } else missingGround = 0;
+    profile?.mark("streaming");
     playerMesh.visible = walking && !rig;
     const playerState = player.state;
     const body = playerState.position;
@@ -1070,12 +1059,14 @@ async function boot() {
     world?.updateDistantVisibility(camera);
     const crowdMetrics = crowd?.render(p, play.qaFrozen ? 0 : frameSeconds, camera);
     try {
+      profile?.mark("animation");
       if (driving && !aerial && !indoors) clearance.prepare();
       if (post) post.render(environment?.night ?? 0, environment?.wetness ?? 0);
       else renderer.render(scene, camera);
     } finally {
       clearance.restore();
     }
+    profile?.mark("submit");
     game!.dataset.frame = String(++frames);
     game!.dataset.mode = play.ridingBica || play.ride ? "transit" : driving ? "vehicle" : "on-foot";
     game!.dataset.position = `${p.x.toFixed(2)},${p.z.toFixed(2)}`;

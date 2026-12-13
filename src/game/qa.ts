@@ -1,3 +1,4 @@
+import { renderProfile } from "../rendering/render-profile";
 import { framePasses } from "../rendering/frame-counts";
 import type { GameRuntime } from "./runtime";
 import type { Vec3 } from "../contracts";
@@ -100,8 +101,12 @@ export function installQA(
         : { inFlight: 0, queued: 0, loaded: streamer.loaded.size };
     },
     /** Renderer memory, program and render-pass counters for performance captures. */
+    resetProfile() {
+      renderProfile(renderer)?.gpu.reset();
+    },
     rendererInfo() {
       return {
+        profile: renderProfile(renderer)?.snapshot(),
         memory: { ...renderer.info.memory },
         programs: renderer.info.programs?.length ?? 0,
         render: { ...renderer.info.render },

@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { captureMetric, defaultCaptureSize, evaluateVisualCapture } from "./capture-budgets.mjs";
+import {
+  gpuFailures,
+  captureMetric,
+  defaultCaptureSize,
+  evaluateVisualCapture,
+} from "./capture-budgets.mjs";
 
 const budgets = {
   visualCapture: {
@@ -96,4 +101,23 @@ describe("visual capture budget evaluation", () => {
       "1920x1080",
     );
   });
+});
+
+it("aggregates cascades and grade, checks the total and refuses unavailable GPU results", () => {
+  const budget = { maxGpuMs: 10, gpuPassMs: { shadows: 2, gradeAndSharpen: 1 } };
+  const gpu = {
+    status: "ready",
+    frames: 5,
+    totalMs: 8,
+    passes: { shadow0: 1, shadow1: 1.3, grade: 0.6, sharpen: 0.5 },
+  };
+  expect(gpuFailures("test", budget, gpu)).toEqual([]);
+  expect(
+    gpuFailures("test", budget, {
+      ...gpu,
+      totalMs: 11,
+      passes: { ...gpu.passes, shadow2: 0.1, sharpen: 0.6 },
+    }),
+  ).toHaveLength(3);
+  expect(gpuFailures("test", budget, { status: "unavailable" })).toHaveLength(1);
 });

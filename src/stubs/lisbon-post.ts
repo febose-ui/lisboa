@@ -1,3 +1,4 @@
+import { renderProfile } from "../rendering/render-profile";
 import { beginRenderFrame } from "../rendering/frame-counts";
 import type { Camera, Scene, WebGLRenderer } from "three";
 import type { ColourLookName } from "../game/colour-grade";
@@ -39,6 +40,7 @@ export function createLisbonPost(
   camera: Camera,
   initial: GraphicsQuality,
 ) {
+  const profile = renderProfile(renderer);
   let quality = initial;
   let width = 1;
   let height = 1;
@@ -125,8 +127,13 @@ export function createLisbonPost(
     },
     render(night: number, wetness: number) {
       beginRenderFrame(renderer);
-      if (!pipeline) renderer.render(scene, camera);
-      else pipeline.render(night, wetness);
+      profile?.begin();
+      try {
+        if (!pipeline) renderer.render(scene, camera);
+        else pipeline.render(night, wetness);
+      } finally {
+        profile?.end();
+      }
     },
     dispose() {
       disposed = true;

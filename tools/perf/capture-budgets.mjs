@@ -35,6 +35,7 @@ export function evaluateVisualCapture(budgets, capture) {
     if (textureIssues > visual.texturePolicyIssues)
       failures.push(`${row.name}: ${textureIssues} texture-policy issues`);
     if (ignored.has(row.name) || row.transitional) continue;
+    if (capture.version >= 3) failures.push(...gpuFailures(row.name, preset, row.profile?.gpu));
     const drawCalls = captureMetric(row, "drawCallsPerFrame", "draws");
     const triangles = captureMetric(row, "trianglesPerFrame", "triangles");
     const fps = captureMetric(row, "fps");
@@ -61,4 +62,31 @@ export function evaluateVisualCapture(budgets, capture) {
       failures.push(`${row.name}: max frame ${max} ms > ${preset.maxFrameMs} ms`);
   }
   return { ok: failures.length === 0, failures };
+}
+
+/** Pass limits allow 15% for attribution variance. Total GPU cost is a hard limit. */
+export function gpuFailures(name, preset, gpu) {
+  if (!preset.gpuPassMs) return [];
+  if (gpu?.status !== "ready" || !Number.isFinite(gpu.totalMs) || !gpu.frames)
+    return [`${name}: GPU timing ${gpu?.status ?? "missing"}`];
+  const failures = [];
+  if (gpu.totalMs > preset.maxGpuMs)
+    failures.push(`${name}: GPU ${gpu.totalMs.toFixed(2)} ms > ${preset.maxGpuMs} ms`);
+  const totals = {};
+  for (const [key, value] of Object.entries(gpu.passes)) {
+    const group = /^shadow\d+$/.test(key)
+      ? "shadows"
+      : key === "grade" || key === "sharpen"
+        ? "gradeAndSharpen"
+        : key;
+    totals[group] = (totals[group] ?? 0) + value;
+  }
+  for (const [key, limit] of Object.entries(preset.gpuPassMs)) {
+    const cost = totals[key] ?? 0;
+    if (cost > limit * 1.15)
+      failures.push(
+        `${name}: GPU ${key} ${cost.toFixed(3)} ms exceeds ${limit} ms budget by ${(cost - limit).toFixed(3)} ms`,
+      );
+  }
+  return failures;
 }

@@ -330,6 +330,7 @@
     row(panel, "triangles", "triangles");
     row(panel, "heap", "js heap");
     row(panel, "memory", "gpu objects");
+    row(panel, "timings", "profile");
     row(panel, "scale", "render scale");
     const graph = document.createElement("canvas");
     graph.width = 150;
@@ -404,6 +405,29 @@
       panel,
       "heap",
       data.jsHeapMB === null ? "unavailable" : `${data.jsHeapMB.toFixed(0)} MB`,
+    );
+    const profile = data.rendererInfo?.profile;
+    const timings = panel.querySelector('[data-perf="timings"]');
+    if (timings) timings.style.whiteSpace = "pre-line";
+    const format = (values) =>
+      Object.entries(values)
+        .map(([name, ms]) => name + " " + ms.toFixed(2) + " ms")
+        .join("\n");
+    setText(
+      panel,
+      "timings",
+      profile
+        ? [
+            "~" + profile.textureMB.toFixed(1) + " MiB",
+            "CPU",
+            format(profile.cpuMs),
+            "GPU " +
+              (profile.gpu.totalMs === null
+                ? profile.gpu.status
+                : profile.gpu.totalMs.toFixed(2) + " ms"),
+            format(profile.gpu.passes),
+          ].join("\n")
+        : "unavailable",
     );
     const infoMemory = data.rendererInfo?.memory;
     setText(

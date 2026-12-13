@@ -1,3 +1,4 @@
+import { renderProfile } from "../rendering/render-profile";
 import { markSceneComplete } from "../rendering/frame-counts";
 import {
   DepthTexture,
@@ -84,6 +85,8 @@ class DepthCopyPass extends Pass {
 }
 
 export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera: Camera) {
+  const profile = renderProfile(renderer);
+  const timed = (name: string, pass: Pass) => profile?.pass(name, pass) ?? pass;
   const size = renderer.getSize(new Vector2());
   const target = new WebGLRenderTarget(Math.max(1, size.x), Math.max(1, size.y), {
     type: HalfFloatType,
@@ -127,13 +130,13 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
     }
   }
   composer.addPass(new ScenePass(scene, camera));
-  composer.addPass(luminanceProbe);
-  composer.addPass(depthCopy);
-  composer.addPass(bokeh);
-  composer.addPass(bloom);
-  composer.addPass(output);
-  composer.addPass(fxaa);
-  composer.addPass(sharpen.pass);
+  composer.addPass(timed("luminance", luminanceProbe));
+  composer.addPass(timed("depth", depthCopy));
+  composer.addPass(timed("dof", bokeh));
+  composer.addPass(timed("bloom", bloom));
+  composer.addPass(timed("grade", output));
+  composer.addPass(timed("aa", fxaa));
+  composer.addPass(timed("sharpen", sharpen.pass));
 
   let quality: GraphicsQuality = "medium";
   let antiAliasingMode: AntiAliasingMode = defaultAntiAliasingMode(quality);
@@ -166,13 +169,13 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
         });
         ao.blendIntensity = 1.0;
         ao.enabled = quality === "high" || quality === "ultra";
-        composer.insertPass(ao, 2);
+        composer.insertPass(timed("ao", ao), 2);
         resizeOcclusion();
       }
       if (!smaa) {
         smaa = new SMAAPass();
         smaa.enabled = antiAliasingSpec(antiAliasingMode).smaa;
-        composer.insertPass(smaa, composer.passes.indexOf(output));
+        composer.insertPass(timed("aa", smaa), composer.passes.indexOf(output));
       }
       syncAntiAliasing();
     } finally {

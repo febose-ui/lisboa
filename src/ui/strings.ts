@@ -8,6 +8,10 @@ export type Locale = "pt-PT" | "en";
 export const LOCALES: readonly Locale[] = ["pt-PT", "en"];
 
 const EN = {
+  profileDraws: "{calls} draws · {triangles} triangles",
+  profilePrograms: "{count} programs · ~{size} MiB",
+  profilePending: "measuring",
+  profileUnavailable: "unavailable",
   appName: "LISBOA",
   map: "Map",
   close: "Close",
@@ -112,6 +116,10 @@ export type UiStringKey = keyof typeof EN;
 export type UiStrings = { readonly [K in UiStringKey]: string };
 
 const PT: UiStrings = {
+  profileDraws: "{calls} chamadas · {triangles} triângulos",
+  profilePrograms: "{count} programas · ~{size} MiB",
+  profilePending: "a medir",
+  profileUnavailable: "indisponível",
   appName: "LISBOA",
   map: "Mapa",
   close: "Fechar",

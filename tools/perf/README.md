@@ -146,3 +146,20 @@ teleports on the High preset at 1920×1080, and writes
 p95/p99, one-percent-low fps, time to three consecutive budget frames,
 renderer memory, streaming counts and console errors. The command exits
 non-zero above a 33 ms worst frame after the explicit warm-up jump.
+
+## Rendering profiler
+
+Use `LISBOA_PORT=5291 npm run dev` and open
+`http://127.0.0.1:5291/?world=lisbon&qa=1&profile=overlay&gfx=high`.
+The capture rig uses `profile=1` for the same measurements without the panel.
+No query or allocation tracking is installed in player mode.
+
+The last submitted CPU frame is split into sequential main-thread intervals.
+Streaming measures submission, including the map update, and excludes worker time.
+GPU means cover up to 120 complete frames since reset. Shadow passes include
+only the frames on which they run, with zero cost on skipped frames. A disjoint
+event discards outstanding queries and prior history. The texture estimate
+tracks allocated 2D and cube map texels including explicit mip levels. It
+excludes driver overhead, renderbuffers, allocations before instrumentation
+and automatic mip generation for mutable textures. Unknown formats use four
+bytes per texel.

@@ -36,7 +36,7 @@ const gpuArgs =
     : ["--enable-unsafe-swiftshader"];
 
 function gameUrl(presetName, extra = "") {
-  return `${origin}/?world=lisbon&qa=1&gfx=${presetName}&daySeconds=86400&traffic=0${extra}`;
+  return `${origin}/?world=lisbon&qa=1&profile=1&gfx=${presetName}&daySeconds=86400&traffic=0${extra}`;
 }
 
 async function hidePerfOverlay(page) {
@@ -73,7 +73,10 @@ async function settle(page) {
 }
 
 async function resetMeasurements(page) {
-  await page.evaluate(() => window.LisboaPerf?.reset?.());
+  await page.evaluate(() => {
+    window.__lisboaQA.resetProfile?.();
+    window.LisboaPerf.reset();
+  });
   await page.waitForFunction((ms) => window.LisboaPerf.snapshot().elapsedMs >= ms, metricMs, {
     polling: 100,
     timeout: 30000,
@@ -107,6 +110,7 @@ async function measure(page, presetName) {
       texturePolicyIssues: window.__lisboaQA.texturePolicyIssues(),
       rendererFrame: renderer.render ?? {},
       passes: renderer.passes,
+      profile: renderer.profile,
       quality: game?.dataset.graphics,
       expectedQuality,
       renderScale: game?.dataset.renderScale ?? "1",
@@ -327,7 +331,7 @@ try {
   await browser.close();
 }
 const report = {
-  version: 2,
+  version: rows.some((row) => row.profile) ? 3 : 2,
   browser: browser.version(),
   origin,
   preset,

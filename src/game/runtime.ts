@@ -1,3 +1,4 @@
+import { RenderProfile } from "../rendering/render-profile";
 import { migrateGraphicsQuality } from "./graphics-presets";
 import { cycleRate } from "./weather-cycle";
 import { SpotLight } from "three";
@@ -54,6 +55,21 @@ export async function createRuntime(options: BootOptions) {
     car,
     software,
   } = createStubScene(real);
+  if (real && search.has("qa") && search.has("profile")) {
+    const profile = new RenderProfile(renderer);
+    if (search.get("profile") === "overlay") {
+      const { mountRenderDiagnostics } = await import("../ui/diagnostics");
+      mountRenderDiagnostics(() => ({
+        ...profile.snapshot(),
+        calls: renderer.info.render.calls,
+        triangles: renderer.info.render.triangles,
+        programs: renderer.info.programs?.length ?? 0,
+      }));
+    }
+    window.addEventListener("pagehide", (event) => {
+      if (!event.persisted) profile.dispose();
+    });
+  }
   const world = streamed
     ? await (
         await import("../stubs/streamed-scene")
