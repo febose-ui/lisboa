@@ -2,6 +2,7 @@ import { migrateGraphicsQuality } from "../game/graphics-presets";
 import { DEFAULT_BINDINGS, readBindings, type Bindings } from "../player/controls";
 import type { ColourLookName } from "../game/colour-grade";
 import type { AntiAliasingMode, FrameRateCap } from "../game/graphics-presets";
+import { FIELD_OF_VIEW, type ColourVision } from "../game/accessibility";
 export type GameLanguage = "en" | "pt-PT";
 export type GameQuality = import("../game/graphics-presets").ResolvedPreset;
 
@@ -32,6 +33,13 @@ export interface GameSettings {
   readonly sensitivity: number;
   readonly deadzone: number;
   readonly invertY: boolean;
+  readonly captionSize: number;
+  readonly captionBackground: number;
+  readonly colourVision: ColourVision;
+  readonly highContrast: boolean;
+  readonly fieldOfView: number;
+  readonly toggleSprint: boolean;
+  readonly reduceFlashing: boolean;
 }
 
 export const GAME_SETTINGS_KEY = "lisboa:settings";
@@ -62,6 +70,13 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   sensitivity: 1,
   deadzone: 0.18,
   invertY: false,
+  captionSize: 1,
+  captionBackground: 0.92,
+  colourVision: "standard",
+  highContrast: false,
+  fieldOfView: FIELD_OF_VIEW.standard,
+  toggleSprint: false,
+  reduceFlashing: false,
 };
 
 function finiteSetting(value: unknown, fallback: number, min: number, max: number) {
@@ -93,7 +108,7 @@ export function readPreferences(
         : undefined,
     volume: finiteSetting(value.volume, defaults.volume, 0, 1),
     bindings: readBindings(value.bindings),
-    textScale: finiteSetting(value.textScale, defaults.textScale, 0.85, 1.5),
+    textScale: finiteSetting(value.textScale, defaults.textScale, 0.8, 1.5),
     radioVolume: finiteSetting(value.radioVolume, defaults.radioVolume, 0, 1),
     engineVolume: finiteSetting(value.engineVolume, defaults.engineVolume, 0, 1),
     streetVolume: finiteSetting(value.streetVolume, defaults.streetVolume, 0, 1),
@@ -135,6 +150,24 @@ export function readPreferences(
     sensitivity: finiteSetting(value.sensitivity, defaults.sensitivity, 0.25, 2.5),
     deadzone: finiteSetting(value.deadzone, defaults.deadzone, 0.05, 0.45),
     invertY: typeof value.invertY === "boolean" ? value.invertY : defaults.invertY,
+    captionSize: finiteSetting(value.captionSize, defaults.captionSize, 0.8, 1.8),
+    captionBackground: finiteSetting(value.captionBackground, defaults.captionBackground, 0, 1),
+    colourVision:
+      value.colourVision === "deuteranopia" ||
+      value.colourVision === "protanopia" ||
+      value.colourVision === "tritanopia" ||
+      value.colourVision === "standard"
+        ? value.colourVision
+        : defaults.colourVision,
+    highContrast: value.highContrast === true,
+    fieldOfView: finiteSetting(
+      value.fieldOfView,
+      defaults.fieldOfView,
+      FIELD_OF_VIEW.min,
+      FIELD_OF_VIEW.max,
+    ),
+    toggleSprint: value.toggleSprint === true,
+    reduceFlashing: value.reduceFlashing === true,
   };
   return { settings, selectedQuality };
 }

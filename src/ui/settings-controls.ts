@@ -10,6 +10,10 @@ import {
   type Control,
 } from "../player/controls";
 import type { GameLanguage } from "./game-settings";
+import { STRINGS, type UiStringKey } from "./strings";
+import { FIELD_OF_VIEW } from "../game/accessibility";
+
+const both = (key: UiStringKey) => [STRINGS.en[key], STRINGS["pt-PT"][key]] as const;
 
 export const SETTINGS_COPY = {
   general: ["General", "Geral"],
@@ -22,7 +26,7 @@ export const SETTINGS_COPY = {
   ambienceVolume: ["District ambience", "Ambiente do bairro"],
   dispatchVolume: ["Police radio", "Rádio da polícia"],
   swapSticks: ["Swap controller sticks", "Trocar analógicos"],
-  textScale: ["Text size", "Tamanho do texto"],
+  textScale: ["Interface and text scale", "Escala da interface e do texto"],
   captions: ["Sound captions", "Legendas de sons"],
   accessibleMarkers: ["Colour-blind friendly radar", "Radar para daltónicos"],
   reducedMotion: ["Reduce motion", "Reduzir movimento"],
@@ -41,11 +45,36 @@ export const SETTINGS_COPY = {
     "Distinct symbols and high contrast on the radar. Motion reduction also stabilises the camera.",
     "Símbolos distintos e alto contraste no radar. A redução de movimento também estabiliza a câmara.",
   ],
+  captionSize: both("captionSize"),
+  captionBackground: both("captionBackground"),
+  colourVision: both("colourVision"),
+  visionStandard: both("visionStandard"),
+  visionDeuteranopia: both("visionDeuteranopia"),
+  visionProtanopia: both("visionProtanopia"),
+  visionTritanopia: both("visionTritanopia"),
+  highContrast: both("highContrast"),
+  fieldOfView: both("fieldOfView"),
+  toggleSprint: both("toggleSprint"),
+  reduceFlashing: both("reduceFlashing"),
+  visionHelp: both("visionHelp"),
   padHelp: [
     "Left stick moves. Drag or use the right stick to look. Menu controls stay standard.",
     "Mova-se com o analógico esquerdo. Arraste ou use o direito para olhar. Os menus mantêm os controlos padrão.",
   ],
 } as const satisfies Record<string, readonly [string, string]>;
+
+const degrees = (key: keyof typeof SETTINGS_COPY, min: number, max: number) =>
+  `<label><span data-copy="${key}"></span><input type="range" min="${min}" max="${max}" step="1" name="${key}"><span aria-hidden="true" data-value="${key}" data-unit="deg"></span></label>`;
+const vision = `<label><span data-copy="colourVision" id="colour-vision-label"></span><select name="colourVision" aria-labelledby="colour-vision-label">${(
+  [
+    ["standard", "visionStandard"],
+    ["deuteranopia", "visionDeuteranopia"],
+    ["protanopia", "visionProtanopia"],
+    ["tritanopia", "visionTritanopia"],
+  ] as const
+)
+  .map(([value, copy]) => `<option value="${value}" data-copy="${copy}"></option>`)
+  .join("")}</select></label>`;
 
 export const settingsNav = `<nav class="settings-tabs">${(["general", "accessibility", "mixer", "bindingTitle"] as const).map((tab) => `<button type="button" aria-pressed="${tab === "general"}" data-tab="${tab}" data-copy="${tab}"></button>`).join("")}</nav>`;
 const slider = (key: keyof typeof SETTINGS_COPY, min = 0, max = 1, step = 0.01) =>
@@ -55,9 +84,14 @@ const toggle = (key: keyof typeof SETTINGS_COPY) =>
 export const settingsPanels = `
   <div data-page="accessibility" hidden>
     <div class="game-settings-list settings-scales">
-      ${slider("textScale", 0.85, 1.5, 0.05)}
-      ${toggle("captions")}${toggle("accessibleMarkers")}${toggle("reducedMotion")}${toggle("cameraShake")}${toggle("swapSticks")}
+      ${slider("textScale", 0.8, 1.5, 0.05)}
+      ${toggle("captions")}${slider("captionSize", 0.8, 1.8, 0.05)}${slider("captionBackground", 0, 1, 0.05)}
+      ${vision}${toggle("accessibleMarkers")}${toggle("highContrast")}
+      ${degrees("fieldOfView", FIELD_OF_VIEW.min, FIELD_OF_VIEW.max)}
+      ${toggle("reducedMotion")}${toggle("cameraShake")}${toggle("reduceFlashing")}
+      ${toggle("toggleSprint")}${toggle("swapSticks")}
     </div>
+    <p data-copy="visionHelp"></p>
     <p data-copy="markerHelp"></p>
   </div>
   <div data-page="mixer" hidden>
@@ -152,7 +186,10 @@ export function settingsControls(panel: HTMLElement, save: (bindings: Bindings) 
       paint();
       for (const output of panel.querySelectorAll<HTMLElement>("[data-value]")) {
         const input = panel.querySelector<HTMLInputElement>(`[name="${output.dataset.value}"]`)!;
-        output.textContent = Math.round(input.valueAsNumber * 100) + "%";
+        output.textContent =
+          output.dataset.unit === "deg"
+            ? Math.round(input.valueAsNumber) + "°"
+            : Math.round(input.valueAsNumber * 100) + "%";
       }
     },
     key(event: KeyboardEvent) {

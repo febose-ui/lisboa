@@ -1,4 +1,5 @@
 import { renderProfile } from "./rendering/render-profile";
+import { accessibility, createHoldLatch } from "./game/accessibility";
 import { VEHICLES_PT } from "./ui/play-labels";
 import { gameplayCode, controlHints } from "./player/controls";
 import { createWeatherCycle } from "./game/weather-cycle";
@@ -53,6 +54,7 @@ async function boot() {
   }
   const { settings: preferences, selectedQuality } = readPreferences(storedSettings);
   const keys = new Set<string>();
+  const sprintLatch = createHoldLatch();
   let language = preferences.language;
   const menu: { shell?: GameShell; onboarding?: ReturnType<typeof createOnboarding> } = {};
   const tr = (en: string, pt: string) => (language === "pt-PT" ? pt : en);
@@ -453,7 +455,11 @@ async function boot() {
       right: walking && input ? steer : 0,
       lookX: walking && !input ? steer * 1.8 * step : 0,
       lookY: 0,
-      sprint: input?.sprint ?? (keys.has("ShiftLeft") || keys.has("ShiftRight")),
+      sprint: sprintLatch.update(
+        input?.sprint ?? (keys.has("ShiftLeft") || keys.has("ShiftRight")),
+        accessibility.toggleSprint,
+        walking && (forward !== 0 || steer !== 0),
+      ),
       jump: walking && Boolean(input?.jump),
       interact: false,
     };

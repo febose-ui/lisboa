@@ -1,4 +1,5 @@
 import { gameplayCode, controlHints, keyName } from "../player/controls";
+import { themeForVision } from "./colour-vision";
 import {
   CONTRACT_VERSION,
   type BoundsXZ,
@@ -499,7 +500,7 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
 
   function renderLegend(): void {
     legend.replaceChildren();
-    const theme: MapTheme = MAP_THEMES[settings.theme];
+    const theme: MapTheme = themeForVision(MAP_THEMES[settings.theme]);
     for (const roadClass of LEGEND_CLASSES) {
       const item = el("span", "lisboa-legend-item");
       const swatch = el("span", "lisboa-legend-swatch");
@@ -939,7 +940,7 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
     const minimapRotation = settings.minimap === "heading" ? (player?.heading ?? 0) : 0;
     painter.draw(minimapCanvas, {
       mode: "minimap",
-      theme: MAP_THEMES[settings.theme],
+      theme: themeForVision(MAP_THEMES[settings.theme]),
       center: minimapCenter,
       scale: Math.max(0.02, minimapScale),
       rotation: minimapRotation,
@@ -958,7 +959,7 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
     if (!viewInitialized) resetView(width, height);
     painter.draw(mapCanvas, {
       mode: "full",
-      theme: MAP_THEMES[settings.theme],
+      theme: themeForVision(MAP_THEMES[settings.theme]),
       center: viewCenter,
       scale: viewScale,
       rotation: 0,
@@ -1370,7 +1371,7 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
       64,
       4096,
     );
-    const url = painter.capture(size, target, MAP_THEMES[settings.theme], {
+    const url = painter.capture(size, target, themeForVision(MAP_THEMES[settings.theme]), {
       route: null,
       labels: false,
       locale,

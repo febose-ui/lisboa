@@ -1,5 +1,6 @@
 import type { GameRuntime } from "./runtime";
 import { Vector3 } from "three";
+import { accessibility } from "./accessibility";
 import type { PlayerState, Vec3 } from "../contracts";
 
 function wrapAngle(angle: number) {
@@ -267,7 +268,8 @@ export function createGameCamera(runtime: GameRuntime) {
       hasSmoothTarget = false;
     const nextFov =
       play.cameraOverride?.fov ??
-      54 + (!play.cameraOverride && !aerial && !panorama ? speedCamera * 5 : 0);
+      accessibility.fieldOfView +
+        (!play.cameraOverride && !aerial && !panorama ? speedCamera * 5 : 0);
     const fov = camera.fov + (nextFov - camera.fov) * (1 - Math.exp(-4 * frameSeconds));
     if (Math.abs(fov - camera.fov) > 0.025) {
       camera.fov = fov;

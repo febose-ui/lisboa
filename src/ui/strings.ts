@@ -8,6 +8,19 @@ export type Locale = "pt-PT" | "en";
 export const LOCALES: readonly Locale[] = ["pt-PT", "en"];
 
 const EN = {
+  captionSize: "Caption size",
+  captionBackground: "Caption background",
+  colourVision: "Colour vision",
+  visionStandard: "Standard",
+  visionDeuteranopia: "Deuteranopia (green-weak)",
+  visionProtanopia: "Protanopia (red-weak)",
+  visionTritanopia: "Tritanopia (blue-weak)",
+  highContrast: "High-contrast HUD",
+  fieldOfView: "Field of view",
+  toggleSprint: "Sprint: press to toggle",
+  reduceFlashing: "Reduce flashing lights",
+  visionHelp:
+    "Map, radar, route and wanted colours change to stay distinct. Radar symbols stay on.",
   exposureLock: "Lock exposure",
   profileDraws: "{calls} draws · {triangles} triangles",
   profilePrograms: "{count} programs · ~{size} MiB",
@@ -124,6 +137,19 @@ export type UiStringKey = keyof typeof EN;
 export type UiStrings = { readonly [K in UiStringKey]: string };
 
 const PT: UiStrings = {
+  captionSize: "Tamanho das legendas",
+  captionBackground: "Fundo das legendas",
+  colourVision: "Visão das cores",
+  visionStandard: "Padrão",
+  visionDeuteranopia: "Deuteranopia (verde fraco)",
+  visionProtanopia: "Protanopia (vermelho fraco)",
+  visionTritanopia: "Tritanopia (azul fraco)",
+  highContrast: "HUD de alto contraste",
+  fieldOfView: "Campo de visão",
+  toggleSprint: "Correr: premir para alternar",
+  reduceFlashing: "Reduzir luzes intermitentes",
+  visionHelp:
+    "As cores do mapa, do radar, da rota e da procura mudam para se distinguirem. Os símbolos do radar ficam visíveis.",
   exposureLock: "Bloquear exposição",
   profileDraws: "{calls} chamadas · {triangles} triângulos",
   profilePrograms: "{count} programas · ~{size} MiB",

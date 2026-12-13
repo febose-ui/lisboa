@@ -1,4 +1,7 @@
 import budgets from "../../tools/perf/budgets.json";
+import { applyAccessibility, wantsHighContrast } from "./accessibility";
+import { setReduceFlashing } from "./photosensitivity";
+import "../ui/accessibility.css";
 import { paceFrames } from "./frame-pacing";
 import { benchmarkGraphics } from "./graphics-benchmark";
 import { translate } from "../ui/strings";
@@ -186,7 +189,18 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
       settings.reducedMotion || window.matchMedia("(prefers-reduced-motion: reduce)").matches,
     );
     root.dataset.cameraShake = String(settings.cameraShake);
-    root.dataset.accessibleMarkers = String(settings.accessibleMarkers);
+    // A colour-vision palette always keeps the radar symbols on.
+    root.dataset.accessibleMarkers = String(
+      settings.accessibleMarkers || settings.colourVision !== "standard",
+    );
+    root.dataset.colourVision = settings.colourVision;
+    root.dataset.highContrast = String(
+      wantsHighContrast(settings.highContrast, (query) => window.matchMedia(query).matches),
+    );
+    root.style.setProperty("--caption-scale", String(settings.captionSize));
+    root.style.setProperty("--caption-backdrop", String(settings.captionBackground));
+    applyAccessibility(settings);
+    setReduceFlashing(settings.reduceFlashing);
     root.dataset.captions = String(settings.captions);
     if (inputSource) {
       inputSource.gamepadCommands = true;

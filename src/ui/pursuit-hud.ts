@@ -1,4 +1,5 @@
 import type { RoadGraph, Vec2 } from "../contracts";
+import { blipColour } from "./colour-vision";
 import type { createPoliceResponse } from "../gameplay/police";
 import type { GameLanguage } from "./game-settings";
 import { translate } from "./game-shell";
@@ -221,7 +222,8 @@ export function createPursuitHud(game: HTMLElement, graph: RoadGraph, radar: Rad
           y = (y / out) * rim;
         }
         if (contrast) {
-          const [color, glyph] = RADAR_SYMBOLS[blip.kind];
+          const [symbolColour, glyph] = RADAR_SYMBOLS[blip.kind];
+          const color = blipColour(blip.kind, symbolColour);
           const cx = x + half,
             cy = y + half;
           context.beginPath();
@@ -238,7 +240,7 @@ export function createPursuitHud(game: HTMLElement, graph: RoadGraph, radar: Rad
           context.fillText(glyph, cx, cy);
           continue;
         }
-        context.fillStyle = BLIP_COLOURS[blip.kind];
+        context.fillStyle = blipColour(blip.kind, BLIP_COLOURS[blip.kind]);
         context.strokeStyle = "#0b1715";
         context.lineWidth = 2.5;
         context.beginPath();
