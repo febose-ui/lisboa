@@ -39,6 +39,9 @@ export interface WaterMaterialOptions {
 
 export interface WaterUniforms {
   readonly [name: string]: THREE.IUniform;
+  uRiverMap: { value: THREE.Texture | null };
+  uRiverProjection: { value: THREE.Matrix4 };
+  uRiverMix: { value: number };
   uWaterTime: { value: number };
   uSkyZenith: { value: THREE.Color };
   uSkyHorizon: { value: THREE.Color };
@@ -96,6 +99,9 @@ const WATER_FRAGMENT = /* glsl */ `
   ${CLOUD_GLSL}
 
   uniform float uWaterTime;
+  uniform sampler2D uRiverMap;
+  uniform mat4 uRiverProjection;
+  uniform float uRiverMix;
   uniform vec3 uSkyZenith;
   uniform vec3 uSkyHorizon;
   uniform vec3 uSkyTint;
@@ -177,6 +183,15 @@ const WATER_FRAGMENT = /* glsl */ `
       vec2 clouds = lisboaClouds(reflected, uWeatherDetail, uWaterTime, uCloudCover);
       sky = mix(sky, uCloudColor, clouds.y * 0.52);
     }
+    float reflectedCoverage = 0.0;
+    if (uRiverMix > 0.0) {
+      vec4 projected = uRiverProjection * vec4(cameraPosition-vWaterView, 1.0);
+      vec2 uv = projected.xy/max(0.001,projected.w)*0.5+0.5;
+      uv += normal.xz * vec2(0.034,0.072);
+      vec2 border = min(uv, 1.0-uv);
+      reflectedCoverage = smoothstep(0.0,0.045,min(border.x,border.y));
+      sky = mix(sky, texture2D(uRiverMap,uv).rgb,reflectedCoverage);
+    }
     float facing = clamp(dot(normal, view), 0.0, 1.0);
     float fresnel = 0.0204 + 0.9796 * pow(1.0 - facing, 5.0);
     vec3 colour = mix(body, sky, fresnel);
@@ -196,11 +211,12 @@ const WATER_FRAGMENT = /* glsl */ `
     // Reflected waterfront mass and lamp windows break into vertical, drifting
     // streaks near the quays. This is a cheap analytic reflection: it darkens
     // the sky reflection instead of rendering the scene twice.
+    if(reflectedCoverage<0.999){
     float streaks = texture2D(uWeatherDetail, vec2(vWaterPlan.x * 0.041 + uWaterTime * 0.006, vWaterPlan.y * 0.006)).b;
     float shoreReflection = (1.0 - smoothstep(10.0, 95.0, shore)) * smoothstep(0.025, 0.22, fresnel);
     vec3 cityReflection = mix(vec3(0.055, 0.067, 0.065), vec3(0.34, 0.285, 0.205), streaks);
     cityReflection += vec3(0.32, 0.19, 0.065) * (1.0 - uDaylight) * smoothstep(0.55, 0.9, mottling);
-    colour = mix(colour, cityReflection, shoreReflection * (0.16 + 0.18 * streaks));
+    colour = mix(colour, cityReflection, (1.0-reflectedCoverage)*shoreReflection * (0.16 + 0.18 * streaks));
 
     // The 25 de Abril crossing throws a long red-steel shadow and, at night,
     // broken chains of deck lights onto the channel. Approximate its diagonal
@@ -210,8 +226,9 @@ const WATER_FRAGMENT = /* glsl */ `
     float bridgeReflection = (1.0 - smoothstep(18.0, 115.0, bridgeLine)) * smoothstep(0.2, 0.72, bridgeStreak);
     vec3 bridgeColour = mix(vec3(0.18, 0.052, 0.032), vec3(0.56, 0.18, 0.075), bridgeStreak);
     bridgeColour += vec3(0.55, 0.34, 0.12) * (1.0 - uDaylight) * smoothstep(0.62, 0.95, mottling);
-    colour = mix(colour, bridgeColour, bridgeReflection * (0.12 + 0.23 * (1.0 - uDaylight)));
+    colour = mix(colour, bridgeColour, (1.0-reflectedCoverage)*bridgeReflection * (0.12 + 0.23 * (1.0 - uDaylight)));
 
+    }
     if (shore < uFoamWidth) {
       float froth = smoothstep(0.43, 0.78, mottling);
       float lace = texture2D(uWeatherDetail, vWaterPlan * vec2(0.115, 0.087) + vec2(uWaterTime * 0.018, -uWaterTime * 0.011)).a;
@@ -252,6 +269,9 @@ export function createWaterMaterial(options: WaterMaterialOptions = {}): WaterMa
   const fallback = createShoreFallback();
   const detail = options.detailTexture ?? createWeatherDetailTexture();
   const uniforms: WaterUniforms = {
+    uRiverMap: { value: null },
+    uRiverProjection: { value: new THREE.Matrix4() },
+    uRiverMix: { value: 0 },
     uWaterTime: { value: 0 },
     uSkyZenith: { value: new THREE.Color("#3f74b4") },
     uSkyHorizon: { value: new THREE.Color("#c6d7e4") },

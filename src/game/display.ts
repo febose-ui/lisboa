@@ -69,7 +69,13 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
     explicitQuality ??
     (software ? undefined : cached) ??
     automaticQuality(software, recommendation);
-  const post = postModule?.createLisbonPost(renderer, scene, camera, graphicsQuality);
+  const post = postModule?.createLisbonPost(
+    renderer,
+    scene,
+    camera,
+    graphicsQuality,
+    world?.environment,
+  );
   if (post) world?.setPreset(post.quality);
   if (post)
     window.addEventListener("pagehide", (event) => {

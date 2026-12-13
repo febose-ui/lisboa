@@ -1,3 +1,4 @@
+import { reflectInRiver } from "../../../rendering/river-reflection";
 import * as THREE from "three";
 import type {
   ChunkId,
@@ -290,6 +291,7 @@ export function createLisbonLandmarkSet(
     built.group.traverse((object) => {
       if (!options.shadows) object.castShadow = false;
     });
+    reflectInRiver(built.group);
     scene.add(built.group);
     const parts: StaticColliderPart[] = [];
     if (built.walls?.getAttribute("position")?.count)

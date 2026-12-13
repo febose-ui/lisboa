@@ -114,7 +114,7 @@ export const GRAPHICS_PRESETS: Readonly<
     shadows: { cascades: 4, mapSize: 1536, distanceM: 620, filter: "pcss" },
     ambientOcclusion: { mode: "gtao", resolution: 0.55 },
     bloom: true,
-    reflections: "screen-space",
+    reflections: "planar",
     iblUpdatesPerMinute: 4,
     textures: { size: "high", anisotropy: 16 },
     viewDistanceM: 1180,

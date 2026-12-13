@@ -69,6 +69,10 @@ export class RenderProfile {
     this.inScene = true;
     this.gpu.switchTo("opaque");
   }
+  auxiliary(name?: string) {
+    this.inScene = !name;
+    this.gpu.switchTo(name ?? "opaque");
+  }
   pass<T extends Pass>(name: string, pass: T): T {
     if (!this.gpu.supported) return pass;
     const original = pass.render;

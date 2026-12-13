@@ -1,3 +1,4 @@
+import { reflectInRiver } from "../../rendering/river-reflection";
 import { skyIrradiance } from "../../rendering/sky-irradiance";
 import { tagusHorizon } from "./tagus-horizon";
 import { DynamicSkyReflection } from "../../stubs/lisbon-reflections";
@@ -166,6 +167,8 @@ export class TagusEnvironment {
     this.ambient = new THREE.AmbientLight(0, 0);
     this.ambient.name = "lisbon-night-floor";
     scene.add(this.hemisphere, this.ambient);
+    for (const object of [this.sky.mesh, this.sunLight, this.hemisphere, this.ambient])
+      reflectInRiver(object);
 
     const water = createWaterMaterial({
       palette: options.palette,

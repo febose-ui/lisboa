@@ -1,3 +1,4 @@
+import { reflectInRiver } from "../rendering/river-reflection";
 import {
   GRAPHICS_PRESETS,
   rainDrops,
@@ -351,6 +352,7 @@ export async function createStreamedScene(
       group.add(signals.group);
       signalCount += signals.count;
     }
+    reflectInRiver(ground);
     group.add(ground);
     if (roads) group.add(roads.group);
     if (roads && !near) roads.surface.receiveShadow = false;
@@ -365,11 +367,13 @@ export async function createStreamedScene(
         buildings.mesh.castShadow = false;
         buildings.mesh.receiveShadow = false;
       }
+      reflectInRiver(buildings.mesh);
       group.add(buildings.mesh);
       buildingCount += buildings.stats.accepted;
       pitchedRoofCount += buildings.stats.pitchedRoofs;
     }
     if (distant?.mesh) {
+      reflectInRiver(distant.mesh);
       group.add(distant.mesh);
       buildingCount += distant.mesh.count;
     }

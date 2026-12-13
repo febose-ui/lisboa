@@ -1,3 +1,4 @@
+import { riverReflection } from "../rendering/river-reflection";
 import { GpuTimer } from "../rendering/gpu-timer";
 import { GRAPHICS_PRESETS, SOFTWARE_PIXEL_BUDGET, SOFTWARE_DPR } from "../game/graphics-presets";
 import { renderProfile } from "../rendering/render-profile";
@@ -36,8 +37,12 @@ export function createLisbonPost(
   scene: Scene,
   camera: Camera,
   initial: GraphicsQuality,
+  env?: import("../world/env/environment").TagusEnvironment,
 ) {
   const profile = renderProfile(renderer);
+  const river = env
+    ? riverReflection(renderer, scene, camera as import("three").PerspectiveCamera, env, profile)
+    : undefined;
   const timer = profile
     ? undefined
     : new GpuTimer(renderer.getContext() as WebGL2RenderingContext, 16, 8);
@@ -146,6 +151,7 @@ export function createLisbonPost(
       beginRenderFrame(renderer);
       profile?.begin();
       try {
+        river?.render(GRAPHICS_PRESETS[quality].reflections === "planar");
         if (!pipeline) renderer.render(scene, camera);
         else pipeline.render(state?.night ?? 0, state?.wetness ?? 0, state?.exposure ?? 1);
       } finally {
@@ -154,6 +160,7 @@ export function createLisbonPost(
       }
     },
     dispose() {
+      river?.dispose();
       timer?.dispose();
       disposed = true;
       pipeline?.dispose();

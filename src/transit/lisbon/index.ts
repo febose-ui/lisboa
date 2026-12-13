@@ -1,3 +1,4 @@
+import { reflectInRiver } from "../../rendering/river-reflection";
 import { FERRY_HALF_LENGTH, FERRY_HALF_WIDTH, buildFerryGeometry } from "./ferry-model";
 import { MeshKit } from "../../world/landmarks/lisbon/kit";
 import { buildWake, positionWake } from "./ferry-wake";
@@ -271,6 +272,7 @@ export function createLisbonTransit(
     };
     for (const car of line.service.cars) {
       const { group, body, lights } = vehicleGroup(ferryGeometry);
+      reflectInRiver(group);
       const wake = new THREE.Mesh(wakeAssets.geometry, materials.wake);
       group.add(wake);
       line.vehicles.push({ car, group, ferry: { wake, body, lights }, y: WATER_Y, pitch: 0 });

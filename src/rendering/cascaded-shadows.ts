@@ -1,3 +1,4 @@
+import { reflectInRiver } from "./river-reflection";
 import { applyCityAir } from "../world/env/atmosphere";
 import { receiverFactory } from "./receiver-factory";
 import { sunFilter, penumbraScale } from "./soft-sun";
@@ -67,6 +68,7 @@ export function createCascadedSunShadows(options: CascadedSunOptions) {
     shadowBias: -0.00018,
     lightIntensity: 0,
   });
+  for (const light of csm.lights) reflectInRiver(light);
   csm.fade = true;
   csm.updateFrustums();
   const direction = new Vector3();
