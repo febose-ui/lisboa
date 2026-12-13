@@ -2,6 +2,22 @@
 
 Evidence baseline: `.cache/visual/baseline/cinematic` captured on Apple M4 Metal Chromium at 1920x1080, commit before renderer integration. Entries are ranked by visual impact.
 
+## Current audit — 2026-12-13, commit `e4c96e8`, Apple M4 Metal Chromium, 1920×1080 High/cinematic
+
+Evidence: `.cache/visual/current/*.png` captured with `node tools/visual/capture.mjs .cache/visual/current --preset=cinematic --size=1920x1080 --only=praca-overview,rua-augusta-day,alfama-lane,hero-car-three-quarter,player-portrait,hud-driving,title-screen,calcada-close,graca-skyline,tagus-sunset` on the cloned generated city pack. These observations supersede the older punch list where they disagree.
+
+1. **Hero vehicle remains the largest realism break** — `hero-car-three-quarter.png`, `hud-driving.png`: the body is still a slab-sided teal toy with no door shut lines, painted-on lamp blocks, shallow wheel arches, flat glass and oversized simplified proportions. The paint now has some reflection, but the underlying silhouette and fittings are not credible at one to eight metres.
+2. **Vegetation still reads as clipped broccoli** — `alfama-lane.png`, `graca-skyline.png`: crowns are repeated dark clumped spheres with hard silhouettes, no branch-level structure, little colour variation and weak shadow casting. Trunks are smooth vertical cylinders.
+3. **Close-up people remain mannequins** — `player-portrait.png`: the player face is smoother than the baseline but eyes, mouth and hair are flat decals/volumes; the hands split into stick-like fingers; crowd bodies are rigid dark simplified figures with little cloth or skin material separation.
+4. **Paving detail improved but sunlit ground is still too pale** — `calcada-close.png` shows convincing small sett scale and joints, while `praca-overview.png` and `alfama-lane.png` still lose macro variation at distance and read as near-white paper rather than sunlit limestone.
+5. **Facades have gained depth but remain repetitive and clean** — `rua-augusta-day.png`: shutters, reveals, wrought iron and awnings are visible, but bays repeat mechanically, plaster weathering is faint, ground floors are flat saturated panels, and distant blocks in `graca-skyline.png` collapse into grey grid miniatures.
+6. **Lighting lacks photographic separation** — all scene captures: shadows are weak or diffuse, shaded streets are flat, sunlit limestone and shaded walls do not separate enough, and there is no convincing aerial perspective into the river/skyline distance.
+7. **Sky and distance are empty** — `graca-skyline.png`: clear sky is a nearly featureless gradient; distant roofs and hills are bright grey paper cutouts rather than blue-grey haze layers.
+8. **HUD captures include QA controls and are not the shipping layout** — the capture harness runs `qa=1`, so the crowded developer selects in these images overstate the shipping HUD. The minimap, bottom hints and small mission controls still need redesign, but future UI before/after evidence must separate player mode from QA diagnostics.
+9. **One texture-policy violation remains** — every capture reports a generated colour texture named `5bd2feae-f8c0-4fa2-8097-910449043cde` with an empty colour space in slot `map`; find and fix its creation site.
+
+Performance note for these fixed views: most frames sit at the 16.7/16.8 ms vsync bucket, but several views include isolated 33.3 ms frames during the short post-teleport measurement (`rua-augusta-day`, `calcada-close`, `hero-car-three-quarter`, `hud-driving`). Treat this as a teleport/warm-up warning, not final proof; use the new teleport stress harness after streaming work.
+
 ## Open
 
 1. **Blow-out limestone/calcada paving** — `praca-overview.png`, `alfama-lane.png`: Praça do Comércio and Alfama sidewalks are almost white in sunlight, with weak macro tone separation and little sun/shade shaping. Fix in Phases 1–3 through exposure, lower albedo, macro variation and lighting contrast.

@@ -241,3 +241,15 @@ The first `npm run world:almada` invocation failed with a transient Overpass HTT
 - Use restrained adaptive exposure (0.72–1.22× around the Lisbon exposure) so interior/night adaptation cannot wash out golden-hour limestone.
 - Stabilise the existing single sun shadow first with light-space texel snapping before attempting full CSM integration. This avoids shadow swim without risking every custom streamed material.
 - Self-host only Latin and Latin-Extended OFL subsets of Fraunces and Inter. This gives the interface a stable identity with Portuguese diacritics while adding about 254 KB of font data.
+
+## 2026-12-13 Visual-overhaul world data for this isolated worktree
+
+Use the documented APFS clone of the generated `public/lisbon` and `public/world`
+packs instead of waiting for a full network regeneration inside this fresh T3
+worktree. The clone source is the scratch output directory named in
+`docs/handoff-gta-lisbon.md`, not another live worktree or the primary checkout.
+The packs are gitignored generated data products and retain their existing OSM,
+Copernicus and municipal-source attribution. A network regeneration was started
+first, but was still in Overpass acquisition after about twenty minutes; visual
+verification was the critical path. This choice does not alter source data,
+missions or generated-pack provenance.

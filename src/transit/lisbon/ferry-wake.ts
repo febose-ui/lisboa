@@ -5,6 +5,7 @@ import {
   DataTexture,
   LinearFilter,
   RepeatWrapping,
+  SRGBColorSpace,
 } from "three";
 import { WATER_LEVEL } from "../../world/env/water";
 
@@ -58,6 +59,8 @@ export function buildWake() {
     noise.set([255, 255, 255, Math.round(255 * value * value)], i);
   }
   const foam = new DataTexture(noise, 64, 64);
+  foam.name = "ferry-wake-foam-noise";
+  foam.colorSpace = SRGBColorSpace;
   foam.wrapS = foam.wrapT = RepeatWrapping;
   foam.magFilter = foam.minFilter = LinearFilter;
   foam.needsUpdate = true;
