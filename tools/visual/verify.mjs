@@ -41,8 +41,8 @@ await localGame(
     const results = [];
     const failures = [];
     for (const preset of presets) {
+      const captureOut = join(outRoot, preset);
       try {
-        const captureOut = join(outRoot, preset);
         await run(
           process.execPath,
           [
