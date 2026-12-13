@@ -28,7 +28,7 @@ import { createDisplay } from "./game/display";
 import { createDrivingView } from "./game/camera-clearance";
 import { createGameCamera } from "./game/game-camera";
 import { createPhotoMode } from "./game/photo-mode";
-import { setupSun } from "./rendering/setup-sun";
+import { createSunController } from "./rendering/setup-sun";
 import { createStreetAudio } from "./game/street-audio";
 import "./ui/design/fonts.css";
 import "./ui/design/tokens.css";
@@ -201,8 +201,7 @@ async function boot() {
         prepareCapture: (scale) => display.preparePhotoCapture(scale),
       })
     : undefined;
-  let sunQuality = post?.quality ?? "medium";
-  let cascadedSun = setupSun(runtime, sunQuality);
+  const sunController = createSunController(runtime, post?.quality ?? "medium");
   const pressed = (code: string) => Number(keys.has(code));
   let cabView = false;
   let locationTimer = 0;
@@ -355,6 +354,10 @@ async function boot() {
 
   const profile = renderProfile(renderer);
   function frame(now: number) {
+    if (display.benchmarking) {
+      elapsed = now;
+      return;
+    }
     profile?.start();
     const frameMs = now - elapsed;
     const frameSeconds = Math.min(frameMs / 1000, 0.1);
@@ -1028,25 +1031,8 @@ async function boot() {
       lastMinutes = minutes;
       time!.textContent = `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
     }
-    if (post && sunQuality !== post.quality) {
-      cascadedSun?.dispose();
-      sunQuality = post.quality;
-      cascadedSun = setupSun(runtime, sunQuality);
-    }
     const environment = world?.environment?.update(clock.state, camera);
-    if (cascadedSun && world?.environment && environment) {
-      const sun = world.environment.sunLight;
-      const refresh = cascadedSun.update(
-        environment.sunDirection,
-        sun.color,
-        sun.intensity,
-        world.revision,
-      );
-      sun.intensity = 0;
-      sun.castShadow = false;
-      if (refresh) renderer.shadowMap.needsUpdate = true;
-      if (frames % 30 === 0) cascadedSun.updateFrustums();
-    }
+    sunController.update(post?.quality ?? "medium");
     const details = world?.details?.update(environment?.daylight ?? 1);
     const windowGlow = world?.updateBuildingLight(
       environment?.daylight ?? 1,
@@ -1055,7 +1041,7 @@ async function boot() {
     );
     if (
       renderer.shadowMap.enabled &&
-      !cascadedSun &&
+      !sunController.active &&
       world &&
       now - lastShadowUpdateAt > 32 &&
       (world.shadowRevision !== lastShadowRevision ||
@@ -1154,15 +1140,7 @@ async function boot() {
   // neighbourhood also prepares most later tiles and avoids teleport hitches.
   if (real && !runtime.software) {
     loadingStage(94, "Compiling shaders…", "A compilar shaders…");
-    if (cascadedSun && world?.environment) {
-      const sun = world.environment.sunLight;
-      cascadedSun.update(
-        world.environment.state.sunDirection,
-        sun.color,
-        sun.intensity,
-        world.revision,
-      );
-    }
+    sunController.update(post?.quality ?? "medium");
     renderer.shadowMap.needsUpdate = true;
     await renderer.compileAsync(scene, camera);
     // The composer passes have their own programs (GTAO, SMAA, bloom, grade).
@@ -1172,6 +1150,7 @@ async function boot() {
       post.render(world?.environment?.state.night ?? 0, world?.environment?.state.wetness ?? 0);
     else renderer.render(scene, camera);
   }
+  await display.firstBenchmark(sunController.update);
   loadingStage(100, "Ready", "Pronto");
   const locationLabel = document.querySelector(".location span");
   if (streamed && locationLabel) {

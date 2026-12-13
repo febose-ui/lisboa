@@ -8,6 +8,7 @@ export type GameQuality = import("../game/graphics-presets").ResolvedPreset;
 export interface GameSettings {
   readonly language: GameLanguage;
   readonly quality: GameQuality;
+  readonly qualityMode?: "auto" | "custom";
   readonly volume: number;
   readonly bindings: Bindings;
   readonly radioVolume: number;
@@ -80,6 +81,10 @@ export function readPreferences(
   const settings: GameSettings = {
     language: language === "pt-PT" || language === "en" ? language : defaults.language,
     quality: selectedQuality ?? defaults.quality,
+    qualityMode:
+      selectedQuality && (value.qualityMode === "auto" || value.qualityMode === "custom")
+        ? value.qualityMode
+        : undefined,
     volume: finiteSetting(value.volume, defaults.volume, 0, 1),
     bindings: readBindings(value.bindings),
     textScale: finiteSetting(value.textScale, defaults.textScale, 0.85, 1.5),

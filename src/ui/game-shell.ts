@@ -1,3 +1,4 @@
+import { STRINGS } from "./strings";
 import { gameplayCode, PadCommands } from "../player/controls";
 import { settingsControls, settingsNav, settingsPanels, SETTINGS_COPY } from "./settings-controls";
 import "./settings-controls.css";
@@ -15,6 +16,9 @@ type Copy = readonly [en: string, pt: string];
 
 export const WORDS: Readonly<Record<string, Copy>> = {
   ...SETTINGS_COPY,
+  benchmark: [STRINGS.en.rerunBenchmark, STRINGS["pt-PT"].rerunBenchmark],
+  auto: [STRINGS.en.graphicsAuto, STRINGS["pt-PT"].graphicsAuto],
+  custom: [STRINGS.en.graphicsCustom, STRINGS["pt-PT"].graphicsCustom],
   newGame: ["New game", "Novo jogo"],
   continue: ["Continue", "Continuar"],
   settings: ["Settings", "Definições"],
@@ -66,6 +70,7 @@ interface Options {
   readonly hasSave: () => boolean;
   readonly onStart: (load: boolean) => void;
   readonly onPause: (paused: boolean) => void;
+  readonly onBenchmark: () => void;
   readonly onSettings: (settings: GameSettings, field: string) => void;
   readonly closeMap: () => boolean;
 }
@@ -114,8 +119,9 @@ export function createGameShell(options: Options) {
             <select name="language" aria-labelledby="game-language-label"><option value="en">English</option><option value="pt-PT">Português</option></select>
           </label>
           <label><span data-copy="quality" id="game-quality-label"></span>
-            <select name="quality" aria-labelledby="game-quality-label"><option value="ultra" data-copy="ultra"></option><option value="high" data-copy="high"></option><option value="medium" data-copy="medium"></option><option value="low" data-copy="low"></option></select>
+            <select name="quality" aria-labelledby="game-quality-label"><option value="auto" data-copy="auto"></option><option value="custom" data-copy="custom" disabled></option><option value="ultra" data-copy="ultra"></option><option value="high" data-copy="high"></option><option value="medium" data-copy="medium"></option><option value="low" data-copy="low"></option></select>
           </label>
+          <button type="button" data-action="benchmark" data-copy="benchmark"></button>
           <label><span data-copy="volume"></span><input name="volume" type="range" min="0" max="1" step="0.01"></label>
           <label><span data-copy="renderScale"></span><input name="renderScale" type="range" min="0.5" max="1" step="0.01"></label>
           <label><span data-copy="brightness"></span><input name="brightness" type="range" min="0.75" max="1.25" step="0.01"></label>
@@ -222,7 +228,10 @@ export function createGameShell(options: Options) {
       ...WORDS[settings.quality]!,
     );
     for (const field of fields) {
-      const value = settings[field.name as keyof GameSettings];
+      const value =
+        field.name === "quality"
+          ? (settings.qualityMode ?? settings.quality)
+          : settings[field.name as keyof GameSettings];
       if (field instanceof HTMLInputElement && field.type === "checkbox")
         field.checked = Boolean(value);
       else field.value = String(value);
@@ -282,6 +291,9 @@ export function createGameShell(options: Options) {
       case "missions":
         show("missions");
         break;
+      case "benchmark":
+        options.onBenchmark();
+        break;
       case "new":
       case "continue":
         options.onStart(target.getAttribute("data-action") === "continue");
@@ -313,8 +325,25 @@ export function createGameShell(options: Options) {
         : field.type === "checkbox"
           ? field.checked
           : field.valueAsNumber;
+    if (field.name === "quality" && value === "auto") {
+      options.onBenchmark();
+      return;
+    }
     settings = { ...settings, [field.name]: value };
-    if (field.name === "quality") savedQuality = settings.quality;
+    if (field.name === "quality") {
+      settings = {
+        ...settings,
+        qualityMode: undefined,
+        renderScale: 1,
+        antiAliasing: "auto",
+        colourLook: "lisboa",
+        brightness: 1,
+      };
+      savedQuality = settings.quality;
+    } else if (["renderScale", "antiAliasing", "colourLook", "brightness"].includes(field.name)) {
+      settings = { ...settings, qualityMode: "custom" };
+      savedQuality = settings.quality;
+    }
     saveSettings();
     localize();
     options.onSettings(settings, field.name);
@@ -372,8 +401,8 @@ export function createGameShell(options: Options) {
     get language() {
       return settings.language;
     },
-    displayQuality(quality: GameQuality, manual: boolean) {
-      settings = { ...settings, quality };
+    displayQuality(quality: GameQuality, manual: boolean, mode?: "auto") {
+      settings = { ...settings, quality, qualityMode: mode };
       if (manual) {
         savedQuality = quality;
         saveSettings();

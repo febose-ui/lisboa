@@ -1,3 +1,5 @@
+import { benchmarkGraphics } from "./graphics-benchmark";
+import { translate } from "../ui/strings";
 import { GRAPHICS_PRESETS } from "./graphics-presets";
 import { CITY_CHOICES } from "../ui/play-labels";
 import { useBindings } from "../player/controls";
@@ -53,8 +55,19 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
   }
   const savedQuality = selectedQuality ?? postModule?.parseGraphicsQuality(storedQuality);
   const explicitQuality = postModule?.parseGraphicsQuality(search.get("gfx")) ?? savedQuality;
-  let automatic = !explicitQuality && !software;
-  const graphicsQuality = explicitQuality ?? automaticQuality(software, recommendation);
+  const benchmarkKey = "lisboa:benchmark:v1";
+  let cached: GameQuality | undefined;
+  try {
+    cached = postModule?.parseGraphicsQuality(localStorage.getItem(benchmarkKey));
+  } catch {
+    /* optional storage */
+  }
+  let automatic =
+    (!explicitQuality && !software) || (preferences.qualityMode === "auto" && !search.has("gfx"));
+  const graphicsQuality =
+    explicitQuality ??
+    (software ? undefined : cached) ??
+    automaticQuality(software, recommendation);
   const post = postModule?.createLisbonPost(renderer, scene, camera, graphicsQuality);
   if (post) world?.setPreset(post.quality);
   if (post)
@@ -97,6 +110,58 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
     scaleController.reset();
     adaptiveRenderScale = 1;
     resize();
+  }
+  let benchmarking = false;
+  let syncSun: (quality: GameQuality) => void = () => {};
+  async function benchmark(manual: boolean) {
+    if (
+      benchmarking ||
+      !post ||
+      software ||
+      (!manual && (!automatic || cached || search.has("qa")))
+    )
+      return;
+    benchmarking = true;
+    const cover = document.querySelector<HTMLElement>("#loading-shell");
+    const status = document.querySelector<HTMLElement>("#loading");
+    const hidden = cover?.hidden;
+    const previous = status?.textContent;
+    const original = post.quality;
+    if (cover) cover.hidden = false;
+    if (status)
+      status.textContent = translate(shell?.language ?? preferences.language, "benchmarking");
+    try {
+      const result = await benchmarkGraphics(
+        runtime,
+        (id) => {
+          setGraphicsQuality(id);
+        },
+        () => {
+          const env = world?.environment?.update(runtime.clock.state, camera);
+          syncSun(post.quality);
+          post.render(env?.night ?? 0, env?.wetness ?? 0);
+        },
+      );
+      automatic = true;
+      setGraphicsQuality(result.preset);
+      syncSun(result.preset);
+      shell?.displayQuality(result.preset, manual, "auto");
+      if (graphicsMode) graphicsMode.value = result.preset;
+      game.dataset.benchmark = result.preset;
+      try {
+        localStorage.setItem(benchmarkKey, result.preset);
+      } catch {
+        /* optional storage */
+      }
+    } catch (error) {
+      setGraphicsQuality(original);
+      syncSun(original);
+      console.warn("Graphics benchmark failed", error);
+    } finally {
+      if (cover) cover.hidden = Boolean(hidden);
+      if (status) status.textContent = previous ?? "";
+      benchmarking = false;
+    }
   }
   function applyGameSettings(settings: GameSettings) {
     const { language } = settings;
@@ -193,8 +258,11 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
         setGamePaused(paused);
         keys.clear();
       },
+      onBenchmark() {
+        void benchmark(true);
+      },
       onSettings(settings, field) {
-        if (field === "quality") automatic = false;
+        if (field === "quality" || settings.qualityMode === "custom") automatic = false;
         applyGameSettings(settings);
       },
       closeMap() {
@@ -298,6 +366,13 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
     onboarding,
     adapt,
     preparePhotoCapture,
+    get benchmarking() {
+      return benchmarking;
+    },
+    firstBenchmark(sync: (quality: GameQuality) => void) {
+      syncSun = sync;
+      return benchmark(false);
+    },
     get renderScale() {
       return renderScale;
     },

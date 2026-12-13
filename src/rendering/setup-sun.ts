@@ -25,3 +25,32 @@ export function setupSun(
     });
   return cascadedSun;
 }
+
+/** One shadow rig covers game rendering, hidden warm-up and benchmark renders. */
+export function createSunController(runtime: GameRuntime, initial: ResolvedPreset) {
+  let quality = initial;
+  let rig = setupSun(runtime, quality);
+  let frames = 0;
+  const { world, renderer } = runtime;
+  function update(next: ResolvedPreset) {
+    if (quality !== next) {
+      rig?.dispose();
+      quality = next;
+      rig = setupSun(runtime, quality);
+      frames = 0;
+    }
+    if (!rig || !world?.environment) return;
+    const sun = world.environment.sunLight;
+    if (rig.update(world.environment.state.sunDirection, sun.color, sun.intensity, world.revision))
+      renderer.shadowMap.needsUpdate = true;
+    sun.intensity = 0;
+    sun.castShadow = false;
+    if (++frames % 30 === 0) rig.updateFrustums();
+  }
+  return {
+    update,
+    get active() {
+      return !!rig;
+    },
+  };
+}

@@ -72,3 +72,26 @@ describe("LISBOA controls and preferences", () => {
     expect(gamepad.read(buttons(15), [0, 0])).toEqual(["more"]);
   });
 });
+
+it("persists a custom base preset without discarding unrelated options", () => {
+  const record = readPreferences(
+    JSON.stringify({
+      quality: "cinematic",
+      qualityMode: "custom",
+      renderScale: 0.83,
+      brightness: 1.1,
+    }),
+  );
+  expect(record.settings).toMatchObject({
+    quality: "high",
+    qualityMode: "custom",
+    renderScale: 0.83,
+    brightness: 1.1,
+  });
+  expect(
+    readPreferences('{"quality":"high","qualityMode":"invalid"}').settings.qualityMode,
+  ).toBeUndefined();
+  expect(readPreferences('{"quality":"low","qualityMode":"auto"}').settings.qualityMode).toBe(
+    "auto",
+  );
+});
