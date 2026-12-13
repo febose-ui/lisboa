@@ -19,3 +19,10 @@ export function edgeMotion(
   roi: readonly [number, number, number, number],
   options?: { minGradient?: number; minRatio?: number },
 ): EdgeMotion;
+export function bandDifference(
+  first: ArrayLike<number>,
+  second: ArrayLike<number>,
+  width: number,
+  height: number,
+  roi: readonly [number, number, number, number],
+): { worstRow: number; worstRowY: number; p99: number; mean: number };

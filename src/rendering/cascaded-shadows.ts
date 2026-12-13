@@ -52,6 +52,9 @@ export function createCascadedSunShadows(options: CascadedSunOptions) {
     farM: options.distanceM,
     lambda: CASCADE_SPLIT_LAMBDA,
   });
+  // QA moves the split distances to sweep each cascade boundary over a fixed
+  // view, the way a forward drive sweeps it over the ground.
+  let splitScale = 1;
   const csm = new CSM({
     camera: options.camera,
     parent: options.scene,
@@ -61,7 +64,8 @@ export function createCascadedSunShadows(options: CascadedSunOptions) {
     mode: "custom",
     customSplitsCallback(count, _near, far, breaks) {
       breaks.length = 0;
-      for (let index = 1; index <= count; index++) breaks.push((splits[index] ?? far) / far);
+      for (let index = 1; index <= count; index++)
+        breaks.push(index === count ? 1 : Math.min(1, ((splits[index] ?? far) * splitScale) / far));
     },
     lightNear: 1,
     lightFar: 2600,
@@ -152,6 +156,13 @@ export function createCascadedSunShadows(options: CascadedSunOptions) {
     },
     updateFrustums() {
       csm.updateFrustums();
+    },
+    /** QA: scale the inner split distances (1 = shipped) and redraw every cascade. */
+    setSplitScale(scale: number) {
+      splitScale = Math.max(0.25, Math.min(4, scale));
+      csm.updateFrustums();
+      frame = 0;
+      return csm.breaks.map((value) => +(value * options.distanceM).toFixed(2));
     },
     get cascadeCount() {
       return csm.cascades;

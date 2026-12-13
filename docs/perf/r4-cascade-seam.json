@@ -1,0 +1,97 @@
+{
+  "command": "node tools/visual/cascade-seam.mjs .cache/dist-cur",
+  "browser": "Chromium 159.0.8154.6, ANGLE Metal",
+  "preset": "high",
+  "resolution": "1920x1080",
+  "view": {
+    "start": {
+      "x": -107,
+      "z": -352
+    },
+    "eyeHeightM": 1.3,
+    "hour": 15,
+    "weather": "clear"
+  },
+  "roi": [
+    0,
+    560,
+    1920,
+    520
+  ],
+  "shippedSplitsM": [
+    19.39,
+    44.14,
+    117.29,
+    620
+  ],
+  "limitRowLevels": 2,
+  "noiseFloor": {
+    "scale": 1,
+    "splitsM": [
+      19.39,
+      44.14,
+      117.29,
+      620
+    ],
+    "worstRowLevels": 0.075,
+    "worstRowY": 777,
+    "p99Levels": 0.72,
+    "meanLevels": 0.058
+  },
+  "moved": [
+    {
+      "scale": 0.85,
+      "splitsM": [
+        16.48,
+        37.51,
+        99.7,
+        620
+      ],
+      "worstRowLevels": 1.336,
+      "worstRowY": 825,
+      "p99Levels": 2.14,
+      "meanLevels": 0.19
+    },
+    {
+      "scale": 0.92,
+      "splitsM": [
+        17.84,
+        40.6,
+        107.91,
+        620
+      ],
+      "worstRowLevels": 1.511,
+      "worstRowY": 825,
+      "p99Levels": 2,
+      "meanLevels": 0.187
+    },
+    {
+      "scale": 1.08,
+      "splitsM": [
+        20.94,
+        47.67,
+        126.67,
+        620
+      ],
+      "worstRowLevels": 1.395,
+      "worstRowY": 825,
+      "p99Levels": 2.14,
+      "meanLevels": 0.231
+    },
+    {
+      "scale": 1.15,
+      "splitsM": [
+        22.3,
+        50.76,
+        134.88,
+        620
+      ],
+      "worstRowLevels": 1.559,
+      "worstRowY": 825,
+      "p99Levels": 2.21,
+      "meanLevels": 0.237
+    }
+  ],
+  "errors": [],
+  "pass": true
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Matrix4, PerspectiveCamera } from "three";
-import { edgeMotion, panTransform } from "./swim-math.mjs";
+import { bandDifference, edgeMotion, panTransform } from "./swim-math.mjs";
 
 const W = 64;
 const H = 48;
@@ -45,5 +45,15 @@ describe("shadow swimming metric", () => {
   it("ignores low-contrast texture edges", () => {
     const texture = new Float32Array(W * H).map((_, i) => 100 + ((i % W) % 4 < 2 ? 12 : 0));
     expect(edgeMotion(texture, texture, W, H, IDENTITY, [0, 0, W, H]).edges).toBe(0);
+  });
+
+  it("finds a seam band between two renders of one view", () => {
+    const base = shadowEdge(30);
+    const seam = Float32Array.from(base, (v, i) => (Math.floor(i / W) === 20 ? v + 8 : v));
+    const same = bandDifference(base, base, W, H, [0, 0, W, H]);
+    expect(same.worstRow).toBe(0);
+    const band = bandDifference(base, seam, W, H, [0, 0, W, H]);
+    expect(band.worstRow).toBeCloseTo(8, 6);
+    expect(band.worstRowY).toBe(20);
   });
 });

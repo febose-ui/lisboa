@@ -116,3 +116,35 @@ export function edgeMotion(first, second, width, height, transform, roi, options
     max: flows.length ? flows[flows.length - 1] : 0,
   };
 }
+
+/**
+ * Frame difference between two renders of one fixed view, summarised the way
+ * a seam shows: as a horizontal band. Returns the worst row mean of |A − B|
+ * (in 8-bit luma levels) and the 99th percentile pixel difference. Must stay
+ * self-contained: it is serialised with toString().
+ */
+export function bandDifference(first, second, width, height, roi) {
+  const [rx, ry, rw, rh] = roi;
+  const all = [];
+  let worstRow = 0;
+  let worstRowY = -1;
+  for (let y = Math.max(0, ry); y < Math.min(height, ry + rh); y++) {
+    let sum = 0;
+    let count = 0;
+    for (let x = Math.max(0, rx); x < Math.min(width, rx + rw); x++) {
+      const d = Math.abs(first[y * width + x] - second[y * width + x]);
+      sum += d;
+      count++;
+      all.push(d);
+    }
+    const mean = count ? sum / count : 0;
+    if (mean > worstRow) {
+      worstRow = mean;
+      worstRowY = y;
+    }
+  }
+  all.sort((a, b) => a - b);
+  const p99 = all.length ? all[Math.min(all.length - 1, Math.floor(all.length * 0.99))] : 0;
+  const mean = all.length ? all.reduce((a, b) => a + b, 0) / all.length : 0;
+  return { worstRow, worstRowY, p99, mean };
+}
