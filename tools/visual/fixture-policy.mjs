@@ -1,3 +1,7 @@
+export function fixtureViews(views, historical) {
+  return historical ? views.filter((view) => !view.sinceR15) : views;
+}
+
 /** Validate the candidate before writing any baseline, and verify the same
  * invariant again when loading it in a different checkout. */
 export function fixtureFailures(manifest, files, views, preset, viewport) {

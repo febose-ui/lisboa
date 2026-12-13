@@ -46,8 +46,8 @@ await build({
       name: "lisboa-original-visual-reference",
       enforce: "pre",
       load(id) {
-        const path = relative(process.cwd(), id);
-        if (!path.startsWith("src/") || !path.endsWith(".ts")) return null;
+        const path = relative(process.cwd(), id.split("?")[0]);
+        if (!path.startsWith("src/") || !/\.(ts|css)$/.test(path)) return null;
         if (!paths.has(path)) throw Error("Reference requested a later module " + path);
         if (!changed.has(path) && !overrides[path]) return null;
         let source = git("show", revision + ":" + path);

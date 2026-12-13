@@ -1,3 +1,4 @@
+import { fixtureViews } from "./fixture-policy.mjs";
 // Reconstruct full-size R0 candidates without replacing any approved images.
 // Usage: LISBOA_PORT=5291 node tools/visual/reference.mjs high low medium ultra
 import { spawn } from "node:child_process";
@@ -10,7 +11,7 @@ import {
   previewServerOptions,
 } from "../local-preview.mjs";
 
-const originalViews = views.filter((view) => !view.sinceR15).map((view) => view.name);
+const originalViews = fixtureViews(views, true).map((view) => view.name);
 const presets = process.argv.slice(2);
 const supported = ["low", "medium", "high", "ultra"];
 if (presets.some((preset) => !supported.includes(preset))) throw Error("Unknown preset");

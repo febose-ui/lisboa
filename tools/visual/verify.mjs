@@ -64,16 +64,12 @@ await localGame(
         failures.push(preset + " capture " + error.message);
         continue;
       }
-      const currentBaseline = join(baselineRoot, preset);
-      const originalBaseline = join(".cache/blessed/r0", preset);
-      const baseline = existsSync(join(currentBaseline, "capture.json"))
-        ? currentBaseline
-        : originalBaseline;
+      const baseline = join(baselineRoot, preset);
       const compareOut = join(outRoot, preset + "-compare");
       try {
         if (!existsSync(baseline))
           throw new Error(
-            `Missing blessed baseline ${baseline}; run tools/visual/reference.mjs and review before blessing`,
+            `Missing blessed baseline ${baseline}; review the current preset capture before blessing`,
           );
 
         const fixture = JSON.parse(await readFile(join(baseline, "capture.json"), "utf8"));

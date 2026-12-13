@@ -1,9 +1,18 @@
-import { fixtureFailures } from "./fixture-policy.mjs";
-// Bless a capture directory as the new visual baseline. PNG captures are
+import { fixtureFailures, fixtureViews } from "./fixture-policy.mjs";
+// Bless a capture directory as the new visual baseline. Scene captures are
 // transcoded once to quality JPEG so the regression fixture stays reviewable
 // in Git without committing hundreds of megabytes of lossless screenshots:
 //   node tools/visual/bless.mjs <candidate-dir> <baseline-dir> [--quality=0.85]
-import { mkdir, readdir, readFile, writeFile, rm, rename, mkdtemp } from "node:fs/promises";
+import {
+  copyFile,
+  mkdir,
+  readdir,
+  readFile,
+  writeFile,
+  rm,
+  rename,
+  mkdtemp,
+} from "node:fs/promises";
 import { join, dirname, resolve, sep } from "node:path";
 import { chromium } from "@playwright/test";
 
@@ -23,12 +32,17 @@ if (source.startsWith(dest) || dest.startsWith(source))
   throw Error("Candidate and fixture must be separate directories");
 const metrics = await readFile(join(candidate, "capture.json"), "utf8");
 const manifest = JSON.parse(metrics);
-const views = JSON.parse(await readFile(new URL("views.json", import.meta.url), "utf8"));
+const catalogue = JSON.parse(await readFile(new URL("views.json", import.meta.url), "utf8"));
 const budgets = JSON.parse(
   await readFile(new URL("../perf/budgets.json", import.meta.url), "utf8"),
 );
 const viewport = budgets.visualCapture.presets[manifest.preset]?.viewport;
 if (!viewport) throw Error("Unknown preset");
+const historical = process.argv.includes("--historical");
+if (historical !== (resolve(baseline) === resolve(".cache/blessed/r0", manifest.preset)))
+  throw Error("Use --historical exclusively with .cache/blessed/r0/<preset>");
+const views = fixtureViews(catalogue, historical);
+const ui = new Set(views.filter((view) => view.kind === "ui").map((view) => view.name + ".png"));
 await mkdir(dirname(baseline), { recursive: true });
 const files = (await readdir(candidate)).filter((name) => name.endsWith(".png")).sort();
 const failures = fixtureFailures(manifest, files, views, manifest.preset, viewport);
@@ -51,6 +65,10 @@ try {
   const page = await browser.newPage();
   await page.goto("about:blank");
   for (const name of files) {
+    if (ui.has(name)) {
+      await copyFile(join(candidate, name), join(staging, name));
+      continue;
+    }
     const data = await readFile(join(candidate, name), "base64");
     const jpeg = await page.evaluate(
       async ({ data, quality }) => {

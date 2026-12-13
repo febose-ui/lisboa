@@ -189,3 +189,12 @@ from 20f76d2. The header duplicates the title and is oversized on phones.
 The long faded control strip is unreadable over stone, the radar attribution
 is tiny, and the empty cash display distracts from the action. The noticeboard
 prompt meets the radar at the portrait size.
+
+### R7 and R8 · 2026-12-13 · Ultra review
+
+The d9f7b7c Ultra images from the four-preset verification run show broad
+areas of low contrast across the foreground paving in praca-overview and
+calcada-close. Preserve the dark border detail while distinguishing worn
+limestone from compacted gravel. Rua Augusta has strong colour separation
+but repeated cafe furniture, awnings, bottles and pastries along both
+frontages. Square windows form identical rows even on adjoining buildings.

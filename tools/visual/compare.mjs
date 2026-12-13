@@ -120,9 +120,13 @@ for (const name of names) {
       // A blessed JPEG already carries one generation of quantisation.
       // Encode the PNG side exactly once, never re-encode the fixture.
       const firstNormal =
-        beforeType === "image/jpeg" ? first.image : await normaliseCompression(first);
+        beforeType === afterType || beforeType === "image/jpeg"
+          ? first.image
+          : await normaliseCompression(first);
       const secondNormal =
-        afterType === "image/jpeg" ? second.image : await normaliseCompression(second);
+        beforeType === afterType || afterType === "image/jpeg"
+          ? second.image
+          : await normaliseCompression(second);
       const metrics = api.compareVisual(
         downsample(firstNormal, first.canvas.width, first.canvas.height),
         downsample(secondNormal, second.canvas.width, second.canvas.height),

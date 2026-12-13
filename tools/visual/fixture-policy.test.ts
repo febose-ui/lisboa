@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { fixtureFailures, regressionLimits } from "./fixture-policy.mjs";
+import { fixtureViews, fixtureFailures, regressionLimits } from "./fixture-policy.mjs";
 const views = [{ name: "a" }, { name: "b" }];
 const report = {
   preset: "high",
@@ -55,4 +55,19 @@ it("caps differences at double measured noise and requires an override explanati
     ).changedPixelRatioMax,
   ).toBe(0.02);
   expect(() => regressionLimits({}, "a")).toThrow();
+});
+
+it("keeps historical references separate from the current gate", () => {
+  const catalogue = [...views, { name: "camera", sinceR15: true }];
+  expect(fixtureViews(catalogue, true)).toEqual(views);
+  expect(fixtureViews(catalogue, false)).toEqual(catalogue);
+  expect(
+    fixtureFailures(
+      report,
+      ["a.png", "b.jpg"],
+      fixtureViews(catalogue, false),
+      "high",
+      "1920x1080",
+    ),
+  ).toHaveLength(3);
 });

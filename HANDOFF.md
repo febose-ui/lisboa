@@ -475,3 +475,14 @@ or armour value. Both remain open design constraints.
 At d9f7b7c on the same host, `npm test -- --maxWorkers=2` passed 1,284 tests
 with one skipped. `LISBOA_PORT=5291 LISBOA_E2E_METAL=1 npm run test:e2e`
 passed all 11 Chromium specs using the configured per-spec viewports.
+
+### R0.7 · 2026-12-13 · Reference isolation
+
+`LISBOA_PORT=5291 node tools/visual/reference.mjs high low medium ultra`
+reconstructs the historical catalogue from 5a7779a including its CSS. After
+review, archive a preset with
+`node tools/visual/bless.mjs .cache/reference/high .cache/blessed/r0/high --historical`.
+The historical catalogue predates the new settings views. Verification
+requires complete current approvals under `.cache/blessed/current/<preset>`.
+Keep UI PNGs lossless when comparing. Scene JPEG comparisons encode only
+the PNG side to match the fixture.
