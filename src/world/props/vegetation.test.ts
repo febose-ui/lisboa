@@ -276,9 +276,11 @@ describe("tree geometry structure", () => {
         geometry.dispose();
         return triangles;
       });
-      // Full detail must afford a grove of forty-odd near trees per tile;
+      // Full detail must afford a grove of forty-odd near trees per tile; the
+      // 1,100-triangle ceiling buys extra alpha foliage cards while remaining
+      // below 45k triangles for a dense forty-tree near-field.
       // far detail fills every other tile inside the half-kilometre stream.
-      expect(cost[0]!).toBeLessThanOrEqual(1050);
+      expect(cost[0]!).toBeLessThanOrEqual(1100);
       expect(cost[1]!).toBeLessThanOrEqual(760);
       expect(cost[2]!).toBeLessThanOrEqual(420);
       expect(cost[0]!).toBeGreaterThan(cost[1]!);

@@ -70,7 +70,7 @@ const MODELS: Record<TreeSpecies, SpeciesModel> = {
   "stone-pine": {
     bark: "#7d5f4a",
     foliage: ["#5f7350", "#687d58", "#55694a", "#71835e"],
-    trunkRadius: 0.44,
+    trunkRadius: 0.34,
     trunkHeight: 8.6,
     bareTrunk: 0.66,
     scaffolds: 5,
@@ -87,7 +87,7 @@ const MODELS: Record<TreeSpecies, SpeciesModel> = {
   eucalyptus: {
     bark: "#a99c8b",
     foliage: ["#718a72", "#687f68", "#7c957b", "#5e7462"],
-    trunkRadius: 0.34,
+    trunkRadius: 0.25,
     trunkHeight: 11.4,
     bareTrunk: 0.48,
     scaffolds: 6,
@@ -103,8 +103,8 @@ const MODELS: Record<TreeSpecies, SpeciesModel> = {
   // Generic street broadleaf (plane/hackberry-like): low fork, rounded crown.
   broadleaf: {
     bark: "#7d7060",
-    foliage: ["#5f7347", "#6b7f50", "#52653e", "#748657"],
-    trunkRadius: 0.36,
+    foliage: ["#687a50", "#768858", "#5d704a", "#829164"],
+    trunkRadius: 0.23,
     trunkHeight: 5.7,
     bareTrunk: 0.42,
     scaffolds: 5,
@@ -121,7 +121,7 @@ const MODELS: Record<TreeSpecies, SpeciesModel> = {
   jacaranda: {
     bark: "#7e7060",
     foliage: ["#728b55", "#7f985e", "#667f4d", "#9184bd", "#a091c9"],
-    trunkRadius: 0.34,
+    trunkRadius: 0.24,
     trunkHeight: 6.2,
     bareTrunk: 0.4,
     scaffolds: 6,
@@ -355,10 +355,16 @@ export function treeSkeleton(species: TreeSpecies, lod: 0 | 1 | 2): TreeSkeleton
   // Street broadleaf crowns are pruned into one continuous mass in Lisbon.
   // Add a noisy inner shell spanning the scaffold tips; the smaller tip bunches
   // and alpha cards then break its rim instead of floating as separate balls.
-  if (species === "broadleaf") {
+  if (species === "broadleaf" || species === "jacaranda") {
+    const width = species === "jacaranda" ? 0.96 : 0.9;
+    const height = species === "jacaranda" ? 0.58 : 0.68;
     clumps.push({
       centre: [trunkTop[0], crownY + model.clump[1] * 0.1, trunkTop[2]],
-      radii: [model.spread * 0.86, model.spread * model.flatten * 0.64, model.spread * 0.78],
+      radii: [
+        model.spread * width,
+        model.spread * model.flatten * height,
+        model.spread * (width - 0.08),
+      ],
       seed: model.seed * 23 + 5,
       major: true,
     });
@@ -505,9 +511,9 @@ export function treeGeometry(species: TreeSpecies, lod: 0 | 1 | 2): THREE.Buffer
         .set(color)
         .multiplyScalar(
           slot === 1
-            ? 0.44 + sunFacing * 0.38 + sparkle
+            ? 0.54 + sunFacing * 0.4 + sparkle
             : slot
-              ? 0.82 + sunFacing * 0.34 + sparkle
+              ? 0.88 + sunFacing * 0.32 + sparkle
               : 1,
         );
       veneer.toArray(colors, i * 3);
@@ -548,10 +554,10 @@ export function treeGeometry(species: TreeSpecies, lod: 0 | 1 | 2): THREE.Buffer
   // of noise clump the surface instead of rippling it evenly.
   const sphereDetail =
     lod === 0 ? ([7, 5] as const) : lod === 1 ? ([6, 4] as const) : ([5, 4] as const);
-  const cardCounts = lod === 0 ? 10 : lod === 1 ? 6 : 5;
+  const cardCounts = lod === 0 ? 11 : lod === 1 ? 6 : 5;
   // The displaced core is only the shaded interior mass; the pom-pom cards
   // carry the surface, so the skin can sit well inside the foliage shell.
-  const coreShrink = lod === 2 ? 0.6 : lod === 1 ? 0.68 : 0.72;
+  const coreShrink = lod === 2 ? 0.6 : lod === 1 ? 0.66 : 0.7;
   skeleton.clumps.forEach((clump, clumpIndex) => {
     const [cx, cy, cz] = clump.centre;
     const [rx, ry, rz] = clump.radii;
