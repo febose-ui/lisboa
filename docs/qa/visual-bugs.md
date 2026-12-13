@@ -65,3 +65,13 @@ is uniformly blue even in recesses. Alfama has a sharp discontinuity between
 dark tree crowns and bright paving, with no distinct trunk shadow. The Graça
 roofscape dissolves into a narrow grey band and many roof planes have the same
 flat membrane. The original scene screenshots also contain the HUD.
+
+## 2026-12-13 · R0 Low and R4 shadow inspection
+
+The Low run still carried the car into Santa Luzia, where the dashboard
+occluded the lookout. Tree-close faced a patterned exterior wall. The new
+walking restart and tree coordinates need a clean repeat. The tram at Graça
+is visible, though the roof and windscreen are plain boxes. The wheel has
+a clear silhouette, but a very dark ungrounded tyre. The Praça crowd appears
+to stand above the paving. Rua Augusta's arcade shadow has a hard boundary
+even far from the caster.

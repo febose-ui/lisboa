@@ -19,8 +19,8 @@ See [the earlier handoff](docs/handoff-gta-lisbon.md) and `git log --oneline 280
 | R0    | Metrics and baselines      | in progress |
 | R1    | GPU profiler               | in progress |
 | R2    | Graphics settings          | in progress |
-| R3    | Lighting                   | todo        |
-| R4    | Shadows                    | todo        |
+| R3    | Lighting                   | in progress |
+| R4    | Shadows                    | in progress |
 | R5    | Sky and weather            | todo        |
 | R6    | Tagus                      | todo        |
 | R7    | Materials                  | todo        |
@@ -65,3 +65,26 @@ views. The rear and three-quarter views overlap a separate GPU probe and
 must be remeasured. See docs/perf/r0-high-audit.json and the high-contact
 sheet under docs/screenshots/rev/R0/baseline. Do not bless this exploratory
 run. The camera fixes are described in docs/qa/visual-bugs.md.
+
+### R0 Low audit · 2026-12-13
+
+Apple M4, Chromium 159.0.8154.6 ANGLE Metal, Low 1440×900 DPR 1.
+Production snapshot 5a7779a with 7f8e24b capture tooling under localGame.
+`LISBOA_PORT=5291 node tools/visual/capture.mjs .cache/r0/low --preset=low`
+returned 68 views without a browser error or texture issue. See
+docs/perf/r0-low-audit.json. The command
+`npm run perf:validate-capture -- .cache/r0/low/capture.json` rejected
+Praça at 849,076 triangles per frame and mission-card at 266.7 ms max.
+The latter overlapped high machine load. Neither result is excluded.
+Incorrect subjects are logged in docs/qa/visual-bugs.md.
+
+## R1–R3 implementation notes · 2026-12-13
+
+The profiling and graphics changes are under test while the original
+production snapshot is being measured. The timer pool in src/rendering/gpu-timer.ts
+samples independent totals because subpass intervals on Metal can overlap.
+tools/perf/profile-report.mjs checks for hardware samples. The benchmark,
+preset migration and scaling controller live under src/game. The latest
+lighting work uses src/game/eye-adaptation.ts, src/rendering/sky-irradiance.ts
+and src/rendering/indirect-occlusion.ts. Per-preset GPU measurements and
+image comparison remain open. No phase is signed off.
