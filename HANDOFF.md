@@ -166,3 +166,28 @@ On this build `npm run build` completed the Vite step in 8.87 s.
 1,154 passed and one skipped. `LISBOA_PORT=5291 npm run smoke` recorded
 442 frames in 30 s without console or page errors in the default fixture.
 These checks do not certify the full city or the performance gate.
+
+## 2026-12-13 · Reference reproduction
+
+The full-size regression set lives under `.cache/blessed/r0/<preset>`.
+Keep the source of each fixture independent from the current renderer.
+Run `LISBOA_PORT=5291 node tools/visual/reference.mjs` to reconstruct
+candidates from the original renderer and capture controls. Inspect the
+images in `.cache/reference/<preset>` before running
+`node tools/visual/bless.mjs .cache/reference/<preset> .cache/blessed/r0/<preset>`
+for each approved preset. Verification never creates or replaces fixtures.
+The committed sheets are for review only. The original audits remain separate.
+
+## 2026-12-13 · River visibility and repeatability
+
+Apple M4, Chromium 159.0.8154.6 ANGLE Metal, High, 1920×1080 at DPR 1,
+1152×648 internal. After `npm run build` at e4af476 and 259aaad,
+`LISBOA_PORT=5291 node .cache/serial.mjs dist .cache/occ high car-night-rain,rua-augusta-night,bairro-alto-night,night-river,praca-overview`
+(output .cache/lights for the earlier run) gave mean draw counts of
+319→265, 287→250, 255→201, 155→155 and 356→296 respectively.
+The river query avoids hidden mirror renders. GPU totals did not
+demonstrate a corresponding improvement. Ferry motion still varied.
+At 22a284d, repeating the night river capture with the frozen clock and
+`node tools/visual/compare.mjs .cache/tide-pair .cache/tideB/high .cache/tide-diff`
+gave luma correlation 0.99347286, mean absolute luma difference 0.67451
+and changed fraction 0.000007716. This is a repeatability check only.

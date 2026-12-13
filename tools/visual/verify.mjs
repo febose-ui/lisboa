@@ -59,12 +59,12 @@ await localGame(
         failures.push(preset + " capture " + error.message);
         continue;
       }
-      const baseline = join("docs/screenshots/rev/R0/baseline", preset);
+      const baseline = join(".cache/blessed/r0", preset);
       const compareOut = join(outRoot, preset + "-compare");
       try {
         if (!existsSync(baseline))
           throw new Error(
-            `Missing blessed baseline ${baseline}; run npm run vis:bless intentionally first`,
+            `Missing blessed baseline ${baseline}; run tools/visual/reference.mjs and review before blessing`,
           );
 
         await run(process.execPath, ["tools/visual/compare.mjs", baseline, captureOut, compareOut]);
