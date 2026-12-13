@@ -112,6 +112,7 @@ async function measure(page, presetName) {
       rendererFrame: renderer.render ?? {},
       passes: renderer.passes,
       profile: renderer.profile,
+      cpuWorkMs: window.__lisboaQA.cpuSummary?.(),
       wetness: renderer.wetness,
       quality: game?.dataset.graphics,
       expectedQuality,

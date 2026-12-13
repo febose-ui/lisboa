@@ -104,7 +104,12 @@ export function installQA(
     },
     /** Renderer memory, program and render-pass counters for performance captures. */
     resetProfile() {
-      renderProfile(renderer)?.gpu.reset();
+      const profiler = renderProfile(renderer);
+      profiler?.gpu.reset();
+      profiler?.cpuProfile.reset();
+    },
+    cpuSummary() {
+      return renderProfile(renderer)?.cpuProfile.summary();
     },
     rendererInfo() {
       return {

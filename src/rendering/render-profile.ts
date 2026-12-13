@@ -3,16 +3,17 @@ import type { Camera, WebGLRenderer, DirectionalLight } from "three";
 import type { Pass } from "three/examples/jsm/postprocessing/Pass.js";
 import { GpuTimer } from "./gpu-timer";
 
-type Stage = "simulation" | "streaming" | "animation" | "submit";
+import { CpuProfile, type CpuStage } from "./cpu-profile";
 const profiles = new WeakMap<WebGLRenderer, RenderProfile>();
 export function renderProfile(renderer: WebGLRenderer) {
   return profiles.get(renderer);
 }
 
 export class RenderProfile {
+  readonly cpuProfile = new CpuProfile();
   readonly gpu: GpuTimer;
   private readonly textures: ReturnType<typeof trackTextureMemory>;
-  private readonly cpu = { simulation: 0, streaming: 0, animation: 0, submit: 0 };
+  private readonly cpu = { simulation: 0, streaming: 0, animation: 0, submit: 0, telemetry: 0 };
   private started = 0;
   private frame = 0;
   private inScene = false;
@@ -58,10 +59,11 @@ export class RenderProfile {
   start() {
     this.started = performance.now();
   }
-  mark(stage: Stage) {
+  mark(stage: CpuStage) {
     const now = performance.now();
     this.cpu[stage] = now - this.started;
     this.started = now;
+    if (stage === "telemetry") this.cpuProfile.record(this.cpu);
   }
   begin() {
     // A prime cadence samples all phases of the shadow update cycle.

@@ -1134,11 +1134,10 @@ async function boot() {
       if (loadingShell) loadingShell.hidden = true;
       shell?.onFirstFrame();
     }
+    profile?.mark("telemetry");
   }
 
-  // Warm the shader and shadow depth programs while the loading screen still
-  // covers the canvas. Streaming materials are shared, so compiling the spawn
-  // neighbourhood also prepares most later tiles and avoids teleport hitches.
+  // Warm shared streaming materials and shadow programs under the loading shell.
   if (real && !runtime.software) {
     loadingStage(94, "Compiling shaders…", "A compilar shaders…");
     sunController.update(post?.quality ?? "medium");
