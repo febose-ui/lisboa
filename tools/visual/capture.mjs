@@ -355,7 +355,15 @@ try {
     for (const issue of stats.texturePolicyIssues)
       errors.push(`${view.name}: texture policy ${JSON.stringify(issue)}`);
     const target = view.target === "page" ? page : canvas;
-    await target.screenshot({ path: join(output, `${view.name}.png`) });
+    // Locator screenshots include DOM painted over the WebGL canvas. Suppress
+    // siblings only during scene readback and preserve the layout and clock.
+    await target.screenshot({
+      path: join(output, `${view.name}.png`),
+      style:
+        view.kind === "scene"
+          ? "#game > :not(canvas[aria-label='Lisbon in 3D']) { visibility:hidden !important }"
+          : undefined,
+    });
     rows.push({ name: view.name, target: view.target ?? "canvas", camera, ...stats });
     console.log(view.name, JSON.stringify(stats));
   }
