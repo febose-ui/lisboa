@@ -68,13 +68,13 @@
   {
     "name": "calcada-close",
     "kind": "scene",
-    "x": -8,
-    "z": 30,
+    "x": 24,
+    "z": 18,
     "heading": 0.1,
     "hour": 15,
     "weather": "clear",
-    "eye": [-8, 1.35, 30],
-    "look": [-7.2, 0.05, 25]
+    "eye": [24, 1.25, 12.8],
+    "look": [24.15, 0.04, 7.8]
   },
   {
     "name": "chiado-street",
