@@ -27,6 +27,7 @@ import { createDisplay } from "./game/display";
 import { createDrivingView } from "./game/camera-clearance";
 import { createGameCamera } from "./game/game-camera";
 import { createPhotoMode } from "./game/photo-mode";
+import { cascadedShadowPreset, createCascadedSunShadows } from "./rendering/cascaded-shadows";
 import { createStreetAudio } from "./game/street-audio";
 import "./ui/design/fonts.css";
 import "./ui/design/tokens.css";
@@ -198,6 +199,18 @@ async function boot() {
         },
       })
     : undefined;
+  const cascadedSun =
+    real && world?.environment && renderer.shadowMap.enabled
+      ? createCascadedSunShadows({
+          scene,
+          camera,
+          ...cascadedShadowPreset(post?.quality ?? "balanced"),
+        })
+      : undefined;
+  if (cascadedSun && world?.environment) {
+    world.environment.sunLight.castShadow = false;
+    world.environment.sunLight.intensity = 0;
+  }
   const pressed = (code: string) => Number(keys.has(code));
   let cabView = false;
   let locationTimer = 0;
@@ -1014,6 +1027,19 @@ async function boot() {
       time!.textContent = `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
     }
     const environment = world?.environment?.update(clock.state, camera);
+    if (cascadedSun && world?.environment && environment) {
+      const sun = world.environment.sunLight;
+      const refresh = cascadedSun.update(
+        environment.sunDirection,
+        sun.color,
+        sun.intensity,
+        world.revision,
+      );
+      sun.intensity = 0;
+      sun.castShadow = false;
+      if (refresh) renderer.shadowMap.needsUpdate = true;
+      if (frames % 30 === 0) cascadedSun.updateFrustums();
+    }
     const details = world?.details?.update(environment?.daylight ?? 1);
     const windowGlow = world?.updateBuildingLight(
       environment?.daylight ?? 1,
@@ -1022,6 +1048,7 @@ async function boot() {
     );
     if (
       renderer.shadowMap.enabled &&
+      !cascadedSun &&
       world &&
       now - lastShadowUpdateAt > 32 &&
       (world.shadowRevision !== lastShadowRevision ||
