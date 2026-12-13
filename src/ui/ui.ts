@@ -28,6 +28,7 @@ import {
 } from "./phone/phone";
 import { renderCredits, renderMapSettings } from "./settings/map-sheet";
 import { buildHud } from "./hud/overlay-dom";
+import { gpsCardText } from "./hud/gps-card";
 import { buildMapPanel } from "./map/panel-dom";
 import { buildPhoneShell } from "./phone/shell";
 import { buildPauseDialog } from "./pause/dialog";
@@ -40,12 +41,10 @@ import {
   routeDiagnostics,
   type RouteOptions,
   type RoutePlan,
-  type RouteStatus,
 } from "./route";
 import {
   formatClock,
   formatDistance,
-  formatDuration,
   formatMoney,
   formatSpeed,
   roadLabel,
@@ -162,13 +161,6 @@ const LEGEND_CLASSES: readonly RoadClass[] = [
   "service",
   "path",
 ];
-
-const FAILURE_KEYS: Readonly<Record<Exclude<RouteStatus, "ok">, UiStringKey>> = {
-  "no-start-position": "gpsNoPosition",
-  "start-off-network": "gpsFailedStart",
-  "goal-off-network": "gpsFailedGoal",
-  unreachable: "gpsFailedUnreachable",
-};
 
 export function mountMapUi(options: MapUiOptions): MapUiHandle {
   const graph = options.roadGraph;
@@ -405,50 +397,23 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
     const missionEmpty = mission ? "false" : "true";
     if (missionCard.dataset.empty !== missionEmpty) missionCard.dataset.empty = missionEmpty;
 
-    const gpsStatus = !route ? "idle" : route.status === "ok" ? "active" : "failed";
-    if (gpsCard.dataset.status !== gpsStatus) gpsCard.dataset.status = gpsStatus;
-    if (!route) {
-      setText(gpsTitle, player ? t("gpsIdle") : t("gpsNoPosition"));
-      setText(gpsDetail, player ? t("hudHintMuted") : "");
-    } else if (route.status === "ok") {
-      const distance = formatDistance(route.distanceM, locale);
-      const duration = formatDuration(route.durationS, locale);
-      if (route.distanceM < 1) {
-        setText(gpsTitle, t("gpsArrived"));
-        setText(gpsDetail, routeLabel ? routeLabel[locale] : "");
-      } else {
-        setText(
-          gpsTitle,
-          routeLabel
-            ? t("gpsDestination", { destination: routeLabel[locale] })
-            : t("gpsSummary", { distance, duration }),
-        );
-        const arrival = formatClock(clockHours + route.durationS / 3600);
-        setText(
-          gpsDetail,
-          [
-            routeLabel ? t("gpsSummary", { distance, duration }) : "",
-            t("gpsArrival", { time: arrival }),
-          ]
-            .filter(Boolean)
-            .join(" · "),
-        );
-      }
-    } else {
-      setText(gpsTitle, t("gpsFailed"));
-      setText(gpsDetail, t(FAILURE_KEYS[route.status]));
-    }
+    const gps = gpsCardText({
+      route,
+      label: routeLabel,
+      hasPlayer: player !== null,
+      clockHours,
+      locale,
+      t,
+    });
+    if (gpsCard.dataset.status !== gps.status) gpsCard.dataset.status = gps.status;
+    setText(gpsTitle, gps.title);
+    setText(gpsDetail, gps.detail);
 
     const placeVisible = Boolean(routeLabel) && mapOpen;
     if (mapPlace.hidden !== !placeVisible) mapPlace.hidden = !placeVisible;
     const street = routeLabel?.[locale] ?? "";
     const travelHint = isMissionRoute(options.missionDestination?.());
-    setText(
-      mapPlace,
-      travelHint
-        ? `${street} · ${keyName("KeyT")} ${locale === "pt-PT" ? "Viajar" : "Travel"}`
-        : street,
-    );
+    setText(mapPlace, travelHint ? `${street} · ${keyName("KeyT")} ${t("travel")}` : street);
     updateMinimapMeta();
   }
 
