@@ -88,8 +88,8 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
       if (!event.persisted) post.dispose();
     });
   const graphicsMode = document.querySelector<HTMLSelectElement>("#graphics-mode");
-  const scaleController = createGpuScaleController();
-  let adaptiveRenderScale = 1;
+  const sceneCeiling = () => (post && !software ? GRAPHICS_PRESETS[post.quality].renderScale : 1);
+  const scaleController = createGpuScaleController(sceneCeiling());
   let frameRateCap = preferences.frameRateCap;
   const cap = () =>
     frameRateCap === "auto"
@@ -106,9 +106,8 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
     // Keep the presented canvas stable while GPU load varies. Only internal
     // scene targets change size, and the final sharpen pass reconstructs
     // their image at the user-selected output resolution.
-    const outputScale =
-      manualRenderScale * (post && !software ? GRAPHICS_PRESETS[post.quality].renderScale : 1);
-    renderScale = adaptiveRenderScale * outputScale;
+    const outputScale = manualRenderScale * sceneCeiling();
+    renderScale = manualRenderScale * scaleController.current;
     if (post && postModule) {
       const ratio =
         postModule.renderPixelRatio(
@@ -127,15 +126,14 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
         renderer.setDrawingBufferSize(width, height, ratio);
     } else renderer.setSize(width, height, false);
     post?.setRenderScale(renderScale);
-    post?.setSize(width, height, adaptiveRenderScale);
+    post?.setSize(width, height, scaleController.relativeScale);
   }
   let preparing: Promise<void> | undefined;
   function setGraphicsQuality(quality: GraphicsQuality) {
     if (!post || post.quality === quality) return;
     post.setQuality(quality);
     world?.setPreset(quality);
-    scaleController.reset();
-    adaptiveRenderScale = 1;
+    scaleController.reset(sceneCeiling());
     resize();
     // The benchmark owns its camera and draws its own warm-up frames.
     // In the settings menu, submit the new variants while input is paused.
@@ -377,6 +375,7 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
         // benefit of dropping the costly passes on a GPU-bound machine.
         post.setQuality(fallback);
         world?.setPreset(fallback);
+        scaleController.reset(sceneCeiling(), scaleController.current);
         resize();
         if (graphicsMode) graphicsMode.value = fallback;
         shell?.displayQuality(fallback, false);
@@ -386,16 +385,14 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
           // Still applies for this play session.
         }
       }
+      const priorScale = scaleController.current;
       const scale = scaleController.sample(
         cap() === 30 ? frameMs * 0.5 : frameMs,
         post.gpuMs,
         budgets.visualCapture.presets[post.quality].maxGpuMs,
         paused,
       );
-      if (scale !== adaptiveRenderScale) {
-        adaptiveRenderScale = scale;
-        resize();
-      }
+      if (scale !== priorScale) resize();
     }
   }
   function preparePhotoCapture(scale = 1) {
@@ -417,7 +414,7 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
     return () => {
       renderer.setPixelRatio(previousRatio);
       post.setRenderScale(renderScale);
-      post.setSize(width, height, adaptiveRenderScale);
+      post.setSize(width, height, scaleController.relativeScale);
     };
   }
   return {

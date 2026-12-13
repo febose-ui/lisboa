@@ -71,3 +71,21 @@ it("restores resolution only after several calm pacing windows", () => {
   for (let i = 0; i < Math.ceil(1100 / 16.7); i++) controller.sample(16.7, null, 9);
   expect(controller.sample(16.7, null, 9)).toBe(1);
 });
+
+it("steps in absolute five percent increments, without multiplying the floor by the preset", () => {
+  const controller = createGpuScaleController(0.8);
+  expect(controller.current).toBe(0.8);
+  expect(controller.relativeScale).toBe(1);
+  for (let i = 0; i < 11; i++) controller.sample(16.7, 18, 14);
+  expect(controller.current).toBe(0.75);
+  for (let i = 0; i < 110; i++) controller.sample(16.7, 18, 14);
+  expect(controller.current).toBe(0.6);
+  expect(controller.relativeScale).toBeCloseTo(0.75);
+  controller.reset(0.9, controller.current);
+  expect(controller.current).toBe(0.6);
+  for (let i = 0; i < 120; i++) controller.sample(16.7, 6, 14);
+  expect(controller.current).toBe(0.9);
+  expect(controller.relativeScale).toBe(1);
+  controller.reset(0.8);
+  expect(controller.current).toBe(0.8);
+});

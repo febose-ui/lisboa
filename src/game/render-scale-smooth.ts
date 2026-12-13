@@ -114,8 +114,9 @@ export const PACING = {
 } as const;
 
 /** One allocation per scale change. Never resize composer targets every frame. */
-export function createGpuScaleController() {
-  let scale = 1,
+export function createGpuScaleController(initialCeiling = 1) {
+  let ceiling = quantizeRenderScale(initialCeiling);
+  let scale = ceiling,
     over = 0,
     under = 0,
     settle = 0,
@@ -127,15 +128,22 @@ export function createGpuScaleController() {
     windowMs = frames = late = 0;
   };
   const change = (delta: number) => {
-    scale = quantizeRenderScale(scale + delta);
+    scale = quantizeRenderScale(scale + delta, 0.05, 0.6, ceiling);
     over = under = 0;
     clearWindow();
     calm = 0;
     settle = PACING.settleMs;
   };
   return {
-    reset() {
-      scale = 1;
+    get current() {
+      return scale;
+    },
+    get relativeScale() {
+      return scale / ceiling;
+    },
+    reset(maxScale = ceiling, initial = maxScale) {
+      ceiling = quantizeRenderScale(maxScale);
+      scale = quantizeRenderScale(initial, 0.05, 0.6, ceiling);
       over = under = settle = calm = 0;
       clearWindow();
     },
@@ -168,7 +176,7 @@ export function createGpuScaleController() {
         return scale;
       }
       calm = share <= PACING.calmShare ? calm + 1 : 0;
-      if (calm >= PACING.calmWindows && scale < 1) change(0.05);
+      if (calm >= PACING.calmWindows && scale < ceiling) change(0.05);
       return scale;
     },
   };
