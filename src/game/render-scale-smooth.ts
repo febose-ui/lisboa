@@ -92,3 +92,30 @@ export function createSmoothRenderScale(options: SmoothRenderScaleOptions = {}) 
     },
   };
 }
+
+/** One allocation per scale change. Never resize composer targets every frame. */
+export function createGpuScaleController() {
+  let scale = 1,
+    over = 0,
+    under = 0;
+  return {
+    reset() {
+      scale = 1;
+      over = under = 0;
+    },
+    sample(frameMs: number, gpuMs: number | null, budgetMs: number, paused = false) {
+      if (paused || frameMs <= 0 || !Number.isFinite(frameMs) || budgetMs <= 0) return scale;
+      const dt = Math.min(50, frameMs);
+      const hasGpu = gpuMs !== null && gpuMs > 0 && Number.isFinite(gpuMs);
+      const load = hasGpu ? gpuMs / budgetMs : frameMs / (1000 / 60);
+      // A 5% increase costs up to 17.4% more pixels at the bottom of the range.
+      over = load > 1.06 ? over + dt : Math.max(0, over - 2 * dt);
+      under = load < (hasGpu ? 0.79 : 1.02) && frameMs <= 17 ? under + dt : 0;
+      if (over >= 180 || under >= 230) {
+        scale = quantizeRenderScale(scale + (over >= 180 ? -0.05 : 0.05));
+        over = under = 0;
+      }
+      return scale;
+    },
+  };
+}

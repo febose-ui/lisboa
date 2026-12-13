@@ -121,6 +121,18 @@ export class GpuTimer {
       }
     }
   }
+  recentFrameMs() {
+    let count = 0,
+      total = 0;
+    for (let i = this.history.length - 1; i >= 0 && count < 4; i--) {
+      const ms = this.history[i]!.frame;
+      if (ms !== undefined) {
+        count++;
+        total += ms;
+      }
+    }
+    return count ? total / count : null;
+  }
   snapshot() {
     return {
       status: !this.supported ? "unavailable" : this.history.length ? "ready" : "pending",

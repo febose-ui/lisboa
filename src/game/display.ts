@@ -1,3 +1,4 @@
+import budgets from "../../tools/perf/budgets.json";
 import { benchmarkGraphics } from "./graphics-benchmark";
 import { translate } from "../ui/strings";
 import { GRAPHICS_PRESETS } from "./graphics-presets";
@@ -5,7 +6,7 @@ import { CITY_CHOICES } from "../ui/play-labels";
 import { useBindings } from "../player/controls";
 import type { GameRuntime } from "./runtime";
 import { automaticQuality, createQualityPicker } from "./render-scale";
-import { createSmoothRenderScale } from "./render-scale-smooth";
+import { createGpuScaleController } from "./render-scale-smooth";
 import type { GameShell } from "../ui/game-shell";
 import type { createOnboarding } from "../ui/onboarding";
 import type { GraphicsQuality } from "../stubs/lisbon-post";
@@ -75,7 +76,7 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
       if (!event.persisted) post.dispose();
     });
   const graphicsMode = document.querySelector<HTMLSelectElement>("#graphics-mode");
-  const scaleController = createSmoothRenderScale();
+  const scaleController = createGpuScaleController();
   let adaptiveRenderScale = 1;
   let manualRenderScale = 1;
   let renderScale = 1;
@@ -139,7 +140,7 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
         () => {
           const env = world?.environment?.update(runtime.clock.state, camera);
           syncSun(post.quality);
-          post.render(env?.night ?? 0, env?.wetness ?? 0);
+          post.render(env?.night ?? 0, env?.wetness ?? 0, false);
         },
       );
       automatic = true;
@@ -309,8 +310,7 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
   resize();
 
   function adapt(frameMs: number, frames: number, paused = false) {
-    const adaptivePreset = (post?.quality !== "high" && post?.quality !== "ultra") || automatic;
-    if (post && !software && adaptivePreset && frames > 0 && !document.hidden) {
+    if (post && !software && frames > 0 && !document.hidden) {
       if (
         automatic &&
         (post.quality === "ultra" || post.quality === "high" || post.quality === "medium") &&
@@ -331,9 +331,14 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
           // Still applies for this play session.
         }
       }
-      const scale = scaleController.sample(frameMs, 1000 / 60, paused);
-      if (scale.changed && Math.abs(scale.current - adaptiveRenderScale) > 0.004) {
-        adaptiveRenderScale = scale.current;
+      const scale = scaleController.sample(
+        frameMs,
+        post.gpuMs,
+        budgets.visualCapture.presets[post.quality].maxGpuMs,
+        paused,
+      );
+      if (scale !== adaptiveRenderScale) {
+        adaptiveRenderScale = scale;
         resize();
       }
     }

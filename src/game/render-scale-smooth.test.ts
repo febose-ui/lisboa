@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { createSmoothRenderScale, quantizeRenderScale } from "./render-scale-smooth";
+import {
+  createGpuScaleController,
+  createSmoothRenderScale,
+  quantizeRenderScale,
+} from "./render-scale-smooth";
 
 describe("smooth render scale", () => {
   it("quantizes to five-percent steps inside the supported range", () => {
@@ -33,4 +37,21 @@ describe("smooth render scale", () => {
     expect(scale.target).toBe(0.7);
     expect(scale.sample(40, 16.7, true).changed).toBe(false);
   });
+});
+
+it("avoids oscillating near the GPU budget and recovers from the minimum within two seconds", () => {
+  const controller = createGpuScaleController();
+  for (let i = 0; i < 120; i++) expect(controller.sample(16.66, i % 2 ? 12 : 13, 12.5)).toBe(1);
+  for (let i = 0; i < 120; i++) controller.sample(16.66, 18, 12.5);
+  expect(controller.sample(16.66, 18, 12.5)).toBe(0.6);
+  for (let i = 0; i < 120; i++) controller.sample(16.66, 7, 12.5);
+  expect(controller.sample(16.66, 7, 12.5)).toBe(1);
+});
+it("holds while paused and falls back to frame time when timing is unavailable", () => {
+  const controller = createGpuScaleController();
+  for (let i = 0; i < 40; i++) expect(controller.sample(34, null, 9, true)).toBe(1);
+  for (let i = 0; i < 6; i++) controller.sample(33, null, 9);
+  expect(controller.sample(16.7, null, 9)).toBe(0.95);
+  controller.reset();
+  expect(controller.sample(60, NaN, 9)).toBe(1);
 });

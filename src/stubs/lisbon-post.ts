@@ -1,3 +1,4 @@
+import { GpuTimer } from "../rendering/gpu-timer";
 import { GRAPHICS_PRESETS, SOFTWARE_PIXEL_BUDGET, SOFTWARE_DPR } from "../game/graphics-presets";
 import { renderProfile } from "../rendering/render-profile";
 import { beginRenderFrame } from "../rendering/frame-counts";
@@ -37,6 +38,10 @@ export function createLisbonPost(
   initial: GraphicsQuality,
 ) {
   const profile = renderProfile(renderer);
+  const timer = profile
+    ? undefined
+    : new GpuTimer(renderer.getContext() as WebGL2RenderingContext, 16, 8);
+  let frame = 0;
   let quality = initial;
   let width = 1;
   let height = 1;
@@ -77,12 +82,16 @@ export function createLisbonPost(
   configure();
 
   return {
+    get gpuMs() {
+      return (profile?.gpu ?? timer)?.recentFrameMs() ?? null;
+    },
     get quality() {
       return quality;
     },
     setQuality(next: GraphicsQuality) {
       if (quality === next) return;
       quality = next;
+      (profile?.gpu ?? timer)?.reset();
       configure();
     },
     setDepthOfField(next: Partial<typeof depthOfField>) {
@@ -121,7 +130,10 @@ export function createLisbonPost(
       loading = undefined;
       configure();
     },
-    render(night: number, wetness: number) {
+    render(night: number, wetness: number, sample = true) {
+      const probe = sample && timer?.supported && ++frame % 5 === 0 ? timer : undefined;
+      probe?.beginFrame(true);
+      probe?.switchTo("frame");
       beginRenderFrame(renderer);
       profile?.begin();
       try {
@@ -129,9 +141,11 @@ export function createLisbonPost(
         else pipeline.render(night, wetness);
       } finally {
         profile?.end();
+        probe?.endFrame();
       }
     },
     dispose() {
+      timer?.dispose();
       disposed = true;
       pipeline?.dispose();
     },
