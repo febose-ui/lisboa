@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { beaconIntensity } from "./beacon";
 import type { Vec3, VehicleType } from "../contracts";
 import { buildSculptedBody, mergeByMaterial, type BodyStyle, type SculptedBody } from "./body";
 import { createDamageVisual } from "./damage-visual";
@@ -585,9 +586,8 @@ function addPoliceBar(body: SculptedBody, paint: Paint, spec: VehicleSpec) {
     return material;
   });
   return (time: number | undefined) => {
-    const pulse = time === undefined ? -1 : Math.floor(time * 7) % 2;
     lights.forEach((lamp, index) => {
-      lamp.emissiveIntensity = pulse === index ? 4.5 : 0.1;
+      lamp.emissiveIntensity = beaconIntensity(time, index as 0 | 1);
     });
   };
 }
