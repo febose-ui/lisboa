@@ -19,7 +19,7 @@ import { autopilotCommand } from "./game/autopilot";
 import { installQA } from "./game/qa";
 import { interiorActions, SAFEHOUSE_DECAY } from "./gameplay/interiors";
 import type { PlayerInput, PlayerState } from "./contracts";
-import type { TrafficObstacle } from "./ai/traffic";
+import { createObstacleBuffer } from "./game/traffic-obstacles";
 import { renderPlayerPose } from "./game/render-motion";
 import { districtAt } from "./world/districts";
 import { GAME_SETTINGS_KEY, readPreferences } from "./ui/game-settings";
@@ -355,6 +355,7 @@ async function boot() {
   let previousWalker: PlayerState | undefined;
   let latestWalker: PlayerState | undefined;
 
+  const obstacleBuffer = createObstacleBuffer();
   const profile = renderProfile(renderer);
   function frame(now: number) {
     if (display.benchmarking) {
@@ -409,13 +410,8 @@ async function boot() {
     const indoors = interiors?.inside;
     const walking = !driving && !play.ridingBica && !play.ride && !indoors;
     const transitTraffic = transit?.streetVehicles() ?? [];
-    const crossings: TrafficObstacle[] = [...(crowd?.crossers() ?? [])].map((person) => ({
-      kind: "pedestrian",
-      position: person.state.position,
-      velocity: person.state.velocity,
-      halfLength: 0.35,
-      halfWidth: 0.35,
-    }));
+    if (!play.qaFrozen && accumulator >= step)
+      obstacleBuffer.prepare(transitTraffic, crowd?.crossers());
     if (real && motorPool && motors) spawnRanks(actorPosition());
     for (const { handle } of owned.values()) {
       const at = handle.state.position;
@@ -477,45 +473,7 @@ async function boot() {
       } else {
         previousWalker = latestWalker = undefined;
       }
-      const obstacles: TrafficObstacle[] = [...transitTraffic, ...crossings];
-      if (driving && play.motor) {
-        const state = play.motor.state;
-        obstacles.push({
-          kind: "player",
-          position: state.position,
-          velocity: state.velocity,
-          halfWidth: play.motor.spec.halfExtents.x,
-          halfLength: play.motor.spec.halfExtents.z,
-          heading: state.heading,
-        });
-      } else if (walking) {
-        const state = player.state;
-        obstacles.push({
-          kind: "player",
-          position: state.position,
-          velocity: state.velocity,
-          halfWidth: 0.3,
-          halfLength: 0.3,
-        });
-      }
-      // The car the player left, and any other game-owned car (starter, ranks) nearby.
-      const focus = actorPosition();
-      for (const parked of new Set([
-        play.motor,
-        ...[...owned.values()].map(({ handle }) => handle),
-      ])) {
-        if (!parked || (driving && parked === play.motor)) continue;
-        const state = parked.state;
-        if (Math.hypot(state.position.x - focus.x, state.position.z - focus.z) > 200) continue;
-        obstacles.push({
-          kind: "parked",
-          position: state.position,
-          velocity: state.velocity,
-          halfWidth: parked.spec.halfExtents.x,
-          halfLength: parked.spec.halfExtents.z,
-          heading: state.heading,
-        });
-      }
+      const obstacles = obstacleBuffer.step(runtime, driving, walking, actorPosition());
       traffic?.step(
         step,
         driving
