@@ -197,7 +197,7 @@ const WATER_FRAGMENT = /* glsl */ `
       vec2 uv = projected.xy/max(0.001,projected.w)*0.5+0.5;
       uv += normal.xz * vec2(0.034,0.072);
       vec2 border = min(uv, 1.0-uv);
-      reflectedCoverage = smoothstep(0.0,0.045,min(border.x,border.y));
+      reflectedCoverage = smoothstep(0.0,0.008,min(border.x,border.y));
       sky = mix(sky, texture2D(uRiverMap,uv).rgb,reflectedCoverage);
     }
     float facing = clamp(dot(normal, view), 0.0, 1.0);

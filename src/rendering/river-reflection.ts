@@ -35,17 +35,22 @@ export function reflectedView(source: PerspectiveCamera, level: number, mirror: 
   mirror.far = source.far;
   mirror.updateMatrixWorld();
   mirror.projectionMatrix.copy(source.projectionMatrix);
+  // Reserve a border for ripple displacement. Without it the fallback
+  // reflection appears as two bright vertical strips in dark river shots.
+  const e = mirror.projectionMatrix.elements;
+  e[0] *= 0.9;
+  e[5] *= 0.84;
+  mirror.projectionMatrixInverse.copy(mirror.projectionMatrix).invert();
   plane.normal.set(0, 1, 0);
   plane.constant = -level;
   plane.applyMatrix4(mirror.matrixWorldInverse);
   clip.set(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant);
   corner
     .set(Math.sign(clip.x) || 1, Math.sign(clip.y) || 1, 1, 1)
-    .applyMatrix4(source.projectionMatrixInverse);
+    .applyMatrix4(mirror.projectionMatrixInverse);
   const denominator = clip.dot(corner);
   if (denominator < 0.00001) return false;
   clip.multiplyScalar(2 / denominator);
-  const e = mirror.projectionMatrix.elements;
   e[2] = clip.x;
   e[6] = clip.y;
   e[10] = clip.z + 1;

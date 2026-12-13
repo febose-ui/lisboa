@@ -21,3 +21,19 @@ it("adds complete landmark groups without removing their player layer", () => {
   expect(child.layers.isEnabled(0)).toBe(true);
   expect(child.layers.mask).toBeGreaterThan(1);
 });
+
+it("leaves room for waves on all viewport edges before clipping", () => {
+  const source = new PerspectiveCamera(65, 1.8, 0.1, 1000),
+    mirror = new PerspectiveCamera();
+  source.position.y = 2;
+  const original = source.projectionMatrix.clone();
+  expect(reflectedView(source, 0, mirror)).toBe(true);
+  expect(source.projectionMatrix.equals(original)).toBe(true);
+  for (const sign of [-1, 1]) {
+    const point = new Vector3(sign, sign, 0).unproject(source);
+    point.y *= -1;
+    const mapped = point.project(mirror);
+    expect(Math.abs(mapped.x)).toBeCloseTo(0.9);
+    expect(Math.abs(mapped.y)).toBeCloseTo(0.84);
+  }
+});
