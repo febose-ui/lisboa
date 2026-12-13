@@ -25,6 +25,9 @@ const only = flag("only", "")
 const metricMs = Number(flag("metrics-ms", "5000"));
 const settleMs = Number(flag("settle-ms", "3000"));
 const fencedFrames = Number(flag("fenced-frames", "60"));
+// Opt-in JS sampling profile per scene view, after the frame-time window:
+//   --cpu-profile=3000   writes <out>/<view>.cpuprofile (summarise with tools/perf/cpu-hotspots.mjs)
+const cpuProfileMs = Number(flag("cpu-profile", "0"));
 const selected = views.filter((view) => !only.length || only.includes(view.name));
 assert(selected.length, "No views selected");
 assert(Number.isFinite(width) && Number.isFinite(height) && width > 320 && height > 240);
@@ -384,6 +387,16 @@ try {
           ]),
         fencedFrames,
       );
+    if (cpuProfileMs > 0 && stats.draws > 0) {
+      const session = await page.context().newCDPSession(page);
+      await session.send("Profiler.enable");
+      await session.send("Profiler.setSamplingInterval", { interval: 200 });
+      await session.send("Profiler.start");
+      await page.waitForTimeout(cpuProfileMs);
+      const { profile } = await session.send("Profiler.stop");
+      await writeFile(join(output, `${view.name}.cpuprofile`), JSON.stringify(profile));
+      await session.detach();
+    }
     assert.equal(stats.quality, preset);
     if (view.kind === "scene")
       assert.equal(stats.mode, needsDriver ? "vehicle" : "on-foot", view.name);
