@@ -9,6 +9,8 @@ import {
 } from "three";
 import { cascadeSplits, cascadeUpdateDue } from "./cascades";
 
+export const CASCADE_SPLIT_LAMBDA = 0.88;
+
 export interface CascadedSunOptions {
   readonly scene: Scene;
   readonly camera: Camera;
@@ -44,7 +46,7 @@ export function createCascadedSunShadows(options: CascadedSunOptions) {
     cascades: options.cascades,
     nearM: Math.max(0.1, "near" in options.camera ? Number(options.camera.near) : 0.1),
     farM: options.distanceM,
-    lambda: 0.82,
+    lambda: CASCADE_SPLIT_LAMBDA,
   });
   const csm = new CSM({
     camera: options.camera,
@@ -117,7 +119,7 @@ export function createCascadedSunShadows(options: CascadedSunOptions) {
         light.color.copy(colour);
         light.intensity = intensity;
         light.shadow.normalBias = light === csm.lights[0] ? 0.08 : 0.24;
-        light.shadow.radius = light === csm.lights[0] ? 1.2 : 2.4;
+        light.shadow.radius = light === csm.lights[0] ? 2.3 : 3.6;
         light.shadow.autoUpdate = false;
         light.shadow.needsUpdate =
           frame < 3 || cascadeUpdateDue(frame, csm.lights.indexOf(light), 0);
