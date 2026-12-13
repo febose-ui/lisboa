@@ -427,3 +427,18 @@ produced the [settings comparison](docs/screenshots/rev/R15/compare.jpg).
 All four common views exceeded thresholds. See docs/qa/visual-bugs.md for
 review notes. No approved images were changed. The new views are excluded
 from reconstruction of the older reference build, which lacks those tabs.
+
+### R14.2 and R14.5 · 2026-12-13
+
+[Travel trace](docs/perf/r14-travel-trace.json) on Apple M4, Chromium
+159.0.8154.6 ANGLE Metal, High 1920×1080 with
+`LISBOA_PORT=5291 TELEPORT_TRACE=1 TELEPORT_REPEATS=1 npm run stress:teleport`
+against production previews b3071d1 and 20f76d2. The trace stores the
+preceding frame's CPU stages for every visible interval above 50 ms.
+
+In b3071d1 all five stalls followed animation work over 59 ms without a
+resize. At 20f76d2, refreshing the pedestrian routes at landing removed
+that signature. Overall failures rose from 10 to 13 of 17 jumps under
+variable host load. Six of the nine stalls in the second run immediately
+followed a buffer change. Simulation includes the call to display.adapt.
+The other three stalls were at Alcântara and Belém. Both runs failed.
