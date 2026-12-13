@@ -1,3 +1,6 @@
+import { fitScale, clampCenter, niceScaleDistance, worldPoint } from "./map/viewport";
+import { mapGestures } from "./map/interaction";
+import { navigationRadius } from "./minimap/navigation";
 import { gameplayCode, controlHints, keyName } from "../player/controls";
 import { themeForVision } from "./colour-vision";
 import {
@@ -202,14 +205,6 @@ function asBounds(value: unknown): BoundsXZ | null {
   return { minX, minZ, maxX, maxZ };
 }
 
-interface DragState {
-  readonly pointerId: number;
-  readonly startX: number;
-  readonly startY: number;
-  readonly center: Vec2;
-  moved: boolean;
-}
-
 export function mountMapUi(options: MapUiOptions): MapUiHandle {
   const graph = options.roadGraph;
   const routeOptions: RouteOptions = {
@@ -254,7 +249,6 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
   let viewCenter: Vec2 = { x: 0, z: 0 };
   let viewScale = 1;
   let viewInitialized = false;
-  let drag: DragState | null = null;
   let disconnectResize: (() => void) | null = null;
 
   const diagnosticsElement =
@@ -855,23 +849,6 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
 
   // ----------------------------------------------------------- geography ---
 
-  function fitScale(width: number, height: number): number {
-    const spanX = Math.max(1, painter.bounds.maxX - painter.bounds.minX);
-    const spanZ = Math.max(1, painter.bounds.maxZ - painter.bounds.minZ);
-    return Math.min(width / (spanX * 1.18), height / (spanZ * 1.18));
-  }
-
-  function clampCenter(center: Vec2): Vec2 {
-    const spanX = painter.bounds.maxX - painter.bounds.minX;
-    const spanZ = painter.bounds.maxZ - painter.bounds.minZ;
-    const padX = spanX * 0.35 + 40;
-    const padZ = spanZ * 0.35 + 40;
-    return {
-      x: clamp(center.x, painter.bounds.minX - padX, painter.bounds.maxX + padX),
-      z: clamp(center.z, painter.bounds.minZ - padZ, painter.bounds.maxZ + padZ),
-    };
-  }
-
   function resetView(width?: number, height?: number): void {
     const w = width ?? mapCanvas.clientWidth ?? 800;
     const h = height ?? mapCanvas.clientHeight ?? 600;
@@ -879,43 +856,27 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
       x: (painter.bounds.minX + painter.bounds.maxX) / 2,
       z: (painter.bounds.minZ + painter.bounds.maxZ) / 2,
     };
-    viewScale = fitScale(Math.max(40, w), Math.max(40, h));
+    viewScale = fitScale(painter.bounds, Math.max(40, w), Math.max(40, h));
     viewInitialized = true;
     scheduleDraw();
-  }
-
-  function screenToWorld(x: number, y: number, width: number, height: number): Vec2 {
-    return {
-      x: viewCenter.x + (x - width / 2) / viewScale,
-      z: viewCenter.z + (y - height / 2) / viewScale,
-    };
   }
 
   function zoomAt(factor: number, x?: number, y?: number): void {
     const width = Math.max(40, mapCanvas.clientWidth);
     const height = Math.max(40, mapCanvas.clientHeight);
+    gestures.stop();
     const sx = x ?? width / 2;
     const sy = y ?? height / 2;
-    const minScale = fitScale(width, height) * 0.72;
-    const maxScale = fitScale(width, height) * 16;
+    const minScale = fitScale(painter.bounds, width, height) * 0.72;
+    const maxScale = fitScale(painter.bounds, width, height) * 16;
     const nextScale = clamp(viewScale * factor, minScale, maxScale);
-    const anchor = screenToWorld(sx, sy, width, height);
-    viewCenter = clampCenter({
+    const anchor = worldPoint(viewCenter, viewScale, sx, sy, width, height);
+    viewCenter = clampCenter(painter.bounds, {
       x: anchor.x - (sx - width / 2) / nextScale,
       z: anchor.z - (sy - height / 2) / nextScale,
     });
     viewScale = nextScale;
     scheduleDraw();
-  }
-
-  function niceScaleDistance(scale: number): number {
-    const steps = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000];
-    let best = steps[0] ?? 1;
-    for (const step of steps) {
-      if (step * scale <= 128) best = step;
-      else break;
-    }
-    return best;
   }
 
   function updateScaleBar(): void {
@@ -936,7 +897,9 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
           x: (painter.bounds.minX + painter.bounds.maxX) / 2,
           z: (painter.bounds.minZ + painter.bounds.maxZ) / 2,
         };
-    const minimapScale = (Math.min(minimapWidth, minimapHeight) / 2 - 10) / minimapRadiusM;
+    const minimapScale =
+      (Math.min(minimapWidth, minimapHeight) / 2 - 10) /
+      navigationRadius(minimapRadiusM, player?.speedMps ?? 0);
     const minimapRotation = settings.minimap === "heading" ? (player?.heading ?? 0) : 0;
     painter.draw(minimapCanvas, {
       mode: "minimap",
@@ -1008,6 +971,7 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
 
   function setMapOpen(open: boolean): void {
     if (mapOpen === open) return;
+    gestures.stop();
     mapOpen = open;
     if (open) {
       phoneOpen = false;
@@ -1132,7 +1096,7 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
         }
         viewCenter = { x: (minX + maxX) / 2, z: (minZ + maxZ) / 2 };
         viewScale = Math.min(
-          fitScale(width, height) * 16,
+          fitScale(painter.bounds, width, height) * 16,
           (width * 0.78) / Math.max(1, maxX - minX),
           (height * 0.7) / Math.max(1, maxZ - minZ),
         );
@@ -1252,54 +1216,20 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
   };
   mapCanvas.addEventListener("wheel", onWheel, { passive: false });
 
-  const onPointerDown = (event: PointerEvent): void => {
-    if (event.button !== 0) return;
-    mapCanvas.setPointerCapture?.(event.pointerId);
-    drag = {
-      pointerId: event.pointerId,
-      startX: event.clientX,
-      startY: event.clientY,
-      center: { ...viewCenter },
-      moved: false,
-    };
-    mapCanvas.dataset.dragging = "true";
-  };
-
-  const onPointerMove = (event: PointerEvent): void => {
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    const dx = event.clientX - drag.startX;
-    const dy = event.clientY - drag.startY;
-    if (Math.hypot(dx, dy) > 3) drag.moved = true;
-    viewCenter = clampCenter({
-      x: drag.center.x - dx / viewScale,
-      z: drag.center.z - dy / viewScale,
-    });
-    scheduleDraw();
-  };
-
-  const endDrag = (event: PointerEvent, clickable: boolean): void => {
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    const wasClick = clickable && !drag.moved;
-    drag = null;
-    delete mapCanvas.dataset.dragging;
-    if (wasClick) {
+  const gestures = mapGestures(
+    mapCanvas,
+    (dx, dy) => {
+      viewCenter = clampCenter(painter.bounds, {
+        x: viewCenter.x - dx / viewScale,
+        z: viewCenter.z - dy / viewScale,
+      });
+      scheduleDraw();
+    },
+    (x, y) => {
       const rect = mapCanvas.getBoundingClientRect();
-      const point = screenToWorld(
-        event.clientX - rect.left,
-        event.clientY - rect.top,
-        rect.width,
-        rect.height,
-      );
-      planTo(point);
-    }
-  };
-
-  const onPointerUp = (event: PointerEvent): void => endDrag(event, true);
-  const onPointerCancel = (event: PointerEvent): void => endDrag(event, false);
-  mapCanvas.addEventListener("pointerdown", onPointerDown);
-  mapCanvas.addEventListener("pointermove", onPointerMove);
-  mapCanvas.addEventListener("pointerup", onPointerUp);
-  mapCanvas.addEventListener("pointercancel", onPointerCancel);
+      planTo(worldPoint(viewCenter, viewScale, x, y, rect.width, rect.height));
+    },
+  );
 
   const onKeyDown = (event: KeyboardEvent): void => {
     const code = gameplayCode(event.code);
@@ -1492,10 +1422,7 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
       phoneOverlay.removeEventListener("click", onPhoneOverlayClick);
       sheetOverlay.removeEventListener("click", onSheetOverlayClick);
       mapCanvas.removeEventListener("wheel", onWheel);
-      mapCanvas.removeEventListener("pointerdown", onPointerDown);
-      mapCanvas.removeEventListener("pointermove", onPointerMove);
-      mapCanvas.removeEventListener("pointerup", onPointerUp);
-      mapCanvas.removeEventListener("pointercancel", onPointerCancel);
+      gestures.dispose();
       disconnectResize?.();
       publisher.dispose();
       if (options.publishDiagnostics !== false && diagnosticsElement) {

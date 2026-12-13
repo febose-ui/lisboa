@@ -160,3 +160,10 @@ next shop. The bright rear glass remains too opaque and the grille, rear
 hatch and body still read as flat panels. The comparison also includes a
 warm-up change and different dynamic scales. The large difference on the
 hero-car paving needs a repeat at matched dimensions before blessing.
+
+## 2026-12-13 · R15 navigation
+
+The archived High sheet and r27 driving capture show a tiny navigation circle
+and a narrow speed readout. The renderer holds the same radius at all speeds.
+Map drag stops abruptly on pointer release. Inspect route anchoring, north
+orientation and phone-sized legibility during the viewport sweep.
