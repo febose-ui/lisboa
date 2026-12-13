@@ -96,3 +96,18 @@ The depth texture had been detached from render-target ownership, so
 resizing disposed only the colour storage. Keep it owned, use integer
 drawing-buffer dimensions, and treat invalid GL operations as capture
 failures. The repeated Praça and Rua Augusta shots show the city again.
+
+### R0 review of all four contact sheets · 2026-12-13
+
+The Low portrait contains the vehicle. The early scene stills show HUD chrome.
+The long-shadow view intersects a post and the Santa Luzia shot has an objective
+diamond over the terrace. Several car shots need closer framing, especially
+the interior, which looks through the windscreen. Reject these as regression
+fixtures. Preserve their original performance measurements in the audit.
+
+### R3–R6 High review · 2026-12-13
+
+The Praça arcade loses depth in blue haze while the shaded Rua Augusta paving
+turns navy. The bridge now has a recognisable tower and cable reflection but
+the waves form interference bands. Bica shows both rails and the descent.
+Santa Luzia remains blocked. Recheck the terrace with the HUD geometry hidden.
