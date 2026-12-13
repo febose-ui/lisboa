@@ -87,6 +87,7 @@ async function measure(page, presetName) {
       jsHeapMB: snap.jsHeapMB === null ? null : +(snap.jsHeapMB ?? 0).toFixed(2),
       rendererMemory: renderer.memory ?? {},
       rendererPrograms: renderer.programs ?? 0,
+      texturePolicyIssues: window.__lisboaQA?.texturePolicyIssues?.() ?? [],
       rendererFrame: renderer.render ?? {},
       quality: game?.dataset.graphics,
       expectedQuality,
