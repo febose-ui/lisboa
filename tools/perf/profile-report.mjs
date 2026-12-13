@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { format, resolveConfig } from "prettier";
 import { evaluateVisualCapture, trustedGpu } from "./capture-budgets.mjs";
 
 const dir = process.argv[2] ?? ".cache/r1";
@@ -64,6 +65,14 @@ const lines = [
   "Across all captured framesets the largest mean pass intervals are " +
     priorities.map(([pass, ms]) => pass + " (" + ms.toFixed(2) + " ms)").join(", ") +
     ".",
+  "",
+  "This is a diagnostic run on a shared machine. Concurrent workloads varied. The capture gate below includes every recorded miss.",
+  "",
+  "## Pass investigations",
+  "",
+  "- **Opaque** — compare the cost of overlapping pavement layers and the two shadow kernels at fixed buffer dimensions. Preserve the blocker and filter sample counts.",
+  "- **Luminance** — the reduction levels now store scalar log luminance. Compare a fused reduction against the same log average, especially on the frames where metering runs.",
+  "- **Bloom** — measure the HDR pyramid with the composite folded into grading against this separate bloom pass. Inspect night lamps and daylight wheels for lost highlights.",
   "",
   "Times are milliseconds per frame, averaged over the fenced sample. For fenced samples the total sums the per-pass waits after subtracting idle round trips. Elapsed queries use an independent whole-frame interval. Bold cells mark the three longest pass intervals per view. A dash means that the pass did not run.",
   "",
@@ -127,4 +136,7 @@ for (const report of reports) {
   }
   lines.push("", ...gate.failures.map((failure) => "- " + failure), "");
 }
-await writeFile(output, lines.join("\n") + "\n");
+await writeFile(
+  output,
+  await format(lines.join("\n"), { ...(await resolveConfig(output)), filepath: output }),
+);

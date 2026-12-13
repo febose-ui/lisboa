@@ -317,7 +317,6 @@ tests/e2e/playwright.config.ts accessibility` passed 2 of 2 at b399d96:
   6.89 %, 99th percentile 4.05 % (limit 8 %). Raw series:
   `docs/perf/r3-exposure-flicker.json`.
 
-
 ## R0 baseline repair · 2026-12-13
 
 The incomplete Medium blessed baseline was repaired without using current-renderer output: `.cache/r0/medium/rain-night-augusta.png` (the original valid 1440×900 R0 artifact, 1.7 MB with full pixel variance) was transcoded at the established 0.85 JPEG quality into `.cache/blessed/r0/medium/rain-night-augusta.jpg`. The later `.cache/reference` PNG was a solid-colour 5.7 KB capture and was not used. The Medium blessed baseline now has 68 JPEG views.
@@ -367,3 +366,23 @@ Commits `eda76bd`, `e40e646` and `29cfebf` on Apple M4, Chromium ANGLE Metal.
 A full 68-view High validation using the reflection-cadence build is running in `.cache/verify-high-r14` at the time of this note. Do not sign off R0/R1/R2/R14 until it and the remaining preset evidence are inspected.
 
 Full High validation after the reflection-cadence fix is now clean: `.cache/verify-high-r14/capture.json` contains all 68 production views and `node tools/perf/validate-capture.mjs .cache/verify-high-r14/capture.json` reports `visual capture budget passed (high, 68 rows)`. This closes the specific repeated 33 ms High fixed-view beat; it does not close Ultra pacing, visual baseline migration for the other presets, or the remaining R2–R18 acceptance items.
+
+## 2026-12-13 · r27 Ultra diagnosis and profile
+
+Apple M4, Chromium 159.0.8154.6, ANGLE Metal, DPR 1. The commands, viewport,
+preset and revision for each row are in [the GPU report](docs/perf/r1-gpu-profile.md)
+and [Ultra trace](docs/perf/r14-ultra-pacing.json). The latter compares e1f9008,
+a canvas-only experiment, and 92f772d on a shared machine with variable load.
+The capture log now records every observed drawing buffer size in each sample.
+The 92f772d report uses the runtime before the new bloom and program registry.
+
+- The original Ultra car view had 38 frames over 33 ms. The canvas-only run had
+  32 without a resize. The combined run had 29 at a steady 2048×1152. Calçada
+  still missed 60 with a resize. Neither resizing nor canvas MSAA alone explains
+  the misses. The run kept the preset scale and all shadow samples.
+- Low and Medium passed all eight views. High failed on night bloom and the
+  driving HUD. Ultra failed on pacing. See the report for the full failed checks.
+  No fixture has been replaced from these timing experiments.
+- R1 reports include per-view CPU p95, frame timing, geometry, resources and
+  buffer history. Fenced totals sum per-pass waits. The controller excludes
+  those stalls and the interval immediately following them.
