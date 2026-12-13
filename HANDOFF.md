@@ -486,3 +486,30 @@ The historical catalogue predates the new settings views. Verification
 requires complete current approvals under `.cache/blessed/current/<preset>`.
 Keep UI PNGs lossless when comparing. Scene JPEG comparisons encode only
 the PNG side to match the fixture.
+
+### R0.7, R2.4 and R14.5 · 2026-12-13 · Ultra retest
+
+On Apple M4, Chromium 159.0.8154.6 ANGLE Metal, production build d9f7b7c,
+`LISBOA_PORT=5291 npm run verify:visual -- --presets=ultra,low,medium,high`
+produced `.cache/visual/verify/ultra/capture.json` at 2560×1440. All 71
+views captured without browser or texture-policy errors. Of 69 timed
+views, 33 had a frame over 33 ms and phone-ui had one 50.1 ms frame.
+The timing gate failed. The complete historical fixtures are absent in
+this checkout. The sweep predates the new vehicle geometry and is not
+approved for final regression testing. The fog-dawn-cais scene buffer
+measured 1791×1007 at 70% scale. Commit 4e33824 rounds to the nearest
+pixel and tests the expected 1792×1008.
+
+### R11 · 2026-12-13 · Vehicle construction
+
+At e363735 on M4, `node_modules/.bin/vitest run src/vehicles/compact.test.ts --reporter=verbose --disableConsoleIntercept`
+measured 50,932 triangles across 28 meshes in the private hatchback,
+including its driver. This is a geometry count without a browser,
+resolution or graphics preset. The traffic budget stays unchanged. The
+curved shell and fixed cabin are in src/vehicles/compact-shell.ts and
+compact.ts. The driver toggles independently. The 28E in
+src/transit/lisbon/tram-model.ts has a glazed cabin, timber seating,
+a roller board, running gear and a contact arc disabled by reduced
+flashing. Isolated mesh review found an opening behind the dashboard
+and missing inboard wheel liners, both corrected. In-world timing and
+comparison remain open.

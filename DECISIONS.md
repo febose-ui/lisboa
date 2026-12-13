@@ -351,3 +351,12 @@ and one half of that allowance, and Ultra to 640 MiB to accommodate the
 larger buffers and shadow maps. These are engineering limits on tracked
 texture storage, not measures of total GPU memory. Pausing retains GPU
 resources, so audit them on menus even when WebGL submits no draws.
+
+### R11 · Private compact geometry
+
+Keep the existing fleet geometry and its test limits for traffic. The
+single player starter uses a separately tested close-range body and wheels.
+The local mesh count and command are in HANDOFF.md. This gives the cabin
+a continuous opening and leaves the door frames, seats and dash visible
+when parked. The new upper bound is provisional until the in-city GPU,
+shadow and traffic measurements pass. No existing triangle budget changed.
