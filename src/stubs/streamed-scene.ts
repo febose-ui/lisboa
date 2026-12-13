@@ -346,6 +346,7 @@ export async function createStreamedScene(
           sampler: terrain,
           skipSeamWalls: false,
           pitchedRoofs: real && near,
+          parcelRoofs: real && near,
           lod: near ? chunk.lod : 2,
           ...(real ? { paint: surveyedBuildingPaint } : {}),
           ...(buildingStyle && near ? { facadeStyle: buildingDistrictStyle } : {}),

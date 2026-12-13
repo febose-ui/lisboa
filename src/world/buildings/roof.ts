@@ -1,3 +1,4 @@
+import { parcelRoof } from "./parcel-roof";
 import type { PolygonFootprint, Vec2, Vec3 } from "../../contracts";
 import { footprintCentroid, ringArea, type NormalizedFootprint } from "./footprint";
 import { parseLevelsTag, type ResolvedBuildingHeight } from "./height";
@@ -373,6 +374,7 @@ export function planPitchedRoof(
   normalized: NormalizedFootprint,
   tags: Readonly<Record<string, string>>,
   resolved: ResolvedBuildingHeight,
+  allowParcelRoof = false,
 ): PitchedRoofPlan | undefined {
   if (normalized.holes.length > 0) return undefined;
 
@@ -388,6 +390,21 @@ export function planPitchedRoof(
   const rect = minRect.halfAcross > minRect.halfAlong ? rotateRect(minRect) : minRect;
   const aspect = rect.halfAcross > 0 ? rect.halfAlong / rect.halfAcross : 0;
 
+  if (
+    allowParcelRoof &&
+    !rectangleLike &&
+    taggedShape === undefined &&
+    coverage > 0.52 &&
+    rect.halfAcross <= 14 &&
+    resolved.height >= 6 &&
+    !tags["lisboa:arcade-base"] &&
+    !tags["min_height"] &&
+    !["industrial", "warehouse", "garages", "retail", "commercial"].includes(tags.building ?? "")
+  ) {
+    const rise = taggedRise(tags, resolved, Math.min(3.2, rect.halfAcross * 0.46));
+    const heights = resolveRoofHeights(resolved.topY - resolved.baseY, rise, resolved.topY);
+    if (heights) return parcelRoof(normalized, rect, resolved.topY, heights.roofHeight);
+  }
   let shape: Exclude<RoofShape, "flat">;
   let shapeSource: PitchedRoofPlan["shapeSource"];
   if (taggedShape !== undefined) {

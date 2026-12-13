@@ -48,6 +48,7 @@ export interface BuildingsBuildOptions {
    * always keep the flat roof.
    */
   readonly pitchedRoofs?: boolean;
+  readonly parcelRoofs?: boolean;
   /**
    * Optional surveyed paint for a building, usually from `building:colour` and
    * `roof:colour`. Colours are linear RGB. Painted vertices are flagged in the
@@ -478,7 +479,13 @@ export function buildChunkBuildingGeometry(
       lod <= 1 &&
       !footprintTouchesChunkBoundary(validation.footprint, chunk.bounds)
     ) {
-      roofPlan = planPitchedRoof(area.footprint, validation.footprint, area.tags, resolved);
+      roofPlan = planPitchedRoof(
+        area.footprint,
+        validation.footprint,
+        area.tags,
+        resolved,
+        options.parcelRoofs,
+      );
     }
 
     const paint = options.paint?.(area);

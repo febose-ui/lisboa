@@ -111,3 +111,11 @@ The Praça arcade loses depth in blue haze while the shaded Rua Augusta paving
 turns navy. The bridge now has a recognisable tower and cable reflection but
 the waves form interference bands. Bica shows both rails and the descent.
 Santa Luzia remains blocked. Recheck the terrace with the HUD geometry hidden.
+
+### R7 roof review · 2026-12-13
+
+High captures at 259aaad in .cache/roof-before/high show grey flat roofs
+covering most of Graça. Many older parcels have a slanted party wall or
+a recessed corner. The rectangular planner excludes these parcels even
+when they have no mapped roof shape. Preserve mapped flat roofs and
+courtyards. New roof planes must stay within the surveyed footprint.
