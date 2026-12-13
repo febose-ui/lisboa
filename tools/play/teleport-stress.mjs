@@ -69,6 +69,10 @@ try {
           const game = document.querySelector("#game");
           const started = performance.now();
           const samples = [];
+          const canvas = game.querySelector("canvas[aria-label='Lisbon in 3D']");
+          let width = canvas.width,
+            height = canvas.height;
+          let sinceResize = null;
           let last = started;
           let lastFrame = game.dataset.frame;
           let active = true;
@@ -79,7 +83,18 @@ try {
               return;
             }
             lastFrame = game.dataset.frame;
-            samples.push({ atMs: +(now - started).toFixed(1), frameMs: +(now - last).toFixed(2) });
+            if (width !== canvas.width || height !== canvas.height) {
+              width = canvas.width;
+              height = canvas.height;
+              sinceResize = 0;
+            } else if (sinceResize !== null) sinceResize++;
+            samples.push({
+              atMs: +(now - started).toFixed(1),
+              frameMs: +(now - last).toFixed(2),
+              width,
+              height,
+              sinceResize,
+            });
             last = now;
             requestAnimationFrame(tick);
           }
@@ -106,7 +121,10 @@ try {
             mode: game.dataset.mode,
             reveal,
             warmup,
-            samples: samples.map((s) => ({ ...s, atMs: +(s.atMs - (revealedAt - started)).toFixed(1) })),
+            samples: samples.map((s) => ({
+              ...s,
+              atMs: +(s.atMs - (revealedAt - started)).toFixed(1),
+            })),
             renderer: qa.rendererInfo(),
             streaming: qa.streaming,
             heapMB: performance.memory
@@ -125,6 +143,8 @@ try {
       runs.push({
         ...result,
         samples: undefined,
+        events: result.samples.filter((s) => s.frameMs > 33 || s.sinceResize === 0),
+        warmupResizes: result.warmup.filter((s) => s.sinceResize === 0),
         warmup: summarizeFrameSamples(result.warmup),
         summary,
         failures,
