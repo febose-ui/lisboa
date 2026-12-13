@@ -33,7 +33,9 @@ export function renderPixelRatio(
   return Math.min(deviceRatio, software ? 0.75 : MAX_DPR[quality], budgetRatio);
 }
 
-/** Fast renders directly. Balanced and Cinematic load their passes when selected. */
+/** Every hardware preset uses the post pipeline for at least FXAA. Fast keeps
+ * the expensive HDR/GTAO/SMAA features off inside the pipeline instead of
+ * accepting visibly crawling edges. */
 export function createLisbonPost(
   renderer: WebGLRenderer,
   scene: Scene,
@@ -54,19 +56,12 @@ export function createLisbonPost(
   };
 
   function configure() {
-    if (quality === "fast") {
-      // The direct renderer never samples the post targets. Release them,
-      // including depth, bloom and AA, until the player opts back in.
-      pipeline?.dispose();
-      pipeline = undefined;
-      return;
-    }
     pipeline?.setQuality(quality);
     pipeline?.setSize(width, height);
     if (pipeline || disposed) return;
     loading ??= import("./lisbon-post-pipeline")
       .then(({ createPostPipeline }) => {
-        if (disposed || quality === "fast") return;
+        if (disposed) return;
         pipeline = createPostPipeline(renderer, scene, camera);
         pipeline.setDepthOfField(depthOfField);
         configure();
@@ -100,7 +95,7 @@ export function createLisbonPost(
       pipeline?.setSize(width, height);
     },
     render(night: number, wetness: number) {
-      if (quality === "fast" || !pipeline) renderer.render(scene, camera);
+      if (!pipeline) renderer.render(scene, camera);
       else pipeline.render(night, wetness);
     },
     dispose() {
