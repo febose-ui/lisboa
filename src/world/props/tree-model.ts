@@ -1,7 +1,7 @@
-import { makeDataTexture } from "../../rendering/texture-factory";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
+import { AtlasSlot, atlasUv } from "./tree-atlas";
 import type { TreeSpecies } from "./vegetation";
 
 /**
@@ -11,10 +11,12 @@ import type { TreeSpecies } from "./vegetation";
  * trunk with a root flare, staggered scaffold branches that arc outward in two
  * segments, and (at full detail) thin twigs. Foliage clumps sit on the branch
  * and twig tips, so the canopy is always carried by visible wood instead of
- * floating above a pole. Clumps are noise-displaced ellipsoids — lumpy and
- * clustered rather than smooth balloons — with alpha-tested foliage sprig
- * cards breaking the silhouette. The same generator runs at three detail
- * levels, keeping the canopy extents close so distance switches do not pop.
+ * floating above a pole. Clumps are foliage anchors, not geometry: each is
+ * dressed with alpha-cut spray cards (leaves, needles, fronds or blossom from
+ * tree-atlas.ts), so sky shows through the crown. Card normals blend toward
+ * the crown ellipsoid and colours carry a baked crown occlusion, so the canopy
+ * shades as one volume with a darker heart. The same generator runs at three
+ * detail levels with the same crown volume, so distance switches do not pop.
  */
 
 type V3 = readonly [x: number, y: number, z: number];
@@ -148,49 +150,6 @@ function rng(seed: number): () => number {
     value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
     return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
   };
-}
-
-/** Integer lattice hash in [0, 1). */
-function hash3(x: number, y: number, z: number, seed: number): number {
-  let bits =
-    Math.imul(x, 0x8da6b343) ^
-    Math.imul(y, 0xd8163841) ^
-    Math.imul(z, 0x9e3779b1) ^
-    Math.imul(seed, 0xcb1ab31f);
-  bits = Math.imul(bits ^ (bits >>> 16), 0x7feb352d);
-  return ((bits ^ (bits >>> 15)) >>> 0) / 4294967296;
-}
-
-function smooth(t: number): number {
-  return t * t * (3 - 2 * t);
-}
-
-/** Trilinear value noise in [-1, 1]; a pure function of position and seed. */
-function noise3(x: number, y: number, z: number, seed: number): number {
-  const xi = Math.floor(x),
-    yi = Math.floor(y),
-    zi = Math.floor(z);
-  const xf = smooth(x - xi),
-    yf = smooth(y - yi),
-    zf = smooth(z - zi);
-  let total = 0;
-  for (let dz = 0; dz <= 1; dz++) {
-    for (let dy = 0; dy <= 1; dy++) {
-      for (let dx = 0; dx <= 1; dx++) {
-        const weight = (dx ? xf : 1 - xf) * (dy ? yf : 1 - yf) * (dz ? zf : 1 - zf);
-        total += weight * hash3(xi + dx, yi + dy, zi + dz, seed);
-      }
-    }
-  }
-  return total * 2 - 1;
-}
-
-/** Two octaves of value noise in roughly [-1, 1]. */
-function fbm3(x: number, y: number, z: number, seed: number): number {
-  return (
-    noise3(x, y, z, seed) * 0.68 +
-    noise3(x * 2.13 + 5.7, y * 2.13 + 1.3, z * 2.13 + 9.1, seed) * 0.32
-  );
 }
 
 function lerp3(a: V3, b: V3, t: number): V3 {
@@ -379,162 +338,95 @@ export function treeSkeleton(species: TreeSpecies, lod: 0 | 1 | 2): TreeSkeleton
   return { branches, clumps };
 }
 
-const TILE = 96;
-const ATLAS = TILE * 2;
-
-function noise(x: number, y: number, seed: number, salt = 0) {
-  let bits =
-    Math.imul(x, 0x8da6b343) ^
-    Math.imul(y, 0xd8163841) ^
-    Math.imul(seed, 0xcb1ab31f) ^
-    Math.imul(salt, 0x9e3779b1);
-  bits = Math.imul(bits ^ (bits >>> 16), 0x7feb352d);
-  return ((bits ^ (bits >>> 15)) >>> 0) / 4294967296;
+/** Per-species foliage card dressing. */
+interface CardStyle {
+  readonly slot: AtlasSlot;
+  /** Card edge length in metres at full detail. */
+  readonly size: number;
+  /** Height over width of each card. */
+  readonly aspect: number;
+  /** 0 cards face outward from the crown; 1 cards lie flat facing the sky. */
+  readonly flat: number;
+  /** 0 card "up" follows the outward direction; 1 it follows world up (hanging sprays). */
+  readonly hang: number;
+  /** Fraction of outer cards dressed as blossom, using the lilac tints. */
+  readonly blossom: number;
 }
 
-export function createTreeTexture() {
-  const pixels = new Uint8Array(ATLAS * ATLAS * 4);
-  function paint(slot: number, x: number, y: number, tint: number, coverage = 1) {
-    const index = ((y + (slot >> 1) * TILE) * ATLAS + x + (slot % 2) * TILE) * 4;
-    pixels.fill(Math.round(tint * 255), index, index + 3);
-    pixels[index + 3] = Math.round(coverage * 255);
-  }
+const CARD_STYLES: Record<TreeSpecies, CardStyle> = {
+  "stone-pine": { slot: AtlasSlot.Needles, size: 1.55, aspect: 1, flat: 0.62, hang: 0, blossom: 0 },
+  eucalyptus: {
+    slot: AtlasSlot.Lanceolate,
+    size: 1.15,
+    aspect: 1.45,
+    flat: 0,
+    hang: 0.85,
+    blossom: 0,
+  },
+  broadleaf: { slot: AtlasSlot.Broadleaf, size: 1.3, aspect: 1, flat: 0.12, hang: 0, blossom: 0 },
+  jacaranda: { slot: AtlasSlot.Pinnate, size: 1.4, aspect: 1, flat: 0.18, hang: 0, blossom: 0.36 },
+};
 
-  // Bark: deep vertical fissures with horizontal plate breaks, so trunks read
-  // as rough corticated wood rather than a striped cylinder.
-  for (let y = 0; y < TILE; y++) {
-    for (let x = 0; x < TILE; x++) {
-      const column = Math.sin(x * 0.62 + 1.7 * Math.sin(y * 0.05 + x * 0.11));
-      const fissure = Math.max(0, column) ** 6;
-      const plate = Math.max(0, Math.sin(y * 0.34 + x * 0.06 + 2.2 * Math.sin(x * 0.09))) ** 8;
-      const grain = noise(x, y, 1) * 0.16 + noise(x >> 1, y >> 2, 5) * 0.1;
-      paint(0, x, y, 0.74 + grain - fissure * 0.38 - plate * 0.12);
-    }
-  }
+/** Triangle ceilings per detail level (see vegetation.test.ts) and target card counts. */
+const TRIANGLE_CAP = [1100, 760, 420] as const;
+const CARD_TARGET = [330, 210, 120] as const;
+const CARD_SCALE = [1, 1.3, 1.8] as const;
 
-  // Slot 1 is the opaque canopy core: a dark shaded base crowded with small
-  // overlapping leaves, so the inner clumps read as deep foliage, not noise.
-  for (let y = 0; y < TILE; y++) {
-    for (let x = 0; x < TILE; x++) {
-      const shade = 0.42 + noise(x >> 2, y >> 2, 9) * 0.18 + noise(x, y, 2) * 0.07;
-      paint(1, x, y, shade);
-    }
-  }
-  for (let i = 0; i < 620; i++) {
-    const cx = noise(i, 1, 6) * TILE;
-    const cy = noise(i, 1, 7) * TILE;
-    const theta = noise(i, 1, 3) * Math.PI * 2;
-    const length = 2.6 + noise(i, 1, 5) * 4.6;
-    const width = length * (0.42 + noise(i, 1, 11) * 0.3);
-    // Clustered brightness: leaves in the same patch share a sunlit or
-    // shaded mood, so the canopy texture reads as bunches, not static.
-    const patch = noise(Math.floor(cx / 14), Math.floor(cy / 14), 12);
-    const tint = (0.5 + noise(i, 1, 8) * 0.5) * (0.68 + patch * 0.62);
-    const ux = Math.cos(theta),
-      uy = Math.sin(theta);
-    for (let y = Math.max(0, Math.floor(cy - length)); y < Math.min(TILE, cy + length); y++) {
-      for (let x = Math.max(0, Math.floor(cx - length)); x < Math.min(TILE, cx + length); x++) {
-        const along = ((x - cx) * ux + (y - cy) * uy) / length;
-        const across = (-(x - cx) * uy + (y - cy) * ux) / width;
-        if (along * along + across * across < 1)
-          paint(1, x, y, tint * (0.86 + 0.14 * Math.abs(along)));
-      }
-    }
-  }
+export interface CrownVolume {
+  readonly centre: V3;
+  readonly radii: V3;
+}
 
-  // Slots 2 and 3 are alpha-cut foliage pom-poms for the silhouette cards:
-  // dense overlapping leaves in the middle thinning to sky at the edges,
-  // so a card reads as a bunch of foliage rather than a printed quad.
-  for (let slot = 2; slot < 4; slot++) {
-    const needles = slot === 2;
-    const clusters = 3;
-    for (let cluster = 0; cluster < clusters; cluster++) {
-      const ox = TILE * (0.2 + noise(cluster, slot, 21) * 0.6);
-      const oy = TILE * (0.2 + noise(cluster, slot, 22) * 0.6);
-      const leaves = needles ? 84 : 58;
-      for (let leaf = 0; leaf < leaves; leaf++) {
-        // Radial distribution: most leaves near the heart of the bunch.
-        const leafTheta = noise(leaf, cluster, slot * 3 + 1) * Math.PI * 2;
-        const reach = Math.sqrt(noise(leaf, cluster, slot * 3 + 2)) * TILE * 0.27;
-        const cx = ox + Math.cos(leafTheta) * reach * 0.9;
-        const cy = oy + Math.sin(leafTheta) * reach * 0.82;
-        const length = needles
-          ? 3.2 + noise(leaf, slot, 5) * 5.2
-          : 2.6 + noise(leaf, slot, 5) * 4.2;
-        const width = length * (needles ? 0.22 : 0.68);
-        // Tips of the bunch catch the sun; the heart stays shaded.
-        const tint = (0.42 + (reach / (TILE * 0.27)) * 0.52) * (0.68 + noise(leaf, slot, 8) * 0.62);
-        const leafThetaOut =
-          leafTheta + (noise(leaf, cluster, 7) - 0.5) * (needles ? 0.24 : 1.1) + (needles ? 0 : 0);
-        const ux = Math.cos(leafThetaOut),
-          uy = Math.sin(leafThetaOut);
-        for (let y = Math.max(0, Math.floor(cy - length)); y < Math.min(TILE, cy + length); y++) {
-          for (let x = Math.max(0, Math.floor(cx - length)); x < Math.min(TILE, cx + length); x++) {
-            const along = ((x - cx) * ux + (y - cy) * uy) / length;
-            const across = (-(x - cx) * uy + (y - cy) * ux) / width;
-            if (along * along + across * across < 1)
-              paint(slot, x, y, tint * (0.88 + 0.12 * Math.abs(along)));
-          }
-        }
-      }
+/** Axis-aligned ellipsoid enclosing every foliage clump: the crown's lighting volume. */
+export function crownVolume(clumps: readonly TreeClump[]): CrownVolume {
+  const min = [Infinity, Infinity, Infinity];
+  const max = [-Infinity, -Infinity, -Infinity];
+  for (const { centre, radii } of clumps)
+    for (let axis = 0; axis < 3; axis++) {
+      min[axis] = Math.min(min[axis]!, centre[axis]! - radii[axis]!);
+      max[axis] = Math.max(max[axis]!, centre[axis]! + radii[axis]!);
     }
-  }
+  return {
+    centre: [(min[0]! + max[0]!) / 2, (min[1]! + max[1]!) / 2, (min[2]! + max[2]!) / 2],
+    radii: [(max[0]! - min[0]!) / 2, (max[1]! - min[1]!) / 2, (max[2]! - min[2]!) / 2],
+  };
+}
 
-  const texture = makeDataTexture(
-    { name: "lisbon-tree-bark-and-leaves", role: "color" },
-    pixels,
-    ATLAS,
-    ATLAS,
-  );
-  return texture;
+/**
+ * Baked crown occlusion for a point: 0.64 at the heart of the crown rising to 1
+ * at its skin, with the underside a little darker. Wood and leaves share it,
+ * so inner branches sit in shade and the outer foliage stays lit.
+ */
+export function crownOcclusion(volume: CrownVolume, x: number, y: number, z: number) {
+  const dx = (x - volume.centre[0]) / volume.radii[0];
+  const dy = (y - volume.centre[1]) / volume.radii[1];
+  const dz = (z - volume.centre[2]) / volume.radii[2];
+  const depth = Math.hypot(dx, dy, dz);
+  const shell = THREE.MathUtils.smoothstep(depth, 0.12, 0.95);
+  const underside =
+    0.84 + 0.16 * THREE.MathUtils.smoothstep(dy / Math.max(depth, 1e-3), -0.75, 0.5);
+  return depth > 1.4 ? 1 : (0.64 + 0.36 * shell) * underside;
 }
 
 export function treeGeometry(species: TreeSpecies, lod: 0 | 1 | 2): THREE.BufferGeometry {
   const model = MODELS[species];
+  const style = CARD_STYLES[species];
   const skeleton = treeSkeleton(species, lod);
+  const volume = crownVolume(skeleton.clumps);
   const parts: THREE.BufferGeometry[] = [];
   const up = new THREE.Vector3(0, 1, 0);
-  const veneer = new THREE.Color();
+  const tint = new THREE.Color();
 
-  function finish(part: THREE.BufferGeometry, color: string, slot: number, jitterSeed = 0) {
-    const uv = part.getAttribute("uv");
-    const normals = part.getAttribute("normal");
-    const positions = part.getAttribute("position");
-    const colors = new Float32Array(uv.count * 3);
-    for (let i = 0; i < uv.count; i++) {
-      const u = (5 + uv.getX(i) * (TILE - 10) + (slot % 2) * TILE) / ATLAS;
-      const v = (5 + uv.getY(i) * (TILE - 10) + (slot >> 1) * TILE) / ATLAS;
-      uv.setXY(i, u, v);
-      const sunFacing = THREE.MathUtils.smoothstep(normals.getY(i), -0.9, 0.85);
-      const sparkle = slot
-        ? (noise(positions.getX(i) * 31, positions.getZ(i) * 31, jitterSeed) - 0.5) * 0.17
-        : 0;
-      veneer
-        .set(color)
-        .multiplyScalar(
-          slot === 1
-            ? 0.68 + sunFacing * 0.38 + sparkle
-            : slot
-              ? 0.95 + sunFacing * 0.28 + sparkle
-              : 1,
-        );
-      veneer.toArray(colors, i * 3);
-    }
-    part.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-    parts.push(part);
-  }
-
+  // Wood: open tapered cylinders per branch segment, bark tile, crown-occluded.
+  let woodTriangles = 0;
   const woodSides = lod === 0 ? [8, 6, 4] : lod === 1 ? [6, 5, 4] : [5, 4, 3];
   for (const branch of skeleton.branches) {
     const sides = woodSides[branch.depth] ?? 4;
-    // Far trees drop their twigs entirely and thin the scaffold wood.
     if (lod === 2 && branch.depth === 2) continue;
     for (let s = 0; s < branch.points.length - 1; s++) {
       const a = branch.points[s]!,
         b = branch.points[s + 1]!;
-      const start = new THREE.Vector3(a[0], a[1], a[2]);
-      const end = new THREE.Vector3(b[0], b[1], b[2]);
-      const step = end.clone().sub(start);
+      const step = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
       const length = step.length();
       if (length < 1e-4) continue;
       const geometry = new THREE.CylinderGeometry(
@@ -547,116 +439,162 @@ export function treeGeometry(species: TreeSpecies, lod: 0 | 1 | 2): THREE.Buffer
       );
       geometry.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, step.normalize()));
       geometry.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
-      finish(geometry, model.bark, 0);
+      // Bark tiles around the stem and along its length at about 1.6 m per repeat.
+      const uv = geometry.getAttribute("uv");
+      const positions = geometry.getAttribute("position");
+      const colors = new Float32Array(uv.count * 3);
+      const repeat = Math.max(1, Math.round(length / 1.6));
+      for (let i = 0; i < uv.count; i++) {
+        const [u, v] = atlasUv(AtlasSlot.Bark, uv.getX(i), (uv.getY(i) * repeat) % 1.0001);
+        uv.setXY(i, u, v);
+        const occlusion = crownOcclusion(
+          volume,
+          positions.getX(i),
+          positions.getY(i),
+          positions.getZ(i),
+        );
+        // A touch darker at the root flare where soil and moss collect.
+        const ground = 0.78 + 0.22 * THREE.MathUtils.smoothstep(positions.getY(i), -0.3, 1.2);
+        tint.set(model.bark).multiplyScalar(occlusion * ground);
+        tint.toArray(colors, i * 3);
+      }
+      geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+      woodTriangles += (geometry.index?.count ?? positions.count) / 3;
+      parts.push(geometry);
     }
   }
 
-  // Foliage clumps: noise-displaced ellipsoids. Displacement is a function of
-  // the unit direction, so sphere seams and poles stay welded, and two octaves
-  // of noise clump the surface instead of rippling it evenly.
-  const sphereDetail =
-    lod === 0 ? ([7, 5] as const) : lod === 1 ? ([6, 4] as const) : ([5, 4] as const);
-  const cardCounts = lod === 0 ? 11 : lod === 1 ? 6 : 5;
-  // The displaced core is only the shaded interior mass; the pom-pom cards
-  // carry the surface, so the skin can sit well inside the foliage shell.
-  const coreShrink = lod === 2 ? 0.68 : lod === 1 ? 0.6 : 0.56;
-  skeleton.clumps.forEach((clump, clumpIndex) => {
-    const [cx, cy, cz] = clump.centre;
-    const [rx, ry, rz] = clump.radii;
-    // Minor twig-tip bunches are pure cards at full detail: airy outer
-    // foliage without an interior skin. Low detail keeps a core everywhere
-    // so the far canopy never melts into specks.
-    const skinned = clump.major || lod === 2;
-    const cards = Math.max(2, Math.round(cardCounts * (skinned ? 1 : 0.55)));
-    if (!skinned) {
-      for (let card = 0; card < cards; card++) {
-        emitCard(card, cards, clump, clumpIndex, rx, ry, rz);
-      }
-      return;
-    }
-    const geometry = new THREE.SphereGeometry(1, sphereDetail[0], sphereDetail[1]);
-    const positions = geometry.getAttribute("position");
-    const normals = geometry.getAttribute("normal");
-    const normal = new THREE.Vector3();
-    for (let j = 0; j < positions.count; j++) {
-      const px = positions.getX(j),
-        py = positions.getY(j),
-        pz = positions.getZ(j);
-      // Low-frequency lumps shape the pads; a sharper octave breaks the rim.
-      const lumps = fbm3(px * 1.6 + clump.seed, py * 1.6, pz * 1.6, clump.seed);
-      const detailNoise = noise3(px * 4.4, py * 4.4, pz * 4.4, clump.seed + 3);
-      const ripple = 1 + lumps * (lod === 2 ? 0.42 : 0.3) + detailNoise * 0.2;
-      positions.setXYZ(
-        j,
-        cx + px * rx * ripple * coreShrink,
-        cy + py * ry * ripple * coreShrink,
-        cz + pz * rz * ripple * coreShrink,
-      );
-      // Foliage lighting: keep the ellipsoid normal but roughen it, so the
-      // mass still shades as a canopy while leaves sparkle individually.
-      normal
-        .set(px / rx, py / ry, pz / rz)
-        .normalize()
-        .add(
-          new THREE.Vector3(
-            noise3(j, clumpIndex, 1, clump.seed) * 0.26,
-            noise3(j, clumpIndex, 2, clump.seed) * 0.2,
-            noise3(j, clumpIndex, 3, clump.seed) * 0.26,
-          ),
-        )
-        .normalize();
-      normals.setXYZ(j, normal.x, normal.y, normal.z);
-    }
-    const color = model.foliage[clumpIndex % model.foliage.length]!;
-    finish(geometry, color, 1, clump.seed);
-
-    // Pom-pom cards wrap the clump in a fibonacci shell: the skyline is made
-    // of leaf bunches with sky between them, not a continuous balloon skin.
+  // Foliage: alpha-cut spray cards carried by the clumps on branch tips.
+  // Cards light as one volume: their normals blend toward the crown ellipsoid
+  // normal, so the canopy shades as a rounded mass while the alpha cut keeps
+  // leaves, needles and sky gaps sharp in the silhouette.
+  const cardCount = Math.min(CARD_TARGET[lod], Math.floor((TRIANGLE_CAP[lod] - woodTriangles) / 2));
+  const weights = skeleton.clumps.map(({ radii }) => (radii[0] * radii[1] * radii[2]) ** (2 / 3));
+  const weightSum = weights.reduce((sum, w) => sum + w, 0);
+  const random = rng(model.seed * 31 + lod);
+  const leaves = model.foliage.filter((_, i) => !(style.blossom > 0 && i >= 3));
+  const blossoms = style.blossom > 0 ? model.foliage.slice(3) : [];
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const uvs: number[] = [];
+  const colors: number[] = [];
+  const indices: number[] = [];
+  const centre = new THREE.Vector3(),
+    outward = new THREE.Vector3(),
+    cardNormal = new THREE.Vector3(),
+    cardUp = new THREE.Vector3(),
+    cardRight = new THREE.Vector3(),
+    volumeNormal = new THREE.Vector3(),
+    corner = new THREE.Vector3();
+  let emitted = 0;
+  let carry = 0;
+  // A share of the cards dresses the whole crown shell, so separate tip
+  // clumps merge into one canopy instead of reading as round lobes.
+  const shell: TreeClump = {
+    centre: volume.centre,
+    radii: [volume.radii[0] * 0.92, volume.radii[1] * 0.9, volume.radii[2] * 0.92],
+    seed: model.seed * 37,
+    major: true,
+  };
+  const anchors = [...skeleton.clumps, shell];
+  const shellCards = Math.round(cardCount * 0.3);
+  anchors.forEach((clump, clumpIndex) => {
+    // Largest-remainder share of the card budget, by clump surface.
+    const share =
+      clump === shell
+        ? shellCards
+        : ((cardCount - shellCards) * weights[clumpIndex]!) / weightSum + carry;
+    let cards = Math.floor(share);
+    if (clump !== shell) carry = share - cards;
+    if (clumpIndex === anchors.length - 1) cards = cardCount - emitted;
     for (let card = 0; card < cards; card++) {
-      emitCard(card, cards, clump, clumpIndex, rx, ry, rz);
+      // Direction: fibonacci shell with jitter, then a radius biased outward.
+      const spiral = (card + 0.5) / cards;
+      const polar = Math.acos(1 - 2 * spiral);
+      const azimuth = card * 2.39996 + random() * 0.8 + clumpIndex;
+      outward.set(
+        Math.sin(polar) * Math.cos(azimuth),
+        Math.cos(polar),
+        Math.sin(polar) * Math.sin(azimuth),
+      );
+      const reach = clump === shell ? 0.72 + 0.28 * random() : 0.35 + 0.65 * Math.sqrt(random());
+      centre.set(
+        clump.centre[0] + outward.x * clump.radii[0] * reach,
+        clump.centre[1] + outward.y * clump.radii[1] * reach,
+        clump.centre[2] + outward.z * clump.radii[2] * reach,
+      );
+      // Orientation: broadside to the outside world, optionally laid flat.
+      cardNormal
+        .set(
+          outward.x + (random() - 0.5) * 0.9,
+          outward.y + (random() - 0.5) * 0.9,
+          outward.z + (random() - 0.5) * 0.9,
+        )
+        .normalize()
+        .lerp(up, style.flat)
+        .normalize();
+      // Card "up" (toward leaf tips) points away from the branch, or down for
+      // hanging sprays, then is made perpendicular to the card normal.
+      cardUp.copy(outward).lerp(up, style.hang).addScalar(0).normalize();
+      if (style.hang > 0) cardUp.multiplyScalar(-1).lerp(outward, 0.15);
+      cardUp.addScaledVector(cardNormal, -cardUp.dot(cardNormal));
+      if (cardUp.lengthSq() < 1e-6) cardUp.set(1, 0, 0).addScaledVector(cardNormal, -cardNormal.x);
+      cardUp.normalize().applyAxisAngle(cardNormal, (random() - 0.5) * 1.2);
+      cardRight.crossVectors(cardUp, cardNormal).normalize();
+      const size = style.size * CARD_SCALE[lod] * (0.8 + random() * 0.4);
+      const half = [size / 2, (size * style.aspect) / 2];
+      // Blossom concentrates in the sunlit outer crown.
+      const depth = Math.hypot(
+        (centre.x - volume.centre[0]) / volume.radii[0],
+        (centre.y - volume.centre[1]) / volume.radii[1],
+        (centre.z - volume.centre[2]) / volume.radii[2],
+      );
+      const bloom = blossoms.length > 0 && depth > 0.55 && random() < style.blossom;
+      const slot = bloom ? AtlasSlot.Blossom : style.slot;
+      const palette = bloom ? blossoms : leaves;
+      const hue = palette[Math.floor(random() * palette.length)]!;
+      const brightness = 0.86 + random() * 0.28;
+      const base = positions.length / 3;
+      for (const [sx, sy] of [
+        [-1, -1],
+        [1, -1],
+        [1, 1],
+        [-1, 1],
+      ] as const) {
+        corner
+          .copy(centre)
+          .addScaledVector(cardRight, sx * half[0]!)
+          .addScaledVector(cardUp, sy * half[1]!);
+        positions.push(corner.x, corner.y, corner.z);
+        volumeNormal
+          .set(
+            (corner.x - volume.centre[0]) / volume.radii[0] ** 2,
+            (corner.y - volume.centre[1]) / volume.radii[1] ** 2,
+            (corner.z - volume.centre[2]) / volume.radii[2] ** 2,
+          )
+          .normalize();
+        // Keep a fifth of the card's own facing so neighbouring cards differ.
+        const facing = cardNormal.dot(volumeNormal) < 0 ? -0.22 : 0.22;
+        volumeNormal.addScaledVector(cardNormal, facing).normalize();
+        normals.push(volumeNormal.x, volumeNormal.y, volumeNormal.z);
+        // Tile v grows downward in the painted atlas: the card top is v = 0.
+        const [u, v] = atlasUv(slot, (sx + 1) / 2, (1 - sy) / 2);
+        uvs.push(u, v);
+        const occlusion = crownOcclusion(volume, corner.x, corner.y, corner.z);
+        tint.set(hue).multiplyScalar(brightness * occlusion);
+        colors.push(tint.r, tint.g, tint.b);
+      }
+      indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      emitted++;
     }
   });
-
-  function emitCard(
-    card: number,
-    cards: number,
-    clump: TreeClump,
-    clumpIndex: number,
-    rx: number,
-    ry: number,
-    rz: number,
-  ) {
-    const [cx, cy, cz] = clump.centre;
-    const seed = clump.seed + card * 17;
-    // Even spherical coverage with deterministic jitter.
-    const spiral = (card + 0.5) / cards;
-    const phi = Math.acos(1 - 2 * spiral) - Math.PI / 2;
-    const theta = card * 2.39996 + noise(card, clumpIndex, 1, seed) * 0.9;
-    const jitter = (noise(card, clumpIndex, 2, seed) - 0.5) * 0.5;
-    const nx = Math.cos(theta) * Math.cos(phi + jitter),
-      ny = Math.sin(phi + jitter),
-      nz = Math.sin(theta) * Math.cos(phi + jitter);
-    const surface = 0.68 + noise(card, clumpIndex, 3, seed) * 0.28;
-    const width = rx * ((lod === 2 ? 0.92 : 0.72) + noise(card, clumpIndex, 4, seed) * 0.44);
-    const plane = new THREE.PlaneGeometry(width, width * (species === "eucalyptus" ? 1.2 : 0.95));
-    // Face the card outward from the clump centre with a random twist, so
-    // foliage bunches are seen broadside instead of edge-on.
-    const outward = new THREE.Vector3(
-      nx + (noise(card, clumpIndex, 8, seed) - 0.5) * 0.55,
-      ny + (noise(card, clumpIndex, 9, seed) - 0.5) * 0.55,
-      nz + (noise(card, clumpIndex, 10, seed) - 0.5) * 0.55,
-    ).normalize();
-    plane.rotateZ(noise(card, clumpIndex, 6, seed) * Math.PI * 2);
-    plane.applyQuaternion(
-      new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), outward),
-    );
-    plane.translate(cx + nx * rx * surface, cy + ny * ry * surface, cz + nz * rz * surface);
-    const color = model.foliage[clumpIndex % model.foliage.length]!;
-    const cardColor = new THREE.Color(color).multiplyScalar(
-      0.82 + noise(card, clumpIndex, 7, seed) * 0.38,
-    );
-    finish(plane, `#${cardColor.getHexString()}`, species === "stone-pine" ? 2 : 3, seed);
-  }
+  const foliage = new THREE.BufferGeometry();
+  foliage.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  foliage.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
+  foliage.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  foliage.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  foliage.setIndex(indices);
+  parts.push(foliage);
 
   const geometry = mergeGeometries(parts)!;
   for (const part of parts) part.dispose();

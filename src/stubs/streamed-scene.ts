@@ -58,6 +58,7 @@ import { createStreetLife } from "./lisbon-streets";
 import { createLisbonStonework } from "./lisbon-stonework";
 import type { createStreetPhysics } from "./lisbon-motion";
 import { createLisbonDetails, prepareLisbonLandmarkChunk, scenicStarts } from "./lisbon-landmarks";
+import { setFoliageWind, windStrength } from "../world/props/foliage-material";
 import type { MappedTurn } from "./lisbon-road-map";
 import { createSignalTile, type SignalDisplay } from "./lisbon-signals";
 import { loadStreetInventory, type StreetInventoryTile } from "./lisbon-street-inventory";
@@ -486,6 +487,11 @@ export async function createStreamedScene(
       GRAPHICS_PRESETS[quality].vegetationDensity,
       environment?.animationSeconds,
     );
+    if (environment)
+      setFoliageWind(
+        environment.animationSeconds,
+        windStrength(environment.state.precipitation, environment.state.cloudCover),
+      );
     stonework?.update(camera.position);
     streetLife?.update(camera.position);
     camera.updateMatrixWorld();

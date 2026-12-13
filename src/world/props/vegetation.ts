@@ -1,7 +1,9 @@
 import * as THREE from "three";
 import type { GeoArea, TerrainSampler, Vec2 } from "../../contracts";
 import { enableShadows } from "../landmarks/stone";
-import { createTreeTexture, treeGeometry } from "./tree-model";
+import { createFoliageMaterial } from "./foliage-material";
+import { createTreeTexture } from "./tree-atlas";
+import { treeGeometry } from "./tree-model";
 
 /**
  * Original instanced Lisbon trees: jacaranda, stone pine and eucalyptus.
@@ -220,12 +222,7 @@ export function createTreeGeometry(species: TreeSpecies, lod: TreeLod = 0): THRE
 export function createVegetationLibrary() {
   const models = new Map<string, THREE.BufferGeometry>();
   const texture = createTreeTexture();
-  const material = new THREE.MeshLambertMaterial({
-    vertexColors: true,
-    map: texture,
-    alphaTest: 0.44,
-    side: THREE.DoubleSide,
-  });
+  const material = createFoliageMaterial(texture);
   return {
     material,
     geometry(species: TreeSpecies, lod: TreeLod) {
