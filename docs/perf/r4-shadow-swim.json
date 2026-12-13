@@ -14,12 +14,7 @@
     "stepMs": 250,
     "hour": 15
   },
-  "roi": [
-    0,
-    640,
-    1920,
-    440
-  ],
+  "roi": [0, 640, 1920, 440],
   "limitPx": 1,
   "worstPairP95Px": 0.68,
   "medianPairP95Px": 0.592,

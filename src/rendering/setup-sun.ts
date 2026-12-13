@@ -3,7 +3,7 @@ import type { GameRuntime } from "../game/runtime";
 import { GRAPHICS_PRESETS, type ResolvedPreset } from "../game/graphics-presets";
 
 export function setupSun(
-  { real, world, renderer, scene, camera, search }: GameRuntime,
+  { real, world, renderer, scene, camera, search, play }: GameRuntime,
   quality: ResolvedPreset,
 ) {
   const cascadedSun =
@@ -14,6 +14,7 @@ export function setupSun(
           debug: search.has("qa") && search.has("cascades"),
           camera,
           ...GRAPHICS_PRESETS[quality].shadows,
+          frozen: () => play.qaFrozen,
         })
       : undefined;
   if (cascadedSun && world?.environment) {

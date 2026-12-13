@@ -9,9 +9,9 @@ describe("anti-aliasing quality mapping", () => {
     }
   });
 
-  it("uses multisample plus morphological filtering on cinematic-class presets", () => {
-    expect(defaultAntiAliasingMode("high")).toBe("msaa-smaa");
-    expect(defaultAntiAliasingMode("ultra")).toBe("msaa-smaa");
+  it("uses morphological filtering without a redundant multisample buffer on cinematic-class presets", () => {
+    expect(defaultAntiAliasingMode("high")).toBe("smaa");
+    expect(defaultAntiAliasingMode("ultra")).toBe("smaa");
   });
 
   it("uses multisampling only for the high-quality combined modes", () => {

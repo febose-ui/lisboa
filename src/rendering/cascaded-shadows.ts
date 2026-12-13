@@ -28,6 +28,8 @@ export interface CascadedSunOptions {
   readonly cascades: number;
   readonly mapSize: number;
   readonly distanceM: number;
+  /** Fixed-view QA freezes animation and physics; static shadow maps then need no timer refresh. */
+  readonly frozen?: () => boolean;
 }
 
 function shadowedMaterials(value: unknown): Material[] {
@@ -146,10 +148,16 @@ export function createCascadedSunShadows(options: CascadedSunOptions) {
         shadow.normalBias = 0.85 * texel;
         shadow.radius = pcss ? penumbraScale(texel, range) : 1.6;
         shadow.autoUpdate = false;
-        shadow.needsUpdate =
-          frame < 3 ||
-          refresh ||
-          cascadeUpdateDue(frame, index, center.distanceTo(light.position) / texel);
+        const movedTexels = center.distanceTo(light.position) / texel;
+        const due = cascadeUpdateDue(frame, index, movedTexels);
+        // The near cascade carries walking pedestrians, vehicles and contact
+        // detail, so it remains per-frame. Distant cascades are dominated by
+        // static architecture; redrawing that architecture on a fixed timer
+        // while nothing has moved doubles the frame's GL submission cost and
+        // produces a visible 33 ms beat. Keep the 2/4/8-frame cadence as the
+        // maximum refresh rate once the frustum or sun actually moves.
+        const moving = movedTexels > 0.02 || (index === 0 && !options.frozen?.());
+        shadow.needsUpdate = frame < 3 || refresh || (due && moving);
         if (shadow.needsUpdate) center.copy(light.position);
       }
       return csm.lights.some((light) => light.shadow.needsUpdate);
@@ -197,8 +205,14 @@ export function createCascadedSunShadows(options: CascadedSunOptions) {
           });
           return rows.slice(0, 160);
         })(),
-        lights: csm.lights.map((light) => ({
+        lights: csm.lights.map((light, index) => ({
           intensity: light.intensity,
+          movedTexels:
+            centers[index]!.distanceTo(light.position) /
+            Math.max(
+              1e-6,
+              (light.shadow.camera.right - light.shadow.camera.left) / options.mapSize,
+            ),
           position: light.position.toArray().map((v) => +v.toFixed(2)),
           target: light.target.position.toArray().map((v) => +v.toFixed(2)),
           castShadow: light.castShadow,
