@@ -269,11 +269,11 @@ const SKY_FRAGMENT = /* glsl */ `
       float filaments = texture2D(uWeatherDetail,
         cirrusUV * vec2(1.35, 4.2) + warpField * 0.23 + 0.31).a;
       float patches = texture2D(uWeatherDetail, projected * 0.018 + vec2(0.61, 0.09)).b;
-      float cirrus = smoothstep(0.55, 0.84, veil * 0.54 + filaments * 0.46)
-        * smoothstep(0.28, 0.63, patches);
+      float cirrus = smoothstep(0.62, 0.88, veil * 0.54 + filaments * 0.46)
+        * smoothstep(0.38, 0.72, patches);
       cirrus *= smoothstep(0.09, 0.28, direction.y) * (1.0 - smoothstep(0.74, 1.0, uCloudCover));
       vec3 ice = mix(uSkyHorizon, vec3(0.91, 0.95, 1.0), 0.72) + uSunTint * pow(mu, 6.0) * 0.10;
-      colour = mix(colour, ice, cirrus * 0.13 * uDaylight);
+      colour = mix(colour, ice, cirrus * 0.075 * uDaylight);
     }
 
     // Horizon haze from fog or river mist.
