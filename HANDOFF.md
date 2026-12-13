@@ -317,6 +317,25 @@ tests/e2e/playwright.config.ts accessibility` passed 2 of 2 at b399d96:
   6.89 %, 99th percentile 4.05 % (limit 8 %). Raw series:
   `docs/perf/r3-exposure-flicker.json`.
 
+
+## R1/R2/R14 performance beat fix · 2026-12-13
+
+`b5ef2db` removes the fixed-view 33 ms beat on High. The frame-rate cap now
+infers the display cadence instead of treating ordinary 60 Hz timestamp jitter
+as an early frame; High/Ultra use SMAA without a redundant 4× MSAA buffer; and
+distant cascades use the 2/4/8-frame cadence only as a maximum once the sun or
+frustum moves, with frozen fixed QA views not redrawing static shadow maps.
+Near-cascade behaviour in play is unchanged. Focused production evidence on
+Apple M4, Chromium ANGLE Metal: `rua-augusta-day` improved from p95/max
+33.3/33.5 ms with 19–28 frames over 33 ms to 16.8/16.8 ms and zero over 33 ms;
+`alfama-lane` improved from p95/max 33.3/33.4 ms with 12–38 over 33 ms to
+16.7/16.8 ms and zero over 33 ms. `validate-capture` passes High for those two
+views. Full local gate after the change: lint pass, prettier pass, production
+build pass, 202 test files passed, 1,250 tests passed and 1 skipped. Ultra is
+not fixed: `alfama-lane` at 2560×1440 still measured 48.0 fps, p95/max
+33.4/83.3 ms and 58 frames over 33 ms despite dynamic scale falling to 0.85;
+investigate its real GPU/compositor cost and the 72.8 ms CPU maximum next.
+
 Open: the full gate (smoke, verify:visual, perf:validate-capture) has not
 been rerun since d769e4e. The JS heap rose from 141 to 527 MB after the
 photo-mode view in the full High capture; investigate in R17.
