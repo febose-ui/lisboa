@@ -13,8 +13,8 @@ it("measures resource drift at the same stop, including transient overshoots", (
     [100, 112, 100].map((heap) => ({ heap })),
     "heap",
   );
-  expect(stats.change).toBe(0);
-  expect(stats.maxReturnDeviation).toBeCloseTo(0.12);
+  expect(stats!.change).toBe(0);
+  expect(stats!.maxReturnDeviation).toBeCloseTo(0.12);
 });
 
 it("requires the whole itinerary, measured frames, stable memory and no new programs", () => {
