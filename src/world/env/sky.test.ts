@@ -44,3 +44,12 @@ describe("sky palette", () => {
     expect(overcast.fog.getHex()).not.toBe(clear.fog.getHex());
   });
 });
+
+it("scatters city lights into a cooler night horizon and the river fog", () => {
+  const clear = skyPalette(-22),
+    cloud = skyPalette(-22, { cloudCover: 1 });
+  expect(clear.horizon.b).toBeGreaterThan(clear.horizon.r);
+  expect(clear.horizon.g).toBeGreaterThan(clear.zenith.g);
+  expect(clear.fog.g).toBeCloseTo(clear.horizon.g);
+  expect(cloud.horizon.g).toBeGreaterThan(clear.horizon.g);
+});

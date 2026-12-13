@@ -142,11 +142,15 @@ export function skyPalette(sunAltitudeDeg: number, weather: SkyWeather = {}): Sk
   const grey = new THREE.Color("#9aa7ad").multiplyScalar(0.025 + 0.975 * daylight);
   zenith.lerp(grey, overcast * 0.55);
   horizon.lerp(grey, overcast * 0.45);
+  // Sodium and cool white city light scattered by the lower atmosphere.
+  // Keep the upper sky cooler, with a stronger halo under low cloud.
+  const night = 1 - smoothstep(-10, 1, sunAltitudeDeg);
+  horizon.add(new THREE.Color("#283449").multiplyScalar(night * (0.85 + overcast * 0.45)));
+  zenith.add(new THREE.Color("#11213b").multiplyScalar(night * 0.68));
   const fogColor = horizon
     .clone()
     .lerp(new THREE.Color("#b3bec4").multiplyScalar(0.025 + 0.975 * daylight), fog * 0.65);
 
-  const night = 1 - smoothstep(-10, 1, sunAltitudeDeg);
   const urbanNight = night * Math.min(1, overcast * 1.25);
   cloud.lerp(new THREE.Color("#2b242c"), urbanNight * 0.28);
   cloudShadow.lerp(new THREE.Color("#2b242c"), urbanNight * 0.46);
