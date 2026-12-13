@@ -116,7 +116,7 @@ export const GRAPHICS_PRESETS: Readonly<
     lod0DistanceM: 340,
     pixelBudget: Infinity,
     hdr: true,
-    renderScale: 0.9,
+    renderScale: 0.85,
     maxDevicePixelRatio: 2,
     antiAliasing: "smaa",
     shadows: { cascades: 4, mapSize: 1536, distanceM: 620, filter: "pcss" },
