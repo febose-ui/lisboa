@@ -214,3 +214,19 @@ describe("TagusEnvironment", () => {
     expect(env.attachChunk(fixture.chunks[0]!)).toBeUndefined();
   });
 });
+
+it("settles frozen QA surfaces independently of the preceding weather", () => {
+  const env = new TagusEnvironment(makeScene(), { shoreField: false, rain: false });
+  const camera = cameraAt(0, 2, 0);
+  const rain = fixtureClock(21, { weatherKind: "rain", elapsedSeconds: 240 });
+  const dry = fixtureClock(13, { weatherKind: "clear", elapsedSeconds: 240 });
+  env.settleSurface(rain);
+  const wet = env.update(rain, camera).wetness;
+  expect(wet).toBeGreaterThan(0.9);
+  env.settleSurface(dry);
+  expect(env.update(dry, camera).wetness).toBe(0);
+  env.settleSurface(rain);
+  expect(env.update(rain, camera).wetness).toBe(wet);
+  expect(env.animationSeconds).toBe(240);
+  env.dispose();
+});

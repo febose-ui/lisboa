@@ -107,6 +107,7 @@ export function installQA(
     rendererInfo() {
       return {
         profile: renderProfile(renderer)?.snapshot(),
+        wetness: world?.environment?.state.wetness,
         memory: { ...renderer.info.memory },
         programs: renderer.info.programs?.length ?? 0,
         render: { ...renderer.info.render },
@@ -132,6 +133,7 @@ export function installQA(
     /** Selects a deterministic weather front through the same control as the developer menu. */
     setWeather(mode: string) {
       weather?.setMode(mode);
+      if (play.qaFrozen) world?.environment?.settleSurface(clock.state);
     },
     /** Streams the destination, then places the player (and car when driving). */
     async teleport(x: number, z: number, heading = 0, drive = false, speedMps = 0) {

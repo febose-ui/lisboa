@@ -462,7 +462,12 @@ export async function createStreamedScene(
         Math.max(1 - environment.state.daylight, 0.42 * environment.state.sunset),
         details.visitLights,
       );
-    grass?.update(camera.position, revision, GRAPHICS_PRESETS[quality].vegetationDensity);
+    grass?.update(
+      camera.position,
+      revision,
+      GRAPHICS_PRESETS[quality].vegetationDensity,
+      environment?.animationSeconds,
+    );
     stonework?.update(camera.position);
     streetLife?.update(camera.position);
     camera.updateMatrixWorld();

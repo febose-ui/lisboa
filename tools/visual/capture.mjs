@@ -111,6 +111,7 @@ async function measure(page, presetName) {
       rendererFrame: renderer.render ?? {},
       passes: renderer.passes,
       profile: renderer.profile,
+      wetness: renderer.wetness,
       quality: game?.dataset.graphics,
       expectedQuality,
       renderScale: game?.dataset.renderScale ?? "1",

@@ -218,6 +218,15 @@ export class TagusEnvironment {
     };
   }
 
+  /** Fixed-view QA skips the wetting or drying ramp only while time is frozen. */
+  settleSurface(clock: ClockState) {
+    this.wetness = resolveWeather(clock.weather, 0, Infinity).wetness;
+  }
+
+  get animationSeconds() {
+    return this.lastElapsed;
+  }
+
   get state(): EnvironmentState {
     return this.stateValue;
   }

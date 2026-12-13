@@ -230,13 +230,18 @@ export function createLisbonGrass(
   }
 
   return {
-    update(camera: Vec3, revision: number, requestedCoverage = 1) {
+    update(
+      camera: Vec3,
+      revision: number,
+      requestedCoverage = 1,
+      seconds = performance.now() / 1000,
+    ) {
       if (coverage !== requestedCoverage) {
         coverage = requestedCoverage;
         patches = new WeakMap();
         lastX = Infinity;
       }
-      wind.value = performance.now() * 0.0014;
+      wind.value = seconds * 1.4;
       const column = Math.floor(camera.x / PATCH);
       const row = Math.floor(camera.z / PATCH);
       if (column === lastX && row === lastZ) {
