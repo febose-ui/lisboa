@@ -25,19 +25,16 @@ describe("sun shadow cascades", () => {
     expect(snapToShadowTexel(Number.NaN, texel)).toBeNaN();
   });
 
-  it("updates near cascades every second frame and distant cascades less often", () => {
-    expect(cascadeUpdateDue(13, 0, 0)).toBe(false);
-    expect(cascadeUpdateDue(14, 0, 0)).toBe(true);
-    expect(cascadeUpdateDue(13, 1, 0)).toBe(true);
-    expect(cascadeUpdateDue(15, 1, 0)).toBe(false);
-    expect(cascadeUpdateDue(11, 2, 0)).toBe(true);
-    expect(cascadeUpdateDue(13, 3, 0)).toBe(false);
-    expect(cascadeUpdateDue(15, 3, 0)).toBe(true);
-    expect(cascadeUpdateDue(13, 3, 0.5)).toBe(true);
+  it("refreshes each tier at its cadence and overrides on half-texel motion", () => {
+    for (const [index, count] of [8, 4, 2, 1].entries()) {
+      expect(
+        Array.from({ length: 8 }, (_, frame) => cascadeUpdateDue(frame, index, 0)).filter(Boolean),
+      ).toHaveLength(count);
+      expect(cascadeUpdateDue(3, index, 0.5)).toBe(true);
+    }
   });
-
   it("reserves a proportional tail for cascade blending", () => {
-    expect(cascadeFadeStart(20, 80)).toBeCloseTo(72.8);
-    expect(cascadeFadeStart(0, 10)).toBeCloseTo(8.5);
+    expect(cascadeFadeStart(20, 80)).toBeCloseTo(74);
+    expect(cascadeFadeStart(0, 10)).toBeCloseTo(9);
   });
 });

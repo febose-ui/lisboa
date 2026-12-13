@@ -10,6 +10,8 @@ export function setupSun(
     real && world?.environment && renderer.shadowMap.enabled
       ? createCascadedSunShadows({
           scene,
+          renderer,
+          debug: search.has("qa") && search.has("cascades"),
           camera,
           ...GRAPHICS_PRESETS[quality].shadows,
         })

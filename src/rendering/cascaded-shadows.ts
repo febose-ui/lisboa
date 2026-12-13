@@ -1,3 +1,7 @@
+import { receiverFactory } from "./receiver-factory";
+import { sunFilter, penumbraScale } from "./soft-sun";
+import { BasicShadowMap, PCFShadowMap, type WebGLRenderer } from "three";
+import type { ShadowFilterMode } from "../game/graphics-presets";
 import { writeLightMask } from "./indirect-occlusion";
 import { CSM } from "three/examples/jsm/csm/CSM.js";
 import {
@@ -14,6 +18,9 @@ export const CASCADE_SPLIT_LAMBDA = 0.88;
 
 export interface CascadedSunOptions {
   readonly scene: Scene;
+  readonly renderer: WebGLRenderer;
+  readonly filter: ShadowFilterMode;
+  readonly debug?: boolean;
   readonly camera: Camera;
   readonly cascades: number;
   readonly mapSize: number;
@@ -61,44 +68,40 @@ export function createCascadedSunShadows(options: CascadedSunOptions) {
   });
   csm.fade = true;
   csm.updateFrustums();
-  type Compile = Material["onBeforeCompile"];
-  const originals = new Map<Material, Compile>();
-  const configured = new WeakSet<Material>();
-
-  function setupMaterial(material: Material) {
-    if (configured.has(material)) return;
-    configured.add(material);
-    patchedMaterials++;
-    originals.set(material, material.onBeforeCompile);
+  const pcss = options.filter === "pcss";
+  options.renderer.shadowMap.type = pcss ? BasicShadowMap : PCFShadowMap;
+  const receivers = receiverFactory(options.renderer, options.scene, (material) => {
     const previous = material.onBeforeCompile;
+    const cacheKey = material.customProgramCacheKey;
+    const baseKey = cacheKey.call(material);
     csm.setupMaterial(material);
     const cascaded = material.onBeforeCompile;
+    material.customProgramCacheKey = () =>
+      baseKey + "-lisboa-" + options.filter + "-" + Boolean(options.debug);
     material.onBeforeCompile = function (shader, renderer) {
-      previous?.call(this, shader, renderer);
+      previous.call(this, shader, renderer);
       cascaded.call(this, shader, renderer);
-      shader.fragmentShader = writeLightMask(shader.fragmentShader);
+      shader.fragmentShader = writeLightMask(
+        sunFilter(shader.fragmentShader, pcss, Boolean(options.debug)),
+      );
     };
     material.needsUpdate = true;
-  }
-
-  function scan() {
-    for (const object of options.scene.children) {
-      object.traverse((child) => {
-        const mesh = child as { material?: unknown };
-        for (const material of shadowedMaterials(mesh.material)) {
-          scannedMaterials++;
-          setupMaterial(material);
-        }
-      });
-    }
-  }
-
+    return () => {
+      csm.shaders.delete(material);
+      material.onBeforeCompile = previous;
+      material.customProgramCacheKey = cacheKey;
+      delete material.defines?.USE_CSM;
+      delete material.defines?.CSM_CASCADES;
+      delete material.defines?.CSM_FADE;
+      material.needsUpdate = true;
+    };
+  });
+  const centers = csm.lights.map(() => new Vector3());
+  const previousSun = new Vector3();
   const direction = new Vector3();
   const colour = new Color();
   let frame = 0;
-  let lastScan = -1;
-  let patchedMaterials = 0;
-  let scannedMaterials = 0;
+  let lastRevision = -1;
   return {
     update(
       sunDirection: { x: number; y: number; z: number },
@@ -110,20 +113,30 @@ export function createCascadedSunShadows(options: CascadedSunOptions) {
       direction.set(-sunDirection.x, -sunDirection.y, -sunDirection.z).normalize();
       csm.lightDirection.copy(direction);
       colour.copy(sunColour);
-      for (const light of csm.lights) {
+      options.camera.updateMatrixWorld();
+      csm.update();
+      const refresh = revision !== lastRevision || direction.distanceToSquared(previousSun) > 1e-7;
+      if (refresh) previousSun.copy(direction);
+      lastRevision = revision;
+      for (let index = 0; index < csm.lights.length; index++) {
+        const light = csm.lights[index]!;
         light.color.copy(colour);
         light.intensity = intensity;
-        light.shadow.normalBias = light === csm.lights[0] ? 0.08 : 0.24;
-        light.shadow.radius = light === csm.lights[0] ? 2.3 : 3.6;
-        light.shadow.autoUpdate = false;
-        light.shadow.needsUpdate =
-          frame < 3 || cascadeUpdateDue(frame, csm.lights.indexOf(light), 0);
+        const shadow = light.shadow;
+        const camera = shadow.camera;
+        const texel = (camera.right - camera.left) / options.mapSize;
+        const range = camera.far - camera.near;
+        const center = centers[index]!;
+        shadow.bias = (-0.42 * texel) / range;
+        shadow.normalBias = 0.85 * texel;
+        shadow.radius = pcss ? penumbraScale(texel, range) : 1.6;
+        shadow.autoUpdate = false;
+        shadow.needsUpdate =
+          frame < 3 ||
+          refresh ||
+          cascadeUpdateDue(frame, index, center.distanceTo(light.position) / texel);
+        if (shadow.needsUpdate) center.copy(light.position);
       }
-      if (revision !== lastScan || frame < 4 || frame % 30 === 0) {
-        scan();
-        lastScan = revision;
-      }
-      csm.update();
       return csm.lights.some((light) => light.shadow.needsUpdate);
     },
     updateFrustums() {
@@ -138,8 +151,8 @@ export function createCascadedSunShadows(options: CascadedSunOptions) {
     diagnostics() {
       return {
         cascades: csm.cascades,
-        patchedMaterials,
-        scannedMaterials,
+        patchedMaterials: receivers.count,
+        scannedMaterials: receivers.count,
         materials: (() => {
           const seen = new Set();
           const rows: Record<string, unknown>[] = [];
@@ -183,9 +196,8 @@ export function createCascadedSunShadows(options: CascadedSunOptions) {
     dispose() {
       csm.remove();
       for (const light of csm.lights) light.shadow.dispose();
+      receivers.dispose();
       csm.dispose();
-      for (const [material, original] of originals) material.onBeforeCompile = original;
-      originals.clear();
     },
   };
 }
