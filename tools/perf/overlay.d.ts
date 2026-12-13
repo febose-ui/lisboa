@@ -1,4 +1,8 @@
 export interface LisboaPerfFrameTime {
+  readonly p50: number;
+  readonly p99: number;
+  readonly over33: number;
+  readonly over50: number;
   readonly average: number;
   readonly p95: number;
   readonly max: number;
@@ -6,6 +10,7 @@ export interface LisboaPerfFrameTime {
 
 export interface LisboaPerfSnapshot {
   readonly version: number;
+  readonly frameSource: "webgl" | "refresh";
   readonly frames: number;
   readonly elapsedMs: number;
   readonly fps: number;

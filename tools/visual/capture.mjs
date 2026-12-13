@@ -90,6 +90,7 @@ async function measure(page, presetName) {
     const canvas = game?.querySelector("canvas");
     const renderer = window.__lisboaQA?.rendererInfo?.() ?? {};
     return {
+      frameSource: snap.frameSource,
       fps: snap.fps,
       frames: snap.frames,
       elapsedMs: snap.elapsedMs,

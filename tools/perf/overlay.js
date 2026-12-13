@@ -21,7 +21,7 @@
 
   if (window.LisboaPerf) return;
 
-  const VERSION = 2;
+  const VERSION = 3;
   const PANEL_ID = "lisboa-perf-overlay";
   const DRAW_METHODS = [
     "drawArrays",
@@ -58,6 +58,7 @@
     points: 0,
     lines: 0,
     frames: 0,
+    submitted: false,
     rafId: 0,
     context: "unknown",
     renderer: null,
@@ -185,11 +186,19 @@
 
   function tick(now) {
     if (!state.running) return;
+    // A cap can leave one or more refreshes empty. Once this window has
+    // submitted WebGL work, count time between submissions. Retained DOM
+    // screens have a separate, explicitly labelled refresh-only sample.
+    if (state.drawCalls && !state.submitted) {
+      clearWindow();
+      state.submitted = true;
+    }
     const previous = state.lastFrameAt || now;
     const delta = now - previous;
-    state.lastFrameAt = now;
+    const sampled = !state.submitted || state.drawCalls > 0;
+    if (sampled) state.lastFrameAt = now;
     state.frames += 1;
-    if (delta > 0) {
+    if (sampled && delta > 0) {
       pushCapped(state.frameTimes, delta, 4096);
       pushCapped(state.frameDrawCalls, state.drawCalls, 4096);
       pushCapped(state.frameTriangles, state.triangles, 4096);
@@ -240,6 +249,7 @@
     const software = isSoftware(state.renderer, state.vendor);
     return {
       version: VERSION,
+      frameSource: state.submitted ? "webgl" : "refresh",
       frames: state.frameTimes.length,
       elapsedMs,
       fps: elapsedMs ? (state.frameTimes.length * 1000) / elapsedMs : 0,
@@ -501,16 +511,22 @@
     return snapshot();
   }
 
-  function reset() {
-    state.frames = 0;
-    state.startedAt = performance.now();
-    state.stoppedAt = 0;
+  function clearWindow() {
     state.frameTimes.length = 0;
     state.lastFrameAt = 0;
     state.frameDrawCalls.length = 0;
     state.frameTriangles.length = 0;
     state.framePoints.length = 0;
     state.frameLines.length = 0;
+  }
+
+  function reset() {
+    state.frames = 0;
+    state.startedAt = performance.now();
+    state.stoppedAt = 0;
+    clearWindow();
+    state.submitted = false;
+    state.drawCalls = state.triangles = state.lines = state.points = 0;
     state.longTaskCount = 0;
     state.longTaskMs = 0;
     state.allocationCount = 0;
