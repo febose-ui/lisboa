@@ -332,6 +332,16 @@
     row(panel, "draw-calls", "draw calls");
     row(panel, "triangles", "triangles");
     row(panel, "heap", "js heap");
+    row(panel, "memory", "gpu objects");
+    row(panel, "scale", "render scale");
+    const graph = document.createElement("canvas");
+    graph.width = 150;
+    graph.height = 34;
+    graph.dataset.perf = "graph";
+    graph.style.width = "150px";
+    graph.style.height = "34px";
+    graph.style.marginTop = "3px";
+    panel.append(graph);
     const gpuLine = document.createElement("div");
     gpuLine.dataset.perf = "gpu";
     gpuLine.textContent = "gpu: —";
@@ -348,6 +358,35 @@
   function setText(panel, key, text) {
     const node = panel.querySelector(`[data-perf="${key}"]`);
     if (node) node.textContent = text;
+  }
+
+  function renderGraph(panel) {
+    const canvas = panel.querySelector('canvas[data-perf="graph"]');
+    if (!canvas) return;
+    const context = canvas.getContext("2d");
+    if (!context) return;
+    const width = canvas.width;
+    const height = canvas.height;
+    context.clearRect(0, 0, width, height);
+    context.fillStyle = "rgba(255,255,255,0.055)";
+    context.fillRect(0, 0, width, height);
+    const budgetY = height - (16.8 / 40) * height;
+    context.strokeStyle = "rgba(242,194,48,0.55)";
+    context.beginPath();
+    context.moveTo(0, budgetY);
+    context.lineTo(width, budgetY);
+    context.stroke();
+    const samples = state.frameTimes.slice(-120);
+    if (samples.length < 2) return;
+    context.strokeStyle = "#6fd0bf";
+    context.beginPath();
+    samples.forEach((sample, index) => {
+      const x = (index / (samples.length - 1)) * width;
+      const y = height - Math.min(1, sample / 40) * height;
+      if (index === 0) context.moveTo(x, y);
+      else context.lineTo(x, y);
+    });
+    context.stroke();
   }
 
   function renderPanel(now) {
@@ -369,6 +408,20 @@
       "heap",
       data.jsHeapMB === null ? "unavailable" : `${data.jsHeapMB.toFixed(0)} MB`,
     );
+    const infoMemory = data.rendererInfo?.memory;
+    setText(
+      panel,
+      "memory",
+      infoMemory
+        ? `${infoMemory.geometries} geom · ${infoMemory.textures} tex · ${data.rendererInfo.programs} prog`
+        : "unavailable",
+    );
+    setText(
+      panel,
+      "scale",
+      data.renderScale ? `${Math.round(Number(data.renderScale) * 100)}%` : "—",
+    );
+    renderGraph(panel);
     setText(panel, "gpu", `gpu: ${data.renderer || "unavailable"}`);
     const badges = [];
     if (data.context === "scaffold-fixture") badges.push("SYNTHETIC FIXTURE");
@@ -444,6 +497,19 @@
     return snapshot();
   }
 
+  function autoStart() {
+    const parameters = new URLSearchParams(window.location.search);
+    const hash = window.location.hash || "";
+    if (parameters.has("perf") || /(?:^|[#&])perf(?:=1|=true)?(?:&|$)/.test(hash)) start();
+  }
+
+  window.addEventListener("keydown", (event) => {
+    if (event.key === "F9" && !event.repeat) {
+      if (state.running) stop();
+      else start();
+    }
+  });
+
   window.LisboaPerf = {
     version: VERSION,
     start,
@@ -454,4 +520,5 @@
       return state.panel;
     },
   };
+  autoStart();
 })();
