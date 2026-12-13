@@ -211,7 +211,8 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
     },
     /** `night` is 0 in daylight and 1 at full night; it lifts the lamp and window bloom. */
     render(night: number, wetness = 0) {
-      bloom.enabled = quality === "cinematic" || night > 0.05 || wetness > 0.25;
+      bloom.enabled =
+        quality === "cinematic" || quality === "ultra" || night > 0.05 || wetness > 0.25;
       bloom.strength = 0.16 + 0.3 * night + 0.1 * wetness;
       bloom.threshold = 0.9 - 0.18 * night;
       const look = COLOUR_LOOKS.lisboa;
