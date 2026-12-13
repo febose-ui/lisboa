@@ -238,7 +238,7 @@ const SPLAT_ALBEDO = `
     // high-frequency noise.
     float stain = smoothstep(0.55, 0.9, terrainWear.r) * 0.5
       + smoothstep(0.6, 0.92, terrainMacro.x) * 0.5;
-    terrainCalcada *= mix(vec3(1.0), vec3(0.80, 0.77, 0.72), stain * 0.42);
+    terrainCalcada *= mix(vec3(1.0), vec3(0.80, 0.77, 0.72), stain * 0.55);
     // Laying pattern: courses of setts follow segmental arches 1.6 m wide. Individual
     // setts blur out beyond ten metres or so; the course joints take over from there,
     // so paving still reads as laid stone instead of a flat colour.
@@ -279,7 +279,7 @@ const SPLAT_ALBEDO = `
     terrainGrass * terrainWeights.z +
     terrainForest * terrainWeights.w +
     terrainDirtColor * terrainDirt;
-  terrainAlbedo *= mix(0.91 + 0.18 * terrainMacro.y, 0.97 + 0.06 * terrainMacro.y, terrainWeights.y);
+  terrainAlbedo *= mix(0.91 + 0.18 * terrainMacro.y, 0.94 + 0.12 * terrainMacro.y, terrainWeights.y);
   diffuseColor.rgb = terrainAlbedo;
   float terrainRelief = (sett - 0.40) * 0.005 * terrainWeights.y
     + (grainHi - 0.25) * 0.0011 * terrainWeights.x
