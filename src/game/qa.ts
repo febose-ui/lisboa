@@ -1,3 +1,4 @@
+import { inspectPrograms } from "../rendering/program-registry";
 import { coverTravel } from "./travel-reveal";
 import { proceduralTextureInventory } from "../rendering/texture-factory";
 import { renderProfile } from "../rendering/render-profile";
@@ -132,6 +133,7 @@ export function installQA(
         wetness: world?.environment?.state.wetness,
         memory: { ...renderer.info.memory },
         programs: renderer.info.programs?.length ?? 0,
+        programRegistry: inspectPrograms(renderer),
         render: { ...renderer.info.render },
         passes: framePasses(renderer),
       };

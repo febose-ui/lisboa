@@ -90,6 +90,11 @@ export function createLisbonPost(
   configure();
 
   return {
+    async warm() {
+      await loading;
+      if (pipeline) await pipeline.warm();
+      else if (!disposed) await renderer.compileAsync(scene, camera);
+    },
     get profilingStall() {
       return profile?.profilingStall ?? false;
     },

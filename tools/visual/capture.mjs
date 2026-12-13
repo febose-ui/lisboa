@@ -116,6 +116,7 @@ async function measure(page, presetName) {
       jsHeapMB: snap.jsHeapMB === null ? null : +(snap.jsHeapMB ?? 0).toFixed(2),
       rendererMemory: renderer.memory ?? {},
       rendererPrograms: renderer.programs ?? 0,
+      programRegistry: renderer.programRegistry,
       texturePolicyIssues: window.__lisboaQA.texturePolicyIssues(),
       textures: window.__lisboaQA.textureInventory?.(),
       rendererFrame: renderer.render ?? {},

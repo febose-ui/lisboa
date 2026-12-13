@@ -1,3 +1,4 @@
+import { recordWarmPrograms } from "./rendering/program-registry";
 import { renderProfile } from "./rendering/render-profile";
 import { accessibility, createHoldLatch } from "./game/accessibility";
 import { VEHICLES_PT } from "./ui/play-labels";
@@ -1148,14 +1149,13 @@ async function boot() {
     loadingStage(94, "Compiling shaders…", "A compilar shaders…");
     sunController.update(post?.quality ?? "medium");
     renderer.shadowMap.needsUpdate = true;
-    await renderer.compileAsync(scene, camera);
-    // The composer passes have their own programs (GTAO, SMAA, bloom, grade).
-    // Render one hidden frame under the loading shell so the first interactive
-    // frame does not pay their compile cost.
+    if (post) await post.warm();
+    else await renderer.compileAsync(scene, camera);
     if (post) post.render(world?.environment?.state);
     else renderer.render(scene, camera);
   }
   await display.firstBenchmark(sunController.update);
+  if (real && search.has("qa")) recordWarmPrograms(renderer);
   loadingStage(100, "Ready", "Pronto");
   const locationLabel = document.querySelector(".location span");
   if (streamed && locationLabel) {

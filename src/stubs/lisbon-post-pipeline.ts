@@ -1,3 +1,4 @@
+import { compileSceneTarget } from "../rendering/program-registry";
 import { weightOcclusion } from "../rendering/indirect-occlusion";
 import { GRAPHICS_PRESETS } from "../game/graphics-presets";
 import { renderProfile } from "../rendering/render-profile";
@@ -147,6 +148,7 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
   let lastFrameAt = performance.now();
   let ao: GTAOPass | undefined;
   let pending = false;
+  let cinematicReady: Promise<void> | undefined;
   let disposed = false;
   let exposureOffset = 1;
   let colourLook: ColourLookName = "lisboa";
@@ -207,12 +209,16 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
       !pending &&
       (!smaa || !ao)
     )
-      void loadCinematicPasses().catch((error: unknown) =>
+      cinematicReady = loadCinematicPasses().catch((error: unknown) =>
         console.warn("Cinematic passes could not load", error),
       );
   }
 
   return {
+    async warm() {
+      await cinematicReady;
+      if (!disposed) await compileSceneTarget(renderer, scene, camera, composer.renderTarget2);
+    },
     setDepthOfField(settings: {
       enabled: boolean;
       focus: number;
