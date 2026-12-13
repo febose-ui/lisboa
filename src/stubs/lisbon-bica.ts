@@ -1,3 +1,4 @@
+import { bicaRails } from "../transit/lisbon/bica-rails";
 import { Mesh, MeshStandardMaterial, type Scene } from "three";
 import type { GeoLine, TerrainSampler, Vec3 } from "../contracts";
 import { createTransitFollower, routeFromGeoLine } from "../transit";
@@ -45,6 +46,7 @@ export function createBica(
   const follower = createTransitFollower({ route });
   follower.step(1 / 60);
   let holdAtStart = startNearby;
+  const rails = bicaRails(scene, terrain, line.points);
   const geometry = buildBicaGeometry();
   const material = new MeshStandardMaterial({ vertexColors: true, roughness: 0.66 });
   const cabin = new Mesh(geometry, material);
@@ -54,6 +56,7 @@ export function createBica(
   scene.add(cabin);
   window.addEventListener("pagehide", (event) => {
     if (event.persisted) return;
+    rails.dispose();
     geometry.dispose();
     material.dispose();
   });
@@ -84,7 +87,8 @@ export function createBica(
       return Math.hypot(x - p.x, z - p.z) < 5;
     },
     step(deltaSeconds: number, focus: Vec3) {
-      if (!holdAtStart) follower.step(deltaSeconds);
+      rails.update(focus);
+      if (!holdAtStart && deltaSeconds > 0) follower.step(deltaSeconds);
       const { position, heading } = follower.state;
       const height = terrain.getHeightAt(position.x, position.z);
       cabin.visible =

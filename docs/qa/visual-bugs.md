@@ -75,3 +75,14 @@ is visible, though the roof and windscreen are plain boxes. The wheel has
 a clear silhouette, but a very dark ungrounded tyre. The Praça crowd appears
 to stand above the paving. Rua Augusta's arcade shadow has a hard boundary
 even far from the caster.
+
+## 2026-12-13 · Medium scene inspection
+
+The walking restart restores the portrait and the corrected tree close-up
+frames a trunk with a severely clumped canopy. Santa Luzia still clips the
+player, and a nearby building blocks the river. The Bica view follows the
+surveyed street downhill but shows bare paving. Bridge-sunset now frames
+the suspension bridge. Its tower disappears at the waterline with no
+reflection. The ferry in tagus-sunset has the same problem. Night-river
+shows broad, unrelated patches of light across the foreground. The separate
+minimap root remains visible in this audit.

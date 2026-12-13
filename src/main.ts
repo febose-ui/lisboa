@@ -863,7 +863,7 @@ async function boot() {
         notice: now < noticeUntil ? notice : undefined,
       });
     }
-    if (!play.qaFrozen) bica?.step(frameSeconds, p);
+    bica?.step(play.qaFrozen ? 0 : frameSeconds, p);
     const bicaState = bica?.state;
     crowd?.update(
       play.qaFrozen ? 0 : frameSeconds,
