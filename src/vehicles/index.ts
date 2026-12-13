@@ -49,6 +49,7 @@ export {
   chaseCameraTargets,
   createVehicleVisual,
   setVehicleEnvironment,
+  setVehicleLighting,
   setVehicleReflections,
   syncVehicleVisual,
 } from "./visual";

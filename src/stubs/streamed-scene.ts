@@ -1,3 +1,4 @@
+import { createStreetClusters } from "../rendering/street-clusters";
 import { reflectInRiver } from "../rendering/river-reflection";
 import {
   GRAPHICS_PRESETS,
@@ -210,10 +211,14 @@ export async function createStreamedScene(
   const wetStreets = environment && createWetStreets(environment);
   wetStreets?.apply(roadMaterials.surface, "road");
   wetStreets?.apply(groundMaterial, "terrain");
+  const clusters = real ? createStreetClusters() : undefined;
   const lighting = real ? createStreetLighting() : undefined;
   lighting?.apply(roadMaterials.surface);
   lighting?.apply(groundMaterial);
   lighting?.apply(buildingMaterial, true);
+  clusters?.apply(buildingMaterial);
+  clusters?.apply(groundMaterial);
+  clusters?.apply(roadMaterials.surface);
   if (environment?.sunLight.castShadow) {
     // A tight 280 m frustum at 2048² gives ~14 cm texels around the player.
     // main.ts re-renders it every 24 m of camera travel.
@@ -445,6 +450,7 @@ export async function createStreamedScene(
       workerLoader?.dispose();
       details?.dispose();
       lighting?.dispose();
+      clusters?.dispose();
       grass?.dispose();
       impostors?.dispose();
       buildingMaterial.dispose();
@@ -465,6 +471,15 @@ export async function createStreamedScene(
         camera.position,
         revision,
         Math.max(1 - environment.state.daylight, 0.42 * environment.state.sunset),
+        details.visitLights,
+      );
+    if (details && environment)
+      clusters?.update(
+        camera.position,
+        revision,
+        Math.max(1 - environment.state.daylight, 0.42 * environment.state.sunset),
+        environment.state.wetness,
+        GRAPHICS_PRESETS[quality].localLights,
         details.visitLights,
       );
     grass?.update(
@@ -595,6 +610,7 @@ export async function createStreamedScene(
     captureRoadSurface,
     environment,
     lighting,
+    clusters,
     updateDistantVisibility,
     visitStreetProps(eye: Vector3, centre: Vec2, visit: (object: Object3D) => void) {
       const reach = 14 + Math.hypot(eye.x - centre.x, eye.z - centre.z);

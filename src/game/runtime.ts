@@ -205,6 +205,7 @@ export async function createRuntime(options: BootOptions) {
   const starter = motorPool?.spawn(vehicleOptions);
   const motor = starter;
   const vehicle = motor ?? createFixtureVehicles(events).spawn(vehicleOptions);
+  motors?.setVehicleLighting(world?.clusters?.apply);
   const starterVisual = motors?.createVehicleVisual(vehicleOptions.type, {
     castShadow: !software,
     sedan: previewModel === "sedan",

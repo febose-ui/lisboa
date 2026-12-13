@@ -41,6 +41,10 @@ export interface VehicleVisual {
  */
 let reflectionEnvironment: THREE.Texture | null = null;
 let reflectionIntensity = 1;
+let applyStreetLights: ((material: THREE.Material) => void) | undefined;
+export function setVehicleLighting(apply: typeof applyStreetLights) {
+  applyStreetLights = apply;
+}
 const reflectiveMaterials = new Set<THREE.MeshStandardMaterial>();
 
 export function setVehicleEnvironment(texture: THREE.Texture | null): void {
@@ -64,6 +68,7 @@ function reflective<T extends THREE.MeshStandardMaterial>(material: T, scale = 1
   material.userData.envScale = scale;
   material.envMap = reflectionEnvironment;
   material.envMapIntensity = reflectionIntensity * scale;
+  applyStreetLights?.(material);
   reflectiveMaterials.add(material);
   return material;
 }
