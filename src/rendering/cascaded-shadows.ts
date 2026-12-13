@@ -1,3 +1,4 @@
+import { writeLightMask } from "./indirect-occlusion";
 import { CSM } from "three/examples/jsm/csm/CSM.js";
 import {
   Color,
@@ -75,6 +76,7 @@ export function createCascadedSunShadows(options: CascadedSunOptions) {
     material.onBeforeCompile = function (shader, renderer) {
       previous?.call(this, shader, renderer);
       cascaded.call(this, shader, renderer);
+      shader.fragmentShader = writeLightMask(shader.fragmentShader);
     };
     material.needsUpdate = true;
   }

@@ -104,7 +104,7 @@ if (gradeChromatic > 0.0) {
     float grain = lisboaGrainHash(gl_FragCoord.xy + fract(gradeTime) * 173.0) - 0.5;
     colour += grain * gradeGrain * (0.35 + 0.65 * (1.0 - luma));
   }
-  gl_FragColor.rgb = clamp(colour, 0.0, 1.0);
+  gl_FragColor = vec4(clamp(colour, 0.0, 1.0), 1.0);
 }
 }`,
     );

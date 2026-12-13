@@ -1,3 +1,4 @@
+import { weightOcclusion } from "../rendering/indirect-occlusion";
 import { GRAPHICS_PRESETS } from "../game/graphics-presets";
 import { renderProfile } from "../rendering/render-profile";
 import { markSceneComplete } from "../rendering/frame-counts";
@@ -168,6 +169,7 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
           scale: 1.15,
           samples: 16,
         });
+        weightOcclusion(ao.blendMaterial, composer.renderTarget2.texture);
         ao.blendIntensity = 1.0;
         ao.enabled = GRAPHICS_PRESETS[quality].ambientOcclusion.mode !== "off";
         composer.insertPass(timed("ao", ao), 2);
