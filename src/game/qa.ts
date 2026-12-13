@@ -55,6 +55,7 @@ export function installQA(
     game,
   } = runtime;
   if (!world) return;
+  let hiddenMarkers: { object: Object3D; mask: number } | undefined;
   const qaHost = window as Window & { __lisboaQA?: Record<string, unknown> };
   qaHost.__lisboaQA = {
     ...qaHost.__lisboaQA,
@@ -164,6 +165,8 @@ export function installQA(
     /** Pins the camera at a world position looking at a target (screenshots); null releases it. */
     async view(eye: [number, number, number] | null, look?: [number, number, number]) {
       if (!eye || !look) {
+        if (hiddenMarkers) hiddenMarkers.object.layers.mask = hiddenMarkers.mask;
+        hiddenMarkers = undefined;
         play.cameraOverride = undefined;
         return;
       }
@@ -174,6 +177,15 @@ export function installQA(
         play.travelling = false;
       }
       play.lastStreamFocus = { x: eye[0], y: 0, z: eye[2] };
+      // Fixed scene stills omit the world-space HUD too. Gameplay updates visibility
+      // independently, so restore the original render layers on release.
+      if (!hiddenMarkers) {
+        const object = scene.getObjectByName("job-markers");
+        if (object) {
+          hiddenMarkers = { object, mask: object.layers.mask };
+          object.layers.disableAll();
+        }
+      }
       play.cameraOverride = { eye, look };
     },
     /** Drives the player's car along `path` (game X/Z) at `speed` m/s, `offset` m right of it. */
