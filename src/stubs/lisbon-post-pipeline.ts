@@ -234,9 +234,9 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
     setExposureOffset(next: number) {
       exposureOffset = Math.max(0.5, Math.min(1.5, next));
     },
-    setColourLook(next: ColourLookName) {
+    setColourLook(next: ColourLookName, grain = false, vignette = true) {
       colourLook = next;
-      graded.setLook(next);
+      graded.setLook(next, grain, vignette);
     },
     setQuality(next: GraphicsQuality) {
       quality = next;

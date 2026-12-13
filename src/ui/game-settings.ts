@@ -23,6 +23,8 @@ export interface GameSettings {
   readonly cameraShake: boolean;
   readonly swapSticks: boolean;
   readonly renderScale: number;
+  readonly filmGrain: boolean;
+  readonly vignette: boolean;
   readonly brightness: number;
   readonly colourLook: ColourLookName;
   readonly antiAliasing: "auto" | AntiAliasingMode;
@@ -51,6 +53,8 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   swapSticks: false,
   renderScale: 1,
   brightness: 1,
+  filmGrain: false,
+  vignette: true,
   colourLook: "lisboa",
   antiAliasing: "auto",
   sensitivity: 1,
@@ -103,6 +107,8 @@ export function readPreferences(
     cameraShake: typeof value.cameraShake === "boolean" ? value.cameraShake : defaults.cameraShake,
     swapSticks: typeof value.swapSticks === "boolean" ? value.swapSticks : defaults.swapSticks,
     renderScale: finiteSetting(value.renderScale, defaults.renderScale, 0.5, 1),
+    filmGrain: value.filmGrain === true,
+    vignette: value.vignette !== false,
     brightness: finiteSetting(value.brightness, defaults.brightness, 0.75, 1.25),
     colourLook:
       value.colourLook === "natural" ||

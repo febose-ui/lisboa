@@ -60,6 +60,8 @@ export function createLisbonPost(
     maxblur: 0.012,
   };
   let exposureOffset = 1;
+  let filmGrain = false,
+    useVignette = true;
   let colourLook: ColourLookName = "lisboa";
   let currentRenderScale = 1;
   let antiAliasing: "auto" | AntiAliasingMode = "auto";
@@ -74,7 +76,7 @@ export function createLisbonPost(
         pipeline = createPostPipeline(renderer, scene, camera);
         pipeline.setDepthOfField(depthOfField);
         pipeline.setExposureOffset(exposureOffset);
-        pipeline.setColourLook(colourLook);
+        pipeline.setColourLook(colourLook, filmGrain, useVignette);
         pipeline.setRenderScale(currentRenderScale);
         pipeline.setAntiAliasing(antiAliasing === "auto" ? undefined : antiAliasing);
         configure();
@@ -113,9 +115,11 @@ export function createLisbonPost(
       exposureOffset = Math.max(0.5, Math.min(1.5, next));
       pipeline?.setExposureOffset(exposureOffset);
     },
-    setColourLook(next: ColourLookName) {
+    setColourLook(next: ColourLookName, grain = false, vignette = true) {
       colourLook = next;
-      pipeline?.setColourLook(next);
+      filmGrain = grain;
+      useVignette = vignette;
+      pipeline?.setColourLook(next, grain, vignette);
     },
     setRenderScale(next: number) {
       currentRenderScale = Math.max(0.5, Math.min(1.5, next));

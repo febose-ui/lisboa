@@ -16,6 +16,8 @@ type Copy = readonly [en: string, pt: string];
 
 export const WORDS: Readonly<Record<string, Copy>> = {
   ...SETTINGS_COPY,
+  filmGrain: [STRINGS.en.filmGrain, STRINGS["pt-PT"].filmGrain],
+  vignette: [STRINGS.en.vignette, STRINGS["pt-PT"].vignette],
   benchmark: [STRINGS.en.rerunBenchmark, STRINGS["pt-PT"].rerunBenchmark],
   auto: [STRINGS.en.graphicsAuto, STRINGS["pt-PT"].graphicsAuto],
   custom: [STRINGS.en.graphicsCustom, STRINGS["pt-PT"].graphicsCustom],
@@ -126,6 +128,8 @@ export function createGameShell(options: Options) {
           <label><span data-copy="renderScale"></span><input name="renderScale" type="range" min="0.5" max="1" step="0.01"></label>
           <label><span data-copy="brightness"></span><input name="brightness" type="range" min="0.75" max="1.25" step="0.01"></label>
           <label><span data-copy="antiAliasing" id="aa-label"></span><select name="antiAliasing" aria-labelledby="aa-label"><option value="auto" data-copy="aaAuto"></option><option value="off" data-copy="aaOff"></option><option value="fxaa">FXAA</option><option value="smaa">SMAA</option><option value="msaa-smaa">MSAA + SMAA</option><option value="taa">TAA</option></select></label>
+          <label><span data-copy="filmGrain"></span><input name="filmGrain" type="checkbox"></label>
+          <label><span data-copy="vignette"></span><input name="vignette" type="checkbox"></label>
           <label><span data-copy="colourLook" id="colour-look-label"></span><select name="colourLook" aria-labelledby="colour-look-label"><option value="lisboa" data-copy="lookLisboa"></option><option value="natural" data-copy="lookNatural"></option><option value="golden" data-copy="lookGolden"></option><option value="noir-night" data-copy="lookNoir"></option></select></label>
           <label><span data-copy="sensitivity"></span><input name="sensitivity" type="range" min="0.25" max="2.5" step="0.05"></label>
           <label><span data-copy="deadzone"></span><input name="deadzone" type="range" min="0.05" max="0.45" step="0.01"></label>
@@ -338,9 +342,15 @@ export function createGameShell(options: Options) {
         antiAliasing: "auto",
         colourLook: "lisboa",
         brightness: 1,
+        filmGrain: false,
+        vignette: true,
       };
       savedQuality = settings.quality;
-    } else if (["renderScale", "antiAliasing", "colourLook", "brightness"].includes(field.name)) {
+    } else if (
+      ["renderScale", "antiAliasing", "colourLook", "brightness", "filmGrain", "vignette"].includes(
+        field.name,
+      )
+    ) {
       settings = { ...settings, qualityMode: "custom" };
       savedQuality = settings.quality;
     }

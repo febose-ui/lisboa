@@ -95,3 +95,14 @@ it("persists a custom base preset without discarding unrelated options", () => {
     "auto",
   );
 });
+
+it("keeps grain opt-in and vignette opt-out across preference migrations", () => {
+  expect(readPreferences('{"filmGrain":"yes","vignette":0}').settings).toMatchObject({
+    filmGrain: false,
+    vignette: true,
+  });
+  expect(readPreferences('{"filmGrain":true,"vignette":false}').settings).toMatchObject({
+    filmGrain: true,
+    vignette: false,
+  });
+});

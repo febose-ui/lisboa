@@ -2,7 +2,7 @@ import { makeDataTexture } from "./texture-factory";
 import { RGBAFormat } from "three";
 import { applyColourGrade, type ColourGradeSettings } from "../game/colour-grade";
 
-export const DEFAULT_COLOUR_LUT_SIZE = 24;
+export const DEFAULT_COLOUR_LUT_SIZE = 32;
 
 /**
  * Packed neutral-density 3D LUT. Blue slices are laid out left-to-right so the

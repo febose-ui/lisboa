@@ -201,7 +201,7 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
       });
     manualRenderScale = settings.renderScale;
     post?.setExposureOffset(settings.brightness);
-    post?.setColourLook(settings.colourLook);
+    post?.setColourLook(settings.colourLook, settings.filmGrain, settings.vignette);
     const urlAntiAliasing = search.get("aa");
     post?.setAntiAliasing(
       urlAntiAliasing === "off" ||

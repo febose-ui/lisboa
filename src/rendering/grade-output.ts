@@ -7,7 +7,7 @@ import { COLOUR_LUT_GLSL, createColourLutTexture } from "./colour-lut";
 export interface GradedOutput {
   readonly pass: OutputPass;
   setGrade(settings: ColourGradeSettings): void;
-  setLook(name: ColourLookName): void;
+  setLook(name: ColourLookName, grain?: boolean, vignette?: boolean): void;
   /** Extra desaturation/saturation applied after the static LUT. 1 is neutral. */
   setDynamicSaturationScale(scale: number): void;
   setTime(seconds: number): void;
@@ -120,16 +120,16 @@ if (gradeChromatic > 0.0) {
     lutSettings = settings;
   }
 
-  function setGrade(settings: ColourGradeSettings) {
+  function setGrade(settings: ColourGradeSettings, grain = false, vignette = true) {
     uniforms.gradeSaturation.value = settings.saturation;
     uniforms.gradeContrast.value = settings.contrast;
     uniforms.gradeWhiteBalance.value.fromArray(settings.whiteBalance);
     uniforms.gradeShadows.value.fromArray(settings.liftGammaGain.shadows);
     uniforms.gradeMidtones.value.fromArray(settings.liftGammaGain.midtones);
     uniforms.gradeHighlights.value.fromArray(settings.liftGammaGain.highlights);
-    uniforms.gradeVignetteStrength.value = settings.vignette.strength;
+    uniforms.gradeVignetteStrength.value = vignette ? settings.vignette.strength : 0;
     uniforms.gradeVignetteShape.value = settings.vignette.shape;
-    uniforms.gradeGrain.value = settings.grain;
+    uniforms.gradeGrain.value = grain ? settings.grain : 0;
     uniforms.gradeChromatic.value = settings.chromaticAberration;
     replaceLut(settings);
   }
@@ -137,8 +137,8 @@ if (gradeChromatic > 0.0) {
   return {
     pass,
     setGrade,
-    setLook(name) {
-      setGrade(COLOUR_LOOKS[name]);
+    setLook(name, grain, vignette) {
+      setGrade(COLOUR_LOOKS[name], grain, vignette);
     },
     setDynamicSaturationScale(scale) {
       uniforms.gradeDynamicSaturation.value = Number.isFinite(scale)
