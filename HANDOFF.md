@@ -19,7 +19,7 @@ See [the earlier handoff](docs/handoff-gta-lisbon.md) and `git log --oneline 280
 | R0    | Metrics and baselines      | in progress |
 | R1    | GPU profiler               | in progress |
 | R2    | Graphics settings          | in progress |
-| R3    | Lighting                   | in progress |
+| R3    | Lighting                   | measured    |
 | R4    | Shadows                    | in progress |
 | R5    | Sky and weather            | in progress |
 | R6    | Tagus                      | in progress |
@@ -30,9 +30,9 @@ See [the earlier handoff](docs/handoff-gta-lisbon.md) and `git log --oneline 280
 | R11   | Vehicles and trams         | todo        |
 | R12   | Post processing            | in progress |
 | R13   | Camera                     | todo        |
-| R14   | Streaming and warm-up      | todo        |
+| R14   | Streaming and warm-up      | in progress |
 | R15   | UI                         | todo        |
-| R16   | Accessibility              | todo        |
+| R16   | Accessibility              | measured    |
 | R17   | Regression gates and soaks | todo        |
 | R18   | Final review and book      | todo        |
 
@@ -254,3 +254,69 @@ Mean frame luminance moved from 151.4 to 156.3 (praca) and from 134.3 to
 133.7 (alfama), so the exposure is equivalent. The main thread is now
 73–78 % idle. The remaining 33 ms frames are therefore not caused by
 main-thread JavaScript; the next step is to look at GPU and compositor pacing.
+
+## 2026-12-13 · Resolution pacing, accessibility, slopes and light balance
+
+Commits d769e4e to b399d96. Hardware for every number below: Apple M4,
+Chromium 159.0.8154.6 ANGLE Metal, High, 1920×1080 at DPR 1.
+
+- **Resolution pacing (R14.2, d769e4e).** Each dynamic-resolution step calls
+  `setSize` and reallocates every post target (80–120 ms on this machine), so
+  the frame-pacing fallback fed its own hitches. It now judges one-second
+  windows and holds 1.5 s after a step (`PACING` in
+  `src/game/render-scale-smooth.ts`, DECISIONS.md). Command:
+  `LISBOA_PORT=5291 node .cache/serial.mjs .cache/dist-prof .cache/prof5 high praca-overview,alfama-lane,alfama-trees,hero-car-side`
+  on an unminified build of d769e4e, against `.cache/prof4` from the build
+  before it. The 1-minute load average was between 8 and 36.
+
+  | View          | Frames > 33 ms before | after | p95 ms before | after | Scale after |
+  | ------------- | --------------------: | ----: | ------------: | ----: | ----------: |
+  | alfama-lane   |                    58 |    14 |          33.4 |  16.8 |        0.80 |
+  | hero-car-side |                    87 |    10 |          33.4 |  16.8 |        0.85 |
+  | alfama-trees  |                     – |     1 |             – |  16.8 |        0.80 |
+
+- **Accessibility (R16, 2de80ac, 3888a03, 950f218, b399d96).** Settings for
+  caption size and background, colour-vision palettes (Machado 2009
+  simulation, ΔE ≥ 20 between paired markers), high contrast, field of view
+  45–80° and toggle sprint, all bilingual through `src/ui/strings.ts`. Police
+  beacons flash 2.5 times a second, under the 3 per second limit, and the
+  reduced-flashing mode uses a smooth 1.6 s pulse (`src/vehicles/beacon.ts`,
+  `src/game/photosensitivity.ts`). `LISBOA_PORT=5291 npx playwright test -c
+tests/e2e/playwright.config.ts accessibility` passed 2 of 2 at b399d96:
+  contrast on black and white scene composites, accessible names and
+  keyboard focus on title, pause, every settings tab and the map.
+- **Slopes (R8.2, d8a3e55 and 9e3d795).** Civic buildings (churches,
+  palaces, stations, others in `BUILDING_TYPE_HEIGHTS`) keep three quarters
+  of their height above the uphill ground, and every pitched eave stays
+  2.4 m above it. Houses measure from their lowest corner again, because
+  lifting them raised the Alfama row into the Santa Luzia view. The Basílica
+  gable in tram-wires-chiado still uses the house facade grammar (R8.1).
+- **View framing (R0.6, 9f01385).** The Santa Catarina and kerb-step views
+  no longer put the player at the eye, Santa Luzia clears its pillar, and
+  the interior view sits behind the driver's seat.
+- **Light balance (R3, 7062cba and fa76ea6).** The arcade stone and glazing
+  carry a baked sky-view attribute (`src/rendering/sky-view.ts`) that scales
+  only indirect light, and clear-day sky fill rose 8 % (IBL) and 4 %
+  (hemisphere). Command: `LISBOA_PORT=5291 node .cache/serial.mjs
+.cache/dist-cur .cache/r3 high praca-overview,praca-arch,rua-augusta-day,alfama-lane,graca-skyline`
+  then `node tools/visual/light-audit.mjs .cache/r3/high`, production build
+  of the tree committed as 7062cba. Raw rows: `docs/perf/r3-light-audit.json`.
+  Sheet: `docs/screenshots/rev/R3/arcade-sky-view.jpg`.
+
+  | View            | Pair                               | R0 (original boxes) |      R3 |
+  | --------------- | ---------------------------------- | ------------------: | ------: |
+  | rua-augusta-day | sunlit and shaded paving           |             23.39:1 |  5.52:1 |
+  | alfama-lane     | open setts and tree-shadow core    |     2.83:1 (sliver) |  3.42:1 |
+  | graca-skyline   | one flat roof, sun and cast shadow |              1.64:1 |  3.44:1 |
+  | praca-overview  | square paving and arcade bay       |             2.02 EV | 2.61 EV |
+  | praca-arch      | square paving and nearest bay      |                   – | 2.38 EV |
+
+  `LISBOA_PORT=5291 node tools/visual/exposure-flicker.mjs .cache/dist-cur
+.cache/flicker/exposure.json` drove Rua Augusta at 16 m/s, 13:00, for
+  20.1 s: 1,017 presented frames, largest frame-to-frame luminance change
+  6.89 %, 99th percentile 4.05 % (limit 8 %). Raw series:
+  `docs/perf/r3-exposure-flicker.json`.
+
+Open: the full gate (smoke, verify:visual, perf:validate-capture) has not
+been rerun since d769e4e. The JS heap rose from 141 to 527 MB after the
+photo-mode view in the full High capture; investigate in R17.

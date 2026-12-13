@@ -1,5 +1,7 @@
 # LISBOA status
 
+R3 bakes sky view into the Praça arcades and lands sunlit to shaded paving at 3.4–5.5:1. R16 adds colour-vision, caption, contrast, field-of-view and flashing settings, with a passing e2e audit.
+
 F9.9 adds calçada rumble per grounded wheel and uses the same mapped setts for footsteps and tyre grip.
 
 F9.8 raises the chase camera when reversing close to a wall. Seven keyboard routes now measure the lower rear bumper.
