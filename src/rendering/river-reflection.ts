@@ -1,3 +1,4 @@
+import { riverVisibility } from "./river-visibility";
 import {
   Frustum,
   HalfFloatType,
@@ -76,10 +77,13 @@ export function riverReflection(
     size = new Vector2();
   const uniforms = env.waterUniforms;
   mirror.layers.set(RIVER_LAYER);
+  let visibility: ReturnType<typeof riverVisibility> | undefined;
   let target: WebGLRenderTarget | undefined;
   function dispose() {
     uniforms.uRiverMap.value = null;
     uniforms.uRiverMix.value = 0;
+    visibility?.dispose();
+    visibility = undefined;
     target?.dispose();
     target = undefined;
   }
@@ -87,7 +91,7 @@ export function riverReflection(
     render(enabled: boolean) {
       uniforms.uRiverMix.value = 0;
       if (!enabled) {
-        if (target) dispose();
+        if (target || visibility) dispose();
         return;
       }
       if (source.position.y <= env.state.waterLevel || !env.waterGroup.visible) return;
@@ -99,6 +103,13 @@ export function riverReflection(
         !env.waterGroup.children.some((child) => child.visible && visible.intersectsObject(child))
       )
         return;
+      visibility ??= riverVisibility(renderer, source, env.waterGroup);
+      if (!visibility.shouldRender() && target) {
+        // Keep the last reflection for the first visible frame. A new
+        // positive depth query refreshes it without a bright fallback flash.
+        uniforms.uRiverMix.value = 1;
+        return;
+      }
       if (!reflectedView(source, env.state.waterLevel, mirror)) return;
       renderer.getDrawingBufferSize(size);
       const w = Math.max(1, Math.floor(size.x / 2)),
