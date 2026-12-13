@@ -63,10 +63,10 @@ export function stoneworkFacades(geometry: BufferGeometry, bounds: BoundsXZ): Fa
   return facades;
 }
 
-const RADIUS = 65;
+const RADIUS = 85;
 const REFRESH = 8;
-const MAX_LEDGES = 5200;
-const MAX_BALCONIES = 520;
+const MAX_LEDGES = 7800;
+const MAX_BALCONIES = 780;
 const MAX_CHIMNEYS = 360;
 const MAX_DORMERS = 300;
 

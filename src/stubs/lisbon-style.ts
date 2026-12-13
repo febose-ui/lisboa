@@ -145,7 +145,7 @@ export const FACADE_LAYOUT = {
   groundShare: 0.59,
   floorHeight: 3.15,
   sillHeight: 0.17,
-  balcony: { minHeight: 6.2, maxHeight: 26.0, maxWidth: 56.0, minBay: 1.65, fade: 34.0 },
+  balcony: { minHeight: 6.2, maxHeight: 26.0, maxWidth: 56.0, minBay: 1.65, fade: 50.0 },
 } as const;
 
 const facadeHelpers = /* glsl */ `
