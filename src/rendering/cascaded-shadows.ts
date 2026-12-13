@@ -159,8 +159,9 @@ export function createCascadedSunShadows(options: CascadedSunOptions) {
         // static architecture; redrawing that architecture on a fixed timer
         // while nothing has moved doubles the frame's GL submission cost and
         // produces a visible 33 ms beat. Keep the 2/4/8-frame cadence as the
-        // maximum refresh rate once the frustum or sun actually moves.
-        const moving = movedTexels > 0.02 || (index === 0 && !options.frozen?.());
+        // maximum refresh rate once the frustum crosses half a texel or the
+        // sun actually moves, matching the cascade cadence contract.
+        const moving = movedTexels >= 0.5 || (index === 0 && !options.frozen?.());
         // A content or sun revision must not redraw every cascade in one
         // frame: a four-cascade repaint is a 10 ms opaque-pass spike. Queue
         // the revision and drain it through the staggered cadence instead.
