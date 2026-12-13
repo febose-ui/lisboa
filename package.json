@@ -27,7 +27,8 @@
     "vis:bless": "node tools/visual/bless.mjs",
     "vis:sheet": "node tools/visual/sheet.mjs",
     "verify:visual": "node tools/visual/verify.mjs",
-    "perf:validate-capture": "node tools/perf/validate-capture.mjs"
+    "perf:validate-capture": "node tools/perf/validate-capture.mjs",
+    "stress:teleport": "node tools/play/teleport-stress.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d": "^0.21.0",

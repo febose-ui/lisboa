@@ -1,0 +1,21 @@
+export function percentile(values: readonly number[], fraction: number): number;
+export function onePercentLowFps(frameTimesMs: readonly number[]): number;
+export function timeToStableMs(
+  samples: readonly { atMs: number; frameMs: number }[],
+  stableFrameMs?: number,
+  consecutive?: number,
+): number | null;
+export function summarizeFrameSamples(
+  samples: readonly { atMs: number; frameMs: number }[],
+  stableFrameMs?: number,
+): {
+  readonly frames: number;
+  readonly averageMs: number;
+  readonly p95Ms: number;
+  readonly p99Ms: number;
+  readonly worstMs: number;
+  readonly over25Ms: number;
+  readonly over33Ms: number;
+  readonly onePercentLowFps: number;
+  readonly timeToStableMs: number | null;
+};
