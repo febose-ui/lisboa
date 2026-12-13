@@ -167,7 +167,7 @@ export function createCascadedSunShadows(options: CascadedSunOptions) {
         // Cascade zero is due every frame, so correctness reaches the near
         // field immediately while distant architecture catches up within
         // eight frames.
-        shadow.needsUpdate = frame < 3 || (due && (moving || refreshPending[index]));
+        shadow.needsUpdate = frame < 3 || (due && (moving || refreshPending[index] === true));
         if (shadow.needsUpdate) {
           center.copy(light.position);
           refreshPending[index] = false;
