@@ -51,6 +51,7 @@ export function createLisbonPost(
   let quality = initial;
   let width = 1;
   let height = 1;
+  let sceneScale = 1;
   let pipeline: ReturnType<typeof createPostPipeline> | undefined;
   let loading: Promise<void> | undefined;
   let disposed = false;
@@ -69,7 +70,7 @@ export function createLisbonPost(
 
   function configure() {
     pipeline?.setQuality(quality);
-    pipeline?.setSize(width, height);
+    pipeline?.setSize(width, height, sceneScale);
     if (pipeline || disposed) return;
     loading ??= import("./lisbon-post-pipeline")
       .then(({ createPostPipeline }) => {
@@ -138,10 +139,11 @@ export function createLisbonPost(
       antiAliasing = next;
       pipeline?.setAntiAliasing(next === "auto" ? undefined : next);
     },
-    setSize(nextWidth: number, nextHeight: number) {
+    setSize(nextWidth: number, nextHeight: number, scale = 1) {
+      sceneScale = scale;
       width = nextWidth;
       height = nextHeight;
-      pipeline?.setSize(width, height);
+      pipeline?.setSize(width, height, sceneScale);
     },
     /** Recreate composer targets after WebGL restores the underlying context. */
     contextRestored() {

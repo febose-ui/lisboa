@@ -8,7 +8,7 @@ it("counts submissions on a high-refresh screen and labels retained menus separa
     LisboaPerf: LisboaPerfApi;
   };
   const gl = {
-    canvas: { width: 2048, height: 1152 },
+    canvas: { width: 2048, height: 1152, dataset: {} as Record<string, string> },
     drawArrays: (() => {}) as (...args: number[]) => void,
   };
   const canvas = { getContext: () => gl };
@@ -30,6 +30,7 @@ it("counts submissions on a high-refresh screen and labels retained menus separa
   api.reset();
   for (let i = 1; i <= 130; i++) {
     if (i === 70) gl.canvas.width = 1920;
+    if (i === 90) gl.canvas.dataset = { sceneWidth: "1728", sceneHeight: "1036" };
     if (i >= 10 && i % 2 === 0) {
       gl.drawArrays(4, 0, 6);
       gl.drawArrays(4, 0, 3);
@@ -42,6 +43,7 @@ it("counts submissions on a high-refresh screen and labels retained menus separa
     bufferChanges: [
       { frame: 0, width: 2048, height: 1152 },
       { frame: 29, width: 1920, height: 1152 },
+      { frame: 39, width: 1728, height: 1036 },
     ],
     drawCallsPerFrame: 2,
     trianglesPerFrame: 3,

@@ -127,7 +127,13 @@ async function measure(page, presetName) {
       quality: game?.dataset.graphics,
       expectedQuality,
       renderScale: game?.dataset.renderScale ?? "1",
-      buffer: canvas ? [canvas.width, canvas.height] : null,
+      outputBuffer: canvas ? [canvas.width, canvas.height] : null,
+      buffer: canvas
+        ? [
+            Number(canvas.dataset.sceneWidth) || canvas.width,
+            Number(canvas.dataset.sceneHeight) || canvas.height,
+          ]
+        : null,
       chunks: Number(game?.dataset.chunks ?? 0),
       weather: game?.dataset.weather,
       front: game?.dataset.front,

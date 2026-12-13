@@ -103,10 +103,12 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
     const height = Math.max(1, game.clientHeight);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
-    renderScale =
-      adaptiveRenderScale *
-      manualRenderScale *
-      (post && !software ? GRAPHICS_PRESETS[post.quality].renderScale : 1);
+    // Keep the presented canvas stable while GPU load varies. Only internal
+    // scene targets change size, and the final sharpen pass reconstructs
+    // their image at the user-selected output resolution.
+    const outputScale =
+      manualRenderScale * (post && !software ? GRAPHICS_PRESETS[post.quality].renderScale : 1);
+    renderScale = adaptiveRenderScale * outputScale;
     if (post && postModule) {
       const ratio =
         postModule.renderPixelRatio(
@@ -115,7 +117,7 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
           height,
           window.devicePixelRatio,
           software,
-        ) * renderScale;
+        ) * outputScale;
       // setPixelRatio also calls setSize, reallocating the canvas twice
       // when the viewport and pixel ratio change in the same frame.
       // Even assigning the same width clears a WebGL canvas. Keep the
@@ -125,7 +127,7 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
         renderer.setDrawingBufferSize(width, height, ratio);
     } else renderer.setSize(width, height, false);
     post?.setRenderScale(renderScale);
-    post?.setSize(width, height);
+    post?.setSize(width, height, adaptiveRenderScale);
   }
   let preparing: Promise<void> | undefined;
   function setGraphicsQuality(quality: GraphicsQuality) {
@@ -415,7 +417,7 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
     return () => {
       renderer.setPixelRatio(previousRatio);
       post.setRenderScale(renderScale);
-      post.setSize(width, height);
+      post.setSize(width, height, adaptiveRenderScale);
     };
   }
   return {

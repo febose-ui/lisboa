@@ -71,8 +71,10 @@ try {
           const started = performance.now();
           const samples = [];
           const canvas = game.querySelector("canvas[aria-label='Lisbon in 3D']");
-          let width = canvas.width,
-            height = canvas.height;
+          const sceneWidth = () => Number(canvas.dataset.sceneWidth) || canvas.width;
+          const sceneHeight = () => Number(canvas.dataset.sceneHeight) || canvas.height;
+          let width = sceneWidth(),
+            height = sceneHeight();
           let sinceResize = null;
           let previousWork;
           let last = started;
@@ -85,9 +87,9 @@ try {
               return;
             }
             lastFrame = game.dataset.frame;
-            if (width !== canvas.width || height !== canvas.height) {
-              width = canvas.width;
-              height = canvas.height;
+            if (width !== sceneWidth() || height !== sceneHeight()) {
+              width = sceneWidth();
+              height = sceneHeight();
               sinceResize = 0;
             } else if (sinceResize !== null) sinceResize++;
             const work = trace ? qa.frameWork() : undefined;
@@ -98,6 +100,8 @@ try {
               width,
               height,
               sinceResize,
+              outputWidth: canvas.width,
+              outputHeight: canvas.height,
             });
             previousWork = work;
             last = now;

@@ -201,13 +201,15 @@
       state.lastFrameAt = now;
       const canvas = state.gl?.canvas;
       const last = state.bufferChanges.at(-1);
-      if (canvas && (canvas.width !== last?.width || canvas.height !== last.height))
+      const width = Number(canvas?.dataset?.sceneWidth) || canvas?.width;
+      const height = Number(canvas?.dataset?.sceneHeight) || canvas?.height;
+      if (canvas && (width !== last?.width || height !== last.height))
         pushCapped(
           state.bufferChanges,
           {
             frame: state.frameTimes.length,
-            width: canvas.width,
-            height: canvas.height,
+            width,
+            height,
           },
           128,
         );

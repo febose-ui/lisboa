@@ -93,6 +93,7 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
   const target = new WebGLRenderTarget(Math.max(1, size.x), Math.max(1, size.y), {
     type: HalfFloatType,
   });
+  const minSize = new Vector2(1, 1);
   const composer = new EffectComposer(renderer, target);
   // GTAO reconstructs normals from the depth of the actual rendered poses.
   // This avoids drawing every tile and all instances a second time with a
@@ -268,9 +269,15 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
     setRenderScale(scale: number) {
       sharpen.setStrength(sharpeningForRenderScale(scale));
     },
-    setSize(width: number, height: number) {
+    setSize(width: number, height: number, sceneScale: number) {
       bokehUniforms.aspect!.value = width / Math.max(1, height);
-      const pixels = renderer.getDrawingBufferSize(size);
+      const pixels = renderer
+        .getDrawingBufferSize(size)
+        .multiplyScalar(sceneScale)
+        .floor()
+        .max(minSize);
+      renderer.domElement.dataset.sceneWidth = String(pixels.x);
+      renderer.domElement.dataset.sceneHeight = String(pixels.y);
       composer.setSize(pixels.x, pixels.y);
       fxaa.uniforms.resolution!.value.set(1 / pixels.x, 1 / pixels.y);
       sharpen.setSize(pixels.x, pixels.y);
