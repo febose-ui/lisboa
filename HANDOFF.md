@@ -399,3 +399,20 @@ reflections with less glare. See docs/qa/visual-bugs.md for remaining defects.
 No fixtures were blessed. At 7fd00cd the first Praça sample showed 61 warmed
 programs and 62 new links, including PMREM, terrain and building shaders.
 The later sky setup change in 2a06642 targets this second wave.
+
+### R14.1 and R14.4 · 2026-12-13
+
+[Warm-up evidence](docs/perf/r14-warmup.json) compares builds 7fd00cd and
+d258a1d on Apple M4 with Chromium 159.0.8154.6 ANGLE Metal. Run each build on
+the local production preview with `LISBOA_PORT=5291`. The Ultra 2560×1440
+command was `node tools/visual/capture.mjs .cache/r27-sky/ultra --preset=ultra --only=praca-overview,rua-augusta-day,calcada-close,graca-skyline,hero-car-three-quarter,bridge-sunset,car-night-rain,hud-driving`
+(use r27-warm for the earlier build). Preparing the environment before
+compilation brought warmed program counts from 61 to 69. Late links observed
+by Praça dropped from 62 to 28 and by the car three-quarter view from 73 to 37.
+Counts accumulate over the route.
+
+High 1920×1080 `LISBOA_PORT=5291 npm run stress:teleport` failed both runs.
+Of 34 jumps, 23 then 26 breached at least one budget. Both runs reported
+13 visible frames over 50 ms and no reveal timeouts. Worst visible frame
+was 400 ms then 266.6 ms. These runs include streaming changes and cannot
+isolate the effect of sky setup on frame pacing.
