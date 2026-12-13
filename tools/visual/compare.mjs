@@ -1,3 +1,4 @@
+import { regressionLimits } from "./fixture-policy.mjs";
 // Compare two visual capture directories and write diffs plus a contact sheet:
 //   node tools/visual/compare.mjs docs/screenshots/v0/baseline docs/screenshots/v1/after .cache/visual/compare
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
@@ -18,7 +19,7 @@ const thresholdPath =
   process.argv.find((arg) => arg.startsWith("--thresholds="))?.slice(13) ??
   "tools/visual/thresholds.json";
 const thresholds = JSON.parse(await readFile(thresholdPath, "utf8"));
-const policy = useNoiseFloor ? thresholds.noiseFloor : thresholds.default;
+const policy = useNoiseFloor ? thresholds.noiseFloor : regressionLimits(thresholds, "");
 const source = (await readFile("tools/visual/diff-math.mjs", "utf8"))
   .replace(/^export function /gm, "function ")
   .replace(/^export const /gm, "const ");
@@ -157,8 +158,7 @@ for (const name of names) {
     join(outDir, `${name}-diff.png`),
     Buffer.from(result.diffPng.split(",")[1], "base64"),
   );
-  const overrides = thresholds.viewOverrides?.[name] ?? {};
-  const limits = { ...policy, ...overrides };
+  const limits = useNoiseFloor ? policy : regressionLimits(thresholds, name);
   const failures = [];
   if (result.metrics.lumaCorrelation < limits.lumaCorrelationMin)
     failures.push(

@@ -1,10 +1,11 @@
+import { fixtureFailures } from "./fixture-policy.mjs";
 // Build, capture the committed fixed views on every preset, and enforce the blessed baselines.
 //   npm run verify:visual            # production preview
 //   node tools/visual/verify.mjs --dev --skip-build
 //   node tools/visual/verify.mjs --baseline=.cache/blessed/current
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { readFile } from "node:fs/promises";
 import { localGame } from "../play/local-game.mjs";
@@ -20,6 +21,7 @@ const presets = (
 )
   .split(",")
   .filter(Boolean);
+const views = JSON.parse(await readFile("tools/visual/views.json", "utf8"));
 const budgets = JSON.parse(await readFile("tools/perf/budgets.json", "utf8"));
 const baselineRoot =
   args.find((arg) => arg.startsWith("--baseline="))?.slice(11) ?? ".cache/blessed/current";
@@ -74,6 +76,15 @@ await localGame(
             `Missing blessed baseline ${baseline}; run tools/visual/reference.mjs and review before blessing`,
           );
 
+        const fixture = JSON.parse(await readFile(join(baseline, "capture.json"), "utf8"));
+        const issues = fixtureFailures(
+          fixture,
+          await readdir(baseline),
+          views,
+          preset,
+          defaultCaptureSize(budgets, preset),
+        );
+        if (issues.length) throw Error(baseline + " " + issues.join(", "));
         await run(process.execPath, ["tools/visual/compare.mjs", baseline, captureOut, compareOut]);
       } catch (error) {
         failures.push(preset + " comparison " + error.message);
