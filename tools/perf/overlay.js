@@ -48,6 +48,7 @@
     stoppedAt: 0,
     lastFrameAt: 0,
     frameTimes: [],
+    bufferChanges: [],
     frameDrawCalls: [],
     frameTriangles: [],
     framePoints: [],
@@ -196,7 +197,21 @@
     const previous = state.lastFrameAt || now;
     const delta = now - previous;
     const sampled = !state.submitted || state.drawCalls > 0;
-    if (sampled) state.lastFrameAt = now;
+    if (sampled) {
+      state.lastFrameAt = now;
+      const canvas = state.gl?.canvas;
+      const last = state.bufferChanges.at(-1);
+      if (canvas && (canvas.width !== last?.width || canvas.height !== last.height))
+        pushCapped(
+          state.bufferChanges,
+          {
+            frame: state.frameTimes.length,
+            width: canvas.width,
+            height: canvas.height,
+          },
+          128,
+        );
+    }
     state.frames += 1;
     if (sampled && delta > 0) {
       pushCapped(state.frameTimes, delta, 4096);
@@ -249,6 +264,7 @@
     const software = isSoftware(state.renderer, state.vendor);
     return {
       version: VERSION,
+      bufferChanges: state.bufferChanges.slice(),
       frameSource: state.submitted ? "webgl" : "refresh",
       frames: state.frameTimes.length,
       elapsedMs,
@@ -513,6 +529,7 @@
 
   function clearWindow() {
     state.frameTimes.length = 0;
+    state.bufferChanges.length = 0;
     state.lastFrameAt = 0;
     state.frameDrawCalls.length = 0;
     state.frameTriangles.length = 0;

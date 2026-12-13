@@ -10,6 +10,7 @@ export interface LisboaPerfFrameTime {
 
 export interface LisboaPerfSnapshot {
   readonly version: number;
+  readonly bufferChanges: ReadonlyArray<{ frame: number; width: number; height: number }>;
   readonly frameSource: "webgl" | "refresh";
   readonly frames: number;
   readonly elapsedMs: number;

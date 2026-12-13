@@ -7,7 +7,10 @@ it("counts submissions on a high-refresh screen and labels retained menus separa
   const window = { location: { search: "" }, addEventListener() {} } as unknown as {
     LisboaPerf: LisboaPerfApi;
   };
-  const gl = { drawArrays: (() => {}) as (...args: number[]) => void };
+  const gl = {
+    canvas: { width: 2048, height: 1152 },
+    drawArrays: (() => {}) as (...args: number[]) => void,
+  };
   const canvas = { getContext: () => gl };
   let tick!: (t: number) => void;
   runInNewContext(readFileSync(new URL("./overlay.js", import.meta.url), "utf8"), {
@@ -26,6 +29,7 @@ it("counts submissions on a high-refresh screen and labels retained menus separa
   api.start({ panel: false });
   api.reset();
   for (let i = 1; i <= 130; i++) {
+    if (i === 70) gl.canvas.width = 1920;
     if (i >= 10 && i % 2 === 0) {
       gl.drawArrays(4, 0, 6);
       gl.drawArrays(4, 0, 3);
@@ -35,6 +39,10 @@ it("counts submissions on a high-refresh screen and labels retained menus separa
   expect(api.snapshot()).toMatchObject({
     frameSource: "webgl",
     frames: 60,
+    bufferChanges: [
+      { frame: 0, width: 2048, height: 1152 },
+      { frame: 29, width: 1920, height: 1152 },
+    ],
     drawCallsPerFrame: 2,
     trianglesPerFrame: 3,
   });
@@ -43,5 +51,6 @@ it("counts submissions on a high-refresh screen and labels retained menus separa
   api.reset();
   tick(2000);
   tick(2020);
+  expect(api.snapshot().bufferChanges).toHaveLength(1);
   expect(api.snapshot()).toMatchObject({ frameSource: "refresh", frames: 1, drawCallsPerFrame: 0 });
 });

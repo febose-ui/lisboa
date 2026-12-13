@@ -60,7 +60,7 @@ const lines = [
     priorities.map(([pass, ms]) => pass + " (" + ms.toFixed(2) + " ms)").join(", ") +
     ".",
   "",
-  "Times are milliseconds per frame, averaged over the fenced sample. The total is the independent whole-frame fence. Bold cells mark the three longest pass intervals per view. A dash means that the pass did not run.",
+  "Times are milliseconds per frame, averaged over the fenced sample. For fenced samples the total sums the per-pass waits after subtracting idle round trips. Elapsed queries use an independent whole-frame interval. Bold cells mark the three longest pass intervals per view. A dash means that the pass did not run.",
   "",
 ];
 for (const report of reports) {

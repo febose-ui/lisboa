@@ -136,3 +136,10 @@ Graça gained terracotta roofs in the parcel trial. Check the large roof
 near the Alfama kerb for overhang. The street lamps light the rainy car but
 the rear glass has a strong highlight. Night river reflections are
 repeatable after freezing ferry heave and wake motion.
+
+## 2026-12-13 · R14 Ultra presentation audit
+
+At e1f9008 the Praça overview shows an abrupt transition from mottled setts to smooth
+cream paving in the foreground and weak grounding under the people. Retain the
+paving and distant arcade detail when testing presentation changes. The scene
+uses post AA but the canvas multisamples the final full-screen triangle too.
