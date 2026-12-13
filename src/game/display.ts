@@ -1,4 +1,5 @@
 import budgets from "../../tools/perf/budgets.json";
+import { paceFrames } from "./frame-pacing";
 import { benchmarkGraphics } from "./graphics-benchmark";
 import { translate } from "../ui/strings";
 import { GRAPHICS_PRESETS } from "./graphics-presets";
@@ -84,6 +85,11 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
   const graphicsMode = document.querySelector<HTMLSelectElement>("#graphics-mode");
   const scaleController = createGpuScaleController();
   let adaptiveRenderScale = 1;
+  let frameRateCap = preferences.frameRateCap;
+  const cap = () =>
+    frameRateCap === "auto"
+      ? GRAPHICS_PRESETS[post?.quality ?? graphicsQuality].frameRateCap
+      : frameRateCap;
   let manualRenderScale = 1;
   let renderScale = 1;
   function resize() {
@@ -199,6 +205,7 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
         deadzone: settings.deadzone,
         invertLookY: settings.invertY,
       });
+    frameRateCap = settings.frameRateCap;
     manualRenderScale = settings.renderScale;
     post?.setExposureOffset(settings.brightness);
     post?.setColourLook(settings.colourLook, settings.filmGrain, settings.vignette);
@@ -318,6 +325,7 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
   function adapt(frameMs: number, frames: number, paused = false) {
     if (post && !software && frames > 0 && !document.hidden) {
       if (
+        cap() !== 30 &&
         automatic &&
         (post.quality === "ultra" || post.quality === "high" || post.quality === "medium") &&
         picker(frameMs, renderScale)
@@ -338,7 +346,7 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
         }
       }
       const scale = scaleController.sample(
-        frameMs,
+        cap() === 30 ? frameMs * 0.5 : frameMs,
         post.gpuMs,
         budgets.visualCapture.presets[post.quality].maxGpuMs,
         paused,
@@ -376,6 +384,7 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
     shell,
     onboarding,
     adapt,
+    schedule: (frame: (time: number) => void) => paceFrames(frame, cap),
     preparePhotoCapture,
     get benchmarking() {
       return benchmarking;

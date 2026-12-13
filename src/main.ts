@@ -1183,7 +1183,7 @@ async function boot() {
     credits.hidden = false;
   }
   game.dataset.state = "ready";
-  renderer.setAnimationLoop(frame);
+  renderer.setAnimationLoop(display.schedule(frame));
 }
 
 void boot().catch((error: unknown) => {

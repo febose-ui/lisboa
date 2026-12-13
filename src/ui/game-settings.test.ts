@@ -106,3 +106,12 @@ it("keeps grain opt-in and vignette opt-out across preference migrations", () =>
     vignette: false,
   });
 });
+
+it("retains supported numeric frame caps and restores the preset for unknown values", () => {
+  for (const frameRateCap of [30, 60, 120])
+    expect(readPreferences(JSON.stringify({ frameRateCap })).settings.frameRateCap).toBe(
+      frameRateCap,
+    );
+  for (const frameRateCap of ["30", 45, null, 0])
+    expect(readPreferences(JSON.stringify({ frameRateCap })).settings.frameRateCap).toBe("auto");
+});

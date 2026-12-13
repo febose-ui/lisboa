@@ -1,7 +1,7 @@
 import { migrateGraphicsQuality } from "../game/graphics-presets";
 import { DEFAULT_BINDINGS, readBindings, type Bindings } from "../player/controls";
 import type { ColourLookName } from "../game/colour-grade";
-import type { AntiAliasingMode } from "../game/graphics-presets";
+import type { AntiAliasingMode, FrameRateCap } from "../game/graphics-presets";
 export type GameLanguage = "en" | "pt-PT";
 export type GameQuality = import("../game/graphics-presets").ResolvedPreset;
 
@@ -27,6 +27,7 @@ export interface GameSettings {
   readonly vignette: boolean;
   readonly brightness: number;
   readonly colourLook: ColourLookName;
+  readonly frameRateCap: FrameRateCap | "auto";
   readonly antiAliasing: "auto" | AntiAliasingMode;
   readonly sensitivity: number;
   readonly deadzone: number;
@@ -56,6 +57,7 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   filmGrain: false,
   vignette: true,
   colourLook: "lisboa",
+  frameRateCap: "auto",
   antiAliasing: "auto",
   sensitivity: 1,
   deadzone: 0.18,
@@ -117,6 +119,10 @@ export function readPreferences(
       value.colourLook === "lisboa"
         ? value.colourLook
         : defaults.colourLook,
+    frameRateCap:
+      value.frameRateCap === 30 || value.frameRateCap === 60 || value.frameRateCap === 120
+        ? value.frameRateCap
+        : "auto",
     antiAliasing:
       value.antiAliasing === "off" ||
       value.antiAliasing === "fxaa" ||
