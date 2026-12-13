@@ -205,7 +205,7 @@ async function boot() {
       ? createCascadedSunShadows({
           scene,
           camera,
-          ...cascadedShadowPreset(post?.quality ?? "balanced"),
+          ...cascadedShadowPreset(post?.quality ?? "medium"),
         })
       : undefined;
   if (cascadedSun && world?.environment) {

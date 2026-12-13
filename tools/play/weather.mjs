@@ -27,7 +27,7 @@ await localGame(async (origin) => {
       if (message.type() === "error") evidence.errors.push(message.text());
     });
     await page.goto(
-      origin + "/?world=lisbon&qa=1&weather=auto&hour=14&gfx=balanced&daySeconds=" + seconds,
+      origin + "/?world=lisbon&qa=1&weather=auto&hour=14&gfx=medium&daySeconds=" + seconds,
     );
     await page.waitForFunction(() => document.querySelector("#game")?.dataset.state === "ready");
     const canvas = page.locator("#game canvas[aria-label='Lisbon in 3D']");

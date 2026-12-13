@@ -19,43 +19,47 @@
     "evaluated": false
   },
   "visualCapture": {
-    "description": "Fixed-view GPU capture budgets on Apple Silicon Metal Chromium. fps is advisory for short static probes; draw calls and triangles are hard scene-complexity ceilings.",
+    "description": "Fixed-view limits after warm-up on Apple M4 with Chromium ANGLE Metal.",
     "presets": {
-      "fast": {
+      "low": {
         "viewport": "1440x900",
-        "maxDrawCallsPerFrame": 400,
-        "maxTrianglesPerFrame": 1000000,
+        "maxDrawCallsPerFrame": 350,
+        "maxTrianglesPerFrame": 800000,
+        "minFps": 55,
+        "p95FrameMs": 16.8,
+        "p99FrameMs": 18,
+        "maxFrameMs": 25,
+        "maxGpuMs": 6
+      },
+      "medium": {
+        "viewport": "1440x900",
+        "maxDrawCallsPerFrame": 550,
+        "maxTrianglesPerFrame": 1600000,
         "minFps": 55,
         "p95FrameMs": 16.8,
         "p99FrameMs": 20,
-        "maxFrameMs": 33
+        "maxFrameMs": 33,
+        "maxGpuMs": 9
       },
-      "balanced": {
-        "viewport": "1440x900",
-        "maxDrawCallsPerFrame": 600,
-        "maxTrianglesPerFrame": 2000000,
-        "minFps": 55,
-        "p95FrameMs": 16.8,
-        "p99FrameMs": 20,
-        "maxFrameMs": 33
-      },
-      "cinematic": {
+      "high": {
         "viewport": "1920x1080",
-        "maxDrawCallsPerFrame": 800,
-        "maxTrianglesPerFrame": 3000000,
+        "maxDrawCallsPerFrame": 750,
+        "maxTrianglesPerFrame": 2800000,
         "minFps": 55,
         "p95FrameMs": 16.8,
         "p99FrameMs": 20,
-        "maxFrameMs": 33
+        "maxFrameMs": 33,
+        "maxGpuMs": 12.5
       },
       "ultra": {
-        "viewport": "1920x1080",
+        "viewport": "2560x1440",
         "maxDrawCallsPerFrame": 900,
         "maxTrianglesPerFrame": 3400000,
         "minFps": 55,
         "p95FrameMs": 16.8,
-        "p99FrameMs": 20,
-        "maxFrameMs": 33
+        "p99FrameMs": 22,
+        "maxFrameMs": 33,
+        "maxGpuMs": 14
       }
     },
     "ignoreViews": ["loading-screen", "title-screen"],

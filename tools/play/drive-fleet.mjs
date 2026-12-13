@@ -31,9 +31,7 @@ await localGame(async (origin) => {
       "van",
       "bus",
     ]) {
-      await page.goto(
-        origin + "/?world=lisbon&qa=1&traffic=0&hour=15&gfx=balanced&vehicle=" + model,
-      );
+      await page.goto(origin + "/?world=lisbon&qa=1&traffic=0&hour=15&gfx=medium&vehicle=" + model);
       await page.waitForFunction(() => window.__lisboaQA?.car, null, { timeout: 90000 });
       await page.evaluate(() => window.__lisboaQA.teleport(-60, -250, 0, true));
       await page.waitForTimeout(1400);

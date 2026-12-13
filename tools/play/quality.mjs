@@ -25,13 +25,13 @@ try {
     );
   }
   await enter();
-  assert.equal(await state(), "balanced", "this probe needs a hardware renderer");
+  assert.equal(await state(), "medium", "this probe needs a hardware renderer");
   await page.evaluate(() => {
     const deadline = performance.now() + 14000;
     function work() {
       if (
         performance.now() > deadline ||
-        document.querySelector("#game").dataset.graphics === "fast"
+        document.querySelector("#game").dataset.graphics === "low"
       )
         return;
       const until = performance.now() + 31;
@@ -43,12 +43,12 @@ try {
     requestAnimationFrame(work);
   });
   await page.waitForFunction(
-    () => document.querySelector("#game").dataset.graphics === "fast",
+    () => document.querySelector("#game").dataset.graphics === "low",
     null,
     { timeout: 18000 },
   );
-  assert.equal(await page.locator("#graphics-mode").inputValue(), "fast");
-  assert.equal(await page.locator('select[name="quality"]').inputValue(), "fast");
+  assert.equal(await page.locator("#graphics-mode").inputValue(), "low");
+  assert.equal(await page.locator('select[name="quality"]').inputValue(), "low");
   // A volume edit must not persist the fallback as an explicit graphics choice.
   await page.locator('input[name="volume"]').evaluate((slider) => {
     slider.value = "0.5";
@@ -58,18 +58,18 @@ try {
   assert.equal(saved.volume, 0.5);
   assert.equal(saved.quality, undefined);
   await enter();
-  assert.equal(await state(), "fast", "recommendation survives a reload");
-  await enter("&gfx=balanced");
-  assert.equal(await state(), "balanced", "URL takes precedence");
-  await page.locator("#graphics-mode").selectOption("cinematic");
+  assert.equal(await state(), "low", "recommendation survives a reload");
+  await enter("&gfx=medium");
+  assert.equal(await state(), "medium", "URL takes precedence");
+  await page.locator("#graphics-mode").selectOption("high");
   await page.waitForTimeout(1400);
-  assert.equal(await page.locator('select[name="quality"]').inputValue(), "cinematic");
-  await page.locator("#graphics-mode").selectOption("fast");
+  assert.equal(await page.locator('select[name="quality"]').inputValue(), "high");
+  await page.locator("#graphics-mode").selectOption("low");
   await page.waitForTimeout(500);
-  await page.locator("#graphics-mode").selectOption("balanced");
+  await page.locator("#graphics-mode").selectOption("medium");
   await page.waitForTimeout(1200);
   await enter();
-  assert.equal(await state(), "balanced", "manual choice survives a reload");
+  assert.equal(await state(), "medium", "manual choice survives a reload");
   assert.deepEqual(errors, []);
   console.log("Quality fallback, menu sync, override, post pipeline recreation and reload passed.");
 } finally {

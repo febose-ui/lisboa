@@ -70,8 +70,7 @@ export async function createStreamedScene(
   physics?: ReturnType<typeof createStreetPhysics>,
   options: { quality?: string } = {},
 ) {
-  const textureAnisotropy =
-    options.quality === "fast" ? 4 : options.quality === "balanced" ? 8 : 16;
+  const textureAnisotropy = options.quality === "low" ? 4 : options.quality === "medium" ? 8 : 16;
   configureTexturePolicy({
     anisotropy: Math.min(textureAnisotropy, renderer.capabilities.getMaxAnisotropy()),
   });
@@ -147,9 +146,9 @@ export async function createStreamedScene(
     // Software rasterizers (no shadow map) keep the smaller budget.
     ...(real
       ? renderer.shadowMap.enabled
-        ? options.quality === "fast"
+        ? options.quality === "low"
           ? { viewDistance: 650, unloadDistance: 850, lod0Distance: 230, lodHysteresis: 24 }
-          : options.quality === "balanced"
+          : options.quality === "medium"
             ? { viewDistance: 790, unloadDistance: 1010, lod0Distance: 285, lodHysteresis: 24 }
             : options.quality === "ultra"
               ? { viewDistance: 1180, unloadDistance: 1500, lod0Distance: 390, lodHysteresis: 24 }

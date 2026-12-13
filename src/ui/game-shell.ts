@@ -25,9 +25,9 @@ export const WORDS: Readonly<Record<string, Copy>> = {
   quality: ["Graphics", "Gráficos"],
   recommended: ["Recommended graphics", "Gráficos recomendados"],
   ultra: ["Ultra", "Ultra"],
-  cinematic: ["High", "Alto"],
-  balanced: ["Medium", "Médio"],
-  fast: ["Low", "Baixo"],
+  high: ["High", "Alto"],
+  medium: ["Medium", "Médio"],
+  low: ["Low", "Baixo"],
   volume: ["Volume", "Volume"],
   renderScale: ["Render scale", "Escala de renderização"],
   brightness: ["Brightness", "Brilho"],
@@ -114,7 +114,7 @@ export function createGameShell(options: Options) {
             <select name="language" aria-labelledby="game-language-label"><option value="en">English</option><option value="pt-PT">Português</option></select>
           </label>
           <label><span data-copy="quality" id="game-quality-label"></span>
-            <select name="quality" aria-labelledby="game-quality-label"><option value="ultra" data-copy="ultra"></option><option value="cinematic" data-copy="cinematic"></option><option value="balanced" data-copy="balanced"></option><option value="fast" data-copy="fast"></option></select>
+            <select name="quality" aria-labelledby="game-quality-label"><option value="ultra" data-copy="ultra"></option><option value="high" data-copy="high"></option><option value="medium" data-copy="medium"></option><option value="low" data-copy="low"></option></select>
           </label>
           <label><span data-copy="volume"></span><input name="volume" type="range" min="0" max="1" step="0.01"></label>
           <label><span data-copy="renderScale"></span><input name="renderScale" type="range" min="0.5" max="1" step="0.01"></label>

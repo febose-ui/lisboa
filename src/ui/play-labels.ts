@@ -28,9 +28,9 @@ export const CITY_CHOICES = {
   "graphics-mode": {
     label: ["Graphics", "Gráficos"],
     options: {
-      fast: ["Low", "Baixo"],
-      balanced: ["Medium", "Médio"],
-      cinematic: ["High", "Alto"],
+      low: ["Low", "Baixo"],
+      medium: ["Medium", "Médio"],
+      high: ["High", "Alto"],
       ultra: ["Ultra", "Ultra"],
     },
   },

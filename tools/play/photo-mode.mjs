@@ -64,7 +64,7 @@ try {
     if (message.type() === "error") errors.push(`error: ${message.text()}`);
     else if (message.type() === "warning") warnings.push(`warning: ${message.text()}`);
   });
-  await page.goto(`${origin}/?world=lisbon&qa=1&gfx=cinematic&hour=15`);
+  await page.goto(`${origin}/?world=lisbon&qa=1&gfx=high&hour=15`);
   await page.waitForFunction(
     () => document.querySelector("#game")?.dataset.state === "ready",
     null,
@@ -173,7 +173,7 @@ try {
         photo: window.__lisboaQA.photo.state,
       };
     });
-    assert.equal(stats.quality, "cinematic");
+    assert.equal(stats.quality, "high");
     assert.equal(stats.photo.active, true);
     if (!metricsOnly) await canvas.screenshot({ path: join(output, `${view.name}.png`) });
     rows.push({ name: view.name, ...stats });

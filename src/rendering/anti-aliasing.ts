@@ -1,6 +1,6 @@
 import type { AntiAliasingMode } from "../game/graphics-presets";
 
-export type RuntimeGraphicsQuality = "ultra" | "cinematic" | "balanced" | "fast";
+export type RuntimeGraphicsQuality = import("../game/graphics-presets").ResolvedPreset;
 
 export interface AntiAliasingSpec {
   readonly mode: AntiAliasingMode;
@@ -21,7 +21,7 @@ export function antiAliasingSpec(mode: AntiAliasingMode): AntiAliasingSpec {
 }
 
 export function defaultAntiAliasingMode(quality: RuntimeGraphicsQuality): AntiAliasingMode {
-  if (quality === "fast") return "fxaa";
-  if (quality === "balanced") return "smaa";
+  if (quality === "low") return "fxaa";
+  if (quality === "medium") return "smaa";
   return "msaa-smaa";
 }

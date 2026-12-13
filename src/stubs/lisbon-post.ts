@@ -4,23 +4,17 @@ import type { ColourLookName } from "../game/colour-grade";
 import type { AntiAliasingMode } from "../game/graphics-presets";
 import type { createPostPipeline } from "./lisbon-post-pipeline";
 
-export type GraphicsQuality = "ultra" | "cinematic" | "balanced" | "fast";
+export type GraphicsQuality = import("../game/graphics-presets").ResolvedPreset;
 
-const GRAPHICS_QUALITIES: readonly GraphicsQuality[] = ["ultra", "cinematic", "balanced", "fast"];
-
-export function parseGraphicsQuality(
-  value: string | null | undefined,
-): GraphicsQuality | undefined {
-  return GRAPHICS_QUALITIES.find((quality) => quality === value);
-}
+export { migrateGraphicsQuality as parseGraphicsQuality } from "../game/graphics-presets";
 
 const PIXEL_BUDGET = {
-  fast: 1920 * 1080,
-  balanced: 4_000_000,
-  cinematic: Infinity,
+  low: 1920 * 1080,
+  medium: 4_000_000,
+  high: Infinity,
   ultra: Infinity,
 };
-const MAX_DPR = { fast: 1.25, balanced: 1.5, cinematic: 2, ultra: 2 };
+const MAX_DPR = { low: 1.25, medium: 1.5, high: 2, ultra: 2 };
 const SOFTWARE_PIXEL_BUDGET = 960 * 540;
 
 /** Limit the 3D framebuffer independently of the page's full-resolution UI. */

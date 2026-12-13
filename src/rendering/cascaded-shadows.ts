@@ -20,8 +20,8 @@ export interface CascadedSunOptions {
 }
 
 export function cascadedShadowPreset(quality: string) {
-  if (quality === "fast") return { cascades: 2, mapSize: 1024, distanceM: 220 };
-  if (quality === "balanced") return { cascades: 3, mapSize: 1280, distanceM: 380 };
+  if (quality === "low") return { cascades: 2, mapSize: 1024, distanceM: 220 };
+  if (quality === "medium") return { cascades: 3, mapSize: 1280, distanceM: 380 };
   if (quality === "ultra") return { cascades: 4, mapSize: 2048, distanceM: 900 };
   return { cascades: 4, mapSize: 1536, distanceM: 650 };
 }

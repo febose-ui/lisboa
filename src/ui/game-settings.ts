@@ -1,8 +1,9 @@
+import { migrateGraphicsQuality } from "../game/graphics-presets";
 import { DEFAULT_BINDINGS, readBindings, type Bindings } from "../player/controls";
 import type { ColourLookName } from "../game/colour-grade";
 import type { AntiAliasingMode } from "../game/graphics-presets";
 export type GameLanguage = "en" | "pt-PT";
-export type GameQuality = "ultra" | "cinematic" | "balanced" | "fast";
+export type GameQuality = import("../game/graphics-presets").ResolvedPreset;
 
 export interface GameSettings {
   readonly language: GameLanguage;
@@ -33,7 +34,7 @@ export const GAME_SETTINGS_KEY = "lisboa:settings";
 
 export const DEFAULT_GAME_SETTINGS: GameSettings = {
   language: "en",
-  quality: "balanced",
+  quality: "medium",
   volume: 0.68,
   bindings: DEFAULT_BINDINGS,
   radioVolume: 0.68,
@@ -75,10 +76,7 @@ export function readPreferences(
     // Invalid records have no stored choices.
   }
   const { quality, language } = value;
-  const selectedQuality =
-    quality === "ultra" || quality === "cinematic" || quality === "balanced" || quality === "fast"
-      ? quality
-      : undefined;
+  const selectedQuality = migrateGraphicsQuality(quality);
   const settings: GameSettings = {
     language: language === "pt-PT" || language === "en" ? language : defaults.language,
     quality: selectedQuality ?? defaults.quality,

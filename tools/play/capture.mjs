@@ -73,7 +73,7 @@ await localGame(async (origin) => {
     page.on("console", (msg) => {
       if (msg.type() === "error") errors.push(msg.text());
     });
-    await page.goto(origin + "/?world=lisbon&qa=1&gfx=balanced&hour=9");
+    await page.goto(origin + "/?world=lisbon&qa=1&gfx=medium&hour=9");
     await page.waitForFunction(
       () => document.querySelector("#game")?.dataset.state === "ready",
       null,

@@ -81,7 +81,7 @@ try {
     await button.click();
     await page.waitForTimeout(600);
   };
-  await page.goto(origin + "/?world=lisbon&qa=1&gfx=balanced&hour=15");
+  await page.goto(origin + "/?world=lisbon&qa=1&gfx=medium&hour=15");
   await ready();
   if (remap) {
     await key("Escape");

@@ -7,7 +7,7 @@ import { chromium } from "@playwright/test";
 import { previewOrigin } from "../local-preview.mjs";
 
 const origin = process.env.LISBOA_ORIGIN ?? previewOrigin();
-const gfx = process.argv[2] ?? "balanced";
+const gfx = process.argv[2] ?? "medium";
 const output = process.argv[3];
 const browser = await chromium.launch({
   args:

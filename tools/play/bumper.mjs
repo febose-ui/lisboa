@@ -18,7 +18,7 @@ try {
   page.on("console", (msg) => {
     if (msg.type() === "error") errors.push(msg.text());
   });
-  await page.goto(origin + "/?world=lisbon&qa=1&cameraAudit=1&gfx=cinematic&traffic=0");
+  await page.goto(origin + "/?world=lisbon&qa=1&cameraAudit=1&gfx=high&traffic=0");
   await page.waitForFunction(() => window.__lisboaQA?.mission, null, { timeout: 90000 });
   const canvas = page.locator("#game canvas").first();
   for (const [name, x, z, heading] of [

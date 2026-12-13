@@ -21,7 +21,7 @@ await localGame(async (origin) => {
     page.on("console", (m) => {
       if (m.type() === "error") errors.push(m.text());
     });
-    await page.goto(origin + "/?world=lisbon&qa=1&traffic=0&gfx=balanced&hour=15");
+    await page.goto(origin + "/?world=lisbon&qa=1&traffic=0&gfx=medium&hour=15");
     await page.waitForFunction(() => window.__lisboaQA?.bridgePath, null, { timeout: 90000 });
     const path = await page.evaluate(async (short) => {
       const qa = window.__lisboaQA;

@@ -34,7 +34,7 @@ try {
   page.on("console", (message) => {
     if (message.type() === "error") errors.push(`error: ${message.text()}`);
   });
-  await page.goto(`${origin}/?world=lisbon&qa=1&gfx=cinematic&traffic=0`);
+  await page.goto(`${origin}/?world=lisbon&qa=1&gfx=high&traffic=0`);
   await page.waitForFunction(
     () => document.querySelector("#game")?.dataset.state === "ready" && window.__lisboaQA,
     null,
@@ -98,7 +98,7 @@ try {
       {
         origin,
         viewport: { width: 1920, height: 1080 },
-        preset: "cinematic",
+        preset: "high",
         runs,
         errors,
         worstMs: Math.max(...runs.map((run) => run.summary.worstMs)),

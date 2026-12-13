@@ -12,7 +12,7 @@ describe("LISBOA controls and preferences", () => {
     ).toEqual({
       ...DEFAULT_GAME_SETTINGS,
       language: "pt-PT",
-      quality: "fast",
+      quality: "low",
       volume: 1,
       renderScale: 0.5,
       brightness: 1.25,
@@ -26,7 +26,7 @@ describe("LISBOA controls and preferences", () => {
   it("keeps automatic quality active for a volume-only save and respects legacy choices", () => {
     expect(readPreferences('{"volume":0.4}').selectedQuality).toBeUndefined();
     expect(readPreferences('{"quality":"corrupt"}').selectedQuality).toBeUndefined();
-    expect(readPreferences('{"quality":"cinematic"}').selectedQuality).toBe("cinematic");
+    expect(readPreferences('{"quality":"cinematic"}').selectedQuality).toBe("high");
   });
 
   it("keeps undefined bindings at their defaults and updates keyboard look settings", () => {

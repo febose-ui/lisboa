@@ -177,7 +177,7 @@ try {
     await page.goto(origin + "/?world=lisbon&qa=1&traffic=0");
     await attribute("state", "ready", 120000);
     const route = await planCoastalDrive(page);
-    await page.locator("#graphics-mode").selectOption("fast");
+    await page.locator("#graphics-mode").selectOption("low");
     const { x, z, heading } = route.entry;
     await stage(x, z, heading, true);
     const recoveries = await page.evaluate(() => window.__lisboaQA.recoveries);
@@ -230,7 +230,7 @@ try {
     );
   }
 
-  await page.locator("#graphics-mode").selectOption("balanced");
+  await page.locator("#graphics-mode").selectOption("medium");
   await time.selectOption("20.5");
   await stage(-5960, 1500, -1.6, true);
   await page.evaluate(() => window.__lisboaQA.view([-5900, 9, 1600], [-7000, 0, 1900]));

@@ -9,8 +9,8 @@ import { previewOrigin } from "../local-preview.mjs";
 
 const origin = process.env.LISBOA_ORIGIN ?? previewOrigin();
 const output = process.argv.slice(2).find((arg) => !arg.startsWith("--")) ?? ".cache/play/realism";
-const quality = process.argv.find((arg) => arg.startsWith("--gfx="))?.slice(6) ?? "cinematic";
-assert(["cinematic", "balanced", "fast"].includes(quality));
+const quality = process.argv.find((arg) => arg.startsWith("--gfx="))?.slice(6) ?? "high";
+assert(["high", "medium", "low"].includes(quality));
 const benchmark = process.argv.includes("--districts");
 const sizeArg = process.argv.find((arg) => arg.startsWith("--size="))?.slice(7) ?? "1920x1080";
 const [width, height] = sizeArg.split("x").map(Number);

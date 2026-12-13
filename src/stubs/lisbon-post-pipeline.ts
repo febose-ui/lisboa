@@ -135,7 +135,7 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
   composer.addPass(fxaa);
   composer.addPass(sharpen.pass);
 
-  let quality: GraphicsQuality = "balanced";
+  let quality: GraphicsQuality = "medium";
   let antiAliasingMode: AntiAliasingMode = defaultAntiAliasingMode(quality);
   let antiAliasingOverridden = false;
   let luminanceFrame = 0;
@@ -165,7 +165,7 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
           samples: 16,
         });
         ao.blendIntensity = 1.0;
-        ao.enabled = quality === "cinematic" || quality === "ultra";
+        ao.enabled = quality === "high" || quality === "ultra";
         composer.insertPass(ao, 2);
         resizeOcclusion();
       }
@@ -196,7 +196,7 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
     }
     if (smaa) smaa.enabled = spec.smaa;
     fxaa.enabled = spec.fxaa || (spec.smaa && !smaa);
-    if ((spec.smaa || quality === "cinematic" || quality === "ultra") && !pending && (!smaa || !ao))
+    if ((spec.smaa || quality === "high" || quality === "ultra") && !pending && (!smaa || !ao))
       void loadCinematicPasses().catch((error: unknown) =>
         console.warn("Cinematic passes could not load", error),
       );
@@ -225,7 +225,7 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
     setQuality(next: GraphicsQuality) {
       quality = next;
       if (!antiAliasingOverridden) antiAliasingMode = defaultAntiAliasingMode(next);
-      const cinematic = next === "cinematic" || next === "ultra";
+      const cinematic = next === "high" || next === "ultra";
       const display = composer.renderTarget1;
       const type = cinematic ? HalfFloatType : UnsignedByteType;
       if (display.texture.type !== type) {
@@ -258,8 +258,7 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
     },
     /** `night` is 0 in daylight and 1 at full night; it lifts the lamp and window bloom. */
     render(night: number, wetness = 0) {
-      bloom.enabled =
-        quality === "cinematic" || quality === "ultra" || night > 0.05 || wetness > 0.25;
+      bloom.enabled = quality === "high" || quality === "ultra" || night > 0.05 || wetness > 0.25;
       bloom.strength = 0.16 + 0.3 * night + 0.1 * wetness;
       bloom.threshold = 0.9 - 0.18 * night;
       const look = COLOUR_LOOKS[colourLook];

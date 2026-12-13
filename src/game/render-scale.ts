@@ -1,3 +1,4 @@
+import { migrateGraphicsQuality } from "./graphics-presets";
 const LEVELS = [1, 0.9, 0.8, 0.7] as const;
 
 /** Resize only after sustained pressure or sustained headroom. */
@@ -38,9 +39,10 @@ export function createRenderScale() {
 
 /** A session recommendation is weaker than a URL or saved user choice. */
 export function automaticQuality(software: boolean, recommendation: string | null) {
-  if (software || recommendation === "fast") return "fast";
-  if (recommendation === "balanced") return "balanced";
-  return "cinematic";
+  const preset = migrateGraphicsQuality(recommendation);
+  if (software || preset === "low") return "low";
+  if (preset === "medium") return "medium";
+  return "high";
 }
 
 /**

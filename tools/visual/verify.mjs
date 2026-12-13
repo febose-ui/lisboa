@@ -15,7 +15,7 @@ const skipBuild = args.includes("--skip-build");
 const dev = args.includes("--dev");
 const outRoot = args.find((arg) => arg.startsWith("--out="))?.slice(6) ?? ".cache/visual/verify";
 const presets = (
-  args.find((arg) => arg.startsWith("--presets="))?.slice(10) ?? "fast,balanced,cinematic"
+  args.find((arg) => arg.startsWith("--presets="))?.slice(10) ?? "low,medium,high,ultra"
 )
   .split(",")
   .filter(Boolean);
@@ -53,7 +53,7 @@ await localGame(
           env: { ...process.env, LISBOA_ORIGIN: origin },
         },
       );
-      const baseline = join("docs/screenshots/v0/baseline", preset);
+      const baseline = join("docs/screenshots/rev/R0/baseline", preset);
       if (!existsSync(baseline))
         throw new Error(
           `Missing blessed baseline ${baseline}; run npm run vis:bless intentionally first`,

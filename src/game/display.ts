@@ -237,17 +237,15 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
   resize();
 
   function adapt(frameMs: number, frames: number, paused = false) {
-    const adaptivePreset =
-      (post?.quality !== "cinematic" && post?.quality !== "ultra") || automatic;
+    const adaptivePreset = (post?.quality !== "high" && post?.quality !== "ultra") || automatic;
     if (post && !software && adaptivePreset && frames > 0 && !document.hidden) {
       if (
         automatic &&
-        (post.quality === "ultra" || post.quality === "cinematic" || post.quality === "balanced") &&
+        (post.quality === "ultra" || post.quality === "high" || post.quality === "medium") &&
         picker(frameMs, renderScale)
       ) {
         automatic = false;
-        const fallback =
-          post.quality === "ultra" || post.quality === "cinematic" ? "balanced" : "fast";
+        const fallback = post.quality === "ultra" || post.quality === "high" ? "medium" : "low";
         // Keep the reduced resolution. Restoring it here would cancel the
         // benefit of dropping the costly passes on a GPU-bound machine.
         post.setQuality(fallback);

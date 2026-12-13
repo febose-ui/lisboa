@@ -140,7 +140,7 @@ try {
     assert.ok(berth, `Arrived at ${stop}`);
   }
 
-  await page.goto(`${origin}/?world=lisbon&qa=1&gfx=fast&hour=14`);
+  await page.goto(`${origin}/?world=lisbon&qa=1&gfx=low&hour=14`);
   await page.waitForFunction(
     () => window.__lisboaQA?.mission && window.__lisboaQA.pedestrians.length,
     null,

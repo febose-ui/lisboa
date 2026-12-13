@@ -36,7 +36,7 @@ try {
     if (message.type() === "error") errors.push(message.text());
   });
   await page.goto(
-    `${origin}/?world=lisbon&gfx=${benchmark ? "balanced" : "fast"}${closed ? "&qa=1&traffic=0" : ""}`,
+    `${origin}/?world=lisbon&gfx=${benchmark ? "medium" : "low"}${closed ? "&qa=1&traffic=0" : ""}`,
   );
   await page.waitForFunction(() => document.querySelector("#game")?.dataset.state === "ready");
   renderer = await page.evaluate(() => {

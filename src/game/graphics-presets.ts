@@ -1,6 +1,6 @@
 /** Versioned graphics preset contract. Runtime integration lands in the visual overhaul phases. */
 export type GraphicsPresetId = "low" | "medium" | "high" | "ultra" | "auto" | "custom";
-export type LegacyGraphicsQuality = "fast" | "balanced" | "cinematic";
+export type ResolvedPreset = Exclude<GraphicsPresetId, "auto" | "custom">;
 export type AntiAliasingMode = "off" | "fxaa" | "smaa" | "msaa-smaa" | "taa";
 export type ShadowFilterMode = "pcf" | "pcss" | "vsm";
 export type AmbientOcclusionMode = "off" | "cheap" | "gtao";
@@ -135,9 +135,7 @@ export const GRAPHICS_PRESETS: Readonly<
   },
 });
 
-export function migrateGraphicsQuality(
-  value: unknown,
-): Exclude<GraphicsPresetId, "auto" | "custom"> | undefined {
+export function migrateGraphicsQuality(value: unknown): ResolvedPreset | undefined {
   if (value === "fast" || value === "low") return "low";
   if (value === "balanced" || value === "medium") return "medium";
   if (value === "cinematic" || value === "high") return "high";

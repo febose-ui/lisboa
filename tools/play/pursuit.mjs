@@ -38,7 +38,7 @@ try {
     }
   };
 
-  await page.goto(`${origin}/?world=lisbon&spot=arch&gfx=fast`);
+  await page.goto(`${origin}/?world=lisbon&spot=arch&gfx=low`);
   await page.waitForFunction(() => window.__lisboaQA?.pedestrians.length > 10);
 
   // Stage an encounter by a stationary pedestrian. The Q input must land a punch.

@@ -13,7 +13,7 @@ const positional = process.argv.slice(2).filter((arg) => !arg.startsWith("--"));
 const output = positional[0] ?? ".cache/visual/capture";
 const flag = (name, fallback) =>
   process.argv.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
-const preset = flag("preset", "cinematic");
+const preset = flag("preset", "high");
 const [width, height] = flag("size", "1920x1080").split("x").map(Number);
 const only = flag("only", "")
   .split(",")

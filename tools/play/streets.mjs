@@ -20,7 +20,7 @@ try {
   });
   // Keep all views on one build when another editor saves during the audit.
   await page.routeWebSocket(websocketPattern(origin), () => {});
-  await page.goto(origin + "/?world=lisbon&qa=1&gfx=balanced&hour=15");
+  await page.goto(origin + "/?world=lisbon&qa=1&gfx=medium&hour=15");
   await page.waitForFunction(() => document.querySelector("#game")?.dataset.state === "ready");
   await page.addScriptTag({ path: "tools/perf/overlay.js" });
   await page.evaluate(() => window.LisboaPerf.start());

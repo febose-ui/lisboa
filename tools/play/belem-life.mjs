@@ -21,7 +21,7 @@ await localGame(async (origin) => {
     page.on("console", (m) => {
       if (m.type() === "error") evidence.errors.push(m.text());
     });
-    await page.goto(origin + "/?world=lisbon&qa=1&gfx=balanced&hour=15");
+    await page.goto(origin + "/?world=lisbon&qa=1&gfx=medium&hour=15");
     await page.waitForFunction(() => document.querySelector("#game")?.dataset.state === "ready");
     await page.addScriptTag({ path: "tools/perf/overlay.js" });
     await page.evaluate(() => window.LisboaPerf.start());

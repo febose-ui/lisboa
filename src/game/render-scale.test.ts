@@ -26,11 +26,12 @@ describe("adaptive framebuffer scale", () => {
 
 describe("automatic graphics recommendation", () => {
   it("uses Cinematic on hardware, honours a Balanced recommendation and uses Fast on software", () => {
-    expect(automaticQuality(false, null)).toBe("cinematic");
-    expect(automaticQuality(false, "unknown")).toBe("cinematic");
-    expect(automaticQuality(false, "balanced")).toBe("balanced");
-    expect(automaticQuality(true, null)).toBe("fast");
-    expect(automaticQuality(false, "fast")).toBe("fast");
+    expect(automaticQuality(false, null)).toBe("high");
+    expect(automaticQuality(false, "unknown")).toBe("high");
+    expect(automaticQuality(false, "balanced")).toBe("medium");
+    expect(automaticQuality(false, "medium")).toBe("medium");
+    expect(automaticQuality(true, null)).toBe("low");
+    expect(automaticQuality(false, "low")).toBe("low");
   });
 
   it("waits for the scale controller and distinguishes persistent misses from tile uploads", () => {

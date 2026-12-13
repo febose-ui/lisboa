@@ -15,7 +15,7 @@ const slowdown = Number(process.env.LISBOA_CPU ?? 1);
 assert.ok(Number.isFinite(minutes) && minutes >= 0);
 assert.ok(Number.isFinite(slowdown) && slowdown >= 1);
 const ratio = slowdown > 1 ? 0.75 : 1;
-const gfx = process.env.LISBOA_GFX ?? "balanced";
+const gfx = process.env.LISBOA_GFX ?? "medium";
 const spots = [
   ["praca", -11, 34, 0.135],
   ["baixa", -128, -296, -2.85],

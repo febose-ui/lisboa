@@ -1,3 +1,4 @@
+import { migrateGraphicsQuality } from "./graphics-presets";
 import { cycleRate } from "./weather-cycle";
 import { SpotLight } from "three";
 import type { TransitRide } from "../transit/lisbon";
@@ -57,7 +58,7 @@ export async function createRuntime(options: BootOptions) {
     ? await (
         await import("../stubs/streamed-scene")
       ).createStreamedScene(scene, renderer, real, contacts, {
-        quality: search.get("gfx") ?? undefined,
+        quality: migrateGraphicsQuality(search.get("gfx")),
       })
     : undefined;
   const streamer = world?.streamer ?? createChunkStreamer(events);

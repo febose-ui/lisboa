@@ -100,7 +100,7 @@ try {
   await screen("settings");
   await screenshot("settings");
   await modal.getByLabel("Language", { exact: true }).selectOption("pt-PT");
-  await modal.getByLabel("Gráficos", { exact: true }).selectOption("fast");
+  await modal.getByLabel("Gráficos", { exact: true }).selectOption("low");
   await modal.getByLabel("Inverter eixo vertical", { exact: true }).check();
   const setSlider = (name, value) =>
     modal.getByRole("slider", { name, exact: true }).evaluate((field, value) => {
@@ -140,7 +140,7 @@ try {
   await screen("title");
   await button("Novo jogo").waitFor();
   await button("Definições").click();
-  assert.equal(await modal.getByLabel("Gráficos", { exact: true }).inputValue(), "fast");
+  assert.equal(await modal.getByLabel("Gráficos", { exact: true }).inputValue(), "low");
   assert.equal(await modal.getByLabel("Inverter eixo vertical", { exact: true }).isChecked(), true);
   await modal.getByLabel("Idioma", { exact: true }).selectOption("en");
   await button("Back").click();

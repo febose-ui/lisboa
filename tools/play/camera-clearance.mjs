@@ -24,7 +24,7 @@ try {
   const shot = (name) => canvas.screenshot({ path: join(output, name + ".jpg"), quality: 90 });
   const start = async (closed) => {
     await page.goto(
-      origin + "/?world=lisbon&qa=1&cameraAudit=1&gfx=balanced" + (closed ? "&traffic=0" : ""),
+      origin + "/?world=lisbon&qa=1&cameraAudit=1&gfx=medium" + (closed ? "&traffic=0" : ""),
     );
     await page.waitForFunction(() => document.querySelector("#game")?.dataset.state === "ready");
   };

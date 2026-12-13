@@ -117,7 +117,7 @@ async function reload() {
   await board.waitFor({ state: "hidden" });
 }
 try {
-  await page.goto(origin + "/?world=lisbon&gfx=balanced");
+  await page.goto(origin + "/?world=lisbon&gfx=medium");
   await ready();
   await page.evaluate(() => window.__lisboaQA.teleport(-8, -33, 0));
   await page.locator(".chapter-prompt").waitFor();

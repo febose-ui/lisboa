@@ -3,14 +3,14 @@ import { antiAliasingSpec, defaultAntiAliasingMode } from "./anti-aliasing";
 
 describe("anti-aliasing quality mapping", () => {
   it("gives every runtime preset an edge filter", () => {
-    for (const quality of ["fast", "balanced", "cinematic", "ultra"] as const) {
+    for (const quality of ["low", "medium", "high", "ultra"] as const) {
       const spec = antiAliasingSpec(defaultAntiAliasingMode(quality));
       expect(spec.fxaa || spec.smaa).toBe(true);
     }
   });
 
   it("uses multisample plus morphological filtering on cinematic-class presets", () => {
-    expect(defaultAntiAliasingMode("cinematic")).toBe("msaa-smaa");
+    expect(defaultAntiAliasingMode("high")).toBe("msaa-smaa");
     expect(defaultAntiAliasingMode("ultra")).toBe("msaa-smaa");
   });
 
