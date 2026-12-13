@@ -69,7 +69,7 @@ const MODELS: Record<TreeSpecies, SpeciesModel> = {
   // Pinus pinea: tall sinuous trunk, then a broad flat umbrella of separated pads.
   "stone-pine": {
     bark: "#7d5f4a",
-    foliage: ["#66855a", "#71915f", "#5c7c50", "#7d9c68"],
+    foliage: ["#5f7350", "#687d58", "#55694a", "#71835e"],
     trunkRadius: 0.44,
     trunkHeight: 8.6,
     bareTrunk: 0.66,
@@ -86,7 +86,7 @@ const MODELS: Record<TreeSpecies, SpeciesModel> = {
   // Eucalyptus globulus: tall straight leader, narrow open crown of hanging foliage.
   eucalyptus: {
     bark: "#a99c8b",
-    foliage: ["#7d9c80", "#6f9073", "#8aa88a", "#66856c"],
+    foliage: ["#718a72", "#687f68", "#7c957b", "#5e7462"],
     trunkRadius: 0.34,
     trunkHeight: 11.4,
     bareTrunk: 0.48,
@@ -103,24 +103,24 @@ const MODELS: Record<TreeSpecies, SpeciesModel> = {
   // Generic street broadleaf (plane/hackberry-like): low fork, rounded crown.
   broadleaf: {
     bark: "#7d7060",
-    foliage: ["#6f9450", "#7da358", "#648846", "#8aad62"],
+    foliage: ["#5f7347", "#6b7f50", "#52653e", "#748657"],
     trunkRadius: 0.36,
-    trunkHeight: 5.6,
+    trunkHeight: 5.7,
     bareTrunk: 0.42,
     scaffolds: 5,
-    spread: 2.6,
+    spread: 2.55,
     pitch: [0.42, 0.95],
-    twigs: 2,
-    clump: [1.0, 1.7],
-    flatten: 0.85,
-    filler: 4,
+    twigs: 3,
+    clump: [0.95, 1.5],
+    flatten: 0.68,
+    filler: 7,
     crownTop: 1.04,
     seed: 303,
   },
   // Jacaranda mimosifolia: wide spreading dome, lilac blossom in the outer canopy.
   jacaranda: {
     bark: "#7e7060",
-    foliage: ["#83a760", "#93b468", "#769b56", "#9c8fd0", "#ab9bdd"],
+    foliage: ["#728b55", "#7f985e", "#667f4d", "#9184bd", "#a091c9"],
     trunkRadius: 0.34,
     trunkHeight: 6.2,
     bareTrunk: 0.4,
@@ -349,6 +349,18 @@ export function treeSkeleton(species: TreeSpecies, lod: 0 | 1 | 2): TreeSkeleton
       ],
       seed: model.seed * 11 + i * 29,
       major: lod !== 0,
+    });
+  }
+
+  // Street broadleaf crowns are pruned into one continuous mass in Lisbon.
+  // Add a noisy inner shell spanning the scaffold tips; the smaller tip bunches
+  // and alpha cards then break its rim instead of floating as separate balls.
+  if (species === "broadleaf") {
+    clumps.push({
+      centre: [trunkTop[0], crownY + model.clump[1] * 0.1, trunkTop[2]],
+      radii: [model.spread * 0.86, model.spread * model.flatten * 0.64, model.spread * 0.78],
+      seed: model.seed * 23 + 5,
+      major: true,
     });
   }
 
