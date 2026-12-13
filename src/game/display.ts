@@ -98,6 +98,7 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
   let manualRenderScale = 1;
   let renderScale = 1;
   const viewport = new Vector2();
+  let pausedFrameDirty = false;
   function resize() {
     const width = Math.max(1, game.clientWidth);
     const height = Math.max(1, game.clientHeight);
@@ -127,6 +128,9 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
     } else renderer.setSize(width, height, false);
     post?.setRenderScale(renderScale);
     post?.setSize(width, height, scaleController.relativeScale);
+    // Resizing a WebGL canvas discards its image even while the world is
+    // stopped. Coalesce resize and settings events until the next display tick.
+    pausedFrameDirty = Boolean(inputSource?.paused);
   }
   let preparing: Promise<void> | undefined;
   function setGraphicsQuality(quality: GraphicsQuality) {
@@ -424,6 +428,13 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
     adapt,
     schedule: (frame: (time: number) => void) => paceFrames(frame, cap),
     preparePhotoCapture,
+    paintPaused() {
+      if (!pausedFrameDirty || !post) return;
+      pausedFrameDirty = false;
+      post.render(world?.environment?.state, false);
+      if (search.has("qa"))
+        game.dataset.pausedViewport = renderer.domElement.width + "x" + renderer.domElement.height;
+    },
     get preparingGraphics() {
       return benchmarking || preparing !== undefined;
     },

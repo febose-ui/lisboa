@@ -374,6 +374,7 @@ async function boot() {
     }
     const input = inputSource?.read(frameSeconds);
     if (inputSource?.paused) {
+      display.paintPaused();
       const paused = tr("Paused · Esc resume", "Em pausa · Esc retomar");
       if (controls!.textContent !== paused) controls!.textContent = paused;
       return;

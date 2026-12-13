@@ -9,6 +9,22 @@ test("live graphics switches survive a round trip through every preset", async (
   for (const preset of ["medium", "high", "ultra", "low", "high"]) {
     await page.keyboard.press("Escape");
     await expect(game).toHaveAttribute("data-screen", "pause");
+    if (preset === "medium") {
+      const paused = await frameCount(page);
+      await page.setViewportSize({ width: 1024, height: 640 });
+      await expect
+        .poll(() =>
+          canvas.evaluate((node) => {
+            const target = node as HTMLCanvasElement;
+            return (
+              target.closest<HTMLElement>("#game")?.dataset.pausedViewport ===
+              target.width + "x" + target.height
+            );
+          }),
+        )
+        .toBe(true);
+      expect(await frameCount(page)).toBe(paused);
+    }
     await page.locator('[data-action="settings"]:visible').click();
     await page.locator('select[name="quality"]').selectOption(preset);
     await expect(page.locator('select[name="quality"]')).toHaveValue(preset);
