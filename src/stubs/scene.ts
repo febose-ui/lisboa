@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { requestedToneMapping, toneMappingConstant } from "../rendering/tone-mapping";
 
 export function createStubScene(real = false) {
   const scene = new THREE.Scene();
@@ -20,7 +21,8 @@ export function createStubScene(real = false) {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, software ? 0.75 : 2));
   renderer.domElement.setAttribute("aria-label", real ? "Lisbon in 3D" : "LISBOA test scene");
   if (real) {
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    const toneMapping = requestedToneMapping(new URLSearchParams(window.location.search));
+    renderer.toneMapping = toneMappingConstant(toneMapping);
     renderer.toneMappingExposure = 1.1;
     renderer.shadowMap.enabled = !software;
     renderer.shadowMap.autoUpdate = false;

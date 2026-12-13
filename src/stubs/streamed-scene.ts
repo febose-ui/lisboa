@@ -58,6 +58,7 @@ import { addPracaPaving, applyPracaMosaic, loadPracaPaving, pracaRoadMeshes } fr
 import { createWetStreets } from "./lisbon-wet-streets";
 import { prepareLandmarkChunk } from "../world/landmarks/lisbon/registry";
 import { createSurfaceGrid } from "../vehicles/surface";
+import { configureTexturePolicy, texturePolicyAnisotropy } from "../rendering/texture-policy";
 import stoneCells from "../vehicles/lisbon/surfaces.json";
 import { asphaltGrip, surfaceGrip } from "../vehicles/grip";
 import type { FootSurface } from "../audio";
@@ -69,6 +70,11 @@ export async function createStreamedScene(
   physics?: ReturnType<typeof createStreetPhysics>,
   options: { quality?: string } = {},
 ) {
+  const textureAnisotropy =
+    options.quality === "fast" ? 4 : options.quality === "balanced" ? 8 : 16;
+  configureTexturePolicy({
+    anisotropy: Math.min(textureAnisotropy, renderer.capabilities.getMaxAnisotropy()),
+  });
   const manifestUrl = `${import.meta.env.BASE_URL}${real ? "lisbon" : "world"}/manifest.json`;
   const manifest = await loadChunkManifest(manifestUrl);
   if (
@@ -160,7 +166,10 @@ export async function createStreamedScene(
   // texture legible down the street instead of blurring to a flat colour.
   // Software rasterisers (no shadow map) pay heavily for it, so they keep trilinear.
   if (groundDetail && renderer.shadowMap.enabled)
-    groundDetail.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    groundDetail.anisotropy = Math.min(
+      texturePolicyAnisotropy(),
+      renderer.capabilities.getMaxAnisotropy(),
+    );
   const groundMaterial = createTerrainSplatMaterial(
     real
       ? {
