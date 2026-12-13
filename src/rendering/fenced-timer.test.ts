@@ -53,6 +53,8 @@ it("does not charge work queued before the frame and keeps a bounded window", ()
   expect(snap.frames).toBe(3);
   expect(snap.totalMs).toBeCloseTo(4, 6);
   expect(snap.p95Ms).toBeCloseTo(5, 6);
+  expect(snap.worst?.totalMs).toBeCloseTo(5, 6);
+  expect(snap.worst?.passes.opaque).toBeCloseTo(5, 6);
 });
 
 it("reports pending without frames and clears on reset", () => {

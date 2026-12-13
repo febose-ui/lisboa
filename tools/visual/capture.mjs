@@ -28,6 +28,9 @@ const fencedFrames = Number(flag("fenced-frames", "60"));
 // Opt-in JS sampling profile per scene view, after the frame-time window:
 //   --cpu-profile=3000   writes <out>/<view>.cpuprofile (summarise with tools/perf/cpu-hotspots.mjs)
 const cpuProfileMs = Number(flag("cpu-profile", "0"));
+// Opt-in WebGL call trace during the fenced window: --gl-trace lists the
+// uploads and shader work in the slowest fenced frames.
+const glTrace = process.argv.includes("--gl-trace");
 const selected = views.filter((view) => !only.length || only.includes(view.name));
 assert(selected.length, "No views selected");
 assert(Number.isFinite(width) && Number.isFinite(height) && width > 320 && height > 240);
@@ -345,6 +348,7 @@ try {
       } else warnings.push(`warning: ${message.text()}`);
     }
   });
+  if (glTrace) await page.addInitScript({ path: "tools/perf/gl-trace.js" });
   async function boot(vehicle) {
     await page.goto(gameUrl(preset, "&vehicle=" + encodeURIComponent(vehicle)));
     await page.waitForFunction(
@@ -378,7 +382,12 @@ try {
     const stats = await measure(page, preset);
     // Inclusive query backends (ANGLE Metal) need a separate serialised window.
     // It follows the frame-time sample so its stalls never enter p95/p99/max.
-    if (stats.profile?.gpu?.exclusive === false && stats.draws > 0)
+    if (stats.profile?.gpu?.exclusive === false && stats.draws > 0 && fencedFrames > 0) {
+      if (glTrace)
+        await page.evaluate(() => {
+          window.__glTrace.frames = [];
+          window.__glTrace.on = true;
+        });
       stats.profile.gpuFenced = await page.evaluate(
         (frames) =>
           Promise.race([
@@ -387,6 +396,21 @@ try {
           ]),
         fencedFrames,
       );
+      if (glTrace) {
+        const frames = await page.evaluate(() => {
+          window.__glTrace.on = false;
+          return window.__glTrace.frames;
+        });
+        const series = stats.profile.gpuFenced?.series ?? [];
+        // The fenced window ends on the last traced frame; align from the end.
+        const offset = frames.length - series.length;
+        stats.glTrace = series
+          .map((ms, index) => ({ ms, calls: frames[index + offset] ?? null }))
+          .sort((a, b) => b.ms - a.ms)
+          .slice(0, 6);
+        stats.glTraceFrames = frames.length;
+      }
+    }
     if (cpuProfileMs > 0 && stats.draws > 0) {
       const session = await page.context().newCDPSession(page);
       await session.send("Profiler.enable");

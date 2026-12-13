@@ -114,6 +114,11 @@ export class FencedTimer {
     }
     for (const name of Object.keys(passes)) passes[name] = passes[name]! / frames;
     const totals = this.history.map((s) => s.total).sort((a, b) => a - b);
+    // The slowest frame's breakdown names the pass behind a spike.
+    const worst = this.history.reduce<Sample | undefined>(
+      (slowest, sample) => (!slowest || sample.total > slowest.total ? sample : slowest),
+      undefined,
+    );
     return {
       status: frames ? "ready" : "pending",
       method: "fenced" as const,
@@ -123,6 +128,9 @@ export class FencedTimer {
       passes,
       totalMs: frames ? total / frames : null,
       p95Ms: frames ? totals[Math.ceil(frames * 0.95) - 1]! : null,
+      worst: worst ? { totalMs: worst.total, passes: { ...worst.passes } } : null,
+      /** Per-frame totals, oldest first, for matching spikes to traces. */
+      series: this.history.map((sample) => Math.round(sample.total * 100) / 100),
     };
   }
   dispose() {
