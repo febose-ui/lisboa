@@ -1,3 +1,4 @@
+import { stairCount } from "./stairs";
 import {
   BufferGeometry,
   Color,
@@ -271,6 +272,50 @@ function inBounds(point: Vec2, bounds: BoundsXZ): boolean {
     point.z >= bounds.minZ &&
     point.z <= bounds.maxZ
   );
+}
+
+// Use the same sampled ground as the lane and its two landings. Split each
+// section into a vertical riser and a tread, keeping the high edge above
+// the sloping terrain. The existing smooth traversal surface stays intact.
+function addStairRibbon(data: GeometryData, surface: EdgeSurface, count: number) {
+  const half = surface.profile.width / 2;
+  const stone = new Color(0xb7aa96);
+  const shade = new Color(0.62, 0.59, 0.54);
+  function section(distance: number) {
+    const sample = surface.path.at(distance);
+    const side = (sign: number) => {
+      const p = offsetPoint(sample, sample.normalX, sample.normalZ, half * sign);
+      return makeVertex(
+        p.x,
+        surface.yAt(p.x, p.z, distance),
+        p.z,
+        (sign + 1) / 2,
+        distance / 8,
+        tint(stone, sample.x, sample.z),
+      );
+    };
+    return [side(-1), side(1)] as const;
+  }
+  function wall(a: Vertex, b: Vertex, c: Vertex, d: Vertex) {
+    data.addQuad(a, b, c, d, { upward: false, color: shade });
+  }
+  let [a, b] = section(0);
+  for (let i = 1; i <= count; i++) {
+    const [c, d] = section((surface.path.length * i) / count);
+    const l = Math.max(a.y, c.y),
+      r = Math.max(b.y, d.y);
+    const al = { ...a, y: l },
+      br = { ...b, y: r },
+      cl = { ...c, y: l },
+      dr = { ...d, y: r };
+    data.addQuad(al, cl, dr, br);
+    wall(a, b, br, al);
+    wall(d, c, cl, dr);
+    wall(c, a, al, cl);
+    wall(b, d, dr, br);
+    a = c;
+    b = d;
+  }
 }
 
 function addSurfaceRibbon(
@@ -667,7 +712,9 @@ export function buildRoadMeshes(chunk: WorldChunk, options: RoadMeshOptions): Ro
     if (edge.bridge) bridgeEdges += 1;
     if (ringEdgeIds.has(edge.id)) roundaboutEdges += 1;
     const firstCoordinate = surfaceData.positions.length;
-    addSurfaceRibbon(surfaceData, surface, options);
+    const steps = stairCount(edge, surface.path);
+    if (steps > 0) addStairRibbon(surfaceData, surface, steps);
+    else addSurfaceRibbon(surfaceData, surface, options);
     const marked = options.markings !== false && profile.marked;
     const markedLanes = sourceWay && options.noLaneMarkings?.has(sourceWay) ? 0 : profile.laneCount;
     if (materials.surfacePaint) {
@@ -675,7 +722,7 @@ export function buildRoadMeshes(chunk: WorldChunk, options: RoadMeshOptions): Ro
         paint.push(
           marked ? profile.width : 0,
           marked ? markedLanes : 0,
-          Number(profile.surface === "calcada"),
+          Number(steps > 0 || profile.surface === "calcada"),
         );
     }
     if (

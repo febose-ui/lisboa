@@ -218,3 +218,40 @@ describe("road meshes", () => {
     }
   });
 });
+
+it.each([1, -1])("faces the stone risers downhill for travel direction %i", (direction) => {
+  const { chunk } = createRoadsFixture();
+  const edge = {
+    ...chunk.roads[0]!,
+    class: "path" as const,
+    bridge: false,
+    tunnel: false,
+    layer: 0,
+    name: "Escadinhas de São Miguel",
+    points: [0, 6].map((x) => ({ x, y: (x * direction) / 4, z: 0 })),
+  };
+  const roads = buildRoadMeshes(
+    { ...chunk, roads: [edge] },
+    {
+      terrain: createFixtureTerrainSampler((x) => (x * direction) / 4),
+      markings: false,
+    },
+  );
+  try {
+    const normals = roads.surface.geometry.getAttribute("normal");
+    let risers = 0,
+      treads = 0;
+    for (let i = 0; i < normals.count; i += 3) {
+      if (Math.abs(normals.getX(i)) > 0.99) {
+        expect(normals.getX(i)).toBeCloseTo(-direction);
+        risers++;
+      }
+      if (normals.getY(i) > 0.99) treads++;
+    }
+    expect(risers).toBe(20);
+    expect(treads).toBe(20);
+    expect(roads.metrics.drawCalls).toBe(1);
+  } finally {
+    roads.dispose();
+  }
+});
