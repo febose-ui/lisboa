@@ -1,3 +1,4 @@
+import { ESTUARY_GLSL, WATER_F0 } from "./estuary";
 import { AERIAL_GLSL } from "./atmosphere";
 import * as THREE from "three";
 import { CLOUD_GLSL, SKY_GRADIENT_GLSL } from "./sky-glsl";
@@ -22,8 +23,8 @@ export interface WaterPalette {
 
 /** Original palette sampled from a clear Tagus morning. */
 export const DEFAULT_WATER_PALETTE: WaterPalette = {
-  deep: "#173f4a",
-  shallow: "#3f7770",
+  deep: "#233e3c",
+  shallow: "#536e5d",
   turbid: "#6f7a5e",
   foam: "#d8ddd4",
 };
@@ -95,6 +96,7 @@ const WATER_VERTEX = /* glsl */ `
 
 const WATER_FRAGMENT = /* glsl */ `
   ${AERIAL_GLSL}
+  ${ESTUARY_GLSL}
   ${SKY_GRADIENT_GLSL}
   ${CLOUD_GLSL}
 
@@ -150,7 +152,7 @@ const WATER_FRAGMENT = /* glsl */ `
     vec2 mid = (chop.rg - 0.5) * (0.25 + 0.16 * uChop);
     vec2 fine = (ripples.rg - 0.5) * (0.10 + 0.21 * uRain);
     vec2 slope = coarse + vec2(0.73 * mid.x + 0.68 * mid.y, -0.68 * mid.x + 0.73 * mid.y);
-    slope = (slope + fine) * uWaveStrength * mix(1.0, 0.10, smoothstep(35.0, 900.0, distanceToCamera));
+    slope = (0.66*slope + fine + estuarySlope(across,time,distanceToCamera)) * uWaveStrength * mix(1.0, 0.10, smoothstep(35.0, 900.0, distanceToCamera));
     vec2 worldSlope = wind * slope.x + crossWind * slope.y;
     mottling = swell.b * 0.62 + chop.a * 0.38;
     return normalize(vec3(-worldSlope.x, 1.0, -worldSlope.y));
@@ -193,7 +195,8 @@ const WATER_FRAGMENT = /* glsl */ `
       sky = mix(sky, texture2D(uRiverMap,uv).rgb,reflectedCoverage);
     }
     float facing = clamp(dot(normal, view), 0.0, 1.0);
-    float fresnel = 0.0204 + 0.9796 * pow(1.0 - facing, 5.0);
+    const float waterF0 = ${WATER_F0.toFixed(8)};
+    float fresnel = waterF0 + (1.0-waterF0) * pow(1.0 - facing, 5.0);
     vec3 colour = mix(body, sky, fresnel);
 
     // Wind and rain widen the glint. Its soft shoulder remains visible as a
@@ -201,7 +204,9 @@ const WATER_FRAGMENT = /* glsl */ `
     vec3 halfVector = normalize(view + uSunDirection);
     float alignment = max(dot(normal, halfVector), 0.0);
     float rough = clamp(uChop * 0.32 + uRain * 0.45, 0.0, 0.83);
-    float glint = pow(alignment, uSpecularPower * mix(1.0, 0.21, rough));
+    float alpha2 = mix(2.0/uSpecularPower,0.035,rough);
+    float denominator = alignment*alignment*(alpha2-1.0)+1.0;
+    float glint = alpha2 * alpha2 / (denominator*denominator);
     float shoulder = pow(alignment, mix(28.0, 13.0, rough)) * (0.11 + 0.11 * mottling);
     // Glitter is a close-range phenomenon. At city and ferry distances the
     // subpixel sparkle averages into a broad sun path instead of white noise.
