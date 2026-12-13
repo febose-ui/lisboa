@@ -234,3 +234,10 @@ the same mapped surface override for walking and driving. No grip values change.
 ## 2026-12-12 — Almada generation retry during visual-overhaul data build
 
 The first `npm run world:almada` invocation failed with a transient Overpass HTTP 504 before writing `.cache/almada/osm.json`. Retrying the unchanged command succeeded and cached the response, after which `npm run chunks:build` completed. No generated-data step was skipped.
+
+## 2026-12-12 Visual-overhaul foundations
+
+- Keep the blessed visual baselines as quality-0.85 JPEG rather than raw PNG so the repository does not grow by hundreds of megabytes; raw captures stay in `.cache`.
+- Use restrained adaptive exposure (0.72–1.22× around the Lisbon exposure) so interior/night adaptation cannot wash out golden-hour limestone.
+- Stabilise the existing single sun shadow first with light-space texel snapping before attempting full CSM integration. This avoids shadow swim without risking every custom streamed material.
+- Self-host only Latin and Latin-Extended OFL subsets of Fraunces and Inter. This gives the interface a stable identity with Portuguese diacritics while adding about 254 KB of font data.

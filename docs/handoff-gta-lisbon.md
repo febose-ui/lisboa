@@ -1090,3 +1090,15 @@ landing. The old QA check at (−798, 328) landed on the edge and missed the fau
 ## Next
 
 Tame the roof glare visible from the raised camera and drive the Chiado route. Fast still shortens the distant skyline; validate that tradeoff on a genuinely lower-end GPU when one is available.
+
+## Visual overhaul V0–V2/V9 foundation (12 December 2026)
+
+The visual-overhaul branch begins at r20 tip `280001f` and remains local. Phase 0 made the capture and smoke tooling port-safe through `LISBOA_PORT`, added deterministic fixed-camera/UI captures, JPEG baselines under `docs/screenshots/v0/baseline/`, comparison/blessing tooling and baseline perf JSON under `docs/perf/`. The baseline contains 48 fixed views plus capture metadata for each of Fast, Balanced and Cinematic.
+
+Phase 1 centralized output grading in `src/rendering/grade-output.ts`, added named looks and an asynchronous GPU luminance probe for adaptive exposure. Focused Metal Chromium captures on Apple M4 at 1920×1080 held 60 fps average with p99 frame times of 16.7–16.8 ms after the change.
+
+Phase 2's first increment texel-snaps the sun shadow focus in light space, refreshes the single sun shadow at roughly 30 ms cadence while the camera or sun moves, and adds restrained time-modulated sky IBL through `scene.environment`. Focused Cinematic captures of Praça, Baixa, golden-hour Praça and Miradouro again held 60 fps average with p99 16.7–16.8 ms and zero browser errors. Cascaded far shadows remain open.
+
+Phase 9's first increment applies the Lisbon design tokens, self-hosted OFL Fraunces/Inter subsets, a polished title/pause/settings visual language and bilingual loading tips. Validation screenshots are in `.cache/visual/ui-p9/`; the title and settings screens showed no overlap or browser errors. Full graphics settings, responsive HUD work and accessibility hardening remain open.
+
+Verification after these increments: lint 0, format 0, build 0 and the full unit suite passed. No remote operation was performed.
