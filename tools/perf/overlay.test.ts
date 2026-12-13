@@ -7,7 +7,7 @@ it("counts submissions on a high-refresh screen and labels retained menus separa
   const window = { location: { search: "" }, addEventListener() {} } as unknown as {
     LisboaPerf: LisboaPerfApi;
   };
-  const gl = { drawArrays(..._args: number[]) {} };
+  const gl = { drawArrays: (() => {}) as (...args: number[]) => void };
   const canvas = { getContext: () => gl };
   let tick!: (t: number) => void;
   runInNewContext(readFileSync(new URL("./overlay.js", import.meta.url), "utf8"), {

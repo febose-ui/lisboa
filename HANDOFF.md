@@ -24,11 +24,11 @@ See [the earlier handoff](docs/handoff-gta-lisbon.md) and `git log --oneline 280
 | R5    | Sky and weather            | in progress |
 | R6    | Tagus                      | in progress |
 | R7    | Materials                  | in progress |
-| R8    | Architecture and LOD       | todo        |
+| R8    | Architecture and LOD       | in progress |
 | R9    | Vegetation                 | todo        |
 | R10   | People                     | todo        |
 | R11   | Vehicles and trams         | todo        |
-| R12   | Post processing            | todo        |
+| R12   | Post processing            | in progress |
 | R13   | Camera                     | todo        |
 | R14   | Streaming and warm-up      | todo        |
 | R15   | UI                         | todo        |
@@ -191,3 +191,21 @@ At 22a284d, repeating the night river capture with the frozen clock and
 `node tools/visual/compare.mjs .cache/tide-pair .cache/tideB/high .cache/tide-diff`
 gave luma correlation 0.99347286, mean absolute luma difference 0.67451
 and changed fraction 0.000007716. This is a repeatability check only.
+
+## 2026-12-13 · Materials, architecture and presentation trials
+
+The terrain now has a Rossio wave pattern and close-range parallax
+(fe0cd5b). Use `--views=tools/visual/rossio.json` with the capture tool.
+Stone stair ribbons at deecd1a use named rising paths and retain the
+smooth traversal surface. Their tread alignment with walking animation
+remains unverified. Grading at 66fb2f0 adds bilingual film toggles. Pacing
+at bb1b4cb controls submitted frames. A refresh-only measurement in a
+retained menu is identified separately from WebGL throughput.
+
+At 2f1707d, `npm test` on Apple M4 with Node (browser, preset and
+resolution inapplicable) reported 1,172 passed and one skipped.
+The first full run caught an invalid renderer import from the vehicle
+library. Damage puffs now use procedural sprite alpha. At bb1b4cb
+`npm run build` on the same host completed the Vite step in 32.89 s,
+including 30.7 s preparing output. The entry was 121.48 kB or 44.90 kB
+gzipped. This build duration is unrelated to startup time.

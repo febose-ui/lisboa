@@ -119,3 +119,20 @@ covering most of Graça. Many older parcels have a slanted party wall or
 a recessed corner. The rectangular planner excludes these parcels even
 when they have no mapped roof shape. Preserve mapped flat roofs and
 courtyards. New roof planes must stay within the surveyed footprint.
+
+## 2026-12-13 · R0 reference review and R7–R8 streets
+
+The High reference sheet exposed a standing avatar across the asphalt
+transition and a nearby trunk across the long-shadow overlook. The Alfama
+stair views showed an open terrace. The pack collapses stairs to ordinary
+paths. Escadinhas do Terreiro do Trigo has named sloping segments suitable
+for a matched dry/wet pair. Inspect tread continuity and ground penetration
+before approval. The Alfama trees shot includes a distracting overhead slab.
+The obstructed view at Santa Luzia is an original scene defect documented
+by the matched camera trial. Preserve that comparison. The car interior
+has a solid teal dash and only a sliver of cabin trim.
+
+Graça gained terracotta roofs in the parcel trial. Check the large roof
+near the Alfama kerb for overhang. The street lamps light the rainy car but
+the rear glass has a strong highlight. Night river reflections are
+repeatable after freezing ferry heave and wake motion.
