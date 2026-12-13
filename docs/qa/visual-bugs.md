@@ -143,3 +143,10 @@ At e1f9008 the Praça overview shows an abrupt transition from mottled setts to 
 cream paving in the foreground and weak grounding under the people. Retain the
 paving and distant arcade detail when testing presentation changes. The scene
 uses post AA but the canvas multisamples the final full-screen triangle too.
+
+## 2026-12-13 · R12 bloom audit
+
+The Ultra car-night-rain view at e1f9008 has a solid yellow windscreen reflection,
+a tiny intense red core on each tail lamp and little light spreading onto the
+surrounding metal. The Praça view of the same car has white highlights on the
+wheels. Check both scenes for loss of edge detail or broad veiling glare.

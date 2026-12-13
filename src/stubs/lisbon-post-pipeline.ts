@@ -20,7 +20,7 @@ import type { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import type { SMAAPass } from "three/examples/jsm/postprocessing/SMAAPass.js";
-import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
+import { BloomPyramid } from "../rendering/bloom";
 
 import type { GraphicsQuality } from "./lisbon-post";
 import { COLOUR_LOOKS, type ColourLookName } from "../game/colour-grade";
@@ -104,7 +104,6 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
   composer.setPixelRatio(1);
   const depthCopy = new DepthCopyPass(sceneDepth, target.width, target.height);
   depthCopy.enabled = false;
-  const bloom = new UnrealBloomPass(new Vector2(size.x, size.y), 0.22, 0.55, 0.88);
   const graded = createGradedOutput(COLOUR_LOOKS.lisboa);
   const output = graded.pass;
   const fxaa = new ShaderPass(FXAAShader);
@@ -126,6 +125,7 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
   let smaa: SMAAPass | undefined;
   const luminanceProbe = new LuminanceProbePass();
   graded.setExposureSource(luminanceProbe.exposure);
+  const bloom = new BloomPyramid(luminanceProbe.exposure);
   class ScenePass extends RenderPass {
     override render(...args: Parameters<RenderPass["render"]>) {
       super.render(...args);
@@ -269,13 +269,11 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
       fxaa.uniforms.resolution!.value.set(1 / pixels.x, 1 / pixels.y);
       sharpen.setSize(pixels.x, pixels.y);
       resizeOcclusion();
-      bloom.setSize(Math.round(pixels.x * 0.65), Math.round(pixels.y * 0.65));
     },
     /** `night` is 0 in daylight and 1 at full night; it lifts the lamp and window bloom. */
     render(night: number, wetness = 0, compensation = 1) {
       bloom.enabled = GRAPHICS_PRESETS[quality].bloom;
-      bloom.strength = 0.16 + 0.3 * night + 0.1 * wetness;
-      bloom.threshold = 0.9 - 0.18 * night;
+      graded.setBloom(bloom.texture, bloom.enabled ? 0.045 + 0.16 * night + 0.04 * wetness : 0);
       const look = COLOUR_LOOKS[colourLook];
       const dynamicSaturation = look.saturation - 0.08 * night - 0.07 * wetness;
       graded.setDynamicSaturationScale(dynamicSaturation / Math.max(0.001, look.saturation));

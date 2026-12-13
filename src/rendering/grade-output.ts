@@ -1,3 +1,4 @@
+import { BLOOM_GLSL } from "./bloom";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { Vector3 } from "three";
 import type { Texture } from "three";
@@ -12,6 +13,7 @@ export interface GradedOutput {
   /** Extra desaturation/saturation applied after the static LUT. 1 is neutral. */
   setDynamicSaturationScale(scale: number): void;
   setTime(seconds: number): void;
+  setBloom(texture: Texture, strength: number): void;
   /** Sample automatic exposure from a GPU texture (g channel, linear) instead of a CPU value. */
   setExposureSource(source: { value: Texture } | null): void;
 }
@@ -24,6 +26,8 @@ export function createGradedOutput(
   let lut = createColourLutTexture(initial);
   let lutSettings = initial;
   const uniforms = {
+    gradeBloom: { value: null as Texture | null },
+    gradeScatter: { value: 0 },
     gradeSaturation: { value: 1 },
     gradeContrast: { value: 1 },
     gradeWhiteBalance: { value: new Vector3(1, 1, 1) },
@@ -49,6 +53,9 @@ export function createGradedOutput(
     .replace(
       "varying vec2 vUv;",
       `varying vec2 vUv;
+uniform sampler2D gradeBloom;
+uniform float gradeScatter;
+${BLOOM_GLSL}
 uniform float gradeSaturation;
 uniform float gradeContrast;
 uniform vec3 gradeWhiteBalance;
@@ -84,7 +91,14 @@ if (gradeChromatic > 0.0) {
   gl_FragColor.b = texture2D(tDiffuse, vUv - chromaShift).b;
 }
 #if defined( LINEAR_TONE_MAPPING ) || defined( REINHARD_TONE_MAPPING ) || defined( CINEON_TONE_MAPPING ) || defined( ACES_FILMIC_TONE_MAPPING ) || defined( AGX_TONE_MAPPING ) || defined( NEUTRAL_TONE_MAPPING ) || defined( CUSTOM_TONE_MAPPING )
-if (gradeUseAdaptation > 0.5) gl_FragColor.rgb *= texture2D(gradeAdaptation, vec2(0.5)).g;
+if (gradeUseAdaptation > 0.5) {
+  float gain = texture2D(gradeAdaptation, vec2(0.5)).g;
+  if (gradeScatter > 0.0) {
+    vec3 local = scatterLight(gl_FragColor.rgb,gain * toneMappingExposure);
+    gl_FragColor.rgb += gradeScatter * (texture2D(gradeBloom,vUv).rgb - local);
+  }
+  gl_FragColor.rgb *= gain;
+}
 #endif`,
     )
     .replace(
@@ -156,6 +170,10 @@ if (gradeUseAdaptation > 0.5) gl_FragColor.rgb *= texture2D(gradeAdaptation, vec
       uniforms.gradeDynamicSaturation.value = Number.isFinite(scale)
         ? Math.max(0, Math.min(1.4, scale))
         : 1;
+    },
+    setBloom(texture, strength) {
+      uniforms.gradeBloom.value = strength > 0 ? texture : null;
+      uniforms.gradeScatter.value = Math.max(0, Math.min(1, strength));
     },
     setTime(seconds) {
       uniforms.gradeTime.value = seconds;
