@@ -106,7 +106,7 @@ try {
             mode: game.dataset.mode,
             reveal,
             warmup,
-            samples: samples.map((s) => ({ ...s, atMs: s.atMs - (revealedAt - started) })),
+            samples: samples.map((s) => ({ ...s, atMs: +(s.atMs - (revealedAt - started)).toFixed(1) })),
             renderer: qa.rendererInfo(),
             streaming: qa.streaming,
             heapMB: performance.memory

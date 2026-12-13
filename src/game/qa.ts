@@ -205,9 +205,7 @@ export function installQA(
       if (![x, z, heading, speedMps].every(Number.isFinite))
         throw new Error("teleport needs finite x, z");
       const veil = coverTravel(runtime);
-      const frozen = play.qaFrozen;
       play.travelling = true;
-      play.qaFrozen = true;
       try {
         await streamer.update({ x, z });
         const driving = drive || play.vehicle.state.driverId === "player";
@@ -219,6 +217,8 @@ export function installQA(
           play.motor?.reset(safe.position, safe.heading, speedMps);
         else player.teleport(safe.position, safe.heading);
         if (chase) chase.yaw = safe.heading;
+        // Warm the same simulation the next visible frame will run. The
+        // fixed-view harness already freezes explicitly before teleporting.
         await veil.reveal();
         return {
           x: safe.position.x,
@@ -230,7 +230,6 @@ export function installQA(
         veil.cancel();
         throw error;
       } finally {
-        play.qaFrozen = frozen;
         play.travelling = false;
       }
     },
