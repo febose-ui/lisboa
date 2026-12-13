@@ -1,5 +1,5 @@
 import { tagusHorizon } from "./tagus-horizon";
-import { createSkyReflection } from "../../stubs/lisbon-reflections";
+import { DynamicSkyReflection } from "../../stubs/lisbon-reflections";
 import * as THREE from "three";
 import { createWeatherDetailTexture } from "./weather-detail";
 import { dayOfYearFromClock, solarPosition, sunLight, type SolarPosition } from "./solar";
@@ -115,7 +115,7 @@ export class TagusEnvironment {
   private readonly previousFog: THREE.Scene["fog"];
   private readonly previousEnvironment: THREE.Texture | null;
   private readonly previousEnvironmentIntensity: number;
-  private readonly iblTexture: THREE.Texture | null;
+  private readonly dynamicIbl: DynamicSkyReflection | null;
   private readonly moonlitAmbient = new THREE.Color("#8497c6");
   private readonly fog: THREE.FogExp2;
   private readonly previousExposure: number | undefined;
@@ -134,8 +134,7 @@ export class TagusEnvironment {
     this.previousFog = scene.fog;
     this.previousEnvironment = scene.environment;
     this.previousEnvironmentIntensity = scene.environmentIntensity;
-    this.iblTexture = options.renderer ? createSkyReflection(options.renderer) : null;
-    if (this.iblTexture) scene.environment = this.iblTexture;
+    this.dynamicIbl = options.renderer ? new DynamicSkyReflection(options.renderer) : null;
     this.fog = new THREE.FogExp2("#c6d7e4", 0.0002);
     scene.fog = this.fog;
 
@@ -341,7 +340,21 @@ export class TagusEnvironment {
     this.hemisphere.color.copy(palette.zenith).lerp(palette.horizon, 0.55);
     this.hemisphere.groundColor.copy(palette.ground);
     this.hemisphere.intensity = 0.19 + 0.78 * palette.daylight + resolved.cloudCover * 0.34;
-    if (this.iblTexture)
+    if (
+      this.dynamicIbl?.update({
+        zenith: palette.zenith,
+        horizon: palette.horizon,
+        ground: palette.ground,
+        sunTint: palette.sunTint,
+        sunDirection: [solar.direction.x, solar.direction.y, solar.direction.z],
+        daylight: palette.daylight,
+        sunset: palette.sunset,
+        cloudCover: resolved.cloudCover,
+        night: palette.night,
+      })
+    )
+      this.scene.environment = this.dynamicIbl.texture;
+    if (this.dynamicIbl)
       this.scene.environmentIntensity =
         0.018 + 0.15 * palette.daylight + 0.04 * palette.sunset - 0.014 * palette.night;
     this.ambient.color.set("#22334f").lerp(this.moonlitAmbient, palette.night);
@@ -414,10 +427,10 @@ export class TagusEnvironment {
     this.scene.remove(this.mist.object);
     this.shoreField?.dispose();
     this.scene.fog = this.previousFog;
-    if (this.iblTexture) {
+    if (this.dynamicIbl) {
       this.scene.environment = this.previousEnvironment;
       this.scene.environmentIntensity = this.previousEnvironmentIntensity;
-      this.iblTexture.dispose();
+      this.dynamicIbl.dispose();
     }
     if (this.options.renderer && this.previousExposure !== undefined) {
       this.options.renderer.toneMappingExposure = this.previousExposure;
