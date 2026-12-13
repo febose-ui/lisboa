@@ -365,7 +365,7 @@ async function boot() {
       return;
     }
 
-    display.adapt(frameMs, frames);
+    display.adapt(frameMs, frames, Boolean(photoMode?.active));
     accumulator += frameSeconds;
     if (photoMode?.active)
       photoMode.update(frameSeconds, {

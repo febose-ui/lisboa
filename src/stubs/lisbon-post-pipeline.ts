@@ -20,9 +20,12 @@ import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPa
 
 import type { GraphicsQuality } from "./lisbon-post";
 import { COLOUR_LOOKS, type ColourLookName } from "../game/colour-grade";
+import type { AntiAliasingMode } from "../game/graphics-presets";
 import { createEyeAdaptation } from "../game/eye-adaptation";
+import { antiAliasingSpec, defaultAntiAliasingMode } from "../rendering/anti-aliasing";
 import { createGradedOutput } from "../rendering/grade-output";
 import { LuminanceProbePass } from "../rendering/luminance-probe";
+import { createSharpenPass, sharpeningForRenderScale } from "../rendering/sharpen";
 
 class DepthCopyPass extends Pass {
   private readonly target: WebGLRenderTarget;
@@ -90,12 +93,15 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
   // normal override that cannot reproduce custom vertex animation.
   const sceneDepth = new DepthTexture(target.width, target.height);
   composer.renderTarget2.depthTexture = sceneDepth;
+  (sceneDepth as DepthTexture & { renderTarget: unknown }).renderTarget = null;
   const depthCopy = new DepthCopyPass(sceneDepth, target.width, target.height);
   depthCopy.enabled = false;
   const bloom = new UnrealBloomPass(new Vector2(size.x, size.y), 0.22, 0.55, 0.88);
   const graded = createGradedOutput(COLOUR_LOOKS.lisboa);
   const output = graded.pass;
   const fxaa = new ShaderPass(FXAAShader);
+  const sharpen = createSharpenPass();
+  sharpen.setStrength(0);
   const bokeh = new ShaderPass(BokehShader, "tColor");
   bokeh.material.defines.DEPTH_PACKING = 0;
   bokeh.material.depthTest = false;
@@ -119,8 +125,11 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
   composer.addPass(bloom);
   composer.addPass(output);
   composer.addPass(fxaa);
+  composer.addPass(sharpen.pass);
 
   let quality: GraphicsQuality = "balanced";
+  let antiAliasingMode: AntiAliasingMode = defaultAntiAliasingMode(quality);
+  let antiAliasingOverridden = false;
   let luminanceFrame = 0;
   let readingLuminance = false;
   let lastLuminanceAt = performance.now();
@@ -137,23 +146,27 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
         import("three/examples/jsm/postprocessing/SMAAPass.js"),
       ]);
       if (disposed) return;
-      ao = new GTAOPass(scene, camera, size.x, size.y, { depthTexture: sceneDepth });
-      ao.updateGtaoMaterial({
-        radius: 2.1,
-        distanceExponent: 1.4,
-        thickness: 2.5,
-        distanceFallOff: 0.6,
-        scale: 1.15,
-        samples: 16,
-      });
-      ao.blendIntensity = 1.0;
-      ao.enabled = quality === "cinematic";
-      composer.insertPass(ao, 2);
-      resizeOcclusion();
-      smaa = new SMAAPass();
-      smaa.enabled = quality === "cinematic";
-      fxaa.enabled = !smaa.enabled;
-      composer.addPass(smaa);
+      if (!ao) {
+        ao = new GTAOPass(scene, camera, size.x, size.y, { depthTexture: sceneDepth });
+        ao.updateGtaoMaterial({
+          radius: 2.1,
+          distanceExponent: 1.4,
+          thickness: 2.5,
+          distanceFallOff: 0.6,
+          scale: 1.15,
+          samples: 16,
+        });
+        ao.blendIntensity = 1.0;
+        ao.enabled = quality === "cinematic" || quality === "ultra";
+        composer.insertPass(ao, 2);
+        resizeOcclusion();
+      }
+      if (!smaa) {
+        smaa = new SMAAPass();
+        smaa.enabled = antiAliasingSpec(antiAliasingMode).smaa;
+        composer.insertPass(smaa, composer.passes.indexOf(output));
+      }
+      syncAntiAliasing();
     } finally {
       pending = false;
     }
@@ -165,6 +178,22 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
     const { width, height } = composer.renderTarget2;
     ao?.setSize(Math.max(1, Math.round(width * 0.55)), Math.max(1, Math.round(height * 0.55)));
   }
+
+  function syncAntiAliasing() {
+    const spec = antiAliasingSpec(antiAliasingMode);
+    const sceneTarget = composer.renderTarget2;
+    if (sceneTarget.samples !== spec.samples) {
+      sceneTarget.samples = spec.samples;
+      sceneTarget.dispose();
+    }
+    if (smaa) smaa.enabled = spec.smaa;
+    fxaa.enabled = spec.fxaa || (spec.smaa && !smaa);
+    if ((spec.smaa || quality === "cinematic" || quality === "ultra") && !pending && (!smaa || !ao))
+      void loadCinematicPasses().catch((error: unknown) =>
+        console.warn("Cinematic passes could not load", error),
+      );
+  }
+
   return {
     setDepthOfField(settings: {
       enabled: boolean;
@@ -186,11 +215,8 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
     },
     setQuality(next: GraphicsQuality) {
       quality = next;
+      if (!antiAliasingOverridden) antiAliasingMode = defaultAntiAliasingMode(next);
       const cinematic = next === "cinematic" || next === "ultra";
-      // Balanced swaps twice: scene + optional bloom stay HDR in rt2,
-      // OutputPass writes display RGB in rt1, then FXAA goes to screen.
-      // That intermediate needs neither HDR precision nor a depth buffer.
-      // Cinematic can also swap in the AO pass and requires two HDR targets.
       const display = composer.renderTarget1;
       const type = cinematic ? HalfFloatType : UnsignedByteType;
       if (display.texture.type !== type) {
@@ -200,13 +226,16 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
       }
       composer.writeBuffer = display;
       composer.readBuffer = composer.renderTarget2;
-      fxaa.enabled = !cinematic || !smaa;
-      if (smaa) smaa.enabled = cinematic;
       if (ao) ao.enabled = cinematic;
-      else if (cinematic && !pending)
-        void loadCinematicPasses().catch((error: unknown) =>
-          console.warn("Cinematic passes could not load", error),
-        );
+      syncAntiAliasing();
+    },
+    setAntiAliasing(next?: AntiAliasingMode) {
+      antiAliasingOverridden = next !== undefined;
+      antiAliasingMode = next ?? defaultAntiAliasingMode(quality);
+      syncAntiAliasing();
+    },
+    setRenderScale(scale: number) {
+      sharpen.setStrength(sharpeningForRenderScale(scale));
     },
     setSize(width: number, height: number) {
       bokehUniforms.aspect!.value = width / Math.max(1, height);
@@ -214,6 +243,7 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
       composer.setPixelRatio(ratio);
       composer.setSize(width, height);
       fxaa.uniforms.resolution!.value.set(1 / (width * ratio), 1 / (height * ratio));
+      sharpen.setSize(width * ratio, height * ratio);
       resizeOcclusion();
       bloom.setSize(width * ratio * 0.65, height * ratio * 0.65);
     },
@@ -229,28 +259,27 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
         saturation: look.saturation - 0.08 * night - 0.07 * wetness,
       });
       graded.setTime(performance.now() / 1000);
-      // Cinematic has an odd number of buffer swaps. Start each frame on
-      // the target whose depth attachment is sampled by the AO pass.
       composer.readBuffer = composer.renderTarget2;
       composer.writeBuffer = composer.renderTarget1;
-      // The environment owns the artistic base exposure. Eye adaptation is a
-      // relative multiplier around the calibrated 1.1 starting point, applied
-      // only while OutputPass samples the renderer state.
       const baseExposure = renderer.toneMappingExposure;
-      const adaptation = Math.max(0.72, Math.min(1.22, eyeAdaptation.exposure / 1.1));
+      const adaptationMin = night > 0.45 ? 0.62 : 0.78;
+      const adaptationMax = night > 0.45 ? 1.32 : 1.16;
+      const adaptation = Math.max(
+        adaptationMin,
+        Math.min(adaptationMax, eyeAdaptation.exposure / 1.1),
+      );
       renderer.toneMappingExposure = baseExposure * adaptation * exposureOffset;
       composer.render();
       renderer.toneMappingExposure = baseExposure;
-      if (++luminanceFrame % 45 === 0 && !readingLuminance) {
+      if (++luminanceFrame % 15 === 0 && !readingLuminance) {
         readingLuminance = true;
         const now = performance.now();
-        const deltaSeconds = Math.min(0.25, Math.max(0.001, (now - lastLuminanceAt) / 1000));
+        const deltaSeconds = Math.min(1, Math.max(0.001, (now - lastLuminanceAt) / 1000));
         lastLuminanceAt = now;
         luminanceProbe
           .readLogAverage(renderer)
           .then((logAverage) => {
-            const adapted = eyeAdaptation.sample(logAverage, deltaSeconds);
-            renderer.toneMappingExposure = adapted.exposure;
+            eyeAdaptation.sample(logAverage, deltaSeconds);
           })
           .catch(() => eyeAdaptation.reset(renderer.toneMappingExposure))
           .finally(() => {
@@ -268,6 +297,8 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
       bokeh.dispose();
       output.dispose();
       fxaa.dispose();
+      sharpen.pass.dispose();
+      sceneDepth.dispose();
       smaa?.dispose();
     },
   };

@@ -83,6 +83,7 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
       if (ratio !== renderer.getPixelRatio()) renderer.setPixelRatio(ratio);
     }
     renderScale = adaptiveRenderScale * manualRenderScale;
+    post?.setRenderScale(renderScale);
     renderer.setSize(width, height, false);
     post?.setSize(width, height);
   }
@@ -204,7 +205,7 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
   window.addEventListener("resize", resize);
   resize();
 
-  function adapt(frameMs: number, frames: number) {
+  function adapt(frameMs: number, frames: number, paused = false) {
     const adaptivePreset =
       (post?.quality !== "cinematic" && post?.quality !== "ultra") || automatic;
     if (post && !software && adaptivePreset && frames > 0 && !document.hidden) {
@@ -228,7 +229,7 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
           // Still applies for this play session.
         }
       }
-      const scale = scaleController.sample(frameMs, 1000 / 60);
+      const scale = scaleController.sample(frameMs, 1000 / 60, paused);
       if (scale.changed && Math.abs(scale.current - adaptiveRenderScale) > 0.004) {
         adaptiveRenderScale = scale.current;
         resize();

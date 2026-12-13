@@ -57,6 +57,7 @@ export function createLisbonPost(
   };
   let exposureOffset = 1;
   let colourLook: ColourLookName = "lisboa";
+  let currentRenderScale = 1;
 
   function configure() {
     pipeline?.setQuality(quality);
@@ -69,6 +70,7 @@ export function createLisbonPost(
         pipeline.setDepthOfField(depthOfField);
         pipeline.setExposureOffset(exposureOffset);
         pipeline.setColourLook(colourLook);
+        pipeline.setRenderScale(currentRenderScale);
         configure();
       })
       .catch((error: unknown) => console.warn("Graphics passes could not load", error))
@@ -101,6 +103,10 @@ export function createLisbonPost(
     setColourLook(next: ColourLookName) {
       colourLook = next;
       pipeline?.setColourLook(next);
+    },
+    setRenderScale(next: number) {
+      currentRenderScale = Math.max(0.5, Math.min(1.5, next));
+      pipeline?.setRenderScale(currentRenderScale);
     },
     setSize(nextWidth: number, nextHeight: number) {
       width = nextWidth;
