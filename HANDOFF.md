@@ -1,8 +1,8 @@
 # LISBOA Revolution
 
-Worktree `/Users/ops/.t3/worktrees/2026-12-10-role-you-are-the-lead-dd1d9757/lisboa-revolution-r26`  
-Branch `overnight/gta-lisbon-dec13-r26-revolution`  
-Base `overnight/gta-lisbon-dec13-r25` at `13a5a4c`  
+Worktree `/Users/ops/.t3/worktrees/2026-12-10-role-you-are-the-lead-dd1d9757/overnight-gta-lisbon-de-27a1c58b7bce7c7e`  
+Branch `overnight/gta-lisbon-dec13-r27-anmol`  
+Base `overnight/gta-lisbon-dec13-r26-revolution` at `e1f9008`  
 carry-over: none pending
 
 ## Previously done (V0 to V11)
