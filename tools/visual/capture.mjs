@@ -19,12 +19,12 @@ const only = flag("only", "")
   .split(",")
   .map((name) => name.trim())
   .filter(Boolean);
-const metricMs = Number(flag("metrics-ms", "1200"));
-const settleMs = Number(flag("settle-ms", "700"));
+const metricMs = Number(flag("metrics-ms", "5000"));
+const settleMs = Number(flag("settle-ms", "3000"));
 const selected = views.filter((view) => !only.length || only.includes(view.name));
 assert(selected.length, "No views selected");
 assert(Number.isFinite(width) && Number.isFinite(height) && width > 320 && height > 240);
-assert(metricMs >= 250 && metricMs <= 10000);
+assert(settleMs >= 3000 && metricMs >= 5000 && metricMs <= 10000);
 
 const origin = process.env.LISBOA_ORIGIN ?? previewOrigin();
 const gpuArgs =
@@ -71,7 +71,10 @@ async function settle(page) {
 
 async function resetMeasurements(page) {
   await page.evaluate(() => window.LisboaPerf?.reset?.());
-  await page.waitForTimeout(metricMs);
+  await page.waitForFunction((ms) => window.LisboaPerf.snapshot().elapsedMs >= ms, metricMs, {
+    polling: 100,
+    timeout: 30000,
+  });
 }
 
 async function measure(page, presetName) {
@@ -81,9 +84,13 @@ async function measure(page, presetName) {
     const canvas = game?.querySelector("canvas");
     const renderer = window.__lisboaQA?.rendererInfo?.() ?? {};
     return {
-      fps: +(snap.fps ?? 0).toFixed(1),
-      averageFps: snap.frameTimeMs?.average ? +(1000 / snap.frameTimeMs.average).toFixed(2) : 0,
-      frameMs: {
+      fps: snap.fps,
+      frames: snap.frames,
+      elapsedMs: snap.elapsedMs,
+      frameTimeMs: {
+        p50: +snap.frameTimeMs.p50.toFixed(2),
+        over33: snap.frameTimeMs.over33,
+        over50: snap.frameTimeMs.over50,
         average: +(snap.frameTimeMs?.average ?? 0).toFixed(2),
         p95: +(snap.frameTimeMs?.p95 ?? 0).toFixed(2),
         p99: +(snap.frameTimeMs?.p99 ?? 0).toFixed(2),
@@ -96,6 +103,7 @@ async function measure(page, presetName) {
       rendererPrograms: renderer.programs ?? 0,
       texturePolicyIssues: window.__lisboaQA?.texturePolicyIssues?.() ?? [],
       rendererFrame: renderer.render ?? {},
+      passes: renderer.passes,
       quality: game?.dataset.graphics,
       expectedQuality,
       renderScale: game?.dataset.renderScale ?? "1",
@@ -271,7 +279,7 @@ try {
     { timeout: 180_000 },
   );
   await page.addScriptTag({ path: "tools/perf/overlay.js" });
-  await page.evaluate(() => window.LisboaPerf.start({ panel: true }));
+  await page.evaluate(() => window.LisboaPerf.start({ panel: false }));
   await hidePerfOverlay(page);
   const canvas = page.locator("#game canvas[aria-label='Lisbon in 3D']");
 

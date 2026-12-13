@@ -1,3 +1,4 @@
+import { framePasses } from "../rendering/frame-counts";
 import type { GameRuntime } from "./runtime";
 import type { Vec3 } from "../contracts";
 import { Frustum, Matrix4, type Object3D, Raycaster, Vector2, Vector3 } from "three";
@@ -104,6 +105,7 @@ export function installQA(
         memory: { ...renderer.info.memory },
         programs: renderer.info.programs?.length ?? 0,
         render: { ...renderer.info.render },
+        passes: framePasses(renderer),
       };
     },
     /** Colour-space and mipmap policy violations across material texture slots. */

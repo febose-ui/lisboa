@@ -26,3 +26,12 @@ Performance note for these fixed views: most frames sit at the 16.7/16.8 ms vsyn
 4. **Toy hero vehicle** — `hero-car-three-quarter.png`: slab-sided teal body, flat glass, simple lamp stickers, no panel gaps, shallow arches, toy wheels and no visible interior detail.
 5. **Crowded dated HUD** — all three captures: top-left panel combines branding, location, buttons and developer selects in small low-contrast text; bottom control strip is permanently dense; minimap and attribution are cramped.
 6. **Weak shadow presence** — `praca-overview.png`/`hero-car-three-quarter.png`: people, props, building bays and the vehicle lack convincing contact and directional shadow separation despite bright sun.
+
+## 2026-12-13 · R0 inspection
+
+High (legacy cinematic), 1920×1080 at fad0afb, before counter changes.
+The Praça overview has an almost uniform grey sky, a blurred foreground strip
+and an abrupt change in paving detail across the road. The car's rear lights
+look flat, the rear bumper is angular and the door reflections form long
+triangles. Both captures include a permanent keyboard strip. Local originals
+are under `.cache/before/`.

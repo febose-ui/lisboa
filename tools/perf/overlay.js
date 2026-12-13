@@ -52,7 +52,7 @@
     frameTriangles: [],
     framePoints: [],
     frameLines: [],
-    frameTimesAt: [],
+
     drawCalls: 0,
     triangles: 0,
     points: 0,
@@ -189,14 +189,13 @@
     const delta = now - previous;
     state.lastFrameAt = now;
     state.frames += 1;
-    if (delta > 0 && delta < 5000) {
-      pushCapped(state.frameTimes, delta, 240);
-      pushCapped(state.frameTimesAt, now, 240);
+    if (delta > 0) {
+      pushCapped(state.frameTimes, delta, 4096);
+      pushCapped(state.frameDrawCalls, state.drawCalls, 4096);
+      pushCapped(state.frameTriangles, state.triangles, 4096);
+      pushCapped(state.framePoints, state.points, 4096);
+      pushCapped(state.frameLines, state.lines, 4096);
     }
-    pushCapped(state.frameDrawCalls, state.drawCalls, 240);
-    pushCapped(state.frameTriangles, state.triangles, 240);
-    pushCapped(state.framePoints, state.points, 240);
-    pushCapped(state.frameLines, state.lines, 240);
     state.drawCalls = 0;
     state.triangles = 0;
     state.points = 0;
@@ -236,29 +235,27 @@
   }
 
   function snapshot() {
-    const now = performance.now();
-    let framesLastSecond = 0;
-    for (let i = state.frameTimesAt.length - 1; i >= 0; i--) {
-      if (now - state.frameTimesAt[i] <= 1000) framesLastSecond += 1;
-      else break;
-    }
+    const elapsedMs = state.frameTimes.reduce((sum, dt) => sum + dt, 0);
     const memory = heap();
     const software = isSoftware(state.renderer, state.vendor);
     return {
       version: VERSION,
-      frames: state.frames,
-      elapsedMs: state.running || state.stoppedAt ? (state.stoppedAt || now) - state.startedAt : 0,
-      fps: framesLastSecond,
+      frames: state.frameTimes.length,
+      elapsedMs,
+      fps: elapsedMs ? (state.frameTimes.length * 1000) / elapsedMs : 0,
       frameTimeMs: {
-        average: average(state.frameTimes, 240),
+        p50: percentile(state.frameTimes, 0.5),
+        over33: state.frameTimes.filter((dt) => dt > 33).length,
+        over50: state.frameTimes.filter((dt) => dt > 50).length,
+        average: average(state.frameTimes, 4096),
         p95: percentile(state.frameTimes, 0.95),
         p99: percentile(state.frameTimes, 0.99),
         max: state.frameTimes.length ? Math.max(...state.frameTimes) : 0,
       },
-      drawCallsPerFrame: average(state.frameDrawCalls, 60),
-      trianglesPerFrame: average(state.frameTriangles, 60),
-      pointsPerFrame: average(state.framePoints, 60),
-      linesPerFrame: average(state.frameLines, 60),
+      drawCallsPerFrame: average(state.frameDrawCalls, 4096),
+      trianglesPerFrame: average(state.frameTriangles, 4096),
+      pointsPerFrame: average(state.framePoints, 4096),
+      linesPerFrame: average(state.frameLines, 4096),
       jsHeapMB: memory.usedMB,
       jsHeapLimitMB: memory.limitMB,
       renderer: state.renderer,
@@ -395,7 +392,7 @@
     if (!panel) return;
     const age = state.running ? 0 : now - state.stoppedAt;
     setText(panel, "context", `context: ${data.context}${age > 0 ? " (stopped)" : ""}`);
-    setText(panel, "fps", String(data.fps));
+    setText(panel, "fps", data.fps.toFixed(1));
     setText(
       panel,
       "frame-ms",
@@ -427,7 +424,7 @@
     if (data.context === "scaffold-fixture") badges.push("SYNTHETIC FIXTURE");
     if (data.softwareRendering) badges.push("SOFTWARE RASTER — not a GPU benchmark");
     setText(panel, "badge", badges.join("\n"));
-    panel.dataset.fps = String(data.fps);
+    panel.dataset.fps = data.fps.toFixed(1);
     panel.dataset.drawCalls = String(Math.round(data.drawCallsPerFrame));
     panel.dataset.triangles = String(Math.round(data.trianglesPerFrame));
     panel.dataset.heapMb = data.jsHeapMB === null ? "" : data.jsHeapMB.toFixed(1);
@@ -485,7 +482,7 @@
     state.startedAt = performance.now();
     state.stoppedAt = 0;
     state.frameTimes.length = 0;
-    state.frameTimesAt.length = 0;
+    state.lastFrameAt = 0;
     state.frameDrawCalls.length = 0;
     state.frameTriangles.length = 0;
     state.framePoints.length = 0;

@@ -28,6 +28,10 @@ export function summarizeFrameSamples(samples, stableFrameMs = 16.8) {
   const total = times.reduce((sum, value) => sum + value, 0);
   return {
     frames: times.length,
+    elapsedMs: total,
+    fps: total ? (times.length * 1000) / total : 0,
+    p50Ms: +percentile(times, 0.5).toFixed(2),
+    over50Ms: times.filter((value) => value > 50).length,
     averageMs: times.length ? +(total / times.length).toFixed(2) : 0,
     p95Ms: +percentile(times, 0.95).toFixed(2),
     p99Ms: +percentile(times, 0.99).toFixed(2),

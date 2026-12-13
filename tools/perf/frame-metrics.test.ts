@@ -32,6 +32,11 @@ describe("frame metrics", () => {
       { atMs: 40, frameMs: 34 },
     ]);
     expect(result.frames).toBe(3);
+    expect(result.p50Ms).toBe(26);
+    expect(result.fps).toBeCloseTo(3000 / 76.7);
+    expect(result.over50Ms).toBe(0);
+    expect(summarizeFrameSamples([]).fps).toBe(0);
+    expect(summarizeFrameSamples([{ frameMs: 51, atMs: 51 }]).over50Ms).toBe(1);
     expect(result.worstMs).toBe(34);
     expect(result.over25Ms).toBe(2);
     expect(result.over33Ms).toBe(1);

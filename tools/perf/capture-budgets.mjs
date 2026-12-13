@@ -28,14 +28,19 @@ export function evaluateVisualCapture(budgets, capture) {
   }
   const ignored = new Set(visual.ignoreViews ?? []);
   const failures = [];
+  if (!capture.rows?.length) failures.push("Empty capture");
+  if (capture.errors?.length) failures.push(...capture.errors);
   for (const row of capture.rows ?? []) {
     if (ignored.has(row.name) || row.transitional) continue;
     const drawCalls = captureMetric(row, "drawCallsPerFrame", "draws");
     const triangles = captureMetric(row, "trianglesPerFrame", "triangles");
     const fps = captureMetric(row, "fps");
-    const p95 = row.frameTimeMs?.p95 ?? 0;
-    const p99 = row.frameTimeMs?.p99 ?? 0;
-    const max = row.frameTimeMs?.max ?? 0;
+    const timing = row.frameTimeMs ?? row.frameMs;
+    if (![timing?.p95, timing?.p99, timing?.max].every(Number.isFinite))
+      failures.push(`${row.name}: missing frame timings`);
+    const p95 = timing?.p95 ?? 0;
+    const p99 = timing?.p99 ?? 0;
+    const max = timing?.max ?? 0;
     if (drawCalls > preset.maxDrawCallsPerFrame)
       failures.push(
         `${row.name}: draw calls ${Math.round(drawCalls)} > ${preset.maxDrawCallsPerFrame}`,

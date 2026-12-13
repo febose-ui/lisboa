@@ -69,6 +69,15 @@ describe("visual capture budget evaluation", () => {
     expect(result).toEqual({ ok: true, failures: [] });
   });
 
+  it("rejects empty reports, missing timings and slow legacy rows", () => {
+    for (const rows of [
+      [],
+      [{ name: "missing", fps: 60 }],
+      [{ name: "slow", fps: 60, frameMs: { p95: 30, p99: 40, max: 50 } }],
+    ]) {
+      expect(evaluateVisualCapture(budgets, { preset: "cinematic", rows }).ok).toBe(false);
+    }
+  });
   it("reads preset capture viewport dimensions", () => {
     expect(defaultCaptureSize(budgets, "cinematic")).toBe("1920x1080");
     expect(defaultCaptureSize(budgets, "missing")).toBe("1920x1080");

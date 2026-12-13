@@ -1,3 +1,4 @@
+import { markSceneComplete } from "../rendering/frame-counts";
 import {
   DepthTexture,
   HalfFloatType,
@@ -118,7 +119,13 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
   let smaa: SMAAPass | undefined;
   const luminanceProbe = new LuminanceProbePass();
   const eyeAdaptation = createEyeAdaptation({ key: 0.32, initialExposure: 1.1 });
-  composer.addPass(new RenderPass(scene, camera));
+  class ScenePass extends RenderPass {
+    override render(...args: Parameters<RenderPass["render"]>) {
+      super.render(...args);
+      markSceneComplete(renderer);
+    }
+  }
+  composer.addPass(new ScenePass(scene, camera));
   composer.addPass(luminanceProbe);
   composer.addPass(depthCopy);
   composer.addPass(bokeh);

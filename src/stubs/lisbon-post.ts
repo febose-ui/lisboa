@@ -1,3 +1,4 @@
+import { beginRenderFrame } from "../rendering/frame-counts";
 import type { Camera, Scene, WebGLRenderer } from "three";
 import type { ColourLookName } from "../game/colour-grade";
 import type { AntiAliasingMode } from "../game/graphics-presets";
@@ -129,6 +130,7 @@ export function createLisbonPost(
       configure();
     },
     render(night: number, wetness: number) {
+      beginRenderFrame(renderer);
       if (!pipeline) renderer.render(scene, camera);
       else pipeline.render(night, wetness);
     },

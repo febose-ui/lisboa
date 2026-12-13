@@ -10,6 +10,10 @@ export function summarizeFrameSamples(
   stableFrameMs?: number,
 ): {
   readonly frames: number;
+  readonly elapsedMs: number;
+  readonly fps: number;
+  readonly p50Ms: number;
+  readonly over50Ms: number;
   readonly averageMs: number;
   readonly p95Ms: number;
   readonly p99Ms: number;
