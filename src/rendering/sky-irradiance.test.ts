@@ -19,3 +19,10 @@ it("moves energy into the sky in overcast weather and limits the ambient floor t
   expect(skyIrradiance(0, 0, 0, 1, 0, 0.5).floor).toBeGreaterThan(0);
   expect(skyIrradiance(1, 0, 0, 0, 3.2, 0.1).bounce).toBeLessThan(clear.bounce);
 });
+
+it("keeps up-facing diffuse sky independent of the ground bounce", () => {
+  const dark = skyIrradiance(1, 0, 0, 0, 3.2, 0.12);
+  const chalk = skyIrradiance(1, 0, 0, 0, 3.2, 0.58);
+  expect(dark.diffuse).toBe(chalk.diffuse);
+  expect(dark.diffuse).toBeGreaterThan(skyIrradiance(0, 0, 0, 1, 0, 0.12).diffuse);
+});

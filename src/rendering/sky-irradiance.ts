@@ -11,11 +11,14 @@ export function skyIrradiance(
   limestone: number,
 ) {
   // Diffuse sky energy replaces part of the attenuated direct beam in cloud.
-  const sky = day * (0.32 + 0.39 * cloud) + sunset * 0.16 + night * 0.028;
+  const sky = day * (0.82 + 0.24 * cloud) + sunset * 0.16 + night * 0.028;
   // A single bounce, with a hemispherical view factor for vertical walls.
   const reflected = Math.max(0, sun) * limestone * 0.28;
   return {
     sky,
+    // Up-facing matte surfaces also need diffuse fill when the source
+    // material has no environment sampler (Lambert and Phong).
+    diffuse: 0.94 * day + 0.18 * sunset + 0.028 * night,
     bounce: reflected + 0.13 * day + 0.1 * sunset + 0.16 * night,
     floor: 0.065 * night,
   };

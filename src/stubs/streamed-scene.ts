@@ -200,7 +200,8 @@ export async function createStreamedScene(
         skyRadius: 1450,
         utcOffsetHours: 1,
         shoreField: { cellSize: 10 },
-        minimumFogDensity: renderer.shadowMap.enabled ? 0.00095 : 0.00155,
+        // Clear estuary visibility ≈ 9 km at two percent contrast. Weather adds mist.
+        minimumFogDensity: 0.00038,
       })
     : undefined;
   const setRainDensity = () =>

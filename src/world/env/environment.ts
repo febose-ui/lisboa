@@ -360,9 +360,12 @@ export class TagusEnvironment {
     this.hemisphere.color
       .copy(palette.zenith)
       .lerp(palette.horizon, 0.45)
-      .multiplyScalar(this.dynamicIbl ? 0.25 : 1);
-    this.hemisphere.groundColor.set("#e4c799").lerp(palette.ground, 0.32);
-    this.hemisphere.intensity = energy.bounce;
+      .multiplyScalar(energy.diffuse);
+    this.hemisphere.groundColor
+      .set("#e4c799")
+      .lerp(palette.ground, 0.32)
+      .multiplyScalar(energy.bounce);
+    this.hemisphere.intensity = 1;
     if (
       this.dynamicIbl?.update({
         zenith: palette.zenith,
