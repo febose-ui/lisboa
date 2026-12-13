@@ -322,10 +322,10 @@ export function createPlayerAppearance(group: THREE.Group, parts: PlayerBones) {
     [0.17, 0.158, 0.102, -0.001, 0, 2.35],
     [0.22, 0.168, 0.109, -0.002, 0, 2.35],
     [0.27, 0.178, 0.115, -0.003, 0, 2.3],
-    [0.32, 0.186, 0.12, -0.004, 0, 2.3],
-    [0.37, 0.188, 0.121, -0.004, 0, 2.25],
-    [0.42, 0.18, 0.116, -0.003, 0, 2.2],
-    [0.46, 0.163, 0.105, -0.001, 0, 2.15],
+    [0.32, 0.176, 0.116, -0.004, 0, 2.2],
+    [0.37, 0.177, 0.117, -0.004, 0, 2.15],
+    [0.42, 0.17, 0.112, -0.003, 0, 2.12],
+    [0.46, 0.154, 0.102, -0.001, 0, 2.08],
     [0.49, 0.138, 0.089, 0.002, 0, 2.1],
     [0.515, 0.108, 0.072, 0.004, 0, 2.05],
     [0.53, 0.082, 0.058, 0.005, 0, 2],
@@ -334,7 +334,7 @@ export function createPlayerAppearance(group: THREE.Group, parts: PlayerBones) {
   // The trapezius drop shared by the jacket and collar so both slope
   // together from the neck base towards the shoulder line.
   const trapeziusDrop = (x: number, y: number) =>
-    smoothstep(0.04, 0.19, Math.abs(x)) * smoothstep(0.38, 0.53, y) * 0.045;
+    smoothstep(0.04, 0.19, Math.abs(x)) * smoothstep(0.38, 0.53, y) * 0.066;
   sculpt(jacket, (x, y, z, out) => {
     let px = x;
     let py = y;
@@ -599,7 +599,7 @@ export function createPlayerAppearance(group: THREE.Group, parts: PlayerBones) {
     // Jaw taper: narrow the lower face in width, then a small chin knob.
     if (y < -0.02) {
       const taper = smoothstep(-0.02, -0.11, y);
-      px *= 1 - taper * 0.16 * smoothstep(0.02, 0.06, Math.abs(x));
+      px *= 1 - taper * 0.09 * smoothstep(0.02, 0.06, Math.abs(x));
     }
     const chin = gauss(Math.hypot(x * 1.6, (y + 0.096) * 1.3), 0.026);
     pz -= chin * front * 0.007;
@@ -692,9 +692,10 @@ export function createPlayerAppearance(group: THREE.Group, parts: PlayerBones) {
 
   // Eyes: small wet spheres set into the sockets with a dark iris.
   for (const side of [-1, 1]) {
-    oval(head, "#c9b8a6", "skin", [0.013, 0.0058, 0.005], [side * 0.032, 0.0045, -0.074]);
-    oval(head, "#2f2419", "skin", [0.006, 0.0065, 0.003], [side * 0.032, 0.004, -0.077]);
-    oval(head, "#191410", "skin", [0.0026, 0.0028, 0.0016], [side * 0.032, 0.004, -0.079]);
+    oval(head, "#eadfcd", "skin", [0.0148, 0.0067, 0.0052], [side * 0.032, 0.0045, -0.076]);
+    oval(head, "#3a2718", "skin", [0.007, 0.0072, 0.0032], [side * 0.032, 0.004, -0.079]);
+    oval(head, "#11100e", "skin", [0.0031, 0.0032, 0.0018], [side * 0.032, 0.004, -0.081]);
+    oval(head, "#fff9ea", "skin", [0.0015, 0.0015, 0.0008], [side * 0.0298, 0.0062, -0.0824]);
     // Upper eyelid: a thin skin shell overlapping the eyeball top.
     const lid = new THREE.SphereGeometry(1, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.42);
     lid.scale(0.0165, 0.009, 0.0095);
@@ -774,11 +775,11 @@ export function createPlayerAppearance(group: THREE.Group, parts: PlayerBones) {
     // instead of a flat-topped slab; maximum width sits mid-deltoid.
     const sleeve = sweep(
       [
-        [0.041, 0.058, 0.051, 0, side * -0.075, 2],
-        [0.021, 0.074, 0.068, 0, side * -0.045, 2.1],
-        [0.0, 0.065, 0.068, 0, side * -0.015, 2.15],
-        [-0.04, 0.064, 0.067, 0, side * -0.008, 2.15],
-        [-0.09, 0.049, 0.057, 0, side * 0.006, 2.1],
+        [0.041, 0.049, 0.045, 0, side * -0.068, 2],
+        [0.021, 0.061, 0.058, 0, side * -0.042, 2.1],
+        [0.0, 0.056, 0.059, 0, side * -0.014, 2.15],
+        [-0.04, 0.055, 0.058, 0, side * -0.007, 2.15],
+        [-0.09, 0.045, 0.052, 0, side * 0.005, 2.1],
         [-0.14, 0.046, 0.052, 0, side * 0.003, 2.1],
         [-0.19, 0.044, 0.048, 0, 0, 2.05],
         [-0.24, 0.0445, 0.046, 0, 0, 2.05],

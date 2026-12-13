@@ -251,7 +251,7 @@ export function createPlayerRig(): PlayerRig {
   const torso = bone(hips, 0, 0.08);
   const head = bone(torso, 0, 0.665);
   function arm(side: number) {
-    const shoulder = bone(torso, side * 0.215, 0.454);
+    const shoulder = bone(torso, side * 0.192, 0.454);
     return { shoulder, forearm: bone(shoulder, 0, -0.274) };
   }
   function leg(side: number) {
