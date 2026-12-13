@@ -5,6 +5,7 @@ import {
   edgeChangedPixelRatio,
   meanAbsoluteDifference,
   pearsonCorrelation,
+  regionLight,
   rgbMeanAbsoluteDifference,
   writeDiffImage,
 } from "./diff-math.mjs";
@@ -72,4 +73,11 @@ describe("visual diff maths", () => {
     expect(metric.ratio).toBeGreaterThan(0);
     expect(compareVisual(edge, shifted).edgeChangedPixelRatio).toBeCloseTo(metric.ratio);
   });
+});
+
+it("measures linear light separately from code-value clipping", () => {
+  const frame = image(2, 1, (x) => (x ? [255, 255, 255] : [128, 128, 128]));
+  expect(regionLight(frame, [0, 0, 1, 1]).mean).toBeCloseTo(0.21586, 5);
+  expect(regionLight(frame, [0, 0, 2, 1]).clipped).toBe(0.5);
+  expect(() => regionLight(frame, [1, 0, 2, 1])).toThrow(RangeError);
 });

@@ -45,3 +45,7 @@ export function writeDiffImage(
   target: RgbaImageLike,
   amplification?: number,
 ): RgbaImageLike;
+export function regionLight(
+  image: RgbaImageLike,
+  box: readonly number[],
+): { mean: number; clipped: number };

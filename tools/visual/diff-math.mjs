@@ -168,3 +168,34 @@ export function writeDiffImage(first, second, target, amplification = 4) {
   }
   return target;
 }
+
+/** Rec.709 linear luminance for EV ratios. Clipping is a display-code test. */
+export function regionLight(image, box) {
+  const [x, y, w, h] = box;
+  if (
+    !box.every(Number.isInteger) ||
+    x < 0 ||
+    y < 0 ||
+    w < 1 ||
+    h < 1 ||
+    x + w > image.width ||
+    y + h > image.height
+  )
+    throw new RangeError("Invalid sample region");
+  function decode(value) {
+    const c = value / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  }
+  let light = 0,
+    clipped = 0;
+  for (let row = y; row < y + h; row++)
+    for (let col = x; col < x + w; col++) {
+      const i = 4 * (row * image.width + col);
+      const r = image.data[i],
+        g = image.data[i + 1],
+        b = image.data[i + 2];
+      light += 0.2126 * decode(r) + 0.7152 * decode(g) + 0.0722 * decode(b);
+      if (0.2126 * r + 0.7152 * g + 0.0722 * b >= 250) clipped++;
+    }
+  return { mean: light / (w * h), clipped: clipped / (w * h) };
+}

@@ -88,3 +88,15 @@ preset migration and scaling controller live under src/game. The latest
 lighting work uses src/game/eye-adaptation.ts, src/rendering/sky-irradiance.ts
 and src/rendering/indirect-occlusion.ts. Per-preset GPU measurements and
 image comparison remain open. No phase is signed off.
+
+## R3 · 2026-12-13 · Initial light samples
+
+`node tools/visual/light-audit.mjs .cache/r0/high` on the 5a7779a High audit,
+Apple M4, Chromium 159.0.8154.6 ANGLE Metal, 1920×1080.
+docs/perf/r0-light-audit.json stores the fixed crops and raw measurements.
+The original claim that every scene started below 2:1 does not hold for
+linearized display luminance. Rua Augusta measured 23.39:1 across its paving.
+The Praça paving and shaded arcade reveal differed by 2.02 EV. Graça
+measured 1.64:1. Alfama's 2.83:1 is provisional because only a narrow sliver
+of shade is visible at the verge. There is no broad paving shadow there to
+use as a control. These are diagnostic samples, not acceptance results.
