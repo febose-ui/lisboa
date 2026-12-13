@@ -37,7 +37,14 @@ function gameUrl(presetName, extra = "") {
 }
 
 async function hidePerfOverlay(page) {
-  await page.addStyleTag({ content: "#lisboa-perf-overlay{display:none!important}" });
+  await page.addStyleTag({
+    content: [
+      "#lisboa-perf-overlay{display:none!important}",
+      // QA mode exposes developer controls for smoke tests. Visual evidence must
+      // show the player-facing HUD instead; QA state is driven through the API.
+      "#view-mode,#time-mode,#weather-mode,#graphics-mode,#mission-panel,#sound-controls,#credits{display:none!important}",
+    ].join("\n"),
+  });
 }
 
 async function waitFrames(page, count = 8) {
