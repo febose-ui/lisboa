@@ -552,7 +552,7 @@ export function treeGeometry(species: TreeSpecies, lod: 0 | 1 | 2): THREE.Buffer
   // of noise clump the surface instead of rippling it evenly.
   const sphereDetail =
     lod === 0 ? ([7, 5] as const) : lod === 1 ? ([6, 4] as const) : ([5, 4] as const);
-  const cardCounts = lod === 0 ? 12 : lod === 1 ? 8 : 7;
+  const cardCounts = lod === 0 ? 11 : lod === 1 ? 6 : 5;
   // The displaced core is only the shaded interior mass; the pom-pom cards
   // carry the surface, so the skin can sit well inside the foliage shell.
   const coreShrink = lod === 2 ? 0.68 : lod === 1 ? 0.6 : 0.56;
