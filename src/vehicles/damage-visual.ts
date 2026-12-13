@@ -16,6 +16,7 @@ function smokeTexture(): THREE.DataTexture {
     }
   }
   const texture = new THREE.DataTexture(bytes, size, size);
+  texture.name = `vehicle-damage`;
   texture.magFilter = THREE.LinearFilter;
   texture.needsUpdate = true;
   return texture;

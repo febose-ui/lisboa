@@ -89,6 +89,7 @@ function azulejoTexture() {
     }
   }
   const texture = new THREE.CanvasTexture(canvas);
+  texture.name = `miradouro-azulejo`;
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   texture.anisotropy = 4;

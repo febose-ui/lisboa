@@ -39,6 +39,7 @@ function sign(label: string, width: number, height: number, background: string, 
   c.fillStyle = ink;
   c.fillText(label, canvas.width * 0.5, canvas.height * 0.536, canvas.width - 43);
   const texture = new CanvasTexture(canvas);
+  texture.name = `belem-sign-${label}`;
   texture.colorSpace = SRGBColorSpace;
   texture.anisotropy = 4;
   const mesh = new Mesh(new PlaneGeometry(width, height), new MeshBasicMaterial({ map: texture }));

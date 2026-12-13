@@ -239,6 +239,7 @@ function signTexture(name: string) {
     context.fillText("PINTURA · BATE-CHAPAS", 256, 88);
   }
   const texture = new CanvasTexture(canvas);
+  texture.name = `garage-${name}`;
   texture.colorSpace = SRGBColorSpace;
   return texture;
 }

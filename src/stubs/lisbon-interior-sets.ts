@@ -134,6 +134,7 @@ function canvasTexture(width: number, height: number, draw: (c: CanvasRenderingC
   const context = canvas.getContext("2d");
   if (context) draw(context);
   const texture = new CanvasTexture(canvas);
+  texture.name = `interior-${width}x${height}`;
   texture.colorSpace = SRGBColorSpace;
   texture.wrapS = texture.wrapT = RepeatWrapping;
   return texture;

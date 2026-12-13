@@ -164,6 +164,7 @@ export function paintShops() {
     c.restore();
   }
   const texture = new CanvasTexture(canvas);
+  texture.name = `shopfront-atlas`;
   texture.colorSpace = SRGBColorSpace;
   texture.anisotropy = 4;
   return texture;

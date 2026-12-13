@@ -68,6 +68,7 @@ function nameBoards(group: THREE.Group) {
       }
     }
     const map = new THREE.CanvasTexture(canvas);
+    map.name = `cacilhas-nameboard`;
     map.colorSpace = THREE.SRGBColorSpace;
     map.anisotropy = 4;
     const material = new THREE.MeshBasicMaterial({ map, toneMapped: false });

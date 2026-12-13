@@ -31,6 +31,9 @@ export function evaluateVisualCapture(budgets, capture) {
   if (!capture.rows?.length) failures.push("Empty capture");
   if (capture.errors?.length) failures.push(...capture.errors);
   for (const row of capture.rows ?? []) {
+    const textureIssues = row.texturePolicyIssues?.length ?? 0;
+    if (textureIssues > visual.texturePolicyIssues)
+      failures.push(`${row.name}: ${textureIssues} texture-policy issues`);
     if (ignored.has(row.name) || row.transitional) continue;
     const drawCalls = captureMetric(row, "drawCallsPerFrame", "draws");
     const triangles = captureMetric(row, "trianglesPerFrame", "triangles");
@@ -56,9 +59,6 @@ export function evaluateVisualCapture(budgets, capture) {
       failures.push(`${row.name}: p99 ${p99} ms > ${preset.p99FrameMs} ms`);
     if (preset.maxFrameMs !== undefined && max > preset.maxFrameMs)
       failures.push(`${row.name}: max frame ${max} ms > ${preset.maxFrameMs} ms`);
-    const textureIssues = row.texturePolicyIssues?.length ?? 0;
-    if (textureIssues > visual.texturePolicyIssues)
-      failures.push(`${row.name}: ${textureIssues} texture-policy issues`);
   }
   return { ok: failures.length === 0, failures };
 }

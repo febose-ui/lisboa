@@ -9,6 +9,7 @@ const RADIUS = 12;
 export function createStreetLighting() {
   const data = new Uint8Array(SIZE * SIZE * 2);
   const texture = new DataTexture(data, SIZE, SIZE, RGFormat);
+  texture.name = `lamp-pool-field`;
   texture.magFilter = texture.minFilter = LinearFilter;
   const origin = new Vector2();
   const amount = { value: 0 };

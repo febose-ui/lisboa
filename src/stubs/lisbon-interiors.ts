@@ -148,6 +148,7 @@ function signTexture(text: string, small: string, background: string) {
     }
   }
   const texture = new CanvasTexture(canvas);
+  texture.name = `door-${text}`;
   texture.colorSpace = SRGBColorSpace;
   return texture;
 }

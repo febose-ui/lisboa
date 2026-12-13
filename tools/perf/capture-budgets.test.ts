@@ -78,6 +78,17 @@ describe("visual capture budget evaluation", () => {
       expect(evaluateVisualCapture(budgets, { preset: "cinematic", rows }).ok).toBe(false);
     }
   });
+  it("rejects texture issues even on transitional views", () => {
+    const report = {
+      preset: "cinematic",
+      rows: [
+        { name: "loading-screen", transitional: true, texturePolicyIssues: [{ name: "foam" }] },
+      ],
+    };
+    expect(evaluateVisualCapture(budgets, report).failures).toEqual([
+      "loading-screen: 1 texture-policy issues",
+    ]);
+  });
   it("reads preset capture viewport dimensions", () => {
     expect(defaultCaptureSize(budgets, "cinematic")).toBe("1920x1080");
     expect(defaultCaptureSize(budgets, "missing")).toBe("1920x1080");

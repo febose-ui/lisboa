@@ -47,6 +47,7 @@ function noticeboard() {
     c.restore();
   }
   const map = new CanvasTexture(sign);
+  map.name = `noticeboard`;
   map.colorSpace = SRGBColorSpace;
   const group = new Group();
   const face = new Mesh(

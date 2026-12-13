@@ -45,6 +45,7 @@ function tileMaterial() {
     context.fill();
   }
   const map = new CanvasTexture(tile);
+  map.name = `waypoint-tile`;
   map.colorSpace = SRGBColorSpace;
   return new MeshBasicMaterial({ map });
 }

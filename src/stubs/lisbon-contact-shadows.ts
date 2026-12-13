@@ -19,6 +19,7 @@ function shadowMaterial() {
     }
   }
   const texture = new THREE.DataTexture(rgba, size, size);
+  texture.name = `contact-shadow`;
   texture.minFilter = texture.magFilter = THREE.LinearFilter;
   texture.needsUpdate = true;
   const geometry = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);

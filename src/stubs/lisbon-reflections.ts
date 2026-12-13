@@ -148,6 +148,7 @@ export class DynamicSkyReflection {
     if (key === this.key && this.target) return false;
     this.key = key;
     const source = new DataTexture(dynamicSkyGradientPixels(state), 128, 64, RGBAFormat);
+    source.name = `sky-gradient`;
     source.mapping = EquirectangularReflectionMapping;
     source.colorSpace = SRGBColorSpace;
     source.magFilter = LinearFilter;
@@ -173,6 +174,7 @@ export function createSkyReflection(renderer: WebGLRenderer): Texture {
   const width = 128;
   const height = 64;
   const source = new DataTexture(skyGradientPixels(width, height), width, height, RGBAFormat);
+  source.name = `sky-gradient`;
   source.mapping = EquirectangularReflectionMapping;
   source.colorSpace = SRGBColorSpace;
   source.magFilter = LinearFilter;

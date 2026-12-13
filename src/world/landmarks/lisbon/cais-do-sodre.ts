@@ -76,6 +76,7 @@ function signMaterial(text: string, disposables: { dispose(): void }[]) {
   c.textAlign = "center";
   c.fillText(text, 512, 105, 920);
   const map = new THREE.CanvasTexture(canvas);
+  map.name = `cais-sign-${text}`;
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
   const material = new THREE.MeshBasicMaterial({ map, toneMapped: false });

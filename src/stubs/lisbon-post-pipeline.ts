@@ -93,6 +93,7 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
   // This avoids drawing every tile and all instances a second time with a
   // normal override that cannot reproduce custom vertex animation.
   const sceneDepth = new DepthTexture(target.width, target.height);
+  sceneDepth.name = `camera-depth`;
   composer.renderTarget2.depthTexture = sceneDepth;
   (sceneDepth as DepthTexture & { renderTarget: unknown }).renderTarget = null;
   const depthCopy = new DepthCopyPass(sceneDepth, target.width, target.height);

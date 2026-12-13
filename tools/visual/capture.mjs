@@ -101,7 +101,7 @@ async function measure(page, presetName) {
       jsHeapMB: snap.jsHeapMB === null ? null : +(snap.jsHeapMB ?? 0).toFixed(2),
       rendererMemory: renderer.memory ?? {},
       rendererPrograms: renderer.programs ?? 0,
-      texturePolicyIssues: window.__lisboaQA?.texturePolicyIssues?.() ?? [],
+      texturePolicyIssues: window.__lisboaQA.texturePolicyIssues(),
       rendererFrame: renderer.render ?? {},
       passes: renderer.passes,
       quality: game?.dataset.graphics,
@@ -289,6 +289,8 @@ try {
     else await placeSceneView(page, view);
     await resetMeasurements(page);
     const stats = await measure(page, preset);
+    for (const issue of stats.texturePolicyIssues)
+      errors.push(`${view.name}: texture policy ${JSON.stringify(issue)}`);
     const target = view.target === "page" ? page : canvas;
     await target.screenshot({ path: join(output, `${view.name}.png`) });
     rows.push({ name: view.name, target: view.target ?? "canvas", ...stats });
