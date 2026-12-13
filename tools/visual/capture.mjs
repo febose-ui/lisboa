@@ -119,6 +119,7 @@ async function measure(page, presetName) {
       weather: game?.dataset.weather,
       front: game?.dataset.front,
       hour: window.__lisboaQA?.hour,
+      mode: game.dataset.mode,
       position: window.__lisboaQA?.player?.position,
       car: window.__lisboaQA.car,
       softwareRendering: Boolean(snap.softwareRendering),
@@ -327,21 +328,29 @@ try {
     await hidePerfOverlay(page);
   }
   let activeVehicle;
+  let driving = false;
 
   const canvas = page.locator("#game canvas[aria-label='Lisbon in 3D']");
 
   for (const view of selected) {
     if (view.action === "title" || view.action === "loading") continue;
     const vehicle = view.vehicle ?? "hatchback";
-    if (activeVehicle !== vehicle) {
+    // QA teleport deliberately preserves an occupied car. Restart before a
+    // walking shot so the previous driver's pose cannot replace the subject.
+    const needsDriver = Boolean(view.drive || view.action === "hud-driving");
+    if (activeVehicle !== vehicle || (driving && !needsDriver)) {
       await boot(vehicle);
       activeVehicle = vehicle;
     }
+    driving = needsDriver;
     const camera =
       view.kind === "ui" ? await prepareUi(page, view) : await placeSceneView(page, view);
     await resetMeasurements(page);
     const stats = await measure(page, preset);
     assert.equal(stats.quality, preset);
+    if (view.kind === "scene")
+      assert.equal(stats.mode, needsDriver ? "vehicle" : "on-foot", view.name);
+    if (view.vehicle) assert.equal(stats.car?.type, view.vehicle);
     if (view.speedKmh) assert(Math.abs(stats.car.speed * 3.6 - view.speedKmh) < 0.1);
     for (const issue of stats.texturePolicyIssues)
       errors.push(`${view.name}: texture policy ${JSON.stringify(issue)}`);

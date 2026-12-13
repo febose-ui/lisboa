@@ -47,3 +47,11 @@ camera, and only open water in the Tagus view. Santa Luzia's anchor was
 roughly a block from the mapped pergola. Reframe the kerb on the local road
 centreline, target the two mapped terraces, and use the actual stopped 28E
 and Praça crowd positions. Check the corrected frames before blessing them.
+
+High first sweep, 68 frames (docs/screenshots/rev/R0/baseline/high-contact.jpg).
+The player portrait and close-up showed a car because the storm shot left
+the player driving. The tree camera saw a tile wall. The night car was too far
+away. The cab stayed in motion across UI states after the chase. Changed the
+rig to isolate walking shots, assert actor mode and vehicle type, move the
+chase after the other UI views and target a sampled tree from the municipal
+inventory. The original sheet is retained as defect evidence only.
