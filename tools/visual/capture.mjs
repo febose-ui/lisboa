@@ -361,7 +361,7 @@ try {
       path: join(output, `${view.name}.png`),
       style:
         view.kind === "scene"
-          ? "#game > :not(canvas[aria-label='Lisbon in 3D']) { visibility:hidden !important }"
+          ? "#game > :not(canvas[aria-label='Lisbon in 3D']), .lisboa-ui { opacity:0 !important }"
           : undefined,
     });
     rows.push({ name: view.name, target: view.target ?? "canvas", camera, ...stats });
