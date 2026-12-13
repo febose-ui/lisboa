@@ -1,5 +1,6 @@
 import {
   HalfFloatType,
+  LinearFilter,
   NearestFilter,
   RedFormat,
   RGBAFormat,
@@ -26,6 +27,21 @@ export function luminanceMipSizes(width: number, height: number) {
   if (!chain.length || chain[chain.length - 1]![0] !== 1 || chain[chain.length - 1]![1] !== 1)
     chain.push([1, 1]);
   return chain;
+}
+
+/** Fuse pairs of exact halvings after logarithmic conversion. Each of four
+ * bilinear taps covers a disjoint 2x2 block. Retain the original nearest
+ * kernel at odd dimensions, where those blocks would no longer line up. */
+export function reductionTargets(width: number, height: number) {
+  const levels = luminanceMipSizes(width, height);
+  const targets = [];
+  for (let i = 0; i < levels.length; i++) {
+    const [w, h] = levels[i]!;
+    const paired = w % 4 === 0 && h % 4 === 0 && i + 2 < levels.length;
+    targets.push({ width: w, height: h, paired });
+    if (paired) i++;
+  }
+  return targets;
 }
 
 const VERTEX = /* glsl */ `
@@ -114,10 +130,9 @@ export class LuminanceProbePass extends Pass {
         for (int y = 0; y < 2; y++) {
           for (int x = 0; x < 2; x++) {
             vec2 uv = base + vec2(float(x), float(y)) * inputTexel;
-            vec3 colour = texture2D(tInput, uv).rgb;
             ${
               firstLevel
-                ? "float value = log(max(dot(colour, vec3(0.2126, 0.7152, 0.0722)), 0.00001));"
+                ? "float value = log(max(dot(texture2D(tInput, uv).rgb, vec3(0.2126, 0.7152, 0.0722)), 0.00001));"
                 : "float value = texture2D(tInput, uv).r;"
             }
             total.r += value;
@@ -165,7 +180,8 @@ export class LuminanceProbePass extends Pass {
   private ensureChain(width: number, height: number) {
     if (width === this.chainWidth && height === this.chainHeight && this.chain.length) return;
     this.disposeChain();
-    for (const [w, h] of luminanceMipSizes(width, height)) {
+    for (const { width: w, height: h, paired } of reductionTargets(width, height)) {
+      const filter = paired ? LinearFilter : NearestFilter;
       this.chain.push(
         new WebGLRenderTarget(w, h, {
           // Reduction levels carry one scalar. Only the final adaptation pair needs EV and gain.
@@ -173,8 +189,8 @@ export class LuminanceProbePass extends Pass {
           type: HalfFloatType,
           depthBuffer: false,
           stencilBuffer: false,
-          minFilter: NearestFilter,
-          magFilter: NearestFilter,
+          minFilter: filter,
+          magFilter: filter,
         }),
       );
     }
@@ -215,8 +231,12 @@ export class LuminanceProbePass extends Pass {
       for (const [index, target] of this.chain.entries()) {
         const material = index === 0 ? this.reduceLogMaterial : this.reduceAverageMaterial;
         material.uniforms.tInput!.value = input;
-        (material.uniforms.inputTexel!.value as { x: number; y: number }).x = 1 / inputWidth;
-        (material.uniforms.inputTexel!.value as { x: number; y: number }).y = 1 / inputHeight;
+        // Bilinear block centres are two source texels apart for a 4x4 reduction.
+        const spacing =
+          index > 0 && inputWidth === 4 * target.width && inputHeight === 4 * target.height ? 2 : 1;
+        const texel = material.uniforms.inputTexel!.value as { x: number; y: number };
+        texel.x = spacing / inputWidth;
+        texel.y = spacing / inputHeight;
         this.quad.material = material;
         renderer.setRenderTarget(target);
         this.quad.render(renderer);

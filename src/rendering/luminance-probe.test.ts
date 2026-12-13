@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { SCENE_METER, adaptSceneEv } from "../game/eye-adaptation";
-import { ADAPT_FRAGMENT, LuminanceProbePass, luminanceMipSizes } from "./luminance-probe";
+import {
+  ADAPT_FRAGMENT,
+  LuminanceProbePass,
+  luminanceMipSizes,
+  reductionTargets,
+} from "./luminance-probe";
 
 describe("luminance mip reduction", () => {
   it("halves both dimensions down to one pixel", () => {
@@ -51,4 +56,28 @@ describe("GPU eye adaptation", () => {
     expect(probe.needsSwap).toBe(false);
     probe.dispose();
   });
+});
+
+it("preserves every log sample and only fuses aligned scalar levels", () => {
+  for (const [width, height] of [
+    [2048, 1152],
+    [1632, 918],
+    [1379, 921],
+    [1, 1],
+    [1, 512],
+    [4, 2],
+  ] as const) {
+    const targets = reductionTargets(width, height);
+    const expanded: [number, number][] = [];
+    for (const level of targets) {
+      expanded.push([level.width, level.height]);
+      if (level.paired) {
+        expect(level.width % 4).toBe(0);
+        expect(level.height % 4).toBe(0);
+        expanded.push([level.width / 2, level.height / 2]);
+      }
+    }
+    expect(expanded).toEqual(luminanceMipSizes(width, height));
+  }
+  expect(reductionTargets(2048, 1152).length).toBeLessThan(luminanceMipSizes(2048, 1152).length);
 });
