@@ -1,5 +1,6 @@
 import { reflectInRiver } from "../../rendering/river-reflection";
 import { SKY_BALANCE, skyIrradiance } from "../../rendering/sky-irradiance";
+import { CLOUD_SHADOW_UNIFORMS, cloudShadowStrength } from "../../rendering/cloud-shadows";
 import { createLightning, slidingFlashGate, stormStrength, type FlashGate } from "./lightning";
 import { tagusHorizon } from "./tagus-horizon";
 import { DynamicSkyReflection } from "../../stubs/lisbon-reflections";
@@ -340,6 +341,11 @@ export class TagusEnvironment {
     skyUniforms.uSunColor.value.setRGB(sun.color.r, sun.color.g, sun.color.b);
     skyUniforms.uMoonPhase.value = ((clock.day + clock.timeOfDay / 24) * Math.PI * 2) / 29.53;
     skyUniforms.uTime.value = clock.elapsedSeconds;
+    // Ground cloud shadows sample the same moving cloud field as the dome.
+    CLOUD_SHADOW_UNIFORMS.lisboaCloudDetail.value = skyUniforms.uWeatherDetail.value;
+    CLOUD_SHADOW_UNIFORMS.lisboaCloudTime.value = clock.elapsedSeconds;
+    CLOUD_SHADOW_UNIFORMS.lisboaCloudCover.value = resolved.cloudCover;
+    CLOUD_SHADOW_UNIFORMS.lisboaCloudShadow.value = cloudShadowStrength(resolved.cloudCover);
     skyUniforms.uFogAmount.value =
       resolved.fogDensity > 0.0005 ? resolved.mist : resolved.fog * 0.4;
     applySkyPalette(this.sky, palette);

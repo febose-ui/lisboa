@@ -5,6 +5,7 @@ import { sunFilter, penumbraScale } from "./soft-sun";
 import { BasicShadowMap, PCFShadowMap, type WebGLRenderer } from "three";
 import type { ShadowFilterMode } from "../game/graphics-presets";
 import { writeLightMask } from "./indirect-occlusion";
+import { CLOUD_SHADOW_UNIFORMS, addCloudLight, patchCloudShadows } from "./cloud-shadows";
 import { CSM } from "three/examples/jsm/csm/CSM.js";
 import {
   Color,
@@ -86,9 +87,14 @@ export function createCascadedSunShadows(options: CascadedSunOptions) {
       previous.call(this, shader, renderer);
       cascaded.call(this, shader, renderer);
       shader.uniforms.lisboaLightDirection = { value: direction };
+      Object.assign(shader.uniforms, CLOUD_SHADOW_UNIFORMS);
       shader.fragmentShader = applyCityAir(shader.fragmentShader);
       shader.fragmentShader = writeLightMask(
         sunFilter(shader.fragmentShader, pcss, Boolean(options.debug)),
+      );
+      shader.fragmentShader = addCloudLight(
+        patchCloudShadows(shader.fragmentShader, "uniform vec3 lisboaLightDirection;"),
+        "-lisboaLightDirection",
       );
     };
     material.needsUpdate = true;
