@@ -457,3 +457,21 @@ at e96ecaa recorded p95 of 33.4 ms in all four views. The last two reached
 0.48 effective scene scale because the lower bound was multiplied by the
 preset scale. Commit 4772bc3 applies the 0.60 floor and 0.05 increments in
 absolute terms before the optional manual control. No budget was relaxed.
+
+### R15.2, R15.7 and R15.9 · 2026-12-13
+
+On M4 Chromium 159.0.8154.6 ANGLE Metal at 0a06d1d, Low, the production
+preview at port 5291 passed the on-foot, driving, map, pause and settings
+bounds checks at 1024×640, 1280×720, 1440×900, 1920×1080, 2560×1440,
+3440×1440, 390×844 and 844×390. Reproduce with
+`LISBOA_PORT=5291 LISBOA_E2E_ORIGIN=http://127.0.0.1:5291 LISBOA_E2E_METAL=1 LISBOA_LAYOUT_CAPTURE=1 npm run test:e2e -- tests/e2e/layout.spec.ts`
+against that preview, then
+`node tools/visual/montage.mjs .cache/layout docs/screenshots/rev/R15/viewport-matrix.jpg --columns=5`.
+The sheet documents layout only. Some resized paused backdrops were black.
+Commit d9f7b7c adds a paused redraw and regression check. The driving HUD
+shows direction from velocity. The simulation supplies no numbered gear
+or armour value. Both remain open design constraints.
+
+At d9f7b7c on the same host, `npm test -- --maxWorkers=2` passed 1,284 tests
+with one skipped. `LISBOA_PORT=5291 LISBOA_E2E_METAL=1 npm run test:e2e`
+passed all 11 Chromium specs using the configured per-spec viewports.

@@ -343,3 +343,9 @@ Local work on `overnight/gta-lisbon-dec13-r26-revolution` includes the
 four-preset audit, GPU diagnostics, graphics controls, lighting, near
 shadows, river reflections, Bica rails and Santa Luzia fixes. See HANDOFF.md
 for measured failures. No R phase has passed its full acceptance gate.
+
+## 13 December · r27
+
+The local r27 branch includes frame and travel traces, a GPU profile,
+presentation scaling, bloom, HUD and settings changes, and responsive
+layout coverage. The remaining performance failures are tracked in HANDOFF.md.
