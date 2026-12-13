@@ -1,0 +1,74 @@
+[
+  {
+    "name": "praca-overview",
+    "boxes": {
+      "lit": [546, 704, 304, 30],
+      "shade": [144, 538, 18, 17],
+      "note": "Open paving and shaded arcade reveal. Different planes."
+    },
+    "lit": {
+      "mean": 0.37688488064944997,
+      "clipped": 0
+    },
+    "shade": {
+      "mean": 0.23196371454363837,
+      "clipped": 0
+    },
+    "ratio": 1.6247579126370137,
+    "ev": 0.7002247739833566
+  },
+  {
+    "name": "rua-augusta-day",
+    "boxes": {
+      "lit": [1090, 710, 105, 45],
+      "shade": [1440, 710, 105, 45],
+      "note": "Opposite sides of the paving at equal depth."
+    },
+    "lit": {
+      "mean": 0.2888886432169827,
+      "clipped": 0
+    },
+    "shade": {
+      "mean": 0.04723822714549321,
+      "clipped": 0
+    },
+    "ratio": 6.115569120052049,
+    "ev": 2.6124867634249425
+  },
+  {
+    "name": "alfama-lane",
+    "boxes": {
+      "lit": [590, 660, 130, 50],
+      "shade": [744, 606, 24, 5],
+      "note": "No broad paving shadow at baseline. Narrow verge sample is provisional."
+    },
+    "lit": {
+      "mean": 0.15353930180982106,
+      "clipped": 0
+    },
+    "shade": {
+      "mean": 0.17399339875215375,
+      "clipped": 0
+    },
+    "ratio": 0.8824432588303612,
+    "ev": -0.18042457892371935
+  },
+  {
+    "name": "graca-skyline",
+    "boxes": {
+      "lit": [683, 648, 52, 16],
+      "shade": [623, 676, 58, 14],
+      "note": "Terrace paving and shade below the retaining wall."
+    },
+    "lit": {
+      "mean": 0.2729143514188269,
+      "clipped": 0
+    },
+    "shade": {
+      "mean": 0.25504131317770257,
+      "clipped": 0
+    },
+    "ratio": 1.0700789923735654,
+    "ev": 0.09771729914905691
+  }
+]

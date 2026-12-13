@@ -21,9 +21,9 @@ See [the earlier handoff](docs/handoff-gta-lisbon.md) and `git log --oneline 280
 | R2    | Graphics settings          | in progress |
 | R3    | Lighting                   | in progress |
 | R4    | Shadows                    | in progress |
-| R5    | Sky and weather            | todo        |
-| R6    | Tagus                      | todo        |
-| R7    | Materials                  | todo        |
+| R5    | Sky and weather            | in progress |
+| R6    | Tagus                      | in progress |
+| R7    | Materials                  | in progress |
 | R8    | Architecture and LOD       | todo        |
 | R9    | Vegetation                 | todo        |
 | R10   | People                     | todo        |
@@ -120,3 +120,49 @@ captured 68 views without a browser error or texture issue. All 59 active
 3D views failed `npm run perf:validate-capture -- .cache/r0/ultra/capture.json`.
 See docs/perf/r0-ultra-audit.json. Machine load was elevated during this
 run. The data are retained and have not been blessed as regression fixtures.
+
+## R1 profile and calibration · 2026-12-13
+
+See [the GPU report](docs/perf/r1-gpu-profile.md) for the capture commands,
+preset sizes and per-view readings on the c528f42 build. All four presets
+failed `npm run perf:validate-capture -- .cache/r1/<preset>/capture.json`.
+The isolated probe `node tools/perf/query-calibration.mjs` at 6f096ce
+shows adjacent GPU queries sharing elapsed time on the Apple M4 with
+Chromium 159.0.8154.6 ANGLE Metal. See DECISIONS.md. These intervals
+cannot be summed to give a frame time.
+
+## R2–R4 High trial · 2026-12-13
+
+Apple M4, Chromium 159.0.8154.6 ANGLE Metal, High 1920×1080 at DPR 1,
+ecc7730. With the production preview on the local port, run
+`LISBOA_PORT=5291 node tools/visual/capture.mjs .cache/fill/high --preset=high --only=praca-overview,rua-augusta-day,alfama-lane,graca-skyline,bridge-sunset,tagus-sunset,night-river,alfama-trees,tree-close`.
+See [the raw capture](docs/perf/r3-high-trial.json) and
+[the comparison](docs/screenshots/rev/R3/compare.jpg). Dynamic resolution
+settled at 1152×648 throughout. All nine maximum frame intervals were
+16.8 ms. Independent GPU queries exceeded the budget on each view.
+
+`node tools/visual/light-audit.mjs .cache/fill/high` produced
+[these fixed crops](docs/perf/r3-light-trial.json). Rua Augusta improved to
+6.12:1, but the arcade dropped to 0.70 EV. The new street-tree shadows now
+cover the old Alfama sunlight crop. Keep the original result, then establish
+an unobstructed pair before using this measurement for sign-off.
+
+## R5–R7 High trial · 2026-12-13
+
+Apple M4, Chromium 159.0.8154.6 ANGLE Metal, High 1920×1080 DPR 1,
+1152×648 internal, 16d20a2. Run
+`LISBOA_PORT=5291 node tools/visual/capture.mjs .cache/river25/high --preset=high --only=santa-luzia,night-river,bridge-sunset,tagus-sunset,car-night-rain`.
+[Raw results](docs/perf/r6-high-trial.json) and
+[river comparison](docs/screenshots/rev/R6/compare.jpg) show the mirrored
+bridge, lit ferry and revised sky. Santa Luzia now overlooks the river.
+The untagged roofs there use authored heights, as documented in
+src/world/landmarks/lisbon/miradouros.ts. The rain car snapped down the
+street. Tooling at 41017bd now anchors its camera to the actual landing.
+The [framing check](docs/screenshots/rev/R0-camera/compare.jpg) shows why
+the night paint still needs lighting work.
+
+On this build `npm run build` completed the Vite step in 8.87 s.
+`npm run lint` and `npm run format:check` passed. `npm test` reported
+1,154 passed and one skipped. `LISBOA_PORT=5291 npm run smoke` recorded
+442 frames in 30 s without console or page errors in the default fixture.
+These checks do not certify the full city or the performance gate.

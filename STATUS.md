@@ -334,3 +334,10 @@ Visual overhaul branch `overnight/gta-lisbon-visual-overhaul-dec12`: V0 regressi
 ## 12 December visual overhaul increment
 
 The local branch `overnight/gta-lisbon-visual-overhaul-dec12` contains a substantial but incomplete visual overhaul increment: deterministic visual tooling, adaptive colour/exposure work, Fast-path anti-aliasing, time-aware sky IBL, initial design-system/typography work, small-screen HUD improvements, graphics-control additions, tree canopy improvements, cirrus cleanup and limestone paving corrections. Full gates passed before commit `668f8e8` with 1084 unit tests passing. See `HANDOFF.md`; do not treat the eleven-phase overhaul as complete.
+
+## 13 December · Revolution branch
+
+Local work on `overnight/gta-lisbon-dec13-r26-revolution` includes the
+four-preset audit, GPU diagnostics, graphics controls, lighting, near
+shadows, river reflections, Bica rails and Santa Luzia fixes. See HANDOFF.md
+for measured failures. No R phase has passed its full acceptance gate.
