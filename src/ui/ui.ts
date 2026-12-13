@@ -10,8 +10,6 @@ import { navigationRadius } from "./minimap/navigation";
 import { gameplayCode, controlHints, keyName } from "../player/controls";
 import { themeForVision } from "./colour-vision";
 import {
-  CONTRACT_VERSION,
-  type BoundsXZ,
   type GeoPoint,
   type GeoSource,
   type LocalizedText,
@@ -21,6 +19,14 @@ import {
   type Vec3,
 } from "../contracts";
 import { createDiagnosticsPublisher } from "./diagnostics";
+import { asBounds, clamp, el, setText, uiButton } from "./dom";
+import {
+  isPhoneTab,
+  renderPhone as renderPhoneView,
+  type PhoneAction,
+  type PhoneTab,
+} from "./phone/phone";
+import { renderCredits, renderMapSettings } from "./settings/map-sheet";
 import { MAP_THEMES, MapPainter, type MapTheme } from "./map-painter";
 import {
   emptyRoutePlan,
@@ -67,12 +73,7 @@ import type {
  * a small imperative handle with `dispose()`.
  */
 
-export interface PhoneAction {
-  readonly id: string;
-  readonly label: string;
-  readonly detail: string;
-  run(): void;
-}
+export type { PhoneAction } from "./phone/phone";
 
 export interface MapUiOptions {
   readonly phoneActions?: () => readonly PhoneAction[];
@@ -146,7 +147,6 @@ export interface MapUiHandle {
   dispose(): void;
 }
 
-type PhoneTab = "gps" | "messages" | "about";
 type SheetKind = "settings" | "credits";
 
 const LEGEND_CLASSES: readonly RoadClass[] = [
@@ -164,52 +164,6 @@ const FAILURE_KEYS: Readonly<Record<Exclude<RouteStatus, "ok">, UiStringKey>> = 
   "goal-off-network": "gpsFailedGoal",
   unreachable: "gpsFailedUnreachable",
 };
-
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className?: string,
-  text?: string,
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
-function uiButton(text: string, action: string, className = "lisboa-btn"): HTMLButtonElement {
-  const node = el("button", className, text);
-  node.type = "button";
-  node.dataset.action = action;
-  return node;
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value));
-}
-
-/** Avoid redundant DOM writes when the host updates the pose every frame. */
-function setText(node: HTMLElement, value: string): void {
-  if (node.textContent !== value) node.textContent = value;
-}
-
-function asBounds(value: unknown): BoundsXZ | null {
-  if (!value || typeof value !== "object") return null;
-  const record = value as Record<string, unknown>;
-  const minX = record.minX;
-  const minZ = record.minZ;
-  const maxX = record.maxX;
-  const maxZ = record.maxZ;
-  if (
-    typeof minX !== "number" ||
-    typeof minZ !== "number" ||
-    typeof maxX !== "number" ||
-    typeof maxZ !== "number" ||
-    ![minX, minZ, maxX, maxZ].every((entry) => Number.isFinite(entry))
-  ) {
-    return null;
-  }
-  return { minX, minZ, maxX, maxZ };
-}
 
 export function mountMapUi(options: MapUiOptions): MapUiHandle {
   const graph = options.roadGraph;
@@ -517,100 +471,22 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
     }
   }
 
-  function renderPhoneTabs(): void {
-    phoneTabs.replaceChildren();
-    const tabs: readonly { readonly id: PhoneTab; readonly key: UiStringKey }[] = [
-      { id: "gps", key: "phoneGps" },
-      { id: "messages", key: "phoneMessages" },
-      { id: "about", key: "phoneAbout" },
-    ];
-    for (const tab of tabs) {
-      const button = el("button", "lisboa-phone-tab", t(tab.key));
-      button.type = "button";
-      button.dataset.action = "phone-tab";
-      button.dataset.tab = tab.id;
-      button.setAttribute("role", "tab");
-      button.setAttribute("aria-selected", String(phoneTab === tab.id));
-      phoneTabs.append(button);
-    }
-  }
-
   function renderPhone(): void {
-    phoneClock.textContent = formatClock(clockHours);
-    renderPhoneTabs();
-    phoneBody.replaceChildren();
-
-    if (phoneTab === "gps") {
-      const section = el("section", "lisboa-phone-sec");
-      for (const action of options.phoneActions?.() ?? []) {
-        const button = el("button", "lisboa-dest");
-        button.type = "button";
-        button.dataset.contact = action.id;
-        const copy = el("div");
-        copy.append(el("strong", undefined, action.label), el("span", undefined, action.detail));
-        button.append(copy);
-        button.addEventListener("click", () => {
-          setPhoneOpen(false);
-          action.run();
-        });
-        section.append(button);
-      }
-      section.append(el("h3", undefined, t("phoneGps")));
-      if (destinations.length === 0) {
-        section.append(el("p", "lisboa-small", t("gpsIdle")));
-      }
-      for (const destination of destinations) {
-        const button = el("button", "lisboa-dest");
-        button.type = "button";
-        button.dataset.action = "plan-destination";
-        button.dataset.id = destination.id;
-        const copy = el("div");
-        copy.append(
-          el("strong", undefined, destination.label[locale]),
-          el(
-            "span",
-            undefined,
-            destination.kind === "mission"
-              ? t("mission")
-              : destination.kind === "service"
-                ? t("roadService")
-                : "GPS",
-          ),
-        );
-        const distance =
-          player !== null
-            ? formatDistance(planarDistance(player.position, destination.position), locale)
-            : "";
-        button.append(copy, el("span", "lisboa-dest-distance", distance));
-        section.append(button);
-      }
-      phoneBody.append(section);
-    } else if (phoneTab === "messages") {
-      const section = el("section", "lisboa-phone-sec");
-      section.append(el("h3", undefined, t("phoneMessages")));
-      if (messages.length === 0) section.append(el("p", "lisboa-small", t("messagesEmpty")));
-      for (const message of messages) {
-        const card = el("article", "lisboa-message");
-        const header = el("header");
-        const from = el("strong", undefined, message.from[locale]);
-        const time = el("time", undefined, message.time);
-        header.append(from, time);
-        card.append(header, el("p", undefined, message.body[locale]));
-        section.append(card);
-      }
-      phoneBody.append(section);
-    } else {
-      const section = el("section", "lisboa-phone-sec");
-      section.append(el("h3", undefined, t("phoneAbout")));
-      if (options.fixture) {
-        section.append(el("p", "lisboa-small", t("fixtureNotice")));
-      }
-      section.append(el("p", "lisboa-small", `LISBOA · ${t("contract")} ${CONTRACT_VERSION}`));
-      const creditsButton = uiButton(t("credits"), "phone-credits");
-      creditsButton.style.marginTop = "10px";
-      section.append(creditsButton);
-      phoneBody.append(section);
-    }
+    renderPhoneView(
+      { clock: phoneClock, tabs: phoneTabs, body: phoneBody },
+      {
+        tab: phoneTab,
+        locale,
+        clockHours,
+        player: player?.position ?? null,
+        destinations,
+        messages,
+        actions: options.phoneActions?.() ?? [],
+        fixture: Boolean(options.fixture),
+        t,
+        close: () => setPhoneOpen(false),
+      },
+    );
   }
 
   function renderSheet(): void {
@@ -618,145 +494,8 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
     if (!sheet) return;
     sheetTitle.textContent = sheet === "settings" ? t("settings") : t("credits");
     sheetBody.replaceChildren();
-    if (sheet === "settings") renderSettings();
-    else renderCredits();
-  }
-
-  function segmented(
-    label: string,
-    entries: readonly {
-      readonly value: string;
-      readonly text: string;
-      readonly selected: boolean;
-      readonly action: string;
-    }[],
-  ): HTMLElement {
-    const field = el("div", "lisboa-field");
-    field.append(el("span", "lisboa-field-label", label));
-    const row = el("div", "lisboa-seg");
-    for (const entry of entries) {
-      const button = uiButton(entry.text, entry.action);
-      button.dataset.value = entry.value;
-      button.setAttribute("aria-pressed", String(entry.selected));
-      row.append(button);
-    }
-    field.append(row);
-    return field;
-  }
-
-  function renderSettings(): void {
-    const language = segmented(t("language"), [
-      {
-        value: "pt-PT",
-        text: "Português",
-        selected: locale === "pt-PT",
-        action: "locale",
-      },
-      { value: "en", text: "English", selected: locale === "en", action: "locale" },
-    ]);
-    language.querySelectorAll<HTMLElement>("[data-value]").forEach((node) => {
-      node.dataset.locale = node.dataset.value;
-    });
-
-    const rotation = segmented(t("minimapRotation"), [
-      {
-        value: "north",
-        text: t("northUp"),
-        selected: settings.minimap === "north",
-        action: "minimap-rotation",
-      },
-      {
-        value: "heading",
-        text: t("headingUp"),
-        selected: settings.minimap === "heading",
-        action: "minimap-rotation",
-      },
-    ]);
-
-    const theme = segmented(t("mapStyle"), [
-      {
-        value: "light",
-        text: t("styleLight"),
-        selected: settings.theme === "light",
-        action: "theme",
-      },
-      {
-        value: "dark",
-        text: t("styleDark"),
-        selected: settings.theme === "dark",
-        action: "theme",
-      },
-    ]);
-
-    const units = segmented(t("units"), [
-      {
-        value: "metric",
-        text: t("metric"),
-        selected: settings.units === "metric",
-        action: "units",
-      },
-      {
-        value: "imperial",
-        text: t("imperial"),
-        selected: settings.units === "imperial",
-        action: "units",
-      },
-    ]);
-
-    const toggles = el("div", "lisboa-field");
-    toggles.append(el("span", "lisboa-field-label", t("map")));
-    const toggleRow = el("div", "lisboa-seg");
-    const arrows = uiButton(t("showArrows"), "toggle-arrows");
-    arrows.setAttribute("aria-pressed", String(settings.oneWayArrows));
-    const labels = uiButton(t("showLabels"), "toggle-labels");
-    labels.setAttribute("aria-pressed", String(settings.labels));
-    toggleRow.append(arrows, labels);
-    toggles.append(toggleRow);
-
-    sheetBody.append(language, rotation, theme, units, toggles);
-  }
-
-  function renderCredits(): void {
-    const wrapper = el("div", "lisboa-credits");
-    wrapper.append(el("p", "lisboa-small", t("creditsIntro")));
-    wrapper.append(el("h3", undefined, t("dataSources")));
-
-    if (sources.length === 0) {
-      wrapper.append(el("p", "lisboa-small", t("attributionFallback")));
-    } else {
-      const list = el("ul");
-      for (const source of sources) {
-        const item = el("li");
-        if (source.url) {
-          const link = el("a", undefined, source.name);
-          link.href = source.url;
-          link.target = "_blank";
-          link.rel = "noreferrer noopener";
-          item.append(link);
-        } else {
-          item.append(el("strong", undefined, source.name));
-        }
-        item.append(el("p", "lisboa-credit-line", source.attribution));
-        item.append(el("p", "lisboa-credit-line", t("sourceLicence", { licence: source.license })));
-        if (source.version) {
-          item.append(
-            el("p", "lisboa-credit-line", t("sourceVersion", { version: source.version })),
-          );
-        }
-        list.append(item);
-      }
-      wrapper.append(list);
-    }
-
-    wrapper.append(el("h3", undefined, t("gameAssets")));
-    wrapper.append(el("p", "lisboa-small", t("gameAssetsValue")));
-    wrapper.append(el("h3", undefined, t("contract")));
-    wrapper.append(el("p", "lisboa-small", `${CONTRACT_VERSION} · LISBOA`));
-
-    if (options.fixture) {
-      wrapper.append(el("p", "lisboa-fixture-notice", t("fixtureNotice")));
-    }
-    sheetBody.append(wrapper);
+    if (sheet === "settings") renderMapSettings(sheetBody, { locale, settings, t });
+    else renderCredits(sheetBody, { sources, fixture: Boolean(options.fixture), t });
   }
 
   function updateMinimapMeta(): void {
@@ -1141,7 +880,7 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
         break;
       case "phone-tab": {
         const tab = target.dataset.tab;
-        if (tab === "gps" || tab === "messages" || tab === "about") {
+        if (isPhoneTab(tab)) {
           phoneTab = tab;
           renderPhone();
         }
