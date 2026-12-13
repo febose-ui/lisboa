@@ -28,6 +28,9 @@ export function evaluateVisualCapture(budgets, capture) {
   }
   const ignored = new Set(visual.ignoreViews ?? []);
   const failures = [];
+  // Uncapped rows measure throughput without vsync. They are not frame-pacing
+  // evidence and must never satisfy a budget.
+  if (capture.uncapped) failures.push("Uncapped throughput probe is not budget evidence");
   if (!capture.rows?.length) failures.push("Empty capture");
   if (capture.errors?.length) failures.push(...capture.errors);
   const views = new Map(capture.views?.map((view) => [view.name, view]) ?? []);
@@ -85,16 +88,27 @@ export function evaluateVisualCapture(budgets, capture) {
       failures.push(
         `${row.name}: triangles ${Math.round(triangles)} > ${preset.maxTrianglesPerFrame}`,
       );
-    if (fps < preset.minFps) failures.push(`${row.name}: fps ${fps} < ${preset.minFps}`);
+    // Timing failures stay failures. A saturated shared host is named beside
+    // them so the reader does not mistake contention for a renderer change.
+    const load = hostLoadNote(row.hostLoad);
+    if (fps < preset.minFps) failures.push(`${row.name}: fps ${fps} < ${preset.minFps}${load}`);
     if (p95 > preset.p95FrameMs)
-      failures.push(`${row.name}: p95 ${p95} ms > ${preset.p95FrameMs} ms`);
+      failures.push(`${row.name}: p95 ${p95} ms > ${preset.p95FrameMs} ms${load}`);
     if (preset.p99FrameMs !== undefined && p99 > preset.p99FrameMs)
-      failures.push(`${row.name}: p99 ${p99} ms > ${preset.p99FrameMs} ms`);
+      failures.push(`${row.name}: p99 ${p99} ms > ${preset.p99FrameMs} ms${load}`);
     if (preset.maxFrameMs !== undefined && max > preset.maxFrameMs)
-      failures.push(`${row.name}: max frame ${max} ms > ${preset.maxFrameMs} ms`);
+      failures.push(`${row.name}: max frame ${max} ms > ${preset.maxFrameMs} ms${load}`);
   }
   for (const name of views.keys()) if (!seen.has(name)) failures.push(`${name}: missing capture`);
   return { ok: failures.length === 0, failures };
+}
+
+/** Suffix for a timing failure measured while the host was oversubscribed. */
+export function hostLoadNote(hostLoad) {
+  const load = hostLoad?.loadavg1,
+    cpus = hostLoad?.cpus;
+  if (!Number.isFinite(load) || !(cpus > 0) || load <= cpus) return "";
+  return ` (host load ${load} on ${cpus} cores)`;
 }
 
 /**

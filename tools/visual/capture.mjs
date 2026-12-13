@@ -1,6 +1,7 @@
 // Deterministic fixed-view visual capture:
 //   node tools/visual/capture.mjs docs/screenshots/v0/baseline --preset=cinematic --size=1920x1080
 // Requires a running LISBOA server (LISBOA_ORIGIN or LISBOA_HOST/LISBOA_PORT).
+import { availableParallelism, loadavg } from "node:os";
 import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -31,6 +32,11 @@ const cpuProfileMs = Number(flag("cpu-profile", "0"));
 // Opt-in WebGL call trace during the fenced window: --gl-trace lists the
 // uploads and shader work in the slowest fenced frames.
 const glTrace = process.argv.includes("--gl-trace");
+// Throughput probe: --uncapped disables vsync and the game's frame pacing and
+// pins the preset scene scale. The mean frame interval is then the real cost
+// of a frame (CPU or GPU, whichever is slower) with no timer-query stalls.
+// Frame budgets do not apply to these rows; see tools/perf/throughput.mjs.
+const uncapped = process.argv.includes("--uncapped");
 const selected = views.filter((view) => !only.length || only.includes(view.name));
 assert(selected.length, "No views selected");
 assert(Number.isFinite(width) && Number.isFinite(height) && width > 320 && height > 240);
@@ -41,9 +47,10 @@ const gpuArgs =
   process.platform === "darwin"
     ? ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"]
     : ["--enable-unsafe-swiftshader"];
+if (uncapped) gpuArgs.push("--disable-gpu-vsync", "--disable-frame-rate-limit");
 
 function gameUrl(presetName, extra = "") {
-  return `${origin}/?world=lisbon&qa=1&profile=1&gfx=${presetName}&daySeconds=86400&traffic=0${extra}`;
+  return `${origin}/?world=lisbon&qa=1&${uncapped ? "uncapped=1" : "profile=1"}&gfx=${presetName}&daySeconds=86400&traffic=0${extra}`;
 }
 
 async function hidePerfOverlay(page) {
@@ -447,7 +454,10 @@ try {
           ? "#game > :not(canvas[aria-label='Lisbon in 3D']), .lisboa-ui, .drive-hud { transition:none!important; animation:none!important; opacity:0 !important }"
           : undefined,
     });
-    rows.push({ name: view.name, target: view.target ?? "canvas", camera, ...stats });
+    // Frame timings on a shared machine are only comparable at similar load.
+    // Record the one-minute load and core count beside every sample.
+    const hostLoad = { loadavg1: +loadavg()[0].toFixed(2), cpus: availableParallelism() };
+    rows.push({ name: view.name, target: view.target ?? "canvas", camera, hostLoad, ...stats });
     console.log(view.name, JSON.stringify(stats));
   }
   if (activeVehicle) await page.evaluate(() => window.__lisboaQA?.freeze?.(false));
@@ -462,6 +472,7 @@ const report = {
   browser: browser.version(),
   origin,
   preset,
+  uncapped,
   size: { width, height },
   metricMs,
   settleMs,

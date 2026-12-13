@@ -51,6 +51,11 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
   let shell: GameShell | undefined;
   let onboarding: ReturnType<typeof createOnboarding> | undefined;
   const postModule = real ? await import("../stubs/lisbon-post") : undefined;
+  // QA throughput probe: present as fast as the browser allows at a fixed
+  // scene scale, so frame intervals reveal the real cost of a frame. With
+  // vsync disabled in the browser this is the only GPU cost that ANGLE
+  // Metal reports without inclusive or serialising timer artefacts.
+  const uncapped = search.has("qa") && search.has("uncapped");
   const picker = createQualityPicker();
   const recommendationKey = "lisboa:session-quality";
   let recommendation: string | null = null;
@@ -366,7 +371,7 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
   function adapt(frameMs: number, frames: number, paused = false) {
     // A serialised profiling frame includes deliberate readback stalls.
     // Neither the fallback picker nor dynamic resolution should learn from it.
-    if (post && !software && frames > 0 && !document.hidden && !post.profilingStall) {
+    if (post && !software && !uncapped && frames > 0 && !document.hidden && !post.profilingStall) {
       if (
         cap() !== 30 &&
         automatic &&
@@ -426,7 +431,7 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
     shell,
     onboarding,
     adapt,
-    schedule: (frame: (time: number) => void) => paceFrames(frame, cap),
+    schedule: (frame: (time: number) => void) => (uncapped ? frame : paceFrames(frame, cap)),
     preparePhotoCapture,
     paintPaused() {
       if (!pausedFrameDirty || !post) return;

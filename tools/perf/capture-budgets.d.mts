@@ -16,3 +16,4 @@ export function resourceFailures(
   row: { name: string; rendererPrograms?: unknown; profile?: { textureMB?: number } },
   preset: { maxPrograms?: number; maxTextureMiB?: number },
 ): string[];
+export function hostLoadNote(hostLoad: unknown): string;

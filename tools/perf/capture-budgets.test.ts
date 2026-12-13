@@ -7,6 +7,7 @@ import {
   captureMetric,
   defaultCaptureSize,
   evaluateVisualCapture,
+  hostLoadNote,
 } from "./capture-budgets.mjs";
 
 const budgets = {
@@ -204,4 +205,43 @@ it("rejects missing and excessive program counts alongside texture overruns", ()
     "map: 129.00 MiB exceeds texture budget by 1.00 MiB",
     "map: 195 programs exceed 192 by 3",
   ]);
+});
+
+it("names an oversubscribed host beside timing failures without excusing them", () => {
+  expect(hostLoadNote({ loadavg1: 9.5, cpus: 10 })).toBe("");
+  expect(hostLoadNote({ loadavg1: 42.5, cpus: 10 })).toBe(" (host load 42.5 on 10 cores)");
+  expect(hostLoadNote(undefined)).toBe("");
+  expect(hostLoadNote({ loadavg1: NaN, cpus: 10 })).toBe("");
+  const row = {
+    name: "car-night-rain",
+    draws: 200,
+    triangles: 600_000,
+    fps: 60,
+    frameTimeMs: { p95: 33.4, p99: 33.4, max: 33.4 },
+    texturePolicyIssues: [],
+    hostLoad: { loadavg1: 110, cpus: 10 },
+  };
+  const result = evaluateVisualCapture(budgets, { preset: "cinematic", rows: [row] });
+  expect(result.ok).toBe(false);
+  expect(result.failures).toContain(
+    "car-night-rain: p95 33.4 ms > 16.8 ms (host load 110 on 10 cores)",
+  );
+});
+
+it("refuses an uncapped throughput probe as budget evidence", () => {
+  const row = {
+    name: "praca-overview",
+    draws: 300,
+    triangles: 1_000_000,
+    fps: 120,
+    frameTimeMs: { p95: 8, p99: 9, max: 10 },
+    texturePolicyIssues: [],
+  };
+  const result = evaluateVisualCapture(budgets, {
+    preset: "cinematic",
+    uncapped: true,
+    rows: [row],
+  });
+  expect(result.ok).toBe(false);
+  expect(result.failures[0]).toMatch(/not budget evidence/);
 });
