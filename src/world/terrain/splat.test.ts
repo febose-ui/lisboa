@@ -123,6 +123,31 @@ describe("terrain surface splat", () => {
       },
     );
     expect(weightsFor(trail, 125, 625).dirt).toBeGreaterThan(0.8);
+
+    const pedestrianSquare = makeChunk(
+      "1,0",
+      {
+        bounds: chunkBounds(1, 0),
+        columns: 2,
+        rows: 2,
+        samples: [0, 0, 0, 0],
+      },
+      {
+        landuse: [
+          makeArea(
+            "square",
+            { area: "yes", highway: "pedestrian", surface: "fine_gravel" },
+            250,
+            0,
+            500,
+            250,
+          ),
+        ],
+      },
+    );
+    const square = weightsFor(pedestrianSquare, 375, 125);
+    expect(square.calcada).toBeGreaterThan(0.8);
+    expect(square.dirt).toBeLessThan(0.2);
   });
 
   it("keeps unmapped gaps in the close urban core paved rather than lawn", () => {

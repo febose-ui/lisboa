@@ -102,10 +102,10 @@ export function createTerrainDetailTexture(size = 256, seed = 0x15b0a): THREE.Da
         Math.max(Math.abs(localX), Math.abs(localY)) +
         Math.min(Math.abs(localX), Math.abs(localY)) ** 4;
       // Joints a little wider than a perfect cut: real sett gaps are sand-filled.
-      const bevel = Math.min(1, Math.max(0, (0.478 - edge) * 11));
+      const bevel = Math.min(1, Math.max(0, (0.455 - edge) * 11));
       // Most setts are limestone with a spread of wear tones; about one in eleven
       // is basalt, which polishes smooth and stands proud of the worn limestone.
-      const surface = stone < 0.09 ? 0.86 + stone * 0.6 : 0.4 + stone * 0.36;
+      const surface = stone < 0.025 ? 0.86 + stone * 0.6 : 0.4 + stone * 0.36;
       data[index + 3] = Math.round(
         (0.07 + (Math.min(1, surface + (b - 0.5) * 0.07) - 0.07) * bevel) * 255,
       );
@@ -223,7 +223,7 @@ const SPLAT_ALBEDO = `
     // limestone spreads between worn-low and fresh-high. Height and tone stay
     // correlated, the way real wear reads.
     float stoneTop = smoothstep(0.30, 0.72, sett);
-    vec3 limestone = terrainCalcada * (0.58 + 0.55 * stoneTop + 0.11 * terrainSpeckle);
+    vec3 limestone = terrainCalcada * (0.53 + 0.64 * stoneTop + 0.12 * terrainSpeckle);
     // Stone batches drift warm or cool in clusters a few setts wide.
     limestone *= mix(vec3(1.0), vec3(1.05, 0.98, 0.88),
       smoothstep(0.35, 0.75, terrainMeso.y) * 0.5 * closeUp);
@@ -232,7 +232,7 @@ const SPLAT_ALBEDO = `
     limestone = mix(limestone, basaltTone, basalt * (1.0 - joint));
     // Sand-filled joints: dark, warm and grainy. They soften with distance instead
     // of beating against the pixel grid.
-    vec3 jointTone = terrainCalcada * vec3(0.42, 0.385, 0.34) * (0.8 + 0.35 * terrainSpeckle);
+    vec3 jointTone = terrainCalcada * vec3(0.32, 0.295, 0.265) * (0.72 + 0.42 * terrainSpeckle);
     terrainCalcada = mix(limestone, jointTone, joint * mix(0.5, 0.88, closeUp));
     // Weathering stains: large smooth warm-grey blotches at low amplitude, never
     // high-frequency noise.

@@ -316,6 +316,17 @@ function classifyAreaTags(tags: Readonly<Record<string, string>>): TagSurface | 
       return { weights: { ...GRASS, calcada: 1, grass: 0 }, priority: 5, strength: 0.95 };
     }
     if (surface === "fine_gravel") {
+      // OSM marks the Praça do Comércio and similar pedestrian squares as
+      // fine gravel, but their swept, compacted stone surface reads as pale
+      // calçada in the city rather than as a loose park path. Keep genuinely
+      // green gravel routes as dirt while pedestrian areas take stone joints.
+      if (tagValue(tags, "highway") === "pedestrian" && tagValue(tags, "area") === "yes") {
+        return {
+          weights: { ...GRASS, grass: 0, calcada: 0.9, dirt: 0.1 },
+          priority: 5,
+          strength: 0.95,
+        };
+      }
       return { weights: { ...GRASS, grass: 0, dirt: 1 }, priority: 5, strength: 0.98 };
     }
     if (["grass", "ground", "earth", "dirt", "gravel", "compacted"].includes(surface)) {
