@@ -18,6 +18,7 @@
     "initialTransferBytes": 8000000,
     "evaluated": false
   },
+  "soak": { "minutes": 30, "teleports": 20, "heapGrowth": 0.1, "resourceDrift": 0.05 },
   "teleport": { "stableMs": 1500, "maxOver50": 0, "maxFrameMs": 33 },
   "visualCapture": {
     "description": "Fixed-view limits after warm-up on Apple M4 with Chromium ANGLE Metal.",
