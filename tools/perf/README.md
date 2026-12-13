@@ -169,3 +169,20 @@ renders measure the individual passes. Use the independent whole-frame mean
 for the GPU total. ANGLE can include overlapping command-buffer time in
 separate elapsed queries, so summing pass means can overstate actual cost.
 Validate reports with `npm run perf:validate-capture -- path/to/capture.json`.
+
+### City soak
+
+Run `LISBOA_PORT=5291 npm run soak:city -- high` and then
+`LISBOA_PORT=5291 npm run soak:city -- low` from a worktree with generated
+packs and a free port. The harness owns a dev server while it uses the
+road graph planner. A second argument in minutes allows a short diagnostic,
+which always fails the full duration check. Inspect
+`.cache/soak/<preset>-<minutes>.json` before publishing a report.
+
+The loop checks walking displacement in Alfama, boarding and travelling on
+28E and the Cacilhas ferry, repeated district transfers and a mapped coastal
+drive in both directions. Resource returns are sampled back on foot in Praça.
+CPU work and actual submitted-frame intervals are separate. The report
+keeps covered travel intervals apart from visible frames. ANGLE Metal
+overlaps queries, so the minute snapshots on Metal are diagnostic and a
+separate serialised sample checks pass budgets after the timed loop.

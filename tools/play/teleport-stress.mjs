@@ -1,3 +1,4 @@
+import { stops } from "./travel-stops.mjs";
 // Stress streaming and shader/texture warm-up with repeated cross-city teleports.
 //   node tools/play/teleport-stress.mjs .cache/play/teleport-stress
 import { mkdir, writeFile } from "node:fs/promises";
@@ -13,25 +14,6 @@ const gpuArgs =
   process.platform === "darwin"
     ? ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"]
     : ["--enable-unsafe-swiftshader"];
-const stops = [
-  ["praca", -11, 34, false],
-  ["alfama", 446, -403, false],
-  ["baixa", -128, -296, false],
-  ["graca", 600, -610, false],
-  ["chiado", -470, -330, false],
-  ["bairro-alto", -760, -560, false],
-  ["cais", -801, 269, true],
-  ["belem", -6845, 1686, true],
-  ["bica", -974, -210, true],
-  ["alcantara", -3070, 940, true],
-  ["estrela", -2038, -664, true],
-  ["restelo", -6353, 494, true],
-  ["santos", -1693, 125, true],
-  ["monsanto", -4633, -2076, true],
-  ["praca-drive", -11, 34, true],
-  ["alfama-drive", 446, -403, true],
-  ["belem-drive", -6845, 1686, true],
-];
 const trace = process.env.TELEPORT_TRACE === "1";
 const repeat = Number(process.env.TELEPORT_REPEATS ?? 2);
 if (!Number.isSafeInteger(repeat) || repeat < 1) throw Error("Positive repeat count required");

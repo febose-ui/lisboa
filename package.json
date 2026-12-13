@@ -30,6 +30,7 @@
     "verify:shadow-swim": "node tools/visual/shadow-swim.mjs",
     "verify:cascade-seam": "node tools/visual/cascade-seam.mjs",
     "perf:validate-capture": "node tools/perf/validate-capture.mjs",
+    "soak:city": "node tools/play/city-soak.mjs",
     "stress:teleport": "node tools/play/teleport-stress.mjs"
   },
   "dependencies": {
