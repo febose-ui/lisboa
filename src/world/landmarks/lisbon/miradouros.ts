@@ -1,7 +1,17 @@
 import * as THREE from "three";
-import type { TerrainSampler, Vec2 } from "../../../contracts";
+import type { GeoArea, TerrainSampler, Vec2 } from "../../../contracts";
 import { calcadaOverlayMaterial, markCalcada } from "../../terrain/material";
 import { MeshKit, kitMesh, type KitMaterials } from "./kit";
+
+// The lower street backs onto the lookout. Applying the whole district's
+// storey count to this untagged roof puts a facade through the balustrade.
+export function terraceRoof(area: GeoArea): GeoArea {
+  if (area.tags.height || area.tags["building:levels"]) return area;
+  if (area.id === "way/245004857")
+    return { ...area, tags: { ...area.tags, height: "5.8", "roof:shape": "hipped" } };
+  if (area.id !== "way/565894104") return area;
+  return { ...area, tags: { ...area.tags, height: "3.2", "roof:shape": "flat" } };
+}
 
 export interface MiradouroSite {
   readonly id: string;
@@ -168,6 +178,7 @@ export function buildMiradouro(
     glow.box(p.x, y + 3.35, p.z, 0.16, 0.2, 0.16, yaw, "#ffe6b0");
   }
   let panel: THREE.Mesh | undefined;
+  let backs: THREE.InstancedMesh | undefined;
   let panelTexture: THREE.Texture | undefined;
   if (site.id === "santa-luzia") {
     // Pergola with bougainvillea and a tiled wall at the back of the terrace.
@@ -191,7 +202,6 @@ export function buildMiradouro(
     kit.box(wall.x, y + 1.1, wall.z, 8, 1.1, 0.25, yaw, STONE);
     panelTexture = azulejoTexture();
     if (panelTexture) {
-      panelTexture.repeat.set(4, 1);
       const face = at(-6.92, 0);
       panel = new THREE.Mesh(
         new THREE.PlaneGeometry(14, 1.8),
@@ -200,6 +210,29 @@ export function buildMiradouro(
       panel.position.set(face.x, y + 1.15, face.z);
       panel.rotation.y = heading + Math.PI;
       panel.name = "santa-luzia:azulejos";
+      // Fourteen centimetre tiles at true scale on the wall and both sides of the seats.
+      const uv = panel.geometry.getAttribute("uv");
+      for (let i = 0; i < uv.count; i++)
+        uv.setXY(i, (uv.getX(i) * 14) / 1.12, (uv.getY(i) * 1.8) / 1.12);
+      const back = new THREE.BoxGeometry(1.81, 0.448, 0.098);
+      const coords = back.getAttribute("position");
+      const normals = back.getAttribute("normal");
+      const tiles = back.getAttribute("uv");
+      for (let i = 0; i < coords.count; i++) {
+        const u = normals.getX(i) ? coords.getZ(i) : coords.getX(i);
+        const v = normals.getY(i) ? coords.getZ(i) : coords.getY(i);
+        tiles.setXY(i, u / 1.12, v / 1.12);
+      }
+      backs = new THREE.InstancedMesh(back, panel.material, 3);
+      backs.name = "santa-luzia:tiled-seats";
+      backs.receiveShadow = true;
+      for (const [index, across] of [-8, 0, 8].entries()) {
+        const p = at(0.95, across);
+        backs.setMatrixAt(
+          index,
+          new THREE.Matrix4().makeRotationY(yaw).setPosition(p.x, y + 0.75, p.z),
+        );
+      }
     }
   }
   if (site.id === "sao-pedro-de-alcantara" || site.id === "santa-catarina") {
@@ -224,6 +257,7 @@ export function buildMiradouro(
     kitMesh(lights, materials.glow, `${site.id}:lamps`, false),
   );
   if (panel) group.add(panel);
+  if (backs) group.add(backs);
   // Just past the balustrade and a little above it, clear of the rooftops below.
   const eye = at(8, 0);
   return {
@@ -241,6 +275,8 @@ export function buildMiradouro(
         panel.geometry.dispose();
         (panel.material as THREE.Material).dispose();
       }
+      backs?.geometry.dispose();
+      backs?.dispose();
       panelTexture?.dispose();
     },
   };

@@ -24,7 +24,7 @@ import {
   pracaFacades,
 } from "./footprint-models";
 import { createKitMaterials } from "./kit";
-import { buildMiradouro } from "./miradouros";
+import { buildMiradouro, terraceRoof } from "./miradouros";
 import lines from "../../../transit/lisbon/lines.json";
 import {
   CRISTO_REI,
@@ -75,7 +75,7 @@ export function prepareLandmarkChunk(chunk: WorldChunk): WorldChunk {
       ? openCacilhas(area)
       : area.id === lines.terminals["cais-do-sodre"].source
         ? openCaisDoSodre(area)
-        : splitArcadedWing(area),
+        : splitArcadedWing(terraceRoof(area)),
   );
   const buildings = split.filter((area) => {
     // The transport-shed replacement owns the whole pier footprint. Keeping
