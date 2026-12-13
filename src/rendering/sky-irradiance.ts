@@ -2,6 +2,12 @@
  * 30 klx on a surface perpendicular to the beam. */
 export const LUX_PER_UNIT = 30_000;
 
+/** Scales applied on top of the sky model. QA captures adjust these to
+ * measure the sun-to-sky balance (`__lisboaQA.lighting({ ibl, hemisphere })`);
+ * the shipped values are the defaults. The R3 light audit set the clear-day
+ * sky to 8 % more IBL and 4 % more hemisphere fill than the earlier model. */
+export const SKY_BALANCE = { ibl: 1, hemisphere: 1 };
+
 export function skyIrradiance(
   day: number,
   cloud: number,
@@ -11,14 +17,14 @@ export function skyIrradiance(
   limestone: number,
 ) {
   // Diffuse sky energy replaces part of the attenuated direct beam in cloud.
-  const sky = day * (0.82 + 0.24 * cloud) + sunset * 0.16 + night * 0.028;
+  const sky = day * (0.886 + 0.26 * cloud) + sunset * 0.16 + night * 0.028;
   // A single bounce, with a hemispherical view factor for vertical walls.
   const reflected = Math.max(0, sun) * limestone * 0.28;
   return {
     sky,
     // Up-facing matte surfaces also need diffuse fill when the source
     // material has no environment sampler (Lambert and Phong).
-    diffuse: 0.94 * day + 0.18 * sunset + 0.028 * night,
+    diffuse: 0.978 * day + 0.18 * sunset + 0.028 * night,
     bounce: reflected + 0.13 * day + 0.1 * sunset + 0.16 * night,
     floor: 0.065 * night,
   };

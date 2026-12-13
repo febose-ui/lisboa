@@ -1,5 +1,5 @@
 import { reflectInRiver } from "../../rendering/river-reflection";
-import { skyIrradiance } from "../../rendering/sky-irradiance";
+import { SKY_BALANCE, skyIrradiance } from "../../rendering/sky-irradiance";
 import { tagusHorizon } from "./tagus-horizon";
 import { DynamicSkyReflection } from "../../stubs/lisbon-reflections";
 import * as THREE from "three";
@@ -360,7 +360,7 @@ export class TagusEnvironment {
     this.hemisphere.color
       .copy(palette.zenith)
       .lerp(palette.horizon, 0.45)
-      .multiplyScalar(energy.diffuse);
+      .multiplyScalar(energy.diffuse * SKY_BALANCE.hemisphere);
     this.hemisphere.groundColor
       .set("#e4c799")
       .lerp(palette.ground, 0.32)
@@ -380,7 +380,7 @@ export class TagusEnvironment {
       })
     )
       this.scene.environment = this.dynamicIbl.texture;
-    if (this.dynamicIbl) this.scene.environmentIntensity = energy.sky;
+    if (this.dynamicIbl) this.scene.environmentIntensity = energy.sky * SKY_BALANCE.ibl;
     this.ambient.color.set("#22334f").lerp(this.moonlitAmbient, palette.night);
     this.ambient.intensity = energy.floor;
 

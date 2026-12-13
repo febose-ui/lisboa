@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { Vec2 } from "../../../contracts";
+import { applySkyView } from "../../../rendering/sky-view";
 
 /**
  * A tiny vertex-coloured mesh writer for the Lisbon landmark models.
@@ -302,14 +303,26 @@ export function floodlightLevel(daylight: number) {
 }
 
 export function createKitMaterials() {
+  const shop = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.35,
+    metalness: 0.1,
+    emissive: "#ffcf8f",
+    emissiveIntensity: 0,
+  });
+  const matte = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.88,
+    metalness: 0,
+    side: THREE.DoubleSide,
+  });
   return {
     // Double-sided so authored quads never vanish because of winding.
-    matte: new THREE.MeshStandardMaterial({
-      vertexColors: true,
-      roughness: 0.88,
-      metalness: 0,
-      side: THREE.DoubleSide,
-    }),
+    matte,
+    // Covered galleries: the same stone and glazing with a baked sky-view
+    // attribute scaling their indirect light (see rendering/sky-view.ts).
+    recessStone: applySkyView(matte.clone()),
+    recessShop: applySkyView(shop.clone()),
     metal: new THREE.MeshStandardMaterial({
       vertexColors: true,
       roughness: 0.52,
@@ -332,13 +345,7 @@ export function createKitMaterials() {
     ),
     floodlit: floodlitMaterial({ roughness: 0.88, side: THREE.DoubleSide }),
     // Lit shop windows: warm, but well under the lanterns so they do not bloom.
-    shop: new THREE.MeshStandardMaterial({
-      vertexColors: true,
-      roughness: 0.35,
-      metalness: 0.1,
-      emissive: "#ffcf8f",
-      emissiveIntensity: 0,
-    }),
+    shop,
     glow: new THREE.MeshStandardMaterial({
       vertexColors: true,
       roughness: 0.6,

@@ -1,5 +1,6 @@
 import { proceduralTextureInventory } from "../rendering/texture-factory";
 import { renderProfile } from "../rendering/render-profile";
+import { SKY_BALANCE } from "../rendering/sky-irradiance";
 import { framePasses } from "../rendering/frame-counts";
 import type { GameRuntime } from "./runtime";
 import type { Vec3 } from "../contracts";
@@ -123,6 +124,36 @@ export function installQA(
         programs: renderer.info.programs?.length ?? 0,
         render: { ...renderer.info.render },
         passes: framePasses(renderer),
+      };
+    },
+    /** Light balance: every light's linear intensity plus the IBL scale. */
+    lighting(balance?: { ibl?: number; hemisphere?: number }) {
+      if (balance) Object.assign(SKY_BALANCE, balance);
+      const lights: Record<string, unknown>[] = [];
+      scene.traverse((object) => {
+        const light = object as Object3D & {
+          isLight?: boolean;
+          intensity?: number;
+          color?: { r: number; g: number; b: number };
+          groundColor?: { r: number; g: number; b: number };
+        };
+        if (!light.isLight || !light.visible) return;
+        const rgb = (c?: { r: number; g: number; b: number }) =>
+          c && [c.r, c.g, c.b].map((v) => Math.round(v * 1000) / 1000);
+        lights.push({
+          type: light.type,
+          name: light.name,
+          intensity: light.intensity,
+          color: rgb(light.color),
+          ground: rgb(light.groundColor),
+        });
+      });
+      return {
+        lights,
+        environment: Boolean(scene.environment),
+        environmentIntensity: scene.environmentIntensity,
+        exposure: renderer.toneMappingExposure,
+        balance: { ...SKY_BALANCE },
       };
     },
     /** Colour-space and mipmap policy violations across material texture slots. */

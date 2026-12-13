@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { GeoArea, TerrainSampler, Vec2 } from "../../../contracts";
 import { resolveBuildingHeight } from "../../buildings/height";
 import { MeshKit, centroid, kitMesh, samePoint, signedArea, type KitMaterials } from "./kit";
+import { recessSkyView, setSkyView, soffitSkyView } from "../../../rendering/sky-view";
 
 /**
  * Landmarks rebuilt on their own OpenStreetMap footprints (© OpenStreetMap
@@ -500,6 +501,15 @@ export function buildPracaArcadeSkins(
   const STONE_SHADE = "#d6c8a2";
   const SOFFIT = "#cdb98a";
   let lanterns = 0;
+  const recesses: {
+    a: Vec2;
+    along: Vec2;
+    normal: Vec2;
+    length: number;
+    front: number;
+    ceiling: number;
+    opening: number;
+  }[] = [];
   for (const { a, b, normal: n, building } of facades) {
     const len = Math.hypot(b.x - a.x, b.z - a.z);
     const yaw = Math.atan2(b.x - a.x, b.z - a.z) - Math.PI / 2;
@@ -521,6 +531,15 @@ export function buildPracaArcadeSkins(
     const spring = Math.max(2.8, clear - half - 0.55);
     const depthMid = -ARCADE_DEPTH / 2;
     const along = { x: (b.x - a.x) / len, z: (b.z - a.z) / len };
+    recesses.push({
+      a,
+      along,
+      normal: n,
+      length: len,
+      front,
+      ceiling,
+      opening: spring + half,
+    });
     const at = (t: number, u: number, out: number, y: number) => ({
       x: a.x + (b.x - a.x) * t + along.x * u + n.x * out,
       y,
@@ -612,6 +631,19 @@ export function buildPracaArcadeSkins(
           STONE_SHADE,
         );
       }
+      // Lime plaster over the gallery's back wall, so every surface inside the
+      // arcade belongs to this mesh and takes its sky-view shading.
+      const plaster = off(t, -ARCADE_DEPTH + 0.04);
+      kit.box(
+        plaster.x,
+        front + clear / 2,
+        plaster.z,
+        step / 2 - pier * 0.7,
+        clear / 2,
+        0.035,
+        yaw,
+        "#e6d9bb",
+      );
       // A shopfront in every bay on the gallery's back wall: a limestone
       // surround, a timber door and warm shop glazing that lights at night.
       const shopWidth = Math.min(3.4, step - pier * 1.4 - 0.7);
@@ -686,12 +718,31 @@ export function buildPracaArcadeSkins(
   const group = new THREE.Group();
   group.name = "praca-arcades";
   const geometry = kit.build();
+  // Inside the gallery only part of the sky and of the sunlit square is in
+  // view. Bake that into the stone so the arcade reads darker than the square.
+  const recessView = (x: number, y: number, z: number, normalY: number) => {
+    for (const recess of recesses) {
+      const rx = x - recess.a.x;
+      const rz = z - recess.a.z;
+      const u = rx * recess.along.x + rz * recess.along.z;
+      const depth = -(rx * recess.normal.x + rz * recess.normal.z);
+      if (u < -1 || u > recess.length + 1 || depth < 0.05 || depth > ARCADE_DEPTH + 0.5) continue;
+      if (y > recess.ceiling + 0.05) continue;
+      return normalY < -0.5 && y > recess.ceiling - 1
+        ? soffitSkyView(depth, ARCADE_DEPTH)
+        : recessSkyView(depth, y - recess.front, recess.opening);
+    }
+    return 1;
+  };
+  setSkyView(geometry, recessView);
   const lampGeometry = lamps.build();
   const shopGeometry = shops.build();
+  setSkyView(shopGeometry, recessView);
+
   group.add(
-    kitMesh(geometry, materials.matte, "praca:arcades"),
+    kitMesh(geometry, materials.recessStone, "praca:arcades"),
     kitMesh(lampGeometry, materials.glow, "praca:lanterns", false),
-    kitMesh(shopGeometry, materials.shop, "praca:shopfronts", false),
+    kitMesh(shopGeometry, materials.recessShop, "praca:shopfronts", false),
   );
   const wallGeometry = walls.build();
   return {

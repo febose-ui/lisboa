@@ -362,6 +362,7 @@ export function createLisbonLandmarkSet(
       materials.iron.emissive.copy(IRON_DAY_FILL).lerp(IRON_FLOODLIT, Math.min(1, glow));
       materials.floodlit.emissiveIntensity = glow * 0.3;
       materials.shop.emissiveIntensity = glow * 0.32;
+      materials.recessShop.emissiveIntensity = glow * 0.32;
     },
     dispose() {
       for (const key of [...live.keys()]) unload(key);
@@ -369,6 +370,8 @@ export function createLisbonLandmarkSet(
       materials.metal.dispose();
       materials.iron.dispose();
       materials.shop.dispose();
+      materials.recessStone.dispose();
+      materials.recessShop.dispose();
       materials.floodlit.dispose();
       materials.glow.dispose();
     },
