@@ -1,5 +1,6 @@
+import { makeDataTexture } from "../../rendering/texture-factory";
 import * as THREE from "three";
-import { applyTexturePolicy } from "../../rendering/texture-policy";
+
 import { createTileableFbmSampler, hash2 } from "./noise";
 
 export interface GeneratedTextureSet {
@@ -32,16 +33,17 @@ function mix(a: number, b: number, t: number) {
 function dataTexture(
   data: Uint8Array,
   size: number,
-  role: "color" | "data",
+  role: "color" | "normal" | "roughness",
   name: string,
   anisotropy: number,
 ) {
-  const texture = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
-  texture.name = name;
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.wrapT = THREE.RepeatWrapping;
-  texture.flipY = false;
-  applyTexturePolicy(texture, role === "color" ? "color" : "data", anisotropy, true);
+  const texture = makeDataTexture(
+    { name: name, role: role, repeat: true, anisotropy },
+    data,
+    size,
+    size,
+    THREE.RGBAFormat,
+  );
   return texture;
 }
 
@@ -94,11 +96,11 @@ function assemble(
     normalMap: dataTexture(
       normalFromHeight(height, size, normalStrength),
       size,
-      "data",
+      "normal",
       `${name}-normal`,
       anisotropy,
     ),
-    roughnessMap: dataTexture(roughness, size, "data", `${name}-roughness`, anisotropy),
+    roughnessMap: dataTexture(roughness, size, "roughness", `${name}-roughness`, anisotropy),
     height,
     size,
   };

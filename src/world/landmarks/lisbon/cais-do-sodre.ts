@@ -1,3 +1,4 @@
+import { makeCanvasTexture } from "../../../rendering/texture-factory";
 import * as THREE from "three";
 import type { GeoArea, TerrainSampler } from "../../../contracts";
 import lines from "../../../transit/lisbon/lines.json";
@@ -75,10 +76,7 @@ function signMaterial(text: string, disposables: { dispose(): void }[]) {
   c.font = `bold ${text.length > 8 ? 72 : 92}px Georgia, serif`;
   c.textAlign = "center";
   c.fillText(text, 512, 105, 920);
-  const map = new THREE.CanvasTexture(canvas);
-  map.name = `cais-sign-${text}`;
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 4;
+  const map = makeCanvasTexture({ name: `cais-sign-${text}`, role: "color" }, canvas);
   const material = new THREE.MeshBasicMaterial({ map, toneMapped: false });
   disposables.push(map, material);
   return material;

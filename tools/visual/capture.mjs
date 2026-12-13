@@ -108,6 +108,7 @@ async function measure(page, presetName) {
       rendererMemory: renderer.memory ?? {},
       rendererPrograms: renderer.programs ?? 0,
       texturePolicyIssues: window.__lisboaQA.texturePolicyIssues(),
+      textures: window.__lisboaQA.textureInventory?.(),
       rendererFrame: renderer.render ?? {},
       passes: renderer.passes,
       profile: renderer.profile,

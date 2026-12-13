@@ -1,3 +1,4 @@
+import { makeDataTexture, releaseForResize } from "../../rendering/texture-factory";
 import * as THREE from "three";
 import type { BoundsXZ, WorldChunk, Vec2 } from "../../contracts";
 
@@ -73,16 +74,14 @@ export class WaterShoreField {
       maxCells: options.maxCells ?? DEFAULT_MAX_CELLS,
     };
     const data = new Uint8Array(1);
-    this.texture = new THREE.DataTexture(data, 1, 1, THREE.RedFormat, THREE.UnsignedByteType);
-    this.texture.name = "tagus-shore-distance";
-    this.texture.magFilter = THREE.LinearFilter;
-    this.texture.minFilter = THREE.LinearFilter;
-    this.texture.wrapS = THREE.ClampToEdgeWrapping;
-    this.texture.wrapT = THREE.ClampToEdgeWrapping;
-    this.texture.colorSpace = THREE.NoColorSpace;
-    this.texture.flipY = false;
-    this.texture.generateMipmaps = false;
-    this.texture.needsUpdate = true;
+    this.texture = makeDataTexture(
+      { name: "tagus-shore-distance", role: "data", sampling: "linear" },
+      data,
+      1,
+      1,
+      THREE.RedFormat,
+      THREE.UnsignedByteType,
+    );
   }
 
   get stats(): ShoreFieldStats {
@@ -332,7 +331,7 @@ export class WaterShoreField {
   private setImage(data: Uint8Array, width: number, height: number): void {
     const previous = this.texture.image as { width?: number; height?: number } | undefined;
     if (previous && (previous.width !== width || previous.height !== height)) {
-      this.texture.dispose();
+      releaseForResize(this.texture);
     }
     this.texture.image = { data, width, height };
     this.texture.needsUpdate = true;

@@ -1,12 +1,5 @@
-import {
-  BufferGeometry,
-  Float32BufferAttribute,
-  Mesh,
-  DataTexture,
-  LinearFilter,
-  RepeatWrapping,
-  SRGBColorSpace,
-} from "three";
+import { makeDataTexture } from "../../rendering/texture-factory";
+import { BufferGeometry, Float32BufferAttribute, Mesh } from "three";
 import { WATER_LEVEL } from "../../world/env/water";
 
 /** One shared wake mesh. Faded bands follow the chines, then spread out
@@ -58,12 +51,12 @@ export function buildWake() {
     const value = random();
     noise.set([255, 255, 255, Math.round(255 * value * value)], i);
   }
-  const foam = new DataTexture(noise, 64, 64);
-  foam.name = "ferry-wake-foam-noise";
-  foam.colorSpace = SRGBColorSpace;
-  foam.wrapS = foam.wrapT = RepeatWrapping;
-  foam.magFilter = foam.minFilter = LinearFilter;
-  foam.needsUpdate = true;
+  const foam = makeDataTexture(
+    { name: "ferry-wake-foam-noise", role: "color", repeat: true, sampling: "linear" },
+    noise,
+    64,
+    64,
+  );
   return { geometry, foam };
 }
 

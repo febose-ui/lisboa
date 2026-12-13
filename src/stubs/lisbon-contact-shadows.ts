@@ -1,3 +1,4 @@
+import { makeDataTexture } from "../rendering/texture-factory";
 import * as THREE from "three";
 import type { Vec3 } from "../contracts";
 import type { VehiclePose } from "../vehicles";
@@ -18,10 +19,12 @@ function shadowMaterial() {
       rgba.fill(value, (row * size + col) * 4, (row * size + col + 1) * 4);
     }
   }
-  const texture = new THREE.DataTexture(rgba, size, size);
-  texture.name = `contact-shadow`;
-  texture.minFilter = texture.magFilter = THREE.LinearFilter;
-  texture.needsUpdate = true;
+  const texture = makeDataTexture(
+    { name: `contact-shadow`, role: "data", sampling: "linear" },
+    rgba,
+    size,
+    size,
+  );
   const geometry = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   const material = new THREE.MeshBasicMaterial({
     color: "#171b1d",

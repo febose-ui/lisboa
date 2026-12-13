@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   gpuFailures,
+  textureFailures,
   captureMetric,
   defaultCaptureSize,
   evaluateVisualCapture,
@@ -151,4 +152,13 @@ it("requires complete samples and only accepts a retained canvas for paused menu
   expect(
     evaluateVisualCapture(budgets, { ...report, views: [{ kind: "scene", name: "map" }] }).ok,
   ).toBe(false);
+});
+
+it("rejects missing and excessive GPU storage on a capped preset", () => {
+  const preset = { maxTextureMiB: 512 };
+  for (const value of [0, undefined, NaN, Infinity, -1])
+    expect(textureFailures("street", preset, value)).toHaveLength(1);
+  expect(textureFailures("street", preset, 512)).toEqual([]);
+  expect(textureFailures("street", preset, 512.25)[0]).toContain("by 0.25 MiB");
+  expect(textureFailures("street", {}, undefined)).toEqual([]);
 });

@@ -1,5 +1,5 @@
+import { makeCanvasTexture } from "../rendering/texture-factory";
 import {
-  CanvasTexture,
   AdditiveBlending,
   DoubleSide,
   Group,
@@ -7,7 +7,6 @@ import {
   MeshBasicMaterial,
   MeshLambertMaterial,
   PlaneGeometry,
-  SRGBColorSpace,
 } from "three";
 import type { TerrainSampler, Vec3 } from "../contracts";
 import { MeshKit } from "../world/landmarks/lisbon/kit";
@@ -38,10 +37,7 @@ function sign(label: string, width: number, height: number, background: string, 
   c.font = "bold " + Math.round(canvas.height * 0.63) + "px Georgia, serif";
   c.fillStyle = ink;
   c.fillText(label, canvas.width * 0.5, canvas.height * 0.536, canvas.width - 43);
-  const texture = new CanvasTexture(canvas);
-  texture.name = `belem-sign-${label}`;
-  texture.colorSpace = SRGBColorSpace;
-  texture.anisotropy = 4;
+  const texture = makeCanvasTexture({ name: `belem-sign-${label}`, role: "color" }, canvas);
   const mesh = new Mesh(new PlaneGeometry(width, height), new MeshBasicMaterial({ map: texture }));
   return mesh;
 }

@@ -1,4 +1,4 @@
-import { CanvasTexture, SRGBColorSpace } from "three";
+import { makeCanvasTexture } from "../rendering/texture-factory";
 
 /** All painted shop names and façades share one mipmapped canvas. */
 export const storefronts = [
@@ -163,9 +163,6 @@ export function paintShops() {
     else panel(c, i);
     c.restore();
   }
-  const texture = new CanvasTexture(canvas);
-  texture.name = `shopfront-atlas`;
-  texture.colorSpace = SRGBColorSpace;
-  texture.anisotropy = 4;
+  const texture = makeCanvasTexture({ name: `shopfront-atlas`, role: "color" }, canvas);
   return texture;
 }

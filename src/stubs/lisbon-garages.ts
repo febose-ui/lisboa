@@ -1,7 +1,7 @@
+import { makeCanvasTexture } from "../rendering/texture-factory";
 import {
   BoxGeometry,
   BufferGeometry,
-  CanvasTexture,
   Color,
   Euler,
   Float32BufferAttribute,
@@ -11,7 +11,6 @@ import {
   MeshBasicMaterial,
   MeshLambertMaterial,
   PlaneGeometry,
-  SRGBColorSpace,
   type Scene,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -238,9 +237,7 @@ function signTexture(name: string) {
     context.font = "500 20px Georgia, serif";
     context.fillText("PINTURA · BATE-CHAPAS", 256, 88);
   }
-  const texture = new CanvasTexture(canvas);
-  texture.name = `garage-${name}`;
-  texture.colorSpace = SRGBColorSpace;
+  const texture = makeCanvasTexture({ name: `garage-${name}`, role: "color" }, canvas);
   return texture;
 }
 

@@ -1,3 +1,4 @@
+import { proceduralTextureInventory } from "../rendering/texture-factory";
 import { renderProfile } from "../rendering/render-profile";
 import { framePasses } from "../rendering/frame-counts";
 import type { GameRuntime } from "./runtime";
@@ -116,6 +117,7 @@ export function installQA(
       };
     },
     /** Colour-space and mipmap policy violations across material texture slots. */
+    textureInventory: proceduralTextureInventory,
     texturePolicyIssues() {
       return inspectSceneTexturePolicy(scene);
     },

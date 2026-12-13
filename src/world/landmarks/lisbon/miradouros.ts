@@ -1,3 +1,4 @@
+import { makeCanvasTexture } from "../../../rendering/texture-factory";
 import * as THREE from "three";
 import type { GeoArea, TerrainSampler, Vec2 } from "../../../contracts";
 import { calcadaOverlayMaterial, markCalcada } from "../../terrain/material";
@@ -98,11 +99,10 @@ function azulejoTexture() {
       g.strokeRect(ox + 0.5, oy + 0.5, tile - 1, tile - 1);
     }
   }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.name = `miradouro-azulejo`;
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-  texture.anisotropy = 4;
+  const texture = makeCanvasTexture(
+    { name: `miradouro-azulejo`, role: "color", repeat: true },
+    canvas,
+  );
   return texture;
 }
 

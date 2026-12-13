@@ -1,6 +1,6 @@
+import { makeCanvasTexture } from "../rendering/texture-factory";
 import {
   BoxGeometry,
-  CanvasTexture,
   Color,
   Group,
   InstancedMesh,
@@ -9,7 +9,6 @@ import {
   MeshBasicMaterial,
   MeshStandardMaterial,
   OctahedronGeometry,
-  SRGBColorSpace,
   type Scene,
 } from "three";
 import type { Mission, TerrainSampler } from "../contracts";
@@ -46,9 +45,7 @@ function noticeboard() {
     c.fill();
     c.restore();
   }
-  const map = new CanvasTexture(sign);
-  map.name = `noticeboard`;
-  map.colorSpace = SRGBColorSpace;
+  const map = makeCanvasTexture({ name: `noticeboard`, role: "color" }, sign);
   const group = new Group();
   const face = new Mesh(
     new BoxGeometry(2.1, 1.4, 0.11),

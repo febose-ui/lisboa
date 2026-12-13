@@ -1,3 +1,4 @@
+import { refreshTextureSampling } from "../rendering/texture-factory";
 import { createStreetClusters } from "../rendering/street-clusters";
 import { reflectInRiver } from "../rendering/river-reflection";
 import {
@@ -64,7 +65,7 @@ import { addPracaPaving, applyPracaMosaic, loadPracaPaving, pracaRoadMeshes } fr
 import { createWetStreets } from "./lisbon-wet-streets";
 import { prepareLandmarkChunk } from "../world/landmarks/lisbon/registry";
 import { createSurfaceGrid } from "../vehicles/surface";
-import { configureTexturePolicy, texturePolicyAnisotropy } from "../rendering/texture-policy";
+import { configureTexturePolicy } from "../rendering/texture-policy";
 import stoneCells from "../vehicles/lisbon/surfaces.json";
 import { asphaltGrip, surfaceGrip } from "../vehicles/grip";
 import type { FootSurface } from "../audio";
@@ -79,7 +80,9 @@ export async function createStreamedScene(
   let quality = options.quality ?? "high";
   const textureAnisotropy = GRAPHICS_PRESETS[quality].textures.anisotropy;
   configureTexturePolicy({
-    anisotropy: Math.min(textureAnisotropy, renderer.capabilities.getMaxAnisotropy()),
+    anisotropy: renderer.shadowMap.enabled
+      ? Math.min(textureAnisotropy, renderer.capabilities.getMaxAnisotropy())
+      : 1,
   });
   const manifestUrl = `${import.meta.env.BASE_URL}${real ? "lisbon" : "world"}/manifest.json`;
   const manifest = await loadChunkManifest(manifestUrl);
@@ -156,14 +159,6 @@ export async function createStreamedScene(
     ? createLisbonDetails(scene, terrain, streamer, !!streetInventory, renderer.shadowMap.enabled)
     : undefined;
   const groundDetail = real ? createTerrainDetailTexture() : undefined;
-  // Ground is seen at grazing angles: anisotropic filtering keeps setts and lane
-  // texture legible down the street instead of blurring to a flat colour.
-  // Software rasterisers (no shadow map) pay heavily for it, so they keep trilinear.
-  if (groundDetail && renderer.shadowMap.enabled)
-    groundDetail.anisotropy = Math.min(
-      texturePolicyAnisotropy(),
-      renderer.capabilities.getMaxAnisotropy(),
-    );
   const groundMaterial = createTerrainSplatMaterial(
     real
       ? {
@@ -592,11 +587,8 @@ export async function createStreamedScene(
         GRAPHICS_PRESETS[next].textures.anisotropy,
         renderer.capabilities.getMaxAnisotropy(),
       );
-      configureTexturePolicy({ anisotropy });
-      if (groundDetail && renderer.shadowMap.enabled) {
-        groundDetail.anisotropy = anisotropy;
-        groundDetail.needsUpdate = true;
-      }
+      configureTexturePolicy({ anisotropy: renderer.shadowMap.enabled ? anisotropy : 1 });
+      refreshTextureSampling();
       void streamer.setDistances(streamingDistances(next, !renderer.shadowMap.enabled));
     },
     streamer,

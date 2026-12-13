@@ -1,3 +1,4 @@
+import { makeDataTexture } from "../../rendering/texture-factory";
 import * as THREE from "three";
 
 export interface TerrainSplatPalette {
@@ -111,15 +112,13 @@ export function createTerrainDetailTexture(size = 256, seed = 0x15b0a): THREE.Da
       );
     }
   }
-  const texture = new THREE.DataTexture(data, dimension, dimension, THREE.RGBAFormat);
-  texture.name = "terrain-detail";
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.wrapT = THREE.RepeatWrapping;
-  texture.magFilter = THREE.LinearFilter;
-  texture.minFilter = THREE.LinearMipmapLinearFilter;
-  texture.generateMipmaps = true;
-  texture.colorSpace = THREE.NoColorSpace;
-  texture.needsUpdate = true;
+  const texture = makeDataTexture(
+    { name: "terrain-detail", role: "data", repeat: true },
+    data,
+    dimension,
+    dimension,
+    THREE.RGBAFormat,
+  );
   return texture;
 }
 

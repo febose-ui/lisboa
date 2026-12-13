@@ -1,3 +1,4 @@
+import { makeDataTexture } from "../../rendering/texture-factory";
 import { ESTUARY_GLSL, WATER_F0 } from "./estuary";
 import { AERIAL_GLSL } from "./atmosphere";
 import * as THREE from "three";
@@ -258,17 +259,14 @@ const WATER_FRAGMENT = /* glsl */ `
 
 /** 1x1 deep-water fallback so the shader always has a valid sampler. */
 function createShoreFallback(): THREE.DataTexture {
-  const texture = new THREE.DataTexture(
+  const texture = makeDataTexture(
+    { name: "tagus-shore-fallback", role: "data", sampling: "linear" },
     new Uint8Array([255]),
     1,
     1,
     THREE.RedFormat,
     THREE.UnsignedByteType,
   );
-  texture.name = "tagus-shore-fallback";
-  texture.magFilter = THREE.LinearFilter;
-  texture.minFilter = THREE.LinearFilter;
-  texture.needsUpdate = true;
   return texture;
 }
 

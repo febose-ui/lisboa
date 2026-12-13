@@ -1,7 +1,7 @@
+import { makeCanvasTexture } from "../rendering/texture-factory";
 import {
   BoxGeometry,
   BufferGeometry,
-  CanvasTexture,
   Color,
   Float32BufferAttribute,
   Group,
@@ -12,7 +12,6 @@ import {
   type Object3D,
   PlaneGeometry,
   type PerspectiveCamera,
-  SRGBColorSpace,
   type Scene,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -147,9 +146,7 @@ function signTexture(text: string, small: string, background: string) {
       context.fillText(small, 256, 88);
     }
   }
-  const texture = new CanvasTexture(canvas);
-  texture.name = `door-${text}`;
-  texture.colorSpace = SRGBColorSpace;
+  const texture = makeCanvasTexture({ name: `door-${text}`, role: "color" }, canvas);
   return texture;
 }
 

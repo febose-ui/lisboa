@@ -1,17 +1,10 @@
+import { makeCanvasTexture } from "../rendering/texture-factory";
 import { actionPrompt } from "../ui/play-labels";
 import { createChapterBoard } from "../ui/chapter-board";
 import { createChapterMarkers } from "../ui/chapter-markers";
 import { resolveStory } from "../gameplay/low-tide";
 import { healthRegeneration } from "../gameplay/consequences";
-import {
-  BoxGeometry,
-  CanvasTexture,
-  ConeGeometry,
-  Mesh,
-  MeshBasicMaterial,
-  SRGBColorSpace,
-  type Scene,
-} from "three";
+import { BoxGeometry, ConeGeometry, Mesh, MeshBasicMaterial, type Scene } from "three";
 import type { EventBus, TerrainSampler, Vec3 } from "../contracts";
 import { createGameplaySystem, createMissionBriefs } from "../gameplay";
 import type { GameLanguage } from "../ui/game-settings";
@@ -44,9 +37,7 @@ function tileMaterial() {
     context.ellipse(0, -13, 5, 12, 0, 0, 2 * Math.PI);
     context.fill();
   }
-  const map = new CanvasTexture(tile);
-  map.name = `waypoint-tile`;
-  map.colorSpace = SRGBColorSpace;
+  const map = makeCanvasTexture({ name: `waypoint-tile`, role: "color" }, tile);
   return new MeshBasicMaterial({ map });
 }
 

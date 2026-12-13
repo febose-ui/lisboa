@@ -57,7 +57,10 @@ export function evaluateVisualCapture(budgets, capture) {
       if (!retained) {
         if (!(row.draws > 0 && row.triangles > 0))
           failures.push(`${row.name}: no rendered geometry`);
-        if (capture.version >= 3) failures.push(...gpuFailures(row.name, preset, row.profile?.gpu));
+        if (capture.version >= 3) {
+          failures.push(...gpuFailures(row.name, preset, row.profile?.gpu));
+          failures.push(...textureFailures(row.name, preset, row.profile?.textureMB));
+        }
       }
     }
     const drawCalls = captureMetric(row, "drawCallsPerFrame", "draws");
@@ -120,4 +123,20 @@ export function gpuFailures(name, preset, gpu) {
       );
   }
   return failures;
+}
+
+export function textureFailures(name, preset, storage) {
+  if (preset.maxTextureMiB === undefined) return [];
+  if (!Number.isFinite(storage) || storage <= 0) return [name + ": missing GPU texture storage"];
+  const excess = storage - preset.maxTextureMiB;
+  return excess > 0
+    ? [
+        name +
+          ": " +
+          storage.toFixed(2) +
+          " MiB exceeds texture budget by " +
+          excess.toFixed(2) +
+          " MiB",
+      ]
+    : [];
 }

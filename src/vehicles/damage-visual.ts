@@ -1,3 +1,4 @@
+import { makeDataTexture } from "../rendering/texture-factory";
 import * as THREE from "three";
 import type { VehicleHandle } from "./vehicle";
 
@@ -15,10 +16,12 @@ function smokeTexture(): THREE.DataTexture {
       bytes[i + 3] = 255 * Math.max(0, 1 - radius * radius) ** 2 * grain;
     }
   }
-  const texture = new THREE.DataTexture(bytes, size, size);
-  texture.name = `vehicle-damage`;
-  texture.magFilter = THREE.LinearFilter;
-  texture.needsUpdate = true;
+  const texture = makeDataTexture(
+    { name: `vehicle-damage`, role: "color", sampling: "linear" },
+    bytes,
+    size,
+    size,
+  );
   return texture;
 }
 

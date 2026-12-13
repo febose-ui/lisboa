@@ -68,6 +68,7 @@
         "p99FrameMs": 20,
         "maxFrameMs": 33,
         "maxGpuMs": 12.5,
+        "maxTextureMiB": 512,
         "gpuPassMs": {
           "shadows": 2.5,
           "opaque": 5,

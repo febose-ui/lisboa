@@ -1,3 +1,4 @@
+import { makeCanvasTexture } from "../rendering/texture-factory";
 import {
   BoxGeometry,
   BufferGeometry,
@@ -11,8 +12,6 @@ import {
   Mesh,
   MeshBasicMaterial,
   PlaneGeometry,
-  RepeatWrapping,
-  SRGBColorSpace,
   SphereGeometry,
   Vector3,
 } from "three";
@@ -133,10 +132,10 @@ function canvasTexture(width: number, height: number, draw: (c: CanvasRenderingC
   canvas.height = height;
   const context = canvas.getContext("2d");
   if (context) draw(context);
-  const texture = new CanvasTexture(canvas);
-  texture.name = `interior-${width}x${height}`;
-  texture.colorSpace = SRGBColorSpace;
-  texture.wrapS = texture.wrapT = RepeatWrapping;
+  const texture = makeCanvasTexture(
+    { name: `interior-${width}x${height}`, role: "color", repeat: true },
+    canvas,
+  );
   return texture;
 }
 

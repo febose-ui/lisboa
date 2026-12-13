@@ -1,4 +1,5 @@
-import { DataTexture, NearestFilter, RGBAFormat, Vector2, Vector4, type Material } from "three";
+import { makeDataTexture } from "./texture-factory";
+import { RGBAFormat, Vector2, Vector4, type Material } from "three";
 import type { Vec2, Vec3 } from "../contracts";
 
 const cells = 32,
@@ -57,10 +58,13 @@ export function streetGrid(points: readonly Vec3[], eye: Vec2, limit: number, id
 
 export function createStreetClusters() {
   const ids = new Uint8Array(cells * cells * 4);
-  const tiles = new DataTexture(ids, cells, cells, RGBAFormat);
-  tiles.name = "street-light-indices";
-  tiles.magFilter = tiles.minFilter = NearestFilter;
-  tiles.needsUpdate = true;
+  const tiles = makeDataTexture(
+    { name: "street-light-indices", role: "data", sampling: "nearest" },
+    ids,
+    cells,
+    cells,
+    RGBAFormat,
+  );
   const sources = Array.from({ length: capacity }, () => new Vector4());
   const origin = new Vector2(),
     level = { value: 0 },

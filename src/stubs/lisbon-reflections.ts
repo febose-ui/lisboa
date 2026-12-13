@@ -1,11 +1,9 @@
+import { makeDataTexture } from "../rendering/texture-factory";
 import { skyChanged } from "../rendering/sky-irradiance";
 import {
-  DataTexture,
   EquirectangularReflectionMapping,
-  LinearFilter,
   PMREMGenerator,
   RGBAFormat,
-  SRGBColorSpace,
   type Texture,
   type WebGLRenderer,
 } from "three";
@@ -120,13 +118,14 @@ export class DynamicSkyReflection {
     // at its centre so exchange the horizontal components for the bake.
     const [x, y, z] = state.sunDirection;
     const oriented: DynamicSkyReflectionState = { ...state, sunDirection: [z, y, x] };
-    const source = new DataTexture(dynamicSkyGradientPixels(oriented), 128, 64, RGBAFormat);
-    source.name = `sky-gradient`;
+    const source = makeDataTexture(
+      { name: `sky-gradient`, role: "color", sampling: "linear" },
+      dynamicSkyGradientPixels(oriented),
+      128,
+      64,
+      RGBAFormat,
+    );
     source.mapping = EquirectangularReflectionMapping;
-    source.colorSpace = SRGBColorSpace;
-    source.magFilter = LinearFilter;
-    source.minFilter = LinearFilter;
-    source.needsUpdate = true;
     const next = this.generator.fromEquirectangular(source, this.target ?? undefined);
     source.dispose();
     next.texture.name = "lisbon-sky-irradiance";

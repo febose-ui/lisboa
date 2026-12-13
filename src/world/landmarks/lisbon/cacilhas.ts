@@ -1,3 +1,4 @@
+import { makeCanvasTexture } from "../../../rendering/texture-factory";
 import * as THREE from "three";
 import type { GeoArea, TerrainSampler } from "../../../contracts";
 import lines from "../../../transit/lisbon/lines.json";
@@ -67,10 +68,7 @@ function nameBoards(group: THREE.Group) {
         c.fill();
       }
     }
-    const map = new THREE.CanvasTexture(canvas);
-    map.name = `cacilhas-nameboard`;
-    map.colorSpace = THREE.SRGBColorSpace;
-    map.anisotropy = 4;
+    const map = makeCanvasTexture({ name: `cacilhas-nameboard`, role: "color" }, canvas);
     const material = new THREE.MeshBasicMaterial({ map, toneMapped: false });
     disposables.push(material, map);
     return material;

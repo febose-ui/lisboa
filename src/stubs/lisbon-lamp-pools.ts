@@ -1,4 +1,5 @@
-import { DataTexture, LinearFilter, RGFormat, Vector2, Vector4, type Material } from "three";
+import { makeDataTexture } from "../rendering/texture-factory";
+import { RGFormat, Vector2, Vector4, type Material } from "three";
 import type { Vec2, Vec3 } from "../contracts";
 
 const SIZE = 256;
@@ -8,9 +9,13 @@ const RADIUS = 12;
  * Take the strongest local source to avoid blowing out closely spaced lamps. */
 export function createStreetLighting() {
   const data = new Uint8Array(SIZE * SIZE * 2);
-  const texture = new DataTexture(data, SIZE, SIZE, RGFormat);
-  texture.name = `lamp-pool-field`;
-  texture.magFilter = texture.minFilter = LinearFilter;
+  const texture = makeDataTexture(
+    { name: `lamp-pool-field`, role: "data", sampling: "linear" },
+    data,
+    SIZE,
+    SIZE,
+    RGFormat,
+  );
   const origin = new Vector2();
   const amount = { value: 0 };
   const beam = new Vector4();

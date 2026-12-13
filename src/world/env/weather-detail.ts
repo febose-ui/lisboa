@@ -1,3 +1,4 @@
+import { makeDataTexture } from "../../rendering/texture-factory";
 import * as THREE from "three";
 
 const SIZE = 128;
@@ -59,12 +60,12 @@ export function createWeatherDetailTexture(): THREE.DataTexture {
       data[index + 1] = pack(0.5 + 2.4 * (heightAt(col, row + 1) - heightAt(col, row - 1)));
     }
   }
-  const texture = new THREE.DataTexture(data, SIZE, SIZE, THREE.RGBAFormat);
-  texture.name = "lisboa-weather-detail";
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-  texture.magFilter = THREE.LinearFilter;
-  texture.minFilter = THREE.LinearMipmapLinearFilter;
-  texture.generateMipmaps = true;
-  texture.needsUpdate = true;
+  const texture = makeDataTexture(
+    { name: "lisboa-weather-detail", role: "data", repeat: true },
+    data,
+    SIZE,
+    SIZE,
+    THREE.RGBAFormat,
+  );
   return texture;
 }

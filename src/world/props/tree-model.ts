@@ -1,6 +1,7 @@
+import { makeDataTexture } from "../../rendering/texture-factory";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { applyTexturePolicy } from "../../rendering/texture-policy";
+
 import type { TreeSpecies } from "./vegetation";
 
 /**
@@ -479,9 +480,12 @@ export function createTreeTexture() {
     }
   }
 
-  const texture = new THREE.DataTexture(pixels, ATLAS, ATLAS);
-  texture.name = "lisbon-tree-bark-and-leaves";
-  applyTexturePolicy(texture, "color", 8, false);
+  const texture = makeDataTexture(
+    { name: "lisbon-tree-bark-and-leaves", role: "color" },
+    pixels,
+    ATLAS,
+    ATLAS,
+  );
   return texture;
 }
 

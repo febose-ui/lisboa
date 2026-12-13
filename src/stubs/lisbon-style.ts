@@ -1,10 +1,8 @@
+import { makeDataTexture } from "../rendering/texture-factory";
 import {
   BufferAttribute,
   type BufferGeometry,
   Color,
-  DataTexture,
-  LinearFilter,
-  LinearMipmapLinearFilter,
   MeshLambertMaterial,
   MeshStandardMaterial,
   RedFormat,
@@ -76,12 +74,13 @@ function createAzulejoAtlas() {
       data[index + ATLAS_SLOT * 3] = Math.round(Math.max(diamond, crossing * 0.6) * 255);
     }
   }
-  const texture = new DataTexture(data, width, ATLAS_SLOT, RedFormat);
-  texture.name = "lisbon-azulejo-atlas";
-  texture.magFilter = LinearFilter;
-  texture.minFilter = LinearMipmapLinearFilter;
-  texture.generateMipmaps = true;
-  texture.needsUpdate = true;
+  const texture = makeDataTexture(
+    { name: "lisbon-azulejo-atlas", role: "data" },
+    data,
+    width,
+    ATLAS_SLOT,
+    RedFormat,
+  );
   return texture;
 }
 

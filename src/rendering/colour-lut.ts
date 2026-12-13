@@ -1,4 +1,5 @@
-import { ClampToEdgeWrapping, DataTexture, LinearFilter, RGBAFormat } from "three";
+import { makeDataTexture } from "./texture-factory";
+import { RGBAFormat } from "three";
 import { applyColourGrade, type ColourGradeSettings } from "../game/colour-grade";
 
 export const DEFAULT_COLOUR_LUT_SIZE = 24;
@@ -30,14 +31,14 @@ export function createColourLutData(grade: ColourGradeSettings, size = DEFAULT_C
 
 export function createColourLutTexture(grade: ColourGradeSettings, size = DEFAULT_COLOUR_LUT_SIZE) {
   const lut = createColourLutData(grade, size);
-  const texture = new DataTexture(lut.data, lut.width, lut.height, RGBAFormat);
-  texture.name = "lisboa-procedural-colour-lut";
-  texture.magFilter = LinearFilter;
-  texture.minFilter = LinearFilter;
-  texture.wrapS = texture.wrapT = ClampToEdgeWrapping;
-  texture.generateMipmaps = false;
+  const texture = makeDataTexture(
+    { name: "lisboa-procedural-colour-lut", role: "data", sampling: "linear" },
+    lut.data,
+    lut.width,
+    lut.height,
+    RGBAFormat,
+  );
   texture.unpackAlignment = 1;
-  texture.needsUpdate = true;
   return { texture, size: lut.size };
 }
 
