@@ -1105,12 +1105,7 @@ async function boot() {
   // Warm shared streaming materials and shadow programs under the loading shell.
   if (real && !runtime.software) {
     loadingStage(94, "Compiling shaders…", "A compilar shaders…");
-    sunController.update(post?.quality ?? "medium");
-    renderer.shadowMap.needsUpdate = true;
-    if (post) await post.warm();
-    else await renderer.compileAsync(scene, camera);
-    if (post) post.render(world?.environment?.state);
-    else renderer.render(scene, camera);
+    await display.warmScene(sunController.update);
   }
   await display.firstBenchmark(sunController.update);
   if (real && search.has("qa")) recordWarmPrograms(renderer);

@@ -408,6 +408,24 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
     get benchmarking() {
       return benchmarking;
     },
+    async warmScene(sync: (quality: GameQuality) => void) {
+      // The sky probe changes the environment defines of every PBR material.
+      // Set it up before compiling or the first frame will link a second set.
+      const { spawn } = runtime;
+      camera.position.set(spawn.x, spawn.y + 2, spawn.z + 5);
+      camera.lookAt(spawn.x, spawn.y + 1, spawn.z);
+      camera.updateMatrixWorld();
+      const environment = world?.environment?.update(runtime.clock.state, camera);
+      sync(post?.quality ?? "medium");
+      renderer.shadowMap.needsUpdate = true;
+      if (post) {
+        await post.warm();
+        post.render(environment);
+      } else {
+        await renderer.compileAsync(scene, camera);
+        renderer.render(scene, camera);
+      }
+    },
     firstBenchmark(sync: (quality: GameQuality) => void) {
       syncSun = sync;
       return benchmark(false);
