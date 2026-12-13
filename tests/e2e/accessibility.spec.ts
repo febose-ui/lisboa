@@ -17,6 +17,15 @@ interface AuditResult {
 }
 
 async function audit(page: Page, selector: string): Promise<AuditResult> {
+  // Judge settled colours: focus and hover styles fade over a few frames.
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((animation) => animation instanceof CSSTransition)
+        .map((animation) => animation.finished.catch(() => undefined)),
+    ),
+  );
   return page.evaluate((rootSelector) => {
     const root = document.querySelector(rootSelector);
     if (!root) throw new Error("missing " + rootSelector);
