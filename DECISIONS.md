@@ -323,3 +323,16 @@ boundary. It also subtracts an empty round trip. Serialising removes
 CPU/GPU overlap, so a fenced total is an upper bound on GPU work per frame.
 The gate (`trustedGpu` in tools/perf/capture-budgets.mjs) uses the fenced
 sample only when queries are inclusive. Budgets are unchanged.
+
+## R14.2 · Frame-pacing resolution fallback judges windows, not bursts · 2026-12-13
+
+Without a trusted GPU timer (ANGLE Metal), `createGpuScaleController` fell back
+to frame time and stepped down after 180 ms of late frames. Each step calls
+`WebGLRenderer.setSize` and reallocates every post target. On Apple M4 that
+costs 80–120 ms, shown in a CDP profile as `adapt → resize → setSize` at 2.4–2.7 %
+of samples. The hitch made the next frames late, which triggered another step.
+The fallback now judges one-second windows. It steps down when at least 30 %
+of a window's frames are later than 1.5× the refresh interval. It steps up after
+three consecutive windows with no more than 3 % late frames. After any change
+it ignores 1.5 s. The trusted-GPU branch is unchanged. Measurement is in
+HANDOFF.md.

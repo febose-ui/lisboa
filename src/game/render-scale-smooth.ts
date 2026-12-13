@@ -93,28 +93,82 @@ export function createSmoothRenderScale(options: SmoothRenderScaleOptions = {}) 
   };
 }
 
+/** Frame-pacing fallback windows. Without a trusted GPU timer (ANGLE Metal
+ * reports inclusive spans) a late frame is weak evidence: vsync misses,
+ * compositor hiccups and the resize itself all look like GPU load. Each
+ * scale change reallocates the canvas and every post target, costing
+ * 80-120 ms on Apple M4, so reacting to bursts fed a resize loop. */
+export const PACING = {
+  /** Length of one judged window. */
+  windowMs: 1000,
+  /** A frame this much longer than the refresh interval counts as late. */
+  lateFactor: 1.5,
+  /** Step down when this share of a window's frames is late. */
+  downShare: 0.3,
+  /** A window this calm counts toward stepping back up. */
+  calmShare: 0.03,
+  /** Consecutive calm windows before stepping up. */
+  calmWindows: 3,
+  /** Time ignored after a change so its own hitch is not read as load. */
+  settleMs: 1500,
+} as const;
+
 /** One allocation per scale change. Never resize composer targets every frame. */
 export function createGpuScaleController() {
   let scale = 1,
     over = 0,
-    under = 0;
+    under = 0,
+    settle = 0,
+    windowMs = 0,
+    frames = 0,
+    late = 0,
+    calm = 0;
+  const clearWindow = () => {
+    windowMs = frames = late = 0;
+  };
+  const change = (delta: number) => {
+    scale = quantizeRenderScale(scale + delta);
+    over = under = 0;
+    clearWindow();
+    calm = 0;
+    settle = PACING.settleMs;
+  };
   return {
     reset() {
       scale = 1;
-      over = under = 0;
+      over = under = settle = calm = 0;
+      clearWindow();
     },
     sample(frameMs: number, gpuMs: number | null, budgetMs: number, paused = false) {
       if (paused || frameMs <= 0 || !Number.isFinite(frameMs) || budgetMs <= 0) return scale;
       const dt = Math.min(50, frameMs);
       const hasGpu = gpuMs !== null && gpuMs > 0 && Number.isFinite(gpuMs);
-      const load = hasGpu ? gpuMs / budgetMs : frameMs / (1000 / 60);
-      // A 5% increase costs up to 17.4% more pixels at the bottom of the range.
-      over = load > 1.06 ? over + dt : Math.max(0, over - 2 * dt);
-      under = load < (hasGpu ? 0.79 : 1.02) && frameMs <= 17 ? under + dt : 0;
-      if (over >= 180 || under >= 230) {
-        scale = quantizeRenderScale(scale + (over >= 180 ? -0.05 : 0.05));
-        over = under = 0;
+      if (hasGpu) {
+        settle = 0;
+        clearWindow();
+        const load = gpuMs / budgetMs;
+        // A 5% increase costs up to 17.4% more pixels at the bottom of the range.
+        over = load > 1.06 ? over + dt : Math.max(0, over - 2 * dt);
+        under = load < 0.79 && frameMs <= 17 ? under + dt : 0;
+        if (over >= 180 || under >= 230) change(over >= 180 ? -0.05 : 0.05);
+        return scale;
       }
+      if (settle > 0) {
+        settle -= frameMs;
+        return scale;
+      }
+      windowMs += frameMs;
+      frames++;
+      if (frameMs > (1000 / 60) * PACING.lateFactor) late++;
+      if (windowMs < PACING.windowMs) return scale;
+      const share = late / frames;
+      clearWindow();
+      if (share >= PACING.downShare) {
+        if (scale > 0.6) change(-0.05);
+        return scale;
+      }
+      calm = share <= PACING.calmShare ? calm + 1 : 0;
+      if (calm >= PACING.calmWindows && scale < 1) change(0.05);
       return scale;
     },
   };
