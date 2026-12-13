@@ -121,7 +121,6 @@ export function createCascadedSunShadows(options: CascadedSunOptions) {
         lastScan = revision;
       }
       csm.update();
-      csm.updateUniforms();
       return csm.lights.some((light) => light.shadow.needsUpdate);
     },
     updateFrustums() {
