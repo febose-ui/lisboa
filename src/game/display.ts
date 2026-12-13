@@ -61,6 +61,8 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
     });
   const graphicsMode = document.querySelector<HTMLSelectElement>("#graphics-mode");
   const scaleController = createSmoothRenderScale();
+  let adaptiveRenderScale = 1;
+  let manualRenderScale = 1;
   let renderScale = 1;
   function resize() {
     const width = Math.max(1, game.clientWidth);
@@ -75,9 +77,12 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
           height,
           window.devicePixelRatio,
           software,
-        ) * renderScale;
+        ) *
+        adaptiveRenderScale *
+        manualRenderScale;
       if (ratio !== renderer.getPixelRatio()) renderer.setPixelRatio(ratio);
     }
+    renderScale = adaptiveRenderScale * manualRenderScale;
     renderer.setSize(width, height, false);
     post?.setSize(width, height);
   }
@@ -85,7 +90,7 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
     if (!post || post.quality === quality) return;
     post.setQuality(quality);
     scaleController.reset();
-    renderScale = 1;
+    adaptiveRenderScale = 1;
     resize();
   }
   function applyGameSettings(settings: GameSettings) {
@@ -117,7 +122,10 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
         deadzone: settings.deadzone,
         invertLookY: settings.invertY,
       });
+    manualRenderScale = settings.renderScale;
+    post?.setExposureOffset(settings.brightness);
     setGraphicsQuality(settings.quality);
+    resize();
     if (graphicsMode) graphicsMode.value = settings.quality;
     const pause = document.querySelector("#game-pause");
     if (pause) pause.textContent = tr("Pause", "Pausa");
@@ -220,8 +228,8 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
         }
       }
       const scale = scaleController.sample(frameMs, 1000 / 60);
-      if (scale.changed && Math.abs(scale.current - renderScale) > 0.004) {
-        renderScale = scale.current;
+      if (scale.changed && Math.abs(scale.current - adaptiveRenderScale) > 0.004) {
+        adaptiveRenderScale = scale.current;
         resize();
       }
     }

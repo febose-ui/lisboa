@@ -127,6 +127,7 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
   let ao: GTAOPass | undefined;
   let pending = false;
   let disposed = false;
+  let exposureOffset = 1;
   async function loadCinematicPasses() {
     pending = true;
     try {
@@ -175,6 +176,9 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
       bokehUniforms.focus!.value = settings.focus;
       bokehUniforms.aperture!.value = settings.aperture;
       bokehUniforms.maxblur!.value = settings.maxblur;
+    },
+    setExposureOffset(next: number) {
+      exposureOffset = Math.max(0.5, Math.min(1.5, next));
     },
     setQuality(next: GraphicsQuality) {
       quality = next;
@@ -230,7 +234,7 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
       // only while OutputPass samples the renderer state.
       const baseExposure = renderer.toneMappingExposure;
       const adaptation = Math.max(0.72, Math.min(1.22, eyeAdaptation.exposure / 1.1));
-      renderer.toneMappingExposure = baseExposure * adaptation;
+      renderer.toneMappingExposure = baseExposure * adaptation * exposureOffset;
       composer.render();
       renderer.toneMappingExposure = baseExposure;
       if (++luminanceFrame % 45 === 0 && !readingLuminance) {

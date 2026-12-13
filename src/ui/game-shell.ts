@@ -29,6 +29,8 @@ export const WORDS: Readonly<Record<string, Copy>> = {
   balanced: ["Medium", "Médio"],
   fast: ["Low", "Baixo"],
   volume: ["Volume", "Volume"],
+  renderScale: ["Render scale", "Escala de renderização"],
+  brightness: ["Brightness", "Brilho"],
   sensitivity: ["Look sensitivity", "Sensibilidade da câmara"],
   deadzone: ["Controller dead zone", "Zona morta do comando"],
   invert: ["Invert vertical look", "Inverter eixo vertical"],
@@ -107,6 +109,8 @@ export function createGameShell(options: Options) {
             <select name="quality" aria-labelledby="game-quality-label"><option value="ultra" data-copy="ultra"></option><option value="cinematic" data-copy="cinematic"></option><option value="balanced" data-copy="balanced"></option><option value="fast" data-copy="fast"></option></select>
           </label>
           <label><span data-copy="volume"></span><input name="volume" type="range" min="0" max="1" step="0.01"></label>
+          <label><span data-copy="renderScale"></span><input name="renderScale" type="range" min="0.5" max="1" step="0.01"></label>
+          <label><span data-copy="brightness"></span><input name="brightness" type="range" min="0.75" max="1.25" step="0.01"></label>
           <label><span data-copy="sensitivity"></span><input name="sensitivity" type="range" min="0.25" max="2.5" step="0.05"></label>
           <label><span data-copy="deadzone"></span><input name="deadzone" type="range" min="0.05" max="0.45" step="0.01"></label>
           <label><span data-copy="invert"></span><input name="invertY" type="checkbox"></label>

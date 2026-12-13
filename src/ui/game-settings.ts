@@ -18,6 +18,8 @@ export interface GameSettings {
   readonly reducedMotion: boolean;
   readonly cameraShake: boolean;
   readonly swapSticks: boolean;
+  readonly renderScale: number;
+  readonly brightness: number;
   readonly sensitivity: number;
   readonly deadzone: number;
   readonly invertY: boolean;
@@ -41,6 +43,8 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   reducedMotion: false,
   cameraShake: true,
   swapSticks: false,
+  renderScale: 1,
+  brightness: 1,
   sensitivity: 1,
   deadzone: 0.18,
   invertY: false,
@@ -89,6 +93,8 @@ export function readPreferences(
       typeof value.reducedMotion === "boolean" ? value.reducedMotion : defaults.reducedMotion,
     cameraShake: typeof value.cameraShake === "boolean" ? value.cameraShake : defaults.cameraShake,
     swapSticks: typeof value.swapSticks === "boolean" ? value.swapSticks : defaults.swapSticks,
+    renderScale: finiteSetting(value.renderScale, defaults.renderScale, 0.5, 1),
+    brightness: finiteSetting(value.brightness, defaults.brightness, 0.75, 1.25),
     sensitivity: finiteSetting(value.sensitivity, defaults.sensitivity, 0.25, 2.5),
     deadzone: finiteSetting(value.deadzone, defaults.deadzone, 0.05, 0.45),
     invertY: typeof value.invertY === "boolean" ? value.invertY : defaults.invertY,

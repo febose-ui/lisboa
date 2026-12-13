@@ -7,13 +7,15 @@ describe("LISBOA controls and preferences", () => {
     expect(readPreferences("{").settings).toEqual(DEFAULT_GAME_SETTINGS);
     expect(
       readPreferences(
-        '{"language":"pt-PT","quality":"fast","volume":2,"sensitivity":0,"deadzone":10,"invertY":true}',
+        '{"language":"pt-PT","quality":"fast","volume":2,"renderScale":0,"brightness":9,"sensitivity":0,"deadzone":10,"invertY":true}',
       ).settings,
     ).toEqual({
       ...DEFAULT_GAME_SETTINGS,
       language: "pt-PT",
       quality: "fast",
       volume: 1,
+      renderScale: 0.5,
+      brightness: 1.25,
       sensitivity: 0.25,
       deadzone: 0.45,
       invertY: true,

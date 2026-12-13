@@ -54,6 +54,7 @@ export function createLisbonPost(
     aperture: 0,
     maxblur: 0.012,
   };
+  let exposureOffset = 1;
 
   function configure() {
     pipeline?.setQuality(quality);
@@ -64,6 +65,7 @@ export function createLisbonPost(
         if (disposed) return;
         pipeline = createPostPipeline(renderer, scene, camera);
         pipeline.setDepthOfField(depthOfField);
+        pipeline.setExposureOffset(exposureOffset);
         configure();
       })
       .catch((error: unknown) => console.warn("Graphics passes could not load", error))
@@ -88,6 +90,10 @@ export function createLisbonPost(
     },
     get depthOfField() {
       return { ...depthOfField };
+    },
+    setExposureOffset(next: number) {
+      exposureOffset = Math.max(0.5, Math.min(1.5, next));
+      pipeline?.setExposureOffset(exposureOffset);
     },
     setSize(nextWidth: number, nextHeight: number) {
       width = nextWidth;
