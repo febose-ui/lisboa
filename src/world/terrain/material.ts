@@ -11,7 +11,7 @@ export interface TerrainSplatPalette {
 /** Warm Lisbon-limestone palette. All colours are original authored values. */
 export const DEFAULT_TERRAIN_PALETTE: TerrainSplatPalette = {
   asphalt: "#3b3c3b",
-  calcada: "#a3947d",
+  calcada: "#938772",
   grass: "#6c7548",
   forest: "#47502f",
   dirt: "#8a7151",
@@ -208,7 +208,7 @@ const SPLAT_ALBEDO = `
 
   // Limestone is laid fresh and swept: keep its broad variation low so open squares
   // do not read as sand or dirt from a few metres away.
-  vec3 terrainCalcada = uTerrainCalcada * (0.95 + 0.10 * terrainMeso.x);
+  vec3 terrainCalcada = uTerrainCalcada * (0.90 + 0.20 * terrainMeso.x);
   vec2 stoneUV = mat2(0.956, 0.293, -0.293, 0.956) * groundXZ * 0.5;
   vec2 stoneDx = dFdx(stoneUV);
   vec2 stoneDy = dFdy(stoneUV);
@@ -238,7 +238,7 @@ const SPLAT_ALBEDO = `
     // high-frequency noise.
     float stain = smoothstep(0.55, 0.9, terrainWear.r) * 0.5
       + smoothstep(0.6, 0.92, terrainMacro.x) * 0.5;
-    terrainCalcada *= mix(vec3(1.0), vec3(0.83, 0.80, 0.75), stain * 0.32);
+    terrainCalcada *= mix(vec3(1.0), vec3(0.80, 0.77, 0.72), stain * 0.42);
     // Laying pattern: courses of setts follow segmental arches 1.6 m wide. Individual
     // setts blur out beyond ten metres or so; the course joints take over from there,
     // so paving still reads as laid stone instead of a flat colour.
@@ -381,7 +381,7 @@ let calcadaOverlay: THREE.MeshStandardMaterial | undefined;
  */
 export function calcadaOverlayMaterial(): THREE.MeshStandardMaterial {
   if (!calcadaOverlay) {
-    calcadaOverlay = createTerrainSplatMaterial({ palette: { calcada: "#b0a591" } });
+    calcadaOverlay = createTerrainSplatMaterial({ palette: { calcada: "#9d927d" } });
     calcadaOverlay.name = "calcada-overlay";
     calcadaOverlay.polygonOffset = true;
     calcadaOverlay.polygonOffsetFactor = -1;
