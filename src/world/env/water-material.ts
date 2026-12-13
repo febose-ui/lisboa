@@ -152,7 +152,13 @@ const WATER_FRAGMENT = /* glsl */ `
     vec2 mid = (chop.rg - 0.5) * (0.25 + 0.16 * uChop);
     vec2 fine = (ripples.rg - 0.5) * (0.10 + 0.21 * uRain);
     vec2 slope = coarse + vec2(0.73 * mid.x + 0.68 * mid.y, -0.68 * mid.x + 0.73 * mid.y);
-    slope = (0.66*slope + fine + estuarySlope(across,time,distanceToCamera)) * uWaveStrength * mix(1.0, 0.10, smoothstep(35.0, 900.0, distanceToCamera));
+    // Gusts curve the local phase front. Suppress subpixel wave crests
+    // using the projected footprint, especially at the grazing horizon.
+    vec2 warped = across + (swell.ba-0.5)*3.2 + (chop.ba-0.5)*0.72;
+    float resolved = 1.0-smoothstep(0.35,2.4,length(fwidth(across)));
+    vec2 waves = estuarySlope(warped,time,distanceToCamera) * resolved;
+    slope = (0.83*slope + fine + waves*(0.20+0.38*swell.b)) * uWaveStrength
+          * mix(1.0, 0.10, smoothstep(35.0, 900.0, distanceToCamera));
     vec2 worldSlope = wind * slope.x + crossWind * slope.y;
     mottling = swell.b * 0.62 + chop.a * 0.38;
     return normalize(vec3(-worldSlope.x, 1.0, -worldSlope.y));
