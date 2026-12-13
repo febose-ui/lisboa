@@ -751,6 +751,7 @@ async function boot() {
         blockers,
         lamps,
         roadTraffic?.positions ?? [],
+        clock.state.elapsedSeconds,
       );
     }
     const observed = police?.update(

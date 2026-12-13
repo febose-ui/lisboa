@@ -440,6 +440,7 @@ export function createLisbonTransit(
 
   // ---- Per-frame -----------------------------------------------------------
   let ride: { line: Line; vehicle: Vehicle } | undefined;
+  let waterSeconds = 0;
   const bellListeners: ((position: Vec3) => void)[] = [];
   const bells = new Map<LineCar, number>();
 
@@ -448,7 +449,7 @@ export function createLisbonTransit(
     const near = Math.hypot(car.x - focus.x, car.z - focus.z);
     const drawDistance = line.kind === "ferry" ? 2600 : 650;
     if (line.kind === "ferry") {
-      vehicle.y = WATER_Y + Math.sin(performance.now() / 1300 + car.distance * 0.01) * 0.12;
+      vehicle.y = WATER_Y + Math.sin(waterSeconds / 1.3 + car.distance * 0.01) * 0.12;
       vehicle.pitch = 0;
       if (vehicle.ferry) {
         const { body, lights, wake } = vehicle.ferry;
@@ -517,8 +518,10 @@ export function createLisbonTransit(
       obstacles: readonly Vec2[],
       lamps = 0,
       traffic: readonly Vec2[] = [],
+      surfaceSeconds = waterSeconds + seconds,
     ) {
-      wakeAssets.foam.offset.y = (wakeAssets.foam.offset.y - seconds * 0.86) % 1;
+      waterSeconds = surfaceSeconds;
+      wakeAssets.foam.offset.y = (-waterSeconds * 0.86) % 1;
       materials.wake.opacity = 0.93 - 0.58 * lamps;
       materials.lights.emissiveIntensity = 0.15 + lamps * 2.2;
       for (const line of linesList) {
