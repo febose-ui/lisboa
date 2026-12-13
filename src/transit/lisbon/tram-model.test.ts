@@ -1,3 +1,5 @@
+import { contactArc } from "./tram-model";
+import { worstFlashesPerSecond } from "../../game/photosensitivity";
 import { expect, it } from "vitest";
 import { Vector3, Raycaster, Mesh } from "three";
 import {
@@ -41,4 +43,13 @@ it("keeps the cab windows clear at both ends, with the headlamp lens ahead of th
     );
   }
   for (const item of [...Object.values(geometry), ...Object.values(materials)]) item.dispose();
+});
+
+it("limits night contact arcs and suppresses them at stops or with reduced flashing", () => {
+  const samples = Array.from({ length: 1200 }, (_, i) => contactArc(i / 60, 1.713, 5, 1, false));
+  expect(worstFlashesPerSecond(samples, 60)).toBe(1);
+  expect(contactArc(0, 0, 0, 1, false)).toBe(0);
+  expect(contactArc(0, 0, 4, 0, false)).toBe(0);
+  expect(contactArc(0, 0, 4, 1, true)).toBe(0);
+  expect(contactArc(0, 0, 4, 1, false)).toBe(1);
 });

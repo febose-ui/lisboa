@@ -213,3 +213,29 @@ export function buildTramGeometry() {
   kit.box(0, 5.55, 3.9, 0.127, 0.042, 0.102, 0, iron);
   return { body: kit.build(), lights: lights.build(), glazing: glazing.build() };
 }
+
+/** One short arc at a wire joint. Vary phase by service car, with a
+ * single smooth decay and no motion or light in reduced-flashing mode. */
+export function contactArc(
+  seconds: number,
+  phase: number,
+  speed: number,
+  lamps: number,
+  reduced: boolean,
+) {
+  if (reduced || Math.abs(speed) < 1.5 || lamps < 0.25) return 0;
+  const age = (seconds + phase) % 5.37;
+  return age >= 0 && age < 0.16 ? lamps * (1 - age / 0.16) ** 2 : 0;
+}
+
+export function buildContactArc() {
+  const kit = new MeshKit();
+  for (let i = 0; i < 7; i++) {
+    const angle = i * 2.4;
+    const length = 0.13 + 0.021 * i;
+    const x = Math.cos(angle) * length,
+      z = Math.sin(angle) * length;
+    kit.beam({ x: 0, y: 0, z: 0 }, { x, y: -length * 0.48, z: z + 0.08 }, 0.014, 0.014, "#cfeaff");
+  }
+  return kit.build();
+}

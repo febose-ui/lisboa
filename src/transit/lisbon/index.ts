@@ -1,3 +1,5 @@
+import { reducedFlashing } from "../../game/photosensitivity";
+import { buildContactArc, contactArc } from "./tram-model";
 import { reflectInRiver } from "../../rendering/river-reflection";
 import { FERRY_HALF_LENGTH, FERRY_HALF_WIDTH, buildFerryGeometry } from "./ferry-model";
 import { MeshKit } from "../../world/landmarks/lisbon/kit";
@@ -52,6 +54,7 @@ export interface KinematicHost {
 
 interface Vehicle {
   readonly car: LineCar;
+  arc?: { mesh: THREE.Mesh; phase: number };
   readonly group: THREE.Group;
   ferry?: { wake: THREE.Mesh; body: THREE.Mesh; lights: THREE.Mesh };
   body?: ReturnType<KinematicHost["addKinematicBox"]>;
@@ -208,8 +211,21 @@ export function createLisbonTransit(
     service: tramService(tramPath),
     vehicles: [],
   };
-  for (const car of tram.service.cars)
-    tram.vehicles.push({ car, group: vehicleGroup(tramGeometry).group, y: 0, pitch: 0 });
+  const sparkGeometry = buildContactArc();
+  for (const car of tram.service.cars) {
+    const { group } = vehicleGroup(tramGeometry);
+    const mesh = new THREE.Mesh(sparkGeometry, materials.lights);
+    mesh.position.set(0, 5.55, 3.9);
+    mesh.visible = false;
+    group.add(mesh);
+    tram.vehicles.push({
+      car,
+      group,
+      arc: { mesh, phase: tram.vehicles.length * 1.713 },
+      y: 0,
+      pitch: 0,
+    });
+  }
 
   const gloriaPath = polylinePath(GLORIA.points);
   const gloria: Line = {
@@ -534,6 +550,18 @@ export function createLisbonTransit(
         else line.service.step(seconds, obstacles, traffic);
         for (const vehicle of line.vehicles) {
           placeVehicle(line, vehicle, focus);
+          if (vehicle.arc) {
+            const { mesh, phase } = vehicle.arc;
+            const size = contactArc(
+              surfaceSeconds,
+              phase,
+              vehicle.car.speed,
+              lamps,
+              reducedFlashing(),
+            );
+            mesh.visible = size > 0;
+            if (mesh.visible) mesh.scale.setScalar(size);
+          }
           const rung = bells.get(vehicle.car) ?? 0;
           if (vehicle.car.bells > rung) {
             bells.set(vehicle.car, vehicle.car.bells);
@@ -642,6 +670,7 @@ export function createLisbonTransit(
     dispose() {
       for (const line of linesList) for (const v of line.vehicles) v.body?.remove();
       scene.remove(root);
+      sparkGeometry.dispose();
       tramGeometry.glazing.dispose();
       wakeAssets.geometry.dispose();
       wakeAssets.foam.dispose();
