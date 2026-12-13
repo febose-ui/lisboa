@@ -1,4 +1,5 @@
 import type { Camera, Scene, WebGLRenderer } from "three";
+import type { ColourLookName } from "../game/colour-grade";
 import type { createPostPipeline } from "./lisbon-post-pipeline";
 
 export type GraphicsQuality = "ultra" | "cinematic" | "balanced" | "fast";
@@ -55,6 +56,7 @@ export function createLisbonPost(
     maxblur: 0.012,
   };
   let exposureOffset = 1;
+  let colourLook: ColourLookName = "lisboa";
 
   function configure() {
     pipeline?.setQuality(quality);
@@ -66,6 +68,7 @@ export function createLisbonPost(
         pipeline = createPostPipeline(renderer, scene, camera);
         pipeline.setDepthOfField(depthOfField);
         pipeline.setExposureOffset(exposureOffset);
+        pipeline.setColourLook(colourLook);
         configure();
       })
       .catch((error: unknown) => console.warn("Graphics passes could not load", error))
@@ -94,6 +97,10 @@ export function createLisbonPost(
     setExposureOffset(next: number) {
       exposureOffset = Math.max(0.5, Math.min(1.5, next));
       pipeline?.setExposureOffset(exposureOffset);
+    },
+    setColourLook(next: ColourLookName) {
+      colourLook = next;
+      pipeline?.setColourLook(next);
     },
     setSize(nextWidth: number, nextHeight: number) {
       width = nextWidth;

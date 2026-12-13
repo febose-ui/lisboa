@@ -1,4 +1,5 @@
 import { DEFAULT_BINDINGS, readBindings, type Bindings } from "../player/controls";
+import type { ColourLookName } from "../game/colour-grade";
 export type GameLanguage = "en" | "pt-PT";
 export type GameQuality = "ultra" | "cinematic" | "balanced" | "fast";
 
@@ -20,6 +21,7 @@ export interface GameSettings {
   readonly swapSticks: boolean;
   readonly renderScale: number;
   readonly brightness: number;
+  readonly colourLook: ColourLookName;
   readonly sensitivity: number;
   readonly deadzone: number;
   readonly invertY: boolean;
@@ -45,6 +47,7 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   swapSticks: false,
   renderScale: 1,
   brightness: 1,
+  colourLook: "lisboa",
   sensitivity: 1,
   deadzone: 0.18,
   invertY: false,
@@ -95,6 +98,13 @@ export function readPreferences(
     swapSticks: typeof value.swapSticks === "boolean" ? value.swapSticks : defaults.swapSticks,
     renderScale: finiteSetting(value.renderScale, defaults.renderScale, 0.5, 1),
     brightness: finiteSetting(value.brightness, defaults.brightness, 0.75, 1.25),
+    colourLook:
+      value.colourLook === "natural" ||
+      value.colourLook === "golden" ||
+      value.colourLook === "noir-night" ||
+      value.colourLook === "lisboa"
+        ? value.colourLook
+        : defaults.colourLook,
     sensitivity: finiteSetting(value.sensitivity, defaults.sensitivity, 0.25, 2.5),
     deadzone: finiteSetting(value.deadzone, defaults.deadzone, 0.05, 0.45),
     invertY: typeof value.invertY === "boolean" ? value.invertY : defaults.invertY,

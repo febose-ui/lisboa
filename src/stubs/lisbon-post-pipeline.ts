@@ -19,7 +19,7 @@ import type { SMAAPass } from "three/examples/jsm/postprocessing/SMAAPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 
 import type { GraphicsQuality } from "./lisbon-post";
-import { COLOUR_LOOKS } from "../game/colour-grade";
+import { COLOUR_LOOKS, type ColourLookName } from "../game/colour-grade";
 import { createEyeAdaptation } from "../game/eye-adaptation";
 import { createGradedOutput } from "../rendering/grade-output";
 import { LuminanceProbePass } from "../rendering/luminance-probe";
@@ -128,6 +128,7 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
   let pending = false;
   let disposed = false;
   let exposureOffset = 1;
+  let colourLook: ColourLookName = "lisboa";
   async function loadCinematicPasses() {
     pending = true;
     try {
@@ -180,6 +181,9 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
     setExposureOffset(next: number) {
       exposureOffset = Math.max(0.5, Math.min(1.5, next));
     },
+    setColourLook(next: ColourLookName) {
+      colourLook = next;
+    },
     setQuality(next: GraphicsQuality) {
       quality = next;
       const cinematic = next === "cinematic" || next === "ultra";
@@ -219,7 +223,7 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
         quality === "cinematic" || quality === "ultra" || night > 0.05 || wetness > 0.25;
       bloom.strength = 0.16 + 0.3 * night + 0.1 * wetness;
       bloom.threshold = 0.9 - 0.18 * night;
-      const look = COLOUR_LOOKS.lisboa;
+      const look = COLOUR_LOOKS[colourLook];
       graded.setGrade({
         ...look,
         saturation: look.saturation - 0.08 * night - 0.07 * wetness,
