@@ -391,8 +391,8 @@ Evidence, from `node tools/visual/shimmer.mjs docs/perf/r12-shimmer.json
 
 - The slow 4° pan has 69 % less second-difference shimmer with TAA, against
   SMAA (the R0 default).
-- On a still camera both modes sit below one 8-bit luma step. Std-dev is 0.115
-  for SMAA and 0.150 for TAA on a frozen world, and 0.304 and 0.248 on a live
+- On a still camera both modes sit below one 8-bit luma step. Std-dev is 0.112
+  for SMAA and 0.166 for TAA on a frozen world, and 0.321 and 0.243 on a live
   world.
 
 The brief's "≥ 50 % static reduction" therefore does not hold. SMAA is

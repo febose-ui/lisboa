@@ -513,3 +513,35 @@ a roller board, running gear and a contact arc disabled by reduced
 flashing. Isolated mesh review found an opening behind the dashboard
 and missing inboard wheel liners, both corrected. In-world timing and
 comparison remain open.
+
+### R12.1 · 2026-12-13 · Temporal anti-aliasing
+
+Commit 43e1bcf makes TAA the High and Ultra default. The reasons are in
+DECISIONS.md. Measured on Apple M4 (10 cores), Chromium 159.0.8154.6 with
+ANGLE Metal, preset High, 1920×1080 at DPR 1, using a production build of
+43e1bcf served from `.cache/dist-taa`. The only dirty tracked file was the
+board. Command:
+
+`LISBOA_ORIGIN=http://127.0.0.1:5292 node tools/visual/shimmer.mjs docs/perf/r12-shimmer.json --preset=high --aa=smaa,taa --frames=300`
+
+Results on tram-wires-chiado, 300 frames after 120 warm-up frames, in luma
+units (0–255). Host load was 7.2 during the SMAA run and 17.8 during the TAA
+run:
+
+| AA   | Edge second difference (frozen / live / pan) | Edge std-dev (frozen / live / pan) |
+| ---- | -------------------------------------------- | ---------------------------------- |
+| SMAA | 0.009 / 0.068 / 2.130                        | 0.112 / 0.321 / 31.808             |
+| TAA  | 0.096 / 0.099 / 0.661                        | 0.166 / 0.243 / 31.065             |
+
+- **Pan:** shimmer fell 69.0 %, which meets the R12 ≥ 50 % target.
+- **Still camera:** both modes are below one 8-bit step. The static ≥ 50 %
+  target is not met: TAA's frozen std-dev is 48 % above SMAA's, which is
+  deterministic on a frozen frame.
+- **Live world:** std-dev is 24 % lower with TAA.
+- **Chase:** `LISBOA_PORT=5293 node tools/visual/chase-strip.mjs .cache/chase-strip --aa=smaa,taa`
+  ran the coastal route at 74–76 km/h on the dev server. The car crops in
+  [docs/perf/r12-chase-car.jpg](docs/perf/r12-chase-car.jpg) show SMAA on the
+  left and TAA on the right. TAA shows no ghosting on the hero car: lamps,
+  mirrors and plate stay sharp.
+- **Still open for R12.1:** the post GPU time with TAA has not been measured
+  yet, and instanced crowds write no motion vectors.
