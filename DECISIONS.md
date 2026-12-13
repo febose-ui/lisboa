@@ -304,3 +304,22 @@ Individual elapsed queries on this backend cannot isolate the cost of the
 shader inside a busy command buffer. Keep independent whole-frame samples,
 retain raw interval failures, and use controlled A/B captures to test changes.
 Never divide the reported total between passes or increase the budgets to fit.
+
+### R1/R2 · Fenced pass timing and timer trust · 2026-12-13
+
+The calibration above shows that even whole-frame elapsed queries on ANGLE
+Metal include queued work from earlier in the command buffer. The High scale
+controller divided that reading by the 12.5 ms budget and drove the internal
+resolution to its 0.6 floor (1152×648), while every frame met vsync. That
+sacrificed image quality on the wrong evidence.
+
+Decision: `exclusiveGpuTiming()` marks query timing on ANGLE Metal as
+inclusive (src/rendering/gpu-timer.ts). Dynamic resolution and the Auto
+benchmark then fall back to frame pacing, as they already do without the
+extension. Budget evidence on such a backend comes from `FencedTimer`
+(src/rendering/fenced-timer.ts). In a separate 60-frame QA window after the
+frame-time sample, it drains the queue with `gl.finish()` at each pass
+boundary. It also subtracts an empty round trip. Serialising removes
+CPU/GPU overlap, so a fenced total is an upper bound on GPU work per frame.
+The gate (`trustedGpu` in tools/perf/capture-budgets.mjs) uses the fenced
+sample only when queries are inclusive. Budgets are unchanged.
