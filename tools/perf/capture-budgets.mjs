@@ -30,12 +30,36 @@ export function evaluateVisualCapture(budgets, capture) {
   const failures = [];
   if (!capture.rows?.length) failures.push("Empty capture");
   if (capture.errors?.length) failures.push(...capture.errors);
+  const views = new Map(capture.views?.map((view) => [view.name, view]) ?? []);
+  const seen = new Set();
   for (const row of capture.rows ?? []) {
+    if (seen.has(row.name)) failures.push(`${row.name}: duplicate capture`);
+    seen.add(row.name);
     const textureIssues = row.texturePolicyIssues?.length ?? 0;
     if (textureIssues > visual.texturePolicyIssues)
       failures.push(`${row.name}: ${textureIssues} texture-policy issues`);
     if (ignored.has(row.name) || row.transitional) continue;
-    if (capture.version >= 3) failures.push(...gpuFailures(row.name, preset, row.profile?.gpu));
+    if (capture.version >= 2) {
+      if (!Array.isArray(row.texturePolicyIssues))
+        failures.push(`${row.name}: missing texture audit`);
+      if (
+        !(row.elapsedMs >= 5000 && row.frames > 0) ||
+        Math.abs(row.fps - (row.frames * 1000) / row.elapsedMs) > 0.01
+      )
+        failures.push(`${row.name}: short or inconsistent frame sample`);
+      const view = views.get(row.name);
+      // A paused DOM menu retains the last canvas image. No GPU interval exists
+      // unless the game actually submitted draws during the measured window.
+      const retained =
+        view?.kind === "ui" &&
+        ["settings", "pause", "phone", "map"].includes(view.action) &&
+        row.draws === 0;
+      if (!retained) {
+        if (!(row.draws > 0 && row.triangles > 0))
+          failures.push(`${row.name}: no rendered geometry`);
+        if (capture.version >= 3) failures.push(...gpuFailures(row.name, preset, row.profile?.gpu));
+      }
+    }
     const drawCalls = captureMetric(row, "drawCallsPerFrame", "draws");
     const triangles = captureMetric(row, "trianglesPerFrame", "triangles");
     const fps = captureMetric(row, "fps");
@@ -61,6 +85,7 @@ export function evaluateVisualCapture(budgets, capture) {
     if (preset.maxFrameMs !== undefined && max > preset.maxFrameMs)
       failures.push(`${row.name}: max frame ${max} ms > ${preset.maxFrameMs} ms`);
   }
+  for (const name of views.keys()) if (!seen.has(name)) failures.push(`${name}: missing capture`);
   return { ok: failures.length === 0, failures };
 }
 
@@ -69,6 +94,12 @@ export function gpuFailures(name, preset, gpu) {
   if (!preset.gpuPassMs) return [];
   if (gpu?.status !== "ready" || !Number.isFinite(gpu.totalMs) || !gpu.frames)
     return [`${name}: GPU timing ${gpu?.status ?? "missing"}`];
+  if (
+    !gpu.passes ||
+    !Object.keys(gpu.passes).length ||
+    Object.values(gpu.passes).some((cost) => !Number.isFinite(cost) || cost < 0)
+  )
+    return [`${name}: invalid GPU intervals`];
   const failures = [];
   if (gpu.totalMs > preset.maxGpuMs)
     failures.push(`${name}: GPU ${gpu.totalMs.toFixed(2)} ms > ${preset.maxGpuMs} ms`);

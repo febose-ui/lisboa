@@ -39,33 +39,49 @@ console.log(`visual verification server port: ${port}`);
 await localGame(
   async (origin) => {
     const results = [];
+    const failures = [];
     for (const preset of presets) {
-      const captureOut = join(outRoot, preset);
-      await run(
-        process.execPath,
-        [
-          "tools/visual/capture.mjs",
-          captureOut,
-          `--preset=${preset}`,
-          `--size=${defaultCaptureSize(budgets, preset)}`,
-        ],
-        {
-          env: { ...process.env, LISBOA_ORIGIN: origin },
-        },
-      );
-      const baseline = join("docs/screenshots/rev/R0/baseline", preset);
-      if (!existsSync(baseline))
-        throw new Error(
-          `Missing blessed baseline ${baseline}; run npm run vis:bless intentionally first`,
+      try {
+        const captureOut = join(outRoot, preset);
+        await run(
+          process.execPath,
+          [
+            "tools/visual/capture.mjs",
+            captureOut,
+            `--preset=${preset}`,
+            `--size=${defaultCaptureSize(budgets, preset)}`,
+          ],
+          {
+            env: { ...process.env, LISBOA_ORIGIN: origin },
+          },
         );
-      const compareOut = join(outRoot, `${preset}-compare`);
-      await run(process.execPath, ["tools/visual/compare.mjs", baseline, captureOut, compareOut]);
-      await run(process.execPath, [
-        "tools/perf/validate-capture.mjs",
-        join(captureOut, "capture.json"),
-      ]);
-      results.push({ preset, captureOut, compareOut });
+      } catch (error) {
+        failures.push(preset + " capture " + error.message);
+        continue;
+      }
+      const baseline = join("docs/screenshots/rev/R0/baseline", preset);
+      const compareOut = join(outRoot, preset + "-compare");
+      try {
+        if (!existsSync(baseline))
+          throw new Error(
+            `Missing blessed baseline ${baseline}; run npm run vis:bless intentionally first`,
+          );
+
+        await run(process.execPath, ["tools/visual/compare.mjs", baseline, captureOut, compareOut]);
+      } catch (error) {
+        failures.push(preset + " comparison " + error.message);
+      }
+      try {
+        await run(process.execPath, [
+          "tools/perf/validate-capture.mjs",
+          join(captureOut, "capture.json"),
+        ]);
+      } catch (error) {
+        failures.push(preset + " performance " + error.message);
+      }
+      results.push({ preset, compareOut });
     }
+    if (failures.length) throw new Error(failures.join("\n"));
     console.log(`visual verification passed: ${results.map((result) => result.preset).join(", ")}`);
   },
   { dev },

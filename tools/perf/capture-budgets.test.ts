@@ -121,3 +121,34 @@ it("aggregates cascades and grade, checks the total and refuses unavailable GPU 
   ).toHaveLength(3);
   expect(gpuFailures("test", budget, { status: "unavailable" })).toHaveLength(1);
 });
+
+it("requires complete samples and only accepts a retained canvas for paused menus", () => {
+  const row = {
+    name: "map",
+    frames: 300,
+    elapsedMs: 5000,
+    fps: 60,
+    draws: 0,
+    triangles: 0,
+    texturePolicyIssues: [],
+    frameTimeMs: { p95: 16.7, p99: 16.7, max: 16.7 },
+  };
+  const report = {
+    version: 3,
+    preset: "cinematic",
+    views: [{ kind: "ui", name: "map", action: "map" }],
+    rows: [row],
+  };
+  expect(evaluateVisualCapture(budgets, report).ok).toBe(true);
+  for (const rows of [
+    [],
+    [row, row],
+    [{ ...row, elapsedMs: 4999 }],
+    [{ ...row, fps: 65 }],
+    [{ ...row, texturePolicyIssues: undefined }],
+  ])
+    expect(evaluateVisualCapture(budgets, { ...report, rows }).ok).toBe(false);
+  expect(
+    evaluateVisualCapture(budgets, { ...report, views: [{ kind: "scene", name: "map" }] }).ok,
+  ).toBe(false);
+});
