@@ -130,6 +130,7 @@ export function mountRenderDiagnostics(
               gpu.status === "unavailable" ? "profileUnavailable" : "profilePending",
             )
           : gpu.totalMs.toFixed(2) + " ms"),
+      ...(!gpu.exclusive && gpu.totalMs !== null ? [translate(locale, "profileInclusive")] : []),
       ...rows(gpu.passes),
       translate(locale, "profileDraws", { calls, triangles }),
       translate(locale, "profilePrograms", { count: programs, size: textureMB.toFixed(1) }),

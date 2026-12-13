@@ -319,8 +319,9 @@ benchmark then fall back to frame pacing, as they already do without the
 extension. Budget evidence on such a backend comes from `FencedTimer`
 (src/rendering/fenced-timer.ts). In a separate 60-frame QA window after the
 frame-time sample, it drains the queue with a one-pixel readback (Chromium implements WebGL `finish()` as a flush) at each pass
-boundary. It also subtracts an empty round trip. Serialising removes
-CPU/GPU overlap, so a fenced total is an upper bound on GPU work per frame.
+boundary. It also subtracts an empty round trip. The result sums waits at pass boundaries.
+Commands can already have executed during CPU submission, and forced flushes
+can add work. The sum is neither a bound on GPU time nor a presentation interval.
 The gate (`trustedGpu` in tools/perf/capture-budgets.mjs) uses the fenced
 sample only when queries are inclusive. Budgets are unchanged.
 

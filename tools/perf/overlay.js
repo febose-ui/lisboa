@@ -451,6 +451,7 @@
               (profile.gpu.totalMs === null
                 ? profile.gpu.status
                 : profile.gpu.totalMs.toFixed(2) + " ms"),
+            ...(profile.gpu.exclusive === false ? ["Σ ≠ GPU"] : []),
             format(profile.gpu.passes),
           ].join("\n")
         : "unavailable",
