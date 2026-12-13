@@ -1,6 +1,12 @@
 import type { GameRuntime } from "./runtime";
 import { Vector3 } from "three";
 import { accessibility } from "./accessibility";
+import {
+  CriticalVectorSpring,
+  stepCriticalAngleSpring,
+  stepCriticalSpring,
+  type CriticalSpringState,
+} from "./camera-spring";
 import type { PlayerState, Vec3 } from "../contracts";
 
 function wrapAngle(angle: number) {
@@ -110,8 +116,14 @@ export function createGameCamera(runtime: GameRuntime) {
   let carLook = 0;
   let carPitch = 0;
   let smoothedHeight: number | undefined;
-  let chaseHeading: number | undefined;
+  let chaseHeading: CriticalSpringState | undefined;
   let hasSmoothTarget = false;
+  const eyeSpring = new CriticalVectorSpring();
+  const targetSpring = new CriticalVectorSpring();
+  const lookAheadSpring: CriticalSpringState = { value: 0, velocity: 0 };
+  const fovSpring: CriticalSpringState = { value: camera.fov, velocity: 0 };
+  let previousVehicleHeading: number | undefined;
+  let manualOrbitIdle = 10;
 
   function update({
     p,
@@ -145,24 +157,44 @@ export function createGameCamera(runtime: GameRuntime) {
       height = smoothedHeight + (height - smoothedHeight) * (1 - Math.exp(-7 * frameSeconds));
     smoothedHeight = driving && smooth ? height : undefined;
     const recenter = Math.exp(-5 * frameSeconds);
-    carLook = yawStep ? Math.max(-1.6, Math.min(1.6, carLook + yawStep)) : carLook * recenter;
-    carPitch = pitchStep
-      ? Math.max(-0.65, Math.min(0.65, carPitch + pitchStep))
-      : carPitch * recenter;
+    if (yawStep) {
+      carLook = Math.max(-1.6, Math.min(1.6, carLook + yawStep));
+      manualOrbitIdle = 0;
+    } else {
+      manualOrbitIdle += frameSeconds;
+      if (manualOrbitIdle > 1.5) carLook *= recenter;
+    }
+    if (pitchStep) {
+      carPitch = Math.max(-0.65, Math.min(0.65, carPitch + pitchStep));
+      manualOrbitIdle = 0;
+    } else if (manualOrbitIdle > 1.5) carPitch *= recenter;
     const facing = lookBack ? -1 : 1;
     const ferry = play.ride?.kind === "ferry" && !aerial;
-    const desiredHeading = heading + (ferry ? 0.58 : driving && !lookBack ? carLook : 0);
+    const yawRate =
+      previousVehicleHeading === undefined || frameSeconds <= 0
+        ? 0
+        : shortestAngle(previousVehicleHeading, heading) / frameSeconds;
+    previousVehicleHeading = heading;
+    const lookAheadTarget =
+      driving && !aerial && Math.abs(yawRate) < 12
+        ? Math.max(-0.32, Math.min(0.32, yawRate * 0.18))
+        : 0;
+    stepCriticalSpring(lookAheadSpring, lookAheadTarget, 5, frameSeconds);
+    const desiredHeading =
+      heading + (ferry ? 0.58 : driving && !lookBack ? carLook + lookAheadSpring.value : 0);
     if (driving && !aerial) {
       if (chaseHeading === undefined || frames === 0 || lookBack !== lookingBack)
-        chaseHeading = desiredHeading;
-      else if (Math.abs(shortestAngle(chaseHeading, desiredHeading)) > 1.8)
-        chaseHeading = desiredHeading;
-      else chaseHeading = dampAngle(chaseHeading, desiredHeading, 6.5, frameSeconds);
+        chaseHeading = { value: desiredHeading, velocity: 0 };
+      else if (Math.abs(shortestAngle(chaseHeading.value, desiredHeading)) > 1.8)
+        chaseHeading = { value: desiredHeading, velocity: 0 };
+      else stepCriticalAngleSpring(chaseHeading, desiredHeading, 6.5, frameSeconds);
     } else chaseHeading = undefined;
-    const viewHeading = driving && !aerial ? (chaseHeading ?? desiredHeading) : desiredHeading;
+    const viewHeading =
+      driving && !aerial ? (chaseHeading?.value ?? desiredHeading) : desiredHeading;
     const forwardX = -Math.sin(viewHeading) * facing;
     const forwardZ = -Math.cos(viewHeading) * facing;
-    const speedCamera = driving && !reduced ? Math.min(1, Math.abs(speedMps) / 30) : 0;
+    const speedLinear = driving && !reduced ? Math.min(1, Math.abs(speedMps) / 30) : 0;
+    const speedCamera = speedLinear * speedLinear * (3 - 2 * speedLinear);
     // Keep the rear of a long vehicle below the horizon and bring small bikes closer.
     const extraLength = driving && play.motor ? play.motor.spec.halfExtents.z - 1.86 : 0;
     const lift = extraLength * (extraLength < 0 ? 1 : 0.66);
@@ -220,9 +252,13 @@ export function createGameCamera(runtime: GameRuntime) {
         frames === 0 ||
         lookBack !== lookingBack ||
         camera.position.distanceToSquared(cameraPosition) > 130 ** 2
-      )
+      ) {
         camera.position.copy(cameraPosition);
-      else camera.position.lerp(cameraPosition, 1 - Math.exp(-7 * frameSeconds));
+        eyeSpring.reset(cameraPosition);
+      } else {
+        if (!eyeSpring.active) eyeSpring.reset(camera.position);
+        eyeSpring.update(cameraPosition, 7, frameSeconds, camera.position);
+      }
       if (driving && !aerial) {
         vehicleCameraPivot.set(p.x, height + 1.55 + Math.max(0, lift * 0.62), p.z);
         cameraShortened =
@@ -255,24 +291,31 @@ export function createGameCamera(runtime: GameRuntime) {
         frames === 0 ||
         lookBack !== lookingBack ||
         smoothTarget.distanceToSquared(target) > 24 ** 2
-      )
+      ) {
         smoothTarget.copy(target);
-      else smoothTarget.lerp(target, 1 - Math.exp(-10 * frameSeconds));
+        targetSpring.reset(target);
+      } else {
+        if (!targetSpring.active) targetSpring.reset(smoothTarget);
+        targetSpring.update(target, 10, frameSeconds, smoothTarget);
+      }
       hasSmoothTarget = true;
       if (closeBlend && motorPose) {
         closeAim.copy(motorPose.position).lerp(smoothTarget, 1 - closeBlend);
         camera.lookAt(closeAim);
       } else camera.lookAt(smoothTarget);
     }
-    if (play.cameraOverride || panorama || indoors || (chase && walking && !aerial))
+    if (play.cameraOverride || panorama || indoors || (chase && walking && !aerial)) {
       hasSmoothTarget = false;
+      eyeSpring.clear();
+      targetSpring.clear();
+    }
     const nextFov =
       play.cameraOverride?.fov ??
       accessibility.fieldOfView +
         (!play.cameraOverride && !aerial && !panorama ? speedCamera * 5 : 0);
-    const fov = camera.fov + (nextFov - camera.fov) * (1 - Math.exp(-4 * frameSeconds));
-    if (Math.abs(fov - camera.fov) > 0.025) {
-      camera.fov = fov;
+    stepCriticalSpring(fovSpring, nextFov, 4, frameSeconds);
+    if (Math.abs(fovSpring.value - camera.fov) > 0.025) {
+      camera.fov = fovSpring.value;
       camera.updateProjectionMatrix();
     }
     lookingBack = lookBack;
