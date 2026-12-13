@@ -19,9 +19,9 @@ export interface CascadedSunOptions {
 
 export function cascadedShadowPreset(quality: string) {
   if (quality === "fast") return { cascades: 2, mapSize: 1024, distanceM: 220 };
-  if (quality === "balanced") return { cascades: 3, mapSize: 1536, distanceM: 380 };
-  if (quality === "ultra") return { cascades: 4, mapSize: 3072, distanceM: 900 };
-  return { cascades: 4, mapSize: 2048, distanceM: 650 };
+  if (quality === "balanced") return { cascades: 3, mapSize: 1280, distanceM: 380 };
+  if (quality === "ultra") return { cascades: 4, mapSize: 2048, distanceM: 900 };
+  return { cascades: 4, mapSize: 1536, distanceM: 650 };
 }
 
 function shadowedMaterials(value: unknown): Material[] {
@@ -72,6 +72,7 @@ export function createCascadedSunShadows(options: CascadedSunOptions) {
   function setupMaterial(material: Material) {
     if (configured.has(material)) return;
     configured.add(material);
+    patchedMaterials++;
     originals.set(material, material.onBeforeCompile);
     const previous = material.onBeforeCompile;
     csm.setupMaterial(material);
@@ -87,7 +88,10 @@ export function createCascadedSunShadows(options: CascadedSunOptions) {
     for (const object of options.scene.children) {
       object.traverse((child) => {
         const mesh = child as { material?: unknown };
-        for (const material of shadowedMaterials(mesh.material)) setupMaterial(material);
+        for (const material of shadowedMaterials(mesh.material)) {
+          scannedMaterials++;
+          setupMaterial(material);
+        }
       });
     }
   }
@@ -96,6 +100,8 @@ export function createCascadedSunShadows(options: CascadedSunOptions) {
   const colour = new Color();
   let frame = 0;
   let lastScan = -1;
+  let patchedMaterials = 0;
+  let scannedMaterials = 0;
   return {
     update(
       sunDirection: { x: number; y: number; z: number },
@@ -131,6 +137,51 @@ export function createCascadedSunShadows(options: CascadedSunOptions) {
     },
     get lights(): readonly DirectionalLight[] {
       return csm.lights;
+    },
+    diagnostics() {
+      return {
+        cascades: csm.cascades,
+        patchedMaterials,
+        scannedMaterials,
+        materials: (() => {
+          const seen = new Set();
+          const rows: Record<string, unknown>[] = [];
+          options.scene.traverse((child) => {
+            const mesh = child as { material?: unknown };
+            for (const material of shadowedMaterials(mesh.material)) {
+              if (seen.has(material)) continue;
+              seen.add(material);
+              rows.push({
+                name: material.name || material.type,
+                type: material.type,
+                csm: Boolean(material.defines?.USE_CSM),
+                cascades: material.defines?.CSM_CASCADES,
+                vertexColors: Boolean(material.vertexColors),
+                object: child.name || child.type,
+                castShadow: Boolean(child.castShadow),
+                receiveShadow: Boolean(child.receiveShadow),
+              });
+            }
+          });
+          return rows.slice(0, 160);
+        })(),
+        lights: csm.lights.map((light) => ({
+          intensity: light.intensity,
+          position: light.position.toArray().map((v) => +v.toFixed(2)),
+          target: light.target.position.toArray().map((v) => +v.toFixed(2)),
+          castShadow: light.castShadow,
+          autoUpdate: light.shadow.autoUpdate,
+          hasMap: Boolean(light.shadow.map),
+          camera: {
+            left: light.shadow.camera.left,
+            right: light.shadow.camera.right,
+            top: light.shadow.camera.top,
+            bottom: light.shadow.camera.bottom,
+            near: light.shadow.camera.near,
+            far: light.shadow.camera.far,
+          },
+        })),
+      };
     },
     dispose() {
       csm.remove();

@@ -13,7 +13,7 @@ export interface AntiAliasingSpec {
 export function antiAliasingSpec(mode: AntiAliasingMode): AntiAliasingSpec {
   return {
     mode,
-    samples: mode === "msaa-smaa" || mode === "taa" ? 4 : 0,
+    samples: mode === "msaa-smaa" ? 2 : mode === "taa" ? 4 : 0,
     fxaa: mode === "fxaa",
     smaa: mode === "smaa" || mode === "msaa-smaa" || mode === "taa",
     temporal: mode === "taa",
@@ -23,6 +23,5 @@ export function antiAliasingSpec(mode: AntiAliasingMode): AntiAliasingSpec {
 export function defaultAntiAliasingMode(quality: RuntimeGraphicsQuality): AntiAliasingMode {
   if (quality === "fast") return "fxaa";
   if (quality === "balanced") return "smaa";
-  if (quality === "cinematic") return "msaa-smaa";
-  return "taa";
+  return "smaa";
 }

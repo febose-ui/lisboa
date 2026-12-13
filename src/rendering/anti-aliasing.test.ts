@@ -12,7 +12,7 @@ describe("anti-aliasing quality mapping", () => {
   it("uses multisampling only for the high-quality combined modes", () => {
     expect(antiAliasingSpec("fxaa").samples).toBe(0);
     expect(antiAliasingSpec("smaa").samples).toBe(0);
-    expect(antiAliasingSpec("msaa-smaa").samples).toBe(4);
+    expect(antiAliasingSpec("msaa-smaa").samples).toBe(2);
     expect(antiAliasingSpec("taa").samples).toBe(4);
   });
 });

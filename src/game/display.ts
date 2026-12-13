@@ -126,7 +126,16 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
     manualRenderScale = settings.renderScale;
     post?.setExposureOffset(settings.brightness);
     post?.setColourLook(settings.colourLook);
-    post?.setAntiAliasing(settings.antiAliasing);
+    const urlAntiAliasing = search.get("aa");
+    post?.setAntiAliasing(
+      urlAntiAliasing === "off" ||
+        urlAntiAliasing === "fxaa" ||
+        urlAntiAliasing === "smaa" ||
+        urlAntiAliasing === "msaa-smaa" ||
+        urlAntiAliasing === "taa"
+        ? urlAntiAliasing
+        : settings.antiAliasing,
+    );
     setGraphicsQuality(settings.quality);
     resize();
     if (graphicsMode) graphicsMode.value = settings.quality;

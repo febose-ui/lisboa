@@ -25,12 +25,14 @@ describe("sun shadow cascades", () => {
     expect(snapToShadowTexel(Number.NaN, texel)).toBeNaN();
   });
 
-  it("updates near cascades every frame and distant cascades at longer cadence", () => {
-    expect(cascadeUpdateDue(13, 0, 0)).toBe(true);
-    expect(cascadeUpdateDue(13, 1, 0)).toBe(false);
-    expect(cascadeUpdateDue(14, 1, 0)).toBe(true);
+  it("updates near cascades every second frame and distant cascades less often", () => {
+    expect(cascadeUpdateDue(13, 0, 0)).toBe(false);
+    expect(cascadeUpdateDue(14, 0, 0)).toBe(true);
+    expect(cascadeUpdateDue(13, 1, 0)).toBe(true);
+    expect(cascadeUpdateDue(15, 1, 0)).toBe(false);
+    expect(cascadeUpdateDue(11, 2, 0)).toBe(true);
     expect(cascadeUpdateDue(13, 3, 0)).toBe(false);
-    expect(cascadeUpdateDue(16, 3, 0)).toBe(true);
+    expect(cascadeUpdateDue(15, 3, 0)).toBe(true);
     expect(cascadeUpdateDue(13, 3, 0.5)).toBe(true);
   });
 

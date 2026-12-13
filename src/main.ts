@@ -211,6 +211,11 @@ async function boot() {
     world.environment.sunLight.castShadow = false;
     world.environment.sunLight.intensity = 0;
   }
+  if (cascadedSun && search.has("qa"))
+    Object.defineProperty(window, "__lisboaShadows", {
+      value: cascadedSun,
+      configurable: true,
+    });
   const pressed = (code: string) => Number(keys.has(code));
   let cabView = false;
   let locationTimer = 0;

@@ -35,8 +35,9 @@ export function shadowTexelSize(frustumWidthM: number, mapSizePx: number) {
 /** Alternating cadence: near cascades update often, distant cascades amortise. */
 export function cascadeUpdateDue(frame: number, cascade: number, movedTexels: number) {
   if (movedTexels >= 0.5) return true;
-  const interval = cascade === 0 ? 1 : Math.min(8, 2 ** cascade);
-  return frame % interval === 0;
+  const interval = cascade === 0 ? 2 : Math.min(8, 2 ** (cascade + 1));
+  const phase = cascade === 0 ? 0 : cascade === 1 ? 1 : cascade === 2 ? 3 : 7;
+  return (frame - phase + interval) % interval === 0;
 }
 
 export function cascadeFadeStart(splitNear: number, splitFar: number) {
