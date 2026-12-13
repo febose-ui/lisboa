@@ -1,3 +1,4 @@
+import { ROSSIO_GLSL } from "./rossio";
 import { makeDataTexture } from "../../rendering/texture-factory";
 import * as THREE from "three";
 
@@ -21,6 +22,7 @@ export const DEFAULT_TERRAIN_PALETTE: TerrainSplatPalette = {
 export interface TerrainSplatMaterialOptions {
   /** Detail texture. A deterministic tileable one is generated when omitted. */
   readonly detailTexture?: THREE.Texture;
+  readonly settParallax?: { value: boolean };
   readonly palette?: Partial<TerrainSplatPalette>;
 }
 
@@ -137,6 +139,7 @@ const SPLAT_FRAGMENT_HEAD = `
 varying vec4 vTerrainSplat;
 varying vec3 vTerrainWorld;
 uniform sampler2D uTerrainDetail;
+uniform bool uSettParallax;
 uniform vec3 uTerrainAsphalt;
 uniform vec3 uTerrainCalcada;
 uniform vec3 uTerrainGrass;
@@ -214,6 +217,26 @@ const SPLAT_ALBEDO = `
   float sett = 0.40;
   float basalt = 0.0;
   if (terrainWeights.y > 0.01) {
+    // March through a five millimetre relief volume. Explicit gradients keep
+    // adjacent pixels on the same mip when they find different joint depths.
+    vec3 eyeRay=cameraPosition-vTerrainWorld;
+    float reliefFade=1.0-smoothstep(3.0,7.0,length(eyeRay));
+    if(uSettParallax && reliefFade>0.0 && eyeRay.y>0.0){
+      vec2 lateral=mat2(0.956,0.293,-0.293,0.956)*eyeRay.xz/max(eyeRay.y,0.27*length(eyeRay));
+      vec2 rayStep=lateral*(0.0025/8.0)*reliefFade;
+      float height=1.0;
+      float prevGap=1.0;
+      for(int layer=0;layer<=8;layer++){
+        float gap=height-textureGrad(uTerrainDetail,stoneUV,stoneDx,stoneDy).a;
+        if(gap<=0.0){
+          stoneUV+=rayStep*(-gap/max(0.0001,prevGap-gap));
+          break;
+        }
+        stoneUV-=rayStep;
+        prevGap=gap;
+        height-=0.125;
+      }
+    }
     sett = textureGrad(uTerrainDetail, stoneUV, stoneDx, stoneDy).a;
     float settsPerPixel = (abs(stoneDx.x) + abs(stoneDx.y) + abs(stoneDy.x) + abs(stoneDy.y)) * 24.0;
     float closeUp = 1.0 - smoothstep(0.3, 1.2, settsPerPixel);
@@ -249,6 +272,7 @@ const SPLAT_ALBEDO = `
       abs(fract(course + 0.5) - 0.5));
     float courseShow = smoothstep(0.25, 0.8, settsPerPixel) * (1.0 - smoothstep(0.22, 0.55, courseWidth));
     terrainCalcada *= 1.0 - 0.26 * courseJoint * courseShow;
+    ${ROSSIO_GLSL}
   }
   float dryGrass = smoothstep(0.43, 0.72, terrainMacro.x * 0.57 + terrainMeso.y * 0.43);
   float leaves = smoothstep(0.29, 0.73, terrainGrain.g);
@@ -296,7 +320,7 @@ const SPLAT_ROUGHNESS = `
     1.0
   );
   float calcadaRoughness = clamp(
-    mix(0.9, 0.6, smoothstep(0.20, 0.72, sett)) - 0.14 * basalt,
+    mix(0.9, 0.6, smoothstep(0.20, 0.72, sett)) - 0.14 * basalt - 0.105 * smoothstep(0.4,0.7,terrainWear.g)*smoothstep(0.25,0.48,sett),
     0.3,
     1.0
   );
@@ -338,6 +362,7 @@ export function createTerrainSplatMaterial(
   };
 
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.uSettParallax = options.settParallax ?? { value: false };
     shader.uniforms.uTerrainDetail = { value: detailTexture };
     shader.uniforms.uTerrainAsphalt = { value: colors.asphalt };
     shader.uniforms.uTerrainCalcada = { value: colors.calcada };

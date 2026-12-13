@@ -12,6 +12,7 @@ export type FrameRateCap = 30 | 60 | 120;
 export interface GraphicsPresetDefinition {
   readonly label: string;
   readonly localLights: number;
+  readonly settParallax: boolean;
   readonly renderScale: number;
   readonly maxDevicePixelRatio: number;
   readonly antiAliasing: AntiAliasingMode;
@@ -50,6 +51,7 @@ export const GRAPHICS_PRESETS: Readonly<
   low: {
     label: "Low",
     localLights: 0,
+    settParallax: false,
     unloadDistanceM: 850,
     lod0DistanceM: 230,
     pixelBudget: 1920 * 1080,
@@ -79,6 +81,7 @@ export const GRAPHICS_PRESETS: Readonly<
   medium: {
     label: "Medium",
     localLights: 0,
+    settParallax: false,
     unloadDistanceM: 1070,
     lod0DistanceM: 285,
     pixelBudget: 4_000_000,
@@ -108,6 +111,7 @@ export const GRAPHICS_PRESETS: Readonly<
   high: {
     label: "High",
     localLights: 64,
+    settParallax: true,
     unloadDistanceM: 1450,
     lod0DistanceM: 340,
     pixelBudget: Infinity,
@@ -137,6 +141,7 @@ export const GRAPHICS_PRESETS: Readonly<
   ultra: {
     label: "Ultra",
     localLights: 64,
+    settParallax: true,
     unloadDistanceM: 1820,
     lod0DistanceM: 390,
     pixelBudget: Infinity,

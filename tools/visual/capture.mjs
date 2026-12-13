@@ -8,11 +8,11 @@ import { chromium } from "@playwright/test";
 import { previewOrigin } from "../local-preview.mjs";
 
 const root = new URL(".", import.meta.url);
-const views = JSON.parse(await readFile(new URL("views.json", root), "utf8"));
 const positional = process.argv.slice(2).filter((arg) => !arg.startsWith("--"));
 const output = positional[0] ?? ".cache/visual/capture";
 const flag = (name, fallback) =>
   process.argv.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
+const views = JSON.parse(await readFile(flag("views", new URL("views.json", root)), "utf8"));
 const preset = flag("preset", "high");
 const budgets = JSON.parse(await readFile(new URL("../perf/budgets.json", root), "utf8"));
 const config = budgets.visualCapture.presets[preset];

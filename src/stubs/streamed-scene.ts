@@ -159,10 +159,12 @@ export async function createStreamedScene(
     ? createLisbonDetails(scene, terrain, streamer, !!streetInventory, renderer.shadowMap.enabled)
     : undefined;
   const groundDetail = real ? createTerrainDetailTexture() : undefined;
+  const settParallax = { value: GRAPHICS_PRESETS[quality].settParallax };
   const groundMaterial = createTerrainSplatMaterial(
     real
       ? {
           detailTexture: groundDetail,
+          settParallax,
           palette: {
             asphalt: "#3e4042",
             calcada: "#aaa086",
@@ -582,6 +584,7 @@ export async function createStreamedScene(
     setPreset(next: ResolvedPreset) {
       if (!real || next === quality) return;
       quality = next;
+      settParallax.value = GRAPHICS_PRESETS[next].settParallax;
       setRainDensity();
       const anisotropy = Math.min(
         GRAPHICS_PRESETS[next].textures.anisotropy,

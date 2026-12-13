@@ -1,0 +1,26 @@
+[
+  {
+    "name": "rossio-stone",
+    "kind": "scene",
+    "x": -238,
+    "z": -651,
+    "heading": 0.3,
+    "hour": 15,
+    "weather": "clear",
+    "groundAt": [-240, -650],
+    "eye": [-240, 2.4, -650],
+    "look": [-243, 0, -659]
+  },
+  {
+    "name": "rossio-overview",
+    "kind": "scene",
+    "x": -238,
+    "z": -651,
+    "heading": 0.3,
+    "hour": 15,
+    "weather": "clear",
+    "groundAt": [-240, -650],
+    "eye": [-230, 29, -615],
+    "look": [-251, 0, -687]
+  }
+]
