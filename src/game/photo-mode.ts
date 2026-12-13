@@ -45,6 +45,8 @@ interface PhotoModeOptions {
   readonly post?: PhotoPost;
   readonly weather?: WeatherControl;
   readonly captureFrame?: () => void;
+  /** Raises the render target for one capture and returns the restore callback. */
+  readonly prepareCapture?: (scale: number) => () => void;
 }
 
 function clamp(value: number, min: number, max: number) {
@@ -80,6 +82,11 @@ export function yawPitchFromLook(eye: Vec3, look: Vec3) {
 
 export function photoApertureValue(normalized: number) {
   return clamp(normalized, 0, 1) * PHOTO_CAMERA_LIMITS.maxAperture;
+}
+
+export function photoCaptureScale(value: number) {
+  if (!Number.isFinite(value)) return 1;
+  return clamp(Math.round(value * 4) / 4, 1, 1.5);
 }
 
 export function photoMoveVector(yaw: number, pitch: number, input: PhotoMovementInput): Vec3 {
@@ -119,6 +126,7 @@ export function createPhotoMode(runtime: GameRuntime, options: PhotoModeOptions 
       <label><span data-copy="focus"></span><input data-control="focus" type="range" min="2" max="160" step="1"><output data-output="focus"></output></label>
       <label><span data-copy="aperture"></span><input data-control="aperture" type="range" min="0" max="1" step="0.01"><output data-output="aperture"></output></label>
       <label><span data-copy="fov"></span><input data-control="fov" type="range" min="28" max="70" step="1"><output data-output="fov"></output></label>
+      <label><span data-copy="captureScale"></span><input data-control="captureScale" type="range" min="1" max="1.5" step="0.25"><output data-output="captureScale"></output></label>
       <div class="photo-mode-actions">
         <button type="button" data-action="capture" data-copy="capture"></button>
         <button type="button" data-action="hide" data-copy="hide"></button>
@@ -135,10 +143,12 @@ export function createPhotoMode(runtime: GameRuntime, options: PhotoModeOptions 
   const focusInput = root.querySelector<HTMLInputElement>('[data-control="focus"]')!;
   const apertureInput = root.querySelector<HTMLInputElement>('[data-control="aperture"]')!;
   const fovInput = root.querySelector<HTMLInputElement>('[data-control="fov"]')!;
+  const captureScaleInput = root.querySelector<HTMLInputElement>('[data-control="captureScale"]')!;
   const timeOutput = root.querySelector<HTMLOutputElement>('[data-output="time"]')!;
   const focusOutput = root.querySelector<HTMLOutputElement>('[data-output="focus"]')!;
   const apertureOutput = root.querySelector<HTMLOutputElement>('[data-output="aperture"]')!;
   const fovOutput = root.querySelector<HTMLOutputElement>('[data-output="fov"]')!;
+  const captureScaleOutput = root.querySelector<HTMLOutputElement>('[data-output="captureScale"]')!;
   const direction = new Vector3();
   const lookTarget = new Vector3();
   const position = new Vector3();
@@ -149,6 +159,7 @@ export function createPhotoMode(runtime: GameRuntime, options: PhotoModeOptions 
   let focusDistance = 18;
   let apertureAmount = 0.18;
   let fov = 50;
+  let captureScale = 1;
   let active = false;
   let interfaceVisible = true;
   let priorOverride: typeof play.cameraOverride;
@@ -168,6 +179,7 @@ export function createPhotoMode(runtime: GameRuntime, options: PhotoModeOptions 
       focus: ["Focus", "Foco"],
       aperture: ["Depth of field", "Profundidade de campo"],
       fov: ["Lens", "Objectiva"],
+      captureScale: ["Capture resolution", "Resolução da captura"],
       capture: ["Capture", "Capturar"],
       hide: ["Hide interface", "Ocultar interface"],
       help: [
@@ -221,6 +233,8 @@ export function createPhotoMode(runtime: GameRuntime, options: PhotoModeOptions 
     apertureOutput.value = `${Math.round(apertureAmount * 100)}%`;
     fovInput.value = String(Math.round(fov));
     fovOutput.value = `${Math.round(fov)}°`;
+    captureScaleInput.value = captureScale.toFixed(2);
+    captureScaleOutput.value = `${Math.round(captureScale * 100)}%`;
   }
 
   function setHour(hour: number) {
@@ -350,16 +364,27 @@ export function createPhotoMode(runtime: GameRuntime, options: PhotoModeOptions 
   function capture() {
     if (!active) return false;
     syncCameraOverride();
+    const restoreCaptureSize = options.prepareCapture?.(captureScale) ?? (() => {});
     options.captureFrame?.();
+    let restored = false;
+    const restore = () => {
+      if (restored) return;
+      restored = true;
+      restoreCaptureSize();
+    };
     renderer.domElement.toBlob((blob) => {
-      if (!blob) return;
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-      link.href = url;
-      link.download = `lisboa-photo-${stamp}.png`;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      try {
+        if (!blob) return;
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+        link.href = url;
+        link.download = `lisboa-photo-${stamp}.png`;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+      } finally {
+        restore();
+      }
     }, "image/png");
     status.value = tr("Photo captured", "Fotografia capturada");
     return true;
@@ -373,6 +398,10 @@ export function createPhotoMode(runtime: GameRuntime, options: PhotoModeOptions 
     else if (control.dataset.control === "aperture")
       setDepthOfField({ aperture: control.valueAsNumber });
     else if (control.dataset.control === "fov") setFov(control.valueAsNumber);
+    else if (control.dataset.control === "captureScale") {
+      captureScale = photoCaptureScale(control.valueAsNumber);
+      syncControls();
+    }
   });
   weatherInput.addEventListener("change", () => setWeather(weatherInput.value));
   root.addEventListener("click", (event) => {

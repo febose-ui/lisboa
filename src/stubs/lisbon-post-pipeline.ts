@@ -212,6 +212,7 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
     },
     setColourLook(next: ColourLookName) {
       colourLook = next;
+      graded.setLook(next);
     },
     setQuality(next: GraphicsQuality) {
       quality = next;
@@ -254,10 +255,8 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
       bloom.strength = 0.16 + 0.3 * night + 0.1 * wetness;
       bloom.threshold = 0.9 - 0.18 * night;
       const look = COLOUR_LOOKS[colourLook];
-      graded.setGrade({
-        ...look,
-        saturation: look.saturation - 0.08 * night - 0.07 * wetness,
-      });
+      const dynamicSaturation = look.saturation - 0.08 * night - 0.07 * wetness;
+      graded.setDynamicSaturationScale(dynamicSaturation / Math.max(0.001, look.saturation));
       graded.setTime(performance.now() / 1000);
       composer.readBuffer = composer.renderTarget2;
       composer.writeBuffer = composer.renderTarget1;

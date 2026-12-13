@@ -2,19 +2,24 @@ import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { Vector3 } from "three";
 import type { ColourGradeSettings } from "../game/colour-grade";
 import { COLOUR_LOOKS, type ColourLookName } from "../game/colour-grade";
+import { COLOUR_LUT_GLSL, createColourLutTexture } from "./colour-lut";
 
 export interface GradedOutput {
   readonly pass: OutputPass;
   setGrade(settings: ColourGradeSettings): void;
   setLook(name: ColourLookName): void;
+  /** Extra desaturation/saturation applied after the static LUT. 1 is neutral. */
+  setDynamicSaturationScale(scale: number): void;
   setTime(seconds: number): void;
 }
 
-/** Display-referred Lisbon grade as typed uniforms rather than baked constants. */
+/** Display-referred Lisbon grade as typed uniforms and a procedural 3D LUT. */
 export function createGradedOutput(
   initial: ColourGradeSettings = COLOUR_LOOKS.lisboa,
 ): GradedOutput {
   const pass = new OutputPass();
+  let lut = createColourLutTexture(initial);
+  let lutSettings = initial;
   const uniforms = {
     gradeSaturation: { value: 1 },
     gradeContrast: { value: 1 },
@@ -27,6 +32,10 @@ export function createGradedOutput(
     gradeGrain: { value: 0 },
     gradeChromatic: { value: 0 },
     gradeTime: { value: 0 },
+    gradeLut: { value: lut.texture },
+    gradeLutSize: { value: lut.size },
+    gradeUseLut: { value: 1 },
+    gradeDynamicSaturation: { value: 1 },
   };
   Object.assign(pass.uniforms, uniforms);
   pass.material.fragmentShader = pass.material.fragmentShader
@@ -44,13 +53,18 @@ uniform float gradeVignetteShape;
 uniform float gradeGrain;
 uniform float gradeChromatic;
 uniform float gradeTime;
+uniform sampler2D gradeLut;
+uniform float gradeLutSize;
+uniform float gradeUseLut;
+uniform float gradeDynamicSaturation;
 float lisboaGrainHash(vec2 p) {
   return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
 }
 float lisboaSmooth(float a, float b, float x) {
   float t = clamp((x - a) / (b - a), 0.0, 1.0);
   return t * t * (3.0 - 2.0 * t);
-}`,
+}
+${COLOUR_LUT_GLSL}`,
     )
     .replace(
       "gl_FragColor = texture2D( tDiffuse, vUv );",
@@ -65,16 +79,24 @@ if (gradeChromatic > 0.0) {
       /}\s*$/,
       `
 {
-  vec3 colour = gl_FragColor.rgb * gradeWhiteBalance;
-  float luma = dot(colour, vec3(0.2126, 0.7152, 0.0722));
-  float shadowWeight = 1.0 - lisboaSmooth(0.08, 0.42, luma);
-  float highlightWeight = lisboaSmooth(0.38, 0.82, luma);
-  float midWeight = max(0.0, 1.0 - shadowWeight - highlightWeight);
-  colour += gradeShadows * shadowWeight;
-  colour *= mix(vec3(1.0), gradeMidtones, midWeight);
-  colour *= mix(vec3(1.0), gradeHighlights, highlightWeight);
-  colour = mix(vec3(luma), colour, gradeSaturation);
-  colour = (colour - 0.5) * gradeContrast + 0.5;
+  vec3 colour;
+  float luma;
+  if (gradeUseLut > 0.5) {
+    colour = lisboaSampleColourLut(gradeLut, gl_FragColor.rgb, gradeLutSize);
+    luma = dot(colour, vec3(0.2126, 0.7152, 0.0722));
+    colour = mix(vec3(luma), colour, gradeDynamicSaturation);
+  } else {
+    colour = gl_FragColor.rgb * gradeWhiteBalance;
+    luma = dot(colour, vec3(0.2126, 0.7152, 0.0722));
+    float shadowWeight = 1.0 - lisboaSmooth(0.08, 0.42, luma);
+    float highlightWeight = lisboaSmooth(0.38, 0.82, luma);
+    float midWeight = max(0.0, 1.0 - shadowWeight - highlightWeight);
+    colour += gradeShadows * shadowWeight;
+    colour *= mix(vec3(1.0), gradeMidtones, midWeight);
+    colour *= mix(vec3(1.0), gradeHighlights, highlightWeight);
+    colour = mix(vec3(luma), colour, gradeSaturation * gradeDynamicSaturation);
+    colour = (colour - 0.5) * gradeContrast + 0.5;
+  }
   vec2 centred = vUv - 0.5;
   float vignetteRadius = pow(length(centred) * 1.41421356237, gradeVignetteShape);
   colour *= max(0.0, 1.0 - gradeVignetteStrength * vignetteRadius);
@@ -88,6 +110,16 @@ if (gradeChromatic > 0.0) {
     );
   pass.material.needsUpdate = true;
 
+  function replaceLut(settings: ColourGradeSettings) {
+    if (lutSettings === settings) return;
+    const next = createColourLutTexture(settings);
+    uniforms.gradeLut.value = next.texture;
+    uniforms.gradeLutSize.value = next.size;
+    lut.texture.dispose();
+    lut = next;
+    lutSettings = settings;
+  }
+
   function setGrade(settings: ColourGradeSettings) {
     uniforms.gradeSaturation.value = settings.saturation;
     uniforms.gradeContrast.value = settings.contrast;
@@ -99,6 +131,7 @@ if (gradeChromatic > 0.0) {
     uniforms.gradeVignetteShape.value = settings.vignette.shape;
     uniforms.gradeGrain.value = settings.grain;
     uniforms.gradeChromatic.value = settings.chromaticAberration;
+    replaceLut(settings);
   }
   setGrade(initial);
   return {
@@ -106,6 +139,11 @@ if (gradeChromatic > 0.0) {
     setGrade,
     setLook(name) {
       setGrade(COLOUR_LOOKS[name]);
+    },
+    setDynamicSaturationScale(scale) {
+      uniforms.gradeDynamicSaturation.value = Number.isFinite(scale)
+        ? Math.max(0, Math.min(1.4, scale))
+        : 1;
     },
     setTime(seconds) {
       uniforms.gradeTime.value = seconds;

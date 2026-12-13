@@ -120,6 +120,14 @@ export function createLisbonPost(
       height = nextHeight;
       pipeline?.setSize(width, height);
     },
+    /** Recreate composer targets after WebGL restores the underlying context. */
+    contextRestored() {
+      if (disposed) return;
+      pipeline?.dispose();
+      pipeline = undefined;
+      loading = undefined;
+      configure();
+    },
     render(night: number, wetness: number) {
       if (!pipeline) renderer.render(scene, camera);
       else pipeline.render(night, wetness);

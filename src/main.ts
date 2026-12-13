@@ -197,6 +197,7 @@ async function boot() {
           if (post) post.render(state?.night ?? 0, state?.wetness ?? 0);
           else renderer.render(scene, camera);
         },
+        prepareCapture: (scale) => display.preparePhotoCapture(scale),
       })
     : undefined;
   const cascadedSun =

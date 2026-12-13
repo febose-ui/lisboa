@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   changedPixelRatio,
   compareVisual,
+  edgeChangedPixelRatio,
   meanAbsoluteDifference,
   pearsonCorrelation,
   rgbMeanAbsoluteDifference,
@@ -61,5 +62,14 @@ describe("visual diff maths", () => {
     writeDiffImage(black, white, target, 0.5);
     expect(target.data[0]).toBe(128);
     expect(target.data[3]).toBe(255);
+  });
+
+  it("concentrates one-pixel crawl measurements on edge pixels", () => {
+    const edge = image(8, 8, (x) => (x < 4 ? [0, 0, 0] : [255, 255, 255]));
+    const shifted = image(8, 8, (x) => (x < 5 ? [0, 0, 0] : [255, 255, 255]));
+    const metric = edgeChangedPixelRatio(edge, shifted, 8);
+    expect(metric.edgePixels).toBeGreaterThan(0);
+    expect(metric.ratio).toBeGreaterThan(0);
+    expect(compareVisual(edge, shifted).edgeChangedPixelRatio).toBeCloseTo(metric.ratio);
   });
 });

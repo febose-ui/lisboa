@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { applyTexturePolicy } from "../../rendering/texture-policy";
 import type { TreeSpecies } from "./vegetation";
 
 /**
@@ -480,10 +481,7 @@ export function createTreeTexture() {
 
   const texture = new THREE.DataTexture(pixels, ATLAS, ATLAS);
   texture.name = "lisbon-tree-bark-and-leaves";
-  texture.generateMipmaps = true;
-  texture.magFilter = THREE.LinearFilter;
-  texture.minFilter = THREE.LinearMipmapLinearFilter;
-  texture.needsUpdate = true;
+  applyTexturePolicy(texture, "color", 8, false);
   return texture;
 }
 

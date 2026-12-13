@@ -212,7 +212,28 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
       shell?.displayQuality(next, true);
     });
   }
+  let pixelRatioQuery: MediaQueryList | undefined;
+  function watchDevicePixelRatio() {
+    pixelRatioQuery?.removeEventListener("change", devicePixelRatioChanged);
+    pixelRatioQuery = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+    pixelRatioQuery.addEventListener("change", devicePixelRatioChanged);
+  }
+  function devicePixelRatioChanged() {
+    resize();
+    watchDevicePixelRatio();
+  }
   window.addEventListener("resize", resize);
+  window.visualViewport?.addEventListener("resize", resize);
+  watchDevicePixelRatio();
+  renderer.domElement.addEventListener("webglcontextlost", (event) => {
+    event.preventDefault();
+    game.dataset.contextLost = "true";
+  });
+  renderer.domElement.addEventListener("webglcontextrestored", () => {
+    delete game.dataset.contextLost;
+    post?.contextRestored();
+    resize();
+  });
   resize();
 
   function adapt(frameMs: number, frames: number, paused = false) {
@@ -246,11 +267,34 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
       }
     }
   }
+  function preparePhotoCapture(scale = 1) {
+    if (!post || !postModule) return () => {};
+    const width = Math.max(1, game.clientWidth);
+    const height = Math.max(1, game.clientHeight);
+    const baseRatio = postModule.renderPixelRatio(
+      post.quality,
+      width,
+      height,
+      window.devicePixelRatio,
+      software,
+    );
+    const previousRatio = renderer.getPixelRatio();
+    const captureRatio = baseRatio * Math.max(1, Math.min(1.5, scale));
+    renderer.setPixelRatio(captureRatio);
+    post.setRenderScale(Math.max(1, Math.min(1.5, scale)));
+    post.setSize(width, height);
+    return () => {
+      renderer.setPixelRatio(previousRatio);
+      post.setRenderScale(renderScale);
+      post.setSize(width, height);
+    };
+  }
   return {
     post,
     shell,
     onboarding,
     adapt,
+    preparePhotoCapture,
     get renderScale() {
       return renderScale;
     },

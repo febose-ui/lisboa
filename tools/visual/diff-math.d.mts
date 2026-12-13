@@ -12,10 +12,21 @@ export function changedPixelRatio(
   second: RgbaImageLike,
   tolerance?: number,
 ): number;
+export function edgeMask(
+  first: RgbaImageLike,
+  second: RgbaImageLike,
+  threshold?: number,
+): Uint8Array;
+export function edgeChangedPixelRatio(
+  first: RgbaImageLike,
+  second: RgbaImageLike,
+  tolerance?: number,
+  edgeThreshold?: number,
+): { ratio: number; edgePixels: number; changedEdgePixels: number };
 export function compareVisual(
   first: RgbaImageLike,
   second: RgbaImageLike,
-  options?: { changedTolerance?: number },
+  options?: { changedTolerance?: number; edgeThreshold?: number },
 ): {
   width: number;
   height: number;
@@ -23,6 +34,9 @@ export function compareVisual(
   lumaMeanAbsDifference: number;
   rgbMeanAbsDifference: number;
   changedPixelRatio: number;
+  edgeChangedPixelRatio: number;
+  edgePixels: number;
+  changedEdgePixels: number;
   changedTolerance: number;
 };
 export function writeDiffImage(

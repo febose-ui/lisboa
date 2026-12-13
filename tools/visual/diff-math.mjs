@@ -73,6 +73,57 @@ export function changedPixelRatio(first, second, tolerance = 8) {
   return pixels ? changed / pixels : 0;
 }
 
+/** Union mask of high-frequency luma edges in either image. */
+export function edgeMask(first, second, threshold = 18) {
+  if (first.width !== second.width || first.height !== second.height)
+    throw new Error("Images must match in size");
+  const firstLuma = lumaSamples(first);
+  const secondLuma = lumaSamples(second);
+  const { width, height } = first;
+  const mask = new Uint8Array(width * height);
+  const mark = (samples) => {
+    for (let y = 1; y < height - 1; y++) {
+      for (let x = 1; x < width - 1; x++) {
+        const index = y * width + x;
+        const gx =
+          samples[index + 1] -
+          samples[index - 1] +
+          0.5 * (samples[index + width + 1] - samples[index + width - 1]) +
+          0.5 * (samples[index - width + 1] - samples[index - width - 1]);
+        const gy =
+          samples[index + width] -
+          samples[index - width] +
+          0.5 * (samples[index + width + 1] - samples[index - width + 1]) +
+          0.5 * (samples[index + width - 1] - samples[index - width - 1]);
+        if (Math.hypot(gx, gy) >= threshold) mask[index] = 1;
+      }
+    }
+  };
+  mark(firstLuma);
+  mark(secondLuma);
+  return mask;
+}
+
+/** Fraction of high-frequency edge pixels whose colour changed beyond tolerance. */
+export function edgeChangedPixelRatio(first, second, tolerance = 8, edgeThreshold = 18) {
+  if (first.data.length !== second.data.length) throw new Error("Images must have the same size");
+  const mask = edgeMask(first, second, edgeThreshold);
+  let edges = 0;
+  let changed = 0;
+  for (let index = 0; index < mask.length; index++) {
+    if (!mask[index]) continue;
+    edges++;
+    const pixel = index * 4;
+    const delta = Math.max(
+      Math.abs(first.data[pixel] - second.data[pixel]),
+      Math.abs(first.data[pixel + 1] - second.data[pixel + 1]),
+      Math.abs(first.data[pixel + 2] - second.data[pixel + 2]),
+    );
+    if (delta > tolerance) changed++;
+  }
+  return { ratio: edges ? changed / edges : 0, edgePixels: edges, changedEdgePixels: changed };
+}
+
 export function compareVisual(first, second, options = {}) {
   if (first.width !== second.width || first.height !== second.height)
     throw new Error(
@@ -81,6 +132,7 @@ export function compareVisual(first, second, options = {}) {
   const firstLuma = lumaSamples(first);
   const secondLuma = lumaSamples(second);
   const tolerance = options.changedTolerance ?? 8;
+  const edgeChange = edgeChangedPixelRatio(first, second, tolerance, options.edgeThreshold ?? 18);
   return {
     width: first.width,
     height: first.height,
@@ -88,6 +140,9 @@ export function compareVisual(first, second, options = {}) {
     lumaMeanAbsDifference: meanAbsoluteDifference(firstLuma, secondLuma),
     rgbMeanAbsDifference: rgbMeanAbsoluteDifference(first, second),
     changedPixelRatio: changedPixelRatio(first, second, tolerance),
+    edgeChangedPixelRatio: edgeChange.ratio,
+    edgePixels: edgeChange.edgePixels,
+    changedEdgePixels: edgeChange.changedEdgePixels,
     changedTolerance: tolerance,
   };
 }

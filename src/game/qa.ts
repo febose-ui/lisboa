@@ -2,6 +2,7 @@ import type { GameRuntime } from "./runtime";
 import type { Vec3 } from "../contracts";
 import { Frustum, Matrix4, type Object3D, Raycaster, Vector2, Vector3 } from "three";
 import { groundLanding } from "./ground-landing";
+import { inspectSceneTexturePolicy } from "../rendering/texture-policy";
 import type { createRecovery } from "./recovery";
 import type { createTravel } from "./travel";
 import type { createVehicleInteraction } from "./vehicle-interaction";
@@ -104,6 +105,10 @@ export function installQA(
         programs: renderer.info.programs?.length ?? 0,
         render: { ...renderer.info.render },
       };
+    },
+    /** Colour-space and mipmap policy violations across material texture slots. */
+    texturePolicyIssues() {
+      return inspectSceneTexturePolicy(scene);
     },
     /** Freezes or resumes simulation, clock, crowd and traffic motion for deterministic captures. */
     freeze(frozen = true) {

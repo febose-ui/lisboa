@@ -3,6 +3,7 @@ import {
   PHOTO_CAMERA_LIMITS,
   photoApertureValue,
   photoDirection,
+  photoCaptureScale,
   photoMoveVector,
   yawPitchFromLook,
 } from "./photo-mode";
@@ -75,6 +76,13 @@ describe("photo mode camera math", () => {
     expect(photoApertureValue(2)).toBe(PHOTO_CAMERA_LIMITS.maxAperture);
     expect(photoApertureValue(-1)).toBe(0);
     expect(photoApertureValue(0.5)).toBeCloseTo(PHOTO_CAMERA_LIMITS.maxAperture / 2, 10);
+  });
+
+  it("quantizes photo capture supersampling to safe 25-percent steps", () => {
+    expect(photoCaptureScale(0.8)).toBe(1);
+    expect(photoCaptureScale(1.26)).toBe(1.25);
+    expect(photoCaptureScale(2)).toBe(1.5);
+    expect(photoCaptureScale(Number.NaN)).toBe(1);
   });
 });
 
