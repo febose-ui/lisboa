@@ -9,18 +9,7 @@ import type {
 } from "../contracts";
 import { roadProfile } from "../world/roads";
 
-function inside({ x, z }: Vec2, ring: readonly Vec2[]) {
-  let contained = false;
-  let b = ring.at(-1);
-  if (!b) return false;
-  for (const a of ring) {
-    if (a.z > z !== b.z > z && x < a.x + ((z - a.z) * (b.x - a.x)) / (b.z - a.z)) {
-      contained = !contained;
-    }
-    b = a;
-  }
-  return contained;
-}
+import { inside, indexFootprints } from "../world/navigation/footprint-index";
 
 interface WalkEndpoint {
   readonly road: RoadEdge;
@@ -48,27 +37,13 @@ function extendSidewalks(
   const degree = new Map<string, number>();
   const corners = new Map<string, WalkEndpoint[]>();
   const crossingMarks = chunk.props.filter(({ tags }) => tags.highway === "crossing");
-  const occupied = chunk.buildings.map(({ footprint }) => ({
-    footprint,
-    minX: Math.min(...footprint.outer.map((p) => p.x)),
-    minZ: Math.min(...footprint.outer.map((p) => p.z)),
-    maxX: Math.max(...footprint.outer.map((p) => p.x)),
-    maxZ: Math.max(...footprint.outer.map((p) => p.z)),
-  }));
+  const occupied = indexFootprints(chunk.buildings);
   const checked = new Map<string, boolean>();
   function clear(point: Vec2) {
     const key = `${point.x.toFixed(2)},${point.z.toFixed(2)}`;
     const cached = checked.get(key);
     if (cached !== undefined) return cached;
-    const free = !occupied.some(
-      ({ minX, minZ, maxX, maxZ, footprint }) =>
-        point.x >= minX &&
-        point.x <= maxX &&
-        point.z >= minZ &&
-        point.z <= maxZ &&
-        inside(point, footprint.outer) &&
-        !footprint.holes.some((ring) => inside(point, ring)),
-    );
+    const free = !occupied(point);
     checked.set(key, free);
     return free;
   }
