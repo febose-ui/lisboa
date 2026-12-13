@@ -671,7 +671,7 @@ async function boot() {
     interiors?.step(frameSeconds, daylightNow);
     const lamps = Math.min(1, Math.max(weatherCycle.visibilityLights(), (0.5 - daylightNow) / 0.3));
     motors?.setVehicleEnvironment(scene.environment);
-    motors?.setVehicleReflections(0.12 + 0.88 * daylightNow);
+    motors?.setVehicleReflections(0.12 + 0.88 * daylightNow, world?.environment?.state.wetness);
     const headlamps =
       play.headlampMode === "on" ? 1 : play.headlampMode === "off" || !driving ? 0 : lamps;
     const lighting = world?.lighting;

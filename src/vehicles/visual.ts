@@ -1,3 +1,4 @@
+import { buildCompact } from "./compact";
 import * as THREE from "three";
 import { beaconIntensity } from "./beacon";
 import type { Vec3, VehicleType } from "../contracts";
@@ -42,6 +43,7 @@ export interface VehicleVisual {
  */
 let reflectionEnvironment: THREE.Texture | null = null;
 let reflectionIntensity = 1;
+const paintWetness = { value: 0 };
 let applyStreetLights: ((material: THREE.Material) => void) | undefined;
 export function setVehicleLighting(apply: typeof applyStreetLights) {
   applyStreetLights = apply;
@@ -57,7 +59,8 @@ export function setVehicleEnvironment(texture: THREE.Texture | null): void {
   }
 }
 
-export function setVehicleReflections(intensity: number): void {
+export function setVehicleReflections(intensity: number, wetness = 0): void {
+  paintWetness.value = wetness;
   reflectionIntensity = intensity;
   for (const material of reflectiveMaterials) {
     material.envMapIntensity = intensity * ((material.userData.envScale as number) ?? 1);
@@ -75,6 +78,7 @@ function reflective<T extends THREE.MeshStandardMaterial>(material: T, scale = 1
 }
 
 export interface VehicleVisualOptions {
+  readonly privateCompact?: boolean;
   /** Stable traffic identity. Unspecified leaves the player's original colour alone. */
   readonly appearanceId?: string;
   /** Restore a stored private saloon without relying on the original spawn ID. */
@@ -110,6 +114,7 @@ const warmBounce = new THREE.Color("#ffd697");
  * breaks into small stone-chip speckles, without a texture asset. */
 function addPaintWear(material: THREE.MeshPhysicalMaterial) {
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.paintWetness = paintWetness;
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vCarPaintPosition;")
       .replace(
@@ -117,7 +122,10 @@ function addPaintWear(material: THREE.MeshPhysicalMaterial) {
         "#include <begin_vertex>\nvCarPaintPosition = transformed;",
       );
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vCarPaintPosition;")
+      .replace(
+        "#include <common>",
+        "#include <common>\nuniform float paintWetness;\nvarying vec3 vCarPaintPosition;",
+      )
       .replace(
         "#include <color_fragment>",
         `#include <color_fragment>
@@ -126,10 +134,32 @@ function addPaintWear(material: THREE.MeshPhysicalMaterial) {
         float roadFilm = 1.0 - smoothstep(-0.48, 0.18, vCarPaintPosition.y);
         float chips = step(0.91, paintNoise) * roadFilm;
         diffuseColor.rgb *= 1.0 - roadFilm * (0.035 + 0.045 * paintNoise);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.19, 0.17, 0.145), chips * 0.1);`,
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.19, 0.17, 0.145), chips * 0.1);
+        diffuseColor.rgb *= 1.0 - 0.13 * paintWetness;`,
+      )
+      .replace(
+        "#include <roughnessmap_fragment>",
+        `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, 0.16, paintWetness);
+        roughnessFactor += 0.09 * roadFilm * paintNoise;`,
+      )
+      .replace(
+        "#include <clearcoat_normal_fragment_maps>",
+        `#include <clearcoat_normal_fragment_maps>
+        #ifdef USE_CLEARCOAT
+          // Filter fine flakes and shallow lacquer undulations by their pixel footprint.
+          float paintPixel=length(fwidth(vCarPaintPosition));
+          float flakeFade=1.0-smoothstep(0.001,0.004,paintPixel);
+          float peelFade=1.0-smoothstep(0.003,0.013,paintPixel);
+          vec3 flakeCell=floor(vCarPaintPosition*285.);
+          vec3 flakes=fract((flakeCell*0.1031+flakeCell.yzx*0.317)*dot(fract(flakeCell*.1031),vec3(19.2,33.3,12.7)))-.5;
+          vec3 peel=sin(vCarPaintPosition.zxy*406.+sin(vCarPaintPosition.yzx*257.));
+          vec3 grain=mat3(viewMatrix)*(flakes*.036*flakeFade+peel*.006*peelFade);
+          clearcoatNormal=normalize(clearcoatNormal+grain*(1.-paintWetness*.68));
+        #endif`,
       );
   };
-  material.customProgramCacheKey = () => "lisboa-car-paint-wear-v1";
+  material.customProgramCacheKey = () => "lisboa-car-paint-wear-v2";
 }
 
 function makePaint(spec: VehicleSpec): Paint {
@@ -279,7 +309,12 @@ function addRider(
   }
 }
 
-function makeWheel(wheel: VehicleWheelSpec, spec: VehicleSpec, paint: Paint): VehicleVisualWheel {
+function makeWheel(
+  wheel: VehicleWheelSpec,
+  spec: VehicleSpec,
+  paint: Paint,
+  detailed = false,
+): VehicleVisualWheel {
   const pivot = new THREE.Group();
   pivot.position.set(wheel.x, wheel.y - spec.suspension.restLength, wheel.z);
   const spin = new THREE.Group();
@@ -306,7 +341,7 @@ function makeWheel(wheel: VehicleWheelSpec, spec: VehicleSpec, paint: Paint): Ve
         new THREE.Vector2(r * 0.98, half * 0.86),
         new THREE.Vector2(r * 0.55, half),
       ],
-      18,
+      detailed ? 48 : 18,
     );
     casing.rotateZ(Math.PI / 2);
     spin.add(new THREE.Mesh(casing, paint.tire));
@@ -326,21 +361,53 @@ function makeWheel(wheel: VehicleWheelSpec, spec: VehicleSpec, paint: Paint): Ve
     spin.add(sidewall);
   }
   const faceX = outer * width * 0.5;
-  // Ventilated brake disc and fixed caliper sit in the pivot rather than the
-  // spinning group: they remain visible through the open rim without spinning
-  // the caliper around the axle.
+  if (detailed) {
+    for (const ratio of [0.672, 0.884, 0.934]) {
+      const band = new THREE.Mesh(
+        new THREE.TorusGeometry(wheel.radius * ratio, 0.0035, 4, 48),
+        paint.tire,
+      );
+      band.position.x = outer * (width * 0.5 - (ratio - 0.55) * 0.039);
+      band.rotation.y = Math.PI / 2;
+      spin.add(band);
+    }
+    for (let i = 0; i < 48; i++) {
+      const angle = (Math.PI * i) / 24;
+      for (const side of [-1, 1]) {
+        const tread = new THREE.Mesh(new THREE.BoxGeometry(0.091, 0.009, 0.023), paint.tire);
+        tread.rotation.order = "XYZ";
+        tread.rotation.x = angle;
+        tread.rotation.y = side * 0.28;
+        tread.position.set(
+          side * 0.053,
+          Math.cos(angle) * wheel.radius * 1.012,
+          Math.sin(angle) * wheel.radius * 1.012,
+        );
+        spin.add(tread);
+      }
+    }
+  }
+  // The disc spins with the wheel. The caliper follows steering only.
   if (enclosed) {
-    const rotor = new THREE.Mesh(new THREE.CircleGeometry(wheel.radius * 0.38, 20), paint.hub);
+    const rotor = new THREE.Mesh(
+      new THREE.CircleGeometry(wheel.radius * (detailed ? 0.438 : 0.38), detailed ? 40 : 20),
+      detailed ? paint.chrome : paint.hub,
+    );
     rotor.rotation.y = (outer * Math.PI) / 2;
     rotor.position.x = outer * (width * 0.23 + 0.013);
-    pivot.add(rotor);
-    const caliper = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.105, 0.07), paint.taillight);
+    spin.add(rotor);
+    const caliper = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.105, 0.07), paint.trim);
     caliper.position.set(outer * width * 0.29, wheel.radius * 0.12, wheel.radius * 0.19);
     caliper.rotation.x = -0.32;
     pivot.add(caliper);
   }
   const rimRing = new THREE.Mesh(
-    new THREE.TorusGeometry(wheel.radius * 0.54, wheel.radius * 0.065, 4, 12),
+    new THREE.TorusGeometry(
+      wheel.radius * 0.54,
+      wheel.radius * 0.065,
+      detailed ? 8 : 4,
+      detailed ? 48 : 12,
+    ),
     paint.hub,
   );
   rimRing.rotation.y = Math.PI / 2;
@@ -389,6 +456,12 @@ export function createVehicleVisual(
   const group = new THREE.Group();
   group.name = `vehicle-${type}`;
   const paint = makePaint(spec);
+  const detailed = Boolean(options.privateCompact && type === "hatchback" && !options.sedan);
+  if (detailed) {
+    paint.glass.opacity = 0.34;
+    paint.body.metalness = 0.34;
+    paint.body.roughness = 0.28;
+  }
   const appearance =
     type === "hatchback" && options.appearanceId
       ? compactAppearance(options.appearanceId)
@@ -461,7 +534,7 @@ export function createVehicleVisual(
             : type === "hatchback"
               ? "hatchback"
               : "sedan";
-    body = buildSculptedBody(spec, style, paint);
+    body = detailed ? buildCompact(spec, paint) : buildSculptedBody(spec, style, paint);
     group.add(body.group);
     if (type === "taxi") addTaxiSign(body, paint);
     if (type === "police") beacon = addPoliceBar(body, paint, spec);
@@ -475,7 +548,7 @@ export function createVehicleVisual(
     if (body.cabin) body.cabin.visible = options.driver ?? false;
   }
   const wheels = spec.wheels.map((wheel) => {
-    const visual = makeWheel(wheel, spec, paint);
+    const visual = makeWheel(wheel, spec, paint, detailed);
     group.add(visual.pivot);
     return visual;
   });

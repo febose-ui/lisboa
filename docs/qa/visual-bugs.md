@@ -205,3 +205,11 @@ Ultra tram-28e-close at d9f7b7c shows a blank solid windscreen, rectangular
 headlight, hidden destination panel, slab sides and a largely invisible
 undercarriage. A roof pole runs through a gap in the skyline. Keep the
 track, bell, service, camera and boarding behaviour unchanged for comparison.
+
+### R11.1–3 · 2026-12-13 · Ultra car close-ups
+
+At d9f7b7c the hatchback side is nearly flat between angular wheel wells.
+A painted horizontal surface runs right through the cabin, hiding the seats
+and steering column. The back window looks opaque in rain. The tyre and
+outer rim are visibly polygonal and a red brake part uses the tail light
+material. Review the same exterior, wheel, cabin and rain cameras after edits.

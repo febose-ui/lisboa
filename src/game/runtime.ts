@@ -209,6 +209,7 @@ export async function createRuntime(options: BootOptions) {
   const starterVisual = motors?.createVehicleVisual(vehicleOptions.type, {
     castShadow: !software,
     sedan: previewModel === "sedan",
+    privateCompact: true,
   });
   const motorVisual = starterVisual;
   /** Vehicles the game owns besides traffic: the starter and the hire ranks (R7 C11). */
