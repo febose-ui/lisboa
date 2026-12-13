@@ -1,6 +1,7 @@
 // Build, capture the committed fixed views on every preset, and enforce the blessed baselines.
 //   npm run verify:visual            # production preview
 //   node tools/visual/verify.mjs --dev --skip-build
+//   node tools/visual/verify.mjs --baseline=.cache/blessed/current
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
@@ -20,6 +21,8 @@ const presets = (
   .split(",")
   .filter(Boolean);
 const budgets = JSON.parse(await readFile("tools/perf/budgets.json", "utf8"));
+const baselineRoot =
+  args.find((arg) => arg.startsWith("--baseline="))?.slice(11) ?? ".cache/blessed/current";
 
 function run(command, commandArgs, options = {}) {
   return new Promise((resolve, reject) => {
@@ -59,7 +62,11 @@ await localGame(
         failures.push(preset + " capture " + error.message);
         continue;
       }
-      const baseline = join(".cache/blessed/r0", preset);
+      const currentBaseline = join(baselineRoot, preset);
+      const originalBaseline = join(".cache/blessed/r0", preset);
+      const baseline = existsSync(join(currentBaseline, "capture.json"))
+        ? currentBaseline
+        : originalBaseline;
       const compareOut = join(outRoot, preset + "-compare");
       try {
         if (!existsSync(baseline))
@@ -79,7 +86,7 @@ await localGame(
       } catch (error) {
         failures.push(preset + " performance " + error.message);
       }
-      results.push({ preset, compareOut });
+      results.push({ preset, compareOut, baseline });
     }
     if (failures.length) throw new Error(failures.join("\n"));
     console.log(`visual verification passed: ${results.map((result) => result.preset).join(", ")}`);
