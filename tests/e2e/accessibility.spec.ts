@@ -157,7 +157,7 @@ test.describe("accessibility", () => {
     const errors = watchErrors(page);
     await page.goto("/?qa=1&gfx=low&daySeconds=86400&traffic=0");
     await page.waitForFunction(
-      () => document.querySelector("#game")?.dataset.screen === "title",
+      () => document.querySelector<HTMLElement>("#game")?.dataset.screen === "title",
       null,
       {
         timeout: 120_000,
@@ -173,9 +173,13 @@ test.describe("accessibility", () => {
     // Start, then pause with Escape and walk the pause menu.
     await page.locator('[data-action="new"]:visible').focus();
     await page.keyboard.press("Enter");
-    await page.waitForFunction(() => document.querySelector("#game")?.dataset.screen === "play");
+    await page.waitForFunction(
+      () => document.querySelector<HTMLElement>("#game")?.dataset.screen === "play",
+    );
     await page.keyboard.press("Escape");
-    await page.waitForFunction(() => document.querySelector("#game")?.dataset.screen === "pause");
+    await page.waitForFunction(
+      () => document.querySelector<HTMLElement>("#game")?.dataset.screen === "pause",
+    );
     const pause = await audit(page, MENU);
     expect(pause.contrast, "pause contrast").toEqual([]);
     expect(pause.unnamed, "pause names").toEqual([]);
@@ -185,7 +189,7 @@ test.describe("accessibility", () => {
     await page.locator('[data-action="settings"]:visible').focus();
     await page.keyboard.press("Enter");
     await page.waitForFunction(
-      () => document.querySelector("#game")?.dataset.screen === "settings",
+      () => document.querySelector<HTMLElement>("#game")?.dataset.screen === "settings",
     );
     const tabs = await page
       .locator("[data-tab]")

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { PolygonFootprint, TerrainSampler } from "../../contracts";
 import {
+  BUILDING_TYPE_HEIGHTS,
   DISTRICT_PROFILES,
+  UPHILL_HEIGHT_SHARE,
   classifyDistrict,
   parseLengthTag,
   parseLevelsTag,
@@ -101,7 +103,33 @@ describe("building heights", () => {
       { sampler: sloped, foundationDepth: 0.5 },
     );
     expect(resolved.groundY).toBeCloseTo(10, 6);
+    expect(resolved.uphillY).toBeCloseTo(20, 6);
     expect(resolved.baseY).toBeCloseTo(9.5, 6);
+    // A 10 m fall across the footprint would bury half the uphill frontage;
+    // three quarters of the height stays above the high side instead.
+    expect(resolved.topY).toBeCloseTo(20 + 20 * UPHILL_HEIGHT_SHARE, 6);
+  });
+
+  it("gives untagged churches a nave height instead of a district block", () => {
+    const flat = fakeSampler(() => 0);
+    const church = resolveBuildingHeight(
+      { footprint: rect(0, 0, 40, 20), tags: { building: "church" } },
+      { sampler: flat },
+    );
+    expect(church.topY).toBeCloseTo(BUILDING_TYPE_HEIGHTS.church!, 6);
+    const tagged = resolveBuildingHeight(
+      { footprint: rect(0, 0, 40, 20), tags: { building: "church", "building:levels": "2" } },
+      { sampler: flat },
+    );
+    expect(tagged.source).toBe("levels");
+  });
+
+  it("keeps the tagged height on gentle slopes", () => {
+    const gentle = fakeSampler((x) => 10 + x / 100);
+    const resolved = resolveBuildingHeight(
+      { footprint: rect(0, 0, 100, 50), tags: { height: "20" } },
+      { sampler: gentle },
+    );
     expect(resolved.topY).toBeCloseTo(30, 6);
   });
 
