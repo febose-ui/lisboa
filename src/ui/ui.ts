@@ -1,4 +1,10 @@
-import { fitScale, clampCenter, niceScaleDistance, worldPoint } from "./map/viewport";
+import {
+  createMapScale,
+  fitScale,
+  clampCenter,
+  niceScaleDistance,
+  worldPoint,
+} from "./map/viewport";
 import { mapGestures } from "./map/interaction";
 import { navigationRadius } from "./minimap/navigation";
 import { gameplayCode, controlHints, keyName } from "../player/controls";
@@ -247,8 +253,7 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
   let destroyed = false;
   let frameHandle = 0;
   let viewCenter: Vec2 = { x: 0, z: 0 };
-  let viewScale = 1;
-  let viewInitialized = false;
+  const zoom = createMapScale(painter.bounds);
   let disconnectResize: (() => void) | null = null;
 
   const diagnosticsElement =
@@ -856,8 +861,7 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
       x: (painter.bounds.minX + painter.bounds.maxX) / 2,
       z: (painter.bounds.minZ + painter.bounds.maxZ) / 2,
     };
-    viewScale = fitScale(painter.bounds, Math.max(40, w), Math.max(40, h));
-    viewInitialized = true;
+    zoom.resize(w, h, true);
     scheduleDraw();
   }
 
@@ -869,19 +873,19 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
     const sy = y ?? height / 2;
     const minScale = fitScale(painter.bounds, width, height) * 0.72;
     const maxScale = fitScale(painter.bounds, width, height) * 16;
-    const nextScale = clamp(viewScale * factor, minScale, maxScale);
-    const anchor = worldPoint(viewCenter, viewScale, sx, sy, width, height);
+    const nextScale = clamp(zoom.value * factor, minScale, maxScale);
+    const anchor = worldPoint(viewCenter, zoom.value, sx, sy, width, height);
     viewCenter = clampCenter(painter.bounds, {
       x: anchor.x - (sx - width / 2) / nextScale,
       z: anchor.z - (sy - height / 2) / nextScale,
     });
-    viewScale = nextScale;
+    zoom.value = nextScale;
     scheduleDraw();
   }
 
   function updateScaleBar(): void {
-    const metres = niceScaleDistance(viewScale);
-    scaleLine.style.width = `${Math.max(16, Math.round(metres * viewScale))}px`;
+    const metres = niceScaleDistance(zoom.value);
+    scaleLine.style.width = `${Math.max(16, Math.round(metres * zoom.value))}px`;
     scaleText.textContent = formatDistance(metres, locale);
   }
 
@@ -919,12 +923,13 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
     const width = Math.round(mapCanvas.clientWidth);
     const height = Math.round(mapCanvas.clientHeight);
     if (width < 2 || height < 2) return;
-    if (!viewInitialized) resetView(width, height);
+    if (!zoom.ready) resetView(width, height);
+    else zoom.resize(width, height);
     painter.draw(mapCanvas, {
       mode: "full",
       theme: themeForVision(MAP_THEMES[settings.theme]),
       center: viewCenter,
-      scale: viewScale,
+      scale: zoom.value,
       rotation: 0,
       width,
       height,
@@ -938,8 +943,8 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
     const mission = isMissionRoute(available) ? undefined : available;
     missionPin.hidden = !mission;
     if (mission) {
-      const x = width / 2 + (mission.position.x - viewCenter.x) * viewScale;
-      const y = height / 2 + (mission.position.z - viewCenter.z) * viewScale;
+      const x = width / 2 + (mission.position.x - viewCenter.x) * zoom.value;
+      const y = height / 2 + (mission.position.z - viewCenter.z) * zoom.value;
       missionPin.hidden = x < 0 || y < 0 || x > width || y > height;
       missionPin.style.left = x + "px";
       missionPin.style.top = y + "px";
@@ -978,7 +983,7 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
       sheet = null;
       renderSheet();
       requestAnimationFrame(() => {
-        if (!viewInitialized) resetView();
+        if (!zoom.ready) resetView();
         mapPanel.focus({ preventScroll: true });
         scheduleDraw();
       });
@@ -1095,7 +1100,7 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
           maxZ = Math.max(maxZ, point.z);
         }
         viewCenter = { x: (minX + maxX) / 2, z: (minZ + maxZ) / 2 };
-        viewScale = Math.min(
+        zoom.value = Math.min(
           fitScale(painter.bounds, width, height) * 16,
           (width * 0.78) / Math.max(1, maxX - minX),
           (height * 0.7) / Math.max(1, maxZ - minZ),
@@ -1220,14 +1225,14 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
     mapCanvas,
     (dx, dy) => {
       viewCenter = clampCenter(painter.bounds, {
-        x: viewCenter.x - dx / viewScale,
-        z: viewCenter.z - dy / viewScale,
+        x: viewCenter.x - dx / zoom.value,
+        z: viewCenter.z - dy / zoom.value,
       });
       scheduleDraw();
     },
     (x, y) => {
       const rect = mapCanvas.getBoundingClientRect();
-      planTo(worldPoint(viewCenter, viewScale, x, y, rect.width, rect.height));
+      planTo(worldPoint(viewCenter, zoom.value, x, y, rect.width, rect.height));
     },
   );
 

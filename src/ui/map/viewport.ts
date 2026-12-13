@@ -45,3 +45,20 @@ export function coast(velocity: Vec2, seconds: number) {
     velocity: { x: velocity.x * decay, z: velocity.z * decay },
   };
 }
+
+/** Preserve zoom relative to the whole-city fit across viewport changes. */
+export function createMapScale(bounds: BoundsXZ) {
+  let fit = 0;
+  return {
+    value: 1,
+    get ready() {
+      return fit > 0;
+    },
+    resize(width: number, height: number, reset = false) {
+      const next = fitScale(bounds, Math.max(40, width), Math.max(40, height));
+      if (reset || !fit) this.value = next;
+      else if (next !== fit) this.value *= next / fit;
+      fit = next;
+    },
+  };
+}

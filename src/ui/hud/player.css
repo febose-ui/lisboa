@@ -281,3 +281,18 @@ body:has(.lisboa-live-map[data-map="open"]) .drive-hud {
     outline: 2px solid CanvasText;
   }
 }
+
+@media (max-height: 480px) and (min-width: 741px) {
+  #game .chapter-prompt:not([hidden]) {
+    bottom: calc(var(--lb-safe-bottom) + 6.5rem);
+  }
+  .lisboa-live-map .lisboa-map-head {
+    flex-direction: row;
+    align-items: center;
+    padding-block: 0.4rem;
+  }
+  .lisboa-live-map .lisboa-map-foot {
+    padding-block: 0.4rem;
+    gap: 0.45rem;
+  }
+}

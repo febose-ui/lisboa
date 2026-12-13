@@ -52,7 +52,12 @@ export default defineConfig({
     trace: { mode: "retain-on-failure", screenshots: false },
     video: "off",
     screenshot: "off",
-    launchOptions: { args: ["--enable-unsafe-swiftshader"] },
+    launchOptions: {
+      args:
+        process.env.LISBOA_E2E_METAL === "1" && process.platform === "darwin"
+          ? ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"]
+          : ["--enable-unsafe-swiftshader"],
+    },
   },
   projects: [
     {

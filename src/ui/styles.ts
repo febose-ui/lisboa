@@ -100,17 +100,13 @@ export const UI_STYLES = `
   font-size: 14px;
   font-weight: 650;
   letter-spacing: 0.01em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 .lisboa-gps-detail {
   margin-top: 2px;
-  font-size: 11px;
+  font-size: max(.875rem,14px);
   color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 .lisboa-gps[data-status="failed"] { border-left-color: var(--danger); }
 .lisboa-gps[data-status="failed"] .lisboa-gps-mark { background: var(--danger); }
@@ -289,7 +285,7 @@ export const UI_STYLES = `
 }
 .lisboa-map-head h2 {
   margin-top: 2px;
-  font: 500 24px/1.1 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  font: 550 1.5rem/1.35 var(--lb-font-display, Georgia, serif);
   letter-spacing: 0.02em;
 }
 .lisboa-map-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -329,7 +325,7 @@ export const UI_STYLES = `
   border-radius: 8px;
   background: rgba(10, 20, 19, 0.78);
   color: var(--ink);
-  font-size: 10px;
+  font-size: max(.875rem,14px);
   font-variant-numeric: tabular-nums;
 }
 .lisboa-scale-line { display: block; height: 5px; border: 1px solid rgba(247, 236, 214, 0.7); border-top: 0; }
@@ -357,9 +353,9 @@ export const UI_STYLES = `
   flex-wrap: wrap;
 }
 .lisboa-legend { display: flex; gap: 12px; flex-wrap: wrap; }
-.lisboa-legend-item { display: inline-flex; align-items: center; gap: 5px; font-size: 10px; color: var(--muted); }
+.lisboa-legend-item { display: inline-flex; align-items: center; gap: 5px; font-size: max(.875rem,14px); color: var(--muted); }
 .lisboa-legend-swatch { width: 16px; height: 4px; border-radius: 2px; }
-.lisboa-map-hint { font-size: 11px; color: var(--muted); }
+.lisboa-map-hint { font-size: max(.875rem,14px); color: var(--muted); }
 
 .lisboa-modal {
   position: fixed;
@@ -512,7 +508,7 @@ export const UI_STYLES = `
   border-bottom: 1px solid var(--line);
 }
 .lisboa-sheet-head h2 {
-  font: 500 24px/1.1 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  font: 550 1.5rem/1.35 var(--lb-font-display, Georgia, serif);
 }
 .lisboa-sheet-head button {
   appearance: none;

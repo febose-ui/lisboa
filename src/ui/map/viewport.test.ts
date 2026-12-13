@@ -1,5 +1,12 @@
 import { expect, it } from "vitest";
-import { fitScale, clampCenter, niceScaleDistance, worldPoint, coast } from "./viewport";
+import {
+  createMapScale,
+  fitScale,
+  clampCenter,
+  niceScaleDistance,
+  worldPoint,
+  coast,
+} from "./viewport";
 import { navigationRadius } from "../minimap/navigation";
 it("fits the full map with margin, and limits dragging outside the bounds", () => {
   const bounds = { minX: -100, minZ: -50, maxX: 100, maxZ: 50 };
@@ -22,4 +29,16 @@ it("holds walking zoom and widens the radius progressively in either direction",
   expect(navigationRadius(150, -13.5)).toBe(225);
   expect(navigationRadius(150, 13.5)).toBe(225);
   expect(navigationRadius(150, 99)).toBe(300);
+});
+
+it("retains relative zoom when a short landscape map rotates to portrait", () => {
+  const bounds = { minX: -1200, maxX: 500, minZ: -700, maxZ: 200 };
+  const scale = createMapScale(bounds);
+  expect(scale.ready).toBe(false);
+  scale.resize(844, 150);
+  scale.value *= 3;
+  scale.resize(390, 640);
+  expect(scale.value).toBeCloseTo(fitScale(bounds, 390, 640) * 3);
+  scale.resize(390, 640, true);
+  expect(scale.value).toBeCloseTo(fitScale(bounds, 390, 640));
 });
