@@ -45,43 +45,50 @@ try {
     const tick = () => new Promise((r) => requestAnimationFrame(r));
     await tick();
     const groups = [];
-    for (const flush of [false, true]) {
-      const samples = [];
-      for (let i = 0; i < 26; i++) {
-        const queries = [];
-        for (const n of [0, 1, 0, 4, 0]) {
-          const query = gl.createQuery();
-          gl.beginQuery(timer.TIME_ELAPSED_EXT, query);
-          for (let j = 0; j < n; j++) draw();
-          gl.endQuery(timer.TIME_ELAPSED_EXT);
-          if (flush) gl.flush();
-          queries.push(query);
+    const passes = [0, 1, 0.01, 4, 0.01];
+    for (const reuse of [false, true])
+      for (const flush of [false, true]) {
+        const pool = [];
+        const samples = [];
+        for (let i = 0; i < 26; i++) {
+          const queries = [];
+          for (const n of passes) {
+            gl.viewport(0, 0, n === 0.01 ? 8 : canvas.width, n === 0.01 ? 8 : canvas.height);
+            const query = pool.pop() ?? gl.createQuery();
+            gl.beginQuery(timer.TIME_ELAPSED_EXT, query);
+            for (let j = 0; j < n; j++) draw();
+            gl.endQuery(timer.TIME_ELAPSED_EXT);
+            if (flush) gl.flush();
+            queries.push(query);
+          }
+          let attempts = 0;
+          while (!gl.getQueryParameter(queries.at(-1), gl.QUERY_RESULT_AVAILABLE)) {
+            if (++attempts > 120) throw Error("No queries returned");
+            await tick();
+          }
+          if (!gl.getParameter(timer.GPU_DISJOINT_EXT) && i >= 2)
+            samples.push(queries.map((q) => gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6));
+          if (reuse) pool.push(...queries);
+          else for (const q of queries) gl.deleteQuery(q);
         }
-        let attempts = 0;
-        while (!gl.getQueryParameter(queries.at(-1), gl.QUERY_RESULT_AVAILABLE)) {
-          if (++attempts > 120) throw Error("No queries returned");
-          await tick();
-        }
-        if (!gl.getParameter(timer.GPU_DISJOINT_EXT) && i >= 2)
-          samples.push(queries.map((q) => gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6));
-        for (const q of queries) gl.deleteQuery(q);
+        for (const q of pool) gl.deleteQuery(q);
+        if (!samples.length) throw Error("No valid GPU samples");
+        groups.push({
+          flush,
+          reuse,
+          samples: samples.length,
+          medianMs: samples[0].map(
+            (_, i) =>
+              samples.map((row) => row[i]).sort((a, b) => a - b)[Math.floor(samples.length / 2)],
+          ),
+        });
       }
-      if (!samples.length) throw Error("No valid GPU samples");
-      groups.push({
-        flush,
-        samples: samples.length,
-        medianMs: samples[0].map(
-          (_, i) =>
-            samples.map((row) => row[i]).sort((a, b) => a - b)[Math.floor(samples.length / 2)],
-        ),
-      });
-    }
     if (gl.getError() !== gl.NO_ERROR) throw Error("Calibration produced a WebGL error");
     return {
       renderer,
       width: canvas.width,
       height: canvas.height,
-      drawCounts: [0, 1, 0, 4, 0],
+      draws: ["empty", "fullscreen", "8x8", "4 fullscreen", "8x8"],
       groups,
     };
   });

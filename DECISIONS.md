@@ -291,3 +291,16 @@ The scene alpha channel carries a protected light fraction for opaque lit
 materials up to the GTAO composite. Unmodified opaque fragments retain full
 protection. The grade restores opaque output alpha. The exposure meter
 smooths EV on every frame, independently of the luminance readback cadence.
+
+### R1 · Metal timing isolation · 2026-12-13
+
+On Apple M4 with Chromium 159.0.8154.6 ANGLE Metal, running
+`node tools/perf/query-calibration.mjs` at 1920×1080 places an 8×8 draw after a
+full-screen draw, then repeats after four full-screen draws. With pooled
+queries and no flush, the tiny draws reported 2.79 and 16.72 ms respectively.
+The matched full-size workloads reported 2.79 and 16.68 ms. Fresh queries and
+explicit flushes show the same effect. See docs/perf/r1-query-calibration.json.
+Individual elapsed queries on this backend cannot isolate the cost of the
+shader inside a busy command buffer. Keep independent whole-frame samples,
+retain raw interval failures, and use controlled A/B captures to test changes.
+Never divide the reported total between passes or increase the budgets to fit.
