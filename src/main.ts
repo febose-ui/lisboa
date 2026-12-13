@@ -740,7 +740,13 @@ async function boot() {
     if (transit) {
       const blockers = [play.vehicle.state.position];
       if (walking) blockers.push(player.state.position);
-      transit.update(frameSeconds, p, blockers, lamps, roadTraffic?.positions ?? []);
+      transit.update(
+        play.qaFrozen ? 0 : frameSeconds,
+        p,
+        blockers,
+        lamps,
+        roadTraffic?.positions ?? [],
+      );
     }
     const observed = police?.update(
       frameSeconds,

@@ -128,18 +128,45 @@ async function measure(page, presetName) {
 }
 
 async function placeSceneView(page, view) {
-  await page.evaluate(async (spec) => {
+  const camera = await page.evaluate(async (spec) => {
     const qa = window.__lisboaQA;
     qa.freeze(true);
     if (spec.weather) qa.setWeather(spec.weather);
     if (spec.hour !== undefined) qa.setHour(spec.hour);
     if (spec.x !== undefined && spec.z !== undefined)
       await qa.teleport(spec.x, spec.z, spec.heading ?? 0, Boolean(spec.drive));
-    const point = ([x, lift, z]) => [x, (qa.height(x, z) ?? 0) + lift, z];
-    await qa.view(point(spec.eye), point(spec.look));
-    qa.freeze(true);
+    const point = ([x, lift, z]) => [x, (qa.height(...(spec.groundAt ?? [x, z])) ?? 0) + lift, z];
+    let eye = spec.eye,
+      look = spec.look;
+    if (spec.crowdDistance) {
+      const people = qa.praca?.people ?? [];
+      const target = people
+        .filter((p) => p.role !== "sit")
+        .sort(
+          (a, b) =>
+            Math.hypot(a.x - spec.look[0], a.z - spec.look[2]) -
+            Math.hypot(b.x - spec.look[0], b.z - spec.look[2]),
+        )[0];
+      if (!target) throw new Error("Missing Praça crowd");
+      eye = [target.x - spec.crowdDistance * 0.8, 1.52, target.z - spec.crowdDistance * 0.6];
+      look = [target.x, 1.08, target.z];
+    }
+    if (spec.tramStop) {
+      const car = await qa.advanceTransit("tram-28e", spec.tramStop);
+      if (!car) throw new Error("Missing tram stop " + spec.tramStop);
+      const { x, z } = car.position;
+      const dx = -Math.sin(car.heading),
+        dz = -Math.cos(car.heading);
+      eye = [x + 7 * dx - 3 * dz, 1.7, z + 7 * dz + 3 * dx];
+      look = [x, 1.8, z];
+    }
+    const from = point(eye),
+      to = point(look);
+    await qa.view(from, to);
+    return { from, to };
   }, view);
   await settle(page);
+  return camera;
 }
 
 async function closeVisible(page, selector) {
@@ -310,8 +337,8 @@ try {
       await boot(vehicle);
       activeVehicle = vehicle;
     }
-    if (view.kind === "ui") await prepareUi(page, view);
-    else await placeSceneView(page, view);
+    const camera =
+      view.kind === "ui" ? await prepareUi(page, view) : await placeSceneView(page, view);
     await resetMeasurements(page);
     const stats = await measure(page, preset);
     assert.equal(stats.quality, preset);
@@ -320,7 +347,7 @@ try {
       errors.push(`${view.name}: texture policy ${JSON.stringify(issue)}`);
     const target = view.target === "page" ? page : canvas;
     await target.screenshot({ path: join(output, `${view.name}.png`) });
-    rows.push({ name: view.name, target: view.target ?? "canvas", ...stats });
+    rows.push({ name: view.name, target: view.target ?? "canvas", camera, ...stats });
     console.log(view.name, JSON.stringify(stats));
   }
   if (activeVehicle) await page.evaluate(() => window.__lisboaQA?.freeze?.(false));

@@ -57,13 +57,13 @@
   {
     "name": "calcada-asphalt-step",
     "kind": "scene",
-    "x": -132,
-    "z": -292,
+    "x": -129.8,
+    "z": -295.4,
     "heading": -2.85,
     "hour": 15,
     "weather": "clear",
-    "eye": [-132, 1.1, -292],
-    "look": [-122, 0.35, -284]
+    "eye": [-129.8, 1.15, -295.4],
+    "look": [-126.1, 0.05, -294.4]
   },
   {
     "name": "calcada-close",
@@ -156,13 +156,14 @@
   {
     "name": "miradouro-long-shadows",
     "kind": "scene",
-    "x": 328,
-    "z": -160,
+    "x": -975,
+    "z": -208,
     "heading": 2.9,
     "hour": 20.2,
     "weather": "clear",
-    "eye": [328, 3.2, -160],
-    "look": [120, 12, -120]
+    "eye": [-975, 2.4, -208],
+    "look": [-998, 8, -140],
+    "groundAt": [-976.41, -205.05]
   },
   {
     "name": "belem-backlit",
@@ -299,6 +300,7 @@
   },
   {
     "name": "crowd-close",
+    "crowdDistance": 4,
     "kind": "scene",
     "x": -5,
     "z": 20,
@@ -392,13 +394,14 @@
   {
     "name": "tram-28e-close",
     "kind": "scene",
-    "x": 410,
-    "z": -476,
+    "x": 579,
+    "z": -1065,
     "heading": 1.3,
     "hour": 15,
     "weather": "clear",
-    "eye": [410, 1.8, -476],
-    "look": [421, 2.3, -488]
+    "eye": [579, 1.65, -1065],
+    "look": [584, 1.9, -1060],
+    "tramStop": "graca"
   },
   {
     "name": "shopfront-azulejo",
@@ -486,18 +489,19 @@
     "hour": 23,
     "weather": "clear",
     "eye": [-768, 1.7, -537],
-    "look": [-755, 2, -531]
+    "look": [-766, 2, -523]
   },
   {
     "name": "santa-luzia",
     "kind": "scene",
-    "x": 502,
-    "z": -446,
+    "x": 552.1,
+    "z": -460.1,
     "heading": 2.9,
     "hour": 9,
     "weather": "clear",
-    "eye": [502, 2.1, -446],
-    "look": [539, 1, -412]
+    "eye": [552.1, 1.95, -460.1],
+    "look": [566, 0.5, -430],
+    "groundAt": [553.68, -456.62]
   },
   {
     "name": "bica-rails",
@@ -513,13 +517,14 @@
   {
     "name": "azulejo-close",
     "kind": "scene",
-    "x": -368,
-    "z": -355,
+    "x": 551.39,
+    "z": -461.53,
     "heading": 1.5,
     "hour": 13,
     "weather": "clear",
-    "eye": [-376.8, 1.6, -348.9],
-    "look": [-378, 1.65, -348]
+    "eye": [551.39, 1.2, -461.53],
+    "look": [550.75, 1.15, -462.89],
+    "groundAt": [553.68, -456.62]
   },
   {
     "name": "tree-close",

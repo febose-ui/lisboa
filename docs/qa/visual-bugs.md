@@ -40,3 +40,10 @@ R0.6: the first interior framing intersected a passenger's head. The revised
 view shows the dash and steering wheel, which need dimensional detail. The
 wheel close-up shows the caliper but angular arches. The chase test reads
 80 km/h at the frozen physics pose and still shows the interaction hint.
+
+The High baseline montage at 5a7779a showed the old kerb camera inside a
+building, the long-shadow lookout facing a wall, a crowd too far from the
+camera, and only open water in the Tagus view. Santa Luzia's anchor was
+roughly a block from the mapped pergola. Reframe the kerb on the local road
+centreline, target the two mapped terraces, and use the actual stopped 28E
+and Praça crowd positions. Check the corrected frames before blessing them.
