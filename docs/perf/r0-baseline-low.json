@@ -1,1973 +1,1775 @@
 {
- "note": "R0 baseline. Original renderer 5a7779a rebuilt by tools/visual/reference.mjs with frozen capture controls only. Apple M4, Chromium 159.0.8154.6 ANGLE Metal, DPR 1. Machine load was high from unrelated processes during medium/ultra (1-min load 40-190); treat frame times as upper bounds.",
- "preset": "low",
- "size": {
-  "width": 1440,
-  "height": 900
- },
- "metricMs": 5000,
- "settleMs": 3000,
- "errors": [],
- "rows": [
-  {
-   "name": "title-screen",
-   "fps": 0,
-   "frames": null,
-   "elapsedMs": null,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": null,
-    "p95": null,
-    "p99": null,
-    "max": null,
-    "over33": null,
-    "over50": null
-   },
-   "draws": null,
-   "triangles": null,
-   "programs": null,
-   "memory": null,
-   "jsHeapMB": null,
-   "renderScale": null,
-   "buffer": null,
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "loading-screen",
-   "fps": 0,
-   "frames": null,
-   "elapsedMs": null,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": null,
-    "p95": null,
-    "p99": null,
-    "max": null,
-    "over33": null,
-    "over50": null
-   },
-   "draws": null,
-   "triangles": null,
-   "programs": null,
-   "memory": null,
-   "jsHeapMB": null,
-   "renderScale": null,
-   "buffer": null,
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "praca-overview",
-   "fps": 60.0,
-   "frames": 303,
-   "elapsedMs": 5049.9,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.8,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 159,
-   "triangles": 848731,
-   "programs": 108,
-   "memory": {
-    "geometries": 132,
-    "textures": 39
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "praca-arch",
-   "fps": 60.0,
-   "frames": 304,
-   "elapsedMs": 5066.499999999998,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.8,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 117,
-   "triangles": 512760,
-   "programs": 108,
-   "memory": {
-    "geometries": 142,
-    "textures": 39
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "rua-augusta-day",
-   "fps": 60.0,
-   "frames": 303,
-   "elapsedMs": 5049.700000000001,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.8,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 160,
-   "triangles": 559927,
-   "programs": 109,
-   "memory": {
-    "geometries": 174,
-    "textures": 39
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "rua-augusta-night",
-   "fps": 60.0,
-   "frames": 303,
-   "elapsedMs": 5049.799999999996,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.7,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 177,
-   "triangles": 622338,
-   "programs": 117,
-   "memory": {
-    "geometries": 174,
-    "textures": 51
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "baixa-junction",
-   "fps": 60.0,
-   "frames": 303,
-   "elapsedMs": 5049.9000000000015,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.7,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 157,
-   "triangles": 538527,
-   "programs": 117,
-   "memory": {
-    "geometries": 179,
-    "textures": 52
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "calcada-asphalt-step",
-   "fps": 60.0,
-   "frames": 303,
-   "elapsedMs": 5049.800000000003,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.7,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 116,
-   "triangles": 512754,
-   "programs": 117,
-   "memory": {
-    "geometries": 179,
-    "textures": 52
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "calcada-close",
-   "fps": 60.0,
-   "frames": 304,
-   "elapsedMs": 5066.5,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.8,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 152,
-   "triangles": 585262,
-   "programs": 118,
-   "memory": {
-    "geometries": 192,
-    "textures": 54
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "chiado-street",
-   "fps": 60.0,
-   "frames": 303,
-   "elapsedMs": 5049.899999999994,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.7,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 83,
-   "triangles": 278970,
-   "programs": 118,
-   "memory": {
-    "geometries": 169,
-    "textures": 54
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "tram-wires-chiado",
-   "fps": 60.0,
-   "frames": 303,
-   "elapsedMs": 5049.899999999994,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.7,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 91,
-   "triangles": 313966,
-   "programs": 118,
-   "memory": {
-    "geometries": 175,
-    "textures": 54
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "alfama-lane",
-   "fps": 60.0,
-   "frames": 304,
-   "elapsedMs": 5066.5,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.7,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 105,
-   "triangles": 340694,
-   "programs": 119,
-   "memory": {
-    "geometries": 163,
-    "textures": 55
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "alfama-stair",
-   "fps": 60.0,
-   "frames": 303,
-   "elapsedMs": 5049.899999999994,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.7,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 97,
-   "triangles": 317427,
-   "programs": 119,
-   "memory": {
-    "geometries": 179,
-    "textures": 55
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "alfama-trees",
-   "fps": 60.0,
-   "frames": 303,
-   "elapsedMs": 5049.800000000003,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.8,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 121,
-   "triangles": 418973,
-   "programs": 120,
-   "memory": {
-    "geometries": 183,
-    "textures": 55
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "graca-skyline",
-   "fps": 60.0,
-   "frames": 303,
-   "elapsedMs": 5049.800000000003,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.7,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 178,
-   "triangles": 424217,
-   "programs": 115,
-   "memory": {
-    "geometries": 199,
-    "textures": 55
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "roofscape-baixa",
-   "fps": 60.0,
-   "frames": 303,
-   "elapsedMs": 5049.899999999994,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.7,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 105,
-   "triangles": 309892,
-   "programs": 120,
-   "memory": {
-    "geometries": 227,
-    "textures": 55
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "miradouro-long-shadows",
-   "fps": 60.0,
-   "frames": 304,
-   "elapsedMs": 5066.500000000015,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.7,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 89,
-   "triangles": 335847,
-   "programs": 115,
-   "memory": {
-    "geometries": 179,
-    "textures": 55
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "belem-backlit",
-   "fps": 60.0,
-   "frames": 303,
-   "elapsedMs": 5049.799999999988,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.7,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 55,
-   "triangles": 172047,
-   "programs": 116,
-   "memory": {
-    "geometries": 123,
-    "textures": 55
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "belem-waterfront",
-   "fps": 60.0,
-   "frames": 304,
-   "elapsedMs": 5066.399999999994,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.7,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 54,
-   "triangles": 171985,
-   "programs": 116,
-   "memory": {
-    "geometries": 123,
-    "textures": 55
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "cais-quay-sunrise",
-   "fps": 60.0,
-   "frames": 303,
-   "elapsedMs": 5049.799999999988,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.8,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 101,
-   "triangles": 204717,
-   "programs": 115,
-   "memory": {
-    "geometries": 147,
-    "textures": 58
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "cais-quay-noon",
-   "fps": 60.0,
-   "frames": 303,
-   "elapsedMs": 5049.700000000012,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.7,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 101,
-   "triangles": 202608,
-   "programs": 115,
-   "memory": {
-    "geometries": 147,
-    "textures": 58
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "cais-quay-sunset",
-   "fps": 60.0,
-   "frames": 304,
-   "elapsedMs": 5066.399999999994,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.8,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 103,
-   "triangles": 205576,
-   "programs": 115,
-   "memory": {
-    "geometries": 147,
-    "textures": 58
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "tagus-glitter",
-   "fps": 60.0,
-   "frames": 304,
-   "elapsedMs": 5066.400000000023,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.7,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 65,
-   "triangles": 80676,
-   "programs": 115,
-   "memory": {
-    "geometries": 161,
-    "textures": 58
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "tagus-horizon",
-   "fps": 60.0,
-   "frames": 303,
-   "elapsedMs": 5049.8000000000175,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.8,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 65,
-   "triangles": 71148,
-   "programs": 116,
-   "memory": {
-    "geometries": 163,
-    "textures": 58
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "bridge-distance",
-   "fps": 60.0,
-   "frames": 304,
-   "elapsedMs": 5066.399999999994,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.7,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 53,
-   "triangles": 164976,
-   "programs": 116,
-   "memory": {
-    "geometries": 159,
-    "textures": 55
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "golden-hour-praca",
-   "fps": 60.0,
-   "frames": 307,
-   "elapsedMs": 5116.5,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.7,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 163,
-   "triangles": 692399,
-   "programs": 119,
-   "memory": {
-    "geometries": 172,
-    "textures": 55
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "rain-night-augusta",
-   "fps": 60.0,
-   "frames": 306,
-   "elapsedMs": 5099.799999999988,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.7,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 174,
-   "triangles": 604080,
-   "programs": 120,
-   "memory": {
-    "geometries": 211,
-    "textures": 55
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "storm-baixa",
-   "fps": 60.0,
-   "frames": 305,
-   "elapsedMs": 5083.1999999999825,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.7,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 186,
-   "triangles": 520944,
-   "programs": 123,
-   "memory": {
-    "geometries": 223,
-    "textures": 55
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "fog-dawn-cais",
-   "fps": 60.0,
-   "frames": 303,
-   "elapsedMs": 5049.799999999999,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.8,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 100,
-   "triangles": 169979,
-   "programs": 114,
-   "memory": {
-    "geometries": 151,
-    "textures": 43
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "crowd-close",
-   "fps": 60.0,
-   "frames": 303,
-   "elapsedMs": 5049.800000000001,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.8,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 94,
-   "triangles": 404767,
-   "programs": 114,
-   "memory": {
-    "geometries": 149,
-    "textures": 40
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "player-portrait",
-   "fps": 60.0,
-   "frames": 303,
-   "elapsedMs": 5049.700000000001,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.7,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 147,
-   "triangles": 620900,
-   "programs": 114,
-   "memory": {
-    "geometries": 159,
-    "textures": 40
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "player-close",
-   "fps": 60.0,
-   "frames": 303,
-   "elapsedMs": 5049.9000000000015,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.8,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 148,
-   "triangles": 650636,
-   "programs": 114,
-   "memory": {
-    "geometries": 164,
-    "textures": 40
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "hero-car-front",
-   "fps": 60.0,
-   "frames": 303,
-   "elapsedMs": 5049.799999999996,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.7,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 124,
-   "triangles": 427966,
-   "programs": 114,
-   "memory": {
-    "geometries": 168,
-    "textures": 40
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "hero-car-side",
-   "fps": 60.0,
-   "frames": 303,
-   "elapsedMs": 5049.799999999996,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.7,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 154,
-   "triangles": 533057,
-   "programs": 114,
-   "memory": {
-    "geometries": 177,
-    "textures": 41
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "hero-car-rear",
-   "fps": 60.0,
-   "frames": 303,
-   "elapsedMs": 5049.800000000003,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.7,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 175,
-   "triangles": 757841,
-   "programs": 114,
-   "memory": {
-    "geometries": 194,
-    "textures": 41
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "hero-car-three-quarter",
-   "fps": 60.0,
-   "frames": 304,
-   "elapsedMs": 5066.600000000006,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.7,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 167,
-   "triangles": 714171,
-   "programs": 114,
-   "memory": {
-    "geometries": 194,
-    "textures": 41
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "taxi-rank",
-   "fps": 60.0,
-   "frames": 304,
-   "elapsedMs": 5066.499999999999,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.8,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 95,
-   "triangles": 327451,
-   "programs": 114,
-   "memory": {
-    "geometries": 146,
-    "textures": 38
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "tram-28e-close",
-   "fps": 60.0,
-   "frames": 304,
-   "elapsedMs": 5066.500000000002,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.7,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 135,
-   "triangles": 325231,
-   "programs": 107,
-   "memory": {
-    "geometries": 118,
-    "textures": 39
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "shopfront-azulejo",
-   "fps": 60.0,
-   "frames": 303,
-   "elapsedMs": 5049.800000000003,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.7,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 80,
-   "triangles": 284763,
-   "programs": 109,
-   "memory": {
-    "geometries": 138,
-    "textures": 39
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "praca-sunrise-fog",
-   "fps": 60.0,
-   "frames": 303,
-   "elapsedMs": 5049.800000000003,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.7,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 173,
-   "triangles": 330674,
-   "programs": 111,
-   "memory": {
-    "geometries": 163,
-    "textures": 43
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "cais-sodre-noon",
-   "fps": 60.0,
-   "frames": 303,
-   "elapsedMs": 5049.800000000003,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.7,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 62,
-   "triangles": 78688,
-   "programs": 111,
-   "memory": {
-    "geometries": 147,
-    "textures": 43
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "tagus-sunset",
-   "fps": 60.0,
-   "frames": 303,
-   "elapsedMs": 5049.800000000003,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.8,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 63,
-   "triangles": 79062,
-   "programs": 111,
-   "memory": {
-    "geometries": 147,
-    "textures": 43
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "night-river",
-   "fps": 60.0,
-   "frames": 303,
-   "elapsedMs": 5049.700000000004,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.7,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 76,
-   "triangles": 80157,
-   "programs": 119,
-   "memory": {
-    "geometries": 147,
-    "textures": 54
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "bridge-sunset",
-   "fps": 60.0,
-   "frames": 303,
-   "elapsedMs": 5049.799999999988,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.7,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 52,
-   "triangles": 168130,
-   "programs": 116,
-   "memory": {
-    "geometries": 110,
-    "textures": 54
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "alfama-stair-wet",
-   "fps": 60.0,
-   "frames": 303,
-   "elapsedMs": 5049.800000000003,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.7,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 111,
-   "triangles": 320810,
-   "programs": 117,
-   "memory": {
-    "geometries": 127,
-    "textures": 54
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "bairro-alto-night",
-   "fps": 60.0,
-   "frames": 303,
-   "elapsedMs": 5049.800000000003,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.8,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 104,
-   "triangles": 423990,
-   "programs": 117,
-   "memory": {
-    "geometries": 123,
-    "textures": 54
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "santa-luzia",
-   "fps": 60.0,
-   "frames": 305,
-   "elapsedMs": 5083.199999999997,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.7,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 82,
-   "triangles": 312658,
-   "programs": 118,
-   "memory": {
-    "geometries": 122,
-    "textures": 56
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "bica-rails",
-   "fps": 60.0,
-   "frames": 306,
-   "elapsedMs": 5099.800000000003,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.8,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 90,
-   "triangles": 307283,
-   "programs": 118,
-   "memory": {
-    "geometries": 111,
-    "textures": 56
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "azulejo-close",
-   "fps": 60.0,
-   "frames": 306,
-   "elapsedMs": 5099.800000000003,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.8,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 118,
-   "triangles": 437745,
-   "programs": 118,
-   "memory": {
-    "geometries": 131,
-    "textures": 57
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "tree-close",
-   "fps": 60.0,
-   "frames": 307,
-   "elapsedMs": 5116.5,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.8,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 77,
-   "triangles": 289722,
-   "programs": 118,
-   "memory": {
-    "geometries": 130,
-    "textures": 57
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "hero-car-interior",
-   "fps": 60.0,
-   "frames": 309,
-   "elapsedMs": 5149.799999999988,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.8,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 135,
-   "triangles": 230756,
-   "programs": 119,
-   "memory": {
-    "geometries": 173,
-    "textures": 57
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "hero-car-wheel",
-   "fps": 60.0,
-   "frames": 311,
-   "elapsedMs": 5183.200000000012,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.7,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 139,
-   "triangles": 508353,
-   "programs": 119,
-   "memory": {
-    "geometries": 187,
-    "textures": 57
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "car-night-rain",
-   "fps": 60.0,
-   "frames": 313,
-   "elapsedMs": 5216.5,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.8,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 150,
-   "triangles": 426185,
-   "programs": 120,
-   "memory": {
-    "geometries": 214,
-    "textures": 57
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "hud-onfoot",
-   "fps": 60.0,
-   "frames": 315,
-   "elapsedMs": 5249.799999999999,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.7,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 169,
-   "triangles": 734731,
-   "programs": 111,
-   "memory": {
-    "geometries": 123,
-    "textures": 38
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "hud-driving",
-   "fps": 60.0,
-   "frames": 308,
-   "elapsedMs": 5133,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.8,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 165,
-   "triangles": 714243,
-   "programs": 111,
-   "memory": {
-    "geometries": 127,
-    "textures": 38
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "map-screen",
-   "fps": 60.0,
-   "frames": 304,
-   "elapsedMs": 5066.4000000000015,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.7,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 0,
-   "triangles": 0,
-   "programs": 111,
-   "memory": {
-    "geometries": 123,
-    "textures": 38
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "pause-menu",
-   "fps": 60.0,
-   "frames": 304,
-   "elapsedMs": 5066.4000000000015,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.8,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 0,
-   "triangles": 0,
-   "programs": 111,
-   "memory": {
-    "geometries": 123,
-    "textures": 38
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "settings-screen",
-   "fps": 60.0,
-   "frames": 304,
-   "elapsedMs": 5066.399999999998,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.7,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 0,
-   "triangles": 0,
-   "programs": 111,
-   "memory": {
-    "geometries": 123,
-    "textures": 38
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "settings-audio",
-   "fps": 60.0,
-   "frames": 303,
-   "elapsedMs": 5049.800000000003,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.7,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 0,
-   "triangles": 0,
-   "programs": 111,
-   "memory": {
-    "geometries": 123,
-    "textures": 38
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "settings-accessibility",
-   "fps": 60.0,
-   "frames": 304,
-   "elapsedMs": 5066.5,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.8,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 0,
-   "triangles": 0,
-   "programs": 111,
-   "memory": {
-    "geometries": 123,
-    "textures": 38
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "settings-controls",
-   "fps": 60.0,
-   "frames": 303,
-   "elapsedMs": 5049.799999999996,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.7,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 0,
-   "triangles": 0,
-   "programs": 111,
-   "memory": {
-    "geometries": 123,
-    "textures": 38
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "wanted-stars",
-   "fps": 59.61,
-   "frames": 305,
-   "elapsedMs": 5116.399999999994,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.8,
-    "p99": 16.8,
-    "max": 33.4,
-    "over33": 2,
-    "over50": 0
-   },
-   "draws": 169,
-   "triangles": 734750,
-   "programs": 111,
-   "memory": {
-    "geometries": 123,
-    "textures": 38
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "phone-ui",
-   "fps": 60.0,
-   "frames": 307,
-   "elapsedMs": 5116.399999999994,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.7,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 0,
-   "triangles": 0,
-   "programs": 111,
-   "memory": {
-    "geometries": 123,
-    "textures": 38
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "photo-mode-ui",
-   "fps": 59.61,
-   "frames": 304,
-   "elapsedMs": 5099.699999999997,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.8,
-    "p99": 16.8,
-    "max": 33.4,
-    "over33": 2,
-    "over50": 0
-   },
-   "draws": 170,
-   "triangles": 731491,
-   "programs": 113,
-   "memory": {
-    "geometries": 124,
-    "textures": 40
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "mission-card",
-   "fps": 59.83,
-   "frames": 356,
-   "elapsedMs": 5949.699999999997,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.7,
-    "p99": 16.8,
-    "max": 33.4,
-    "over33": 1,
-    "over50": 0
-   },
-   "draws": 170,
-   "triangles": 728718,
-   "programs": 114,
-   "memory": {
-    "geometries": 125,
-    "textures": 40
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "chase-80",
-   "fps": 56.5,
-   "frames": 290,
-   "elapsedMs": 5133.100000000006,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.8,
-    "p99": 50.1,
-    "max": 150,
-    "over33": 5,
-    "over50": 3
-   },
-   "draws": 166,
-   "triangles": 723753,
-   "programs": 114,
-   "memory": {
-    "geometries": 130,
-    "textures": 40
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "taxi-close",
-   "fps": 60.0,
-   "frames": 308,
-   "elapsedMs": 5133.200000000001,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.7,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 125,
-   "triangles": 452508,
-   "programs": 111,
-   "memory": {
-    "geometries": 153,
-    "textures": 38
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  },
-  {
-   "name": "motorbike-close",
-   "fps": 60.0,
-   "frames": 310,
-   "elapsedMs": 5166.500000000001,
-   "frameSource": null,
-   "frameTimeMs": {
-    "p50": 16.7,
-    "p95": 16.7,
-    "p99": 16.8,
-    "max": 16.8,
-    "over33": 0,
-    "over50": 0
-   },
-   "draws": 106,
-   "triangles": 446776,
-   "programs": 107,
-   "memory": {
-    "geometries": 139,
-    "textures": 38
-   },
-   "jsHeapMB": 64.85,
-   "renderScale": "1.00",
-   "buffer": [
-    1440,
-    900
-   ],
-   "texturePolicyIssues": 0
-  }
- ]
+  "note": "R0 baseline. Original renderer 5a7779a rebuilt by tools/visual/reference.mjs with frozen capture controls only. Apple M4, Chromium 159.0.8154.6 ANGLE Metal, DPR 1. Machine load was high from unrelated processes during medium/ultra (1-min load 40-190); treat frame times as upper bounds.",
+  "preset": "low",
+  "size": {
+    "width": 1440,
+    "height": 900
+  },
+  "metricMs": 5000,
+  "settleMs": 3000,
+  "errors": [],
+  "rows": [
+    {
+      "name": "title-screen",
+      "fps": 0,
+      "frames": null,
+      "elapsedMs": null,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": null,
+        "p95": null,
+        "p99": null,
+        "max": null,
+        "over33": null,
+        "over50": null
+      },
+      "draws": null,
+      "triangles": null,
+      "programs": null,
+      "memory": null,
+      "jsHeapMB": null,
+      "renderScale": null,
+      "buffer": null,
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "loading-screen",
+      "fps": 0,
+      "frames": null,
+      "elapsedMs": null,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": null,
+        "p95": null,
+        "p99": null,
+        "max": null,
+        "over33": null,
+        "over50": null
+      },
+      "draws": null,
+      "triangles": null,
+      "programs": null,
+      "memory": null,
+      "jsHeapMB": null,
+      "renderScale": null,
+      "buffer": null,
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "praca-overview",
+      "fps": 60.0,
+      "frames": 303,
+      "elapsedMs": 5049.9,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 159,
+      "triangles": 848731,
+      "programs": 108,
+      "memory": {
+        "geometries": 132,
+        "textures": 39
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "praca-arch",
+      "fps": 60.0,
+      "frames": 304,
+      "elapsedMs": 5066.499999999998,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 117,
+      "triangles": 512760,
+      "programs": 108,
+      "memory": {
+        "geometries": 142,
+        "textures": 39
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "rua-augusta-day",
+      "fps": 60.0,
+      "frames": 303,
+      "elapsedMs": 5049.700000000001,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 160,
+      "triangles": 559927,
+      "programs": 109,
+      "memory": {
+        "geometries": 174,
+        "textures": 39
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "rua-augusta-night",
+      "fps": 60.0,
+      "frames": 303,
+      "elapsedMs": 5049.799999999996,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 177,
+      "triangles": 622338,
+      "programs": 117,
+      "memory": {
+        "geometries": 174,
+        "textures": 51
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "baixa-junction",
+      "fps": 60.0,
+      "frames": 303,
+      "elapsedMs": 5049.9000000000015,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 157,
+      "triangles": 538527,
+      "programs": 117,
+      "memory": {
+        "geometries": 179,
+        "textures": 52
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "calcada-asphalt-step",
+      "fps": 60.0,
+      "frames": 303,
+      "elapsedMs": 5049.800000000003,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 116,
+      "triangles": 512754,
+      "programs": 117,
+      "memory": {
+        "geometries": 179,
+        "textures": 52
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "calcada-close",
+      "fps": 60.0,
+      "frames": 304,
+      "elapsedMs": 5066.5,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 152,
+      "triangles": 585262,
+      "programs": 118,
+      "memory": {
+        "geometries": 192,
+        "textures": 54
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "chiado-street",
+      "fps": 60.0,
+      "frames": 303,
+      "elapsedMs": 5049.899999999994,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 83,
+      "triangles": 278970,
+      "programs": 118,
+      "memory": {
+        "geometries": 169,
+        "textures": 54
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "tram-wires-chiado",
+      "fps": 60.0,
+      "frames": 303,
+      "elapsedMs": 5049.899999999994,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 91,
+      "triangles": 313966,
+      "programs": 118,
+      "memory": {
+        "geometries": 175,
+        "textures": 54
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "alfama-lane",
+      "fps": 60.0,
+      "frames": 304,
+      "elapsedMs": 5066.5,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 105,
+      "triangles": 340694,
+      "programs": 119,
+      "memory": {
+        "geometries": 163,
+        "textures": 55
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "alfama-stair",
+      "fps": 60.0,
+      "frames": 303,
+      "elapsedMs": 5049.899999999994,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 97,
+      "triangles": 317427,
+      "programs": 119,
+      "memory": {
+        "geometries": 179,
+        "textures": 55
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "alfama-trees",
+      "fps": 60.0,
+      "frames": 303,
+      "elapsedMs": 5049.800000000003,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 121,
+      "triangles": 418973,
+      "programs": 120,
+      "memory": {
+        "geometries": 183,
+        "textures": 55
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "graca-skyline",
+      "fps": 60.0,
+      "frames": 303,
+      "elapsedMs": 5049.800000000003,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 178,
+      "triangles": 424217,
+      "programs": 115,
+      "memory": {
+        "geometries": 199,
+        "textures": 55
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "roofscape-baixa",
+      "fps": 60.0,
+      "frames": 303,
+      "elapsedMs": 5049.899999999994,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 105,
+      "triangles": 309892,
+      "programs": 120,
+      "memory": {
+        "geometries": 227,
+        "textures": 55
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "miradouro-long-shadows",
+      "fps": 60.0,
+      "frames": 304,
+      "elapsedMs": 5066.500000000015,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 89,
+      "triangles": 335847,
+      "programs": 115,
+      "memory": {
+        "geometries": 179,
+        "textures": 55
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "belem-backlit",
+      "fps": 60.0,
+      "frames": 303,
+      "elapsedMs": 5049.799999999988,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 55,
+      "triangles": 172047,
+      "programs": 116,
+      "memory": {
+        "geometries": 123,
+        "textures": 55
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "belem-waterfront",
+      "fps": 60.0,
+      "frames": 304,
+      "elapsedMs": 5066.399999999994,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 54,
+      "triangles": 171985,
+      "programs": 116,
+      "memory": {
+        "geometries": 123,
+        "textures": 55
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "cais-quay-sunrise",
+      "fps": 60.0,
+      "frames": 303,
+      "elapsedMs": 5049.799999999988,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 101,
+      "triangles": 204717,
+      "programs": 115,
+      "memory": {
+        "geometries": 147,
+        "textures": 58
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "cais-quay-noon",
+      "fps": 60.0,
+      "frames": 303,
+      "elapsedMs": 5049.700000000012,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 101,
+      "triangles": 202608,
+      "programs": 115,
+      "memory": {
+        "geometries": 147,
+        "textures": 58
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "cais-quay-sunset",
+      "fps": 60.0,
+      "frames": 304,
+      "elapsedMs": 5066.399999999994,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 103,
+      "triangles": 205576,
+      "programs": 115,
+      "memory": {
+        "geometries": 147,
+        "textures": 58
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "tagus-glitter",
+      "fps": 60.0,
+      "frames": 304,
+      "elapsedMs": 5066.400000000023,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 65,
+      "triangles": 80676,
+      "programs": 115,
+      "memory": {
+        "geometries": 161,
+        "textures": 58
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "tagus-horizon",
+      "fps": 60.0,
+      "frames": 303,
+      "elapsedMs": 5049.8000000000175,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 65,
+      "triangles": 71148,
+      "programs": 116,
+      "memory": {
+        "geometries": 163,
+        "textures": 58
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "bridge-distance",
+      "fps": 60.0,
+      "frames": 304,
+      "elapsedMs": 5066.399999999994,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 53,
+      "triangles": 164976,
+      "programs": 116,
+      "memory": {
+        "geometries": 159,
+        "textures": 55
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "golden-hour-praca",
+      "fps": 60.0,
+      "frames": 307,
+      "elapsedMs": 5116.5,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 163,
+      "triangles": 692399,
+      "programs": 119,
+      "memory": {
+        "geometries": 172,
+        "textures": 55
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "rain-night-augusta",
+      "fps": 60.0,
+      "frames": 306,
+      "elapsedMs": 5099.799999999988,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 174,
+      "triangles": 604080,
+      "programs": 120,
+      "memory": {
+        "geometries": 211,
+        "textures": 55
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "storm-baixa",
+      "fps": 60.0,
+      "frames": 305,
+      "elapsedMs": 5083.1999999999825,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 186,
+      "triangles": 520944,
+      "programs": 123,
+      "memory": {
+        "geometries": 223,
+        "textures": 55
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "fog-dawn-cais",
+      "fps": 60.0,
+      "frames": 303,
+      "elapsedMs": 5049.799999999999,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 100,
+      "triangles": 169979,
+      "programs": 114,
+      "memory": {
+        "geometries": 151,
+        "textures": 43
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "crowd-close",
+      "fps": 60.0,
+      "frames": 303,
+      "elapsedMs": 5049.800000000001,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 94,
+      "triangles": 404767,
+      "programs": 114,
+      "memory": {
+        "geometries": 149,
+        "textures": 40
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "player-portrait",
+      "fps": 60.0,
+      "frames": 303,
+      "elapsedMs": 5049.700000000001,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 147,
+      "triangles": 620900,
+      "programs": 114,
+      "memory": {
+        "geometries": 159,
+        "textures": 40
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "player-close",
+      "fps": 60.0,
+      "frames": 303,
+      "elapsedMs": 5049.9000000000015,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 148,
+      "triangles": 650636,
+      "programs": 114,
+      "memory": {
+        "geometries": 164,
+        "textures": 40
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "hero-car-front",
+      "fps": 60.0,
+      "frames": 303,
+      "elapsedMs": 5049.799999999996,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 124,
+      "triangles": 427966,
+      "programs": 114,
+      "memory": {
+        "geometries": 168,
+        "textures": 40
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "hero-car-side",
+      "fps": 60.0,
+      "frames": 303,
+      "elapsedMs": 5049.799999999996,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 154,
+      "triangles": 533057,
+      "programs": 114,
+      "memory": {
+        "geometries": 177,
+        "textures": 41
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "hero-car-rear",
+      "fps": 60.0,
+      "frames": 303,
+      "elapsedMs": 5049.800000000003,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 175,
+      "triangles": 757841,
+      "programs": 114,
+      "memory": {
+        "geometries": 194,
+        "textures": 41
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "hero-car-three-quarter",
+      "fps": 60.0,
+      "frames": 304,
+      "elapsedMs": 5066.600000000006,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 167,
+      "triangles": 714171,
+      "programs": 114,
+      "memory": {
+        "geometries": 194,
+        "textures": 41
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "taxi-rank",
+      "fps": 60.0,
+      "frames": 304,
+      "elapsedMs": 5066.499999999999,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 95,
+      "triangles": 327451,
+      "programs": 114,
+      "memory": {
+        "geometries": 146,
+        "textures": 38
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "tram-28e-close",
+      "fps": 60.0,
+      "frames": 304,
+      "elapsedMs": 5066.500000000002,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 135,
+      "triangles": 325231,
+      "programs": 107,
+      "memory": {
+        "geometries": 118,
+        "textures": 39
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "shopfront-azulejo",
+      "fps": 60.0,
+      "frames": 303,
+      "elapsedMs": 5049.800000000003,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 80,
+      "triangles": 284763,
+      "programs": 109,
+      "memory": {
+        "geometries": 138,
+        "textures": 39
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "praca-sunrise-fog",
+      "fps": 60.0,
+      "frames": 303,
+      "elapsedMs": 5049.800000000003,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 173,
+      "triangles": 330674,
+      "programs": 111,
+      "memory": {
+        "geometries": 163,
+        "textures": 43
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "cais-sodre-noon",
+      "fps": 60.0,
+      "frames": 303,
+      "elapsedMs": 5049.800000000003,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 62,
+      "triangles": 78688,
+      "programs": 111,
+      "memory": {
+        "geometries": 147,
+        "textures": 43
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "tagus-sunset",
+      "fps": 60.0,
+      "frames": 303,
+      "elapsedMs": 5049.800000000003,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 63,
+      "triangles": 79062,
+      "programs": 111,
+      "memory": {
+        "geometries": 147,
+        "textures": 43
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "night-river",
+      "fps": 60.0,
+      "frames": 303,
+      "elapsedMs": 5049.700000000004,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 76,
+      "triangles": 80157,
+      "programs": 119,
+      "memory": {
+        "geometries": 147,
+        "textures": 54
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "bridge-sunset",
+      "fps": 60.0,
+      "frames": 303,
+      "elapsedMs": 5049.799999999988,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 52,
+      "triangles": 168130,
+      "programs": 116,
+      "memory": {
+        "geometries": 110,
+        "textures": 54
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "alfama-stair-wet",
+      "fps": 60.0,
+      "frames": 303,
+      "elapsedMs": 5049.800000000003,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 111,
+      "triangles": 320810,
+      "programs": 117,
+      "memory": {
+        "geometries": 127,
+        "textures": 54
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "bairro-alto-night",
+      "fps": 60.0,
+      "frames": 303,
+      "elapsedMs": 5049.800000000003,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 104,
+      "triangles": 423990,
+      "programs": 117,
+      "memory": {
+        "geometries": 123,
+        "textures": 54
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "santa-luzia",
+      "fps": 60.0,
+      "frames": 305,
+      "elapsedMs": 5083.199999999997,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 82,
+      "triangles": 312658,
+      "programs": 118,
+      "memory": {
+        "geometries": 122,
+        "textures": 56
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "bica-rails",
+      "fps": 60.0,
+      "frames": 306,
+      "elapsedMs": 5099.800000000003,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 90,
+      "triangles": 307283,
+      "programs": 118,
+      "memory": {
+        "geometries": 111,
+        "textures": 56
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "azulejo-close",
+      "fps": 60.0,
+      "frames": 306,
+      "elapsedMs": 5099.800000000003,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 118,
+      "triangles": 437745,
+      "programs": 118,
+      "memory": {
+        "geometries": 131,
+        "textures": 57
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "tree-close",
+      "fps": 60.0,
+      "frames": 307,
+      "elapsedMs": 5116.5,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 77,
+      "triangles": 289722,
+      "programs": 118,
+      "memory": {
+        "geometries": 130,
+        "textures": 57
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "hero-car-interior",
+      "fps": 60.0,
+      "frames": 309,
+      "elapsedMs": 5149.799999999988,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 135,
+      "triangles": 230756,
+      "programs": 119,
+      "memory": {
+        "geometries": 173,
+        "textures": 57
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "hero-car-wheel",
+      "fps": 60.0,
+      "frames": 311,
+      "elapsedMs": 5183.200000000012,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 139,
+      "triangles": 508353,
+      "programs": 119,
+      "memory": {
+        "geometries": 187,
+        "textures": 57
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "car-night-rain",
+      "fps": 60.0,
+      "frames": 313,
+      "elapsedMs": 5216.5,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 150,
+      "triangles": 426185,
+      "programs": 120,
+      "memory": {
+        "geometries": 214,
+        "textures": 57
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "hud-onfoot",
+      "fps": 60.0,
+      "frames": 315,
+      "elapsedMs": 5249.799999999999,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 169,
+      "triangles": 734731,
+      "programs": 111,
+      "memory": {
+        "geometries": 123,
+        "textures": 38
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "hud-driving",
+      "fps": 60.0,
+      "frames": 308,
+      "elapsedMs": 5133,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 165,
+      "triangles": 714243,
+      "programs": 111,
+      "memory": {
+        "geometries": 127,
+        "textures": 38
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "map-screen",
+      "fps": 60.0,
+      "frames": 304,
+      "elapsedMs": 5066.4000000000015,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 0,
+      "triangles": 0,
+      "programs": 111,
+      "memory": {
+        "geometries": 123,
+        "textures": 38
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "pause-menu",
+      "fps": 60.0,
+      "frames": 304,
+      "elapsedMs": 5066.4000000000015,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 0,
+      "triangles": 0,
+      "programs": 111,
+      "memory": {
+        "geometries": 123,
+        "textures": 38
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "settings-screen",
+      "fps": 60.0,
+      "frames": 304,
+      "elapsedMs": 5066.399999999998,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 0,
+      "triangles": 0,
+      "programs": 111,
+      "memory": {
+        "geometries": 123,
+        "textures": 38
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "settings-audio",
+      "fps": 60.0,
+      "frames": 303,
+      "elapsedMs": 5049.800000000003,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 0,
+      "triangles": 0,
+      "programs": 111,
+      "memory": {
+        "geometries": 123,
+        "textures": 38
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "settings-accessibility",
+      "fps": 60.0,
+      "frames": 304,
+      "elapsedMs": 5066.5,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 0,
+      "triangles": 0,
+      "programs": 111,
+      "memory": {
+        "geometries": 123,
+        "textures": 38
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "settings-controls",
+      "fps": 60.0,
+      "frames": 303,
+      "elapsedMs": 5049.799999999996,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 0,
+      "triangles": 0,
+      "programs": 111,
+      "memory": {
+        "geometries": 123,
+        "textures": 38
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "wanted-stars",
+      "fps": 59.61,
+      "frames": 305,
+      "elapsedMs": 5116.399999999994,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 33.4,
+        "over33": 2,
+        "over50": 0
+      },
+      "draws": 169,
+      "triangles": 734750,
+      "programs": 111,
+      "memory": {
+        "geometries": 123,
+        "textures": 38
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "phone-ui",
+      "fps": 60.0,
+      "frames": 307,
+      "elapsedMs": 5116.399999999994,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 0,
+      "triangles": 0,
+      "programs": 111,
+      "memory": {
+        "geometries": 123,
+        "textures": 38
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "photo-mode-ui",
+      "fps": 59.61,
+      "frames": 304,
+      "elapsedMs": 5099.699999999997,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 33.4,
+        "over33": 2,
+        "over50": 0
+      },
+      "draws": 170,
+      "triangles": 731491,
+      "programs": 113,
+      "memory": {
+        "geometries": 124,
+        "textures": 40
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "mission-card",
+      "fps": 59.83,
+      "frames": 356,
+      "elapsedMs": 5949.699999999997,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 33.4,
+        "over33": 1,
+        "over50": 0
+      },
+      "draws": 170,
+      "triangles": 728718,
+      "programs": 114,
+      "memory": {
+        "geometries": 125,
+        "textures": 40
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "chase-80",
+      "fps": 56.5,
+      "frames": 290,
+      "elapsedMs": 5133.100000000006,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.8,
+        "p99": 50.1,
+        "max": 150,
+        "over33": 5,
+        "over50": 3
+      },
+      "draws": 166,
+      "triangles": 723753,
+      "programs": 114,
+      "memory": {
+        "geometries": 130,
+        "textures": 40
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "taxi-close",
+      "fps": 60.0,
+      "frames": 308,
+      "elapsedMs": 5133.200000000001,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 125,
+      "triangles": 452508,
+      "programs": 111,
+      "memory": {
+        "geometries": 153,
+        "textures": 38
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    },
+    {
+      "name": "motorbike-close",
+      "fps": 60.0,
+      "frames": 310,
+      "elapsedMs": 5166.500000000001,
+      "frameSource": null,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8,
+        "over33": 0,
+        "over50": 0
+      },
+      "draws": 106,
+      "triangles": 446776,
+      "programs": 107,
+      "memory": {
+        "geometries": 139,
+        "textures": 38
+      },
+      "jsHeapMB": 64.85,
+      "renderScale": "1.00",
+      "buffer": [1440, 900],
+      "texturePolicyIssues": 0
+    }
+  ]
 }
