@@ -176,7 +176,7 @@ export async function createStreamedScene(
           detailTexture: groundDetail,
           palette: {
             asphalt: "#3e4042",
-            calcada: "#dcd7ca",
+            calcada: "#aaa086",
             grass: "#6a8546",
             forest: "#4b5f37",
             dirt: "#b6ad98",
