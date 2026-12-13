@@ -126,6 +126,10 @@ export function installQA(
         passes: framePasses(renderer),
       };
     },
+    /** Starts a lightning strike on the next storm frame; a frozen clock holds its peak. */
+    strikeLightning() {
+      world?.environment?.strikeLightning();
+    },
     /** Light balance: every light's linear intensity plus the IBL scale. */
     lighting(balance?: { ibl?: number; hemisphere?: number }) {
       if (balance) Object.assign(SKY_BALANCE, balance);
@@ -154,6 +158,7 @@ export function installQA(
         environmentIntensity: scene.environmentIntensity,
         exposure: renderer.toneMappingExposure,
         balance: { ...SKY_BALANCE },
+        lightning: world?.environment?.state.lightning ?? 0,
       };
     },
     /** Colour-space and mipmap policy violations across material texture slots. */

@@ -1,5 +1,6 @@
 import { reflectInRiver } from "../../rendering/river-reflection";
 import { SKY_BALANCE, skyIrradiance } from "../../rendering/sky-irradiance";
+import { createLightning, slidingFlashGate, stormStrength, type FlashGate } from "./lightning";
 import { tagusHorizon } from "./tagus-horizon";
 import { DynamicSkyReflection } from "../../stubs/lisbon-reflections";
 import * as THREE from "three";
@@ -67,6 +68,8 @@ export interface TagusEnvironmentOptions {
   readonly groundAlbedo?: (x: number, z: number) => number;
   readonly rain?: boolean | { readonly drops?: number; readonly radius?: number };
   readonly palette?: Partial<WaterPalette>;
+  /** Photosensitivity gate shared with other flashing sources. */
+  readonly flashGate?: FlashGate;
 }
 
 export interface EnvironmentState {
@@ -87,6 +90,8 @@ export interface EnvironmentState {
   readonly waterTriangles: number;
   readonly waterDrawCalls: number;
   readonly sunIntensity: number;
+  /** Extra sky light from lightning this frame (0 outside storms). */
+  readonly lightning: number;
 }
 
 const DEFAULT_WATER_LEVEL = 0.35;
@@ -96,6 +101,9 @@ const LIGHT_ORIENTATION = new THREE.Matrix4();
 const LIGHT_ORIENTATION_INVERSE = new THREE.Matrix4();
 const LIGHT_SPACE_FOCUS = new THREE.Vector3();
 const SUN_DIRECTION_SCRATCH = new THREE.Vector3();
+
+const LIGHTNING_TINT = new THREE.Color(0.62, 0.68, 0.86);
+const FLASH_SCRATCH = new THREE.Color();
 
 export class TagusEnvironment {
   readonly scene: THREE.Scene;
@@ -121,6 +129,8 @@ export class TagusEnvironment {
   private readonly dynamicIbl: DynamicSkyReflection | null;
   private readonly moonlitAmbient = new THREE.Color("#8497c6");
   private readonly fog: THREE.FogExp2;
+  private readonly lightning = createLightning();
+  private readonly flashGate: FlashGate;
   private shoreDirty = true;
   private lastShoreRebuild = Number.NEGATIVE_INFINITY;
   private lastElapsed = 0;
@@ -138,6 +148,7 @@ export class TagusEnvironment {
     this.previousEnvironmentIntensity = scene.environmentIntensity;
     this.dynamicIbl = options.renderer ? new DynamicSkyReflection(options.renderer) : null;
     this.fog = new THREE.FogExp2("#c6d7e4", 0.0002);
+    this.flashGate = options.flashGate ?? slidingFlashGate();
     scene.fog = this.fog;
 
     this.sky = createSkyDome({ radius: options.skyRadius, detailTexture: this.weatherDetail });
@@ -218,6 +229,7 @@ export class TagusEnvironment {
       waterTriangles: 0,
       waterDrawCalls: 0,
       sunIntensity: 0,
+      lightning: 0,
     };
   }
 
@@ -298,6 +310,11 @@ export class TagusEnvironment {
     return this.shoreField.stats;
   }
 
+  /** Start a lightning strike on the next storm frame (QA captures). */
+  strikeLightning() {
+    this.lightning.strike();
+  }
+
   update(clock: ClockState, camera: THREE.Camera): EnvironmentState {
     if (this.disposed) return this.stateValue;
     const delta = Math.min(5, Math.max(0, clock.elapsedSeconds - this.lastElapsed));
@@ -366,6 +383,17 @@ export class TagusEnvironment {
       .lerp(palette.ground, 0.32)
       .multiplyScalar(energy.bounce);
     this.hemisphere.intensity = 1;
+    // Lightning lights the whole sky at once, by day or night.
+    const strike = this.lightning.update(
+      clock.elapsedSeconds,
+      stormStrength(resolved.cloudCover, resolved.precipitation),
+      this.flashGate,
+    );
+    if (strike.flash > 0)
+      this.hemisphere.color.add(
+        FLASH_SCRATCH.copy(LIGHTNING_TINT).multiplyScalar(strike.flash * 0.35),
+      );
+    skyUniforms.uFlash.value = strike.flash;
     if (
       this.dynamicIbl?.update({
         zenith: palette.zenith,
@@ -423,6 +451,7 @@ export class TagusEnvironment {
       waterTriangles: triangles,
       waterDrawCalls: this.waterMeshes.size,
       sunIntensity: sun.intensity,
+      lightning: strike.flash,
     };
     return this.stateValue;
   }

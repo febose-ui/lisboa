@@ -59,6 +59,8 @@ import { createLisbonStonework } from "./lisbon-stonework";
 import type { createStreetPhysics } from "./lisbon-motion";
 import { createLisbonDetails, prepareLisbonLandmarkChunk, scenicStarts } from "./lisbon-landmarks";
 import { setFoliageWind, windStrength } from "../world/props/foliage-material";
+import { slidingFlashGate } from "../world/env/lightning";
+import { MAX_FLASHES_PER_SECOND, reducedFlashing } from "../game/photosensitivity";
 import type { MappedTurn } from "./lisbon-road-map";
 import { createSignalTile, type SignalDisplay } from "./lisbon-signals";
 import { loadStreetInventory, type StreetInventoryTile } from "./lisbon-street-inventory";
@@ -201,6 +203,7 @@ export async function createStreamedScene(
         shoreField: { cellSize: 10 },
         // Clear estuary visibility ≈ 9 km at two percent contrast. Weather adds mist.
         minimumFogDensity: 0.00038,
+        flashGate: slidingFlashGate(MAX_FLASHES_PER_SECOND, reducedFlashing),
       })
     : undefined;
   const setRainDensity = () =>

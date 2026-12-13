@@ -151,6 +151,21 @@ export function skyPalette(sunAltitudeDeg: number, weather: SkyWeather = {}): Sk
     .clone()
     .lerp(new THREE.Color("#b3bec4").multiplyScalar(0.025 + 0.975 * daylight), fog * 0.65);
 
+  // A raining deck is thick: it dims the whole dome, and a storm deck reads
+  // slate blue with near-black bases. Fog colour, sky fill and the dynamic
+  // environment all follow these colours, so the scene darkens with them.
+  const storm = smoothstep(0.55, 1, precipitation) * smoothstep(0.85, 1, cloudCover);
+  const deck = 1 - 0.3 * smoothstep(0.2, 1, precipitation) - 0.28 * storm;
+  zenith.multiplyScalar(deck);
+  horizon.multiplyScalar(deck);
+  fogColor.multiplyScalar(deck);
+  cloud
+    .lerp(new THREE.Color("#66707a").multiplyScalar(0.03 + 0.97 * daylight), storm * 0.55)
+    .multiplyScalar(deck);
+  cloudShadow
+    .lerp(new THREE.Color("#2c3238").multiplyScalar(0.03 + 0.97 * daylight), storm * 0.7)
+    .multiplyScalar(deck);
+
   const urbanNight = night * Math.min(1, overcast * 1.25);
   cloud.lerp(new THREE.Color("#2b242c"), urbanNight * 0.28);
   cloudShadow.lerp(new THREE.Color("#2b242c"), urbanNight * 0.46);
@@ -210,6 +225,7 @@ const SKY_FRAGMENT = /* glsl */ `
   uniform float uSunset;
   uniform float uTime;
   uniform float uFogAmount;
+  uniform float uFlash;
 
   varying vec3 vSkyDirection;
 
@@ -280,6 +296,8 @@ const SKY_FRAGMENT = /* glsl */ `
       cloudColour *= 0.66 + 0.46*edge;
       float silverLining = pow(mu, 9.0) * (1.0 - thickness)*edge*2.0;
       cloudColour += uSunTint * (silverLining * 0.32 + pow(mu, 4.0) * 0.06) * uDaylight;
+      // Lightning lights the cloud deck from inside: thin cloud glows most.
+      cloudColour += vec3(0.62, 0.68, 0.86) * uFlash * (0.16 + 0.22 * (1.0 - thickness));
       colour = mix(colour, cloudColour, clouds.y);
     }
 
@@ -324,6 +342,7 @@ export interface SkyUniforms {
   uSunColor: { value: THREE.Color };
   uSunIntensity: { value: number };
   uCloudCover: { value: number };
+  uFlash: { value: number };
   uWeatherDetail: { value: THREE.Texture };
   uCloudColor: { value: THREE.Color };
   uCloudShadow: { value: THREE.Color };
@@ -367,6 +386,7 @@ export function createSkyDome(options: SkyDomeOptions = {}): SkyDome {
     uSunColor: { value: new THREE.Color("#fff6ea") },
     uSunIntensity: { value: 2.4 },
     uCloudCover: { value: 0.1 },
+    uFlash: { value: 0 },
     uWeatherDetail: { value: detail },
     uCloudColor: { value: new THREE.Color("#eef2f4") },
     uCloudShadow: { value: new THREE.Color("#9fb0ba") },
