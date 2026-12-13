@@ -11,6 +11,7 @@ export type FrameRateCap = 30 | 60 | 120;
 
 export interface GraphicsPresetDefinition {
   readonly label: string;
+  readonly installationMs: number;
   readonly localLights: number;
   readonly settParallax: boolean;
   readonly renderScale: number;
@@ -52,6 +53,7 @@ export const GRAPHICS_PRESETS: Readonly<
 > = Object.freeze({
   low: {
     label: "Low",
+    installationMs: 1,
     localLights: 0,
     settParallax: false,
     unloadDistanceM: 850,
@@ -83,6 +85,7 @@ export const GRAPHICS_PRESETS: Readonly<
   },
   medium: {
     label: "Medium",
+    installationMs: 1.5,
     localLights: 0,
     settParallax: false,
     unloadDistanceM: 1070,
@@ -114,6 +117,7 @@ export const GRAPHICS_PRESETS: Readonly<
   },
   high: {
     label: "High",
+    installationMs: 2,
     localLights: 64,
     settParallax: true,
     unloadDistanceM: 1450,
@@ -145,6 +149,7 @@ export const GRAPHICS_PRESETS: Readonly<
   },
   ultra: {
     label: "Ultra",
+    installationMs: 2,
     localLights: 64,
     settParallax: true,
     unloadDistanceM: 1820,

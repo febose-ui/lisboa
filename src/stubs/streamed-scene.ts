@@ -138,7 +138,7 @@ export async function createStreamedScene(
   const tileInventory = new WeakMap<WorldChunk, StreetInventoryTile>();
   const workerLoader = real ? createWorkerChunkLoader(resolvedManifestUrl.href) : undefined;
   const loadChunk = workerLoader?.load ?? createFetchChunkLoader(manifestUrl);
-  const frameInstallation = createFrameInstallation();
+  const frameInstallation = createFrameInstallation(() => GRAPHICS_PRESETS[quality].installationMs);
   const streamer = createChunkStreamer({
     manifest,
     beforeInstall: real && renderer.shadowMap.enabled ? frameInstallation.wait : undefined,

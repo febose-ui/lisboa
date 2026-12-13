@@ -1,5 +1,6 @@
 /** Keep tile attachment tasks apart once a live scene starts drawing. */
-export function createFrameInstallation() {
+export function createFrameInstallation(budget: () => number) {
+  let deadline = 0;
   let enabled = false;
   let previous = Promise.resolve();
   return {
@@ -9,7 +10,10 @@ export function createFrameInstallation() {
     wait(signal: AbortSignal) {
       if (!enabled) return;
       const slot = previous.then(() => {
-        if (signal.aborted || document.hidden) return;
+        // Waiters resume in order. Each installation runs synchronously
+        // before the next waiter judges the remaining time. One large tile
+        // can exceed the slice, but no second tile then starts in that slice.
+        if (signal.aborted || document.hidden || performance.now() < deadline) return;
         return new Promise<void>((resolve) => {
           let afterFrame: ReturnType<typeof setTimeout> | undefined;
           const frame = requestAnimationFrame(() => {
@@ -21,6 +25,7 @@ export function createFrameInstallation() {
             clearTimeout(timeout);
             clearTimeout(afterFrame);
             signal.removeEventListener("abort", finish);
+            if (!signal.aborted) deadline = performance.now() + budget();
             resolve();
           }
           signal.addEventListener("abort", finish, { once: true });
