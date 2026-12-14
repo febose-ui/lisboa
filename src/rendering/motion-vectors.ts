@@ -3,6 +3,7 @@ import {
   HalfFloatType,
   Matrix4,
   NearestFilter,
+  PerspectiveCamera,
   ShaderMaterial,
   Vector2,
   WebGLRenderTarget,
@@ -16,6 +17,13 @@ import {
 
 /** Objects on this layer move independently of the camera (vehicles, trams). */
 export const MOTION_LAYER = 9;
+
+/**
+ * Moving bodies farther than this draw no motion vectors. Beyond it a car
+ * covers a few pixels and variance clipping alone keeps it ghost-free, and
+ * the limit keeps a full street of traffic from doubling its draw calls.
+ */
+export const MOTION_RANGE_M = 90;
 
 /** Opt an object tree into per-object motion vectors for temporal filtering. */
 export function markMoving(root: Object3D) {
@@ -44,6 +52,8 @@ export class MotionVectors {
   private readonly previous = new WeakMap<Object3D, PreviousPose>();
   private frame = 0;
   private readonly clearColour = new Color();
+  /** Culls with a short far plane; positions still use the real projection. */
+  private readonly cullCamera = new PerspectiveCamera();
 
   constructor(depth: DepthTexture) {
     this.target = new WebGLRenderTarget(1, 1, {
@@ -131,6 +141,7 @@ export class MotionVectors {
     const mask = camera.layers.mask;
     const background = scene.background;
     const override = scene.overrideMaterial;
+    const autoUpdate = scene.matrixWorldAutoUpdate;
     const shadows = renderer.shadowMap.needsUpdate;
     const alpha = renderer.getClearAlpha();
     renderer.getClearColor(this.clearColour);
@@ -138,22 +149,36 @@ export class MotionVectors {
     renderer.setClearColor(0x000000, 0);
     renderer.clear(true, true, false);
     // Interiors draw on their own layer only; vehicles are not in that view.
-    const streetVisible = (mask & 1) !== 0;
-    if (streetVisible) {
+    const cull = (mask & 1) !== 0 ? this.cullFor(camera) : undefined;
+    if (cull) {
       try {
-        camera.layers.set(MOTION_LAYER);
+        cull.layers.set(MOTION_LAYER);
         scene.background = null;
         scene.overrideMaterial = this.material;
+        // The scene pass already updated every world matrix this frame.
+        scene.matrixWorldAutoUpdate = false;
         renderer.shadowMap.needsUpdate = false;
-        renderer.render(scene, camera);
+        renderer.render(scene, cull);
       } finally {
-        camera.layers.mask = mask;
+        scene.matrixWorldAutoUpdate = autoUpdate;
         scene.background = background;
         scene.overrideMaterial = override;
         renderer.shadowMap.needsUpdate = shadows;
       }
     }
     renderer.setClearColor(this.clearColour, alpha);
+  }
+
+  private cullFor(camera: Camera) {
+    const cull = this.cullCamera;
+    if (!(camera as PerspectiveCamera).isPerspectiveCamera) return undefined;
+    cull.copy(camera as PerspectiveCamera, false);
+    cull.matrixWorldAutoUpdate = false;
+    cull.matrixWorld.copy(camera.matrixWorld);
+    cull.matrixWorldInverse.copy(camera.matrixWorldInverse);
+    cull.far = Math.min(cull.far, MOTION_RANGE_M);
+    cull.updateProjectionMatrix();
+    return cull;
   }
 
   dispose() {

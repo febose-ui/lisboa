@@ -14,7 +14,14 @@ import {
 import { CopyShader } from "three/examples/jsm/shaders/CopyShader.js";
 import { FullScreenQuad, Pass } from "three/examples/jsm/postprocessing/Pass.js";
 import { MotionVectors } from "./motion-vectors";
-import { isCameraCut, jitterSequence, jitterTerms, settlingBlend, TAA_POLICY } from "./taa-math";
+import {
+  accumulationWeight,
+  isCameraCut,
+  jitterSequence,
+  jitterTerms,
+  settlingBlend,
+  TAA_POLICY,
+} from "./taa-math";
 
 const vertexShader = /* glsl */ `
   varying vec2 vUv;
@@ -40,6 +47,7 @@ const fragmentShader = /* glsl */ `
   uniform float uMovingBlend;
   uniform float uBlendPerPixel;
   uniform float uClipGamma;
+  uniform float uAccumulate;
   varying vec2 vUv;
 
   vec3 toYCoCg(vec3 c) {
@@ -130,7 +138,9 @@ const fragmentShader = /* glsl */ `
       vec3 units = abs(offset / extent);
       float reach = max(units.x, max(units.y, units.z));
       if (reach > 1.0) history = mean + offset / reach;
-      float blend = min(uMovingBlend, uStillBlend + motion * uBlendPerPixel);
+      // Right after a reset the history holds only a few jitter offsets, so
+      // weight it as a running mean until the exponential weight takes over.
+      float blend = max(uAccumulate, min(uMovingBlend, uStillBlend + motion * uBlendPerPixel));
       result = mix(history, current, blend);
     }
     gl_FragColor = vec4(expand(fromYCoCg(result)), 1.0);
@@ -151,6 +161,8 @@ export class TemporalAntiAliasPass extends Pass {
   private readonly viewProjection = new Matrix4();
   private readonly unjittered = new Matrix4();
   private previousPosition: [number, number, number] | undefined;
+  /** Reused per frame; swapped with previousPosition, so no per-frame arrays. */
+  private spare: [number, number, number] = [0, 0, 0];
   private index = 0;
   private reset = true;
   private width = 1;
@@ -159,6 +171,8 @@ export class TemporalAntiAliasPass extends Pass {
   private terms = { x: 0, y: 0 };
   /** Consecutive frames with an unchanged view-projection (read by QA). */
   stillFrames = 0;
+  /** Frames resolved since the history was last discarded. */
+  private sinceReset = 0;
   private stillBlend: number = TAA_POLICY.stillBlend;
   private settledBlend: number = TAA_POLICY.settledBlend;
   /** Sharpening the pipeline adds after the resolve (see applySharpening). */
@@ -192,6 +206,7 @@ export class TemporalAntiAliasPass extends Pass {
         uMovingBlend: { value: TAA_POLICY.movingBlend },
         uBlendPerPixel: { value: TAA_POLICY.blendPerPixel },
         uClipGamma: { value: TAA_POLICY.clipGamma },
+        uAccumulate: { value: 1 },
       },
       vertexShader,
       fragmentShader,
@@ -280,6 +295,11 @@ export class TemporalAntiAliasPass extends Pass {
     this.jittered = false;
   }
 
+  /** Per-object motion drawn this frame, or null while the resolve is off. */
+  get motionTexture(): Texture | null {
+    return this.enabled ? this.motion.texture : null;
+  }
+
   /** Discard history, for example after a teleport or preset change. */
   invalidate() {
     this.reset = true;
@@ -305,7 +325,10 @@ export class TemporalAntiAliasPass extends Pass {
     camera.updateMatrixWorld();
     this.viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     const position = camera.position;
-    const here: [number, number, number] = [position.x, position.y, position.z];
+    const here = this.spare;
+    here[0] = position.x;
+    here[1] = position.y;
+    here[2] = position.z;
     const cut = isCameraCut(this.previousPosition, here);
     this.motion.render(
       renderer,
@@ -322,6 +345,8 @@ export class TemporalAntiAliasPass extends Pass {
     uniforms.uPreviousViewProjection!.value.copy(this.previousViewProjection);
     uniforms.uViewProjection!.value.copy(this.viewProjection);
     uniforms.uReset!.value = this.reset || cut ? 1 : 0;
+    this.sinceReset = this.reset || cut ? 0 : this.sinceReset + 1;
+    uniforms.uAccumulate!.value = accumulationWeight(this.sinceReset);
     const still =
       !this.reset && !cut && sameMatrix(this.viewProjection, this.previousViewProjection);
     this.stillFrames = still ? this.stillFrames + 1 : 0;
@@ -341,6 +366,7 @@ export class TemporalAntiAliasPass extends Pass {
     this.quad.render(renderer);
     this.history = [resolved, this.history[0]];
     this.previousViewProjection.copy(this.viewProjection);
+    this.spare = this.previousPosition ?? [0, 0, 0];
     this.previousPosition = here;
     this.reset = false;
   }

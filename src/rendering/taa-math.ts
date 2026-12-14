@@ -131,3 +131,12 @@ export function settlingBlend(
   const t = Math.min(1, Math.max(0, stillFrames) / Math.max(1, frames));
   return still + (Math.min(still, settled) - still) * t;
 }
+
+/**
+ * Minimum current-frame weight `frames` resolves after a history reset: an
+ * exact running mean (1/2, 1/3, ...) so the first jitter cycle averages
+ * evenly instead of leaving the first, aliased sample dominant.
+ */
+export function accumulationWeight(frames: number) {
+  return 1 / (Math.max(0, Math.floor(frames)) + 1);
+}

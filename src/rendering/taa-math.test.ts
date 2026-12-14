@@ -1,6 +1,7 @@
 import { Matrix4, PerspectiveCamera, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import {
+  accumulationWeight,
   clipToBox,
   halton,
   isCameraCut,
@@ -120,5 +121,22 @@ describe("settlingBlend", () => {
 
   it("never raises the weight above the still weight", () => {
     expect(settlingBlend(64, 0.01, 0.05, 64)).toBeCloseTo(0.01);
+  });
+});
+
+describe("accumulationWeight", () => {
+  it("averages the first jitter cycle evenly after a reset", () => {
+    // Blending sample n with weight 1/(n+1) is the running mean.
+    let mean = 0;
+    const samples = [8, 0, 4, 2, 6, 1, 7, 3];
+    samples.forEach((value, n) => {
+      mean += (value - mean) * accumulationWeight(n);
+    });
+    expect(mean).toBeCloseTo(samples.reduce((a, b) => a + b) / samples.length);
+  });
+
+  it("falls below the still weight after a second", () => {
+    expect(accumulationWeight(0)).toBe(1);
+    expect(accumulationWeight(60)).toBeLessThan(TAA_POLICY.stillBlend);
   });
 });
