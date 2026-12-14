@@ -13,7 +13,7 @@
   gap: 0.3rem;
 }
 .chapter-board header {
-  font-size: 0.8rem;
+  font-size: 0.875rem;
   color: #e7c89b;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -29,7 +29,7 @@
 #mission-panel .chapter-choices button {
   flex: auto;
   padding: 0.48rem 0.6rem;
-  font-size: 0.86rem;
+  font-size: 0.875rem;
 }
 #mission-panel .chapter-series [aria-pressed="true"],
 #mission-panel .chapter-choices [aria-pressed="true"] {
@@ -68,7 +68,7 @@
 .chapter-detail small {
   color: #ebc99a;
   font-style: normal;
-  font-size: 0.81rem;
+  font-size: 0.875rem;
 }
 .chapter-detail {
   margin: 1rem 0 0.4rem;
@@ -79,7 +79,7 @@
     serif;
 }
 .game-menu #mission-list {
-  font-size: 0.84rem;
+  font-size: 0.875rem;
   padding: 0.36rem 0.7rem;
 }
 #mission-panel #mission-start:not(:disabled) {

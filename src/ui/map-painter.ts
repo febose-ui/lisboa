@@ -587,7 +587,7 @@ export class MapPainter {
     projection: Projection,
   ): void {
     if (frame.mode === "minimap") return;
-    context.font = "11px ui-sans-serif, system-ui, sans-serif";
+    context.font = "14px ui-sans-serif, system-ui, sans-serif";
     context.textAlign = "center";
     context.textBaseline = "middle";
     context.lineJoin = "round";
@@ -680,15 +680,15 @@ export class MapPainter {
   }
 
   private drawNorth(context: CanvasRenderingContext2D, frame: MapFrame): void {
-    const radius = Math.min(frame.width, frame.height) / 2 - 13;
+    const radius = Math.min(frame.width, frame.height) / 2 - 15;
     const x = frame.width / 2 + Math.sin(frame.rotation) * radius;
     const y = frame.height / 2 - Math.cos(frame.rotation) * radius;
     context.beginPath();
-    context.arc(x, y, 8, 0, Math.PI * 2);
+    context.arc(x, y, 10, 0, Math.PI * 2);
     context.fillStyle = frame.theme.labelHalo;
     context.fill();
     context.fillStyle = frame.theme.text;
-    context.font = "600 10px ui-sans-serif, system-ui, sans-serif";
+    context.font = "700 13px ui-sans-serif, system-ui, sans-serif";
     context.textAlign = "center";
     context.textBaseline = "middle";
     context.fillText("N", x, y + 0.5);

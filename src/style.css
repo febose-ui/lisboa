@@ -65,7 +65,7 @@ body {
 .loading {
   padding: 0.65rem 0.9rem;
   margin: 0;
-  font-size: 0.8rem;
+  font-size: 0.875rem;
 }
 
 .controls {
@@ -159,7 +159,7 @@ body {
   align-items: center;
   padding: 0;
   background: none;
-  font-size: 0.85rem;
+  font-size: 0.875rem;
 }
 
 .game-menu #mission-panel {
@@ -336,7 +336,7 @@ body {
   display: block;
   margin-top: 0.2rem;
   color: #dfcbb1;
-  font-size: 0.82rem;
+  font-size: 0.875rem;
 }
 
 .game-onboarding {
@@ -370,7 +370,7 @@ body {
 .game-onboarding p {
   margin: 0.55rem 0 0;
   color: #f0dfc7;
-  font-size: 0.85rem;
+  font-size: 0.875rem;
   line-height: 1.45;
 }
 
@@ -380,7 +380,7 @@ body {
   color: inherit;
   background: #1d3837;
   font: inherit;
-  font-size: 0.78rem;
+  font-size: 0.875rem;
   cursor: pointer;
 }
 
@@ -478,7 +478,7 @@ body {
 
 .game-bindings {
   margin: 0;
-  font-size: 0.82rem;
+  font-size: 0.875rem;
 }
 
 .game-bindings div {
@@ -502,7 +502,7 @@ body {
   color: #fff3d9;
   background: #142a29;
   border-right: 3px solid #ffc759;
-  font-size: 0.85rem;
+  font-size: 0.875rem;
   pointer-events: none;
 }
 
@@ -583,7 +583,7 @@ body {
   border-left: 3px solid #efbc82;
   background: #10282be8;
   box-shadow: 0 0.65rem 2rem #07151680;
-  font-size: 0.82rem;
+  font-size: 0.875rem;
   pointer-events: auto;
 }
 
@@ -647,7 +647,7 @@ body {
 .photo-mode-panel p {
   margin: 0.7rem 0 0;
   color: #dfcbb1;
-  font-size: 0.72rem;
+  font-size: 0.875rem;
   line-height: 1.4;
 }
 
@@ -656,7 +656,7 @@ body {
   min-height: 1em;
   margin-top: 0.35rem;
   color: #b9e7cd;
-  font-size: 0.72rem;
+  font-size: 0.875rem;
 }
 
 #game[data-photo-mode="true"] > :not(canvas):not(.photo-mode) {
