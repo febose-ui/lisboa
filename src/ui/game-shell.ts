@@ -19,6 +19,8 @@ export const WORDS: Readonly<Record<string, Copy>> = {
   frameRateCap: [STRINGS.en.frameRateCap, STRINGS["pt-PT"].frameRateCap],
   filmGrain: [STRINGS.en.filmGrain, STRINGS["pt-PT"].filmGrain],
   vignette: [STRINGS.en.vignette, STRINGS["pt-PT"].vignette],
+  motionBlur: [STRINGS.en.motionBlur, STRINGS["pt-PT"].motionBlur],
+  distantBlur: [STRINGS.en.distantBlur, STRINGS["pt-PT"].distantBlur],
   benchmark: [STRINGS.en.rerunBenchmark, STRINGS["pt-PT"].rerunBenchmark],
   auto: [STRINGS.en.graphicsAuto, STRINGS["pt-PT"].graphicsAuto],
   custom: [STRINGS.en.graphicsCustom, STRINGS["pt-PT"].graphicsCustom],
@@ -327,6 +329,8 @@ export function createGameShell(options: Options) {
         brightness: 1,
         filmGrain: false,
         vignette: true,
+        motionBlur: true,
+        distantBlur: false,
       };
       savedQuality = settings.quality;
     } else if (
@@ -338,6 +342,8 @@ export function createGameShell(options: Options) {
         "frameRateCap",
         "filmGrain",
         "vignette",
+        "motionBlur",
+        "distantBlur",
       ].includes(field.name)
     ) {
       settings = { ...settings, qualityMode: "custom" };

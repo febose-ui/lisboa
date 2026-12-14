@@ -3,6 +3,7 @@ import { GpuTimer } from "../rendering/gpu-timer";
 import { GRAPHICS_PRESETS, SOFTWARE_PIXEL_BUDGET, SOFTWARE_DPR } from "../game/graphics-presets";
 import { renderProfile } from "../rendering/render-profile";
 import { beginRenderFrame } from "../rendering/frame-counts";
+import { motionBlurStrength } from "../rendering/motion-blur-math";
 import type { Camera, Scene, WebGLRenderer } from "three";
 import type { ColourLookName } from "../game/colour-grade";
 import type { AntiAliasingMode } from "../game/graphics-presets";
@@ -67,6 +68,15 @@ export function createLisbonPost(
   let colourLook: ColourLookName = "lisboa";
   let currentRenderScale = 1;
   let antiAliasing: "auto" | AntiAliasingMode = "auto";
+  let motionBlurOption = { enabled: true, reducedMotion: false };
+  let driving = false;
+  let distantBlur = false;
+  const motionBlur = () =>
+    motionBlurStrength({
+      ...motionBlurOption,
+      driving,
+      presetStrength: GRAPHICS_PRESETS[quality].motionBlur,
+    });
 
   function configure() {
     pipeline?.setQuality(quality);
@@ -81,6 +91,8 @@ export function createLisbonPost(
         pipeline.setColourLook(colourLook, filmGrain, useVignette);
         pipeline.setRenderScale(currentRenderScale);
         pipeline.setAntiAliasing(antiAliasing === "auto" ? undefined : antiAliasing);
+        pipeline.setMotionBlur(motionBlur());
+        pipeline.setDistantBlur(distantBlur);
         configure();
       })
       .catch((error: unknown) => console.warn("Graphics passes could not load", error))
@@ -110,6 +122,7 @@ export function createLisbonPost(
       quality = next;
       (profile?.gpu ?? timer)?.reset();
       configure();
+      pipeline?.setMotionBlur(motionBlur());
     },
     setDepthOfField(next: Partial<typeof depthOfField>) {
       depthOfField = { ...depthOfField, ...next };
@@ -134,6 +147,22 @@ export function createLisbonPost(
     setRenderScale(next: number) {
       currentRenderScale = Math.max(0.5, Math.min(1.5, next));
       pipeline?.setRenderScale(currentRenderScale);
+    },
+    /** Settings toggle and reduced motion (Settings or the OS preference). */
+    setMotionBlurOption(next: { enabled: boolean; reducedMotion: boolean }) {
+      motionBlurOption = { ...next };
+      pipeline?.setMotionBlur(motionBlur());
+    },
+    /** Settings: subtle far-field depth of field during play. */
+    setDistantBlur(next: boolean) {
+      distantBlur = next;
+      pipeline?.setDistantBlur(next);
+    },
+    /** Motion blur applies only while the player drives. */
+    setDriving(next: boolean) {
+      if (driving === next) return;
+      driving = next;
+      pipeline?.setMotionBlur(motionBlur());
     },
     setAntiAliasing(next: "auto" | AntiAliasingMode) {
       antiAliasing = next;

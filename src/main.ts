@@ -198,7 +198,9 @@ async function boot() {
         weather: weatherCycle,
         captureFrame() {
           const state = world?.environment?.state;
-          if (post) post.render(state);
+          // A larger capture buffer resets temporal history; resolve one full
+          // jitter cycle so the saved photo is antialiased (R12.1).
+          if (post) for (let i = 0; i < 8; i++) post.render(state, false);
           else renderer.render(scene, camera);
         },
         prepareCapture: (scale) => display.preparePhotoCapture(scale),
@@ -1011,12 +1013,13 @@ async function boot() {
     try {
       profile?.mark("animation");
       if (driving && !aerial && !indoors) clearance.prepare();
+      post?.setDriving(driving && !aerial && !indoors && !photoMode?.active);
       if (post) post.render(environment);
       else renderer.render(scene, camera);
     } finally {
       clearance.restore();
     }
-    play.qaAfterRender?.();
+    play.qaAfterRender?.(frameSeconds);
     profile?.mark("submit");
     game!.dataset.frame = String(++frames);
     game!.dataset.mode = play.ridingBica || play.ride ? "transit" : driving ? "vehicle" : "on-foot";

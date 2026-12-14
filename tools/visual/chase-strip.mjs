@@ -5,6 +5,8 @@
 // takes the same numbered shots for each anti-aliasing mode at the same
 // distances along the route. Uses the dev server because the route planner
 // imports source modules. Montage the result with tools/visual/montage.mjs.
+// A mode suffixed "-noblur" (for example taa-noblur) saves the motion blur
+// setting off before the game loads, for the R12.5 on/off comparison.
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium } from "@playwright/test";
@@ -31,11 +33,16 @@ await localGame(
     const browser = await chromium.launch({ args: gpuArgs });
     try {
       for (const mode of modes) {
+        const [aa, variant] = mode.split("-");
         const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+        if (variant === "noblur")
+          await page.addInitScript(() =>
+            localStorage.setItem("lisboa:settings", JSON.stringify({ motionBlur: false })),
+          );
         const errors = [];
         page.on("pageerror", (error) => errors.push(error.message));
         await page.goto(
-          `${origin}/?world=lisbon&qa=1&gfx=${preset}&aa=${mode}&daySeconds=86400&traffic=0`,
+          `${origin}/?world=lisbon&qa=1&gfx=${preset}&aa=${aa}&daySeconds=86400&traffic=0`,
         );
         await page.waitForFunction(
           () => document.querySelector("#game")?.dataset.state === "ready" && window.__lisboaQA,

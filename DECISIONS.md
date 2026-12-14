@@ -406,3 +406,64 @@ the hero car as sharp as SMAA once motion vectors are drawn.
 
 QA readback runs now hold dynamic resolution (`play.qaMeasuring`). Without the
 hold, a readback stall resized the buffers and reset TAA history mid-run.
+
+## 2026-12-13 · R12.4 Gather depth of field replaces BokehShader v1
+
+Photo mode and the new gameplay option both use one circle-of-confusion
+gather pass (src/rendering/depth-of-field.ts). It follows Gustafsson's
+single-pass spiral: each tap spreads its own blur disc over the centre pixel.
+A tap behind the centre may spread no further than twice the centre's own
+disc. As a result:
+
+- the near field bleeds over a sharp subject;
+- a sharp subject keeps its edge against a blurred background;
+- the aperture is round;
+- the pass runs in linear HDR before bloom, so highlights form discs.
+
+The circle of confusion follows the thin-lens shape aperture × 60 × (z − focus) / z.
+The photo slider's maximum aperture of 0.00018 saturates at about 1 % of the
+width, the same reach the BokehShader setting had. A gather of about 64 taps
+covers the full radius.
+
+The gameplay "Distant blur" (Desfocagem ao longe) is off by default. It blurs
+only beyond 140 m, by at most 0.22 % of the width. It is meant as a soft
+atmospheric cue, not a tilt-shift effect.
+
+## 2026-12-13 · R12.5 Motion blur only while driving
+
+Motion blur (src/rendering/motion-blur.ts) reconstructs per-pixel velocity:
+
+- camera motion from depth and the previous view-projection;
+- object motion from the TAA motion vectors.
+
+It then reduces velocity to 16-pixel tile maxima and a 3×3 neighbourhood
+maximum, and gathers 10 depth-weighted taps along the dominant direction
+(McGuire et al. 2012).
+
+- The strength is a fraction of a 60 Hz frame: 0.18 on High and 0.25 on
+  Ultra, as the presets already declared. Low and Medium are 0.
+- The blur is scaled by the real frame interval, between 0.5× and 2×, so 120 Hz
+  does not halve it and a hitch does not smear the screen.
+- It is clamped to 2.5 % of the width.
+- It runs only while the player drives (not on foot, in transit, in photo
+  mode or in menus).
+- It is off when Settings → "Motion blur while driving" is off, when Reduce
+  motion is on, or when the system prefers reduced motion.
+- The followed car carries its own motion vectors, so it stays sharp while
+  the street streaks.
+
+## 2026-12-14 · R12.3 ACES stays the default tone map
+
+Compared ACES, AgX and Neutral (`?tone=` override, `src/rendering/tone-mapping.ts`) on the ten hardest views: praca-overview, golden-hour-praca, rain-night-augusta, storm-baixa, fog-dawn-cais, tagus-glitter, belem-backlit, bairro-alto-night, cais-quay-sunset and night-river. Captured on High at 1920×1080 (render scale 0.85) in Chromium 159.0.8154.6 with ANGLE Metal on an Apple M4, using a production build of 373aa27 plus the R12.4/R12.5 working tree. Sheets: `docs/screenshots/rev/R12/tone-1.jpg` and `tone-2.jpg`. Numbers: `docs/perf/r12-tone.json`.
+
+| Tone map | Mean saturation | Luma p1 | p50   | p99   | Clipped % | Crushed % |
+| -------- | --------------- | ------- | ----- | ----- | --------- | --------- |
+| ACES     | 0.350           | 0.143   | 0.387 | 0.722 | 0.0       | 3.17      |
+| AgX      | 0.289           | 0.184   | 0.395 | 0.656 | 0.0       | 2.14      |
+| Neutral  | 0.476           | 0.110   | 0.328 | 0.655 | 0.0       | 2.28      |
+
+- **AgX** greys every scene. Golden hour and the Cais sunset lose their warmth, and the p99 drops from 0.72 to 0.66, so window glow and sun glints look dull.
+- **Neutral** gives the bluest daytime skies, but oversaturates nights (night-river mean saturation 0.89, against 0.64 for ACES). The ferry lights there and the sun disc at cais-quay-sunset lose their highlight roll-off.
+- **ACES** has the widest usable range (p1–p99 span 0.579, against 0.472 for AgX and 0.545 for Neutral) and no clipping in any view. The grade, LUT looks and exposure compensation are already tuned against it.
+
+ACES stays the default. Its cost is deeper night shadows: bairro-alto-night crushes 17.0 % of pixels, against 13.3 % for AgX and 13.9 % for Neutral. The night exposure lift and the LUT looks address that, not a different curve. `?tone=agx` and `?tone=neutral` remain available for evaluation.

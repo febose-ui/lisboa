@@ -97,6 +97,8 @@ export const settingsPanels = `
           <label><span data-copy="colourLook" id="colour-look-label"></span><select name="colourLook" aria-labelledby="colour-look-label"><option value="lisboa" data-copy="lookLisboa"></option><option value="natural" data-copy="lookNatural"></option><option value="golden" data-copy="lookGolden"></option><option value="noir-night" data-copy="lookNoir"></option></select></label>
           <label><span data-copy="filmGrain"></span><input name="filmGrain" type="checkbox"></label>
           <label><span data-copy="vignette"></span><input name="vignette" type="checkbox"></label>
+          <label><span data-copy="motionBlur"></span><input name="motionBlur" type="checkbox"></label>
+          <label><span data-copy="distantBlur"></span><input name="distantBlur" type="checkbox"></label>
 </div>
 <p data-copy="graphicsHelp"></p>
 </div>

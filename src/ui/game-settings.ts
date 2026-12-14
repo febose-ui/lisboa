@@ -26,6 +26,10 @@ export interface GameSettings {
   readonly renderScale: number;
   readonly filmGrain: boolean;
   readonly vignette: boolean;
+  /** R12.5: low-strength blur while driving on presets that allow it. */
+  readonly motionBlur: boolean;
+  /** R12.4: a very subtle far-field depth of field in play; off by default. */
+  readonly distantBlur: boolean;
   readonly brightness: number;
   readonly colourLook: ColourLookName;
   readonly frameRateCap: FrameRateCap | "auto";
@@ -64,6 +68,8 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   brightness: 1,
   filmGrain: false,
   vignette: true,
+  motionBlur: true,
+  distantBlur: false,
   colourLook: "lisboa",
   frameRateCap: "auto",
   antiAliasing: "auto",
@@ -126,6 +132,8 @@ export function readPreferences(
     renderScale: finiteSetting(value.renderScale, defaults.renderScale, 0.5, 1),
     filmGrain: value.filmGrain === true,
     vignette: value.vignette !== false,
+    motionBlur: value.motionBlur !== false,
+    distantBlur: value.distantBlur === true,
     brightness: finiteSetting(value.brightness, defaults.brightness, 0.75, 1.25),
     colourLook:
       value.colourLook === "natural" ||

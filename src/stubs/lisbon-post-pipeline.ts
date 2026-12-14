@@ -15,7 +15,6 @@ import {
 } from "three";
 import type { Camera, PerspectiveCamera, Scene, WebGLRenderer } from "three";
 import { FXAAShader } from "three/examples/jsm/shaders/FXAAShader.js";
-import { BokehShader } from "three/examples/jsm/shaders/BokehShader.js";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { FullScreenQuad, Pass } from "three/examples/jsm/postprocessing/Pass.js";
 import type { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
@@ -23,6 +22,9 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import type { SMAAPass } from "three/examples/jsm/postprocessing/SMAAPass.js";
 import { BloomPyramid } from "../rendering/bloom";
+import { MotionBlurPass } from "../rendering/motion-blur";
+import { DEPTH_OF_FIELD, DepthOfFieldPass } from "../rendering/depth-of-field";
+import type { DepthOfFieldSettings } from "../rendering/depth-of-field";
 
 import type { GraphicsQuality } from "./lisbon-post";
 import { COLOUR_LOOKS, type ColourLookName } from "../game/colour-grade";
@@ -113,19 +115,25 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
   const fxaa = new ShaderPass(FXAAShader);
   const sharpen = createSharpenPass();
   sharpen.setStrength(0);
-  const bokeh = new ShaderPass(BokehShader, "tColor");
-  bokeh.material.defines.DEPTH_PACKING = 0;
-  bokeh.material.depthTest = false;
-  bokeh.material.depthWrite = false;
-  bokeh.enabled = false;
-  const bokehUniforms = bokeh.uniforms as Record<string, { value: number | null | object }>;
-  bokehUniforms.tDepth!.value = depthCopy.texture;
-  bokehUniforms.focus!.value = 18;
-  bokehUniforms.aperture!.value = 0;
-  bokehUniforms.maxblur!.value = 0.012;
-  const photoCamera = camera as Camera & { near: number; far: number };
-  bokehUniforms.nearClip!.value = photoCamera.near;
-  bokehUniforms.farClip!.value = photoCamera.far;
+  const bokeh = new DepthOfFieldPass(depthCopy.texture, camera as PerspectiveCamera);
+  let photoFocus: DepthOfFieldSettings & { enabled: boolean } = {
+    enabled: false,
+    focus: 18,
+    aperture: 0,
+    maxblur: 0.012,
+  };
+  let distantBlur = false;
+  function syncDepthOfField() {
+    const photo = photoFocus.enabled && photoFocus.aperture > 0;
+    const settings = photo
+      ? photoFocus
+      : distantBlur
+        ? { ...DEPTH_OF_FIELD.gameplay, farOnly: true }
+        : undefined;
+    depthCopy.enabled = settings !== undefined;
+    bokeh.enabled = depthCopy.enabled;
+    if (settings) bokeh.configure(settings);
+  }
   let smaa: SMAAPass | undefined;
   const luminanceProbe = new LuminanceProbePass();
   graded.setExposureSource(luminanceProbe.exposure);
@@ -150,6 +158,10 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
   composer.addPass(timed("depth", depthCopy));
   // Shares the "aa" GPU budget: only one anti-aliasing resolve runs at a time.
   composer.addPass(timed("aa", taa));
+  // Linear HDR after the resolve, so lamps streak with their full energy.
+  const motionBlur = new MotionBlurPass(camera as PerspectiveCamera, sceneDepth);
+  motionBlur.objectMotion = () => taa.motionTexture;
+  composer.addPass(timed("motionBlur", motionBlur));
   composer.addPass(timed("dof", bokeh));
   composer.addPass(timed("bloom", bloom));
   composer.addPass(timed("grade", output));
@@ -257,11 +269,13 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
       aperture: number;
       maxblur: number;
     }) {
-      depthCopy.enabled = settings.enabled && settings.aperture > 0;
-      bokeh.enabled = depthCopy.enabled;
-      bokehUniforms.focus!.value = settings.focus;
-      bokehUniforms.aperture!.value = settings.aperture;
-      bokehUniforms.maxblur!.value = settings.maxblur;
+      photoFocus = { ...settings };
+      syncDepthOfField();
+    },
+    /** Gameplay option: a very subtle far-field blur, off by default. */
+    setDistantBlur(enabled: boolean) {
+      distantBlur = enabled;
+      syncDepthOfField();
     },
     setExposureLock(value: boolean) {
       luminanceProbe.locked = value;
@@ -305,9 +319,16 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
     /** Drop temporal history, for example after a cut or a paused redraw. */
     invalidateHistory() {
       taa.invalidate();
+      motionBlur.reset();
+    },
+    /** Shutter fraction of a 60 Hz frame (see motion-blur-math.ts); 0 is off. */
+    setMotionBlur(strength: number) {
+      const enabled = strength > 0;
+      if (enabled && !motionBlur.enabled) motionBlur.reset();
+      motionBlur.enabled = enabled;
+      motionBlur.strength = strength;
     },
     setSize(width: number, height: number, sceneScale: number) {
-      bokehUniforms.aspect!.value = width / Math.max(1, height);
       const pixels = renderer.getDrawingBufferSize(size);
       pixels.set(scenePixels(pixels.x, sceneScale), scenePixels(pixels.y, sceneScale));
       renderer.domElement.dataset.sceneWidth = String(pixels.x);
@@ -316,6 +337,8 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
       fxaa.uniforms.resolution!.value.set(1 / pixels.x, 1 / pixels.y);
       sharpen.setSize(pixels.x, pixels.y);
       taa.setSize(pixels.x, pixels.y);
+      motionBlur.setSize(pixels.x, pixels.y);
+      bokeh.setSize(pixels.x, pixels.y);
       resizeOcclusion();
     },
     /** `night` is 0 in daylight and 1 at full night; it lifts the lamp and window bloom. */
@@ -332,6 +355,7 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
       // Automatic exposure lives on the GPU (see LuminanceProbePass); the
       // CPU only supplies the frame clock and the user's offsets.
       luminanceProbe.step = (now - lastFrameAt) / 1000;
+      motionBlur.frameSeconds = luminanceProbe.step;
       lastFrameAt = now;
       renderer.toneMappingExposure = compensation * Math.max(0.5, Math.min(1.5, exposureOffset));
       composer.render();
@@ -344,6 +368,7 @@ export function createPostPipeline(renderer: WebGLRenderer, scene: Scene, camera
       luminanceProbe.dispose();
       depthCopy.dispose();
       taa.dispose();
+      motionBlur.dispose();
       bokeh.dispose();
       output.dispose();
       fxaa.dispose();

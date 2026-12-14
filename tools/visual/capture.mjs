@@ -49,8 +49,16 @@ const gpuArgs =
     : ["--enable-unsafe-swiftshader"];
 if (uncapped) gpuArgs.push("--disable-gpu-vsync", "--disable-frame-rate-limit");
 
+// Evaluation overrides appended to every game URL, for example
+// --query=tone=agx to compare tone mapping operators on the same views.
+const query = flag("query", "")
+  .split("&")
+  .filter((pair) => /^[a-z][a-z0-9]*=[-a-z0-9.,]*$/i.test(pair))
+  .map((pair) => "&" + pair)
+  .join("");
+
 function gameUrl(presetName, extra = "") {
-  return `${origin}/?world=lisbon&qa=1&${uncapped ? "uncapped=1" : "profile=1"}&gfx=${presetName}&daySeconds=86400&traffic=0${extra}`;
+  return `${origin}/?world=lisbon&qa=1&${uncapped ? "uncapped=1" : "profile=1"}&gfx=${presetName}&daySeconds=86400&traffic=0${query}${extra}`;
 }
 
 async function hidePerfOverlay(page) {
@@ -473,6 +481,7 @@ const report = {
   origin,
   preset,
   uncapped,
+  query: query.slice(1),
   size: { width, height },
   metricMs,
   settleMs,
