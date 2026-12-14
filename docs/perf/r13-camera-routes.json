@@ -1,0 +1,140 @@
+{
+  "tool": "tools/play/camera-routes.mjs, tools/play/camera-routes-report.mjs",
+  "r0": {
+    "commit": "c1428c7",
+    "note": "camera files from 3a1f779^",
+    "worktreeClean": false
+  },
+  "final": {
+    "commit": "c1428c7",
+    "worktreeClean": false
+  },
+  "browser": "Chromium 159.0.8154.6 (ANGLE Metal)",
+  "hardware": "Apple M4 × 10",
+  "viewport": "1280x720",
+  "gfx": "high",
+  "targets": {
+    "jerkP99Reduction": 0.4,
+    "pitchVarianceReduction": 0.3,
+    "clipFrames": 0
+  },
+  "routes": [
+    {
+      "route": "river",
+      "label": "Baixa to Belém along the river",
+      "completed": {
+        "r0": true,
+        "final": true
+      },
+      "jerkP99": {
+        "r0": 113.35,
+        "final": 52.77,
+        "change": -0.534
+      },
+      "jerkP50": {
+        "r0": 23.08,
+        "final": 3.86
+      },
+      "pitchVarianceDeg2": {
+        "r0": 0.0205,
+        "final": 0,
+        "change": -1
+      },
+      "pitchResidualVarianceDeg2": {
+        "r0": 0.001,
+        "final": 0
+      },
+      "clipFrames": {
+        "r0": 0,
+        "final": 0
+      },
+      "blockedFrames": {
+        "r0": 0,
+        "final": 0
+      },
+      "meets": {
+        "clip": true,
+        "jerk": true,
+        "pitch": true
+      }
+    },
+    {
+      "route": "alfama",
+      "label": "Alfama climb to Graça",
+      "completed": {
+        "r0": true,
+        "final": true
+      },
+      "jerkP99": {
+        "r0": 183.37,
+        "final": 32.11,
+        "change": -0.825
+      },
+      "jerkP50": {
+        "r0": 7.56,
+        "final": 1.97
+      },
+      "pitchVarianceDeg2": {
+        "r0": 0.0085,
+        "final": 0.0009,
+        "change": -0.894
+      },
+      "pitchResidualVarianceDeg2": {
+        "r0": 0.0002,
+        "final": 0.0001
+      },
+      "clipFrames": {
+        "r0": 0,
+        "final": 0
+      },
+      "blockedFrames": {
+        "r0": 0,
+        "final": 0
+      },
+      "meets": {
+        "clip": true,
+        "jerk": true,
+        "pitch": true
+      }
+    },
+    {
+      "route": "chiado",
+      "label": "Chiado descent by Rua do Alecrim, beside the Bica",
+      "completed": {
+        "r0": true,
+        "final": true
+      },
+      "jerkP99": {
+        "r0": 164.84,
+        "final": 36.85,
+        "change": -0.776
+      },
+      "jerkP50": {
+        "r0": 14.22,
+        "final": 3.3
+      },
+      "pitchVarianceDeg2": {
+        "r0": 0.0131,
+        "final": 0,
+        "change": -1
+      },
+      "pitchResidualVarianceDeg2": {
+        "r0": 0,
+        "final": 0
+      },
+      "clipFrames": {
+        "r0": 0,
+        "final": 0
+      },
+      "blockedFrames": {
+        "r0": 0,
+        "final": 0
+      },
+      "meets": {
+        "clip": true,
+        "jerk": true,
+        "pitch": true
+      }
+    }
+  ]
+}

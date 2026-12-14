@@ -213,3 +213,27 @@ A painted horizontal surface runs right through the cabin, hiding the seats
 and steering column. The back window looks opaque in rain. The tyre and
 outer rim are visibly polygonal and a red brake part uses the tail light
 material. Review the same exterior, wheel, cabin and rain cameras after edits.
+
+### R13.5 · 2026-12-14 · Streets the car cannot drive
+
+Found while planning the camera routes (`tools/play/camera-routes-plan.mjs`),
+on the 373aa27 tree with High at 960×540.
+
+- **Rua Marechal Saldanha is walled off.** A generated building closes the
+  top of the street at about (−842, −360), next to Largo do Calhariz. The
+  QA car stops against the facade, so the Bica lanes (Travessa do Sequeiro,
+  Rua da Bica de Duarte Belo) cannot be reached by car. The R13.5 descent
+  route uses Rua do Alecrim instead.
+- **Escolas Gerais is narrower than the car.** At (688, −676) the hatchback
+  wedges between balconies. The 28E squeezes through this street in real
+  life. The Alfama route climbs by Rua de São Tomé instead.
+- **Limoeiro bend facades crowd the centreline.** At (525, −472) the car hits
+  the right-hand facade when following the mapped centreline. With a 1.2 m
+  left offset it passes cleanly.
+
+### R18 · 2026-12-14 · alfama-trees
+
+The fixed view `alfama-trees` (eye 1.75 m above ground at (465.4, −410))
+has a large beige slab with a white edge across the top third, on every
+preset. The tree crown above it shows that the camera sits under a raised
+structure. The capture is not representative of the street.

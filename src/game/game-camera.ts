@@ -57,6 +57,17 @@ interface CameraFrame {
   frames: number;
 }
 
+/** Look pitch (radians, negative looks down) from `eye` towards `aim`. */
+/** Look pitch of the chase rig at rest: eye 4.1 m up, aim 1.4 m up, 9.1 m apart. */
+export function restChasePitch(extraLength: number, lift: number, orbitPitch: number) {
+  const rise = 4.1 + lift + orbitPitch * 4 - (1.4 + lift * 0.36);
+  return -Math.atan2(rise, 7.1 + extraLength * 1.85 + 2);
+}
+
+export function chasePitch(eye: Vec3, aim: Vec3) {
+  return Math.atan2(aim.y - eye.y, Math.hypot(aim.x - eye.x, aim.z - eye.z));
+}
+
 export function createGameCamera(runtime: GameRuntime) {
   const {
     play,
@@ -122,6 +133,12 @@ export function createGameCamera(runtime: GameRuntime) {
   const targetSpring = new CriticalVectorSpring();
   const lookAheadSpring: CriticalSpringState = { value: 0, velocity: 0 };
   const fovSpring: CriticalSpringState = { value: camera.fov, velocity: 0 };
+  // R13.5 horizon hold: the chase look pitch follows the rig's ideal angle plus
+  // a tenth of the road grade on its own slow spring, so speed changes on a
+  // descent (which stretch the lagging boom) no longer tilt the horizon.
+  const pitchSpring: CriticalSpringState = { value: 0, velocity: 0 };
+  let pitchHeld = false;
+  const levelAim = new Vector3();
   let previousVehicleHeading: number | undefined;
   let manualOrbitIdle = 10;
 
@@ -299,15 +316,41 @@ export function createGameCamera(runtime: GameRuntime) {
         targetSpring.update(target, 10, frameSeconds, smoothTarget);
       }
       hasSmoothTarget = true;
+      const dx = smoothTarget.x - camera.position.x;
+      const dz = smoothTarget.z - camera.position.z;
+      const reach = Math.hypot(dx, dz);
       if (closeBlend && motorPose) {
         closeAim.copy(motorPose.position).lerp(smoothTarget, 1 - closeBlend);
         camera.lookAt(closeAim);
-      } else camera.lookAt(smoothTarget);
+        pitchHeld = false;
+      } else if (driving && !aerial && !play.ride && !cameraShortened && reach > 0.5) {
+        // Hold the horizon: the look pitch is the rig's rest angle (plus any
+        // manual orbit), not the instantaneous eye-to-target line. Speed,
+        // hills and the different eye and target lags move the eye; they do
+        // not tilt the view.
+        const desired = restChasePitch(extraLength, lift, carPitch);
+        if (!pitchHeld || frames === 0) {
+          pitchSpring.value = chasePitch(camera.position, smoothTarget);
+          pitchSpring.velocity = 0;
+        }
+        stepCriticalSpring(pitchSpring, desired, 3.5, frameSeconds);
+        pitchHeld = true;
+        levelAim.set(
+          smoothTarget.x,
+          camera.position.y + Math.tan(pitchSpring.value) * reach,
+          smoothTarget.z,
+        );
+        camera.lookAt(levelAim);
+      } else {
+        camera.lookAt(smoothTarget);
+        pitchHeld = false;
+      }
     }
     if (play.cameraOverride || panorama || indoors || (chase && walking && !aerial)) {
       hasSmoothTarget = false;
       eyeSpring.clear();
       targetSpring.clear();
+      pitchHeld = false;
     }
     const nextFov =
       play.cameraOverride?.fov ??

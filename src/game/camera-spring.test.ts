@@ -49,4 +49,27 @@ describe("critically damped camera springs", () => {
     expect(out.y).toBeCloseTo(7, 1);
     expect(out.z).toBeCloseTo(-2, 1);
   });
+
+  it("keeps a constant vertical gap only when eye and aim share one height filter", () => {
+    // A 6 % descent at 11 m/s: the ride height falls 0.66 m per second.
+    const shared = { value: 0, velocity: 0 };
+    const eye = { value: 4.1, velocity: 0 };
+    const aim = { value: 1.4, velocity: 0 };
+    let sharedDrift = 0;
+    let splitDrift = 0;
+    for (let i = 1; i <= 240; i++) {
+      const height = -0.66 * (i / 60);
+      stepCriticalSpring(shared, height, 9, 1 / 60);
+      stepCriticalSpring(eye, height + 4.1, 7, 1 / 60);
+      stepCriticalSpring(aim, height + 1.4, 10, 1 / 60);
+      sharedDrift = Math.max(
+        sharedDrift,
+        Math.abs(shared.value + 4.1 - (shared.value + 1.4) - 2.7),
+      );
+      splitDrift = Math.max(splitDrift, Math.abs(eye.value - aim.value - 2.7));
+    }
+    expect(sharedDrift).toBeLessThan(1e-9);
+    // Separate rates let the eye fall behind the aim point and tilt the horizon.
+    expect(splitDrift).toBeGreaterThan(0.05);
+  });
 });

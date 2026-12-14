@@ -467,3 +467,30 @@ Compared ACES, AgX and Neutral (`?tone=` override, `src/rendering/tone-mapping.t
 - **ACES** has the widest usable range (p1–p99 span 0.579, against 0.472 for AgX and 0.545 for Neutral) and no clipping in any view. The grade, LUT looks and exposure compensation are already tuned against it.
 
 ACES stays the default. Its cost is deeper night shadows: bairro-alto-night crushes 17.0 % of pixels, against 13.3 % for AgX and 13.9 % for Neutral. The night exposure lift and the LUT looks address that, not a different curve. `?tone=agx` and `?tone=neutral` remain available for evaluation.
+
+## 2026-12-14 · R13.5 Camera routes the car can actually drive
+
+The prompt names three routes: Baixa to Belém along the river, the Alfama climb to Graça, and the Chiado and Bica descent. `tools/play/camera-routes-plan.mjs` plans each one on `public/lisbon/road-graph.json` and writes `tools/play/camera-routes.json`. `tools/play/camera-routes.mjs` then drives each route with the QA autopilot in a fresh page. Two of the three needed changes before the autopilot could finish them. Both changes are recorded in `docs/qa/visual-bugs.md` (R13.5).
+
+- **The Bica is replaced by Rua do Alecrim.** Rua Marechal Saldanha, the only drivable way into the Bica from Chiado, is blocked by a generated building at (−842, −360), so the car stops there on every run. The "chiado" route descends instead from Praça Luís de Camões through Rua da Misericórdia and Rua do Alecrim to the river. That is 477 m and about 35 m of fall, the steepest drivable descent next to the Bica. The prompt's pitch-variance target ("on the Bica descent") is judged on this route.
+- **The Alfama route goes by São Tomé.** Escolas Gerais is narrower than the car at (688, −676). The route goes Rua Augusto Rosa → Limoeiro → Portas do Sol → São Tomé → Menino Deus → Rodrigues de Freitas → Calçada da Graça → Largo da Graça (901 m). It is driven at 7 m/s with the autopilot path offset 1.2 m to the left: at the Limoeiro bend the facades crowd the graph centreline at (525, −472) and catch the right-hand mirror otherwise.
+- **Speeds:** 22 m/s along the river (79 km/h), 7 m/s in Alfama and 11 m/s down Alecrim. R0 and final use the same routes, speeds and offsets, so the comparison is like for like.
+- **R0 bundle:** a copy of the source with `src/game/game-camera.ts` taken from `3a1f779^` (the first-order lerp camera, before the critical springs) and the spring module removed. It is built into `.cache/dist-r0cam`.
+- **Metrics** (`tools/play/camera-metrics.mjs`, unit-tested):
+  - Jerk is the third non-uniform finite difference of the camera position, using the real frame interval. Teleports, gaps and frames under 0.1 ms are skipped.
+  - Pitch variance is the variance (deg²) of the look pitch minus its 1 s centred moving average. This is the horizon wobble, not the slope of the road.
+  - A clip frame is one where the camera audit reports the eye inside geometry.
+- **The horizon is held, not aimed.**
+  - **What the springs broke.** The critical springs (R13.1) cut jerk, but they made the horizon tilt more than R0. Raw pitch variance on the Alecrim descent went from 0.0131 to 0.194 deg². The eye spring (ω 7) and the target spring (ω 10) lag by different amounts, 2v/ω each. A look-at between them therefore pitches with every change of speed and grade.
+  - **First attempt.** One shared height filter for the eye and the aim point made jerk p99 worse on every route: 799 on the river, 532 in Alfama, 1930 on the descent. The speed-dependent eye lift bypassed the filter. It was reverted.
+  - **What shipped.** While driving, the look pitch is now a critical spring (ω 3.5) towards the rig's rest angle (`restChasePitch`: eye 4.1 m up, aim 1.4 m up, 9.1 m apart, plus vehicle length and manual orbit). Hills and speed still move the eye through its spring, so the camera rises and falls with the road, but the view does not tilt.
+  - **When it stands aside.** It yields to a plain look-at when the boom is shortened by a wall, in the tight-corner framing, on rides and in aerial view.
+  - **Results.** On the same routes as R0 (High, 1280×720, Chromium 159 ANGLE Metal, Apple M4, production builds served locally):
+
+    | Route           | Jerk p99               | Pitch variance (deg²) | Clip frames |
+    | --------------- | ---------------------- | --------------------- | ----------- |
+    | River           | 113.35 → 52.77 (−53 %) | 0.0205 → < 0.00005    | 0           |
+    | Alfama          | 183.37 → 32.11 (−82 %) | 0.0085 → 0.0009       | 0           |
+    | Alecrim descent | 164.84 → 36.85 (−78 %) | 0.0131 → < 0.00005    | 0           |
+
+    Numbers are in `docs/perf/r13-camera-routes.json`.

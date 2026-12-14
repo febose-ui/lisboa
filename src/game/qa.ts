@@ -59,9 +59,26 @@ export function installQA(
     starter,
     interiors,
     game,
+    rig,
   } = runtime;
   if (!world) return;
   let hiddenMarkers: { object: Object3D; mask: number } | undefined;
+  let cameraTrace: number[][] | undefined;
+  let footTrace: number[][] | undefined;
+  let tileTrace:
+    | {
+        width: number;
+        height: number;
+        tile: number;
+        columns: number;
+        rows: number;
+        steps: number[];
+        frames: number[][];
+      }
+    | undefined;
+  const traceDirection = new Vector3();
+  const traceLeft = new Vector3();
+  const traceRight = new Vector3();
   const qaHost = window as Window & { __lisboaQA?: Record<string, unknown> };
   qaHost.__lisboaQA = {
     ...qaHost.__lisboaQA,
@@ -333,6 +350,118 @@ export function installQA(
           }
         };
       });
+    },
+    /**
+     * R13.5 camera trace: while on, every presented frame appends
+     * [step s, x, y, z, pitch rad, inside wall or ground (0/1), sight blocked (0/1)].
+     * The audit columns need the `cameraAudit` URL flag. Calling with false
+     * stops the trace and returns the samples.
+     */
+    traceCamera(on: boolean) {
+      const samples = cameraTrace;
+      cameraTrace = on ? [] : undefined;
+      if (!on) {
+        play.qaAfterRender = undefined;
+        return samples ?? [];
+      }
+      play.qaAfterRender = (frameSeconds) => {
+        camera.getWorldDirection(traceDirection);
+        const audit = game?.dataset.cameraAudit;
+        const sample = audit ? (JSON.parse(audit) as { inside?: boolean; blocked?: boolean }) : {};
+        const { x, y, z } = camera.position;
+        cameraTrace?.push([
+          // Full precision: rounding to 0.1 mm alone puts a ~50 m/s³ floor under jerk.
+          frameSeconds,
+          x,
+          y,
+          z,
+          +Math.asin(Math.max(-1, Math.min(1, traceDirection.y))).toFixed(5),
+          sample.inside ? 1 : 0,
+          sample.blocked ? 1 : 0,
+        ]);
+      };
+      return [];
+    },
+    /**
+     * R10 foot-slide trace: while on, every presented frame appends
+     * [step s, left ankle x, y, z, right ankle x, y, z (world metres),
+     *  gait phase, run weight, locomotion weight] from the live animator.
+     * Calling with false stops the trace and returns the samples.
+     */
+    traceFeet(on: boolean) {
+      const samples = footTrace;
+      footTrace = on && rig ? [] : undefined;
+      if (!footTrace) {
+        play.qaAfterRender = undefined;
+        return samples ?? [];
+      }
+      const { leftFoot, rightFoot } = rig!.parts;
+      play.qaAfterRender = (frameSeconds) => {
+        leftFoot.getWorldPosition(traceLeft);
+        rightFoot.getWorldPosition(traceRight);
+        const state = runtime.animator?.state;
+        const share = (clip: string) =>
+          (state?.clip === clip ? state.blend : 0) +
+          (state?.previous === clip ? 1 - (state?.blend ?? 0) : 0);
+        footTrace?.push(
+          [
+            frameSeconds,
+            traceLeft.x,
+            traceLeft.y,
+            traceLeft.z,
+            traceRight.x,
+            traceRight.y,
+            traceRight.z,
+            state?.phase ?? 0,
+            share("run"),
+            share("walk") + share("run"),
+          ].map((value) => +value.toFixed(5)),
+        );
+      };
+      return [];
+    },
+    /**
+     * R8.4 LOD-pop trace: while on, every presented frame appends its step and
+     * the mean luma (0–255) of each `tile`-pixel square of the drawing buffer,
+     * row-major from the top. Dynamic resolution is held while tracing.
+     * Calling with false stops the trace and returns { width, height, tile, frames }.
+     */
+    traceTiles(on: boolean, tile = 64) {
+      const gl = renderer.getContext();
+      if (!on) {
+        play.qaAfterRender = undefined;
+        play.qaMeasuring = false;
+        const result = tileTrace;
+        tileTrace = undefined;
+        return result;
+      }
+      play.qaMeasuring = true;
+      let pixels: Uint8Array | undefined;
+      play.qaAfterRender = (frameSeconds) => {
+        const width = gl.drawingBufferWidth,
+          height = gl.drawingBufferHeight;
+        const columns = Math.floor(width / tile),
+          rows = Math.floor(height / tile);
+        if (!tileTrace || tileTrace.width !== width || tileTrace.height !== height)
+          tileTrace = { width, height, tile, columns, rows, steps: [], frames: [] };
+        if (pixels?.length !== width * height * 4) pixels = new Uint8Array(width * height * 4);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+        const means = new Array<number>(columns * rows).fill(0);
+        // Sample every other pixel in both axes; 1/4 of the tile is plenty for a mean.
+        for (let y = 0; y < rows * tile; y += 2) {
+          const row = rows - 1 - Math.floor(y / tile); // GL rows start at the bottom.
+          for (let x = 0; x < columns * tile; x += 2) {
+            const i = (y * width + x) * 4;
+            means[row * columns + Math.floor(x / tile)]! +=
+              0.2126 * pixels[i]! + 0.7152 * pixels[i + 1]! + 0.0722 * pixels[i + 2]!;
+          }
+        }
+        const samples = (tile / 2) * (tile / 2);
+        tileTrace.steps.push(+frameSeconds.toFixed(5));
+        tileTrace.frames.push(means.map((sum) => +(sum / samples).toFixed(2)));
+      };
+      return undefined;
     },
     /** Drives the player's car along `path` (game X/Z) at `speed` m/s, `offset` m right of it. */
     autopilot(path: { x: number; z: number }[] | null, speed = 15, offset = 0) {
