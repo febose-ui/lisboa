@@ -9,6 +9,7 @@ import type {
   WorldLod,
 } from "../../contracts";
 import {
+  footprintCentroid,
   pointInRing,
   ringSelfIntersects,
   splitClippedRing,
@@ -16,12 +17,15 @@ import {
   validateFootprint,
 } from "./footprint";
 import {
+  classifyDistrict,
   resolveBuildingHeight,
   tintForBuilding,
   type DistrictProfile,
   type ResolvedBuildingHeight,
+  type Tint,
 } from "./height";
 import { planPitchedRoof, type PitchedRoofPlan } from "./roof";
+import { distinguishNeighbours, touchesChunkEdge, touchingNeighbours } from "./facade-identity";
 
 export const CHUNK_SEAM_EPSILON = 1e-4;
 
@@ -417,6 +421,35 @@ export function repairClippedBuildings(
 }
 
 /**
+ * Wall tints for a chunk's buildings, nudged so no two touching buildings
+ * share a facade palette and bay pattern (R8.1, see facade-identity.ts).
+ */
+export function chunkFacadeWalls(
+  areas: readonly GeoArea[],
+  paints: readonly (BuildingPaint | undefined)[],
+  bounds: BoundsXZ,
+  district?: DistrictProfile,
+): Tint[] {
+  return distinguishNeighbours(
+    areas.map((area, index) => {
+      const painted = !!paints[index]?.wall;
+      return {
+        wall:
+          paints[index]?.wall ??
+          tintForBuilding(
+            area.id,
+            district ?? classifyDistrict(footprintCentroid(area.footprint)),
+            "wall",
+          ),
+        painted,
+        fixed: painted || touchesChunkEdge(area.footprint.outer, bounds, CHUNK_SEAM_EPSILON),
+      };
+    }),
+    touchingNeighbours(areas),
+  );
+}
+
+/**
  * Grey massing for one 250 m chunk: extruded outer walls, courtyard walls and a
  * flat roof, optionally replaced by supported pitched roofs. The mesh is
  * world-space, so its parent can stay at the origin.
@@ -453,7 +486,12 @@ export function buildChunkBuildingGeometry(
   let minY = Number.POSITIVE_INFINITY;
   let maxY = Number.NEGATIVE_INFINITY;
 
-  for (const area of repairClippedBuildings(chunk.buildings, chunk.bounds)) {
+  const areas = repairClippedBuildings(chunk.buildings, chunk.bounds);
+  const paints = areas.map((area) => options.paint?.(area));
+  const walls = chunkFacadeWalls(areas, paints, chunk.bounds, options.district);
+
+  for (let areaIndex = 0; areaIndex < areas.length; areaIndex++) {
+    const area = areas[areaIndex]!;
     const validation = validateFootprint(area.footprint);
     if (!validation.ok) {
       rejected++;
@@ -488,8 +526,8 @@ export function buildChunkBuildingGeometry(
       );
     }
 
-    const paint = options.paint?.(area);
-    const wallColor = paint?.wall ?? tintForBuilding(area.id, resolved.district, "wall");
+    const paint = paints[areaIndex];
+    const wallColor = walls[areaIndex]!;
     const roofColor = paint?.roof ?? tintForBuilding(area.id, resolved.district, "roof");
     const paintFlag = (paint?.wall ? 1 : 0) + (paint?.roof ? 2 : 0);
     const firstVertex = positions.length / 3;
