@@ -28,6 +28,19 @@ describe("controls by physical key and controller button", () => {
     }
     expect(Object.keys(ACTIONS)).toContain("KeyJ");
   });
+  it("keeps a saved remap when a new action is added", () => {
+    const keyboard: Partial<Record<string, string>> = { ...DEFAULT_BINDINGS.keyboard };
+    const gamepad: Partial<Record<string, number | null>> = { ...DEFAULT_BINDINGS.gamepad };
+    delete keyboard.KeyZ;
+    delete gamepad.KeyZ;
+    // The player had moved the horn to Z before the shoulder swap existed.
+    keyboard.KeyH = "KeyZ";
+    const restored = readBindings({ keyboard, gamepad } as never);
+    expect(restored.keyboard.KeyH).toBe("KeyZ");
+    expect(restored.keyboard.KeyZ).toBe("KeyK");
+    expect(restored.gamepad.KeyZ).toBeNull();
+    expect(restored.keyboard.KeyW).toBe("KeyW");
+  });
   it("swaps occupied controls and refreshes the tutorial, city and interior prompts", () => {
     const swapped = assignBinding(assignBinding(DEFAULT_BINDINGS, "KeyE", "KeyF"), "KeyE", 4);
     useBindings(assignBinding(swapped, "Digit1", "KeyP"));

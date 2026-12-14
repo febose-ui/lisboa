@@ -248,6 +248,7 @@ async function boot() {
     if (code === "KeyG") play.ride?.cab?.toggle();
     if (code === "KeyH" && play.ride?.cab?.driving) play.ride.cab.bell();
     if (code === "KeyR") audio?.nextStation();
+    if (code === "KeyZ") chase?.swapShoulder();
     if (code === "KeyL" && play.vehicle.state.driverId === "player") {
       play.headlampMode =
         play.headlampMode === "auto" ? "on" : play.headlampMode === "on" ? "off" : "auto";

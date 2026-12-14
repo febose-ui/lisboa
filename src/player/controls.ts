@@ -23,6 +23,7 @@ export const ACTIONS = {
   KeyB: ["Reset car", "Endireitar o carro", null],
   KeyX: ["Cover / look back", "Abrigo / olhar atrás", 11],
   KeyQ: ["Punch / transit camera", "Soco / câmara do transporte", 4],
+  KeyZ: ["Swap camera shoulder", "Trocar o ombro da câmara", null],
   Digit1: ["First indoor action", "Primeira ação no interior", null],
   Digit2: ["Second indoor action", "Segunda ação no interior", null],
   Escape: ["Pause / resume", "Pausa / retomar", 9],
@@ -73,9 +74,44 @@ export function allowedKey(code: string) {
   );
 }
 
+/** Free keys offered to a new action whose default is already taken. */
+const SPARE_KEYS = ["KeyK", "KeyN", "KeyU", "KeyY", "KeyI", "Digit3", "Digit4", "Digit5"];
+
+/**
+ * A table saved before an action existed lacks it. Give the new action its
+ * default key or button when that is still free (otherwise none), so adding a
+ * control never throws away the player's remapping.
+ */
+function withNewActions(value?: Partial<Bindings>): Partial<Bindings> | undefined {
+  if (!value) return value;
+  const fill = <T extends string | number | null>(
+    table: Record<string, T> | undefined,
+    defaults: Record<Control, T>,
+    spare: () => readonly T[],
+  ) => {
+    if (!table) return table;
+    const missing = CONTROLS.filter((key) => !Object.hasOwn(table, key));
+    if (missing.length === 0 || missing.length === CONTROLS.length) return table;
+    const used = new Set<unknown>(Object.values(table));
+    const next: Record<string, T> = { ...table };
+    for (const key of missing) {
+      const choice = [defaults[key], ...spare()].find((input) => !used.has(input));
+      if (choice === undefined) continue;
+      next[key] = choice;
+      if (choice !== null) used.add(choice);
+    }
+    return next as Record<Control, T>;
+  };
+  return {
+    keyboard: fill(value.keyboard, DEFAULT_BINDINGS.keyboard, () => SPARE_KEYS),
+    gamepad: fill(value.gamepad, DEFAULT_BINDINGS.gamepad, () => [null]),
+  } as Partial<Bindings>;
+}
+
 /** Restore only complete, unambiguous tables. A damaged device record should
  * never leave a player without a way to move or pause. */
 export function readBindings(value?: Partial<Bindings>): Bindings {
+  value = withNewActions(value);
   const keys = CONTROLS.map((key) => value?.keyboard?.[key]);
   const buttons = CONTROLS.map((key) => value?.gamepad?.[key]).filter((n) => n !== null);
   return {

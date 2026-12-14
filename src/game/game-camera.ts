@@ -1,5 +1,5 @@
 import type { GameRuntime } from "./runtime";
-import { Vector3 } from "three";
+import { Quaternion, Vector3 } from "three";
 import { accessibility } from "./accessibility";
 import {
   CriticalVectorSpring,
@@ -8,6 +8,21 @@ import {
   type CriticalSpringState,
 } from "./camera-spring";
 import type { PlayerState, Vec3 } from "../contracts";
+import {
+  addTrauma,
+  closestApproach,
+  createShake,
+  impactTrauma,
+  isNearMiss,
+  SHAKE,
+  stepShake,
+} from "./camera-shake";
+import {
+  applyTransition,
+  shouldBlend,
+  TRANSITION,
+  type CameraTransition,
+} from "./camera-transition";
 
 function wrapAngle(angle: number) {
   const wrapped = angle % (Math.PI * 2);
@@ -57,13 +72,13 @@ interface CameraFrame {
   frames: number;
 }
 
-/** Look pitch (radians, negative looks down) from `eye` towards `aim`. */
 /** Look pitch of the chase rig at rest: eye 4.1 m up, aim 1.4 m up, 9.1 m apart. */
 export function restChasePitch(extraLength: number, lift: number, orbitPitch: number) {
   const rise = 4.1 + lift + orbitPitch * 4 - (1.4 + lift * 0.36);
   return -Math.atan2(rise, 7.1 + extraLength * 1.85 + 2);
 }
 
+/** Look pitch (radians, negative looks down) from `eye` towards `aim`. */
 export function chasePitch(eye: Vec3, aim: Vec3) {
   return Math.atan2(aim.y - eye.y, Math.hypot(aim.x - eye.x, aim.z - eye.z));
 }
@@ -84,6 +99,10 @@ export function createGameCamera(runtime: GameRuntime) {
     atBica,
     rig,
     chase,
+    events,
+    motorPool,
+    playerFade,
+    renderer,
   } = runtime;
   /** Miradouro panorama: the camera stands at the balustrade and pans. */
   let panorama:
@@ -133,11 +152,71 @@ export function createGameCamera(runtime: GameRuntime) {
   const targetSpring = new CriticalVectorSpring();
   const lookAheadSpring: CriticalSpringState = { value: 0, velocity: 0 };
   const fovSpring: CriticalSpringState = { value: camera.fov, velocity: 0 };
-  // R13.5 horizon hold: the chase look pitch follows the rig's ideal angle plus
-  // a tenth of the road grade on its own slow spring, so speed changes on a
-  // descent (which stretch the lagging boom) no longer tilt the horizon.
+  // R13.5 horizon hold: the chase look pitch springs towards the rig's rest
+  // angle, so speed changes on a descent (which stretch the lagging boom) no
+  // longer tilt the horizon.
   const pitchSpring: CriticalSpringState = { value: 0, velocity: 0 };
   let pitchHeld = false;
+  // R13.4: impact and near-miss shake, undone before the next frame's rig
+  // update so it never feeds back into the springs or the on-foot boom.
+  const shake = createShake();
+  const shakeOffset = { x: 0, y: 0, roll: 0 };
+  const appliedShake = new Vector3();
+  const shakeAxis = new Vector3();
+  let nearMissClock = 0;
+  const nearMissCooldown = new Map<string, number>();
+  events.on("vehicle:impact", ({ vehicleId, severity }) => {
+    if (play.motor && vehicleId === play.motor.id) addTrauma(shake, impactTrauma(severity));
+  });
+  // R13.4: blend between camera modes instead of cutting.
+  const transition: CameraTransition = {
+    fromPosition: new Vector3(),
+    fromQuaternion: new Quaternion(),
+    elapsed: 0,
+    duration: TRANSITION.seconds,
+    active: false,
+  };
+  let lastMode = "";
+  const lastPosition = new Vector3();
+  const lastQuaternion = new Quaternion();
+  // R13.3: hold the right mouse button to aim over the shoulder on foot.
+  let aiming = false;
+  const canvas = renderer.domElement;
+  canvas.addEventListener("mousedown", (event) => {
+    if (event.button === 2) aiming = true;
+  });
+  window.addEventListener("mouseup", (event) => {
+    if (event.button === 2) aiming = false;
+  });
+  window.addEventListener("blur", () => (aiming = false));
+  canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+  const fadePivot = new Vector3();
+
+  /** Checks passing traffic ten times a second for a fast, close pass. */
+  function detectNearMiss(frameSeconds: number) {
+    nearMissClock += frameSeconds;
+    if (nearMissClock < 0.1 || !play.motor || !motorPool) return;
+    nearMissClock = 0;
+    const own = play.motor.pose;
+    if (Math.abs(own.speedMps) < 6) return;
+    const ownVx = own.forward.x * own.speedMps;
+    const ownVz = own.forward.z * own.speedMps;
+    const now = performance.now();
+    for (const other of motorPool.values()) {
+      if (other === play.motor || other.disposed) continue;
+      const pose = other.pose;
+      const dx = pose.position.x - own.position.x;
+      const dz = pose.position.z - own.position.z;
+      if (dx * dx + dz * dz > 30 * 30) continue;
+      const vx = pose.forward.x * pose.speedMps - ownVx;
+      const vz = pose.forward.z * pose.speedMps - ownVz;
+      const pass = closestApproach(dx, dz, vx, vz, 0.12);
+      if (pass.time >= 0.12 || !isNearMiss(Math.hypot(vx, vz), pass.distance)) continue;
+      if ((nearMissCooldown.get(other.id) ?? 0) > now) continue;
+      nearMissCooldown.set(other.id, now + 2500);
+      addTrauma(shake, SHAKE.nearMiss);
+    }
+  }
   const levelAim = new Vector3();
   let previousVehicleHeading: number | undefined;
   let manualOrbitIdle = 10;
@@ -158,6 +237,10 @@ export function createGameCamera(runtime: GameRuntime) {
     frameSeconds,
     frames,
   }: CameraFrame) {
+    if (appliedShake.lengthSq() > 0) {
+      camera.position.sub(appliedShake);
+      appliedShake.set(0, 0, 0);
+    }
     const motorPose = play.motor?.pose;
     const reduced = document.documentElement.dataset.reducedMotion === "true";
     const smooth = reduced || document.documentElement.dataset.cameraShake === "false";
@@ -263,8 +346,19 @@ export function createGameCamera(runtime: GameRuntime) {
       const dz = -Math.cos(play.ride.heading);
       camera.position.set(p.x + dx * 4.2, p.y + 1.15, p.z + dz * 4.2);
       camera.lookAt(p.x + dx * 35, p.y + 0.85, p.z + dz * 35);
-    } else if (chase && walking && !aerial) chase.update(frameSeconds, visibleWalker);
-    else {
+    } else if (chase && walking && !aerial) {
+      chase.headBob = !reduced && document.documentElement.dataset.headBob === "true";
+      chase.setAim(aiming);
+      chase.update(frameSeconds, visibleWalker);
+      // R13.2: dissolve the player when a wall pushes the camera into them.
+      fadePivot.set(
+        visibleWalker.position.x,
+        visibleWalker.position.y + 1.5,
+        visibleWalker.position.z,
+      );
+      const t = Math.max(0, Math.min(1, (camera.position.distanceTo(fadePivot) - 0.45) / 0.6));
+      playerFade.value = t * t * (3 - 2 * t);
+    } else {
       if (
         frames === 0 ||
         lookBack !== lookingBack ||
@@ -352,10 +446,60 @@ export function createGameCamera(runtime: GameRuntime) {
       targetSpring.clear();
       pitchHeld = false;
     }
+    if (!(chase && walking && !aerial)) playerFade.value = 1;
+    if (!walking) aiming = false;
+    const mode = panorama
+      ? "panorama"
+      : play.cameraOverride
+        ? "override"
+        : indoors
+          ? "indoors"
+          : aerial
+            ? "aerial"
+            : cabView && play.ride
+              ? `cab-${play.ride.kind}`
+              : walking
+                ? "foot"
+                : driving
+                  ? "car"
+                  : play.ride
+                    ? `ride-${play.ride.kind}`
+                    : "other";
+    if (
+      frames > 0 &&
+      lastMode &&
+      mode !== "override" &&
+      shouldBlend(lastMode, mode, camera.position.distanceTo(lastPosition))
+    ) {
+      transition.fromPosition.copy(lastPosition);
+      transition.fromQuaternion.copy(lastQuaternion);
+      transition.elapsed = 0;
+      transition.duration = reduced ? TRANSITION.reducedSeconds : TRANSITION.seconds;
+      transition.active = true;
+    } else if (mode === "override" || frames === 0) transition.active = false;
+    applyTransition(transition, camera.position, camera.quaternion, frameSeconds);
+    lastMode = mode;
+    lastPosition.copy(camera.position);
+    lastQuaternion.copy(camera.quaternion);
+    if (driving && !aerial) detectNearMiss(frameSeconds);
+    const shakeScale =
+      !reduced && document.documentElement.dataset.cameraShake !== "false" && driving && !aerial
+        ? 1
+        : 0;
+    stepShake(shake, frameSeconds, shakeScale, shakeOffset);
+    if (shakeOffset.x || shakeOffset.y || shakeOffset.roll) {
+      shakeAxis.set(1, 0, 0).applyQuaternion(camera.quaternion);
+      appliedShake.copy(shakeAxis).multiplyScalar(shakeOffset.x);
+      shakeAxis.set(0, 1, 0).applyQuaternion(camera.quaternion);
+      appliedShake.addScaledVector(shakeAxis, shakeOffset.y);
+      camera.position.add(appliedShake);
+      camera.rotateZ(shakeOffset.roll);
+    }
     const nextFov =
-      play.cameraOverride?.fov ??
-      accessibility.fieldOfView +
-        (!play.cameraOverride && !aerial && !panorama ? speedCamera * 5 : 0);
+      (play.cameraOverride?.fov ??
+        accessibility.fieldOfView +
+          (!play.cameraOverride && !aerial && !panorama ? speedCamera * 5 : 0)) -
+      (walking && chase && !aerial ? chase.aimBlend * 9 : 0);
     stepCriticalSpring(fovSpring, nextFov, 4, frameSeconds);
     if (Math.abs(fovSpring.value - camera.fov) > 0.025) {
       camera.fov = fovSpring.value;

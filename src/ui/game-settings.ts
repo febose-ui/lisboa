@@ -22,6 +22,8 @@ export interface GameSettings {
   readonly accessibleMarkers: boolean;
   readonly reducedMotion: boolean;
   readonly cameraShake: boolean;
+  /** R13.3: a gentle on-foot head-bob; off by default and under reduced motion. */
+  readonly headBob: boolean;
   readonly swapSticks: boolean;
   readonly renderScale: number;
   readonly filmGrain: boolean;
@@ -63,6 +65,7 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   accessibleMarkers: false,
   reducedMotion: false,
   cameraShake: true,
+  headBob: false,
   swapSticks: false,
   renderScale: 1,
   brightness: 1,
@@ -128,6 +131,7 @@ export function readPreferences(
     reducedMotion:
       typeof value.reducedMotion === "boolean" ? value.reducedMotion : defaults.reducedMotion,
     cameraShake: typeof value.cameraShake === "boolean" ? value.cameraShake : defaults.cameraShake,
+    headBob: value.headBob === true,
     swapSticks: typeof value.swapSticks === "boolean" ? value.swapSticks : defaults.swapSticks,
     renderScale: finiteSetting(value.renderScale, defaults.renderScale, 0.5, 1),
     filmGrain: value.filmGrain === true,

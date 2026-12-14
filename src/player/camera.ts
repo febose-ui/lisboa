@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { PlayerState, TerrainSampler, Vec3 } from "../contracts";
+import { stepCriticalSpring } from "../game/camera-spring";
 import type { AabbObstacle } from "./physics";
 
 /**
@@ -37,6 +38,8 @@ export interface ThirdPersonCameraOptions {
   readonly terrainClearance?: number;
   /** Distance ahead of the player that the camera aims at. */
   readonly lookAhead?: number;
+  /** Radius of the swept boom; 0 keeps a single ray. */
+  readonly probeRadius?: number;
 }
 
 const MIN_PITCH = -0.42;
@@ -118,6 +121,55 @@ export function createTerrainCameraProbe(terrain: TerrainSampler): CameraObstacl
   };
 }
 
+/**
+ * Approximates a sphere cast of `radius` with the centre ray plus four rays
+ * offset perpendicular to the boom (R13.2). The camera then stops a radius
+ * short of a corner it would otherwise graze with the edge of its near plane.
+ */
+export function createSphereCameraProbe(
+  probe: CameraObstacleProbe,
+  radius: number,
+): CameraObstacleProbe {
+  const scratch = { x: 0, y: 0, z: 0 };
+  return (origin, direction, maxDistance) => {
+    let closest = probe(origin, direction, maxDistance);
+    // Two unit vectors perpendicular to the ray: u = d × helper, v = d × u,
+    // with world up as the helper unless the ray is nearly vertical.
+    const vertical = Math.abs(direction.y) >= 0.9;
+    let ux = vertical ? 0 : -direction.z;
+    let uy = vertical ? direction.z : 0;
+    let uz = vertical ? -direction.y : direction.x;
+    const ul = Math.hypot(ux, uy, uz) || 1;
+    ux /= ul;
+    uy /= ul;
+    uz /= ul;
+    const vx = direction.y * uz - direction.z * uy;
+    const vy = direction.z * ux - direction.x * uz;
+    const vz = direction.x * uy - direction.y * ux;
+    for (const [a, b] of SPHERE_OFFSETS) {
+      scratch.x = origin.x + (ux * a + vx * b) * radius;
+      scratch.y = origin.y + (uy * a + vy * b) * radius;
+      scratch.z = origin.z + (uz * a + vz * b) * radius;
+      const hit = probe(scratch, direction, maxDistance);
+      if (hit !== undefined && (closest === undefined || hit < closest)) closest = hit;
+    }
+    return closest;
+  };
+}
+const SPHERE_OFFSETS = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+] as const;
+
+/** Vertical head-bob offset for a walk of `distance` metres (R13.3, off by default). */
+export function headBobOffset(distance: number, speed: number) {
+  const stride = 0.7 + Math.min(1, speed / 6) * 0.55;
+  const amplitude = 0.028 * Math.min(1, speed / 2.5);
+  return amplitude * Math.sin((distance / stride) * Math.PI * 2);
+}
+
 export function composeCameraProbes(
   ...probes: readonly (CameraObstacleProbe | undefined)[]
 ): CameraObstacleProbe | undefined {
@@ -190,6 +242,17 @@ export class ThirdPersonCamera {
   private readonly lookTarget = new THREE.Vector3();
   private readonly desiredPosition = new THREE.Vector3();
   private readonly pivot = new THREE.Vector3();
+  /** R13.3: +1 over the right shoulder, -1 over the left. */
+  private shoulderSide = 1;
+  private readonly shoulderSpring = { value: 1, velocity: 0 };
+  /** R13.3: 0 in the normal boom, 1 when aiming over the shoulder. */
+  private aimTarget = 0;
+  private readonly aimSpring = { value: 0, velocity: 0 };
+  /** R13.3: filtered pivot height, so single steps and stairs do not jolt. */
+  private readonly heightSpring = { value: 0, velocity: 0 };
+  private walked = 0;
+  /** R13.3: gentle head-bob, off unless the player turns it on. */
+  headBob = false;
 
   constructor(options: ThirdPersonCameraOptions = {}) {
     this.camera = options.camera ?? new THREE.PerspectiveCamera(options.fov ?? 58, 1, 0.08, 1200);
@@ -209,7 +272,28 @@ export class ThirdPersonCamera {
     this.lookAhead = options.lookAhead ?? 1.35;
 
     const terrainProbe = this.sampler ? createTerrainCameraProbe(this.sampler) : undefined;
-    this.probe = composeCameraProbes(options.obstacleProbe, terrainProbe);
+    const probe = composeCameraProbes(options.obstacleProbe, terrainProbe);
+    const radius = options.probeRadius ?? 0.16;
+    this.probe = probe && radius > 0 ? createSphereCameraProbe(probe, radius) : probe;
+  }
+
+  /** Moves the camera to the other shoulder with a short spring. */
+  swapShoulder(): void {
+    this.shoulderSide = -this.shoulderSide;
+  }
+
+  get side(): number {
+    return this.shoulderSide;
+  }
+
+  /** Holds the over-the-shoulder aim view while `aiming` is true. */
+  setAim(aiming: boolean): void {
+    this.aimTarget = aiming ? 1 : 0;
+  }
+
+  /** 0..1 progress of the aim transition, for the caller's field of view. */
+  get aimBlend(): number {
+    return Math.max(0, Math.min(1, this.aimSpring.value));
   }
 
   get isPaused(): boolean {
@@ -258,11 +342,25 @@ export class ThirdPersonCamera {
     const cosYaw = Math.cos(this.yaw);
     const rightX = cosYaw;
     const rightZ = -sinYaw;
+    stepCriticalSpring(this.shoulderSpring, this.shoulderSide, 9, dt);
+    stepCriticalSpring(this.aimSpring, this.aimTarget, 11, dt);
+    const aim = this.aimBlend;
+    // Stairs and kerbs move the feet in steps; the camera follows a filtered
+    // height so it climbs smoothly, but a fall or a teleport is not delayed.
+    const feet = state.position.y;
+    if (!this.initialized || Math.abs(feet - this.heightSpring.value) > 1.2) {
+      this.heightSpring.value = feet;
+      this.heightSpring.velocity = 0;
+    } else stepCriticalSpring(this.heightSpring, feet, state.grounded ? 12 : 30, dt);
+    this.walked += speed * dt;
+    const bob = this.headBob && state.grounded ? headBobOffset(this.walked, speed) : 0;
+    const shoulder = this.shoulder * (1 + aim * 0.5) * this.shoulderSpring.value;
     this.pivot.set(
-      state.position.x + rightX * this.shoulder,
-      state.position.y + this.pivotHeight,
-      state.position.z + rightZ * this.shoulder,
+      state.position.x + rightX * shoulder,
+      this.heightSpring.value + this.pivotHeight + aim * 0.08 + bob,
+      state.position.z + rightZ * shoulder,
     );
+    const desiredDistance = this.desiredDistance + (2.1 - this.desiredDistance) * aim;
 
     const cosPitch = Math.cos(this.pitch);
     const offset = {
@@ -271,21 +369,21 @@ export class ThirdPersonCamera {
       z: cosYaw * cosPitch,
     };
 
-    let allowed = this.desiredDistance;
+    let allowed = desiredDistance;
     if (this.probe) {
       const hit = this.probe(
         { x: this.pivot.x, y: this.pivot.y, z: this.pivot.z },
         offset,
-        this.desiredDistance,
+        desiredDistance,
       );
       if (hit !== undefined) {
-        allowed = clamp(hit - this.collisionPadding, this.minDistance, this.desiredDistance);
+        allowed = clamp(hit - this.collisionPadding, this.minDistance, desiredDistance);
       }
     }
 
     const toward = allowed < this.distance ? 26 : 4.5;
     this.distance += (allowed - this.distance) * (1 - Math.exp(-toward * dt));
-    this.distance = clamp(this.distance, this.minDistance, this.desiredDistance);
+    this.distance = clamp(this.distance, this.minDistance, desiredDistance);
 
     this.desiredPosition.set(
       this.pivot.x + offset.x * this.distance,
@@ -303,7 +401,7 @@ export class ThirdPersonCamera {
     }
     if (
       this.camera.position.distanceToSquared(this.desiredPosition) > 0.0004 ||
-      allowed < this.desiredDistance
+      allowed < desiredDistance
     )
       constrainCameraBoom(this.camera.position, this.pivot, this.probe, this.collisionPadding);
 

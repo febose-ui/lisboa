@@ -220,6 +220,7 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
       settings.reducedMotion || window.matchMedia("(prefers-reduced-motion: reduce)").matches,
     );
     root.dataset.cameraShake = String(settings.cameraShake);
+    root.dataset.headBob = String(settings.headBob);
     // A colour-vision palette always keeps the radar symbols on.
     root.dataset.accessibleMarkers = String(
       settings.accessibleMarkers || settings.colourVision !== "standard",

@@ -6,7 +6,9 @@ import {
   composeCameraProbes,
   constrainCameraBoom,
   createAabbCameraProbe,
+  createSphereCameraProbe,
   createTerrainCameraProbe,
+  headBobOffset,
 } from "./camera";
 import { createAnalyticTerrain } from "./physics";
 
@@ -154,5 +156,75 @@ describe("ThirdPersonCamera", () => {
     settle(camera, state({ position: { x: 5, y: 0, z: 5 } }), 0.5);
     expect(camera.yaw).toBe(0);
     expect(camera.camera.position.distanceTo(before)).toBeLessThan(1e-6);
+  });
+});
+
+describe("on-foot camera feel (R13.2, R13.3)", () => {
+  it("swaps shoulders smoothly", () => {
+    const camera = new ThirdPersonCamera();
+    settle(camera, state());
+    const right = camera.camera.position.x;
+    expect(right).toBeGreaterThan(0.3);
+    camera.swapShoulder();
+    camera.update(1 / 60, state());
+    // One frame later the camera has barely moved: no snap to the other side.
+    expect(Math.abs(camera.camera.position.x - right)).toBeLessThan(0.05);
+    settle(camera, state(), 1);
+    expect(camera.camera.position.x).toBeCloseTo(-right, 2);
+    expect(camera.side).toBe(-1);
+  });
+
+  it("pulls in over the shoulder while aiming and back out after", () => {
+    const camera = new ThirdPersonCamera();
+    settle(camera, state());
+    camera.setAim(true);
+    settle(camera, state(), 0.12);
+    expect(camera.aimBlend).toBeGreaterThan(0.2);
+    expect(camera.aimBlend).toBeLessThan(0.9);
+    settle(camera, state(), 1);
+    expect(camera.aimBlend).toBeCloseTo(1, 2);
+    expect(camera.distance).toBeCloseTo(2.1, 1);
+    camera.setAim(false);
+    settle(camera, state(), 2);
+    expect(camera.distance).toBeCloseTo(4.6, 1);
+  });
+
+  it("climbs a stair step by step without jolting", () => {
+    const camera = new ThirdPersonCamera();
+    settle(camera, state());
+    let previous = camera.camera.position.y;
+    let largest = 0;
+    // 0.18 m risers every 0.3 s, as in an Alfama stair at walking pace.
+    for (let frame = 0; frame < 180; frame++) {
+      const feet = Math.floor(frame / 18) * 0.18;
+      camera.update(1 / 60, state({ position: { x: 0, y: feet, z: 0 } }));
+      largest = Math.max(largest, Math.abs(camera.camera.position.y - previous));
+      previous = camera.camera.position.y;
+    }
+    expect(largest).toBeLessThan(0.05);
+  });
+
+  it("sweeps a radius so a corner beside the boom stops it early", () => {
+    // A wall 0.1 m to the side of the boom's line: a single ray misses it.
+    const wall = createAabbCameraProbe(
+      [{ min: { x: 0.1, y: -5, z: 2 }, max: { x: 3, y: 5, z: 3 } }],
+      0,
+    );
+    const ray = wall({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 }, 5);
+    const swept = createSphereCameraProbe(wall, 0.16)(
+      { x: 0, y: 0, z: 0 },
+      { x: 0, y: 0, z: 1 },
+      5,
+    );
+    expect(ray).toBeUndefined();
+    expect(swept).toBeCloseTo(2, 5);
+  });
+
+  it("keeps the head-bob tiny and still when standing", () => {
+    expect(headBobOffset(3, 0)).toBe(0);
+    let largest = 0;
+    for (let d = 0; d < 4; d += 0.05) largest = Math.max(largest, Math.abs(headBobOffset(d, 5)));
+    expect(largest).toBeGreaterThan(0.02);
+    expect(largest).toBeLessThanOrEqual(0.028);
   });
 });

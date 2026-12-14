@@ -34,6 +34,7 @@ export const SETTINGS_COPY = {
   accessibleMarkers: ["Colour-blind friendly radar", "Radar para daltónicos"],
   reducedMotion: ["Reduce motion", "Reduzir movimento"],
   cameraShake: ["Camera shake", "Vibração da câmara"],
+  headBob: ["Head-bob on foot", "Balanço da cabeça a pé"],
   resetBindings: ["Restore defaults", "Repor predefinições"],
   keyboard: ["Keyboard", "Teclado"],
   gamepad: ["Controller", "Comando"],
@@ -113,7 +114,8 @@ ${slider("textScale", 0.8, 1.5, 0.05)}</div>
 ${degrees("fieldOfView", FIELD_OF_VIEW.min, FIELD_OF_VIEW.max)}
           <label><span data-copy="sensitivity"></span><input name="sensitivity" type="range" min="0.25" max="2.5" step="0.05"><span aria-hidden="true" data-value="sensitivity"></span></label>
           <label><span data-copy="invert"></span><input name="invertY" type="checkbox"></label>
-${toggle("cameraShake")}</div>
+${toggle("cameraShake")}
+${toggle("headBob")}</div>
 </div>
 <div data-page="language" hidden>
 <div class="game-settings-list settings-scales">

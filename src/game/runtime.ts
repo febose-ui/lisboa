@@ -1,4 +1,5 @@
 import { RenderProfile } from "../rendering/render-profile";
+import { applyDitherFade } from "../rendering/dither-fade";
 import { migrateGraphicsQuality } from "./graphics-presets";
 import { cycleRate } from "./weather-cycle";
 import { SpotLight } from "three";
@@ -171,6 +172,17 @@ export async function createRuntime(options: BootOptions) {
     if (hud) hud.hidden = paused;
   }
   if (rig) scene.add(rig.group);
+  // R13.2: the camera screen-door fades the player when a wall pushes it close.
+  const playerFade = { value: 1 };
+  rig?.group.traverse((node) => {
+    const mesh = node as {
+      isMesh?: boolean;
+      material?: Parameters<typeof applyDitherFade>[0] | Parameters<typeof applyDitherFade>[0][];
+    };
+    if (!mesh.isMesh || !mesh.material) return;
+    for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material])
+      applyDitherFade(material, playerFade);
+  });
   const contactShadows = real
     ? (await import("../stubs/lisbon-contact-shadows")).createContactShadows(scene)
     : undefined;
@@ -420,6 +432,7 @@ export async function createRuntime(options: BootOptions) {
     spawn,
     heading,
     rig,
+    playerFade,
     playerMesh,
     transit,
     bica,
