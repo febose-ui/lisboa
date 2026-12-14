@@ -1,7 +1,12 @@
 import * as THREE from "three";
 import type { GeoArea, TerrainSampler, Vec2 } from "../../contracts";
 import { enableShadows } from "../landmarks/stone";
-import { createFoliageMaterial } from "./foliage-material";
+import {
+  createFoliageDepthMaterial,
+  createFoliageMaterial,
+  lodFade,
+  type LodFade,
+} from "./foliage-material";
 import { createTreeTexture } from "./tree-atlas";
 import { treeGeometry } from "./tree-model";
 
@@ -57,6 +62,13 @@ type TreeLod = 0 | 1 | 2;
 export interface VegetationOptions {
   readonly lod?: TreeLod;
   readonly library?: VegetationLibrary;
+  /** Dithered cross-fade between LODs, in milliseconds; 0 switches at once. */
+  readonly crossFadeMs?: number;
+  /**
+   * Coarsest LOD that still casts shadows (R9.4: LOD1 is the cheap shadow
+   * proxy); -1 casts none. The shadow cross-fades with the mesh.
+   */
+  readonly shadowMaxLod?: TreeLod | -1;
 }
 
 export interface BuiltVegetation {
@@ -64,7 +76,16 @@ export interface BuiltVegetation {
   readonly instances: readonly TreeInstance[];
   readonly lod: TreeLod;
   readonly stats: VegetationStats;
-  setLod(lod: TreeLod): void;
+  /** True while an LOD cross-fade is running; call stepFade every frame. */
+  readonly fading: boolean;
+  setLod(lod: TreeLod, nowMs?: number): void;
+  stepFade(nowMs: number): void;
+}
+
+/** Fade progress 0..1 for a cross-fade that started at `startMs`. */
+export function crossFadeProgress(startMs: number, nowMs: number, durationMs: number) {
+  if (!(durationMs > 0)) return 1;
+  return Math.min(1, Math.max(0, (nowMs - startMs) / durationMs));
 }
 
 /** Deterministic 32-bit PRNG. */
@@ -223,8 +244,18 @@ export function createVegetationLibrary() {
   const models = new Map<string, THREE.BufferGeometry>();
   const texture = createTreeTexture();
   const material = createFoliageMaterial(texture);
+  const depthMaterial = createFoliageDepthMaterial(texture);
   return {
     material,
+    depthMaterial,
+    /** A shadow material for one fading mesh; it shares the depth program. */
+    fadeDepthMaterial(fade: LodFade) {
+      return createFoliageDepthMaterial(texture, fade);
+    },
+    /** A material for one fading mesh; it shares the foliage program. */
+    fadeMaterial(fade: LodFade) {
+      return createFoliageMaterial(texture, fade);
+    },
     geometry(species: TreeSpecies, lod: TreeLod) {
       const key = `${species}:${lod}`;
       let geometry = models.get(key);
@@ -238,6 +269,7 @@ export function createVegetationLibrary() {
       for (const geometry of models.values()) geometry.dispose();
       models.clear();
       material.dispose();
+      depthMaterial.dispose();
       texture.dispose();
     },
   };
@@ -278,6 +310,7 @@ export function buildVegetation(
       list.length,
     );
     mesh.name = `vegetation:${species}`;
+    mesh.customDepthMaterial = library.depthMaterial;
     list.forEach((tree, index) => {
       // The shared species geometry is one morph; per-instance variety comes
       // from the transform. A slight lean, a vertical stretch traded against
@@ -337,13 +370,74 @@ export function buildVegetation(
   };
 
   let activeLod = lod;
-  const setLod = (next: TreeLod) => {
-    if (activeLod === next) return;
-    activeLod = next;
+  const crossFadeMs = Math.max(0, options.crossFadeMs ?? 0);
+  const shadowMaxLod = options.shadowMaxLod ?? 0;
+  const casts = (level: TreeLod) => level <= shadowMaxLod;
+  // During a cross-fade each species draws its previous LOD from a ghost that
+  // shares the instance buffers, dithered out as the new LOD dithers in.
+  const ghosts = new Map<TreeSpecies, THREE.InstancedMesh>();
+  let fade: { start: number; incoming: LodFade; outgoing: LodFade } | undefined;
+  let fadeMaterials: THREE.Material[] = [];
+  const finishFade = () => {
+    if (!fade) return;
     for (const [species, mesh] of meshes) {
+      mesh.material = library.material;
+      mesh.customDepthMaterial = library.depthMaterial;
+      const ghost = ghosts.get(species);
+      if (ghost) ghost.visible = false;
+    }
+    for (const material of fadeMaterials) material.dispose();
+    fadeMaterials = [];
+    fade = undefined;
+  };
+  const setLod = (next: TreeLod, nowMs = performance.now()) => {
+    if (activeLod === next) return;
+    finishFade();
+    const previous = activeLod;
+    activeLod = next;
+    const crossFade = crossFadeMs > 0;
+    if (crossFade) {
+      const incoming = lodFade(0, 0);
+      const outgoing = lodFade(0, 1);
+      const inMaterial = library.fadeMaterial(incoming);
+      const outMaterial = library.fadeMaterial(outgoing);
+      const inDepth = library.fadeDepthMaterial(incoming);
+      const outDepth = library.fadeDepthMaterial(outgoing);
+      fadeMaterials = [inMaterial, outMaterial, inDepth, outDepth];
+      fade = { start: nowMs, incoming, outgoing };
+      for (const [species, mesh] of meshes) {
+        let ghost = ghosts.get(species);
+        if (!ghost) {
+          ghost = new THREE.InstancedMesh(mesh.geometry, outMaterial, mesh.count);
+          ghost.name = `${mesh.name}:fading`;
+          ghost.instanceMatrix = mesh.instanceMatrix;
+          ghost.instanceColor = mesh.instanceColor;
+          ghost.receiveShadow = true;
+          ghosts.set(species, ghost);
+          group.add(ghost);
+        }
+        ghost.geometry = library.geometry(species, previous);
+        ghost.material = outMaterial;
+        ghost.customDepthMaterial = outDepth;
+        ghost.castShadow = casts(previous);
+        ghost.boundingSphere = mesh.boundingSphere;
+        ghost.visible = true;
+        mesh.material = inMaterial;
+        mesh.customDepthMaterial = inDepth;
+      }
+    }
+    for (const [species, mesh] of meshes) {
+      mesh.castShadow = casts(next);
       mesh.geometry = library.geometry(species, next);
       mesh.computeBoundingSphere();
     }
+  };
+  const stepFade = (nowMs: number) => {
+    if (!fade) return;
+    const progress = crossFadeProgress(fade.start, nowMs, crossFadeMs);
+    fade.incoming.fade.value = progress;
+    fade.outgoing.fade.value = progress;
+    if (progress >= 1) finishFade();
   };
 
   const built: BuiltVegetation = {
@@ -355,10 +449,15 @@ export function buildVegetation(
     get stats() {
       return computeStats(activeLod);
     },
+    get fading() {
+      return fade !== undefined;
+    },
     setLod,
+    stepFade,
   };
 
   enableShadows(group);
+  for (const mesh of meshes.values()) mesh.castShadow = casts(activeLod);
   if (!options.library) group.userData.ownedLibrary = library;
   return built;
 }

@@ -3,9 +3,11 @@ import { describe, expect, it } from "vitest";
 import type { GeoArea, TerrainSampler } from "../../contracts";
 import { pointInRing } from "../landmarks/survey";
 import { treeGeometry, treeSkeleton } from "./tree-model";
+import { keepsLodPixel } from "./foliage-material";
 import {
   buildVegetation,
   createVegetationLibrary,
+  crossFadeProgress,
   disposeVegetation,
   mulberry32,
   scatterTrees,
@@ -328,5 +330,54 @@ describe("tree geometry structure", () => {
     const matrix = new THREE.Matrix4();
     rebuilt.getMatrixAt(0, matrix);
     expect([...matrix.elements]).toEqual([...matrices.slice(0, 16)]);
+  });
+});
+
+describe("LOD cross-fade", () => {
+  const stand = [
+    { x: 0, y: 0, z: 0, species: "jacaranda" as const, heading: 0, scale: 1 },
+    { x: 6, y: 0, z: 2, species: "jacaranda" as const, heading: 1, scale: 1.1 },
+  ];
+
+  it("keeps complementary pixels so the two LODs never overlap or leave holes", () => {
+    for (const fade of [0, 0.25, 0.5, 0.9, 1])
+      for (const noise of [0, 0.1, 0.49, 0.5, 0.75, 0.999]) {
+        const incoming = keepsLodPixel(noise, fade, false);
+        const outgoing = keepsLodPixel(noise, fade, true);
+        expect(incoming !== outgoing).toBe(true);
+      }
+    expect(keepsLodPixel(0.999, 1, false)).toBe(true);
+  });
+
+  it("measures progress from the switch time", () => {
+    expect(crossFadeProgress(1000, 1000, 600)).toBe(0);
+    expect(crossFadeProgress(1000, 1300, 600)).toBeCloseTo(0.5);
+    expect(crossFadeProgress(1000, 5000, 600)).toBe(1);
+    expect(crossFadeProgress(1000, 1000, 0)).toBe(1);
+  });
+
+  it("draws the previous LOD from a ghost until the fade completes", () => {
+    const built = buildVegetation(stand, { lod: 2, crossFadeMs: 600 });
+    const before = built.group.children.length;
+    built.setLod(1, 0);
+    expect(built.fading).toBe(true);
+    const ghosts = built.group.children.filter((child) => child.name.endsWith(":fading"));
+    expect(ghosts.length).toBe(before);
+    expect(ghosts.every((ghost) => ghost.visible)).toBe(true);
+    built.stepFade(300);
+    expect(built.fading).toBe(true);
+    built.stepFade(600);
+    expect(built.fading).toBe(false);
+    expect(ghosts.every((ghost) => !ghost.visible)).toBe(true);
+    expect(built.lod).toBe(1);
+    disposeVegetation(built);
+  });
+
+  it("switches at once without a cross-fade", () => {
+    const built = buildVegetation(stand, { lod: 2 });
+    built.setLod(0);
+    expect(built.fading).toBe(false);
+    expect(built.group.children.some((child) => child.name.endsWith(":fading"))).toBe(false);
+    disposeVegetation(built);
   });
 });

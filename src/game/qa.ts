@@ -7,7 +7,8 @@ import { CLOUD_SHADOW_UNIFORMS } from "../rendering/cloud-shadows";
 import { framePasses } from "../rendering/frame-counts";
 import type { GameRuntime } from "./runtime";
 import type { Vec3 } from "../contracts";
-import { Frustum, Matrix4, type Object3D, Raycaster, Vector2, Vector3 } from "three";
+import { Box3, Frustum, Matrix4, type Object3D, Raycaster, Vector2, Vector3 } from "three";
+import { lodEvents, projectBox } from "../rendering/lod-events";
 import { groundLanding } from "./ground-landing";
 import { inspectSceneTexturePolicy } from "../rendering/texture-policy";
 import { rgbaToLuma, TemporalStability } from "../rendering/temporal-stability";
@@ -74,9 +75,16 @@ export function installQA(
         rows: number;
         steps: number[];
         frames: number[][];
+        /** Per frame: [visible meshes, loaded chunks]. */
+        scene: number[][];
+        /** LOD switches: [frame, kind, x0, y0, x1, y1] in buffer pixels, top-left origin. */
+        lod: (string | number)[][];
+        /** Quarter-size JPEG data URLs around LOD switches, by frame. */
+        snapshots: Record<number, string>;
       }
     | undefined;
   const traceDirection = new Vector3();
+  const traceViewProjection = new Matrix4();
   const traceLeft = new Vector3();
   const traceRight = new Vector3();
   const qaHost = window as Window & { __lisboaQA?: Record<string, unknown> };
@@ -431,19 +439,36 @@ export function installQA(
       if (!on) {
         play.qaAfterRender = undefined;
         play.qaMeasuring = false;
+        lodEvents.enabled = false;
+        lodEvents.pending.length = 0;
         const result = tileTrace;
         tileTrace = undefined;
         return result;
       }
       play.qaMeasuring = true;
+      lodEvents.enabled = true;
+      lodEvents.pending.length = 0;
       let pixels: Uint8Array | undefined;
+      let previousSmall: ReturnType<typeof downsample> | undefined;
+      let saveNext = -1;
       play.qaAfterRender = (frameSeconds) => {
         const width = gl.drawingBufferWidth,
           height = gl.drawingBufferHeight;
         const columns = Math.floor(width / tile),
           rows = Math.floor(height / tile);
         if (!tileTrace || tileTrace.width !== width || tileTrace.height !== height)
-          tileTrace = { width, height, tile, columns, rows, steps: [], frames: [] };
+          tileTrace = {
+            width,
+            height,
+            tile,
+            columns,
+            rows,
+            steps: [],
+            frames: [],
+            scene: [],
+            lod: [],
+            snapshots: {},
+          };
         if (pixels?.length !== width * height * 4) pixels = new Uint8Array(width * height * 4);
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
@@ -460,8 +485,69 @@ export function installQA(
         const samples = (tile / 2) * (tile / 2);
         tileTrace.steps.push(+frameSeconds.toFixed(5));
         tileTrace.frames.push(means.map((sum) => +(sum / samples).toFixed(2)));
+        // Scene signature, so a luma step can be matched to a streaming or
+        // culling change on the same frame: visible meshes and loaded chunks.
+        let meshes = 0;
+        scene.traverseVisible((node) => {
+          if ((node as { isMesh?: boolean }).isMesh) meshes++;
+        });
+        tileTrace.scene.push([meshes, streamer.loaded.size]);
+        // Keep the previous frame's quarter-size image so a switch can be
+        // inspected as before / switch / after; encode only frames kept.
+        const frameIndex = tileTrace.frames.length - 1;
+        const small = downsample(pixels, width, height);
+        if (saveNext === frameIndex) tileTrace.snapshots[frameIndex] = encodeSnapshot(small);
+        if (lodEvents.pending.length && Object.keys(tileTrace.snapshots).length < 600) {
+          if (previousSmall) tileTrace.snapshots[frameIndex - 1] ??= encodeSnapshot(previousSmall);
+          tileTrace.snapshots[frameIndex] ??= encodeSnapshot(small);
+          saveNext = frameIndex + 1;
+        }
+        previousSmall = small;
+        if (lodEvents.pending.length) {
+          traceViewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+          const frame = tileTrace.frames.length - 1;
+          for (const event of lodEvents.pending) {
+            const rect = projectBox(traceViewProjection.elements, event, width, height);
+            if (rect) tileTrace.lod.push([frame, event.kind, ...rect]);
+          }
+          lodEvents.pending.length = 0;
+        }
       };
       return undefined;
+    },
+    /**
+     * Every tree batch in the scene: world centre, visible species meshes and
+     * visible cross-fade ghosts. A ghost visible outside a fade, or two batches
+     * with the same centre, is a stale tree (R8.4).
+     */
+    treeInventory() {
+      const rows: { x: number; z: number; meshes: number; ghosts: number; attached: boolean }[] =
+        [];
+      scene.traverse((object) => {
+        if (object.name !== "vegetation") return;
+        let meshes = 0,
+          ghosts = 0;
+        for (const child of object.children) {
+          if (!child.visible) continue;
+          if (child.name.endsWith(":fading")) ghosts++;
+          else meshes++;
+        }
+        let visible = true;
+        for (let node: Object3D | null = object; node; node = node.parent) visible &&= node.visible;
+        const centre = new Box3().setFromObject(object).getCenter(new Vector3());
+        rows.push({
+          x: +centre.x.toFixed(1),
+          z: +centre.z.toFixed(1),
+          meshes,
+          ghosts,
+          attached: visible,
+        });
+      });
+      return rows;
+    },
+    /** Pins every tile's tree LOD (undefined restores distance selection). */
+    pinTreeLod(lod?: 0 | 1 | 2) {
+      world?.details?.pinTreeLod(lod);
     },
     /** Drives the player's car along `path` (game X/Z) at `speed` m/s, `offset` m right of it. */
     autopilot(path: { x: number; z: number }[] | null, speed = 15, offset = 0) {
@@ -811,4 +897,29 @@ export function installQA(
       };
     },
   };
+}
+
+/** Quarter-size, top-down copy of a bottom-up RGBA buffer. */
+function downsample(pixels: Uint8Array, width: number, height: number) {
+  const w = Math.floor(width / 4),
+    h = Math.floor(height / 4);
+  const data = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const from = ((height - 1 - y * 4) * width + x * 4) * 4;
+      const to = (y * w + x) * 4;
+      data[to] = pixels[from]!;
+      data[to + 1] = pixels[from + 1]!;
+      data[to + 2] = pixels[from + 2]!;
+      data[to + 3] = 255;
+    }
+  return { w, h, data };
+}
+
+function encodeSnapshot({ w, h, data }: ReturnType<typeof downsample>) {
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  canvas.getContext("2d")!.putImageData(new ImageData(data, w, h), 0, 0);
+  return canvas.toDataURL("image/jpeg", 0.85);
 }

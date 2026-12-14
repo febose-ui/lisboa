@@ -1,5 +1,6 @@
 import { buildingsAcrossRoads } from "../game/road-clearance";
-import { Group, MathUtils, type Object3D, type Scene } from "three";
+import { Box3, Group, MathUtils, type Object3D, type Scene } from "three";
+import { lodEvents, reportLodSwitch } from "../rendering/lod-events";
 import {
   chunkIdAt,
   type BoundsXZ,
@@ -64,6 +65,12 @@ const belemPlatformY = 1.2;
 const tilePillars = new Map<ChunkId, GeoArea[]>();
 /** The arch model carries its own piers; OSM's columns inside it are dropped. */
 const ARCH_PIER_RADIUS = 26;
+
+/** Tree LOD cross-fade length on hardware renderers (R8/R9 "no LOD pops"). */
+const TREE_CROSS_FADE_MS = 600;
+/** QA comparison: `?lodFade=0` switches tree LODs at once (R8.4 evidence). */
+const lodFadeOff =
+  typeof location !== "undefined" && new URLSearchParams(location.search).get("lodFade") === "0";
 
 export function prepareLisbonLandmarkChunk(chunk: WorldChunk): WorldChunk {
   const blocking = buildingsAcrossRoads(chunk.buildings, chunk.roads);
@@ -159,6 +166,21 @@ export function createLisbonDetails(
   let lampGlow = 0;
   let treesDirty = true;
   let treeFocus: Vec2 = { x: Infinity, z: Infinity };
+  const reportTrees = (kind: string, trees: BuiltVegetation) => {
+    const box = new Box3().setFromObject(trees.group);
+    reportLodSwitch(kind, box.min.x, box.min.y, box.min.z, box.max.x, box.max.y, box.max.z);
+  };
+  /** Tree detail for a tile from the focus distance, with hysteresis on the current level. */
+  const treeLodFor = (focus: Vec2, bounds: BoundsXZ, current: number): 0 | 1 | 2 => {
+    const dx = Math.max(bounds.minX - focus.x, 0, focus.x - bounds.maxX);
+    const dz = Math.max(bounds.minZ - focus.z, 0, focus.z - bounds.maxZ);
+    const distance = Math.hypot(dx, dz);
+    if (hardware && distance < (current === 0 ? 54 : 42)) return 0;
+    return distance < (hardware ? 116 : 62) + (current === 1 ? 12 : 0) ? 1 : 2;
+  };
+  const fadingTrees = new Set<BuiltVegetation>();
+  /** QA: pin every tile's tree LOD (R8.4 cross-fade inspection). */
+  let pinnedTreeLod: 0 | 1 | 2 | undefined;
   return {
     attach(chunk: WorldChunk, inventory?: StreetInventoryTile, walls?: readonly Wall[]) {
       const group = new Group();
@@ -207,11 +229,8 @@ export function createLisbonDetails(
           )
         : [];
       const stems = [...streetTrees, ...placements];
-      const trees = stems.length
-        ? buildVegetation(stems, { lod: 2, library: treeLibrary })
-        : undefined;
       let treeBounds: BoundsXZ | undefined;
-      if (trees) {
+      if (stems.length) {
         let minX = Infinity,
           minZ = Infinity,
           maxX = -Infinity,
@@ -223,10 +242,28 @@ export function createLisbonDetails(
           maxZ = Math.max(maxZ, z);
         }
         treeBounds = { minX, minZ, maxX, maxZ };
-        trees.group.traverse((part) => {
-          part.castShadow = false;
-        });
+      }
+      // A streamed tile swap detaches and re-attaches the same chunk. Build its
+      // trees at the level the camera already sees so they do not vanish and
+      // fade back in from LOD2 (R8.4: the worst pop in the 80 km/h drive).
+      const trees = stems.length
+        ? buildVegetation(stems, {
+            lod:
+              pinnedTreeLod ??
+              (chunk.lod === 0 && treeBounds && Number.isFinite(treeFocus.x)
+                ? treeLodFor(treeFocus, treeBounds, 2)
+                : 2),
+            library: treeLibrary,
+            // R8/R9: dither between detail levels instead of popping.
+            crossFadeMs: hardware && !lodFadeOff ? TREE_CROSS_FADE_MS : 0,
+            // Software rendering skips tree shadows; hardware casts from LOD0
+            // and from the cheaper LOD1 proxy, so shadows outlive the 50 m swap.
+            shadowMaxLod: hardware ? 1 : -1,
+          })
+        : undefined;
+      if (trees) {
         group.add(trees.group);
+        if (lodEvents.enabled) reportTrees(`tree-attach:${trees.lod}`, trees);
         treeCount += trees.stats.instances;
         streetTreeCount += streetTrees.length;
         treesDirty = true;
@@ -264,6 +301,7 @@ export function createLisbonDetails(
       tile.piers?.dispose();
       if (tile.furniture) disposePracaFurniture(tile.furniture);
       if (tile.trees) {
+        if (lodEvents.enabled) reportTrees(`tree-detach:${tile.trees.lod}`, tile.trees);
         treeCount -= tile.trees.stats.instances;
         streetTreeCount -= tile.streetTrees;
         disposeVegetation(tile.trees);
@@ -293,7 +331,16 @@ export function createLisbonDetails(
         if (tile.near) tile.streetLamps?.lights.forEach(add);
       }
     },
+    pinTreeLod(lod?: 0 | 1 | 2) {
+      pinnedTreeLod = lod;
+      treesDirty = true;
+    },
     updateVegetation(focus: Vec2) {
+      const now = performance.now();
+      for (const trees of fadingTrees) {
+        trees.stepFade(now);
+        if (!trees.fading) fadingTrees.delete(trees);
+      }
       if (!treesDirty && Math.hypot(focus.x - treeFocus.x, focus.z - treeFocus.z) < 10) return;
       treesDirty = false;
       treeFocus = { x: focus.x, z: focus.z };
@@ -304,20 +351,12 @@ export function createLisbonDetails(
           streetLamps.group.visible =
             tileDistanceSquared(focus, bounds) < (streetLamps.group.visible ? 265 : 240) ** 2;
         if (!near || !trees || !treeBounds) continue;
-        const dx = Math.max(treeBounds.minX - focus.x, 0, focus.x - treeBounds.maxX);
-        const dz = Math.max(treeBounds.minZ - focus.z, 0, focus.z - treeBounds.maxZ);
-        const distance = Math.hypot(dx, dz);
-        const lod =
-          hardware && distance < (trees.lod === 0 ? 54 : 42)
-            ? 0
-            : distance < (hardware ? 116 : 62) + (trees.lod === 1 ? 12 : 0)
-              ? 1
-              : 2;
+        const lod = pinnedTreeLod ?? treeLodFor(focus, treeBounds, trees.lod);
         if (lod === trees.lod) continue;
-        trees.setLod(lod);
-        trees.group.traverse((part) => {
-          part.castShadow = hardware && lod === 0;
-        });
+        const from = trees.lod;
+        trees.setLod(lod, now);
+        if (trees.fading) fadingTrees.add(trees);
+        if (lodEvents.enabled) reportTrees(`tree:${from}>${lod}`, trees);
       }
     },
     update(daylight: number) {

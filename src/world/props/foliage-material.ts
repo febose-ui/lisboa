@@ -43,27 +43,31 @@ export function setFoliageWind(seconds: number, strength: number) {
   foliageWind.strength.value += (strength - foliageWind.strength.value) * 0.02;
 }
 
+/**
+ * Screen-door cross-fade between tree LODs. `fade` is the fraction of pixels
+ * kept; `out` 1 keeps the complementary set, so an outgoing and an incoming
+ * mesh at the same fade cover every pixel exactly once. Interleaved gradient
+ * noise spreads the pattern evenly, and TAA resolves it into a smooth blend.
+ */
+export interface LodFade {
+  readonly fade: { value: number };
+  readonly out: { value: number };
+}
+
+/** Steady state: keep every pixel. Shared by all non-fading meshes. */
+export function lodFade(fade = 1, out = 0): LodFade {
+  return { fade: { value: fade }, out: { value: out } };
+}
+
+/** CPU mirror of the shader's keep test, for tests. */
+export function keepsLodPixel(noise: number, fade: number, out: boolean) {
+  return out ? noise >= fade : noise < fade;
+}
+
 const LEAF_TEST = `(vMapUv.x >= ${(ATLAS_TILE / ATLAS_WIDTH).toFixed(4)} || vMapUv.y >= ${(ATLAS_TILE / ATLAS_HEIGHT).toFixed(4)} ? 1.0 : 0.0)`;
 
-export function createFoliageMaterial(map: THREE.Texture) {
-  const material = new THREE.MeshLambertMaterial({
-    vertexColors: true,
-    map,
-    alphaTest: 0.5,
-    side: THREE.DoubleSide,
-  });
-  material.name = "lisbon-tree-foliage";
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms.treeWindTime = foliageWind.time;
-    shader.uniforms.treeWindStrength = foliageWind.strength;
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        "#include <common>",
-        "#include <common>\nuniform float treeWindTime;\nuniform float treeWindStrength;",
-      )
-      .replace(
-        "#include <begin_vertex>",
-        `#include <begin_vertex>
+/** Trunk sway and leaf flutter, shared by the colour and shadow passes. */
+const WIND_VERTEX = `#include <begin_vertex>
         {
           vec2 root = vec2(0.0);
           #ifdef USE_INSTANCING
@@ -80,12 +84,76 @@ export function createFoliageMaterial(map: THREE.Texture) {
             float flutter = sin(treeWindTime * 6.3 + dot(position, vec3(3.1, 1.7, 2.3)) + phase * 9.0);
             transformed += objectNormal * flutter * 0.035 * card * treeWindStrength;
           #endif
-        }`,
-      );
+        }`;
+
+const LOD_DISCARD = `{
+  float lodNoise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  if (treeLodOut > 0.5 ? lodNoise < treeLodFade : lodNoise >= treeLodFade) discard;
+}`;
+
+/**
+ * Shadow-pass material for tree meshes: the same leaf alpha, wind and LOD
+ * dither as the colour pass, so a cross-fading tree's shadow fades with it
+ * instead of popping (R8.4/R9.4).
+ */
+export function createFoliageDepthMaterial(map: THREE.Texture, fade: LodFade = lodFade()) {
+  const material = new THREE.MeshDepthMaterial({
+    depthPacking: THREE.RGBADepthPacking,
+    map,
+    alphaTest: 0.5,
+    side: THREE.DoubleSide,
+  });
+  material.name = "lisbon-tree-foliage-depth";
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.treeWindTime = foliageWind.time;
+    shader.uniforms.treeWindStrength = foliageWind.strength;
+    shader.uniforms.treeLodFade = fade.fade;
+    shader.uniforms.treeLodOut = fade.out;
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        "#include <common>",
+        "#include <common>\nuniform float treeWindTime;\nuniform float treeWindStrength;",
+      )
+      // The depth shader has no objectNormal unless displaced; the attribute serves.
+      .replace("#include <begin_vertex>", WIND_VERTEX.replace(/objectNormal/g, "normal"));
     shader.fragmentShader = shader.fragmentShader
       .replace(
+        "#include <common>",
+        "#include <common>\nuniform float treeLodFade;\nuniform float treeLodOut;",
+      )
+      .replace("#include <alphatest_fragment>", LOD_DISCARD + "\n#include <alphatest_fragment>");
+  };
+  return material;
+}
+
+export function createFoliageMaterial(map: THREE.Texture, fade: LodFade = lodFade()) {
+  const material = new THREE.MeshLambertMaterial({
+    vertexColors: true,
+    map,
+    alphaTest: 0.5,
+    side: THREE.DoubleSide,
+  });
+  material.name = "lisbon-tree-foliage";
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.treeWindTime = foliageWind.time;
+    shader.uniforms.treeWindStrength = foliageWind.strength;
+    shader.uniforms.treeLodFade = fade.fade;
+    shader.uniforms.treeLodOut = fade.out;
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        "#include <common>",
+        "#include <common>\nuniform float treeWindTime;\nuniform float treeWindStrength;",
+      )
+      .replace("#include <begin_vertex>", WIND_VERTEX);
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        "#include <common>",
+        "#include <common>\nuniform float treeLodFade;\nuniform float treeLodOut;",
+      )
+      .replace(
         "#include <alphatest_fragment>",
-        `#ifdef USE_MAP
+        `${LOD_DISCARD}
+        #ifdef USE_MAP
           {
             vec2 texel = vMapUv * vec2(${ATLAS_WIDTH}.0, ${ATLAS_HEIGHT}.0);
             vec2 dx = dFdx(texel), dy = dFdy(texel);

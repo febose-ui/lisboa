@@ -1,4 +1,5 @@
 import { refreshTextureSampling } from "../rendering/texture-factory";
+import { reportLodSwitch } from "../rendering/lod-events";
 import { createStreetClusters } from "../rendering/street-clusters";
 import { reflectInRiver } from "../rendering/river-reflection";
 import {
@@ -14,6 +15,7 @@ import { createFrameInstallation } from "../world/streaming/frame-installation";
 import { chunkVisibilityBox } from "../world/streaming/chunk-visibility";
 import {
   Box3,
+  type BufferGeometry,
   Frustum,
   Group,
   Matrix4,
@@ -316,6 +318,25 @@ export async function createStreamedScene(
   const viewProjection = new Matrix4();
   const frustum = new Frustum();
 
+  /** R8.4 QA: the box a chunk swap can change, terrain plus its buildings. */
+  function reportChunk(
+    kind: string,
+    ground: { geometry: BufferGeometry },
+    buildings?: Box3 | null,
+  ) {
+    const box = ground.geometry.boundingBox;
+    if (!box) return;
+    reportLodSwitch(
+      kind,
+      Math.min(box.min.x, buildings?.min.x ?? Infinity),
+      box.min.y,
+      Math.min(box.min.z, buildings?.min.z ?? Infinity),
+      Math.max(box.max.x, buildings?.max.x ?? -Infinity),
+      Math.max(box.max.y + 40, buildings?.max.y ?? -Infinity),
+      Math.max(box.max.z, buildings?.max.z ?? -Infinity),
+    );
+  }
+
   function addTile(chunk: WorldChunk) {
     // The streamer already selects the tile's height-grid resolution.
     const ground = buildTerrainMesh(chunk, groundMaterial, {
@@ -414,6 +435,7 @@ export async function createStreamedScene(
     );
     distant?.colliders?.dispose();
     scene.add(group);
+    reportChunk("chunk-load", ground, buildings?.geometry.boundingBox ?? distantBounds);
     if (chunk.water.length) environment?.attachChunk(chunk);
     revision++;
     if (near || landmark) shadowRevision++;
@@ -424,6 +446,11 @@ export async function createStreamedScene(
     const tile = tiles.get(id);
     if (!tile) return;
     scene.remove(tile.group);
+    reportChunk(
+      "chunk-unload",
+      tile.ground,
+      tile.buildings?.geometry.boundingBox ?? tile.distantBounds,
+    );
     physics?.remove(id);
     details?.detach(id);
     tile.ground.geometry.dispose();
@@ -547,6 +574,17 @@ export async function createStreamedScene(
       const visible =
         inView && !tile.terrainHidden && !stonework?.occludes(camera.position, bounds);
       if (inView && !visible) occludedBuildings++;
+      const shown = tile.buildings?.mesh.visible ?? tile.impostors?.visible;
+      if (shown !== undefined && shown !== visible)
+        reportLodSwitch(
+          "cull",
+          bounds.min.x,
+          bounds.min.y,
+          bounds.min.z,
+          bounds.max.x,
+          bounds.max.y,
+          bounds.max.z,
+        );
       if (tile.buildings) tile.buildings.mesh.visible = visible;
       if (tile.impostors) tile.impostors.visible = visible;
     }
