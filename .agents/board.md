@@ -4,7 +4,7 @@
 
 | Owner | Time | Scope |
 | --- | --- | --- |
-| Revolution lead r27 | 2026-12-13 18:27 | r27 only, rendering, UI, camera, QA, tooling and documentation |
+| Revolution lead r27-gh | 2026-12-14 03:43 | r27-gh worktree only, rendering, UI, camera, QA, tooling (play, perf, visual) and documentation |
 | Revolution lead r26 | 2026-12-13 09:35 | r26 only, rendering, UI, camera, QA, tooling and documentation |
 | Visual overhaul lead (`overnight/gta-lisbon-dec13-r25`) | 2026-12-13 07:45 | this worktree only, rendering, graphics, UI, visual QA, tooling and docs |
 | Overnight lead (R20) | 2026-12-12 20:24 | R20 only, carry, visuals, gameplay, QA and docs |

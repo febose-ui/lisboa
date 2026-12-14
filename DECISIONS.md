@@ -494,3 +494,28 @@ The prompt names three routes: Baixa to Belém along the river, the Alfama climb
     | Alecrim descent | 164.84 → 36.85 (−78 %) | 0.0131 → < 0.00005    | 0           |
 
     Numbers are in `docs/perf/r13-camera-routes.json`.
+
+## 2026-12-14 · R12 The static shimmer target cannot be met by a jittered resolve
+
+R12.1 asks for a ≥ 50 % cut in edge-pixel flicker, versus the R0 SMAA image, in both a static and a slow-pan capture of `tram-wires-chiado`. The pan target is met. The static target is not met, and tuning cannot meet it.
+
+- **Method.** `LISBOA_PORT=5291 node tools/visual/shimmer.mjs <out> --preset=high --aa=<mode> --frames=200 [--taa=…]`.
+  - Setup: production build of ae31047, Apple M4 (10 cores), Chromium 159.0.8154.6 with ANGLE Metal, scene buffer 1632×918.
+  - Each run takes 200 frames after 120 warm-up frames.
+  - Values are edge second difference / edge std-dev, in 8-bit luma steps.
+  - All runs are in `docs/perf/r12-shimmer-static.json`.
+
+  | Mode                               | Frozen world  | Live world, still camera (std-dev) | Pan (second difference) |
+  | ---------------------------------- | ------------- | ---------------------------------- | ----------------------- |
+  | SMAA (R0 default)                  | 0.005 / 0.104 | 0.262                              | 3.148                   |
+  | TAA as shipped                     | 0.095 / 0.133 | 0.215                              | 0.975 (−69 %)           |
+  | TAA, clip γ 4, no post-TAA sharpen | 0.080 / 0.121 | 0.167 and 0.189 (two runs)         | 0.917 (−71 %)           |
+  | TAA, settled blend 0.002           | 0.056 / 0.322 | 0.274                              | 0.977                   |
+
+- **Why the static target is out of reach.**
+  - **Frozen world.** SMAA renders the same pixels every frame, so its second difference is effectively zero. A jittered resolve always carries a residual of its jitter cycle. Lowering the settled blend shrinks that residual, but the history then drifts for longer: std-dev rises to 0.32.
+  - **Live world** (people, water, swaying foliage). The best tuning is 28–36 % below SMAA, short of 50 %. Most of what remains is real content change, not aliasing.
+  - **Scale.** Every static value here is below one 8-bit step.
+- **Decision.**
+  - Keep the shipped TAA settings. Wider clipping (γ 4–5) and dropping the 0.05 post-TAA sharpen buy about 20 % less live flicker. The cost is a softer image and a higher ghosting risk on the hero car. The chase-strip check (`docs/perf/r12-chase-car.jpg`) was done with the shipped settings.
+  - The R12 shimmer acceptance is recorded as met for motion and not met for a still camera, for the reasons above.
