@@ -379,6 +379,34 @@ export class Ambience {
     const midi = cue.midi ?? 62;
     const frequency = midiToFrequency(midi);
     const out = createCueOutput(this.context, this.bus, cue);
+    if (cue.variant === "guitar") {
+      const duration = Math.min(cue.duration, 1.1);
+      const filter = this.context.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.value = Math.min(5200, frequency * 7);
+      filter.Q.value = 1.2;
+      const gain = this.context.createGain();
+      gain.gain.setValueAtTime(0, at);
+      gain.gain.linearRampToValueAtTime(0.24, at + 0.005);
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + duration);
+      gain.gain.setValueAtTime(0, at + duration + 0.02);
+      filter.connect(gain).connect(out.input);
+      for (const [type, ratio, level] of [
+        ["triangle", 1, 1],
+        ["sawtooth", 2.004, 0.25],
+      ] as const) {
+        const oscillator = this.context.createOscillator();
+        oscillator.type = type;
+        oscillator.frequency.value = frequency * ratio;
+        const levelGain = this.context.createGain();
+        levelGain.gain.value = level;
+        oscillator.connect(levelGain).connect(filter);
+        oscillator.start(at);
+        oscillator.stop(at + duration + 0.08);
+      }
+      out.output.connect(this.send);
+      return;
+    }
     const isBass = cue.variant === "bass";
     const duration = isBass ? cue.duration : Math.min(cue.duration, 1.2);
     const oscillator = this.context.createOscillator();

@@ -324,7 +324,7 @@
     <header>
       <div>
         <h1>LISBOA · Áudio</h1>
-        <p>Ambiente procedural da cidade, motor reactivo e Rádio Vaga 98.6</p>
+        <p>Ambiente procedural da cidade, motor reactivo e três estações de rádio</p>
       </div>
       <button class="primary" id="unlock">Activar som</button>
       <span class="badge" id="audio-state" data-state="idle">bloqueado</span>
@@ -662,9 +662,7 @@
               "</em></div>",
           )
           .join("");
-        const placeholder =
-          '<div class="station-chip"><span>Mais duas estações em preparação</span><em>—</em></div>';
-        list.innerHTML = markup + placeholder;
+        list.innerHTML = markup;
       }
 
       let lastProgramId = null;
@@ -672,6 +670,12 @@
         const segment = audio.nowPlaying;
         if (!segment || segment.id === lastProgramId) return;
         lastProgramId = segment.id;
+        const station = audio.radio?.currentStation ?? audio.radio?.stations[0];
+        if (station) {
+          $("station-name").textContent = station.name;
+          document.querySelector(".station").innerHTML =
+            '<b id="station-name">' + station.name + "</b> · " + station.frequencyMhz.toFixed(1);
+        }
         $("program-kind").textContent =
           segment.kind === "song" ? "música" : segment.kind === "ad" ? "publicidade" : "estúdio";
         $("track").textContent = segment.title;

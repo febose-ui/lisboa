@@ -11,6 +11,7 @@ import { createPlayer, createVehicleSystem as createFixtureVehicles } from "./st
 import { createEventBus, createGameClock } from "./stubs/core";
 import { insideBuilding, nearestRoad, safeGroundPoint } from "./game/placement";
 import { districtAt } from "./world/districts";
+import { pursuitSirenLevel } from "./audio/siren";
 import { createStubScene } from "./stubs/scene";
 import { createChunkStreamer } from "./stubs/world";
 import "./style.css";
@@ -1252,12 +1253,7 @@ async function boot() {
       if (pursuit.arrest >= 1 && !ridingBica) arrest();
     }
     if (audio) {
-      const nearest = Math.min(
-        ...(wantedLevel && pursuit ? pursuit.units : []).map(({ position }) =>
-          Math.hypot(position.x - p.x, position.z - p.z),
-        ),
-      );
-      audio.siren(Math.max(0, 1 - nearest / 160) ** 2);
+      audio.siren(pursuitSirenLevel(p, wantedLevel, pursuit?.units ?? []));
     }
     streetMap?.(
       now,

@@ -1,5 +1,5 @@
-import type { RadioNote, RadioSegment } from "./radio-program";
-import { RADIO_STATION, RadioProgram } from "./radio-program";
+import type { RadioNote, RadioSegment, RadioStationConfig } from "./radio-program";
+import { RadioProgram, radioStationConfig } from "./radio-program";
 import { clamp, clamp01, midiToFrequency } from "./random";
 import { createNoiseBuffer } from "./synth";
 
@@ -48,14 +48,14 @@ function sustainEnvelope(
 }
 
 /**
- * Rádio Vaga 98.6 — an original procedural station. Music, ads and DJ stings
- * are synthesised note by note; no recorded music or voice samples are used.
+ * One original procedural station: music, ads and DJ stings are synthesised
+ * note by note; no recorded music or voice samples are used.
  */
-class VagaStation implements RadioStation {
-  readonly id = RADIO_STATION.id;
-  readonly name = RADIO_STATION.name;
-  readonly frequencyMhz = RADIO_STATION.frequencyMhz;
-  readonly tagline = RADIO_STATION.tagline;
+class ProceduralStation implements RadioStation {
+  readonly id: string;
+  readonly name: string;
+  readonly frequencyMhz: number;
+  readonly tagline: string;
   private readonly program: RadioProgram;
   private readonly listeners = new Set<(segment: RadioSegment) => void>();
   private readonly activeSources = new Set<AudioScheduledSourceNode>();
@@ -71,9 +71,13 @@ class VagaStation implements RadioStation {
   private disposed = false;
   private playing = false;
 
-  constructor(seed: string | number = RADIO_STATION.id) {
+  constructor(config: RadioStationConfig, seed: string | number = config.meta.id) {
+    this.id = config.meta.id;
+    this.name = config.meta.name;
+    this.frequencyMhz = config.meta.frequencyMhz;
+    this.tagline = config.meta.tagline;
     this.seed = seed;
-    this.program = new RadioProgram({ seed, startAt: 0 });
+    this.program = new RadioProgram({ station: config, seed, startAt: 0 });
   }
 
   get nowPlaying(): RadioSegment | null {
@@ -253,6 +257,70 @@ class VagaStation implements RadioStation {
         this.track(oscillator);
         break;
       }
+      case "pluck": {
+        const filter = context.createBiquadFilter();
+        filter.type = "lowpass";
+        filter.frequency.value = Math.min(5200, frequency * 7);
+        filter.Q.value = 1.2;
+        const gain = context.createGain();
+        const peak = Math.max(0.0001, gainValue * 0.8);
+        const end = at + Math.max(0.18, duration);
+        gain.gain.setValueAtTime(0, at);
+        gain.gain.linearRampToValueAtTime(peak, at + 0.006);
+        gain.gain.exponentialRampToValueAtTime(0.0001, end);
+        gain.gain.setValueAtTime(0, end + 0.01);
+        for (const [type, ratio, level] of [
+          ["triangle", 1, 1],
+          ["sawtooth", 2.004, 0.26],
+          ["sine", 3.01, 0.1],
+        ] as const) {
+          const oscillator = context.createOscillator();
+          oscillator.type = type;
+          oscillator.frequency.value = frequency * ratio;
+          const levelGain = context.createGain();
+          levelGain.gain.value = level;
+          oscillator.connect(levelGain).connect(filter);
+          oscillator.start(at);
+          oscillator.stop(end + 0.05);
+          this.track(oscillator);
+        }
+        filter.connect(gain).connect(output);
+        if (this.delaySend) gain.connect(this.delaySend);
+        break;
+      }
+      case "brass": {
+        const filter = context.createBiquadFilter();
+        filter.type = "lowpass";
+        filter.frequency.value = Math.min(3600, frequency * 6);
+        filter.Q.value = 0.9;
+        const gain = context.createGain();
+        sustainEnvelope(
+          gain.gain,
+          at,
+          gainValue * 0.78,
+          duration,
+          0.035,
+          Math.min(0.16, duration * 0.4),
+        );
+        for (const [type, detune, level] of [
+          ["sawtooth", 0, 1],
+          ["square", 4, 0.35],
+        ] as const) {
+          const oscillator = context.createOscillator();
+          oscillator.type = type;
+          oscillator.frequency.value = frequency;
+          oscillator.detune.value = detune;
+          const levelGain = context.createGain();
+          levelGain.gain.value = level;
+          oscillator.connect(levelGain).connect(filter);
+          oscillator.start(at);
+          oscillator.stop(at + duration + 0.05);
+          this.track(oscillator);
+        }
+        filter.connect(gain).connect(output);
+        if (this.delaySend) gain.connect(this.delaySend);
+        break;
+      }
       case "snare":
       case "hat": {
         const source = context.createBufferSource();
@@ -313,14 +381,25 @@ class VagaStation implements RadioStation {
   }
 }
 
-/** Factory intended for `RadioDeck.register`. */
-export const VAGA_STATION: RadioStationFactory = {
-  id: RADIO_STATION.id,
-  name: RADIO_STATION.name,
-  frequencyMhz: RADIO_STATION.frequencyMhz,
-  tagline: RADIO_STATION.tagline,
-  create: () => new VagaStation(),
-};
+function stationFactory(config: RadioStationConfig): RadioStationFactory {
+  return {
+    id: config.meta.id,
+    name: config.meta.name,
+    frequencyMhz: config.meta.frequencyMhz,
+    tagline: config.meta.tagline,
+    create: () => new ProceduralStation(config),
+  };
+}
+
+/** Factories intended for `RadioDeck.register`: Vaga 98.6, Fanal 104.2 and Tasca 91.3. */
+export const VAGA_STATION: RadioStationFactory = stationFactory(radioStationConfig("vaga"));
+export const FANAL_STATION: RadioStationFactory = stationFactory(radioStationConfig("fanal"));
+export const TASCA_STATION: RadioStationFactory = stationFactory(radioStationConfig("tasca"));
+export const RADIO_STATION_FACTORIES: readonly RadioStationFactory[] = [
+  VAGA_STATION,
+  FANAL_STATION,
+  TASCA_STATION,
+];
 
 export interface RadioDeckOptions {
   readonly fadeSeconds?: number;
@@ -335,7 +414,7 @@ interface Slot {
 
 /**
  * Holds up to any number of stations, crossfades between them and forwards the
- * current program metadata. Register two more factories to reach three stations.
+ * current program metadata.
  */
 export class RadioDeck {
   private readonly context: BaseAudioContext;
@@ -395,12 +474,12 @@ export class RadioDeck {
     gain.gain.setValueAtTime(0, now);
     gain.gain.linearRampToValueAtTime(1, now + this.fadeSeconds);
     gain.connect(this.master);
-    station.start(this.context, gain, now);
     this.unsubscribe.push(
       station.onProgram((segment) => {
         for (const listener of this.listeners) listener(segment);
       }),
     );
+    station.start(this.context, gain, now);
     const slot: Slot = { station, gain, disposeAt: Number.POSITIVE_INFINITY };
     this.slots.push(slot);
     this.active = slot;

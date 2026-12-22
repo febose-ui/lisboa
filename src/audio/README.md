@@ -46,33 +46,39 @@ Useful extras for the lead / W09 / W13:
 ## Layers
 
 Continuous: Tagus wash, street hiss, traffic rumble, crowd murmur, rain, wind and
-a seeded night fado guitar. One-shots: gull clusters, tram pass with bell, car
-and ferry horns, crowd voices, fado phrases. `ambience-plan.ts` owns the pure
-day/night/weather/vehicle mix and the deterministic cue cadence.
+a seeded fado layer that plays only in Alfama at night (district read from
+`src/world/districts.ts`). One-shots: gull clusters, tram pass with bell, car
+and ferry horns, crowd voices, fado melody, bass and guitar arpeggios.
+`ambience-plan.ts` owns the pure day/night/weather/vehicle/district mix and the
+deterministic cue cadence.
 
 `engine-model.ts` maps speed and load to a six-speed automatic gearbox with
 hysteresis; `engine-audio.ts` turns rpm into firing frequency, two detuned saws,
 a sub, intake, exhaust, tyre and wind noise. Load, gear changes and shift dips
 are audible.
 
-## Adding the other two radio stations
+## Three original radio stations
 
 `radio.ts` defines `RadioStation` and `RadioStationFactory`. A station is a small
 port: create nodes in `start(context, destination, startAt)`, call `update(now)`
 to schedule ahead, report `nowPlaying` and release everything in `dispose()`.
-The included `VAGA_STATION` is a fully procedural example. Register two more:
+`RADIO_STATIONS` and `RADIO_STATION_FACTORIES` ship three fully procedural
+stations, all registered by `AudioSystem`:
 
-```ts
-import { RadioDeck, VAGA_STATION } from "./audio";
+- `RADIO_STATION` / `VAGA_STATION` — Rádio Vaga 98.6, synthpop, "A voz do rio".
+- `FANAL_STATION_META` / `FANAL_STATION` — Rádio Fanal 104.2, slow fado with
+  Portuguese-guitar plucks, "Luz do Tejo".
+- `TASCA_STATION_META` / `TASCA_STATION` — Rádio Tasca 91.3, upbeat brass and
+  percussion, "Casa cheia, som aberto".
 
-deck.register(VAGA_STATION);
-deck.register(mySecondStationFactory);
-deck.register(myThirdStationFactory);
-deck.play("vaga");
-```
-
+Each has its own songs, fictional Portuguese ads, DJ lines and hosts.
 `RadioDeck` crossfades stations, cycles with `next()`, and forwards program text.
 A recorded CC0 station can use the same interface and a decoded buffer.
+
+## Siren
+
+`AudioSystem.setSiren(level)` feeds a two-tone `Siren`; `pursuitSirenLevel`
+turns wanted level and patrol positions into 0 (no chase) to 1 (car alongside).
 
 ## Cost
 
@@ -87,6 +93,7 @@ Web Audio graph itself and one analyser read for the demo.
 ## Tests
 
 `npm test` covers the gearbox mapping and hysteresis, day/night/weather layer
-mix, deterministic cue scheduling, program rotation and note bounds, plus the
-gesture gate, pause/resume and disposal lifecycle. The audible check is
-`demo/audio.html` in `npm run dev`.
+mix, Alfama night fado gating and cues, deterministic cue scheduling, all three
+station lineups and note bounds, station/deck lifecycle, the siren tone and
+gain, plus the gesture gate, pause/resume and disposal lifecycle. The audible
+check is `demo/audio.html` in `npm run dev`.

@@ -1,4 +1,4 @@
-import { createAudioSystem, RADIO_STATION } from "../audio";
+import { createAudioSystem } from "../audio";
 import type { EventBus, GameClock, Vec3 } from "../contracts";
 
 export function createLisbonAudio(events: EventBus, clock: GameClock, game: HTMLElement) {
@@ -14,6 +14,13 @@ export function createLisbonAudio(events: EventBus, clock: GameClock, game: HTML
     radioVolume: 0,
     masterVolume: 0.68,
   });
+  const stationButton = document.createElement("button");
+  stationButton.id = "radio-station";
+  stationButton.type = "button";
+  stationButton.hidden = true;
+  stationButton.textContent = "Next station";
+  radioButton.after(stationButton);
+
   let enabled = false;
   let radioOn = false;
   let paused = false;
@@ -21,6 +28,7 @@ export function createLisbonAudio(events: EventBus, clock: GameClock, game: HTML
   soundButton.hidden = false;
   radioButton.hidden = false;
   radioButton.disabled = true;
+  stationButton.disabled = true;
   game.dataset.audio = "idle";
   audio.lifecycle.onChange((state) => {
     game.dataset.audio = state;
@@ -28,6 +36,29 @@ export function createLisbonAudio(events: EventBus, clock: GameClock, game: HTML
   window.addEventListener("pagehide", (event) => {
     if (!event.persisted) void audio.dispose();
   });
+
+  const stationLabel = (): string => {
+    const station = audio.radio?.currentStation ?? audio.radio?.stations[0];
+    return station ? `${station.name} ${station.frequencyMhz.toFixed(1)}` : "Rádio";
+  };
+
+  const renderProgram = (force = false): void => {
+    if (!radioOn) return;
+    const detail = audio.nowPlaying?.title;
+    const station = stationLabel();
+    const text = detail ? `${station} · ${detail}` : station;
+    if (force || program.textContent !== text) program.textContent = text;
+  };
+
+  const setRadioOn = (value: boolean): void => {
+    radioOn = value;
+    audio.setRadioVolume(radioOn ? 0.68 : 0);
+    radioButton.setAttribute("aria-pressed", String(radioOn));
+    radioButton.textContent = radioOn ? "Radio on" : "Radio off";
+    program.hidden = !(enabled && radioOn);
+    if (radioOn) renderProgram(true);
+    else program.textContent = "";
+  };
 
   soundButton.addEventListener("click", async () => {
     soundButton.disabled = true;
@@ -42,16 +73,21 @@ export function createLisbonAudio(events: EventBus, clock: GameClock, game: HTML
     }
     soundButton.disabled = false;
     radioButton.disabled = !enabled;
+    stationButton.disabled = !enabled;
+    stationButton.hidden = !enabled;
     soundButton.textContent = enabled ? "Mute sound" : "Enable sound";
     soundButton.setAttribute("aria-pressed", String(enabled));
     program.hidden = !(enabled && radioOn);
+    if (enabled && radioOn) renderProgram(true);
   });
   radioButton.addEventListener("click", () => {
-    radioOn = !radioOn;
-    audio.setRadioVolume(radioOn ? 0.68 : 0);
-    radioButton.setAttribute("aria-pressed", String(radioOn));
-    radioButton.textContent = radioOn ? "Radio on" : "Radio off";
-    program.hidden = !radioOn;
+    setRadioOn(!radioOn);
+  });
+  stationButton.addEventListener("click", () => {
+    if (!enabled) return;
+    if (!radioOn) setRadioOn(true);
+    audio.nextRadioStation();
+    renderProgram(true);
   });
 
   return {
@@ -77,12 +113,7 @@ export function createLisbonAudio(events: EventBus, clock: GameClock, game: HTML
       audio.setListener(position, heading);
       audio.setEngineThrottle(throttle);
       audio.update(delta);
-      if (radioOn) {
-        const detail = audio.nowPlaying?.title;
-        const station = `${RADIO_STATION.name} ${RADIO_STATION.frequencyMhz}`;
-        const text = detail ? `${station} · ${detail}` : station;
-        if (program.textContent !== text) program.textContent = text;
-      }
+      if (radioOn) renderProgram();
     },
   };
 }

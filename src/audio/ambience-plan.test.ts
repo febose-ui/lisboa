@@ -3,18 +3,27 @@ import {
   AmbiencePlanner,
   ambienceLayerMixes,
   dayFactor,
+  fadoFactor,
   layerMix,
   nightFactor,
 } from "./ambience-plan";
 import type { AmbienceContext, AmbienceCue } from "./ambience-plan";
 import type { WeatherState } from "../contracts";
+import { districtAt } from "../world/districts";
 
 const clear: WeatherState = { kind: "clear", cloudCover: 0, precipitation: 0, fog: 0 };
 const rain: WeatherState = { kind: "rain", cloudCover: 0.9, precipitation: 0.8, fog: 0.2 };
 const origin = { x: 0, y: 0, z: 0 };
+const ALFAMA = { x: 565, z: -430 };
+const BAIXA = { x: -87, z: -320 };
 
-function context(hour: number, weather: WeatherState = clear, inVehicle = false): AmbienceContext {
-  return { timeOfDay: hour, weather, inVehicle, listener: origin };
+function context(
+  hour: number,
+  weather: WeatherState = clear,
+  inVehicle = false,
+  district = "alfama",
+): AmbienceContext {
+  return { timeOfDay: hour, weather, inVehicle, listener: origin, district };
 }
 
 function collect(planner: AmbiencePlanner, ctx: AmbienceContext, from = 0, to = 30): AmbienceCue[] {
@@ -64,17 +73,52 @@ describe("ambience layer mix", () => {
     const inside = layerMix(ambienceLayerMixes(context(18, clear, true)), "crowd");
     expect(inside).toBeLessThan(outside);
   });
+
+  it("plays fado only in Alfama at night", () => {
+    expect(fadoFactor(23, "alfama")).toBeCloseTo(1);
+    expect(fadoFactor(12, "alfama")).toBe(0);
+    expect(fadoFactor(23, "baixa")).toBe(0);
+    expect(fadoFactor(23, "mouraria")).toBe(0);
+
+    const alfama = districtAt(ALFAMA).id;
+    const baixa = districtAt(BAIXA).id;
+    expect(alfama).toBe("alfama");
+    expect(baixa).toBe("baixa");
+    expect(layerMix(ambienceLayerMixes(context(23, clear, false, alfama)), "fado")).toBeGreaterThan(
+      0.5,
+    );
+    expect(layerMix(ambienceLayerMixes(context(23, clear, false, baixa)), "fado")).toBe(0);
+    expect(layerMix(ambienceLayerMixes(context(12, clear, false, alfama)), "fado")).toBe(0);
+  });
 });
 
 describe("ambience cue scheduler", () => {
-  it("emits gulls by day and fado only at night", () => {
+  it("emits gulls by day and fado only in Alfama at night", () => {
     const dayCues = collect(new AmbiencePlanner("day"), context(12), 0, 25);
     const nightCues = collect(new AmbiencePlanner("night"), context(23), 0, 12);
+    const baixaCues = collect(
+      new AmbiencePlanner("baixa"),
+      context(23, clear, false, "baixa"),
+      0,
+      12,
+    );
 
     expect(dayCues.some((cue) => cue.kind === "gull")).toBe(true);
     expect(dayCues.some((cue) => cue.kind === "fado-note")).toBe(false);
     expect(nightCues.some((cue) => cue.kind === "fado-note")).toBe(true);
     expect(nightCues.some((cue) => cue.kind === "gull")).toBe(false);
+    expect(baixaCues.some((cue) => cue.kind === "fado-note")).toBe(false);
+
+    const fadoVariants = new Set(
+      nightCues.filter((cue) => cue.kind === "fado-note").map((cue) => cue.variant),
+    );
+    expect(fadoVariants.has("melody")).toBe(true);
+    expect(fadoVariants.has("bass")).toBe(true);
+    expect(fadoVariants.has("guitar")).toBe(true);
+    for (const cue of nightCues.filter((item) => item.kind === "fado-note")) {
+      expect(cue.midi).toBeGreaterThanOrEqual(24);
+      expect(cue.midi).toBeLessThanOrEqual(96);
+    }
   });
 
   it("is deterministic for a seed and monotonically sorted", () => {
