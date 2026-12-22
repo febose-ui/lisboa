@@ -42,6 +42,34 @@ export interface TransitRide {
   };
 }
 
+/** A disc of a transit vehicle, in the same shape traffic takes for obstacles. */
+export interface TransitTrafficObstacle {
+  readonly position: Vec3;
+  readonly radiusM: number;
+  readonly transit: true;
+}
+
+/** Discs covering one transit vehicle from end to end along its heading. */
+export function transitObstacleDiscs(
+  x: number,
+  z: number,
+  y: number,
+  heading: number,
+  halfLength: number,
+  halfWidth: number,
+): TransitTrafficObstacle[] {
+  const radiusM = halfWidth + 0.3;
+  const reach = Math.max(0, halfLength - 0.9);
+  const offsets = reach > 0.5 ? [-reach, 0, reach] : [0];
+  const sin = Math.sin(heading);
+  const cos = Math.cos(heading);
+  return offsets.map((along) => ({
+    position: { x: x - sin * along, y, z: z - cos * along },
+    radiusM,
+    transit: true,
+  }));
+}
+
 export interface KinematicHost {
   addKinematicBox(
     halfX: number,
@@ -510,6 +538,21 @@ export function createLisbonTransit(
       for (const line of linesList)
         if (line.kind !== "ferry")
           for (const v of line.vehicles) out.push({ x: v.car.x, z: v.car.z });
+      return out;
+    },
+    /**
+     * Trams and funicular cars as road obstacles for AI traffic to give way to,
+     * covered from end to end with discs along their body.
+     */
+    trafficObstacles(): TransitTrafficObstacle[] {
+      const out: TransitTrafficObstacle[] = [];
+      for (const line of linesList) {
+        if (line.kind === "ferry") continue;
+        for (const { car, y } of line.vehicles)
+          out.push(
+            ...transitObstacleDiscs(car.x, car.z, y, car.heading, line.halfLength, line.halfWidth),
+          );
+      }
       return out;
     },
     dispose() {

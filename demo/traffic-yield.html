@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#e5dfd1" />
+    <link rel="icon" href="data:," />
+    <title>LISBOA · traffic gives way</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #212a27;
+        --paper: #f3eee1;
+        --accent: #9a3f2b;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        min-height: 100%;
+        background: #e5dfd1;
+        color: var(--ink);
+        font:
+          14px/1.45 "Iowan Old Style",
+          "Palatino Linotype",
+          Palatino,
+          Georgia,
+          serif;
+      }
+      main {
+        padding: 18px 20px 22px;
+      }
+      header {
+        display: flex;
+        align-items: baseline;
+        gap: 14px;
+        margin-bottom: 14px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 20px;
+        letter-spacing: 0.14em;
+        font-weight: 600;
+      }
+      header p {
+        margin: 0;
+        font-size: 12.5px;
+        color: #4b554f;
+      }
+      .panels {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
+      }
+      .panel {
+        background: color-mix(in srgb, var(--paper) 93%, transparent);
+        border: 1px solid #b9ad96;
+        border-radius: 5px;
+        box-shadow: 0 10px 26px rgb(20 34 40 / 14%);
+        padding: 10px 12px 12px;
+        min-width: 0;
+      }
+      .panel h2 {
+        margin: 0 0 6px;
+        font-size: 13px;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--accent);
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        height: 430px;
+        border-radius: 3px;
+        background: #d8d2c2;
+      }
+      .status {
+        margin-top: 8px;
+        font-size: 12.5px;
+        font-variant-numeric: tabular-nums;
+        color: #333e38;
+        min-height: 2.8em;
+      }
+      .status strong {
+        color: var(--accent);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>LISBOA · TRAFFIC GIVES WAY</h1>
+        <p>Live traffic system · top-down QA harness</p>
+      </header>
+      <div class="panels">
+        <section class="panel">
+          <h2>Tram 28E ahead</h2>
+          <canvas id="tram-view"></canvas>
+          <div class="status" id="tram-status">starting…</div>
+        </section>
+        <section class="panel">
+          <h2>Pedestrian in the carriageway</h2>
+          <canvas id="ped-view"></canvas>
+          <div class="status" id="ped-status">starting…</div>
+        </section>
+        <section class="panel">
+          <h2>Live signal phase</h2>
+          <canvas id="signal-view"></canvas>
+          <div class="status" id="signal-status">starting…</div>
+        </section>
+      </div>
+    </main>
+    <script type="module" src="../src/ai/traffic/demo/yield.ts"></script>
+  </body>
+</html>
