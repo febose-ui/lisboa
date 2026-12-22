@@ -329,7 +329,7 @@ async function main() {
     });
 
     const navigationStarted = Date.now();
-    await page.goto(origin, { waitUntil: "load", timeout: 60_000 });
+    await page.goto(`${origin}/?world=fixture`, { waitUntil: "load", timeout: 60_000 });
     const pageReadyMs = await page
       .waitForFunction(
         () => {

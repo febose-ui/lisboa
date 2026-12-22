@@ -1,5 +1,6 @@
+import { Vector3 } from "three";
 import { describe, expect, it } from "vitest";
-import { createPedestrianBatch, createPedestrianGeometry } from "./batch";
+import { createPedestrianBatch, createPedestrianGeometry, skirtVehicle } from "./batch";
 import { createPlazaFixture } from "./fixtures";
 import { createPedestrianSystem } from "./system";
 
@@ -51,4 +52,57 @@ describe("pedestrian batch rendering hook", () => {
     expect(visible.instances).toBeGreaterThan(0);
     culled.dispose();
   });
+});
+
+it("retains skin and clothing colours and updates only moving strides", () => {
+  const system = createPedestrianSystem({ navData: fixture.navData });
+  system.spawnCrowd(14);
+  const batch = createPedestrianBatch(system);
+  for (let i = 0; i < 80; i++) system.update(1 / 60);
+  batch.update(undefined, 0);
+  const geometry = batch.object3D.geometry;
+  const gait = geometry.getAttribute("gait");
+  const parts = geometry.getAttribute("part");
+  const limbs = new Set<number>();
+  for (let i = 0; i < parts.count; i++) limbs.add(parts.getX(i));
+  expect(limbs).toEqual(new Set([0, 1, -1, 2, -2]));
+  expect(geometry.getAttribute("color").count).toBe(parts.count);
+  const before = Array.from(gait.array);
+  batch.update(undefined, 0.13);
+  expect(Array.from(gait.array)).not.toEqual(before);
+  for (let i = 0; i < 14; i++) expect(gait.getY(i)).toBe(before[2 * i + 1]);
+  batch.dispose();
+});
+
+it("keeps crossing and parallel foot traffic clear of a parked hatchback on the same level", () => {
+  const car = {
+    id: "car",
+    type: "hatchback" as const,
+    heading: Math.PI / 2,
+    position: { x: 1, y: 0, z: 3 },
+  };
+  for (const x of [-1, 0, 1, 2, 3]) {
+    const point = new Vector3(x, 0, 3);
+    skirtVehicle(point, Math.PI / 2, car);
+    expect(point.z).toBeCloseTo(1.73);
+  }
+  const crossing = new Vector3(1, 0, 3);
+  skirtVehicle(crossing, 0, car);
+  expect(crossing.x).toBeCloseTo(3.35);
+  for (const point of [new Vector3(1, 4, 3), new Vector3(1, 0, 9)]) {
+    const before = point.clone();
+    skirtVehicle(point, 0, car);
+    expect(point).toEqual(before);
+  }
+});
+
+it("leaves room for the player next to the car and away from it", () => {
+  const car = { id: "car", type: "hatchback" as const, heading: 0, position: { x: 0, y: 0, z: 0 } };
+  for (const x of [1.65, 12]) {
+    const walker = new Vector3(x, 0, 0);
+    const point = new Vector3(x === 12 ? 12 : 0.6, 0, 0);
+    skirtVehicle(point, 0, car, walker);
+    expect(point.distanceTo(walker)).toBeCloseTo(0.89);
+    expect(point.x).toBeGreaterThan(1.27);
+  }
 });

@@ -138,6 +138,35 @@ describe("TagusEnvironment", () => {
     env.dispose();
   });
 
+  it("thins the haze floor for aerial views without touching real fog", () => {
+    const env = new TagusEnvironment(scene, { minimumFogDensity: 0.0012, shoreField: false });
+    const camera = cameraAt(0, 150, 0);
+    env.hazeScale = 0.5;
+    const clear = env.update(fixtureClock(13, { weatherKind: "clear" }), camera);
+    expect(clear.fogDensity).toBeCloseTo(0.0006, 9);
+    env.hazeScale = 1;
+    const fog = env.update(fixtureClock(13, { weatherKind: "fog" }), camera).fogDensity;
+    env.hazeScale = 0.5;
+    expect(env.update(fixtureClock(13, { weatherKind: "fog" }), camera).fogDensity).toBe(fog);
+    env.dispose();
+  });
+
+  it("moves the shadow map in whole texels as the camera moves", () => {
+    const env = new TagusEnvironment(scene, { shadows: true, shoreField: false });
+    const { camera: frustum, mapSize } = env.sunLight.shadow;
+    const texel = (frustum.right - frustum.left) / mapSize.x;
+    const offsets = [0, 0.03, 0.11, 0.4, 1.7].map((x) => {
+      env.update(fixtureClock(10), cameraAt(x, 5, x * 0.6));
+      const back = env.sunLight.position.clone().sub(env.sunTarget.position).normalize();
+      const right = new THREE.Vector3(0, 1, 0).cross(back).normalize();
+      const up = back.clone().cross(right);
+      return [env.sunTarget.position.dot(right), env.sunTarget.position.dot(up)];
+    });
+    for (const offset of offsets.flat())
+      expect(Math.abs(offset / texel - Math.round(offset / texel))).toBeLessThan(1e-3);
+    env.dispose();
+  });
+
   it("samples the shoreline field across the loaded set", () => {
     const fixture = loadEnvironmentFixture("tagus-bank");
     const env = new TagusEnvironment(scene, { shoreField: { cellSize: 6 } });

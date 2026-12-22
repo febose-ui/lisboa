@@ -250,6 +250,32 @@ export function buildTorreDeBelem(options: TorreDeBelemOptions = {}): BuiltLandm
     if (!a || !b) continue;
     crenellate(stone, a[0], a[1], b[0], b[1], dims.bastionTop + 0.12, 0.85, STONE.light);
   }
+  // Articulate the two long flanks and landward wall as seen from the bank.
+  for (const i of [0, 1, 5]) {
+    const a = bastionPoints[i]!,
+      b = bastionPoints[(i + 1) % bastionPoints.length]!;
+    const dx = b[0] - a[0],
+      dz = b[1] - a[1],
+      length = Math.hypot(dx, dz);
+    const rotationY = Math.atan2(-dz, dx);
+    for (const y of [1.35, 5.91, 7.77])
+      stone.box(
+        length,
+        0.31,
+        0.52,
+        { x: (a[0] + b[0]) / 2, y, z: (a[1] + b[1]) / 2, rotationY },
+        STONE.pale,
+      );
+    const bays = Math.floor(length / 3.2);
+    for (let j = 0; j < bays; j++) {
+      const t = (j + 0.5) / bays,
+        x = a[0] + dx * t,
+        z = a[1] + dz * t;
+      stone.box(1.38, 1.57, 0.31, { x, y: 3.82, z, rotationY }, STONE.pale);
+      stone.box(0.91, 1.09, 0.38, { x, y: 3.82, z, rotationY }, "#373836");
+      stone.box(0.48, 0.84, 0.54, { x, y: 5.48, z, rotationY }, STONE.mid);
+    }
+  }
   // Corbelled string course, rope moulding and Manueline relief on the
   // river face, so the bastion wall does not read as a blank box.
   stone.box(

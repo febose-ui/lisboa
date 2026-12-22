@@ -42,7 +42,8 @@ export interface CharacterMoveOptions {
  * response, so injection only has to describe collision.
  */
 export interface CharacterPhysics {
-  sampleGround(x: number, z: number): GroundSample | undefined;
+  /** `feet` tells a bridge deck underfoot from one overhead. */
+  sampleGround(x: number, z: number, feet?: number): GroundSample | undefined;
   move(from: Vec3, displacement: Vec3, options: CharacterMoveOptions): HorizontalMoveResult;
 }
 

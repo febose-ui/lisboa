@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { TerrainSampler, Vec2 } from "../../contracts";
 import { CarvedStone, disposeObject3D, enableShadows } from "../landmarks/stone";
+import { streetModel } from "./street-models";
 
 /**
  * Praça do Comércio street furniture: cast-iron lamps, benches, bins, bollards
@@ -341,13 +342,23 @@ export function buildPracaFurniture(
     group.add(mesh);
   };
 
-  add(ironGeometry(), solids, lamps, "furniture:lamps");
-  add(lampGlassGeometry(), lampMaterial, lamps, "furniture:lamp-glass");
-  add(benchGeometry(), solids, benches, "furniture:benches");
-  add(binGeometry(), solids, bins, "furniture:bins");
-  add(bollardGeometry(), solids, bollards, "furniture:bollards");
-  add(kioskStructureGeometry(), solids, kiosks, "furniture:kiosks");
-  add(kioskGlassGeometry(), lampMaterial, kiosks, "furniture:kiosk-glass");
+  add(streetModel("lamp") ?? ironGeometry(), solids, lamps, "furniture:lamps");
+  add(
+    streetModel("lamp-glass") ?? lampGlassGeometry(),
+    lampMaterial,
+    lamps,
+    "furniture:lamp-glass",
+  );
+  add(streetModel("bench") ?? benchGeometry(), solids, benches, "furniture:benches");
+  add(streetModel("bin") ?? binGeometry(), solids, bins, "furniture:bins");
+  add(streetModel("bollard") ?? bollardGeometry(), solids, bollards, "furniture:bollards");
+  add(streetModel("kiosk") ?? kioskStructureGeometry(), solids, kiosks, "furniture:kiosks");
+  add(
+    streetModel("kiosk-glass") ?? kioskGlassGeometry(),
+    lampMaterial,
+    kiosks,
+    "furniture:kiosk-glass",
+  );
 
   let triangles = 0;
   const byName = new Map<string, THREE.InstancedMesh>();

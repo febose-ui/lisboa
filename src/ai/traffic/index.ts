@@ -8,6 +8,8 @@
  *
  * The module never fetches or parses world data; a streamed road graph is injected.
  */
+export { arcKey, canTurn, findDeadEnds } from "./dead-ends";
+export { CLEAR_METRES, createWallIndex, type WallIndex } from "./clearance";
 export { createSeededRandom, createTrafficSystem } from "./system";
 export {
   ROAD_CLASS_SPEED_KPH,
@@ -41,12 +43,16 @@ export {
   junctionAt,
   signalAspect,
 } from "./signals";
+export { createPursuit } from "./pursuit";
+export type { PursuitOptions, PursuitState, PursuitSystem, PursuitTarget } from "./pursuit";
 export type { SignalAspect, SignalPlan } from "./signals";
 export { DEFAULT_SIGNAL_TIMING, DEFAULT_TRAFFIC_CONFIG } from "./types";
 export type {
   SignalTiming,
   TrafficConfig,
   TrafficDirection,
+  TrafficObstacle,
+  TrafficSignalAhead,
   TrafficSpawnRequest,
   TrafficState,
   TrafficSystem,

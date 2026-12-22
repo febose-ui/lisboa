@@ -1,0 +1,198 @@
+import { describe, expect, it } from "vitest";
+import type { GeoArea, TerrainSampler, Vec2, WorldChunk } from "../../contracts";
+import { buildChunkBuildingGeometry, type BuildingPainter } from "./builder";
+import { cellAt, CELLS, FACADE_CELL_GLSL, FLAG_BLIND, FLAG_SHOPS, layoutWall } from "./cells";
+import {
+  classifyBuilding,
+  dressBuilding,
+  hashId,
+  inferStoreys,
+  KINDS,
+  mappedStoreys,
+  placeBuilding,
+} from "./looks";
+import type { BuildingDressing } from "./styled";
+
+const box = (x: number, z: number, w: number, d: number): Vec2[] => [
+  { x, z },
+  { x: x + w, z },
+  { x: x + w, z: z + d },
+  { x, z: z + d },
+];
+const area = (id: string, outer: Vec2[], tags: Record<string, string> = {}): GeoArea => ({
+  id,
+  tags: { building: "yes", ...tags },
+  footprint: { outer, holes: [] },
+});
+const styled: BuildingPainter = Object.assign(() => undefined, { styled: true });
+
+function chunk(buildings: GeoArea[], column = 0, row = -2): WorldChunk {
+  const bounds = {
+    minX: column * 250,
+    maxX: (column + 1) * 250,
+    minZ: row * 250,
+    maxZ: (row + 1) * 250,
+  };
+  return { id: `${column},${row}`, lod: 0, bounds, buildings } as unknown as WorldChunk;
+}
+
+const build = (tile: WorldChunk, sampler?: TerrainSampler, whole?: GeoArea) => {
+  const built = buildChunkBuildingGeometry(tile, {
+    paint: styled,
+    pitchedRoofs: true,
+    skipSeamWalls: false,
+    ...(sampler ? { sampler } : {}),
+    ...(whole ? { whole: () => ({ footprint: whole.footprint, ground: [0, 0], storeys: 4 }) } : {}),
+  });
+  return { ...built, dressing: built.geometry.userData.dressing as BuildingDressing };
+};
+
+describe("classification", () => {
+  const kindOf = (tags: Record<string, string>, x: number, z: number, w = 14, d = 14) =>
+    classifyBuilding({ building: "yes", ...tags }, { outer: box(x, z, w, d), holes: [] }).kind;
+
+  it("tells the parts of the city and their uses apart", () => {
+    expect(kindOf({}, 40, -400)).toBe("pombaline");
+    expect(kindOf({}, 600, -400)).toBe("old");
+    expect(kindOf({}, -900, -2500)).toBe("avenue");
+    expect(kindOf({ building: "apartments", "building:levels": "9" }, -900, -2500)).toBe("modern");
+    expect(kindOf({ shop: "mall" }, -7100, -2200, 150, 150)).toBe("hall");
+    // Atrium Saldanha, Armazéns do Chiado and flats over a supermarket have windows.
+    const atrium = { building: "commercial", shop: "mall", height: "44.1" };
+    expect(kindOf(atrium, -690, -2820, 80, 60)).toBe("office");
+    const stores = { building: "retail", shop: "mall", height: "24" };
+    expect(kindOf(stores, -330, -480, 40, 38)).toBe("pombaline");
+    expect(kindOf({ shop: "supermarket", height: "18" }, -7100, -2200, 35, 25)).toBe("modern");
+    expect(kindOf({ building: "apartments" }, -6500, -2200, 30, 14)).toBe("modern");
+    expect(kindOf({ building: "church" }, 40, -400)).toBe("monument");
+    expect(kindOf({ building: "shed" }, 40, -400)).toBe("annex");
+    expect(kindOf({ building: "roof" }, 40, -400)).toBe("canopy");
+  });
+
+  it("does not take a palace for a fortress", () => {
+    expect(kindOf({ historic: "castle", castle_type: "palace" }, 600, -400)).toBe("avenue");
+    expect(kindOf({ historic: "castle" }, 600, -400)).toBe("monument");
+  });
+
+  it("paints few Baixa and Alfama houses blue and gives few of the old ones shops", () => {
+    for (const x of [40, 600]) {
+      const house = classifyBuilding({}, { outer: box(x, -400, 12, 12), holes: [] });
+      const looks = Array.from({ length: 2000 }, (_, i) =>
+        dressBuilding(house, 4, hashId(`way/${i}`), {}),
+      );
+      const blue = looks.filter(({ wall: [r, , b] }) => b > r).length / looks.length;
+      expect(blue).toBeLessThan(0.04);
+      const shops = looks.filter((look) => look.shops).length / looks.length;
+      if (x === 600) expect(shops).toBeLessThan(0.2);
+      else expect(shops).toBeGreaterThan(0.6);
+    }
+  });
+});
+
+describe("heights", () => {
+  const baixa = classifyBuilding({}, { outer: box(40, -400, 14, 14), holes: [] });
+
+  it("gives an untagged Baixa block the cornice of its neighbours", () => {
+    const alone = inferStoreys(baixa, 7, []);
+    expect(alone).toBeGreaterThanOrEqual(4);
+    expect(alone).toBeLessThanOrEqual(5);
+    const row = [1, 2, 3, 4].map((step) => ({
+      ...baixa,
+      centre: { x: baixa.centre.x + step * 8, z: baixa.centre.z },
+      mapped: 6,
+    }));
+    expect(inferStoreys(baixa, 7, row)).toBe(6);
+  });
+
+  it("keeps tagged levels, and a measured height as the ridge", () => {
+    expect(mappedStoreys({ "building:levels": "5", height: "15" }, "pombaline")).toBe(5);
+    const place = placeBuilding({ height: "21", source: "lidar" }, baixa, 5, [10, 10]);
+    const { eaveY, ridgeY } = place.fitRoof!(3);
+    expect(ridgeY).toBe(31);
+    expect(eaveY).toBe(28);
+  });
+
+  it("reads a Baixa height typed at three metres a storey as the cornice", () => {
+    const tags = { height: "12" };
+    expect(mappedStoreys(tags, "pombaline")).toBe(4);
+    expect(placeBuilding(tags, baixa, 4, [0, 0]).fitRoof!(3).eaveY).toBe(12);
+  });
+
+  it("uses levels when height and levels were swapped", () => {
+    expect(mappedStoreys({ "building:levels": "15", height: "5" }, "pombaline")).toBe(5);
+  });
+});
+
+describe("facade cells", () => {
+  const { code } = KINDS.old;
+
+  it("never lets the pavement cut through an opening", () => {
+    const wall = layoutWall(code, 3, 27, 8.7);
+    for (let rise = 0; rise < 6; rise += 0.25)
+      for (let storey = 0; storey < 3; storey++) {
+        const cell = cellAt(wall, 2, storey, rise, 3, 0);
+        // The lowest opening starts on the pavement and the others are above it.
+        if (cell) expect(cell.y).toBeGreaterThanOrEqual(rise - 1e-9);
+      }
+  });
+
+  it("mixes doors with windows and shops only where asked", () => {
+    const wall = layoutWall(code, 3, 27, 8.7);
+    const names = (flags: number) =>
+      Array.from({ length: wall.bays }, (_, bay) => cellAt(wall, bay, 0, 0, 3, flags)?.name);
+    expect(names(0)).toContain("old_door");
+    expect(names(0)).toContain("old_street");
+    expect(names(0)).not.toContain("old_shop");
+    expect(names(FLAG_SHOPS)).toContain("old_shop");
+    expect(names(FLAG_BLIND).every((name) => name === undefined)).toBe(true);
+  });
+
+  it("writes the same tables into the shader", () => {
+    expect(FACADE_CELL_GLSL).toContain(`cellShape[${CELLS.length}]`);
+    expect(FACADE_CELL_GLSL).not.toMatch(/undefined|NaN/);
+  });
+});
+
+describe("styled tile", () => {
+  it("leaves party walls blind and dresses the street walls", () => {
+    const { dressing } = build(
+      chunk([area("way/1", box(40, -400, 12, 14)), area("way/2", box(52, -400, 12, 14))]),
+    );
+    expect(dressing.fronts).toHaveLength(6);
+    expect(dressing.fronts.some(({ x }) => x === 52)).toBe(false);
+  });
+
+  it("follows the pavement along a steep street", () => {
+    const slope: TerrainSampler = {
+      getHeightAt: (x: number) => x * 0.1,
+    } as unknown as TerrainSampler;
+    const { dressing } = build(chunk([area("way/1", box(40, -400, 24, 14))]), slope);
+    const north = dressing.fronts.find(({ nz }) => nz === -1)!;
+    // Its left end, seen from outside, is the high eastern corner.
+    expect(north.pavement).toBeCloseTo(2.4);
+    expect(north.slope).toBeCloseTo(-0.1);
+  });
+
+  it("covers a building cut by the tile line once", () => {
+    const whole = area("way/1", box(240, -400, 20, 12));
+    const west = build(chunk([area("way/1", box(240, -400, 10, 12))], 0), undefined, whole);
+    const east = build(chunk([area("way/1", box(250, -400, 10, 12))], 1), undefined, whole);
+    const lengths = [...west.dressing.fronts, ...east.dressing.fronts].map((f) => f.to - f.from);
+    expect(lengths.reduce((sum, length) => sum + length)).toBeCloseTo(64);
+    expect(west.stats.maxY).toBeCloseTo(east.stats.maxY);
+  });
+
+  it("places every roof part inside its building and above the eaves", () => {
+    const { dressing } = build(
+      chunk([area("way/9", box(40, -400, 60, 40), { building: "retail", shop: "mall" })]),
+    );
+    expect(dressing.items.length).toBeGreaterThan(2);
+    for (const { x, y, z } of dressing.items) {
+      expect(x).toBeGreaterThan(40);
+      expect(x).toBeLessThan(100);
+      expect(z).toBeGreaterThan(-400);
+      expect(z).toBeLessThan(-360);
+      expect(y).toBeGreaterThan(5);
+    }
+  });
+});

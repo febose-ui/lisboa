@@ -546,3 +546,29 @@ describe("gameplay fixture cost", () => {
     expect(saveBytes).toBeGreaterThan(0);
   });
 });
+
+describe("losing the police", () => {
+  it("holds the heat while they can see the player, then lets it fade", () => {
+    const system = createGameplaySystem({ wanted: { cooloffSeconds: 5, decayPerSecond: 0.1 } });
+    system.spotted();
+    expect(system.snapshot.wanted.pursuit).toBe(false);
+    system.reportCrime(0.2);
+    expect(system.snapshot.wanted.level).toBe(1);
+    for (let second = 0; second < 30; second += 1) {
+      system.step(1);
+      system.spotted();
+    }
+    expect(system.snapshot.wanted).toMatchObject({ level: 1, evading: false, incidents: 1 });
+    system.step(4);
+    system.step(1);
+    expect(system.snapshot.wanted.evading).toBe(true);
+    system.step(2);
+    expect(system.snapshot.wanted.level).toBe(0);
+  });
+
+  it("is over after an arrest", () => {
+    const system = createGameplaySystem();
+    system.reportCrime("major");
+    expect(system.clearWanted().level).toBe(0);
+  });
+});

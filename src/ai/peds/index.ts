@@ -16,13 +16,20 @@ export {
   type PedestrianSimulation,
   type PedestrianSystemOptions,
 } from "./system";
-export { PEDESTRIAN_PALETTE, createPedestrianBatch, createPedestrianGeometry } from "./batch";
+export { createFigureBatch, poseFiguresIn, readFigureModels, type FigureModels } from "./figures";
+export {
+  PEDESTRIAN_PALETTE,
+  hashId,
+  createPedestrianBatch,
+  createPedestrianGeometry,
+} from "./batch";
 export type {
   PedestrianBatch,
   PedestrianBatchMetrics,
   PedestrianBatchOptions,
   PedestrianSource,
 } from "./batch";
+export type { StreetCar } from "./walkers";
 export { createPedestrianChunkFixture, createPlazaFixture, takeSpawnPoints } from "./fixtures";
 export type { PlazaFixture, PlazaFixtureOptions } from "./fixtures";
 export { createSeededRandom, randomRange } from "./random";

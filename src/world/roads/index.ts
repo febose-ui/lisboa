@@ -13,6 +13,7 @@ export { buildRoadMeshes } from "./build";
 export type { RoadMeshMetrics, RoadMeshOptions, RoadMeshes } from "./build";
 export { laneBoundaries, isOneWay, roadProfile, traversesFrom } from "./profile";
 export type { RoadProfile, SurfaceKind } from "./profile";
+export { sourceWayOf } from "./network";
 export { findRoundaboutRings } from "./roundabouts";
 export type { RoundaboutRing } from "./roundabouts";
 export { validateLisbonLandmarks } from "./landmarks";

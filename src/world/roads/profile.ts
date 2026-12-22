@@ -57,17 +57,17 @@ const MAX_WIDTHS: Readonly<Record<RoadClass, number>> = {
 
 /** Broad surface colours; variation is added per vertex by the mesh builder. */
 export const SURFACE_COLORS: Readonly<Record<RoadClass, number>> = {
-  motorway: 0x34373a,
-  trunk: 0x35383b,
-  primary: 0x373a3d,
-  secondary: 0x3a3d40,
-  tertiary: 0x3d4043,
-  residential: 0x414346,
-  unclassified: 0x44464a,
-  service: 0x484a4d,
+  motorway: 0x494b4c,
+  trunk: 0x4a4c4d,
+  primary: 0x4c4e4f,
+  secondary: 0x4f5051,
+  tertiary: 0x515253,
+  residential: 0x545554,
+  unclassified: 0x565756,
+  service: 0x5a5a58,
   living_street: 0x6b665f,
-  pedestrian: 0x777068,
-  path: 0x6d6355,
+  pedestrian: 0xc3bba9,
+  path: 0xb5ab96,
 };
 
 export function roadProfile(edge: RoadEdge, mappedWidth?: number): RoadProfile {

@@ -1,6 +1,14 @@
 import { Mesh, Vector3, type BufferGeometry, type Matrix4, type Object3D } from "three";
 import type { ChunkId, TerrainSampler, Vec3 } from "../contracts";
-import { createTerrainPhysics, type CharacterPhysics } from "../player";
+import { createCapsulePhysics, createTerrainPhysics, type CharacterPhysics } from "../player";
+import { pushOutOfPosts, type SolidPost, type SolidPosts } from "../world/props/solids";
+
+/** Metres per cell of the grid that finds the posts beside the player. */
+const POST_CELL = 6;
+/** A deck this far above someone's feet is a step up; any higher and it is overhead. */
+const DECK_REACH = 1;
+const postCell = (x: number, z: number) =>
+  `${Math.floor(x / POST_CELL)},${Math.floor(z / POST_CELL)}`;
 
 export function createStreetPhysics(
   rapier: typeof import("@dimforge/rapier3d"),
@@ -9,8 +17,15 @@ export function createStreetPhysics(
   const tiles = new Map<ChunkId, ReturnType<typeof world.createCollider>[]>();
   const walls = new Set<number>();
   const decks = new Set<number>();
+  // Trunks, lamps and furniture. The camera passes through them, so they are not
+  // walls, but the car, the player and the ball stop at them.
+  const postHandles = new Set<number>();
+  const postTiles = new Map<ChunkId, SolidPost[]>();
+  const postGrid = new Map<string, Set<SolidPost>>();
   const identity = { x: 0, y: 0, z: 0, w: 1 };
   const isWall = (collider: { handle: number }) => walls.has(collider.handle);
+  const isSolid = (collider: { handle: number }) =>
+    isWall(collider) || postHandles.has(collider.handle);
 
   function addMesh(geometry: BufferGeometry, indexCount?: number, transform?: Matrix4) {
     const vertices = Float32Array.from(geometry.getAttribute("position").array);
@@ -29,6 +44,59 @@ export function createStreetPhysics(
     );
   }
 
+  function addPosts(id: ChunkId, posts: readonly SolidPost[]) {
+    const colliders = tiles.get(id);
+    const known = postTiles.get(id);
+    // The tile may have gone before its last furniture arrived.
+    if (!colliders || !known) return;
+    for (const post of posts) {
+      const half = post.height / 2 + 0.5;
+      const collider = world.createCollider(
+        rapier.ColliderDesc.cylinder(half, post.radius)
+          .setTranslation(post.x, post.y - 1 + half, post.z)
+          .setFriction(0.3),
+      );
+      postHandles.add(collider.handle);
+      colliders.push(collider);
+      known.push(post);
+      const cell = postCell(post.x, post.z);
+      const bucket = postGrid.get(cell);
+      if (bucket) bucket.add(post);
+      else postGrid.set(cell, new Set([post]));
+    }
+  }
+
+  function* postsNear(x: number, z: number) {
+    for (const dx of [-POST_CELL, 0, POST_CELL]) {
+      for (const dz of [-POST_CELL, 0, POST_CELL]) {
+        const bucket = postGrid.get(postCell(x + dx, z + dz));
+        if (bucket) yield* bucket;
+      }
+    }
+  }
+
+  const isDeck = (collider: { handle: number }) => decks.has(collider.handle);
+  /** The bridge or graded street that stands over the terrain at a point, if any. */
+  function deckUnder(sampler: TerrainSampler, x: number, z: number, feet = -Infinity) {
+    const ground = decks.size ? sampler.getHeightAt(x, z) : undefined;
+    if (ground === undefined) return undefined;
+    const top = Math.max(ground, feet) + DECK_REACH;
+    const hit = world.castRayAndGetNormal(
+      new rapier.Ray({ x, y: top, z }, { x: 0, y: -1, z: 0 }),
+      top - ground,
+      true,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      isDeck,
+    );
+    if (!hit) return undefined;
+    const { x: nx, y: ny, z: nz } = hit.normal;
+    const up = ny < 0 ? -1 : 1;
+    return { height: top - hit.timeOfImpact, normal: { x: nx * up, y: ny * up, z: nz * up } };
+  }
+
   return {
     add(
       id: ChunkId,
@@ -37,6 +105,7 @@ export function createStreetPhysics(
       buildings?: BufferGeometry,
       landmark?: Object3D,
       elevatedRoad?: BufferGeometry | null,
+      galleries?: Object3D,
     ) {
       const colliders = [addMesh(ground, surfaceIndexCount)];
       if (elevatedRoad) {
@@ -49,86 +118,98 @@ export function createStreetPhysics(
         walls.add(collider.handle);
         colliders.push(collider);
       }
-      if (landmark) {
-        landmark.updateWorldMatrix(true, true);
-        landmark.traverse((object) => {
+      for (const structure of [landmark, galleries]) {
+        if (!structure) continue;
+        structure.updateWorldMatrix(true, true);
+        // A sculpted monument brings one plain shape to collide with.
+        const plain =
+          structure.getObjectByName("arco:mass") ?? structure.getObjectByName("torre:mass");
+        structure.traverse((object) => {
           if (!(object instanceof Mesh) || !object.geometry.getAttribute("position").count) return;
-          if (landmark.name === "arco-da-rua-augusta" && object.name !== "arco:mass") return;
+          if (plain && object !== plain) return;
           const collider = addMesh(object.geometry, undefined, object.matrixWorld);
           walls.add(collider.handle);
           colliders.push(collider);
         });
       }
       tiles.set(id, colliders);
+      postTiles.set(id, []);
+      const solids = galleries?.userData.solids as SolidPosts | undefined;
+      solids?.listen((posts) => addPosts(id, posts));
     },
     remove(id: ChunkId) {
       for (const collider of tiles.get(id) ?? []) {
         walls.delete(collider.handle);
         decks.delete(collider.handle);
+        postHandles.delete(collider.handle);
         world.removeCollider(collider, true);
       }
       tiles.delete(id);
+      for (const post of postTiles.get(id) ?? []) {
+        const cell = postCell(post.x, post.z);
+        const bucket = postGrid.get(cell);
+        bucket?.delete(post);
+        if (!bucket?.size) postGrid.delete(cell);
+      }
+      postTiles.delete(id);
+    },
+    /** Posts that currently stop the car and the player. */
+    get postCount() {
+      return postHandles.size;
     },
     isDeck(handle: number) {
       return decks.has(handle);
     },
-    obstacleProbe(origin: Vec3, direction: Vec3, distance: number) {
-      const ray = new rapier.Ray(origin, direction);
-      return world.castRay(ray, distance, true, undefined, undefined, undefined, undefined, isWall)
-        ?.timeOfImpact;
-    },
-    character(sampler: TerrainSampler): CharacterPhysics {
-      const terrain = createTerrainPhysics(sampler);
-      const capsule = new rapier.Capsule(0.57, 0.32);
-      function sweep(from: Vec3, delta: Vec3) {
-        return world.castShape(
-          { x: from.x, y: from.y + 0.9, z: from.z },
+    ballSweep(radius: number) {
+      const shape = new rapier.Ball(radius);
+      const blocksBall = (collider: import("@dimforge/rapier3d").Collider) =>
+        isSolid(collider) || !!collider.parent()?.isDynamic();
+      return (from: Vec3, delta: Vec3) =>
+        world.castShape(
+          from,
           identity,
           delta,
-          capsule,
-          0.015,
+          shape,
+          0.005,
           1,
           false,
           undefined,
           undefined,
           undefined,
           undefined,
-          isWall,
+          blocksBall,
         );
-      }
+    },
+    obstacleProbe(origin: Vec3, direction: Vec3, distance: number) {
+      const ray = new rapier.Ray(origin, direction);
+      return world.castRay(ray, distance, true, undefined, undefined, undefined, undefined, isWall)
+        ?.timeOfImpact;
+    },
+    /** The terrain with the streets graded just above it, for people crossing them. */
+    streetLevel: (sampler: TerrainSampler): TerrainSampler => ({
+      getHeightAt: (x, z) => deckUnder(sampler, x, z)?.height ?? sampler.getHeightAt(x, z),
+      raycastGround: (...ray) => sampler.raycastGround(...ray),
+    }),
+    character(sampler: TerrainSampler): CharacterPhysics {
+      let feet: number | undefined;
+      const surface: TerrainSampler = {
+        getHeightAt: (x, z) => deckUnder(sampler, x, z, feet)?.height ?? sampler.getHeightAt(x, z),
+        raycastGround: (...ray) => sampler.raycastGround(...ray),
+      };
+      const capsule = createCapsulePhysics(rapier, world, surface, isWall);
+      const bare = createTerrainPhysics(sampler);
       return {
-        sampleGround: terrain.sampleGround,
-        move(from, displacement, options) {
-          const slope = terrain.move(from, displacement, options);
-          const delta = { x: slope.position.x - from.x, y: 0, z: slope.position.z - from.z };
-          if (Math.hypot(delta.x, delta.z) < 1e-5) return slope;
-          const hit = sweep(from, delta);
-          if (!hit) return slope;
-          const moveFraction = Math.max(0, hit.time_of_impact - 0.001);
-          const contact = {
-            x: from.x + delta.x * moveFraction,
-            y: from.y,
-            z: from.z + delta.z * moveFraction,
-          };
-          const nx = hit.normal1.x;
-          const nz = hit.normal1.z;
-          const normalLengthSquared = nx * nx + nz * nz;
-          if (normalLengthSquared < 1e-4)
-            return { position: contact, blocked: true, block: { kind: "obstacle", height: 2 } };
-          const tangent = (delta.x * nx + delta.z * nz) / normalLengthSquared;
-          const slide = {
-            x: (delta.x - tangent * nx) * (1 - moveFraction),
-            y: 0,
-            z: (delta.z - tangent * nz) * (1 - moveFraction),
-          };
-          const secondHit = sweep(contact, slide);
-          const slideFraction = secondHit ? Math.max(0, secondHit.time_of_impact - 0.001) : 1;
-          const position = terrain.move(
-            contact,
-            { x: slide.x * slideFraction, y: 0, z: slide.z * slideFraction },
+        sampleGround: (x, z, at) => deckUnder(sampler, x, z, at) ?? bare.sampleGround(x, z),
+        move(from, wanted, options) {
+          feet = from.y;
+          // Steps bend round trunks and lamps; walls and cars then stop them.
+          const end = { x: from.x + wanted.x, y: from.y, z: from.z + wanted.z };
+          const free = pushOutOfPosts(end, 0.34, postsNear);
+          return capsule.move(
+            from,
+            { x: free.x - from.x, y: wanted.y, z: free.z - from.z },
             options,
-          ).position;
-          return { position, blocked: true, block: { kind: "obstacle", height: 2 } };
+          );
         },
       };
     },

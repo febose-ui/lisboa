@@ -56,6 +56,20 @@ describe("ThirdPersonCamera", () => {
     expect(camera.distance).toBeGreaterThanOrEqual(0.85);
   });
 
+  it("keeps the camera in front of a wall on the first obstructed frame", () => {
+    let hit: number | undefined;
+    const camera = new ThirdPersonCamera({ obstacleProbe: () => hit });
+    camera.snap(state());
+    hit = 1.5;
+    camera.update(1 / 60, state());
+    expect(camera.camera.position.z).toBeLessThan(1.5);
+    hit = undefined;
+    camera.update(1 / 60, state());
+    expect(camera.distance).toBeLessThan(2);
+    camera.snap(state());
+    expect(camera.distance).toBeCloseTo(4.6);
+  });
+
   it("keeps the camera above the terrain", () => {
     const terrain = createAnalyticTerrain(() => 5);
     const camera = new ThirdPersonCamera({ sampler: terrain, pitch: -0.4 });
@@ -141,5 +155,15 @@ describe("ThirdPersonCamera", () => {
     settle(camera, state({ position: { x: 5, y: 0, z: 5 } }), 0.5);
     expect(camera.yaw).toBe(0);
     expect(camera.camera.position.distanceTo(before)).toBeLessThan(1e-6);
+  });
+
+  it("settles behind a car from any angle when the recentre limit is lifted", () => {
+    const moving = state({ velocity: { x: 0, y: 0, z: -12 } });
+    const walking = new ThirdPersonCamera({ yaw: 2.5 });
+    const driving = new ThirdPersonCamera({ yaw: 2.5, recenterLimit: Infinity });
+    settle(walking, moving, 6);
+    settle(driving, moving, 6);
+    expect(walking.yaw).toBeCloseTo(2.5, 6);
+    expect(driving.yaw).toBeCloseTo(0, 2);
   });
 });

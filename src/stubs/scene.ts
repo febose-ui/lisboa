@@ -11,20 +11,23 @@ export function createStubScene(real = false) {
     antialias: true,
     powerPreference: real ? "high-performance" : "default",
   });
+  // Reading the compile log waits for the driver, so only developers pay for it.
+  renderer.debug.checkShaderErrors = import.meta.env.DEV;
   const gl = renderer.getContext();
   const debug = real ? gl.getExtension("WEBGL_debug_renderer_info") : null;
   const gpu = debug ? String(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL)) : "";
   const software = /swiftshader|llvmpipe|software renderer|software rasterizer/i.test(gpu);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, software ? 0.75 : 1.5));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, software ? 1 : 1.5));
   renderer.domElement.setAttribute("aria-label", real ? "Lisbon in 3D" : "LISBOA test scene");
   if (real) {
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.1;
+    renderer.toneMappingExposure = 1.28;
+    renderer.shadowMap.type = software ? THREE.BasicShadowMap : THREE.PCFShadowMap;
     renderer.shadowMap.enabled = !software;
     renderer.shadowMap.autoUpdate = false;
   }
 
-  const camera = new THREE.PerspectiveCamera(54, 1, 0.1, real ? 1600 : 750);
+  const camera = new THREE.PerspectiveCamera(54, 1, real ? 0.2 : 0.1, real ? 1600 : 750);
   if (!real) {
     scene.add(new THREE.HemisphereLight("#fff1cc", "#425c54", 2));
     const sun = new THREE.DirectionalLight("#ffe5b6", 2.2);

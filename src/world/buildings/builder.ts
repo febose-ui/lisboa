@@ -1,23 +1,37 @@
+import type { ShopPlace } from "./places";
 import * as THREE from "three";
 import type {
-  BoundsXZ,
   ChunkId,
   GeoArea,
+  PolygonFootprint,
   TerrainSampler,
   Vec2,
   WorldChunk,
   WorldLod,
 } from "../../contracts";
-import { triangulateFootprint, validateFootprint } from "./footprint";
+import {
+  repairFootprint,
+  triangulateFootprint,
+  validateFootprint,
+  type NormalizedFootprint,
+} from "./footprint";
 import {
   resolveBuildingHeight,
   tintForBuilding,
   type DistrictProfile,
+  type GroundRange,
   type ResolvedBuildingHeight,
 } from "./height";
-import { planPitchedRoof, type PitchedRoofPlan } from "./roof";
+import { buildStyledGeometry } from "./styled";
+import {
+  CHUNK_SEAM_EPSILON,
+  footprintTouchesChunkBoundary,
+  isBoundaryEdge,
+  isCutThrough,
+} from "./seams";
+import { clipRoofFaces, planHippedRoof, planPitchedRoof, type PitchedRoofPlan } from "./roof";
 
-export const CHUNK_SEAM_EPSILON = 1e-4;
+export { CHUNK_SEAM_EPSILON };
 
 export interface BuildingsBuildOptions {
   /** Defaults to `chunk.lod`. */
@@ -36,22 +50,48 @@ export interface BuildingsBuildOptions {
    */
   readonly skipSeamWalls?: boolean;
   /**
-   * Opt in to modest pitched roofs for footprint/tag combinations the planner
-   * supports. Defaults to false, which keeps the round-1 flat massing exactly.
-   * Clipped seam footprints, courtyards and unsupported `roof:shape` values
-   * always keep the flat roof.
+   * Opt in to modest pitched roofs. Defaults to false, which keeps the round-1
+   * flat massing exactly. Rectangles get gables or hips; courtyard blocks and
+   * other irregular plans get a hipped roof that slopes in from every wall.
+   * Buildings cut by the tile edge need `whole`, or they keep the flat roof.
    */
   readonly pitchedRoofs?: boolean;
+  /**
+   * Whole outline of a building the tile edge cut, by area id. Height, paint and
+   * roof then come from the whole building, so its parts meet across tiles, and
+   * no wall is drawn along the cut.
+   */
+  readonly whole?: (id: string) => WholeBuilding | undefined;
   /**
    * Optional surveyed paint for a building, usually from `building:colour` and
    * `roof:colour`. Colours are linear RGB. Painted vertices are flagged in the
    * `buildingPaint` attribute (1 = wall, 2 = roof, 3 = both) so styled
    * materials can keep the surveyed colour instead of a procedural palette.
    */
-  readonly paint?: (area: GeoArea) => BuildingPaint | undefined;
+  readonly paint?: BuildingPainter;
+  /** Mapped shops of the tile, for styled buildings to put on their walls. */
+  readonly places?: readonly ShopPlace[];
+}
+
+export interface BuildingPainter {
+  (area: GeoArea): BuildingPaint | undefined;
+  /**
+   * Build Lisbon's own architecture: each building is classified and gets the
+   * storeys, facade attributes and roof furniture of its kind.
+   */
+  readonly styled?: boolean;
+}
+
+export interface WholeBuilding {
+  readonly footprint: PolygonFootprint;
+  readonly ground: GroundRange;
+  /** Storeys inferred from neighbours in every tile it touches. */
+  readonly storeys?: number;
 }
 
 export interface BuildingPaint {
+  /** Keep the roof level: sheet-roofed halls and malls. */
+  readonly flatRoof?: boolean;
   readonly wall?: readonly [number, number, number];
   readonly roof?: readonly [number, number, number];
 }
@@ -94,45 +134,6 @@ export interface BuildingsGroupResult {
   readonly group: THREE.Group;
   readonly built: readonly BuiltChunkBuildings[];
   readonly totals: BuildingsMeshStats;
-}
-
-function isBoundaryEdge(a: Vec2, b: Vec2, bounds: BoundsXZ): boolean {
-  const onMinX =
-    Math.abs(a.x - bounds.minX) <= CHUNK_SEAM_EPSILON &&
-    Math.abs(b.x - bounds.minX) <= CHUNK_SEAM_EPSILON;
-  const onMaxX =
-    Math.abs(a.x - bounds.maxX) <= CHUNK_SEAM_EPSILON &&
-    Math.abs(b.x - bounds.maxX) <= CHUNK_SEAM_EPSILON;
-  const onMinZ =
-    Math.abs(a.z - bounds.minZ) <= CHUNK_SEAM_EPSILON &&
-    Math.abs(b.z - bounds.minZ) <= CHUNK_SEAM_EPSILON;
-  const onMaxZ =
-    Math.abs(a.z - bounds.maxZ) <= CHUNK_SEAM_EPSILON &&
-    Math.abs(b.z - bounds.maxZ) <= CHUNK_SEAM_EPSILON;
-  return onMinX || onMaxX || onMinZ || onMaxZ;
-}
-
-/**
- * A footprint touching a tile edge was clipped by W02. Its pitched roof would be
- * half a roof on each tile, so these buildings keep the flat cap.
- */
-function footprintTouchesChunkBoundary(
-  footprint: { readonly outer: readonly Vec2[]; readonly holes: readonly (readonly Vec2[])[] },
-  bounds: BoundsXZ,
-): boolean {
-  for (const ring of [footprint.outer, ...footprint.holes]) {
-    for (const point of ring) {
-      if (
-        Math.abs(point.x - bounds.minX) <= CHUNK_SEAM_EPSILON ||
-        Math.abs(point.x - bounds.maxX) <= CHUNK_SEAM_EPSILON ||
-        Math.abs(point.z - bounds.minZ) <= CHUNK_SEAM_EPSILON ||
-        Math.abs(point.z - bounds.maxZ) <= CHUNK_SEAM_EPSILON
-      ) {
-        return true;
-      }
-    }
-  }
-  return false;
 }
 
 function addVertex(
@@ -368,6 +369,7 @@ export function buildChunkBuildingGeometry(
   chunk: WorldChunk,
   options: BuildingsBuildOptions = {},
 ): ChunkBuildingGeometry {
+  if (options.paint?.styled) return buildStyledGeometry(chunk, options);
   const started = performance.now();
   const lod: WorldLod = options.lod ?? chunk.lod;
   const skipSeamWalls = options.skipSeamWalls ?? true;
@@ -390,18 +392,40 @@ export function buildChunkBuildingGeometry(
   let minY = Number.POSITIVE_INFINITY;
   let maxY = Number.NEGATIVE_INFINITY;
 
+  const solids: { area: GeoArea; footprint: NormalizedFootprint; whole: GeoArea }[] = [];
   for (const area of chunk.buildings) {
     const validation = validateFootprint(area.footprint);
-    if (!validation.ok) {
-      rejected++;
-      warnings.push(`${area.id}: ${validation.reason} (${validation.detail})`);
+    if (validation.ok) {
+      solids.push({ area, footprint: validation.footprint, whole: area });
+      accepted++;
       continue;
     }
+    const before = solids.length;
+    for (const footprint of repairFootprint(area.footprint)) {
+      const repaired = validateFootprint(footprint);
+      if (!repaired.ok) continue;
+      solids.push({ area: { ...area, footprint }, footprint: repaired.footprint, whole: area });
+    }
+    if (solids.length > before) {
+      accepted++;
+      continue;
+    }
+    rejected++;
+    warnings.push(`${area.id}: ${validation.reason} (${validation.detail})`);
+  }
 
+  const roofed = new Set<GeoArea>();
+  for (const { area, footprint, whole: source } of solids) {
+    const cut = footprintTouchesChunkBoundary(footprint, chunk.bounds)
+      ? options.whole?.(area.id)
+      : undefined;
+    const whole: GeoArea = cut ? { ...source, footprint: cut.footprint } : source;
+    // Pieces of one repaired outline share its height, so they still line up.
     const resolved = resolveBuildingHeight(
-      { footprint: area.footprint, tags: area.tags },
+      { footprint: whole.footprint, tags: area.tags },
       {
         sampler: options.sampler,
+        ...(cut ? { ground: cut.ground } : {}),
         district: options.district,
         foundationDepth: options.foundationDepth,
         clampMinHeight: options.clampMinHeight,
@@ -410,16 +434,29 @@ export function buildChunkBuildingGeometry(
     );
     if (resolved.clamped) heightClamped++;
 
+    const paint = options.paint?.(cut ? whole : area);
     let roofPlan: PitchedRoofPlan | undefined;
     if (
       pitchedRoofs &&
       lod <= 1 &&
-      !footprintTouchesChunkBoundary(validation.footprint, chunk.bounds)
+      !paint?.flatRoof &&
+      (cut || !footprintTouchesChunkBoundary(footprint, chunk.bounds))
     ) {
-      roofPlan = planPitchedRoof(area.footprint, validation.footprint, area.tags, resolved);
+      const outline = cut ? validateFootprint(cut.footprint) : undefined;
+      const normalized = outline ? (outline.ok ? outline.footprint : undefined) : footprint;
+      if (normalized)
+        roofPlan =
+          planPitchedRoof(whole.footprint, normalized, area.tags, resolved) ??
+          planHippedRoof(normalized, area.tags, resolved);
+      if (cut && roofPlan)
+        // One roof over the whole building; draw this tile's part of it once.
+        roofPlan = {
+          ...roofPlan,
+          faces: roofed.has(source) ? [] : clipRoofFaces(roofPlan.faces, chunk.bounds),
+        };
+      roofed.add(source);
     }
 
-    const paint = options.paint?.(area);
     const wallColor = paint?.wall ?? tintForBuilding(area.id, resolved.district, "wall");
     const roofColor = paint?.roof ?? tintForBuilding(area.id, resolved.district, "roof");
     const paintFlag = (paint?.wall ? 1 : 0) + (paint?.roof ? 2 : 0);
@@ -435,15 +472,19 @@ export function buildChunkBuildingGeometry(
     };
 
     const rings: readonly (readonly Vec2[])[] = [
-      validation.footprint.outer,
-      ...(lod === 0 ? validation.footprint.holes : []),
+      footprint.outer,
+      ...(lod === 0 ? footprint.holes : []),
     ];
 
     for (const ring of rings) {
       for (let index = 0; index < ring.length; index++) {
         const a = ring[index] as Vec2;
         const b = ring[(index + 1) % ring.length] as Vec2;
-        if (skipSeamWalls && isBoundaryEdge(a, b, chunk.bounds)) {
+        if (
+          (skipSeamWalls || cut) &&
+          isBoundaryEdge(a, b, chunk.bounds) &&
+          (!cut || isCutThrough(a, b, cut.footprint))
+        ) {
           seamEdgesSkipped++;
           continue;
         }
@@ -478,7 +519,6 @@ export function buildChunkBuildingGeometry(
     }
 
     if (paintFlag) paintRanges.push([firstVertex, positions.length / 3, paintFlag]);
-    accepted++;
     if (resolved.baseY < minY) minY = resolved.baseY;
     if (resolved.topY > maxY) maxY = resolved.topY;
   }

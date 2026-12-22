@@ -1,38 +1,28 @@
-import { spawn } from "node:child_process";
-import { once } from "node:events";
+import { createServer } from "vite";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "@playwright/test";
 
 const existingOrigin = process.env.LISBOA_SMOKE_ORIGIN;
-const origin = existingOrigin ?? "http://127.0.0.1:4173";
 const bica = process.argv.includes("--bica");
 const lisbon = bica || process.argv.includes("--lisbon");
 const streamed = lisbon || process.argv.includes("--streamed");
+// Use only the server we started. A different checkout may already own the
+// usual preview port, so racing a child process against a fetch is unsafe.
 const server = existingOrigin
   ? undefined
-  : spawn("npm", ["run", "dev", "--", "--host", "127.0.0.1", "--port", "4173", "--strictPort"], {
-      detached: process.platform !== "win32",
-      stdio: ["ignore", "inherit", "inherit"],
-      shell: process.platform === "win32",
+  : await createServer({
+      cacheDir: "node_modules/.vite-smoke",
+      server: { host: "127.0.0.1", port: 0, open: false },
     });
-const stopped = server && once(server, "exit");
 let browser;
-
-async function waitForServer() {
-  for (let attempt = 0; attempt < 60 && (!server || server.exitCode === null); attempt++) {
-    try {
-      if ((await fetch(origin)).ok && (!server || server.exitCode === null)) return;
-    } catch {
-      // Vite is starting.
-    }
-    await delay(250);
-  }
-  throw new Error("The Vite dev server did not start.");
-}
-
 try {
-  await waitForServer();
-  browser = await chromium.launch({ args: ["--enable-unsafe-swiftshader"] });
+  await server?.listen();
+  const origin = existingOrigin ?? server?.resolvedUrls?.local[0]?.replace(/\/$/, "");
+  if (!origin) throw new Error("Missing Vite URL");
+  const metal = process.platform === "darwin" && !process.argv.includes("--software");
+  browser = await chromium.launch({
+    args: metal ? ["--use-angle=metal"] : ["--enable-unsafe-swiftshader"],
+  });
   const page = await browser.newPage({
     viewport: bica ? { width: 800, height: 450 } : { width: 1280, height: 720 },
   });
@@ -53,9 +43,14 @@ try {
     if (message.type() === "error") errors.push(message.text());
   });
   const world = lisbon ? "lisbon" : "streamed";
-  await page.goto(streamed ? `${origin}/?world=${world}${bica ? "&spot=bica" : ""}` : origin);
+  await page.goto(
+    streamed ? `${origin}/?world=${world}${bica ? "&spot=bica" : ""}` : `${origin}/?world=fixture`,
+  );
   const game = page.locator("#game[data-state=ready]");
-  await game.waitFor({ timeout: 60_000 });
+  await game.waitFor({ timeout: 60_000 }).catch((error) => {
+    if (errors.length) throw new Error(errors.join("\n"), { cause: error });
+    throw error;
+  });
   await page.waitForFunction(() => Number(document.querySelector("#game")?.dataset.frame) >= 5);
   if (streamed && Number(await game.getAttribute("data-chunks")) < 2) {
     throw new Error("The streamed world did not load multiple chunks.");
@@ -76,6 +71,7 @@ try {
         const state = document.querySelector("#game")?.dataset;
         return state?.arch === "4.30" && Number(state.lamps) > 0;
       });
+      await page.locator("#settings summary").click();
       await page.getByLabel("Time of day").selectOption("23");
       await page.waitForFunction(
         () => Number(document.querySelector("#game")?.dataset.lampGlow) > 0.9,
@@ -101,7 +97,7 @@ try {
     const graphLoaded = await page.evaluate(() =>
       performance
         .getEntriesByType("resource")
-        .some(({ name }) => name.endsWith("/road-graph.json")),
+        .some(({ name }) => name.includes("/road-graph.json")),
     );
     if (graphLoaded) throw new Error("Lisbon startup downloaded the full road graph.");
   }
@@ -163,6 +159,8 @@ try {
     const missions = page.locator("#mission-panel");
     await missions.getByText("Missions", { exact: true }).click();
     const mission = missions.getByLabel("Mission", { exact: true });
+    // Starting a mission closes the panel to show the objective.
+    const reopen = () => missions.getByText("Missions", { exact: true }).click();
     if ((await mission.locator("option").count()) !== 5)
       throw new Error("Mission list is incomplete.");
     await mission.selectOption("taxi-cais-chiado");
@@ -170,6 +168,7 @@ try {
     await page.waitForFunction(
       () => document.querySelector("#mission-panel")?.dataset.missionId === "taxi-cais-chiado",
     );
+    await reopen();
     await missions.getByRole("button", { name: "Save" }).click();
     await missions.getByText("Mission saved", { exact: false }).waitFor();
     await missions.getByRole("button", { name: "Abandon" }).click();
@@ -179,6 +178,7 @@ try {
       () =>
         document.querySelector("#mission-panel")?.dataset.missionId === "delivery-alfragide-baixa",
     );
+    await reopen();
     await missions.getByRole("button", { name: "Load" }).click();
     await missions.getByText("Mission loaded", { exact: false }).waitFor();
     if ((await missions.getAttribute("data-mission-id")) !== "taxi-cais-chiado")
@@ -227,9 +227,6 @@ try {
   try {
     await browser?.close();
   } finally {
-    if (server && server.exitCode === null && server.pid !== undefined) {
-      process.kill(process.platform === "win32" ? server.pid : -server.pid, "SIGTERM");
-      await stopped;
-    }
+    await server?.close();
   }
 }

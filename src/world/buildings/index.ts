@@ -62,9 +62,12 @@ export {
   parseRoofDirection,
   parseRoofOrientation,
   parseRoofShape,
+  clipRoofFaces,
+  planHippedRoof,
   planPitchedRoof,
   roofPlanArea,
 } from "./roof";
+export { roofSkeleton, type RoofSkeleton, type SkeletonPoint } from "./skeleton";
 export type { ParsedRoofShape, PitchedRoofPlan, RoofFace, RoofRidge, RoofShape } from "./roof";
 export { createBuildingMassingMaterial, disposeBuildingMassingMaterial } from "./material";
 export {
@@ -77,6 +80,8 @@ export {
 } from "./builder";
 export type {
   BuildingPaint,
+  BuildingPainter,
+  WholeBuilding,
   BuildingsBuildOptions,
   BuildingsGroupResult,
   BuildingsMeshStats,
@@ -84,5 +89,34 @@ export type {
   ChunkBuildingGeometry,
   ChunkBuildingsStats,
 } from "./builder";
+export {
+  CELLS,
+  FACADE_CELL_GLSL,
+  FLAG_DECK,
+  FLAG_SHEET,
+  FLAG_SHOPS,
+  FLAG_TILES,
+  JOINERY,
+  cellAt,
+  joineryOf,
+  layoutWall,
+  streetStorey,
+  type CellName,
+  type FacadeCell,
+  type WallLayout,
+} from "./cells";
+export {
+  classifyBuilding,
+  dressBuilding,
+  hashId,
+  inferStoreys,
+  mappedStoreys,
+  standsAboveGround,
+  type BuildingKind,
+  type Classified,
+  type Storeyed,
+} from "./looks";
+export { TRADES, shopPlaces, signName, type ShopPlace, type ShopRun, type Trade } from "./places";
+export type { BuildingDressing, FacadeFront, NameBoard, RoofItem, RoofPart } from "./styled";
 export { createFixtureTerrainSampler, loadBuildingsFixture } from "./fixtures";
 export type { BuildingsFixture, BuildingsFixtureName } from "./fixtures";

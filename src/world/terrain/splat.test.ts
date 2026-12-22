@@ -258,11 +258,70 @@ describe("meshed roads", () => {
         ),
       ],
       landuse: [],
+      buildings: [],
     } as unknown as Parameters<typeof createSplatContext>[0];
     const plain = splatWeightsAt(createSplatContext(chunk), 50, 0);
     const meshed = splatWeightsAt(createSplatContext(chunk, { meshedRoads: true }), 50, 0);
     expect(plain.asphalt).toBeGreaterThan(0.9);
     expect(meshed.asphalt).toBe(0);
     expect(meshed.calcada).toBeGreaterThan(0.9);
+  });
+
+  it("paves unmapped ground beside buildings but leaves gardens and open land green", () => {
+    const chunk = {
+      roads: [],
+      landuse: [makeArea("garden", { leisure: "garden" }, 120, 120, 160, 160)],
+      buildings: [
+        makeArea("house", { building: "yes" }, 0, 0, 20, 20),
+        makeArea("museum", { building: "yes" }, 100, 100, 119, 119),
+      ],
+    } as unknown as Parameters<typeof createSplatContext>[0];
+    const meshed = createSplatContext(chunk, { meshedRoads: true });
+    expect(splatWeightsAt(meshed, 22, 10).grass).toBeLessThan(0.01);
+    expect(splatWeightsAt(meshed, 22, 10).calcada).toBeGreaterThan(0.7);
+    expect(splatWeightsAt(meshed, 60, 60).grass).toBeGreaterThan(0.9);
+    expect(splatWeightsAt(meshed, 121, 121).grass).toBeGreaterThan(0.9);
+    // Fixture worlds keep the plain rules.
+    expect(splatWeightsAt(createSplatContext(chunk), 22, 10).grass).toBeGreaterThan(0.9);
+  });
+});
+
+describe("ground along a tile line", () => {
+  const flat = (z: number) => ({
+    bounds: chunkBounds(0, z),
+    columns: 2,
+    rows: 2,
+    samples: [0, 0, 0, 0],
+  });
+  const block = (tile: number) => [
+    makeArea("block", { landuse: "residential" }, 0, tile * 250, 250, tile * 250 + 250),
+  ];
+
+  it("takes after a building and a street on the other side", () => {
+    const south = makeChunk("0,1", flat(1), { landuse: block(1) });
+    const box = { minX: 100, minZ: 230, maxX: 120, maxZ: 245 };
+    const { footprint } = makeArea("house", {}, box.minX, box.minZ, box.maxX, box.maxZ);
+    const north = {
+      ...makeChunk("0,0", flat(0), { landuse: block(0) }),
+      buildings: [{ id: "house", footprint, baseHeight: 0, tags: {} }],
+    };
+    const road = {
+      class: "residential" as const,
+      points: [
+        { x: 200, z: 249 },
+        { x: 250, z: 249 },
+      ],
+    };
+    const meshedRoads = true;
+    const own = createSplatContext(north, { meshedRoads });
+    const alone = createSplatContext(south, { meshedRoads });
+    const informed = createSplatContext(south, {
+      meshedRoads,
+      beyond: { buildings: [box], roads: [road] },
+    });
+    const beside = splatWeightsAt(own, 110, 250);
+    expect(splatWeightsAt(informed, 110, 250)).toEqual(beside);
+    expect(splatWeightsAt(alone, 110, 250).grass).toBeGreaterThan(beside.grass + 0.3);
+    expect(splatWeightsAt(informed, 225, 250).calcada).toBeGreaterThan(0.9);
   });
 });

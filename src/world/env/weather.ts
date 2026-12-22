@@ -72,7 +72,9 @@ export function resolveWeather(
     fog,
     wetness,
     rainIntensity: clamp01(precipitation * 1.15),
-    fogDensity: 0.00016 + 0.0031 * Math.pow(fog, 1.6) + 0.0006 * precipitation,
+    // The last term only bites in real fog, which should swallow a street.
+    fogDensity:
+      0.00016 + 0.0031 * Math.pow(fog, 1.6) + 0.0006 * precipitation + 0.0105 * Math.pow(fog, 6),
     mist: clamp01(fog * 0.9 + precipitation * 0.35),
   };
 }
@@ -84,7 +86,7 @@ export interface RainFieldOptions {
   readonly seed?: number;
 }
 
-const DEFAULT_RAIN_DROPS = 1500;
+const DEFAULT_RAIN_DROPS = 5200;
 const DEFAULT_RAIN_RADIUS = 75;
 const DEFAULT_RAIN_HEIGHT = 42;
 
@@ -323,6 +325,8 @@ export function createMistBand(size = 4200): MistBand {
     depthWrite: false,
     depthTest: true,
     side: THREE.DoubleSide,
+    // One flat sheet has no back to sort behind its front.
+    forceSinglePass: true,
     fog: false,
   });
   const object = new THREE.Mesh(geometry, material);

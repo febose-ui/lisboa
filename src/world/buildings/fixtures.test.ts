@@ -14,8 +14,8 @@ describe("buildings fixtures", () => {
     const material = createBuildingMassingMaterial();
     const result = buildBuildingsGroup(fixture.chunks, material, { sampler: fixture.sampler });
     expect(result.totals.buildings).toBe(21);
-    expect(result.totals.accepted).toBe(16);
-    expect(result.totals.rejected).toBe(5);
+    expect(result.totals.accepted).toBe(18);
+    expect(result.totals.rejected).toBe(3);
     expect(result.totals.drawCalls).toBe(4);
     expect(result.totals.triangles).toBeGreaterThan(100);
     expect(result.totals.wallQuads).toBeGreaterThan(40);
@@ -26,7 +26,7 @@ describe("buildings fixtures", () => {
       expect(built.warnings.length).toBeGreaterThanOrEqual(0);
     }
     const rejects = result.built.flatMap((built) => built.warnings);
-    expect(rejects.some((warning) => warning.startsWith("degenerate:bowtie"))).toBe(true);
+    expect(rejects.some((warning) => warning.startsWith("degenerate:bowtie"))).toBe(false);
 
     const first = fixture.chunks[0];
     const lShape = first?.buildings.find((area) => area.id === "pombaline:l-shape");

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { GameClock, RoadGraph, Vec2 } from "../../contracts";
+import { createRoadGraph } from "../../world/roads";
+import type { SignalAspect } from "./signals";
 import { createTrafficSystem } from "./system";
 import { createTrafficFixture, type TrafficFixtureKind } from "./fixtures";
 import type { TrafficConfig, TrafficState, TrafficSystem } from "./types";
@@ -94,6 +96,94 @@ describe("traffic system traversal", () => {
     expect(vehicle?.position.z ?? 0).toBeLessThan(-10);
   });
 
+  it("turns corners at walking-to-jogging pace and joins the next street", () => {
+    const { system, clock } = fixtureSystem("grid", { seed: 7, config: { maxVehicles: 0 } });
+    system.spawn({ edgeId: "grid:h:0:0", direction: "forward", distanceM: 10, type: "hatchback" });
+    const speeds: number[] = [];
+    const edges = new Set<string>();
+    let last = "";
+    step(system, clock, 45, { x: 60, z: 20 }, (state) => {
+      const [car] = state.vehicles;
+      if (!car) return;
+      edges.add(car.edgeId);
+      const turned =
+        last !== "" && last !== car.edgeId && last.split(":")[1] !== car.edgeId.split(":")[1];
+      if (turned) speeds.push(car.speedMps);
+      last = car.edgeId;
+    });
+    expect(edges.size).toBeGreaterThan(3);
+    expect(speeds.length).toBeGreaterThan(0);
+    expect(Math.max(...speeds)).toBeLessThan(6);
+  });
+
+  it("stops for someone standing in the lane and drives on once they leave", () => {
+    const fixture = createTrafficFixture("straight", { hour: 8 });
+    let obstacles = [{ position: { x: 1.6, y: 0, z: -60 }, radiusM: 0.4 }];
+    const system = createTrafficSystem({
+      graph: fixture.graph,
+      vehicles: fixture.vehicles,
+      clock: fixture.clock,
+      seed: 3,
+      config: { maxVehicles: 0 },
+      obstacles: () => obstacles,
+    });
+    system.spawn({ edgeId: "straight:road", direction: "forward", lane: 0, distanceM: 10 });
+    step(system, fixture.clock, 14, { x: 0, z: -50 });
+    const [waiting] = system.state.vehicles;
+    expect(waiting?.waitReason).toBe("obstacle");
+    expect(waiting?.speedMps).toBeLessThan(0.3);
+    expect(waiting?.position.z).toBeGreaterThan(-60 + 2);
+    const stoppedAt = waiting?.position.z ?? 0;
+    // On a bridge overhead they are not in the way.
+    obstacles = [{ position: { x: 1.6, y: 8, z: -60 }, radiusM: 0.4 }];
+    step(system, fixture.clock, 4, { x: 0, z: -50 });
+    expect(system.state.vehicles[0]?.position.z).toBeLessThan(stoppedAt - 10);
+  });
+
+  it("stops for people on foot in its lane, not beside it, and never waits for ever", () => {
+    const fixture = createTrafficFixture("straight", { hour: 8 });
+    let people = [{ position: { x: 5.2, y: 0, z: -60 }, radiusM: 0.45, person: true }];
+    const system = createTrafficSystem({
+      graph: fixture.graph,
+      vehicles: fixture.vehicles,
+      clock: fixture.clock,
+      seed: 3,
+      config: { maxVehicles: 0 },
+      obstacles: () => people,
+    });
+    const drive = () => {
+      const id = system.spawn({
+        edgeId: "straight:road",
+        direction: "forward",
+        lane: 0,
+        distanceM: 10,
+      })!;
+      return () => system.state.vehicles.find((car) => car.id === id)!;
+    };
+    // Someone on the pavement does not slow the car.
+    let car = drive();
+    let slowest = Infinity;
+    step(system, fixture.clock, 6, { x: 0, z: -50 }, () => {
+      if (car().distanceM > 25) slowest = Math.min(slowest, car().speedMps);
+    });
+    expect(car().position.z).toBeLessThan(-60);
+    expect(slowest).toBeGreaterThan(4);
+    system.remove(car().id);
+
+    // Someone crossing does.
+    people = [{ position: { x: 1.8, y: 0, z: -60 }, radiusM: 0.45, person: true }];
+    car = drive();
+    let waited = 0;
+    step(system, fixture.clock, 9, { x: 0, z: -50 }, () => {
+      if (car().waitReason === "person" && car().speedMps < 0.5) waited += DT;
+    });
+    expect(waited).toBeGreaterThan(2);
+    expect(car().position.z).toBeGreaterThan(-60 + 2);
+    // If they never move, the car creeps on instead of blocking the street.
+    step(system, fixture.clock, 12, { x: 0, z: -50 });
+    expect(car().position.z).toBeLessThan(-60);
+  });
+
   it("keeps a safe following gap behind a slower leader", () => {
     const { system, clock } = fixtureSystem("straight", { seed: 5, config: { maxVehicles: 0 } });
     const leaderId = system.spawn({
@@ -147,6 +237,52 @@ describe("traffic system right of way", () => {
     vehicle = system.state.vehicles.find((candidate) => candidate.id === id);
     expect(vehicle?.waitReason).not.toBe("signal");
     expect(vehicle?.edgeId !== "cross:n" || (vehicle?.remainingM ?? 99) < 0.5).toBe(true);
+  });
+
+  it("sees a red light and the queue behind it across short street pieces", () => {
+    const pieces = Array.from({ length: 14 }, (_, index) => ({
+      id: `piece:${index}`,
+      from: `n${index}`,
+      to: `n${index + 1}`,
+      points: [
+        { x: 0, y: 0, z: -index * 9 },
+        { x: 0, y: 0, z: -(index + 1) * 9 },
+      ],
+      class: "secondary" as const,
+      lanes: 1,
+      oneway: "forward" as const,
+      speedKph: 50,
+      layer: 0,
+      bridge: false,
+      tunnel: false,
+    }));
+    const nodes = Array.from({ length: 15 }, (_, index) => ({
+      id: `n${index}`,
+      position: { x: 0, y: 0, z: -index * 9 },
+    }));
+    const { vehicles, clock } = createTrafficFixture("straight", { hour: 8 });
+    let aspect: SignalAspect = "red";
+    const system = createTrafficSystem({
+      graph: createRoadGraph({ nodes, edges: pieces, junctions: [], trafficLights: [] }),
+      vehicles,
+      clock,
+      seed: 2,
+      config: { maxVehicles: 0 },
+      signalAt: (edge) => (edge.id === "piece:9" ? { aspect, setbackM: 0 } : undefined),
+    });
+    const first = system.spawn({ edgeId: "piece:2", distanceM: 4 })!;
+    const second = system.spawn({ edgeId: "piece:0", distanceM: 4 })!;
+    const find = (id: string) => system.state.vehicles.find((car) => car.id === id);
+    step(system, clock, 14, { x: 0, z: -60 });
+    // The stop line is at z = -90. The nose waits behind it.
+    expect(find(first)?.waitReason).toBe("signal");
+    expect(find(first)?.position.z).toBeGreaterThan(-90 + 2);
+    expect(find(first)?.position.z).toBeLessThan(-90 + 7);
+    expect(find(second)?.speedMps).toBeLessThan(0.3);
+    expect(find(second)!.position.z - find(first)!.position.z).toBeGreaterThan(4.4);
+    aspect = "green";
+    step(system, clock, 5, { x: 0, z: -60 });
+    expect(find(first)?.position.z ?? -999).toBeLessThan(-95);
   });
 
   it("yields to traffic already circulating on a roundabout", () => {

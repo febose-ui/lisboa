@@ -76,6 +76,10 @@ Weights come from the chunk's `landuse` footprints and `roads`:
 | forest  | `natural=wood/scrub`, `landuse=forest`, plus steep slopes away from roads.  |
 | dirt    | Paths, quarries, bare rock, farmland and other `surface=...` ground tags.   |
 
+Buildings and streets just outside a tile also colour the ground inside it. Pass them as `beyond`
+to `buildTerrainMesh` or `createSplatContext`, or the ground changes colour along the tile line. The
+Lisbon game reads them from `tile-margins.json`.
+
 The shader (`material.ts`) blends five authored palettes using a deterministic, tileable detail
 texture generated at runtime. It samples world-space coordinates, so the procedural pattern is
 continuous across tile seams. There are no external textures or assets.

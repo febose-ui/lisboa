@@ -9,7 +9,7 @@ import type {
 } from "../contracts";
 import type { MissionValidationError } from "./missions";
 import { parseMission, validateMission } from "./missions";
-import type { CrimeSeverity, WantedState } from "./wanted";
+import type { CrimeSeverity, WantedOptions, WantedState } from "./wanted";
 import { createWantedSystem } from "./wanted";
 import type { GameplaySaveV1 } from "./save";
 import {
@@ -90,6 +90,8 @@ export interface GameplaySystemOptions {
   readonly now?: () => Date;
   readonly health?: number;
   readonly moneyEur?: number;
+  /** How long heat lasts and how fast it fades. */
+  readonly wanted?: Pick<WantedOptions, "cooloffSeconds" | "decayPerSecond">;
 }
 
 export interface GameplaySystem extends MissionSystem {
@@ -107,6 +109,10 @@ export interface GameplaySystem extends MissionSystem {
   heal(amount: number): number;
   addMoney(amountEur: number): number;
   reportCrime(severity: CrimeSeverity | number): WantedState;
+  /** The police can see the player: heat holds until they lose them. */
+  spotted(): WantedState;
+  /** Ends the pursuit, as after an arrest. */
+  clearWanted(): WantedState;
   save(): GameplaySaveV1;
   serializeSave(): string;
   load(save: unknown): GameplayLoadResult;
@@ -134,7 +140,7 @@ function withinRadius(objective: MissionObjective, position: Vec3): boolean {
 export function createGameplaySystem(options: GameplaySystemOptions = {}): GameplaySystem {
   const events = options.events;
   const now = options.now ?? (() => new Date());
-  const wanted = createWantedSystem();
+  const wanted = createWantedSystem(options.wanted);
   const registry = new Map<string, Mission>();
 
   let state: MissionState = { status: "inactive" };
@@ -453,6 +459,8 @@ export function createGameplaySystem(options: GameplaySystemOptions = {}): Gamep
     reportCrime(severity) {
       return wanted.report(severity);
     },
+    spotted: () => wanted.spotted(),
+    clearWanted: () => wanted.clear(),
     save,
     serializeSave() {
       return serializeGameplaySave(save());

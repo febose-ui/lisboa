@@ -113,6 +113,18 @@ describe("WaterShoreField", () => {
     expect(stats.cellSize).toBeGreaterThan(1);
   });
 
+  it("releases the old texture storage only when the field changes size", () => {
+    const field = new WaterShoreField({ cellSize: 5 });
+    let released = 0;
+    field.texture.addEventListener("dispose", () => released++);
+    field.rebuild([chunk(0, 0, [river])]);
+    expect(released).toBe(1);
+    field.rebuild([chunk(0, 0, [river])]);
+    expect(released).toBe(1);
+    field.rebuild([chunk(0, 0, [river]), chunk(1, 0, [river])]);
+    expect(released).toBe(2);
+  });
+
   it("clears when no chunks are supplied", () => {
     const field = new WaterShoreField();
     field.rebuild([chunk(0, 0, [river])]);

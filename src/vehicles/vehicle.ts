@@ -10,6 +10,8 @@ import {
   clamp,
   clamp01,
   dot,
+  addScaled,
+  quaternionFromAngles,
   forwardFromRotation,
   headingFromRotation,
   quaternionFromYaw,
@@ -70,7 +72,11 @@ export interface VehicleHandle extends Vehicle {
   readonly spec: VehicleSpec;
   readonly pose: VehiclePose;
   readonly horn: boolean;
+  /** True while the brakes are on, whichever control applied them. */
+  readonly braking: boolean;
   readonly disposed: boolean;
+  /** Suspend a parked chassis while its terrain colliders are streamed out. */
+  setGroundLoaded(loaded: boolean): void;
   /** Reduces integrity by `amount`; returns the new 0..1 value. */
   damage(amount: number): number;
   repair(): void;
@@ -85,6 +91,11 @@ export interface VehicleInternals {
   readonly stateEventIntervalSeconds: number;
   readonly onHorn?: (vehicle: VehicleHandle) => void;
 }
+
+/** Below this speed a car with no pedal pressed holds itself, in m/s. */
+const HOLD_SPEED = 0.7;
+/** Shoulder room someone needs to stand beside the car. */
+const PERSON_RADIUS = 0.36;
 
 const NEUTRAL_INPUTS: VehicleInputs = {
   throttle: 0,
@@ -124,17 +135,23 @@ export class RapierVehicle implements VehicleHandle {
   private readonly stateEventInterval: number;
 
   private inputs: VehicleInputs = NEUTRAL_INPUTS;
+  private brakingFlag = false;
   private driverId: string | null = null;
   private integrity = 1;
   private stateAccumulator = 0;
   private disposedFlag = false;
+  private suspended = false;
   private lastSteerAngle = 0;
+  private leanAngle = 0;
+  /** Wheels in a single line have nothing to stop them toppling, except a rider. */
+  private readonly balances: boolean;
   private cachedState: VehicleState | null = null;
   private cachedPose: VehiclePose | null = null;
 
   constructor(spawn: VehicleSpawn, spec: VehicleSpec, internals: VehicleInternals) {
     this.spawnId = spawn.id;
     this.spec = spec;
+    this.balances = spec.wheels.every((wheel) => wheel.x === 0);
     this.world = internals.world;
     this.physics = internals.physics;
     this.events = internals.events;
@@ -200,18 +217,31 @@ export class RapierVehicle implements VehicleHandle {
 
   get state(): VehicleState {
     if (this.disposedFlag && this.cachedState) return this.cachedState;
-    const pose = this.pose;
+    // State is queried on every physics tick by traffic AI. Wheel contacts
+    // are only needed by the renderer and should not be read across WASM here.
+    const center = this.body.translation();
+    const rotation = this.body.rotation();
+    const velocity = cloneVec3(this.body.linvel());
+    const up = upFromRotation(rotation);
     this.cachedState = {
       id: this.spawnId,
       type: this.spec.type,
-      position: pose.groundPosition,
-      heading: headingFromRotation(pose.rotation),
-      speedMps: pose.speedMps,
-      velocity: cloneVec3(this.body.linvel()),
+      position: {
+        x: center.x - up.x * this.spec.rideHeight,
+        y: center.y - up.y * this.spec.rideHeight,
+        z: center.z - up.z * this.spec.rideHeight,
+      },
+      heading: headingFromRotation(rotation),
+      speedMps: dot(velocity, forwardFromRotation(rotation)),
+      velocity,
       integrity: this.integrity,
       driverId: this.driverId,
     };
     return this.cachedState;
+  }
+
+  get braking(): boolean {
+    return this.brakingFlag;
   }
 
   get pose(): VehiclePose {
@@ -266,8 +296,16 @@ export class RapierVehicle implements VehicleHandle {
     return this.disposedFlag;
   }
 
+  setGroundLoaded(loaded: boolean): void {
+    if (this.disposedFlag || loaded === !this.suspended || (!loaded && this.driverId !== null))
+      return;
+    this.suspended = !loaded;
+    this.body.setEnabled(loaded);
+    if (loaded) this.body.wakeUp();
+  }
+
   enter(actorId: string): boolean {
-    if (this.disposedFlag || this.driverId !== null) return false;
+    if (this.disposedFlag || this.suspended || this.driverId !== null) return false;
     this.driverId = actorId;
     this.body.wakeUp();
     this.events.emit("vehicle:enter", { actorId, vehicleId: this.spawnId });
@@ -279,6 +317,7 @@ export class RapierVehicle implements VehicleHandle {
     if (this.disposedFlag || this.driverId !== actorId) return undefined;
     this.driverId = null;
     this.inputs = NEUTRAL_INPUTS;
+    this.brakingFlag = false;
     this.events.emit("vehicle:exit", { actorId, vehicleId: this.spawnId });
     this.emitState();
     return this.exitPoint();
@@ -292,7 +331,7 @@ export class RapierVehicle implements VehicleHandle {
   }
 
   step(deltaSeconds: number): void {
-    if (this.disposedFlag || !(deltaSeconds > 0)) return;
+    if (this.disposedFlag || this.suspended || !(deltaSeconds > 0)) return;
     // A long frame (tab restore) must not explode the raycast suspension. The
     // world owner should clamp its fixed step to the same range.
     const dt = Math.min(deltaSeconds, 0.05);
@@ -327,14 +366,33 @@ export class RapierVehicle implements VehicleHandle {
       (this.spec.maxSteerHighSpeed - this.spec.maxSteerLowSpeed) * speedRatio;
     this.lastSteerAngle = -inputs.steering * maxSteer;
 
+    this.brakingFlag = inputs.handbrake || brakeImpulse > this.spec.brakeImpulse * 0.05;
+    // Hold a car that has come to rest, or it rolls away on Lisbon's hills.
+    if (inputs.throttle === 0 && Math.abs(speed) < HOLD_SPEED)
+      brakeImpulse = Math.max(brakeImpulse, this.spec.brakeImpulse * 0.4);
     this.applyWheelForces(engineForce, brakeImpulse, inputs.handbrake);
     this.controller.updateVehicle(dt);
+    if (this.balances) this.balance(dt, speed);
 
     this.stateAccumulator += dt;
     if (this.stateEventInterval === 0 || this.stateAccumulator >= this.stateEventInterval) {
       this.stateAccumulator = 0;
       this.emitState();
     }
+  }
+
+  /** The rider's job: hold the bike up, and lean it into the turn. */
+  private balance(dt: number, speed: number): void {
+    const forward = forwardFromRotation(this.body.rotation());
+    const spin = this.body.angvel();
+    const lean = clamp(Math.atan((speed * spin.y) / 9.81), -0.55, 0.55);
+    this.leanAngle += (lean - this.leanAngle) * Math.min(1, dt * 6);
+    const heading = Math.atan2(-forward.x, -forward.z);
+    const pitch = clamp(Math.asin(clamp(forward.y, -1, 1)), -0.6, 0.6);
+    this.body.setRotation(quaternionFromAngles(heading, pitch, this.leanAngle), true);
+    // Drop the spin about the direction of travel; keep steering and pitch.
+    const roll = dot(spin, forward);
+    this.body.setAngvel(addScaled(spin, forward, -roll), true);
   }
 
   damage(amount: number): number {
@@ -352,14 +410,17 @@ export class RapierVehicle implements VehicleHandle {
 
   reset(position: Vec3, heading: number): void {
     if (this.disposedFlag) return;
+    this.setGroundLoaded(true);
     this.body.setTranslation(
       { x: position.x, y: position.y + this.spec.rideHeight, z: position.z },
       true,
     );
     this.body.setRotation(quaternionFromYaw(heading), true);
+    this.leanAngle = 0;
     this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
     this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
     this.inputs = NEUTRAL_INPUTS;
+    this.brakingFlag = false;
     this.body.wakeUp();
     this.emitState();
   }
@@ -404,18 +465,52 @@ export class RapierVehicle implements VehicleHandle {
     this.events.emit("vehicle:state", this.state);
   }
 
+  /** A free spot beside the car: right, left, behind, then in front. */
   private exitPoint(): Vec3 {
-    const pose = this.pose;
-    const offset = this.spec.halfExtents.x + 1;
-    const x = pose.groundPosition.x + pose.right.x * offset;
-    const z = pose.groundPosition.z + pose.right.z * offset;
-    const originY = pose.groundPosition.y + 2;
+    const { groundPosition: from, right, forward } = this.pose;
+    const { x: halfWidth, z: halfLength } = this.spec.halfExtents;
+    const level = (axis: Vec3, sign: number) => {
+      const length = Math.hypot(axis.x, axis.z);
+      return length < 0.3
+        ? undefined
+        : { x: (sign * axis.x) / length, y: 0, z: (sign * axis.z) / length };
+    };
+    const spots = [
+      { direction: level(right, 1), offset: halfWidth + 1 },
+      { direction: level(right, -1), offset: halfWidth + 1 },
+      { direction: level(forward, -1), offset: halfLength + 0.8 },
+      { direction: level(forward, 1), offset: halfLength + 0.8 },
+    ];
+    const free = spots.find(
+      ({ direction, offset }) => direction && this.isClear(from, direction, offset),
+    );
+    const direction = free?.direction ?? spots[0]!.direction ?? { x: 1, y: 0, z: 0 };
+    const offset = free?.offset ?? spots[0]!.offset;
+    const x = from.x + direction.x * offset;
+    const z = from.z + direction.z * offset;
+    const originY = from.y + 2;
     const ray = new this.physics.Ray({ x, y: originY, z }, { x: 0, y: -1, z: 0 });
     const hit = this.world.castRay(ray, 4, true);
-    return {
-      x,
-      y: hit ? originY - hit.timeOfImpact : pose.groundPosition.y,
-      z,
-    };
+    return { x, y: hit ? originY - hit.timeOfImpact : from.y, z };
+  }
+
+  /** True when nothing solid stands between the car and a spot next to it. */
+  private isClear(from: Vec3, direction: Vec3, offset: number): boolean {
+    const reach = offset + PERSON_RADIUS;
+    for (const height of [0.7, 1.5]) {
+      for (const aside of [-PERSON_RADIUS, 0, PERSON_RADIUS]) {
+        const origin = {
+          x: from.x - direction.z * aside,
+          y: from.y + height,
+          z: from.z + direction.x * aside,
+        };
+        const ray = new this.physics.Ray(origin, direction);
+        if (
+          this.world.castRay(ray, reach, true, undefined, undefined, undefined, this.body) !== null
+        )
+          return false;
+      }
+    }
+    return true;
   }
 }

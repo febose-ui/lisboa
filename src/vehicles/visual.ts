@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { Vec3, VehicleType } from "../contracts";
 import { buildSculptedBody, mergeByMaterial, type BodyStyle, type SculptedBody } from "./body";
+import { FINISH_ROLE, vehicleModel, type VehicleModel, type VehicleParts } from "./models";
 import { vehicleSpec, type VehicleSpec, type VehicleWheelSpec } from "./specs";
 import type { VehiclePose } from "./vehicle";
 
@@ -21,6 +22,8 @@ export interface VehicleVisual {
   readonly wheels: readonly VehicleVisualWheel[];
   /** Lamp glow: 0 off, 1 dipped beam. Brake lamps brighten with `braking`. */
   setLights(headlights: number, braking?: boolean): void;
+  /** Shows or hides the figure at the wheel, where the model has one. */
+  setDriver(present: boolean): void;
   dispose(): void;
 }
 
@@ -59,6 +62,7 @@ function reflective<T extends THREE.MeshStandardMaterial>(material: T, scale = 1
 export interface VehicleVisualOptions {
   readonly castShadow?: boolean;
   readonly receiveShadow?: boolean;
+  readonly paintColor?: number;
 }
 
 interface Paint {
@@ -74,7 +78,7 @@ interface Paint {
   readonly taillight: THREE.MeshStandardMaterial;
 }
 
-function makePaint(spec: VehicleSpec): Paint {
+function makePaint(spec: VehicleSpec, paintColor?: number): Paint {
   return {
     chrome: reflective(
       new THREE.MeshStandardMaterial({ color: 0xc9cdd0, roughness: 0.18, metalness: 1 }),
@@ -82,8 +86,8 @@ function makePaint(spec: VehicleSpec): Paint {
     ),
     body: reflective(
       new THREE.MeshPhysicalMaterial({
-        color: spec.bodyColor,
-        roughness: 0.42,
+        color: paintColor ?? spec.bodyColor,
+        roughness: 0.27,
         metalness: 0.35,
         clearcoat: 1,
         clearcoatRoughness: 0.07,
@@ -92,7 +96,7 @@ function makePaint(spec: VehicleSpec): Paint {
     roof: reflective(
       new THREE.MeshPhysicalMaterial({
         color: spec.roofColor,
-        roughness: 0.42,
+        roughness: 0.27,
         metalness: 0.3,
         clearcoat: 1,
         clearcoatRoughness: 0.08,
@@ -101,11 +105,11 @@ function makePaint(spec: VehicleSpec): Paint {
     trim: new THREE.MeshStandardMaterial({ color: spec.trimColor, roughness: 0.72 }),
     glass: reflective(
       new THREE.MeshStandardMaterial({
-        color: spec.glassColor,
+        color: new THREE.Color(spec.glassColor).lerp(new THREE.Color(0x7798ac), 0.46),
         roughness: 0.06,
-        metalness: 0.9,
+        metalness: 0.69,
       }),
-      1.2,
+      1.55,
     ),
     accent: new THREE.MeshStandardMaterial({ color: spec.accentColor, roughness: 0.6 }),
     tire: new THREE.MeshStandardMaterial({ color: 0x17191a, roughness: 0.95 }),
@@ -118,7 +122,7 @@ function makePaint(spec: VehicleSpec): Paint {
     }),
     taillight: new THREE.MeshStandardMaterial({
       color: 0x8e2a24,
-      emissive: 0xff2a1a,
+      emissive: 0xff0600,
       emissiveIntensity: 0.08,
     }),
   };
@@ -200,14 +204,203 @@ function makeWheel(wheel: VehicleWheelSpec, spec: VehicleSpec, paint: Paint): Ve
   return { pivot, spin, radius: wheel.radius };
 }
 
+/** Panes look the same on every car, so all share one material. */
+let sharedGlass: THREE.MeshStandardMaterial | undefined;
+
+function glassMaterial(): THREE.MeshStandardMaterial {
+  sharedGlass ??= reflective(
+    new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.05,
+      metalness: 0.35,
+      transparent: true,
+      opacity: 0.7,
+    }),
+    1.7,
+  );
+  return sharedGlass;
+}
+
+interface Livery {
+  readonly paint: THREE.IUniform<THREE.Color>;
+  readonly roof: THREE.IUniform<THREE.Color>;
+  /** Brightness of the head lamps and the tail lamps. */
+  readonly lamps: THREE.IUniform<THREE.Vector2>;
+}
+
+/**
+ * Paint, rubber, chrome and lamps in one material and so in one draw. The
+ * `finish` attribute carries roughness, metalness, shine and a role per vertex.
+ */
+function solidMaterial(livery: Livery): THREE.MeshPhysicalMaterial {
+  const material = new THREE.MeshPhysicalMaterial({
+    vertexColors: true,
+    clearcoat: 1,
+    clearcoatRoughness: 0.06,
+  });
+  material.name = "vehicle:solid";
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, {
+      liveryPaint: livery.paint,
+      liveryRoof: livery.roof,
+      liveryLamps: livery.lamps,
+    });
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        "#include <common>",
+        "#include <common>\nattribute vec4 finish;\nvarying vec4 vFinish;",
+      )
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvFinish = finish;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        "#include <common>",
+        `#include <common>
+        varying vec4 vFinish;
+        uniform vec3 liveryPaint;
+        uniform vec3 liveryRoof;
+        uniform vec2 liveryLamps;`,
+      )
+      .replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>
+        int role = int(vFinish.w * 255. + .5);
+        if (role == ${FINISH_ROLE.paint}) diffuseColor.rgb *= liveryPaint;
+        if (role == ${FINISH_ROLE.roof}) diffuseColor.rgb *= liveryRoof;`,
+      )
+      .replace("#include <roughnessmap_fragment>", "float roughnessFactor = vFinish.x;")
+      .replace("#include <metalnessmap_fragment>", "float metalnessFactor = vFinish.y;")
+      .replace(
+        "#include <emissivemap_fragment>",
+        `// The lens tints dim the rim and the ribs, so a lit lamp keeps its shape.
+        if (role == ${FINISH_ROLE.headlight})
+          totalEmissiveRadiance = vec3(1., .88, .62) * vColor.rgb * liveryLamps.x;
+        if (role == ${FINISH_ROLE.taillight})
+          totalEmissiveRadiance = vec3(1.9, .02, .0) * vColor.r * liveryLamps.y;`,
+      )
+      .replace(
+        "#include <lights_physical_fragment>",
+        `#include <lights_physical_fragment>
+        if (role != ${FINISH_ROLE.paint} && role != ${FINISH_ROLE.roof} && role != ${FINISH_ROLE.lacquer})
+          material.clearcoat = 0.;`,
+      )
+      .replace(
+        "#include <lights_fragment_end>",
+        `iblIrradiance *= vFinish.z;
+        radiance *= vFinish.z;
+        clearcoatRadiance *= vFinish.z;
+        #include <lights_fragment_end>`,
+      );
+  };
+  return reflective(material);
+}
+
+/** Metres from the camera at which a vehicle drops to its next version. */
+export function vehicleDetailDistances(spec: VehicleSpec): { mid: number; far: number } {
+  const length = spec.halfExtents.z * 2;
+  return { mid: 20 + 3 * length, far: 48 + 7 * length };
+}
+
+/** Assembles a sculpted car. Geometry is shared; only the livery is its own. */
+function createModelVisual(
+  spec: VehicleSpec,
+  model: VehicleModel,
+  options: VehicleVisualOptions,
+): VehicleVisual {
+  const group = new THREE.Group();
+  group.name = `vehicle-${spec.type}`;
+  const livery: Livery = {
+    // The sculpts share one placeholder paint, so the livery comes from the spec.
+    paint: { value: new THREE.Color(options.paintColor ?? spec.bodyColor) },
+    roof: { value: new THREE.Color(spec.roofColor) },
+    lamps: { value: new THREE.Vector2(0.05, 0.08) },
+  };
+  const solid = solidMaterial(livery);
+  const distances = vehicleDetailDistances(spec);
+  const version = (parts: VehicleParts | undefined): THREE.Object3D => {
+    const holder = new THREE.Group();
+    for (const [slot, geometry] of parts ?? []) {
+      const mesh = new THREE.Mesh(geometry, slot === "glass" ? glassMaterial() : solid);
+      mesh.name = `${spec.type}:${slot}`;
+      mesh.castShadow = (options.castShadow ?? false) && slot !== "glass";
+      mesh.receiveShadow = options.receiveShadow ?? false;
+      holder.add(mesh);
+    }
+    return holder;
+  };
+  /** three.js picks the version by distance as it draws. */
+  const detailed = (
+    near: VehicleParts | undefined,
+    mid: VehicleParts | undefined,
+    far: VehicleParts | undefined,
+  ): THREE.LOD => {
+    const lod = new THREE.LOD();
+    lod.addLevel(version(near), 0);
+    if (model.bodyMid) lod.addLevel(version(mid), distances.mid, 0.06);
+    if (model.bodyFar) lod.addLevel(version(far), distances.far, 0.06);
+    return lod;
+  };
+  group.add(detailed(model.body, model.bodyMid, model.bodyFar));
+  const driver = detailed(model.driver, model.driverMid, model.driverFar);
+  group.add(driver);
+  const wheels = spec.wheels.map((wheel): VehicleVisualWheel => {
+    const pivot = new THREE.Group();
+    pivot.position.set(wheel.x, wheel.y - spec.suspension.restLength, wheel.z);
+    const spin = new THREE.Group();
+    pivot.add(spin);
+    // The far body has its wheels fused in.
+    const hub = detailed(model.wheel, model.wheelMid ?? model.wheel, undefined);
+    // The rim faces +X; turn it round for the other side instead of mirroring.
+    if (wheel.x < 0) hub.rotation.y = Math.PI;
+    spin.add(hub);
+    group.add(pivot);
+    return { pivot, spin, radius: wheel.radius };
+  });
+  return {
+    group,
+    wheels,
+    setLights(headlights: number, braking = false) {
+      livery.lamps.value.set(0.05 + 2.9 * headlights, braking ? 1.5 : 0.08 + 0.36 * headlights);
+    },
+    setDriver(present) {
+      driver.visible = present;
+    },
+    dispose() {
+      reflectiveMaterials.delete(solid);
+      solid.dispose();
+    },
+  };
+}
+
 export function createVehicleVisual(
   type: VehicleType,
   options: VehicleVisualOptions = {},
 ): VehicleVisual {
   const spec = vehicleSpec(type);
+  const model = vehicleModel(type);
+  if (model) return createModelVisual(spec, model, options);
   const group = new THREE.Group();
   group.name = `vehicle-${type}`;
-  const paint = makePaint(spec);
+  const paint = makePaint(spec, options.paintColor);
+  // The raked glass reflects a brighter band of sky along its top edge.
+  paint.glass.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      "varying vec3 pane;\n" +
+      shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>
+      pane=position;`,
+      );
+    shader.fragmentShader =
+      "varying vec3 pane;\n" +
+      shader.fragmentShader.replace(
+        "#include <opaque_fragment>",
+        `
+      float tint=smoothstep(.22,.91,pane.y);
+      outgoingLight*=.35+.85*tint;
+      outgoingLight+=vec3(.18,.22,.24)*(.4+tint)*smoothstep(.66,.7,pane.y+pane.x*.17)*min(1.,length(outgoingLight));
+      #include <opaque_fragment>`,
+      );
+  };
   let body: SculptedBody | undefined;
   if (type === "motorbike") {
     addMotorbikeBody(group, spec, paint, options);
@@ -242,8 +435,9 @@ export function createVehicleVisual(
     wheels,
     setLights(headlights: number, braking = false) {
       paint.headlight.emissiveIntensity = 0.05 + 2.6 * headlights;
-      paint.taillight.emissiveIntensity = braking ? 2.4 : 0.08 + 0.9 * headlights;
+      paint.taillight.emissiveIntensity = braking ? 1.5 : 0.2 + 0.5 * headlights;
     },
+    setDriver() {},
     dispose() {
       const geometries = new Set<THREE.BufferGeometry>();
       const materials = new Set<THREE.Material>();

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { existsSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { bootGame, watchErrors } from "./support/game";
@@ -14,15 +15,13 @@ import { bootGame, watchErrors } from "./support/game";
 test("captures a top-down frame through the integration hook", async ({ page }, testInfo) => {
   test.setTimeout(120_000);
   const errors = watchErrors(page);
-  await bootGame(page);
-
-  const available = await page
-    .evaluate(() => typeof window.__lisboaQA?.captureTopDown === "function")
-    .catch(() => false);
   test.skip(
-    !available,
-    "Pending integration: window.__lisboaQA.captureTopDown(bounds, { size }) is not present (see tools/perf/README.md).",
+    !existsSync(new URL("../../public/lisbon/road-graph.json.gz", import.meta.url)),
+    "Requires the local Lisbon build",
   );
+  await bootGame(page, "/?world=lisbon");
+  await page.keyboard.press("m");
+  await expect(page.locator(".lisboa-map-canvas")).toBeVisible({ timeout: 60000 });
 
   const dataUrl = await page.evaluate(async () => {
     const capture = window.__lisboaQA?.captureTopDown;

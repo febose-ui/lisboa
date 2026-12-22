@@ -3,63 +3,117 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#e7d6bc" />
-    <link rel="icon" href="data:," />
+    <meta name="theme-color" content="#102633" />
+    <meta
+      name="description"
+      content="Walk, drive and ride a funicular through a 3D Lisbon built from open map data."
+    />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='7' fill='%23204b63'/%3E%3Cpath fill='%23f1dfb6' d='M20 2Q19 13 9 9Q13 19 2 20Q13 21 9 31Q19 27 20 38Q21 27 31 31Q27 21 38 20Q27 19 31 9Q21 13 20 2'/%3E%3Cpath fill='%232c6580' d='M20 10L25 20 20 30 15 20Z'/%3E%3Ccircle cx='20' cy='20' r='3' fill='%23ff985d'/%3E%3C/svg%3E"
+    />
     <title>LISBOA</title>
   </head>
   <body>
     <main id="game" aria-label="LISBOA game">
       <header class="hud">
-        <h1>LISBOA</h1>
-        <div class="location">
-          <span>Phase 0 · Test scene</span>
+        <div class="city-title">
+          <svg width="35" height="35" viewBox="0 0 40 40" aria-hidden="true">
+            <rect width="40" height="40" rx="7" fill="#204b63" />
+            <path
+              fill="#f1dfb6"
+              d="M20 2Q19 13 9 9Q13 19 2 20Q13 21 9 31Q19 27 20 38Q21 27 31 31Q27 21 38 20Q27 19 31 9Q21 13 20 2"
+            />
+            <path fill="#2c6580" d="M20 10L25 20 20 30 15 20Z" />
+            <circle cx="20" cy="20" r="3" fill="#ff985d" />
+          </svg>
+          <div>
+            <h1>LISBOA</h1>
+            <div class="location">
+              <span>Training ground</span>
+            </div>
+          </div>
           <output id="time">15:00</output>
         </div>
+      </header>
+      <nav class="hud-secondary" aria-label="Game tools">
         <button id="view-mode" type="button" aria-pressed="false" hidden>City view</button>
         <button id="road-map" type="button" hidden>Map</button>
-        <select id="time-mode" aria-label="Time of day" hidden>
-          <option value="8">Morning</option>
-          <option value="15" selected>Afternoon</option>
-          <option value="20.5">Sunset</option>
-          <option value="23">Night</option>
-        </select>
-        <select id="weather-mode" aria-label="Weather" hidden>
-          <option value="clear" selected>Clear</option>
-          <option value="cloudy">Cloudy</option>
-          <option value="rain">Rain</option>
-          <option value="fog">Fog</option>
-        </select>
-        <select id="graphics-mode" aria-label="Graphics" hidden>
-          <option value="cinematic">Cinematic</option>
-          <option value="balanced">Balanced</option>
-          <option value="fast">Fast</option>
-        </select>
-      </header>
-      <div class="hud-secondary">
-        <details id="mission-panel" hidden>
+        <details name="tools" id="mission-panel" hidden>
           <summary>Missions</summary>
-          <select id="mission-list" aria-label="Mission"></select>
-          <div>
-            <button id="mission-start" type="button">Start</button>
-            <button id="mission-abandon" type="button" hidden>Abandon</button>
-            <button id="mission-save" type="button">Save</button>
-            <button id="mission-load" type="button">Load</button>
+          <div class="tray">
+            <h2>Choose a mission</h2>
+            <select id="mission-list" aria-label="Mission"></select>
+            <p id="mission-brief"></p>
+            <div class="mission-actions">
+              <button id="mission-start" type="button">Start</button>
+              <button id="mission-abandon" type="button" hidden>Abandon</button>
+              <button id="mission-save" type="button">Save</button>
+              <button id="mission-load" type="button">Load</button>
+            </div>
+            <output id="mission-status"></output>
           </div>
-          <output id="mission-status"></output>
         </details>
         <div id="sound-controls" hidden>
           <button id="sound-toggle" type="button" aria-pressed="false" hidden>Enable sound</button>
           <button id="radio-toggle" type="button" aria-pressed="false" hidden>Radio off</button>
           <output id="radio-program" hidden></output>
         </div>
-        <details id="credits" class="credits" hidden>
-          <summary>Map © OpenStreetMap contributors</summary>
-          <div id="credit-sources"></div>
+
+        <details id="settings" name="tools">
+          <summary>Settings</summary>
+          <div class="tray">
+            <h2>Scene settings</h2>
+            <label
+              >Time of day<select id="time-mode" aria-label="Time of day" hidden>
+                <option value="8">Morning</option>
+                <option value="15" selected>Afternoon</option>
+                <option value="20.5">Sunset</option>
+                <option value="23">Night</option>
+              </select></label
+            >
+            <label
+              >Weather<select id="weather-mode" aria-label="Weather" hidden>
+                <option value="clear" selected>Clear</option>
+                <option value="cloudy">Cloudy</option>
+                <option value="rain">Rain</option>
+                <option value="fog">Fog</option>
+              </select></label
+            >
+            <label
+              >Graphics<select id="graphics-mode" aria-label="Graphics" hidden>
+                <option value="cinematic">Cinematic</option>
+                <option value="balanced">Balanced</option>
+                <option value="fast">Fast</option>
+              </select></label
+            >
+
+            <button id="clean-view" type="button">Hide HUD <kbd>F2</kbd></button>
+          </div>
         </details>
-      </div>
+      </nav>
+      <details id="credits" class="credits" hidden>
+        <summary>Map © OpenStreetMap contributors</summary>
+        <div id="credit-sources"></div>
+      </details>
+
+      <aside id="objective" hidden></aside>
+      <output id="wanted" hidden></output>
+      <output id="speed" hidden></output>
       <p id="controls" class="controls">WASD walk · Shift run · E enter car</p>
-      <p id="loading" class="loading" role="status">Loading simulation…</p>
+      <p id="loading" class="loading" role="status">Loading Lisboa…</p>
     </main>
+    <button
+      id="street-map"
+      type="button"
+      aria-label="Open street map"
+      title="Open street map (M)"
+      hidden
+    >
+      <canvas width="320" height="320" data-role="minimap"></canvas>
+    </button>
+    <script type="module" src="/src/ui/hud.ts"></script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

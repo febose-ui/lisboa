@@ -82,7 +82,7 @@
     if (window.__lisboaQA && window.__lisboaQA.world === "real") return "integrated-world";
     const label = document.querySelector("#game .location");
     const text = label ? label.textContent || "" : "";
-    if (/test scene|fixture|phase 0/i.test(text)) return "scaffold-fixture";
+    if (/test scene|fixture|phase 0|training ground/i.test(text)) return "scaffold-fixture";
     return "unknown";
   }
 

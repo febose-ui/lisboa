@@ -10,6 +10,7 @@ import {
   ringsIntersect,
   signedArea,
   triangulateFootprint,
+  repairFootprint,
   validateFootprint,
 } from "./footprint";
 
@@ -96,6 +97,80 @@ describe("footprint rings", () => {
     const points = footprintSamplePoints({ outer: square, holes: [] }, 4);
     expect(points.length).toBeGreaterThan(4);
     expect(points).toContainEqual({ x: 5, z: 5 });
+  });
+});
+
+describe("footprint repair", () => {
+  const box = (x0: number, z0: number, x1: number, z1: number) => [
+    { x: x0, z: z0 },
+    { x: x1, z: z0 },
+    { x: x1, z: z1 },
+    { x: x0, z: z1 },
+  ];
+  const repaired = (footprint: PolygonFootprint) =>
+    repairFootprint(footprint).map((piece) => {
+      const result = validateFootprint(piece);
+      if (!result.ok) throw new Error(result.detail);
+      return result.footprint;
+    });
+
+  it("opens a courtyard that a tile edge cut through", () => {
+    // The tile ends at x = 0, so the hole lies along the outer edge.
+    const pieces = repaired({ outer: box(-30, 0, 0, 40), holes: [box(-15, 10, 0, 30)] });
+    expect(pieces).toHaveLength(1);
+    expect(pieces[0]?.area).toBeCloseTo(1200 - 300, 3);
+    expect(pieces[0]?.holes).toHaveLength(0);
+  });
+
+  it("splits a block that a cut courtyard divides in two", () => {
+    const pieces = repaired({ outer: box(-30, 0, 0, 40), holes: [box(-30, 10, 0, 30)] });
+    expect(pieces.map((piece) => Math.round(piece.area)).sort()).toEqual([300, 600 - 300]);
+  });
+
+  it("keeps a whole courtyard beside a cut one", () => {
+    const pieces = repaired({
+      outer: box(-60, 0, 0, 40),
+      holes: [box(-15, 10, 0, 30), box(-50, 10, -30, 30)],
+    });
+    expect(pieces).toHaveLength(1);
+    expect(pieces[0]?.holes).toHaveLength(1);
+    expect(pieces[0]?.area).toBeCloseTo(2400 - 300 - 400, 3);
+  });
+
+  it("untwists a bow-tie into both of its halves", () => {
+    const pieces = repaired({
+      outer: [
+        { x: 0, z: 0 },
+        { x: 10, z: 10 },
+        { x: 0, z: 10 },
+        { x: 10, z: 0 },
+      ],
+      holes: [],
+    });
+    expect(pieces).toHaveLength(2);
+    for (const piece of pieces) expect(piece.area).toBeCloseTo(25, 3);
+  });
+
+  it("separates an outline pinched at one corner", () => {
+    const pieces = repaired({
+      outer: [
+        { x: 0, z: 0 },
+        { x: 10, z: 0 },
+        { x: 10, z: 10 },
+        { x: 20, z: 10 },
+        { x: 20, z: 20 },
+        { x: 10, z: 20 },
+        { x: 10, z: 10 },
+        { x: 0, z: 10 },
+      ],
+      holes: [],
+    });
+    expect(pieces.map((piece) => Math.round(piece.area))).toEqual([100, 100]);
+  });
+
+  it("gives up on outlines without area", () => {
+    expect(repairFootprint({ outer: box(0, 0, 10, 0), holes: [] })).toEqual([]);
+    expect(repairFootprint({ outer: [{ x: Number.NaN, z: 0 }], holes: [] })).toEqual([]);
   });
 });
 

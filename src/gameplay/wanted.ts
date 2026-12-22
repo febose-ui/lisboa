@@ -45,6 +45,8 @@ export interface WantedSystem {
   readonly state: WantedState;
   report(severity: CrimeSeverity | number): WantedState;
   step(deltaSeconds: number): WantedState;
+  /** Someone who counts can see the player, so the cool-off starts over. */
+  spotted(): WantedState;
   clear(): WantedState;
   restore(save: WantedSave): void;
   save(): WantedSave;
@@ -113,6 +115,9 @@ export function createWantedSystem(options: WantedOptions = {}): WantedSystem {
           ? Math.max(0, save.heat - decayPerSecond * deltaSeconds)
           : save.heat;
       return update({ heat, secondsSinceCrime, incidents: save.incidents });
+    },
+    spotted() {
+      return state.pursuit ? update({ ...save, secondsSinceCrime: 0 }) : state;
     },
     clear() {
       return update({ heat: 0, secondsSinceCrime: 0, incidents: save.incidents });

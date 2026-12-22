@@ -1,37 +1,30 @@
 import { expect, test } from "@playwright/test";
 import { bootGame, watchErrors } from "./support/game";
 
-/**
- * Map check, gated on W13 UI integration.
- *
- * The Phase 0 scaffold has no UI map, GPS route or minimap. Until W13 exposes
- * one of the documented markers this test skips with the exact expectation
- * instead of failing the QA suite. See tests/e2e/README.md for the requested
- * interface; W15 never edits src/ui or the entry point.
- */
-test("renders the OSM-derived map and a road route once W13 is integrated", async ({ page }) => {
-  test.setTimeout(120_000);
-  const errors = watchErrors(page);
-  await bootGame(page);
+import { existsSync } from "node:fs";
 
-  const ready = await page
-    .waitForFunction(
-      () => {
-        const game = document.querySelector("#game");
-        if (game?.getAttribute("data-map") === "ready") return true;
-        return window.__lisboaQA?.map?.ready === true;
-      },
-      undefined,
-      { timeout: 5000, polling: 100 },
-    )
-    .then(() => true)
-    .catch(() => false);
-
+test("local minimap, road routing, clearing and fast travel in Lisbon", async ({ page }) => {
   test.skip(
-    !ready,
-    "Pending W13 integration: expected #game[data-map=ready] or window.__lisboaQA.map.ready (see tests/e2e/README.md).",
+    !existsSync(new URL("../../public/lisbon/road-graph.json.gz", import.meta.url)),
+    "Requires the local Lisbon build",
   );
-
+  const errors = watchErrors(page);
+  await bootGame(page, "/");
+  const game = page.locator("#game");
+  await expect(page.locator("#street-map")).toBeVisible();
+  expect(
+    await page.evaluate(() =>
+      performance.getEntriesByType("resource").some((r) => r.name.includes("road-graph.json")),
+    ),
+  ).toBe(false);
+  await page.locator("#street-map").click();
+  await expect(page.locator(".lisboa-map-canvas")).toBeVisible({ timeout: 60000 });
+  const rossio = page.getByRole("button", { name: "Rossio", exact: true });
+  await rossio.click();
+  await expect(page.locator(".lisboa-map-place")).toContainText("T to travel");
+  await page.getByRole("button", { name: "Clear route" }).click();
+  await expect(game).toHaveAttribute("data-waypoint", "");
+  await rossio.click();
   const mapState = await page.evaluate(() => {
     const game = document.querySelector("#game");
     const hook = window.__lisboaQA?.map;
@@ -55,6 +48,14 @@ test("renders the OSM-derived map and a road route once W13 is integrated", asyn
   expect(mapState.route.points ?? 0).toBeGreaterThanOrEqual(2);
   expect(mapState.route.distanceM ?? 0).toBeGreaterThan(0);
 
+  expect(mapState.hasMinimap).toBe(true);
+  const full = await page.screenshot({ fullPage: false });
+  await page.keyboard.press("t");
+  await expect(game).toHaveAttribute("data-travel", "-281,-697", { timeout: 30000 });
+  await expect(page.locator(".location span")).toContainText("Praça Dom Pedro IV");
+  await expect(game).toHaveAttribute("data-waypoint", "");
+  await page.keyboard.press("e");
+  await expect(game).toHaveAttribute("data-mode", "vehicle");
   if (mapState.hasMinimap) {
     const minimap = page.locator("#minimap, [data-role=minimap]").first();
     await expect(minimap).toBeVisible();
@@ -63,7 +64,6 @@ test("renders the OSM-derived map and a road route once W13 is integrated", asyn
     await test.info().attach("minimap.png", { body: shot, contentType: "image/png" });
   }
 
-  const full = await page.screenshot({ fullPage: false });
   await test.info().attach("map.png", { body: full, contentType: "image/png" });
   expect(errors, errors.join("\n")).toEqual([]);
 });

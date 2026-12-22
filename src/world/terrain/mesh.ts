@@ -1,7 +1,12 @@
 import * as THREE from "three";
 import type { HeightGrid, Vec3, WorldChunk, WorldLod } from "../../contracts";
 import { preparedHeightGrid, sampleHeight, type PreparedHeightGrid } from "./height-grid";
-import { createSplatContext, packSplatWeights, splatWeightsAt } from "./splat";
+import {
+  createSplatContext,
+  packSplatWeights,
+  splatWeightsAt,
+  type SplatSurroundings,
+} from "./splat";
 
 export interface TerrainNeighbourGrids {
   readonly west?: HeightGrid;
@@ -22,6 +27,8 @@ export interface TerrainGeometryOptions {
    * splat lattice does not bleed asphalt onto pavements. Defaults to false.
    */
   readonly meshedRoads?: boolean;
+  /** Buildings and streets just outside the chunk, for a splat without seams. */
+  readonly beyond?: SplatSurroundings;
   /**
    * Adjacent height grids. When supplied, boundary normals are computed with a
    * cross-tile central difference, so lighting is continuous across seams and
@@ -158,7 +165,10 @@ export function buildTerrainGeometry(
   const context =
     options.splat === false
       ? undefined
-      : createSplatContext(chunk, { meshedRoads: options.meshedRoads ?? false });
+      : createSplatContext(chunk, {
+          meshedRoads: options.meshedRoads ?? false,
+          ...(options.beyond ? { beyond: options.beyond } : {}),
+        });
   const neighbours = prepareNeighbours(options.neighbours);
 
   const positions: number[] = [];

@@ -97,7 +97,10 @@ lead wires the world.
   reports `evading` until it reaches zero;
 - there is no real policing data, agency, unit or dispatch behaviour.
 
-`reportCrime` and `step` are the only inputs, so the progression is deterministic and testable.
+The game passes its own `wanted` options: 14 seconds to cool off, then 0.02/s. `spotted()` restarts
+the cool-off while a patrol can see the player, and `clearWanted()` ends the pursuit after an arrest.
+
+`reportCrime`, `spotted`, `clearWanted` and `step` are the only inputs, so the progression is deterministic and testable.
 
 ## Save format
 

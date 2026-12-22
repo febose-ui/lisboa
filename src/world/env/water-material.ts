@@ -64,6 +64,8 @@ export interface WaterUniforms {
   uWindDirection: { value: THREE.Vector2 };
   uSpecularPower: { value: number };
   uAerialPerspective: { value: number };
+  /** View distances where the haze at the streaming limit starts and closes. */
+  uStreamHaze: { value: THREE.Vector2 };
 }
 
 export interface WaterMaterial {
@@ -118,6 +120,7 @@ const WATER_FRAGMENT = /* glsl */ `
   uniform vec2 uWindDirection;
   uniform float uSpecularPower;
   uniform float uAerialPerspective;
+  uniform vec2 uStreamHaze;
 
   varying vec3 vWaterWorld;
   varying vec2 vWaterPlan;
@@ -179,6 +182,8 @@ const WATER_FRAGMENT = /* glsl */ `
 
   void main() {
     vec3 normal = waterNormal(vWaterPlan, uWaterTime);
+    float waveDetail=1.-smoothstep(.22,2.1,length(fwidth(vWaterPlan)));
+    normal=normalize(mix(vec3(0.,1.,0.),normal,.08+.92*waveDetail));
     vec3 view = normalize(vWaterView);
     float shore = waterShoreDistance(vWaterPlan);
     float shoal = 1.0 - smoothstep(0.0, uShoreFalloff, shore);
@@ -202,7 +207,7 @@ const WATER_FRAGMENT = /* glsl */ `
       uSkyGlow
     );
     float fresnel = 0.02 + 0.98 * pow(1.0 - max(dot(normal, view), 0.0), 5.0);
-    vec3 colour = mix(body, sky, clamp(fresnel, 0.0, 1.0));
+    vec3 colour = mix(body, sky, clamp(fresnel, 0.0, .66));
 
     // Sun glint and a broken glitter path.
     vec3 halfVector = normalize(view + uSunDirection);
@@ -223,6 +228,7 @@ const WATER_FRAGMENT = /* glsl */ `
     float distanceToCamera = length(vWaterView);
     float fog = 1.0 - exp(-uFogDensity * uFogDensity * distanceToCamera * distanceToCamera);
     fog = clamp(fog * uAerialPerspective, 0.0, 1.0);
+    fog = max(fog, smoothstep(uStreamHaze.x, uStreamHaze.y, distanceToCamera));
     colour = mix(colour, uFogColor, fog);
 
     gl_FragColor = vec4(colour, 1.0);
@@ -284,6 +290,7 @@ export function createWaterMaterial(options: WaterMaterialOptions = {}): WaterMa
     uWindDirection: { value: new THREE.Vector2(0.82, 0.57).normalize() },
     uSpecularPower: { value: 460 },
     uAerialPerspective: { value: 1 },
+    uStreamHaze: { value: new THREE.Vector2(1e6, 2e6) },
   };
 
   const material = new THREE.ShaderMaterial({

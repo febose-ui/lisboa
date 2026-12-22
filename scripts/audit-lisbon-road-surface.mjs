@@ -1,0 +1,405 @@
+#!/usr/bin/env node
+/**
+ * Measures every published tile's ground and road meshes and lists the worst places.
+ *
+ *   node scripts/audit-lisbon-road-surface.mjs                  # every tile
+ *   node scripts/audit-lisbon-road-surface.mjs --every 8        # a sample
+ *   node scripts/audit-lisbon-road-surface.mjs --tiles=-22,-7   # named tiles, ";" between
+ *   node scripts/audit-lisbon-road-surface.mjs --lod 1 --json out.json
+ */
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { parseArgs } from "node:util";
+import { createServer } from "vite";
+
+const { values: args } = parseArgs({
+  options: {
+    world: { type: "string", default: "public/lisbon" },
+    /** Lets an older copy of `src` be measured the same way. */
+    src: { type: "string", default: "/src" },
+    /** Module that settles quays and the arch before a tile is shown. */
+    prepare: { type: "string", default: "/src/stubs/lisbon-landmarks.ts" },
+    lod: { type: "string", default: "0" },
+    every: { type: "string", default: "1" },
+    tiles: { type: "string" },
+    json: { type: "string" },
+    worst: { type: "string", default: "6" },
+  },
+});
+const lod = Number(args.lod);
+const DRIVE = new Set(
+  "motorway trunk primary secondary tertiary unclassified residential living_street service".split(
+    " ",
+  ),
+);
+const FAST = new Set(["motorway", "trunk"]);
+const MAIN = new Set(["primary", "secondary", "tertiary"]);
+const groupOf = (kind) => (FAST.has(kind) ? "fast" : MAIN.has(kind) ? "main" : "local");
+/** Steepest grade and sharpest change of grade over 10 m that count as sound. */
+const LIMITS = {
+  fast: { grade: 0.09, bend: 0.025, cross: 0.04 },
+  main: { grade: 0.16, bend: 0.06, cross: 0.07 },
+  local: { grade: 0.3, bend: 0.12, cross: 0.12 },
+};
+
+const server = await createServer({
+  configFile: false,
+  logLevel: "error",
+  server: { middlewareMode: true },
+  appType: "custom",
+});
+const load = (path) => server.ssrLoadModule(`${args.src}/${path}`);
+const { decodeWorldChunk } = await load("world/streaming/binary.ts");
+const { buildRoadMeshes, roadProfile, sourceWayOf } = await load("world/roads/index.ts");
+const { buildTerrainGeometry, createTerrainSampler } = await load("world/terrain/index.ts");
+const { prepareLisbonLandmarkChunk } = await server.ssrLoadModule(args.prepare);
+const works = await load("world/terrain/roadworks.ts").catch(() => undefined);
+
+const manifest = JSON.parse(readFileSync(join(args.world, "manifest.json"), "utf8"));
+const metadata = JSON.parse(readFileSync(join(args.world, "road-metadata.json"), "utf8"));
+const worksFile = join(args.world, "roadworks.bin");
+const roadworks =
+  works && existsSync(worksFile)
+    ? await works.parseRoadworks(new Uint8Array(readFileSync(worksFile)))
+    : undefined;
+const mappedWidths = new Map(metadata.mappedWidths);
+const options = {
+  augustaPaving: true,
+  markings: lod === 0,
+  junctionMarkings: lod === 0,
+  useSerializedBridgeProfile: true,
+  gradeCheckedElevatedWays: new Set(metadata.gradeCheckedElevatedWays),
+  mappedWidths,
+  noLaneMarkings: new Set(metadata.noLaneMarkings),
+  kerbs: lod === 0,
+  sampleStep: lod === 0 ? 5 : 10,
+};
+
+const loaded = new Map();
+const applyMs = [];
+for (const entry of manifest.chunks) {
+  const asset = entry.lods[lod] ?? entry.lods[0];
+  const chunk = prepareLisbonLandmarkChunk(
+    decodeWorldChunk(new Uint8Array(readFileSync(join(args.world, asset.url)))),
+  );
+  const started = performance.now();
+  loaded.set(entry.id, roadworks ? works.applyRoadworks(chunk, roadworks) : chunk);
+  applyMs.push(performance.now() - started);
+}
+const terrain = createTerrainSampler(loaded);
+const ground = (x, z) => terrain.getHeightAt(x, z);
+const elevated = (edge) => edge.bridge || edge.id.startsWith("ramp:");
+const halfOf = (edge) => roadProfile(edge, mappedWidths.get(sourceWayOf(edge) ?? "")).width / 2;
+
+const faults = {};
+function fault(kind, size, x, z, note = "") {
+  const list = (faults[kind] ??= { count: 0, worst: [] });
+  list.count += 1;
+  list.worst.push({
+    size: Math.round(size * 1000) / 1000,
+    x: Math.round(x),
+    z: Math.round(z),
+    note,
+  });
+  if (list.worst.length > 400) trim(list);
+}
+function trim(list) {
+  list.worst.sort((a, b) => b.size - a.size);
+  const kept = [];
+  for (const entry of list.worst) {
+    if (kept.length >= 40) break;
+    if (kept.every(({ x, z }) => Math.hypot(x - entry.x, z - entry.z) > 60)) kept.push(entry);
+  }
+  list.worst = kept;
+}
+
+// --- Long profiles, measured on the surface that carries the wheels -------------------------
+const chosen = new Set(
+  args.tiles
+    ? args.tiles.split(";")
+    : [...loaded.keys()].filter((_, index) => index % Number(args.every) === 0),
+);
+const byNode = new Map();
+for (const [id, chunk] of loaded) {
+  for (const edge of chunk.roads) {
+    if (edge.tunnel || !DRIVE.has(edge.class)) continue;
+    for (const node of [edge.from, edge.to]) {
+      const list = byNode.get(node);
+      if (list) list.push([edge, id]);
+      else byNode.set(node, [[edge, id]]);
+    }
+  }
+}
+const measured = { fast: 0, main: 0, local: 0 };
+const spread = { fast: [], main: [], local: [] };
+const used = new Set();
+for (const id of chosen) {
+  for (const seed of loaded.get(id).roads) {
+    if (seed.tunnel || !DRIVE.has(seed.class) || used.has(seed.id)) continue;
+    const chain = [{ edge: seed, flip: false }];
+    used.add(seed.id);
+    for (const forward of [true, false]) {
+      for (;;) {
+        const tail = forward ? chain.at(-1) : chain[0];
+        const node = tail.flip === forward ? tail.edge.from : tail.edge.to;
+        const next = (byNode.get(node) ?? []).filter(([edge]) => edge !== tail.edge);
+        if (next.length !== 1 || used.has(next[0][0].id)) break;
+        const edge = next[0][0];
+        if (edge.class !== seed.class) break;
+        used.add(edge.id);
+        const item = { edge, flip: forward ? edge.from !== node : edge.to !== node };
+        if (forward) chain.push(item);
+        else chain.unshift(item);
+      }
+    }
+    const samples = [];
+    let travelled = 0;
+    let want = 0;
+    for (const { edge, flip } of chain) {
+      const [a, b] = flip ? [...edge.points].reverse() : edge.points;
+      const length = Math.hypot(b.x - a.x, b.z - a.z);
+      const half = halfOf(edge);
+      while (want <= travelled + length) {
+        const t = (want - travelled) / (length || 1);
+        const x = a.x + (b.x - a.x) * t;
+        const z = a.z + (b.z - a.z) * t;
+        const deck = elevated(edge);
+        const y = deck ? a.y + (b.y - a.y) * t : ground(x, z);
+        const sx = (-(b.z - a.z) / length) * half;
+        const sz = ((b.x - a.x) / length) * half;
+        const left = deck ? y : ground(x + sx, z + sz);
+        const right = deck ? y : ground(x - sx, z - sz);
+        samples.push({ x, z, y, tilt: Math.abs(left - right) / (half * 2) });
+        want += 5;
+      }
+      travelled += length;
+    }
+    const group = groupOf(seed.class);
+    const limit = LIMITS[group];
+    measured[group] += travelled;
+    samples.forEach((here, index) => {
+      if (here.y === undefined) return;
+      if (here.tilt > limit.cross) fault(`cross-slope ${group}`, here.tilt, here.x, here.z);
+      const ahead = samples[index + 2];
+      const behind = samples[index - 2];
+      if (ahead?.y === undefined) return;
+      const grade = (ahead.y - here.y) / 10;
+      if (Math.abs(grade) > limit.grade) fault(`grade ${group}`, Math.abs(grade), here.x, here.z);
+      if (behind?.y === undefined) return;
+      const bend = Math.abs(grade - (here.y - behind.y) / 10);
+      spread[group].push(bend);
+      if (bend > limit.bend) fault(`grade change ${group}`, bend, here.x, here.z);
+    });
+  }
+}
+
+// --- Finished meshes ------------------------------------------------------------------------
+const CELL = 4;
+class Surface {
+  cells = new Map();
+  constructor(positions) {
+    this.positions = positions;
+    for (let at = 0; at < positions.length; at += 9) {
+      const xs = [positions[at], positions[at + 3], positions[at + 6]];
+      const zs = [positions[at + 2], positions[at + 5], positions[at + 8]];
+      for (let x = Math.floor(Math.min(...xs) / CELL); x <= Math.floor(Math.max(...xs) / CELL); x++)
+        for (
+          let z = Math.floor(Math.min(...zs) / CELL);
+          z <= Math.floor(Math.max(...zs) / CELL);
+          z++
+        ) {
+          const key = x * 65536 + z;
+          const list = this.cells.get(key);
+          if (list) list.push(at);
+          else this.cells.set(key, [at]);
+        }
+    }
+  }
+  /** Every surface height above a point. */
+  at(x, z) {
+    const p = this.positions;
+    const found = [];
+    for (const i of this.cells.get(Math.floor(x / CELL) * 65536 + Math.floor(z / CELL)) ?? []) {
+      const d =
+        (p[i + 5] - p[i + 8]) * (p[i] - p[i + 6]) + (p[i + 6] - p[i + 3]) * (p[i + 2] - p[i + 8]);
+      if (Math.abs(d) < 1e-9) continue;
+      const u =
+        ((p[i + 5] - p[i + 8]) * (x - p[i + 6]) + (p[i + 6] - p[i + 3]) * (z - p[i + 8])) / d;
+      const v = ((p[i + 8] - p[i + 2]) * (x - p[i + 6]) + (p[i] - p[i + 6]) * (z - p[i + 8])) / d;
+      if (u < -1e-4 || v < -1e-4 || u + v > 1.0001) continue;
+      found.push({ y: u * p[i + 1] + v * p[i + 4] + (1 - u - v) * p[i + 7], i });
+    }
+    return found;
+  }
+}
+
+const totals = { tiles: 0, roadTriangles: 0, surfaceArea: 0, overlapArea: 0, pokeArea: 0 };
+const roadMs = [];
+const groundMs = [];
+const surfaces = new Map();
+const wantedSurfaces = new Set(chosen);
+for (const id of wantedSurfaces) {
+  const chunk = loaded.get(id);
+  let started = performance.now();
+  const { geometry } = buildTerrainGeometry(chunk, { lod: 0, skirt: 2.5, meshedRoads: true });
+  groundMs.push(performance.now() - started);
+  totals.tiles += 1;
+  if (geometry.getAttribute("position").array.some((value) => !Number.isFinite(value)))
+    fault("not a number", 1, chunk.bounds.minX, chunk.bounds.minZ, `${id} ground`);
+  geometry.dispose();
+  if (!chunk.roads.length) continue;
+  started = performance.now();
+  const roads = buildRoadMeshes(chunk, { ...options, terrain });
+  roadMs.push(performance.now() - started);
+  totals.roadTriangles += roads.metrics.triangles;
+  for (const mesh of [roads.surface, roads.markings, roads.kerbs, roads.islands]) {
+    if (!mesh) continue;
+    const p = mesh.geometry.getAttribute("position").array;
+    const n = mesh.geometry.getAttribute("normal").array;
+    for (let i = 0; i < p.length; i += 9) {
+      const x = p[i];
+      const z = p[i + 2];
+      let bad = false;
+      for (let k = 0; k < 9; k++) bad ||= !Number.isFinite(p[i + k]) || !Number.isFinite(n[i + k]);
+      if (bad) {
+        fault("not a number", 1, x, z, mesh.name);
+        continue;
+      }
+      const ux = p[i + 3] - x;
+      const uy = p[i + 4] - p[i + 1];
+      const uz = p[i + 5] - z;
+      const vx = p[i + 6] - x;
+      const vy = p[i + 7] - p[i + 1];
+      const vz = p[i + 8] - z;
+      const cross = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+      const area = Math.hypot(...cross) / 2;
+      if (area < 1e-5) fault("degenerate triangle", 1, x, z, mesh.name);
+      if (mesh !== roads.surface || area < 0.02) continue;
+      const slope =
+        Math.sqrt(Math.max(0, (2 * area) ** 2 - cross[1] ** 2)) / (Math.abs(cross[1]) || 1e-6);
+      if (slope > 0.6) fault("steep road triangle", Math.min(99, slope), x, z);
+    }
+  }
+  const p = roads.surface.geometry.getAttribute("position").array;
+  const c = roads.surface.geometry.getAttribute("color").array;
+  const surface = new Surface(p);
+  surfaces.set(id, surface);
+  const { minX, minZ, maxX, maxZ } = chunk.bounds;
+  for (let x = minX + 0.75; x < maxX; x += 1.5) {
+    for (let z = minZ + 0.75; z < maxZ; z += 1.5) {
+      const hits = surface.at(x, z);
+      if (!hits.length) continue;
+      totals.surfaceArea += 2.25;
+      const floor = ground(x, z);
+      const top = Math.max(...hits.map(({ y }) => y));
+      // Seen from above: ground over the highest road within two metres hides it.
+      if (floor > top - 0.004 && floor < top + 3) {
+        totals.pokeArea += 2.25;
+        fault("ground above road", floor - top, x, z);
+      }
+      if (hits.length < 2) continue;
+      const highest = hits.filter(({ y }) => top - y < 0.005);
+      const tones = new Set(highest.map(({ i }) => Math.round(Math.log(c[i]) * 6)));
+      if (tones.size > 1) {
+        totals.overlapArea += 2.25;
+        fault("coplanar surfaces", 1, x, z);
+      }
+    }
+  }
+  roads.dispose();
+}
+
+// --- Agreement between tiles, and sudden changes of width -----------------------------------
+for (const [, arms] of byNode) {
+  if (arms.length !== 2) continue;
+  const [[a, tileA], [b, tileB]] = arms;
+  const node = a.from === b.from || a.from === b.to ? a.points[0] : a.points.at(-1);
+  if (tileA !== tileB) {
+    const first = surfaces.get(tileA);
+    const second = surfaces.get(tileB);
+    if (!first || !second) continue;
+    const near = (edge) => {
+      const [from, to] = edge.points;
+      const start = Math.hypot(from.x - node.x, from.z - node.z) < 0.01;
+      const other = start ? to : from;
+      const length = Math.hypot(other.x - node.x, other.z - node.z) || 1;
+      return { x: (other.x - node.x) / length, z: (other.z - node.z) / length };
+    };
+    const da = near(a);
+    const db = near(b);
+    const half = Math.min(halfOf(a), halfOf(b)) * 0.9;
+    for (const offset of [-half, 0, half]) {
+      const x = node.x - da.z * offset;
+      const z = node.z + da.x * offset;
+      const pick = (surface, dir) => {
+        const expected = elevated(a) ? node.y : ground(x, z);
+        const hits = surface.at(x + dir.x * 0.03, z + dir.z * 0.03);
+        return hits.sort((p, q) => Math.abs(p.y - expected) - Math.abs(q.y - expected))[0]?.y;
+      };
+      const ya = pick(first, da);
+      const yb = pick(second, db);
+      if (ya === undefined || yb === undefined) fault("gap at tile seam", 1, x, z);
+      else if (Math.abs(ya - yb) > 0.03) fault("step at tile seam", Math.abs(ya - yb), x, z);
+    }
+    continue;
+  }
+  const change = Math.abs(halfOf(a) - halfOf(b)) * 2;
+  const surface = surfaces.get(tileA);
+  if (!surface || change < 0.8 || elevated(a) || elevated(b)) continue;
+  const wide = halfOf(a) > halfOf(b) ? a : b;
+  const [from, to] = wide.points;
+  const start = Math.hypot(from.x - node.x, from.z - node.z) < 0.01;
+  const other = start ? to : from;
+  const length = Math.hypot(other.x - node.x, other.z - node.z);
+  const dx = (other.x - node.x) / length;
+  const dz = (other.z - node.z) / length;
+  if (length < 4) continue;
+  const reach = (along, side) => {
+    let out = 0;
+    while (
+      out < 16 &&
+      surface.at(node.x + dx * along - dz * out * side, node.z + dz * along + dx * out * side)
+        .length
+    )
+      out += 0.2;
+    return out;
+  };
+  let worst = 0;
+  for (const side of [-1, 1])
+    for (let along = 0; along < Math.min(length, 6); along += 1)
+      worst = Math.max(worst, reach(along + 1, side) - reach(along, side));
+  // A side road beside the change can fake a jump, so cap what counts.
+  if (worst > 0.7 && worst <= change / 2 + 0.6) fault("sudden width step", worst, node.x, node.z);
+}
+
+const quantile = (list, at) => {
+  const sorted = [...list].sort((a, b) => a - b);
+  return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * at))] ?? 0;
+};
+const timing = (list) =>
+  `mean ${(list.reduce((sum, value) => sum + value, 0) / (list.length || 1)).toFixed(2)}, ` +
+  `median ${quantile(list, 0.5).toFixed(2)}, p95 ${quantile(list, 0.95).toFixed(2)}, max ${Math.max(0, ...list).toFixed(1)}`;
+console.log(`LOD ${lod}, ${totals.tiles} tiles, roadworks ${roadworks ? "applied" : "absent"}`);
+console.log(
+  `km measured ${Object.entries(measured)
+    .map(([group, metres]) => `${group} ${(metres / 1000).toFixed(0)}`)
+    .join(", ")}`,
+);
+for (const group of Object.keys(spread))
+  console.log(
+    `grade change ${group}: median ${quantile(spread[group], 0.5).toFixed(4)}, p95 ${quantile(spread[group], 0.95).toFixed(4)}, p99 ${quantile(spread[group], 0.99).toFixed(4)}`,
+  );
+console.log(`road build ms per tile: ${timing(roadMs)}`);
+console.log(`ground build ms per tile: ${timing(groundMs)}`);
+console.log(`roadworks ms per tile: ${timing(applyMs)}`);
+console.log(
+  `road triangles ${totals.roadTriangles}, surface ${Math.round(totals.surfaceArea)} m2, coplanar ${Math.round(totals.overlapArea)} m2, buried ${Math.round(totals.pokeArea)} m2`,
+);
+for (const [kind, list] of Object.entries(faults).sort(([a], [b]) => a.localeCompare(b))) {
+  trim(list);
+  console.log(`${String(list.count).padStart(8)}  ${kind}`);
+  for (const { size, x, z, note } of list.worst.slice(0, Number(args.worst)))
+    console.log(`            ${size} at ${x},${z} ${note}`);
+}
+if (args.json) writeFileSync(args.json, JSON.stringify({ totals, measured, faults }, null, 1));
+await server.close();

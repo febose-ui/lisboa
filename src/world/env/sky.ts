@@ -155,7 +155,7 @@ export function skyPalette(sunAltitudeDeg: number, weather: SkyWeather = {}): Sk
     daylight,
     night,
     sunset,
-    exposure: 1 + 0.42 * night - 0.12 * daylight * overcast,
+    exposure: 1 + 0.42 * night + 0.34 * sunset * (1 - night) - 0.12 * daylight * overcast,
   };
 }
 
@@ -229,7 +229,8 @@ const SKY_FRAGMENT = /* glsl */ `
 
     // Below the horizon the dome becomes a hazy ground band, which sits behind
     // the river and hides the geometry horizon.
-    colour = mix(colour, uSkyGround, smoothstep(-0.01, -0.13, direction.y));
+    colour=mix(colour,uSkyGround,1.-smoothstep(-.13,-.01,direction.y));
+    colour*=mix(vec3(1.),vec3(.56,.85,1.14),uDaylight*smoothstep(.0,.29,direction.y)*(1.-uFogAmount));
 
     // Sun disc (about half a degree) plus a soft bloom shoulder.
     float disc = smoothstep(0.99986, 0.99994, mu);
@@ -242,15 +243,15 @@ const SKY_FRAGMENT = /* glsl */ `
 
     // Two cloud layers. The projected plane stretches towards the horizon,
     // matching how a low deck converges.
-    if (uCloudCover > 0.002) {
+    if (uCloudCover > 0.002 || uDaylight > .01) {
       float dome = smoothstep(0.012, 0.11, direction.y);
       vec2 base = direction.xz / max(direction.y + 0.16, 0.12);
       float layerA = lisboaFbm(base * 0.9 + vec2(uTime * 0.004, uTime * 0.0016), 4);
       float layerB = lisboaFbm(base * 2.3 - vec2(uTime * 0.007, uTime * 0.0023), 3);
       float density = layerA * 0.65 + layerB * 0.35;
-      float threshold = mix(0.68, 0.2, uCloudCover);
+      float threshold = mix(0.55, 0.2, uCloudCover);
       float alpha = smoothstep(threshold, threshold + 0.2, density) * dome;
-      alpha *= mix(0.2, 1.0, uCloudCover);
+      alpha *= mix(0.68, 1.0, uCloudCover);
       vec3 cloudColour = mix(uCloudShadow, uCloudColor, smoothstep(0.2, 0.9, density));
       cloudColour += uSunTint * pow(mu, 6.0) * 0.16 * uDaylight;
       colour = mix(colour, cloudColour, alpha);
@@ -358,7 +359,8 @@ export function createSkyDome(options: SkyDomeOptions = {}): SkyDome {
 export function applySkyPalette(sky: SkyDome, palette: SkyPalette): void {
   sky.uniforms.uSkyZenith.value.copy(palette.zenith);
   sky.uniforms.uSkyHorizon.value.copy(palette.horizon);
-  sky.uniforms.uSkyGround.value.copy(palette.ground);
+  // Distant tiles fade to the fog colour, so the band behind them must match it.
+  sky.uniforms.uSkyGround.value.copy(palette.fog);
   sky.uniforms.uSunTint.value.copy(palette.sunTint);
   sky.uniforms.uCloudColor.value.copy(palette.cloud);
   sky.uniforms.uCloudShadow.value.copy(palette.cloudShadow);

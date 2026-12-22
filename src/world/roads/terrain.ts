@@ -11,10 +11,10 @@ export interface TerrainHeights {
 }
 
 export function createTerrainHeights(sampler: TerrainSampler): TerrainHeights {
-  const cache = new Map<string, number>();
+  const cache = new Map<number, number>();
   return {
     at(x, z, fallback) {
-      const key = `${Math.round(x * 100)}:${Math.round(z * 100)}`;
+      const key = Math.round(x * 100) * 0x8000000 + Math.round(z * 100);
       const cached = cache.get(key);
       if (cached !== undefined) return cached;
       let height: number | undefined;

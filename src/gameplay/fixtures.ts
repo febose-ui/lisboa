@@ -5,8 +5,8 @@ import type { GameplayEvent } from "./runtime";
  * The five original mission briefs from `.agents/worker-briefs.md` (W12), expressed as
  * contract missions. Positions are derived from published real-world anchors projected into the
  * shared UTM 29N frame, but `y` is a placeholder at 0 m and the radii are gameplay tuning, not
- * surveyed extents. Terrain, road and landmark integration is therefore pending; treat every
- * position as a provisional real-location assumption until the world workers land.
+ * surveyed extents. Every position is open ground beside a mapped street, clear of buildings
+ * and the river, because players have to be able to stand on it.
  */
 
 export const FIXTURE_ALTITUDE_Y = 0;
@@ -47,35 +47,53 @@ interface BriefInput {
 
 /** Anchors supplied by the brief and projected with proj4 to the game frame (see fixtures.test.ts). */
 const PLACES = {
-  caisSodre: { place: "Cais do Sodré", latitude: 38.7069, longitude: -9.1449 },
+  caisSodre: { place: "Cais do Sodré", latitude: 38.706858, longitude: -9.1448039 },
   chiado: { place: "Chiado", latitude: 38.7106, longitude: -9.1425 },
-  alfragide: { place: "Alfragide retail area", latitude: 38.733, longitude: -9.2198 },
+  alfragide: { place: "Alfragide retail area", latitude: 38.7330282, longitude: -9.2199519 },
   marques: { place: "Marquês de Pombal", latitude: 38.7256, longitude: -9.1501 },
   rossio: { place: "Rossio, Baixa", latitude: 38.7139, longitude: -9.1394 },
   monsanto: { place: "Monsanto viewpoint", latitude: 38.73, longitude: -9.19 },
   serafina: { place: "Alto da Serafina", latitude: 38.7355, longitude: -9.182 },
-  ponte: { place: "Ponte 25 de Abril, Lisbon end", latitude: 38.691, longitude: -9.177 },
-  alcantara: { place: "Alcântara", latitude: 38.705, longitude: -9.19 },
-  belem: { place: "Belém", latitude: 38.6916, longitude: -9.216 },
-  padrao: { place: "Padrão dos Descobrimentos", latitude: 38.6936, longitude: -9.2058 },
-  jeronimos: { place: "Mosteiro dos Jerónimos", latitude: 38.6979, longitude: -9.2063 },
+  ponte: {
+    place: "Avenida de Brasília under the Ponte 25 de Abril",
+    latitude: 38.6999802,
+    longitude: -9.1786576,
+  },
+  alcantara: { place: "Alcântara", latitude: 38.705063, longitude: -9.1900101 },
+  belem: { place: "Riverside road at Belém", latitude: 38.691926, longitude: -9.2147551 },
+  torreBelem: {
+    place: "Lawn facing the Torre de Belém",
+    latitude: 38.6923038,
+    longitude: -9.2151702,
+  },
+  padrao: {
+    place: "Forecourt of the Padrão dos Descobrimentos",
+    latitude: 38.6937451,
+    longitude: -9.2054578,
+  },
+  jeronimos: {
+    place: "Praça do Império, facing the Mosteiro dos Jerónimos",
+    latitude: 38.697331,
+    longitude: -9.205928,
+  },
   comercio: { place: "Praça do Comércio", latitude: 38.707616, longitude: -9.13649 },
 } as const satisfies Record<string, MissionAnchor>;
 
 /** UTM easting/northing minus the Praça do Comércio origin, rounded to centimetres. */
 const POSITIONS = {
-  caisSodre: { x: -731.35, y: FIXTURE_ALTITUDE_Y, z: 78.33 },
+  caisSodre: { x: -723, y: FIXTURE_ALTITUDE_Y, z: 83 },
   chiado: { x: -522.04, y: FIXTURE_ALTITUDE_Y, z: -331.92 },
-  alfragide: { x: -7236.8, y: FIXTURE_ALTITUDE_Y, z: -2830.84 },
+  alfragide: { x: -7250, y: FIXTURE_ALTITUDE_Y, z: -2834 },
   marques: { x: -1180.08, y: FIXTURE_ALTITUDE_Y, z: -1997.46 },
   rossio: { x: -251.95, y: FIXTURE_ALTITUDE_Y, z: -697.69 },
   monsanto: { x: -4647.39, y: FIXTURE_ALTITUDE_Y, z: -2492.15 },
   serafina: { x: -3950.81, y: FIXTURE_ALTITUDE_Y, z: -3101.05 },
-  ponte: { x: -3525.79, y: FIXTURE_ALTITUDE_Y, z: 1837.78 },
-  alcantara: { x: -4653.14, y: FIXTURE_ALTITUDE_Y, z: 282.0 },
-  belem: { x: -6917.35, y: FIXTURE_ALTITUDE_Y, z: 1763.93 },
-  padrao: { x: -6029.8, y: FIXTURE_ALTITUDE_Y, z: 1544.04 },
-  jeronimos: { x: -6072.2, y: FIXTURE_ALTITUDE_Y, z: 1066.79 },
+  ponte: { x: -3668, y: FIXTURE_ALTITUDE_Y, z: 841.01 },
+  alcantara: { x: -4654, y: FIXTURE_ALTITUDE_Y, z: 275 },
+  belem: { x: -6809, y: FIXTURE_ALTITUDE_Y, z: 1728.01 },
+  torreBelem: { x: -6845, y: FIXTURE_ALTITUDE_Y, z: 1686 },
+  padrao: { x: -6000, y: FIXTURE_ALTITUDE_Y, z: 1528 },
+  jeronimos: { x: -6040, y: FIXTURE_ALTITUDE_Y, z: 1130 },
   comercio: { x: 0, y: FIXTURE_ALTITUDE_Y, z: 0 },
 } as const satisfies Record<string, Vec3>;
 
@@ -280,9 +298,9 @@ const BRIEFS: readonly MissionBrief[] = [
         id: "photo-torre-belem",
         type: "photograph",
         label: text("Fotografar a Torre de Belém", "Photograph Belém Tower"),
-        anchor: PLACES.belem,
-        position: POSITIONS.belem,
-        radiusM: 40,
+        anchor: PLACES.torreBelem,
+        position: POSITIONS.torreBelem,
+        radiusM: 45,
         targetId: "torre-belem",
       },
       {

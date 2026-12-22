@@ -19,7 +19,10 @@ export interface TerrainSplatWeights {
   readonly dirt: number;
 }
 
-interface Box2 {
+/** How far from a building the ground still takes after it. */
+export const BUILDING_REACH_M = 36;
+
+export interface Box2 {
   readonly minX: number;
   readonly minZ: number;
   readonly maxX: number;
@@ -42,6 +45,16 @@ interface SplatArea {
 export interface SplatContext {
   readonly roads: readonly SplatRoad[];
   readonly areas: readonly SplatArea[];
+  /** Building outlines whose surroundings are paved; empty keeps open ground green. */
+  readonly buildings?: readonly Box2[];
+  /** Leave land away from buildings unpaved inside built-up land use. */
+  readonly openPlots?: boolean;
+}
+
+/** What stands just outside a chunk and still colours the ground within it. */
+export interface SplatSurroundings {
+  readonly buildings: readonly Box2[];
+  readonly roads: readonly { readonly class: RoadClass; readonly points: readonly Vec2[] }[];
 }
 
 const GRASS: TerrainSplatWeights = {
@@ -50,6 +63,22 @@ const GRASS: TerrainSplatWeights = {
   grass: 1,
   forest: 0,
   dirt: 0,
+};
+
+/** Unmapped ground between city buildings: worn limestone, not lawn. */
+const OPEN_PLOT: TerrainSplatWeights = {
+  asphalt: 0,
+  calcada: 0.04,
+  grass: 0.72,
+  forest: 0.02,
+  dirt: 0.22,
+};
+const COURTYARD: TerrainSplatWeights = {
+  asphalt: 0.05,
+  calcada: 0.85,
+  grass: 0,
+  forest: 0,
+  dirt: 0.1,
 };
 
 function mix(
@@ -357,18 +386,18 @@ function classifyAreaTags(tags: Readonly<Record<string, string>>): TagSurface | 
 }
 
 /**
- * Build the per-chunk surface classification context. Only this chunk's
- * geometric features are used; W02 should include edges that cross or touch the
- * tile so splat remains continuous along seams.
+ * Build the per-chunk surface classification context. `beyond` holds what stands
+ * just outside the tile, so the ground does not change colour along its edge.
  */
 export function createSplatContext(
   chunk: WorldChunk,
-  options: { readonly meshedRoads?: boolean } = {},
+  options: { readonly meshedRoads?: boolean; readonly beyond?: SplatSurroundings } = {},
 ): SplatContext {
   const roads: SplatRoad[] = [];
-  for (const road of chunk.roads) {
-    // Bridges and tunnels do not paint the terrain beneath them.
-    if (road.bridge || road.tunnel || road.points.length < 2) continue;
+  // Bridges and tunnels do not paint the terrain beneath them.
+  const painted = chunk.roads.filter((road) => !road.bridge && !road.tunnel);
+  for (const road of [...painted, ...(options.beyond?.roads ?? [])]) {
+    if (road.points.length < 2) continue;
     const points = road.points.map((point) => ({ x: point.x, z: point.z }));
     const surface: SplatRoad["surface"] =
       road.class === "pedestrian" || (options.meshedRoads && road.class !== "path")
@@ -391,12 +420,31 @@ export function createSplatContext(
     if (outer.length < 3) continue;
     areas.push({ area, box: pointsBox(outer) });
   }
-  return { roads, areas };
+  const buildings = options.meshedRoads
+    ? chunk.buildings
+        .filter((building) => building.footprint.outer.length > 2)
+        .map((building) => pointsBox(building.footprint.outer))
+        .concat(options.beyond?.buildings ?? [])
+    : [];
+  return { roads, areas, buildings, openPlots: options.meshedRoads ?? false };
 }
 
 function hash2(x: number, z: number): number {
   const value = Math.sin(x * 127.1 + z * 311.7) * 43758.5453123;
   return value - Math.floor(value);
+}
+
+/** 1 beside a building, fading to 0 over the width of a yard. */
+function builtUpAt(buildings: readonly Box2[], x: number, z: number, near = 4, far = 13): number {
+  let closest = far;
+  for (const box of buildings) {
+    if (!boxContains(box, x, z, closest)) continue;
+    const dx = Math.max(box.minX - x, 0, x - box.maxX);
+    const dz = Math.max(box.minZ - z, 0, z - box.maxZ);
+    closest = Math.min(closest, Math.hypot(dx, dz));
+    if (closest <= near) return 1;
+  }
+  return 1 - smoothstep(near, far, closest);
 }
 
 /**
@@ -431,7 +479,16 @@ export function splatWeightsAt(
       bestAreaSize = size;
     }
   }
+  // Mapped greenery stays green up to the wall; everything else is paved there.
+  const builtUp = bestArea && bestArea.priority > 3 ? 0 : builtUpAt(context.buildings ?? [], x, z);
+  weights = mix(weights, COURTYARD, builtUp);
   if (bestArea) weights = mix(weights, bestArea.weights, bestArea.strength);
+  // "Residential" or "commercial" describes the block, not the ground. Land well
+  // clear of any building is a verge or an empty plot, so it is not paved.
+  if (context.openPlots && bestArea?.priority === 2) {
+    const plot = 1 - builtUpAt(context.buildings ?? [], x, z, 14, BUILDING_REACH_M);
+    weights = mix(weights, OPEN_PLOT, plot * 0.9);
+  }
 
   const slope = Math.acos(Math.min(1, Math.max(-1, normal.y)));
   let asphalt = 0;
@@ -488,7 +545,7 @@ export function splatWeightsAt(
   }
 
   if (asphalt === 0 && calcada === 0 && dirtPath === 0) {
-    const steep = smoothstep(0.26, 0.7, slope);
+    const steep = smoothstep(0.26, 0.7, slope) * (1 - builtUp);
     if (steep > 0) {
       weights = mix(
         weights,

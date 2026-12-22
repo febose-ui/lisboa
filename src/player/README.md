@@ -67,10 +67,13 @@ Behaviour:
 
 ```ts
 interface CharacterPhysics {
-  sampleGround(x: number, z: number): { height: number; normal: Vec3 } | undefined;
+  sampleGround(x: number, z: number, feet?: number): { height: number; normal: Vec3 } | undefined;
   move(from: Vec3, displacement: Vec3, options: CharacterMoveOptions): HorizontalMoveResult;
 }
 ```
+
+`feet` is the height someone stands at. The game uses it to tell a bridge deck
+underfoot from one overhead.
 
 A Rapier adapter only has to answer "ground under this point" and "how far can
 this cylinder move horizontally", blocking on static colliders while allowing

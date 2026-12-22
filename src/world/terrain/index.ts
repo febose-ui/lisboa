@@ -15,3 +15,4 @@ export * from "./mesh";
 export * from "./splat";
 export * from "./material";
 export * from "./fixtures";
+export * from "./roadworks";

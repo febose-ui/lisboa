@@ -38,12 +38,20 @@ meshes.dispose();
   junction marks and returns them in permitted travel order.
 - `validateLisbonLandmarks(graph, terrain?)` checks 25 de Abril and Marquês by name.
   It reports `pending: true` until W01/W02 ship the real extract.
+- `buildStreetNetwork(edges, profileOf, keyOf)` joins two-point segments into streets
+  and returns the junctions (arms with a trim distance, rounded corners) and the
+  seams where one street continues as another.
+- `inferRoundaboutRings(edges)` finds roundabouts in streamed tiles, which carry no
+  junction marks, from one-way pieces of one way that close into a circle.
 - `buildRoadMeshes(chunk, options)` returns a `THREE.Group` with up to four draw
   calls: surface, markings, kerbs and roundabout islands. Ground edges follow the
   injected sampler; `edge.bridge` decks are planar across their width and keep the
   elevation serialized on the edge points.
 
-`RoadMeshOptions`: `terrain` (required), `graph`, `markings`, `kerbs`,
+Pass `beyond`, the pieces from neighbouring tiles that meet a junction on this tile's
+edge, so the junction gets all its arms. One tile owns each such junction and draws it.
+
+`RoadMeshOptions`: `terrain` (required), `graph`, `beyond`, `markings`, `kerbs`,
 `crossings`, `roundaboutIslands`, `includeTunnels`, `sampleStep`,
 `surfaceOffset`, `markingLift`, `bridgeClearance`, `maxJunctionMarkings`.
 
@@ -54,14 +62,17 @@ layer, draw calls, the lowest deck clearance and build milliseconds.
 
 All markings are original white geometry, no external art:
 
-- continuous edge lines with a 0.35 m inset;
+- continuous edge lines with a 0.35 m inset, on primary roads and above;
 - dashed lane separators for every marked lane boundary;
-- solid stop bars on junction approaches;
+- solid stop bars on the arriving side of junction approaches;
 - zebra crossings on residential, tertiary, secondary, unclassified and living
   street approaches;
 - a dashed give-way line at roundabout entries;
 - kerbs with a raised top, taller on bridges;
-- a raised green island inside detected roundabouts.
+- a domed green island inside detected roundabouts.
+
+Ground-level streets ease onto a ramp's serialized height over 18 m, so the two
+surfaces meet without a step.
 
 ## Bridge approaches: required topology data
 
@@ -125,10 +136,10 @@ frame time, graph size, roundabout rings, deck clearance and approach gaps.
 
 ## Measured fixture cost
 
-`createRoadsFixture` on this checkout: 29 serialized edges (28 rendered, one tunnel
-omitted), 10,998 triangles (1,844 surface, 5,338 markings, 3,784 kerbs and piers,
-32 island), 32,994 vertices, 4 draw calls, build 17–53 ms depending on warm-up.
-`createLayerCrossingFixture` is 2,144 triangles and 3 draw calls. The demo adds a
+`createRoadsFixture` on this checkout, without a graph (so no islands): 29 serialized
+edges (28 rendered, one tunnel omitted), 15,790 triangles (5,630 surface, 3,084
+markings, 7,076 kerbs and piers), 47,370 vertices, 3 draw calls, about 50 ms to
+build. `createLayerCrossingFixture` is 3,240 triangles and 3 draw calls. The demo adds a
 101×101 local terrain mesh for context; in headless software Chromium it renders at
 0.3 ms CPU frame time and single-digit FPS, so that number is not a hardware
 performance claim.

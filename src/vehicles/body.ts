@@ -225,33 +225,103 @@ function buildCar(spec: VehicleSpec, paint: SculptedPaint, sedan: boolean): Scul
     box(group, paint.trim, [0.04, 0.08, hz * 1.1], [side * (hx - 0.005), sill + 0.06, 0]);
   }
 
+  // Project trim beyond the bevelled shell. In profile the bevel expands
+  // both ends, so fittings on the nominal chassis surface disappear inside.
+  const rear = hz + 0.095;
+  const front = -hz - 0.095;
+  box(group, paint.trim, [width * 0.94, 0.205, 0.048], [0, groundY + 0.681, rear]);
+  box(group, paint.chrome, [width * 0.89, 0.021, 0.036], [0, groundY + 0.802, rear + 0.012]);
+  box(group, paint.chrome, [0.105, 0.075, 0.026], [0, groundY + 0.693, rear + 0.035]);
+  box(group, paint.trim, [0.51, 0.155, 0.05], [0, groundY + 0.454, rear]);
+  box(group, paint.accent, [0.475, 0.11, 0.032], [0, groundY + 0.454, rear + 0.032]);
+  box(group, paint.trim, [width * 0.72, 0.09, 0.07], [0, groundY + 0.245, rear + 0.026]);
+  box(group, paint.chrome, [width * 0.75, 0.022, 0.035], [0, groundY + 0.354, rear + 0.056]);
+  if (!sedan) {
+    box(group, paint.roof, [width * 0.86, 0.062, 0.24], [0, roof - 0.004, roofRear + 0.045]);
+    box(group, paint.taillight, [width * 0.39, 0.036, 0.038], [0, roof - 0.047, roofRear + 0.14]);
+    box(group, paint.trim, [0.56, 0.018, 0.04], [0.14, belt + 0.115, hz * 0.9]).rotation.z = 0.052;
+    box(group, paint.trim, [0.24, 0.027, 0.043], [0.043, belt + 0.092, hz * 0.91]).rotation.z =
+      0.24;
+    box(group, paint.trim, [width * 0.8, 0.041, 0.046], [0, belt + 0.05, hz * 0.917]);
+  }
+  for (const side of [-1, 1]) {
+    box(
+      group,
+      paint.chrome,
+      [0.03, 0.026, hz * 1.25],
+      [side * (hx * 0.86 + 0.023), belt + 0.025, hz * 0.22],
+    );
+    box(group, paint.trim, [0.033, 0.05, hz * 1.58], [side * hx, belt - 0.19, 0]);
+    box(group, paint.trim, [0.023, 0.58, 0.04], [side * hx * 0.865, belt + 0.27, hz * 0.18]);
+    box(group, paint.trim, [0.026, 0.55, 0.013], [side * hx, groundY + 0.51, -hz * 0.35]);
+    box(
+      group,
+      paint.taillight,
+      [0.045, 0.13, 0.31],
+      [side * (hx - 0.005), groundY + 0.68, hz - 0.15],
+    );
+    box(
+      group,
+      paint.accent,
+      [0.131, 0.038, 0.02],
+      [side * hx * 0.635, groundY + 0.66, rear + 0.077],
+    );
+    box(
+      group,
+      paint.headlight,
+      [0.21, 0.04, 0.05],
+      [side * hx * 0.6, groundY + 0.29, front - 0.04],
+    );
+  }
+  for (const s of [-1, 1]) {
+    box(group, paint.trim, [0.39, 0.014, 0.009], [s * hx * 0.69, groundY + 0.706, rear + 0.071]);
+    box(
+      group,
+      paint.taillight,
+      [0.174, 0.032, 0.02],
+      [s * hx * 0.74, groundY + 0.295, rear + 0.055],
+    );
+    box(group, paint.chrome, [0.155, 0.017, 0.024], [s * hx * 0.75, groundY + 0.217, rear + 0.04]);
+  }
   // Bumpers, grille, plates and lamps.
-  box(group, paint.trim, [width * 1.0, 0.2, 0.16], [0, groundY + 0.3, -hz + 0.02]);
-  box(group, paint.trim, [width * 1.0, 0.2, 0.16], [0, groundY + 0.3, hz - 0.02]);
-  box(group, paint.trim, [width * 0.42, 0.12, 0.04], [0, groundY + 0.56, -hz - 0.02]);
-  box(group, paint.accent, [0.42, 0.1, 0.02], [0, groundY + 0.3, -hz - 0.07]);
-  box(group, paint.accent, [0.42, 0.1, 0.02], [0, groundY + 0.42, hz + 0.04]);
+  box(group, paint.trim, [width * 1.0, 0.2, 0.16], [0, groundY + 0.3, front + 0.045]);
+  box(group, paint.trim, [width * 1.0, 0.2, 0.16], [0, groundY + 0.3, rear - 0.034]);
+  box(group, paint.trim, [width * 0.42, 0.12, 0.04], [0, groundY + 0.56, front]);
+  box(group, paint.accent, [0.42, 0.1, 0.02], [0, groundY + 0.3, front - 0.05]);
+
   const headlights: THREE.Mesh[] = [];
   const taillights: THREE.Mesh[] = [];
   for (const side of [-1, 1]) {
     headlights.push(
-      box(
-        group,
-        paint.headlight,
-        [0.36, 0.11, 0.06],
-        [side * hx * 0.66, groundY + 0.62, -hz - 0.0],
-      ),
+      box(group, paint.headlight, [0.36, 0.11, 0.06], [side * hx * 0.66, groundY + 0.62, front]),
     );
     taillights.push(
       box(
         group,
         paint.taillight,
-        [0.3, 0.12, 0.05],
-        [side * hx * 0.7, sedan ? belt - 0.1 : belt - 0.16, hz + 0.01],
+        [0.36, 0.146, 0.05],
+        [side * hx * 0.7, groundY + 0.68, rear + 0.045],
       ),
     );
   }
   mergeByMaterial(group);
+  // Tumblehome: narrow the glasshouse and crown the roof. Warp all of
+  // the fittings together so the pillars follow the window edges.
+  for (const child of group.children) {
+    if (!(child instanceof THREE.Mesh)) continue;
+    const g = child.geometry as THREE.BufferGeometry;
+    const pos = g.getAttribute("position");
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i),
+        y = pos.getY(i),
+        z = pos.getZ(i);
+      const above = THREE.MathUtils.clamp((y - belt) / (roof - belt), 0, 1);
+      const end = THREE.MathUtils.smoothstep(Math.abs(z), hz * 0.76, hz);
+      pos.setXYZ(i, x * (1 - 0.116 * above - 0.036 * end), y - 0.046 * above * (x / hx) ** 2, z);
+    }
+    g.computeVertexNormals();
+    g.computeBoundingSphere();
+  }
   return { group, headlights, taillights, roofY: roof };
 }
 

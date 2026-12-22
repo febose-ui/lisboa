@@ -1,6 +1,29 @@
 import type { GeoArea, WorldChunk } from "../contracts";
+import { applyRoadworks, parseRoadworks, type Roadworks } from "../world/terrain/roadworks";
 
+let roadworks: Roadworks | undefined;
+
+/** Ground graded to the roads. Without the file the city keeps its surveyed ground. */
+async function loadRoadworks(manifestUrl: URL): Promise<Roadworks | undefined> {
+  try {
+    const response = await fetch(new URL("roadworks.bin", manifestUrl));
+    // A development server answers a missing file with the start page.
+    if (!response.ok || response.headers.get("content-type")?.includes("text/html")) return;
+    return await parseRoadworks(new Uint8Array(await response.arrayBuffer()));
+  } catch (error) {
+    console.warn("Could not load the graded ground", error);
+    return undefined;
+  }
+}
+
+/** Loads both ground supplements; `addPracaPaving` applies them to each tile. */
 export async function loadPracaPaving(manifestUrl: URL): Promise<GeoArea | undefined> {
+  const [plaza, works] = await Promise.all([loadPlaza(manifestUrl), loadRoadworks(manifestUrl)]);
+  roadworks = works;
+  return plaza;
+}
+
+async function loadPlaza(manifestUrl: URL): Promise<GeoArea | undefined> {
   try {
     const response = await fetch(new URL("praca-paving.json", manifestUrl));
     if (!response.ok || !response.headers.get("content-type")?.includes("application/json")) {
@@ -27,7 +50,8 @@ export async function loadPracaPaving(manifestUrl: URL): Promise<GeoArea | undef
   }
 }
 
-export function addPracaPaving(chunk: WorldChunk, plaza: GeoArea | undefined): WorldChunk {
+export function addPracaPaving(source: WorldChunk, plaza: GeoArea | undefined): WorldChunk {
+  const chunk = roadworks ? applyRoadworks(source, roadworks) : source;
   if (!plaza) return chunk;
   const { bounds } = chunk;
   const { outer } = plaza.footprint;

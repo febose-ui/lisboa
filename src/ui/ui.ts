@@ -41,6 +41,7 @@ import type {
   MapLabel,
   MapSettings,
   MapThemeName,
+  MapWater,
   MinimapOrientation,
   PhoneMessage,
   PlayerPose,
@@ -72,6 +73,7 @@ export interface MapUiOptions {
   readonly fixture?: boolean;
   readonly theme?: MapThemeName;
   readonly labels?: readonly MapLabel[];
+  readonly water?: readonly MapWater[];
   readonly pois?: readonly GeoPoint[];
   readonly destinations?: readonly MapDestination[];
   readonly messages?: readonly PhoneMessage[];
@@ -95,6 +97,7 @@ export interface MapUiOptions {
   readonly captureSize?: number;
   readonly publishDiagnostics?: boolean;
   readonly minimapId?: string;
+  readonly externalMinimap?: boolean;
   readonly className?: string;
 }
 
@@ -207,6 +210,7 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
   };
   const painter = new MapPainter(graph, {
     labels: options.labels,
+    water: options.water,
     pois: options.pois,
   });
 
@@ -343,7 +347,8 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
   fixtureBadge.append(fixtureDot, fixtureLabel);
   fixtureBadge.hidden = !options.fixture;
 
-  root.append(minimapFrame, gpsCard, bottomLeft, missionCard, hint, fixtureBadge);
+  if (!options.externalMinimap) root.append(minimapFrame);
+  root.append(gpsCard, bottomLeft, missionCard, hint, fixtureBadge);
 
   // Full map.
   const mapOverlay = el("div", "lisboa-map-overlay");
@@ -369,7 +374,9 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
   resetViewButton.dataset.i18n = "resetView";
   const closeMapButton = uiButton("", "close-map", "lisboa-btn lisboa-btn-primary");
   closeMapButton.dataset.i18n = "close";
-  mapActions.append(zoomOut, zoomIn, resetViewButton, closeMapButton);
+  const clearRoute = uiButton("", "clear-route", "lisboa-btn lisboa-btn-ghost");
+  clearRoute.dataset.i18n = "clearRoute";
+  mapActions.append(zoomOut, zoomIn, resetViewButton, clearRoute, closeMapButton);
   mapHeader.append(mapHeading, mapActions);
   const mapStage = el("div", "lisboa-map-stage");
   const mapCanvas = el("canvas", "lisboa-map-canvas");
@@ -386,7 +393,15 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
   const mapHint = el("p", "lisboa-map-hint");
   mapHint.dataset.i18n = "mapHint";
   mapFoot.append(legend, mapHint);
-  mapPanel.append(mapHeader, mapStage, mapFoot);
+  const places = el("nav", "lisboa-places");
+  for (const destination of destinations) {
+    const button = uiButton(destination.label[locale], "plan-destination", "lisboa-btn");
+    button.dataset.id = destination.id;
+    places.append(button);
+  }
+  mapPanel.append(mapHeader);
+  if (destinations.length) mapPanel.append(places);
+  mapPanel.append(mapStage, mapFoot);
   mapOverlay.append(mapPanel);
 
   // Phone.
@@ -760,7 +775,7 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
     const missionEmpty = mission ? "false" : "true";
     if (missionCard.dataset.empty !== missionEmpty) missionCard.dataset.empty = missionEmpty;
 
-    const gpsStatus = route && route.status !== "ok" ? "failed" : "idle";
+    const gpsStatus = !route ? "idle" : route.status === "ok" ? "active" : "failed";
     if (gpsCard.dataset.status !== gpsStatus) gpsCard.dataset.status = gpsStatus;
     if (!route) {
       setText(gpsTitle, player ? t("gpsIdle") : t("gpsNoPosition"));
@@ -794,9 +809,22 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
       setText(gpsDetail, t(FAILURE_KEYS[route.status]));
     }
 
-    const placeVisible = Boolean(routeLabel) && mapOpen;
+    clearRoute.hidden = !route;
+    const placeVisible = Boolean(route) && mapOpen;
     if (mapPlace.hidden !== !placeVisible) mapPlace.hidden = !placeVisible;
-    setText(mapPlace, routeLabel ? routeLabel[locale] : "");
+    setText(
+      mapPlace,
+      route?.status === "ok"
+        ? [
+            routeLabel?.[locale],
+            formatDistance(route.distanceM, locale),
+            formatDuration(route.durationS, locale),
+            options.externalMinimap ? t("travelKey") : "",
+          ]
+            .filter(Boolean)
+            .join("  ·  ")
+        : (gpsDetail.textContent ?? ""),
+    );
     updateMinimapMeta();
   }
 
@@ -853,7 +881,7 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
     const sx = x ?? width / 2;
     const sy = y ?? height / 2;
     const minScale = fitScale(width, height) * 0.72;
-    const maxScale = fitScale(width, height) * 16;
+    const maxScale = Math.max(2, fitScale(width, height) * 16);
     const nextScale = clamp(viewScale * factor, minScale, maxScale);
     const anchor = screenToWorld(sx, sy, width, height);
     viewCenter = clampCenter({
@@ -882,8 +910,7 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
 
   // ----------------------------------------------------------- painting ---
 
-  function drawNow(): void {
-    if (destroyed) return;
+  function drawMinimap(): void {
     const minimapWidth = Math.max(80, Math.round(minimapCanvas.clientWidth || 180));
     const minimapHeight = Math.max(80, Math.round(minimapCanvas.clientHeight || minimapWidth));
     const minimapCenter = player
@@ -907,7 +934,10 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
       settings: { oneWayArrows: false, labels: settings.labels },
       locale,
     });
-
+  }
+  function drawNow(): void {
+    if (destroyed) return;
+    if (!options.externalMinimap) drawMinimap();
     if (!mapOpen) return;
     const width = Math.round(mapCanvas.clientWidth);
     const height = Math.round(mapCanvas.clientHeight);
@@ -931,7 +961,7 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
   }
 
   function scheduleDraw(): void {
-    if (destroyed || frameHandle !== 0) return;
+    if (destroyed || frameHandle !== 0 || (options.externalMinimap && !mapOpen)) return;
     if (typeof requestAnimationFrame !== "function") {
       drawNow();
       return;
@@ -959,7 +989,14 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
       sheet = null;
       renderSheet();
       requestAnimationFrame(() => {
-        if (!viewInitialized) resetView();
+        if (options.externalMinimap && player && !route) {
+          viewCenter = { ...player.position };
+          viewScale = Math.max(
+            0.16,
+            Math.min(mapCanvas.clientHeight / 1800, mapCanvas.clientWidth / 2800),
+          );
+          viewInitialized = true;
+        } else if (!viewInitialized) resetView();
         mapPanel.focus({ preventScroll: true });
         scheduleDraw();
       });
@@ -1000,6 +1037,9 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
     locale = next;
     settings = { ...settings, locale };
     applyLocale();
+    places
+      .querySelectorAll("button")
+      .forEach((button, index) => setText(button, destinations[index]!.label[locale]));
     renderLegend();
     renderPhone();
     if (sheet) renderSheet();
@@ -1050,6 +1090,9 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
 
   function handleAction(action: string, target: HTMLElement): void {
     switch (action) {
+      case "clear-route":
+        setRoutePlan(null);
+        break;
       case "close-map":
         setMapOpen(false);
         break;
@@ -1092,7 +1135,21 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
       case "plan-destination": {
         const destination = findDestination(target.dataset.id);
         if (destination) {
-          planTo(destination.position, destination.label);
+          const plan = planTo(destination.position, destination.label);
+          if (mapOpen && plan.status === "ok") {
+            const xs = plan.points.map((p) => p.x),
+              zs = plan.points.map((p) => p.z);
+            const left = Math.min(...xs),
+              top = Math.min(...zs),
+              right = Math.max(...xs),
+              bottom = Math.max(...zs);
+            viewCenter = { x: (left + right) / 2, z: (top + bottom) / 2 };
+            viewScale = Math.min(
+              0.6,
+              mapCanvas.clientWidth / (right - left + 500),
+              mapCanvas.clientHeight / (bottom - top + 600),
+            );
+          }
           setPhoneOpen(false);
         }
         break;

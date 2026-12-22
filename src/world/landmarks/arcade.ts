@@ -12,6 +12,7 @@ import type { LandmarkMeshStats } from "./arch";
  * 60 m wing costs a single draw call.
  */
 export interface ArcadeRowOptions {
+  readonly windowGlow?: { value: number };
   /** Facade length in metres. */
   readonly length?: number;
   /** Bay count; defaults to one bay per 4.6 m. */
@@ -32,7 +33,7 @@ export interface BuiltArcadeRow {
   readonly stats: LandmarkMeshStats;
 }
 
-const WALL = "#dfc58c";
+const WALL = "#edbc56";
 const WALL_SHADE = "#c9ad75";
 const TRIM = "#f0e6ce";
 const SHADOW = "#4a4437";
@@ -199,8 +200,20 @@ export function buildArcadeRow(options: ArcadeRowOptions = {}): BuiltArcadeRow {
           y: floorY,
           z: 0.04,
         },
-        SHADOW,
+        (bay + floor) % 3 === 0 ? "#49616b" : "#344758",
       );
+      if (detail === "full") {
+        stone.box(0.058, windowHeight, 0.06, { x: cx, y: floorY, z: 0.16 }, TRIM);
+        stone.box(windowWidth, 0.057, 0.06, { x: cx, y: floorY + 0.15, z: 0.16 }, TRIM);
+        for (const side of [-1, 1])
+          stone.box(
+            0.35,
+            windowHeight,
+            0.09,
+            { x: cx + side * (windowWidth * 0.5 + 0.32), y: floorY, z: 0.065 },
+            "#315950",
+          );
+      }
       stone.box(
         windowWidth + 0.28,
         0.16,
@@ -326,6 +339,22 @@ export function buildArcadeRow(options: ArcadeRowOptions = {}): BuiltArcadeRow {
     roughness: 0.88,
     metalness: 0.04,
   });
+  const glow = options.windowGlow;
+  if (glow) {
+    // The lighter blue panes mark occupied rooms. Stone shading preserves
+    // colour ratios, so the mask survives merging without a second draw.
+    material.onBeforeCompile = (shader) => {
+      shader.uniforms.windowGlow = glow;
+      shader.fragmentShader =
+        "uniform float windowGlow;\n" +
+        shader.fragmentShader.replace(
+          "#include <emissivemap_fragment>",
+          `#include <emissivemap_fragment>
+      float occupied=step(vColor.r*1.6,vColor.b)*step(vColor.b*.75,vColor.g)*step(vColor.g,vColor.b);
+      totalEmissiveRadiance+=occupied*windowGlow*vec3(1.,.51,.19);`,
+        );
+    };
+  }
   if (geometry) {
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = "arcade:carved";

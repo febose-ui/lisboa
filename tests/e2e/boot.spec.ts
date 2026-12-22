@@ -76,3 +76,13 @@ test.describe("boot", () => {
     expect(errors, errors.join("\n")).toEqual([]);
   });
 });
+
+test("can retry startup after the physics module fails to load", async ({ page }) => {
+  await page.route("**/rapier3d/rapier.js*", (route) => route.abort("internetdisconnected"), {
+    times: 1,
+  });
+  await page.goto("/?world=fixture");
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.locator("#game")).toHaveAttribute("data-state", "ready", { timeout: 30000 });
+  await expect(page.locator("#loading")).toBeHidden();
+});

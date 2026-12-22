@@ -1,5 +1,6 @@
 import type { GeoSource, RoadEdge, RoadGraph, RoadNode, Vec2, Vec3 } from "../contracts";
-import { parseRoadGraph } from "../world/roads";
+import { unpackRoadGraph, type PackedRoadGraph } from "../ui/graph-pack";
+import { fetchRoadGraph, type GraphReply } from "../ui/graph-worker";
 import { mountMapUi, type MapUiHandle, type RouteTurnPolicy } from "../ui";
 
 export type MappedTurn = readonly [
@@ -56,25 +57,58 @@ function withMotorRouting(graph: RoadGraph, metadata: RoadMetadata): RoadGraph {
       (!edge.bridge && !edge.id.startsWith("ramp:")) || metadata.gradeCheckedElevatedWays.has(way)
     );
   }
-  const driveNodes = new Set<string>();
-  for (const edge of graph.edges.values()) {
-    if (!motorRoad(edge)) continue;
-    driveNodes.add(edge.from);
-    driveNodes.add(edge.to);
-  }
+  let nodes: ReturnType<typeof createNodeGrid> | undefined;
   return {
     ...graph,
     outgoing: (id) => graph.outgoing(id).filter(motorRoad),
     nearestNode(point, distance = Infinity) {
+      nodes ??= createNodeGrid(graph, motorRoad);
+      return nodes.nearest(point, distance);
+    },
+  };
+}
+
+const CELL = 200;
+
+/** Finds the nearest node a car can use without looking at the whole city. */
+export function createNodeGrid(graph: RoadGraph, usable: (edge: RoadEdge) => boolean) {
+  const cells = new Map<string, RoadNode[]>();
+  const added = new Set<string>();
+  let reach = 0;
+  for (const edge of graph.edges.values()) {
+    if (!usable(edge)) continue;
+    for (const id of [edge.from, edge.to]) {
+      const node = graph.nodes.get(id);
+      if (!node || added.has(id)) continue;
+      added.add(id);
+      const column = Math.floor(node.position.x / CELL);
+      const row = Math.floor(node.position.z / CELL);
+      reach = Math.max(reach, Math.abs(column), Math.abs(row));
+      const key = `${column},${row}`;
+      const cell = cells.get(key);
+      if (cell) cell.push(node);
+      else cells.set(key, [node]);
+    }
+  }
+  return {
+    nearest(point: Vec2, distance = Infinity): RoadNode | undefined {
+      const column = Math.floor(point.x / CELL);
+      const row = Math.floor(point.z / CELL);
+      const rings = reach + Math.max(Math.abs(column), Math.abs(row)) + 1;
       let best: RoadNode | undefined;
-      let bestSquared = distance * distance;
-      for (const id of driveNodes) {
-        const node = graph.nodes.get(id);
-        if (!node) continue;
-        const squared = (point.x - node.position.x) ** 2 + (point.z - node.position.z) ** 2;
-        if (squared <= bestSquared) {
-          best = node;
-          bestSquared = squared;
+      let limit = distance;
+      // Everything in ring n is at least n - 1 cells away.
+      for (let ring = 0; ring <= rings && (ring - 1) * CELL <= limit; ring += 1) {
+        for (let dx = -ring; dx <= ring; dx += 1) {
+          const edgeColumn = Math.abs(dx) === ring;
+          for (let dz = -ring; dz <= ring; dz += edgeColumn ? 1 : Math.max(1, 2 * ring)) {
+            for (const node of cells.get(`${column + dx},${row + dz}`) ?? []) {
+              const away = Math.hypot(point.x - node.position.x, point.z - node.position.z);
+              if (away > limit) continue;
+              best = node;
+              limit = away;
+            }
+          }
         }
       }
       return best;
@@ -82,26 +116,30 @@ function withMotorRouting(graph: RoadGraph, metadata: RoadMetadata): RoadGraph {
   };
 }
 
-async function loadGraph(url: string) {
-  if (typeof DecompressionStream !== "undefined") {
-    const response = await fetch(`${url}.gz`);
-    if (
-      response.ok &&
-      response.body &&
-      !response.headers.get("content-type")?.includes("text/html")
-    ) {
-      // Some static servers, including Vite, label the asset as gzip so the
-      // browser has already decoded it. Other hosts serve it as opaque bytes.
-      const encoded = response.headers.get("content-encoding");
-      const text = encoded
-        ? await response.text()
-        : await new Response(response.body.pipeThrough(new DecompressionStream("gzip"))).text();
-      return parseRoadGraph(text);
+/** Parses the graph in a worker, so the game keeps running while the map loads. */
+async function loadGraph(url: string): Promise<RoadGraph> {
+  const absolute = new URL(url, location.href).href;
+  const packed = await new Promise<PackedRoadGraph>((resolve, reject) => {
+    if (typeof Worker === "undefined") {
+      fetchRoadGraph(absolute).then(resolve, reject);
+      return;
     }
-  }
-  const response = await fetch(url);
-  if (!response.ok) throw new Error("Road map missing");
-  return parseRoadGraph(await response.text());
+    const worker = new Worker(new URL("../ui/graph-worker.ts", import.meta.url), {
+      type: "module",
+      name: "road-graph",
+    });
+    worker.onmessage = ({ data }: MessageEvent<GraphReply>) => {
+      worker.terminate();
+      if (data.packed) resolve(data.packed);
+      else reject(new Error(data.error));
+    };
+    worker.onerror = (event) => {
+      worker.terminate();
+      reject(new Error(event.message || "Road map worker failed"));
+    };
+    worker.postMessage(absolute);
+  });
+  return unpackRoadGraph(packed);
 }
 
 const stops = [
@@ -119,6 +157,7 @@ export function createLisbonRoadMap(
   start: Vec3,
   startHeading: number,
   onPauseChange: (paused: boolean) => void,
+  previewA5: boolean,
 ) {
   let ui: MapUiHandle | undefined;
   let busy = false;
@@ -137,9 +176,14 @@ export function createLisbonRoadMap(
     }
     busy = true;
     button.disabled = true;
+    button.setAttribute("aria-busy", "true");
     button.textContent = "Loading map…";
     try {
-      const graph = withMotorRouting(await loadGraph(graphUrl), metadata);
+      const [roads, { default: water }] = await Promise.all([
+        loadGraph(graphUrl),
+        import("../assets/map-water.json"),
+      ]);
+      const graph = withMotorRouting(roads, metadata);
       const destination = stops[2];
       const recordA5 = (route: MapUiHandle["route"]) => {
         let a5 = 0;
@@ -159,6 +203,17 @@ export function createLisbonRoadMap(
         roadGraph: graph,
         sources,
         locale: "en",
+        theme: "dark",
+        water,
+        labels: [
+          { text: { en: "River Tagus", "pt-PT": "Rio Tejo" }, position: { x: -900, z: 900 } },
+          ...stops.map(({ name, position }) => ({ text: name, position })),
+          { text: "Baixa", position: { x: -94, z: -284 } },
+          { text: "Alfama", position: { x: 533, z: -524 } },
+          { text: "Bica", position: { x: -811, z: -350 } },
+          { text: "Praça do Comércio", position: { x: 0, z: 0 } },
+          { text: "Montes Claros", position: { x: -5690, z: -1090 } },
+        ],
         className: "lisboa-live-map",
         player: { position, heading },
         clockHours: hours,
@@ -167,11 +222,14 @@ export function createLisbonRoadMap(
           label: { en: name, "pt-PT": name },
           position,
         })),
-        defaultRoute: {
-          start: position,
-          end: destination.position,
-          label: { en: destination.name, "pt-PT": destination.name },
-        },
+        externalMinimap: true,
+        defaultRoute: previewA5
+          ? {
+              start: position,
+              end: destination.position,
+              label: { en: destination.name, "pt-PT": destination.name },
+            }
+          : undefined,
         maxSnapDistanceM: 120,
         turnPolicy: metadata.turns.length ? turnPolicy(metadata.turns) : undefined,
         onPauseChange,
@@ -186,6 +244,7 @@ export function createLisbonRoadMap(
     } finally {
       busy = false;
       button.disabled = false;
+      button.removeAttribute("aria-busy");
     }
   };
   button.addEventListener("click", () => {
@@ -203,9 +262,14 @@ export function createLisbonRoadMap(
   });
 
   return {
+    get route() {
+      return ui?.route;
+    },
+    get northUp() {
+      return ui?.settings.minimap === "north";
+    },
     get keyboardOwned() {
       return (
-        busy ||
         Boolean(ui?.isPaused()) ||
         Boolean(ui?.element.querySelector("[role=dialog]:not([hidden], [hidden] *)"))
       );

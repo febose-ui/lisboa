@@ -55,9 +55,13 @@ export interface MapDiagnostics {
   readonly route: { readonly points: number; readonly distanceM: number } | null;
 }
 
+/** One water area: the shore first, then islands, as flat [x, z, …] metres. */
+export type MapWater = readonly (readonly number[])[];
+
 export interface MapUiOptionsPoints {
   /** Only used by the demo and tests; the real UI receives the manifest graph. */
   readonly bounds?: BoundsXZ;
   readonly labels?: readonly MapLabel[];
+  readonly water?: readonly MapWater[];
   readonly pois?: readonly GeoPoint[];
 }

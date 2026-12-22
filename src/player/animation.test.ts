@@ -131,6 +131,7 @@ describe("LocomotionAnimator", () => {
       sliding: false,
       climbing: false,
       landed: true,
+      slope: 0,
     });
   });
 });

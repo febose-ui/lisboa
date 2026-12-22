@@ -87,7 +87,13 @@ export class PlayerInputMapper {
   private paused = false;
 
   constructor(mapping: Partial<InputMapping> = {}) {
-    this.mapping = { ...DEFAULT_INPUT_MAPPING, ...mapping };
+    // Callers forward optional settings, so an explicit undefined means default.
+    this.mapping = {
+      sensitivity: mapping.sensitivity ?? DEFAULT_INPUT_MAPPING.sensitivity,
+      gamepadLookRate: mapping.gamepadLookRate ?? DEFAULT_INPUT_MAPPING.gamepadLookRate,
+      deadzone: mapping.deadzone ?? DEFAULT_INPUT_MAPPING.deadzone,
+      invertLookY: mapping.invertLookY ?? DEFAULT_INPUT_MAPPING.invertLookY,
+    };
   }
 
   get isPaused(): boolean {
@@ -328,6 +334,12 @@ export class PlayerInputSource {
       if (!event.repeat && (this.managesPause?.() ?? true)) this.togglePause();
       return;
     }
+    // Browser shortcuts such as Cmd+S are not moves, and macOS never reports the
+    // release of a key pressed with Cmd, which would leave the player walking.
+    if (event.metaKey || event.ctrlKey) {
+      if (event.metaKey) this.mapper.clearHeld();
+      return;
+    }
     if (this.pausedValue) return;
     if (event.code === "Space" || event.code.startsWith("Arrow")) {
       event.preventDefault();
@@ -361,6 +373,8 @@ export class PlayerInputSource {
 
   private readonly handleMouseDown = (event: MouseEvent): void => {
     if (event.button !== 0 || this.pausedValue) return;
+    // Presses on HUD panels belong to the panel, not to the camera.
+    if (event.target instanceof Node && !this.element.contains(event.target)) return;
     this.dragging = true;
     if (this.pointerLockEnabled && !this.isPointerLocked) this.requestPointerLock();
   };

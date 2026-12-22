@@ -1,6 +1,6 @@
 # LISBOA
 
-An original open-world game set in a real-data recreation of Lisbon, Monsanto and Alfragide. The Lisbon preview starts at Praça do Comércio with pedestrians on nearby walkways. Walk with WASD, hold Shift to run, press Space to jump and drag the view to look around. Press E beside the hatchback to enter. Drive with WASD, brake with Space and press E again to exit. Open Missions to start a brief or save and load progress in this browser. Press V to switch between street and city view. Use Time of day and Weather to see how light changes over the Tagus. Choose **Enable sound** for street and river ambience. Choose **Radio off** to turn on Rádio Vaga 98.6. While driving, press H for the horn, L to cycle the headlights (auto, on, off), hold X to look behind and press B to right the car. Press M for the map, click a street to set a waypoint, then press T to travel there; the hatchback comes with you. Use **Graphics** to choose Cinematic (ambient occlusion, bloom, grading), Balanced or Fast. Software renderers start on Fast.
+An original open-world game set in a real-data recreation of Lisbon, Monsanto and Alfragide. With local city data installed, the game opens on Rua Augusta looking towards the arch. Use `/?world=lisbon&spot=plaza` for Praça do Comércio or `/?world=fixture` for the training ground. Without a local build the root URL falls back to the training ground. Walk with WASD, hold Shift to run, press Space to jump and drag the view to look around. Press E beside the hatchback to enter. Drive with WASD, brake with Space and press E again to exit. Use the flag to start a mission or save and load progress in this browser. The gold flag on the minimap points to the objective. A turquoise car marks your parked hatchback when you move away. Press V to switch between street and city view. Open the sliders menu for Time of day and Weather to see how light changes over the Tagus. Choose **Enable sound** for street and river ambience. Choose **Radio off** to turn on Rádio Vaga 98.6. While driving, press H for the horn, L to cycle the headlights (auto, on, off), hold X to look behind and press B to right the car. Press M or click the minimap, pick a destination or click a street, then press T to travel with your car. Press F2 to hide or restore the HUD. On a phone or tablet, walk or steer with the stick on the left, drag the scene to look and tap the actions on the right. Use **Graphics** to choose Cinematic (ambient occlusion, bloom, grading), Balanced or Fast. Software renderers start on Fast.
 
 ```sh
 npm ci
@@ -18,6 +18,9 @@ node tools/osm/road-fidelity-cli.mjs \
   --out .cache/lisbon/road-fidelity.json
 node tools/chunks/run.mjs --input .cache/lisbon/normalized-world.json --bridge-clearance 0 --output public/lisbon
 node scripts/build-lisbon-bare-earth.mjs   # GLO-30 surface → bare-earth estimate; --restore undoes it
+node scripts/build-lisbon-cut-buildings.mjs   # whole outlines of buildings cut by tile lines
+node scripts/build-lisbon-cut-streets.mjs   # street pieces for junctions on tile lines
+node scripts/build-lisbon-tile-margins.mjs   # what stands just outside each tile, for the ground colour
 node scripts/build-lisbon-transit.mjs
 node scripts/build-lisbon-plaza.mjs
 node scripts/build-lisbon-street-inventory.mjs
@@ -28,13 +31,13 @@ node scripts/compress-lisbon-map.mjs \
 npm run dev
 ```
 
-Open `http://localhost:5173/?world=lisbon`. Run `npm run smoke -- --lisbon` with the dev server stopped, or point the smoke test at a running local preview via `LISBOA_SMOKE_ORIGIN=http://127.0.0.1:5173`. Generated files under `public/lisbon` are local data products. The map uses OpenStreetMap roads and footprints and Copernicus GLO-30 elevation. The facades, roof finishes, sky and river shading are original procedural previews. See [geodata sources and terms](tools/osm/README.md).
+Open `http://localhost:5173/?world=lisbon`. Run `npm run smoke -- --lisbon` to start a separate test server, or point the smoke test at a running local preview via `LISBOA_SMOKE_ORIGIN=http://127.0.0.1:5173`. Generated files under `public/lisbon` are local data products. After rebuilding them, run `node tools/chunks/map-water.mjs` to refresh the river drawn on the road map. The map uses OpenStreetMap roads and footprints and Copernicus GLO-30 elevation. The facades, roof finishes, sky and river shading are original procedural previews. See [geodata sources and terms](tools/osm/README.md).
 
 Open `http://localhost:5173/?world=lisbon&spot=bica` to start at Largo do Calhariz. Press F beside the funicular to board and F at the next open stop to get off. The simulated ride uses the mapped outdoor track to the lower station portal and samples city terrain for height. `npm run smoke -- --bica` exercises boarding, the ride and arrival at the lower stop. [OpenStreetMap track](https://www.openstreetmap.org/way/1378977865)
 
 Visit the landmarks and forest with `?world=lisbon&spot=arch`, `?world=lisbon&spot=alfama`, `?world=lisbon&spot=belem` or `?world=lisbon&spot=monsanto`. The Rua Augusta model has a walk-through arch. Praça do Comércio uses its mapped paving boundary. Building facades and window lighting are original procedural details over OSM geometry.
 
-Select **City view** at Portas do Sol or Rua Augusta to see the pitched roofs. Supported OSM roof tags set shape, height and orientation where available. Simple buildings with missing roof tags get a procedural profile. Courtyards, seam-clipped buildings and unsupported shapes retain flat caps. [Buildings guide](src/world/buildings/README.md)
+Select **City view** at Portas do Sol or Rua Augusta to see the pitched roofs. Supported OSM roof tags set shape, height and orientation where available. Buildings with missing roof tags get a procedural profile: gables or hips on rectangles, hipped roofs on courtyard blocks and other irregular plans. Large halls, tall irregular blocks and domes stay flat. [Buildings guide](src/world/buildings/README.md)
 
 The street inventory builder caches the original municipal responses and writes matching 250 m tiles. Use `--offline` to rebuild from the cache. Trees and supported freestanding lamps retain their mapped coordinates. The renderer uses simplified species models, lamp heights and orientations, and limits the number of instances per tile by distance. [Lisbon tree inventory](https://dados.cm-lisboa.pt/en/dataset/arvoredo) · [Lisbon lamp inventory](https://dados.cm-lisboa.pt/dataset/candeeiros-de-iluminacao-publica)
 
@@ -42,7 +45,7 @@ The street inventory builder caches the original municipal responses and writes 
 
 Open `/?world=lisbon&spot=alfragide` and choose **Map** to see a driving route to Rossio via the A5. The map loads the compressed graph when opened. `/?world=lisbon&spot=a5-bridge` starts near a tested eastbound overpass. Press E to enter the hatchback and W to drive across.
 
-Run the capture command with `--offline --json` to verify the cached snapshot and print its checksum and OSM timestamp. Use `--import path/to/controls.json` to register a saved Overpass response before rebuilding from it. The preview uses mapped dimensions, directional lane tags, traffic-signal locations and supported single-node turn rules. Bridge grades use estimated profiles. Signal phases, multi-way and conditional turn restrictions, and tunnels remain open. [Capture guide](tools/osm/road-fidelity-capture.md) · [Road-fidelity source guide](tools/osm/road-fidelity.md)
+Run the capture command with `--offline --json` to verify the cached snapshot and print its checksum and OSM timestamp. Use `--import path/to/controls.json` to register a saved Overpass response before rebuilding from it. The preview uses mapped dimensions, directional lane tags, traffic-signal locations and supported single-node turn rules. Bridge grades use estimated profiles. Signals run estimated phases that traffic obeys. Multi-way and conditional turn restrictions, and tunnels remain open. [Capture guide](tools/osm/road-fidelity-capture.md) · [Road-fidelity source guide](tools/osm/road-fidelity.md)
 
 Run `node scripts/check-lisbon-roads.mjs` against the running preview to verify routing and a physical A5 crossing. `node scripts/audit-lisbon-road-centre-lines.mjs --normalized path/to/normalized-world.json` checks the generated graph against the raw OSM cache and your matching normalized dataset.
 
@@ -57,7 +60,7 @@ npx playwright install chromium
 npm run smoke
 ```
 
-The smoke check starts its own Vite server and runs Chromium headlessly for 30 seconds. See [SPEC.md](SPEC.md) for milestones, [STATUS.md](STATUS.md) for the current build state, [DECISIONS.md](DECISIONS.md) for shared decisions and [ASSETS.md](ASSETS.md) for source credits.
+The smoke check starts an isolated Vite server on an available port and runs Chromium headlessly for 30 seconds. On macOS it requests Metal. Add `-- --software` to use the software renderer. See [SPEC.md](SPEC.md) for milestones, [STATUS.md](STATUS.md) for the current build state, [DECISIONS.md](DECISIONS.md) for shared decisions and [ASSETS.md](ASSETS.md) for source credits.
 
 ## Streamed terrain preview
 
@@ -75,3 +78,11 @@ With Vite running, open `http://localhost:5173/demo/terrain.html` to view the Mo
 ## QA and performance
 
 Run `npm run test:e2e` for boot, walk and drive checks. Run `npm run perf:budget` for the cold-start and fixture drive report or `npm run perf:topdown -- --self-test` to check the offline comparison pipeline. See [the performance tools guide](tools/perf/README.md) for report locations and real-world inputs.
+
+### Cars and police
+
+Press **E** beside any car, bus or motorbike going under 14 km/h to take it. Stand in front of one to make it stop. Taking an occupied vehicle, or ramming others, earns wanted stars and brings patrol cars; police cars show on the minimap. Stay out of their sight to lose them. Stopping beside a patrol car means arrest and a fine. Fast travel is off while you are wanted.
+
+### Leash ball
+
+On foot, press **G** to bring out the ball or stow it. Face the direction you want to send it and press **K** to kick. The meter fills as the cord extends and turns orange near its four-metre limit. Pressing **K** while the ball is returning reels it within reach before the next kick. The ball rebounds and follows you. Press **R** to reel it back early. Entering the car, boarding Bica or travelling to a waypoint stows the ball.

@@ -1,7 +1,7 @@
 import type { BoundsXZ, GeoPoint, RoadClass, RoadEdge, RoadGraph, Vec2 } from "../contracts";
 import type { RoutePlan } from "./route";
 import type { Locale } from "./strings";
-import type { MapLabel, MapThemeName } from "./types";
+import type { MapLabel, MapThemeName, MapWater } from "./types";
 
 /**
  * Canvas 2D road-map painter for the W13 full map, minimap and the optional
@@ -12,6 +12,7 @@ import type { MapLabel, MapThemeName } from "./types";
 export interface MapTheme {
   readonly name: MapThemeName;
   readonly background: string;
+  readonly water: string;
   readonly grid: string;
   readonly casing: string;
   readonly fill: Readonly<Record<RoadClass, string>>;
@@ -30,6 +31,7 @@ export const MAP_THEMES: Readonly<Record<MapThemeName, MapTheme>> = {
   light: {
     name: "light",
     background: "#efe6d2",
+    water: "#a9cbd3",
     grid: "rgba(90, 78, 56, 0.12)",
     casing: "#b9a98c",
     fill: {
@@ -57,21 +59,22 @@ export const MAP_THEMES: Readonly<Record<MapThemeName, MapTheme>> = {
   },
   dark: {
     name: "dark",
-    background: "#101d1b",
-    grid: "rgba(220, 232, 214, 0.08)",
-    casing: "#08100f",
+    background: "#17303d",
+    water: "#1f6076",
+    grid: "rgba(220, 232, 240, 0.055)",
+    casing: "#0d1f2a",
     fill: {
-      motorway: "#b4762c",
-      trunk: "#9d6b32",
-      primary: "#7f6b45",
-      secondary: "#55645c",
-      tertiary: "#45534d",
-      residential: "#3a4842",
-      unclassified: "#34423c",
-      service: "#2b3833",
-      living_street: "#323f39",
-      pedestrian: "#283530",
-      path: "#22302b",
+      motorway: "#f0a24e",
+      trunk: "#e3a157",
+      primary: "#d3a869",
+      secondary: "#a9b3b1",
+      tertiary: "#8a9a9f",
+      residential: "#6c818b",
+      unclassified: "#5c717c",
+      service: "#4b626e",
+      living_street: "#5c717c",
+      pedestrian: "#55707a",
+      path: "#40596a",
     },
     route: "#f08a5d",
     routeCasing: "#1b2a26",
@@ -135,6 +138,7 @@ export interface MapFrame {
 
 export interface MapPainterOptions {
   readonly labels?: readonly MapLabel[];
+  readonly water?: readonly MapWater[];
   readonly pois?: readonly GeoPoint[];
 }
 
@@ -161,25 +165,22 @@ function edgeBounds(edge: RoadEdge): BoundsXZ {
   return { minX, minZ, maxX, maxZ };
 }
 
-function mergeBounds(a: BoundsXZ | null, b: BoundsXZ): BoundsXZ {
-  if (!a) return b;
-  return {
-    minX: Math.min(a.minX, b.minX),
-    minZ: Math.min(a.minZ, b.minZ),
-    maxX: Math.max(a.maxX, b.maxX),
-    maxZ: Math.max(a.maxZ, b.maxZ),
-  };
-}
-
 /** Bucket edges into 250 m cells so a zoomed minimap only visits nearby roads. */
 class RoadIndex {
   readonly #cells = new Map<string, string[]>();
   readonly #edges = new Map<string, RoadEdge>();
+  /** Extent of every road, or null for an empty graph. */
+  readonly bounds: BoundsXZ | null;
 
   constructor(edges: Iterable<RoadEdge>) {
+    const all = { minX: Infinity, minZ: Infinity, maxX: -Infinity, maxZ: -Infinity };
     for (const edge of edges) {
       this.#edges.set(edge.id, edge);
       const bounds = edgeBounds(edge);
+      all.minX = Math.min(all.minX, bounds.minX);
+      all.minZ = Math.min(all.minZ, bounds.minZ);
+      all.maxX = Math.max(all.maxX, bounds.maxX);
+      all.maxZ = Math.max(all.maxZ, bounds.maxZ);
       const minCellX = Math.floor(bounds.minX / CELL_SIZE);
       const maxCellX = Math.floor(bounds.maxX / CELL_SIZE);
       const minCellZ = Math.floor(bounds.minZ / CELL_SIZE);
@@ -193,6 +194,7 @@ class RoadIndex {
         }
       }
     }
+    this.bounds = this.#edges.size > 0 ? all : null;
   }
 
   query(bounds: BoundsXZ): RoadEdge[] {
@@ -215,10 +217,6 @@ class RoadIndex {
       }
     }
     return result;
-  }
-
-  all(): RoadEdge[] {
-    return [...this.#edges.values()];
   }
 }
 
@@ -303,9 +301,22 @@ function visibleWorldBounds(frame: MapFrame): BoundsXZ {
   };
 }
 
-function pathForEdge(edge: RoadEdge, projection: Projection): Path2D | null {
-  if (edge.points.length === 0) return null;
-  const path = new Path2D();
+function waterBounds(rings: MapWater): BoundsXZ {
+  const bounds = { minX: Infinity, minZ: Infinity, maxX: -Infinity, maxZ: -Infinity };
+  const shore = rings[0] ?? [];
+  for (let index = 0; index + 1 < shore.length; index += 2) {
+    const x = shore[index] ?? 0;
+    const z = shore[index + 1] ?? 0;
+    bounds.minX = Math.min(bounds.minX, x);
+    bounds.maxX = Math.max(bounds.maxX, x);
+    bounds.minZ = Math.min(bounds.minZ, z);
+    bounds.maxZ = Math.max(bounds.maxZ, z);
+  }
+  return bounds;
+}
+
+function appendEdge(path: Path2D, edge: RoadEdge, projection: Projection) {
+  if (edge.points.length === 0) return;
   const first = projection.toScreen(edge.points[0] ?? { x: 0, z: 0 });
   path.moveTo(first.x, first.y);
   for (let index = 1; index < edge.points.length; index += 1) {
@@ -314,7 +325,6 @@ function pathForEdge(edge: RoadEdge, projection: Projection): Path2D | null {
     const projected = projection.toScreen(point);
     path.lineTo(projected.x, projected.y);
   }
-  return path;
 }
 
 function drawOneWayArrows(
@@ -365,23 +375,15 @@ export class MapPainter {
   readonly bounds: BoundsXZ;
   readonly #index: RoadIndex;
   readonly #labels: readonly MapLabel[];
+  readonly #water: readonly { readonly rings: MapWater; readonly bounds: BoundsXZ }[];
   readonly #pois: readonly GeoPoint[];
 
   constructor(graph: RoadGraph, options: MapPainterOptions = {}) {
     this.#index = new RoadIndex(graph.edges.values());
     this.#labels = options.labels ?? [];
+    this.#water = (options.water ?? []).map((rings) => ({ rings, bounds: waterBounds(rings) }));
     this.#pois = options.pois ?? [];
-    let bounds: BoundsXZ | null = null;
-    for (const edge of this.#index.all()) bounds = mergeBounds(bounds, edgeBounds(edge));
-    for (const node of graph.nodes.values()) {
-      bounds = mergeBounds(bounds, {
-        minX: node.position.x,
-        minZ: node.position.z,
-        maxX: node.position.x,
-        maxZ: node.position.z,
-      });
-    }
-    this.bounds = bounds ?? { minX: 0, minZ: 0, maxX: 100, maxZ: 100 };
+    this.bounds = this.#index.bounds ?? { minX: 0, minZ: 0, maxX: 100, maxZ: 100 };
   }
 
   draw(canvas: HTMLCanvasElement, frame: MapFrame): void {
@@ -442,6 +444,7 @@ export class MapPainter {
 
     const projection = createProjection(frame);
     const visible = this.#index.query(visibleWorldBounds(frame));
+    if (!frame.capture) this.drawWater(context, frame, projection);
     if (frame.showGrid && !frame.capture) this.drawGrid(context, frame, projection);
     this.drawRoads(context, visible, projection, frame);
     if (frame.route)
@@ -449,6 +452,38 @@ export class MapPainter {
     if (frame.settings.labels) this.drawLabels(context, frame, projection);
     if (frame.player) this.drawPlayer(context, frame, projection);
     if (frame.mode === "minimap") this.drawNorth(context, frame);
+  }
+
+  private drawWater(
+    context: CanvasRenderingContext2D,
+    frame: MapFrame,
+    projection: Projection,
+  ): void {
+    const view = visibleWorldBounds(frame);
+    context.fillStyle = frame.theme.water;
+    // Areas are cut at tile edges; a hairline closes the seams between them.
+    context.strokeStyle = frame.theme.water;
+    context.lineWidth = 1;
+    for (const { rings, bounds } of this.#water) {
+      if (
+        bounds.maxX < view.minX ||
+        bounds.minX > view.maxX ||
+        bounds.maxZ < view.minZ ||
+        bounds.minZ > view.maxZ
+      )
+        continue;
+      context.beginPath();
+      for (const ring of rings) {
+        for (let index = 0; index + 1 < ring.length; index += 2) {
+          const point = projection.toScreen({ x: ring[index] ?? 0, z: ring[index + 1] ?? 0 });
+          if (index === 0) context.moveTo(point.x, point.y);
+          else context.lineTo(point.x, point.y);
+        }
+        context.closePath();
+      }
+      context.fill("evenodd");
+      context.stroke();
+    }
   }
 
   private drawGrid(
@@ -484,19 +519,25 @@ export class MapPainter {
     projection: Projection,
     frame: MapFrame,
   ): void {
-    const byClass = new Map<RoadClass, Path2D[]>();
+    // Batch the city into one path per class. At city scale minor paths
+    // are narrower than a pixel and would obscure the street network.
+    const overview = frame.mode === "full" && !frame.capture;
+    const weight = overview ? Math.min(1, Math.max(0.26, Math.sqrt(frame.scale * 1.6))) : 1;
+    const byClass = new Map<RoadClass, Path2D>();
     for (const edge of edges) {
-      const path = pathForEdge(edge, projection);
-      if (!path) continue;
-      const list = byClass.get(edge.class);
-      if (list) list.push(path);
-      else byClass.set(edge.class, [path]);
+      if (overview && frame.scale < 0.13 && CLASS_WIDTH_PX[edge.class] < 2) continue;
+      let path = byClass.get(edge.class);
+      if (!path) {
+        path = new Path2D();
+        byClass.set(edge.class, path);
+      }
+      appendEdge(path, edge, projection);
     }
 
     const widthFor = (roadClass: RoadClass): number => {
       const base = CLASS_WIDTH_PX[roadClass] ?? 2;
       if (frame.mode === "minimap") return Math.max(1, base * 0.8);
-      return base;
+      return base * weight;
     };
 
     context.lineCap = "round";
@@ -507,8 +548,8 @@ export class MapPainter {
     for (const roadClass of DRAW_ORDER) {
       const paths = byClass.get(roadClass);
       if (!paths) continue;
-      context.lineWidth = widthFor(roadClass) + (frame.mode === "minimap" ? 1.6 : 2.2);
-      for (const path of paths) context.stroke(path);
+      context.lineWidth = widthFor(roadClass) + (frame.mode === "minimap" ? 1.6 : 2.2 * weight);
+      context.stroke(paths);
     }
 
     for (const roadClass of DRAW_ORDER) {
@@ -516,10 +557,15 @@ export class MapPainter {
       if (!paths) continue;
       context.strokeStyle = frame.theme.fill[roadClass];
       context.lineWidth = widthFor(roadClass);
-      for (const path of paths) context.stroke(path);
+      context.stroke(paths);
     }
 
-    if (frame.settings.oneWayArrows && frame.mode === "full" && !frame.capture) {
+    if (
+      frame.settings.oneWayArrows &&
+      frame.mode === "full" &&
+      !frame.capture &&
+      frame.scale > 0.28
+    ) {
       context.strokeStyle = frame.theme.textMuted;
       context.lineWidth = 1.2;
       for (const edge of edges) {
@@ -592,10 +638,12 @@ export class MapPainter {
     context.textBaseline = "middle";
     context.lineJoin = "round";
 
+    const placed: { x: number; y: number; width: number }[] = [];
+    if (!frame.capture) context.font = "600 12px system-ui";
     let drawn = 0;
     for (const label of this.#labels) {
       if (drawn >= 24) break;
-      const screen = projection.toScreen(label.position);
+      const screen = { ...projection.toScreen(label.position) };
       if (
         screen.x < -40 ||
         screen.y < -20 ||
@@ -605,7 +653,19 @@ export class MapPainter {
         continue;
       }
       const text = labelText(label)[frame.locale === "en" ? "en" : "pt-PT"];
-      context.lineWidth = 3;
+      if (!frame.capture) {
+        const width = context.measureText(text).width;
+        screen.y -= 18;
+        if (
+          placed.some(
+            (p) =>
+              Math.abs(p.y - screen.y) < 16 && Math.abs(p.x - screen.x) < (p.width + width) / 2 + 7,
+          )
+        )
+          continue;
+        placed.push({ ...screen, width });
+      }
+      context.lineWidth = frame.capture ? 3 : 4;
       context.strokeStyle = frame.theme.labelHalo;
       context.strokeText(text, screen.x, screen.y);
       context.fillStyle = label.kind === "district" ? frame.theme.textMuted : frame.theme.text;
@@ -644,6 +704,15 @@ export class MapPainter {
     context.translate(screen.x, screen.y);
     context.rotate(angle);
 
+    if (frame.mode === "full") {
+      context.fillStyle = frame.theme.playerInk;
+      context.beginPath();
+      context.arc(0, 0, 12, 0, Math.PI * 2);
+      context.fill();
+      context.strokeStyle = frame.theme.player;
+      context.lineWidth = 2;
+      context.stroke();
+    }
     // Heading cone.
     context.beginPath();
     context.moveTo(0, -2);

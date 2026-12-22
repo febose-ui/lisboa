@@ -476,7 +476,7 @@ describe("pitched roof planner", () => {
 });
 
 describe("pitched roofs in chunk massing", () => {
-  it("ships a roof-study fixture with shapes and flat fallbacks", () => {
+  it("ships a roof-study fixture with simple, irregular and flat roofs", () => {
     const fixture = loadBuildingsFixture("roof-study");
     const material = createBuildingMassingMaterial();
     const result = buildBuildingsGroup(fixture.chunks, material, {
@@ -485,7 +485,7 @@ describe("pitched roofs in chunk massing", () => {
     });
     expect(result.totals.accepted).toBe(11);
     expect(result.totals.rejected).toBe(0);
-    expect(result.totals.pitchedRoofs).toBe(7);
+    expect(result.totals.pitchedRoofs).toBe(10); // three of them irregular plans
     expect(result.totals.roofGableTriangles).toBe(10); // three gables plus the skillion fills
     expect(result.totals.drawCalls).toBe(1);
     disposeBuildingsGroup(result.group);
@@ -562,7 +562,7 @@ describe("pitched roofs in chunk massing", () => {
     geometry.dispose();
   });
 
-  it("keeps flat roofs on seam-clipped, courtyard and concave footprints", () => {
+  it("hips courtyard and concave plans, and keeps a cut building flat without its outline", () => {
     const seam = rectArea(
       "seam",
       { building: "yes", height: "18", "roof:shape": "gabled" },
@@ -609,14 +609,12 @@ describe("pitched roofs in chunk massing", () => {
     const chunk = makeChunk([seam, courtyard, lShape]);
     const { stats, geometry } = buildChunkBuildingGeometry(chunk, { pitchedRoofs: true });
     expect(stats.accepted).toBe(3);
-    expect(stats.pitchedRoofs).toBe(0);
+    expect(stats.pitchedRoofs).toBe(2);
     expect(stats.roofGableTriangles).toBe(0);
     expect(stats.seamEdgesSkipped).toBeGreaterThan(0);
+    // The part on the tile edge is the only level roof left.
     for (const triangle of trianglesOf(geometry)) {
-      if (triangle.normal.y > 0.99) {
-        expect(triangle.a.y).toBeCloseTo(triangle.b.y, 9);
-        expect(triangle.a.y).toBeCloseTo(triangle.c.y, 9);
-      }
+      if (triangle.normal.y > 0.99) expect(triangle.a.x).toBeGreaterThanOrEqual(200);
     }
     geometry.dispose();
   });

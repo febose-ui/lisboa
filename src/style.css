@@ -1,7 +1,7 @@
 :root {
   font-family: system-ui, sans-serif;
   color: #fff3d9;
-  background: #e7d6bc;
+  background: #102633;
   color-scheme: dark;
 }
 
@@ -21,157 +21,324 @@ body {
   height: 100%;
 }
 
+:root {
+  --ink: #11242ded;
+  --paper: #fff3d9;
+  --line: #fff5de29;
+  --gold: #ffbf7c;
+}
 .hud,
+.hud-secondary,
 .controls,
-.loading {
+.loading,
+#speed {
   position: absolute;
   z-index: 1;
-  background: #142a29;
+  font-size: 12px;
 }
-
+.hud,
+.controls,
+.loading,
+#speed,
+.hud-secondary,
+.tray,
+#radio-program,
+.credits[open] {
+  background: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 4px 16px #0e1e2e29;
+  color: var(--paper);
+}
+.hud,
+.hud-secondary {
+  top: 18px;
+}
 .hud {
-  top: clamp(0.75rem, 3vw, 2rem);
-  left: clamp(0.75rem, 3vw, 2rem);
-  padding: 1rem 1.25rem;
-  border-left: 3px solid #e39b6c;
+  left: 18px;
+  padding: 11px 15px;
 }
-
-.hud h1 {
-  margin: 0;
-  font:
-    500 2.75rem / 1 Georgia,
-    serif;
-  letter-spacing: 0.08em;
-}
-
-.location {
+.city-title,
+.hud-secondary,
+#sound-controls:not([hidden]),
+.controls {
   display: flex;
-  gap: 1.25rem;
-  margin-top: 0.6rem;
-  font-size: 0.75rem;
-  color: #f3d9b7;
+  align-items: center;
+  gap: 8px;
 }
-
+.city-title {
+  gap: 12px;
+}
+.hud h1 {
+  margin: 0 0 2px;
+  font:
+    700 18px/1 Georgia,
+    serif;
+  letter-spacing: 0.18em;
+}
+.location {
+  font-size: 11px;
+  color: #e5e5dc;
+}
 #time {
+  margin-left: 4px;
+  padding-left: 16px;
+  border-left: 1px solid var(--line);
+  color: var(--gold);
+  font:
+    600 16px ui-monospace,
+    monospace;
   font-variant-numeric: tabular-nums;
 }
 
-#view-mode,
-#time-mode,
-#weather-mode {
-  margin-top: 0.8rem;
-  padding: 0.35rem 0.65rem;
-  border: 1px solid #e39b6c;
-  background: #142a29;
-  color: inherit;
-  font: inherit;
-  font-size: 0.75rem;
-  cursor: pointer;
-}
-
 .hud-secondary {
+  right: 18px;
+  gap: 3px;
+  padding: 6px;
+  z-index: 3;
+}
+#sound-controls:not([hidden]) {
+  gap: 3px;
+}
+#radio-program:empty {
+  display: none;
+}
+#radio-program {
   position: absolute;
-  z-index: 1;
-  top: 0.9rem;
-  right: 0.9rem;
-  display: grid;
-  justify-items: end;
-  gap: 0.5rem;
-  max-width: min(45ch, 43vw);
+  top: calc(100% + 8px);
+  right: 0;
+  width: max-content;
+  max-width: 80vw;
+  padding: 9px 14px;
+  z-index: -1;
 }
-
+.tray {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  padding: 16px;
+  width: min(264px, calc(100vw - 54px));
+  max-height: calc(100dvh - 135px);
+  overflow: auto;
+  background: #102633fa;
+}
+.tray h2 {
+  font:
+    bold 18px Georgia,
+    serif;
+  margin: 0 0 10px;
+}
+.tray label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 8px 0;
+}
+.tray label:has([hidden]) {
+  display: none;
+}
+.tray label select {
+  width: 55%;
+}
+#clean-view {
+  width: 100%;
+  margin-top: 6px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+#clean-view kbd {
+  color: var(--gold);
+}
 .credits {
-  padding: 0.45rem 0.6rem;
-  border-radius: 0.3rem;
-  background: #142a29d9;
-  font-size: 0.65rem;
-  line-height: 1.4;
+  position: absolute;
+  left: 18px;
+  bottom: 9px;
+  font-size: 10px;
+  line-height: 1.55;
+  z-index: 2;
+  color: white;
+  text-shadow:
+    0 1px 3px #000,
+    0 0 4px #000;
 }
-
+.credits summary {
+  cursor: pointer;
+  background: #102633a8;
+  border-radius: 4px;
+  padding: 2px 6px;
+}
+.credits[open] {
+  z-index: 42;
+  padding: 10px;
+  max-width: 80vw;
+}
 .credits a {
   display: block;
   color: inherit;
+  padding: 3px;
 }
-
-.credits summary {
+:is(.hud, .hud-secondary) :is(button, select) {
+  appearance: none;
   cursor: pointer;
+  border: 1px solid var(--line);
+  background: #ffffff0d;
+  color: inherit;
+  border-radius: 6px;
+  padding: 6px 8px;
+  font:
+    550 11px/1.2 system-ui,
+    sans-serif;
+}
+:is(.hud, .hud-secondary) select {
+  padding-right: 19px;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--gold) 50%),
+    linear-gradient(135deg, var(--gold) 50%, transparent 50%);
+  background-repeat: no-repeat;
+  background-size: 4px 4px;
+  background-position:
+    calc(100% - 10px) 52%,
+    calc(100% - 6px) 52%;
+}
+:is(.hud, .hud-secondary) option {
+  background: #142934;
+}
+:is(.hud, .hud-secondary) :is(button, select):hover {
+  background-color: #ffffff21;
+}
+:is(.hud, .hud-secondary) :focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+:is(.hud, .hud-secondary) button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+:is(.hud, .hud-secondary) button[aria-pressed="true"] {
+  color: var(--gold);
+  border-color: #ffbf7c70;
+}
+#mission-panel :is(button, select) {
+  max-width: 100%;
+  margin-top: 6px;
+}
+#mission-status:not(:empty) {
+  display: block;
+  margin-top: 8px;
+  line-height: 1.4;
 }
 
-.credits[open] summary {
-  margin-bottom: 0.35rem;
+.hud-secondary :is(summary, button:not(.tray button)) {
+  font-size: 0;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  list-style: none;
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+  width: 39px;
+  height: 39px;
+  padding: 0;
 }
-
-.controls,
-.loading {
-  padding: 0.65rem 0.9rem;
-  margin: 0;
-  font-size: 0.8rem;
+.hud-secondary [hidden] {
+  display: none !important;
 }
-
+.hud-secondary summary::-webkit-details-marker {
+  display: none;
+}
+.hud-secondary :is(summary, button:not(.tray button))::before {
+  content: "";
+  width: 21px;
+  height: 21px;
+  background: currentColor;
+  mask: var(--icon) center / contain no-repeat;
+}
+.hud-secondary summary:hover,
+.hud-secondary details[open] summary {
+  background: #ffffff21;
+  color: var(--gold);
+}
+#mission-panel[data-mission-id]:not([data-mission-id=""]) summary {
+  color: var(--gold);
+}
+#view-mode {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M3 20V10H9V20M9 20V4H16V20M16 20V12H21V20M2 20H22M12 8H13M12 12H13M12 16H13'/%3E%3C/svg%3E");
+}
+#view-mode[aria-pressed="true"] {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M3 20L9 4H15L21 20M12 5V8M12 12V14M12 18V20'/%3E%3C/svg%3E");
+}
+#road-map {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M2 6L9 3L15 6L22 3V18L15 21L9 18L2 21ZM9 3V18M15 6V21'/%3E%3C/svg%3E");
+}
+#mission-panel summary {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M5 22V3M5 4Q9 1 13 4T21 4V14Q17 17 13 14T5 14'/%3E%3C/svg%3E");
+}
+#sound-toggle {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M3 9H7L12 5V19L7 15H3ZM16 10L21 15M21 10L16 15'/%3E%3C/svg%3E");
+}
+#sound-toggle[aria-pressed="true"] {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M3 9H7L12 5V19L7 15H3ZM16 9Q19 12 16 15M19 5Q25 12 19 19'/%3E%3C/svg%3E");
+}
+#radio-toggle {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M3 8L19 2M3 8H21V21H3ZM7 12H17M7 16H9M17 16H17.2'/%3E%3C/svg%3E");
+}
+#settings summary {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M3 7H6M10 7H21M3 17H14M18 17H21M6 7A2 2 0 1 0 10 7A2 2 0 1 0 6 7M14 17A2 2 0 1 0 18 17A2 2 0 1 0 14 17'/%3E%3C/svg%3E");
+}
 .controls {
-  right: 1rem;
-  bottom: 1rem;
+  margin: 0;
+  right: 18px;
+  bottom: 18px;
+  padding: 10px 14px;
+  gap: 14px;
+  flex-wrap: wrap;
+  max-width: calc(100% - 238px);
 }
-
+.controls > span {
+  white-space: nowrap;
+}
+.controls kbd {
+  font:
+    650 11px system-ui,
+    sans-serif;
+  border: 1px solid #fff3d94a;
+  border-radius: 5px;
+  background: #ffffff12;
+  display: inline-block;
+  min-width: 12px;
+  text-align: center;
+  padding: 3px 4px;
+  color: #ffdaae;
+}
 .loading {
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
+  padding: 16px 24px;
 }
-
-#mission-panel {
-  max-width: 100%;
-  padding: 0.75rem;
-  border-right: 3px solid #e39b6c;
-  background: #142a29;
-  font-size: 0.875rem;
+#speed {
+  bottom: 82px;
+  right: 18px;
+  padding: 8px 15px;
+  font:
+    600 27px ui-monospace,
+    monospace;
+  letter-spacing: -0.04em;
 }
-
-#mission-panel summary {
-  cursor: pointer;
+#speed::after {
+  content: " km/h";
+  font:
+    500 11px system-ui,
+    sans-serif;
+  color: var(--gold);
+  letter-spacing: 0;
 }
-
-#mission-panel button,
-#mission-panel select {
-  margin-top: 0.5rem;
-  max-width: 100%;
-}
-
-#mission-status {
-  display: block;
-  margin-top: 0.5rem;
-}
-
-#mission-status:empty {
-  margin-top: 0;
-}
-
-#sound-controls {
-  padding: 0.45rem 0.6rem;
-  background: #142a29;
-  font-size: 0.75rem;
-}
-
-#radio-program:not([hidden]) {
-  display: block;
-  margin-top: 0.35rem;
-}
-
-#road-map {
-  margin-top: 0.8rem;
-  padding: 0.35rem 0.65rem;
-  border: 1px solid #e39b6c;
-  background: #142a29;
-  color: inherit;
-  font: inherit;
-  font-size: 0.75rem;
-  cursor: pointer;
-}
-
 .lisboa-live-map .lisboa-minimap-frame {
   top: auto;
   right: auto;
-  bottom: 1rem;
+  bottom: 36px;
   left: 1rem;
   width: min(160px, 30vw);
 }
@@ -180,4 +347,515 @@ body {
 .lisboa-live-map .lisboa-mission-card,
 .lisboa-live-map .lisboa-hint {
   display: none;
+}
+
+.controls:has(.ball-dock) {
+  left: 50%;
+  right: auto;
+  bottom: 1.5rem;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 3rem);
+  background: #102a2af5;
+  border: 1px solid #fff3d926;
+  box-shadow: 0 6px 24px #17232142;
+  border-radius: 14px;
+  padding: 0.85rem 1.15rem;
+}
+.ball-dock {
+  display: flex;
+  align-items: center;
+  gap: 1.2rem;
+  font-size: 0.8rem;
+}
+.ball-dock > span {
+  white-space: nowrap;
+}
+.controls .ball-dock kbd {
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.55rem;
+  height: 1.5rem;
+  margin-right: 0.25rem;
+  background: #fff1d6;
+  color: #142a29;
+  box-shadow: 0 2px #bfaa87;
+  border-radius: 5px;
+  font:
+    700 0.8rem system-ui,
+    sans-serif;
+}
+.ball-status {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: 0.4rem 0.8rem;
+  width: 10.4rem;
+  padding-right: 1.1rem;
+  border-right: 1px solid #fff3d938;
+}
+.ball-status [role="status"] {
+  color: #ffbd83;
+  font-size: 0.73rem;
+}
+.cord-track {
+  grid-column: 1/-1;
+  background: #ffffff30;
+  height: 4px;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.cord-track i {
+  display: block;
+  height: 100%;
+  background: #75d6bc;
+  transform-origin: left;
+}
+.cord-track .taut {
+  background: #ff9855;
+}
+@media (max-width: 740px) {
+  .ball-dock {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.8rem;
+  }
+  .ball-status {
+    width: 100%;
+    border: 0;
+    padding: 0;
+  }
+  .controls:has(.ball-dock) {
+    width: 17rem;
+  }
+
+  .hud {
+    top: 8px;
+    left: 8px;
+    right: 8px;
+    padding: 8px 12px;
+  }
+  #time {
+    margin-left: auto;
+  }
+  .hud-secondary {
+    top: 69px;
+    right: 8px;
+    padding: 4px;
+  }
+  .hud-secondary :is(summary, button:not(.tray button)) {
+    width: 36px;
+    height: 36px;
+  }
+  .tray {
+    max-height: calc(100dvh - 165px);
+  }
+  .controls {
+    right: 8px;
+    bottom: 34px;
+    max-width: calc(70vw - 66px);
+    font-size: 11px;
+    gap: 6px 10px;
+    padding: 8px;
+  }
+  .controls:has(.ball-dock) {
+    bottom: 34px;
+    width: min(17rem, calc(100vw - 5rem));
+  }
+  body:has(.ball-dock) #street-map {
+    display: none;
+  }
+  #speed {
+    bottom: 185px;
+    right: 8px;
+  }
+}
+.clean-view :is(.hud, .hud-secondary, .controls, #speed, .lisboa-minimap-frame, .lisboa-gps) {
+  display: none;
+}
+#wanted {
+  position: absolute;
+  top: 78px;
+  right: 18px;
+  z-index: 2;
+  padding: 5px 12px;
+  border-radius: 9px;
+  background: var(--ink);
+  color: var(--gold);
+  font-size: 21px;
+  line-height: 1;
+  letter-spacing: 0.1em;
+  pointer-events: none;
+}
+#wanted[hidden] {
+  display: none;
+}
+/* The police have lost sight of the player. */
+#wanted.evading {
+  animation: evading 0.9s steps(2, jump-none) infinite;
+}
+@keyframes evading {
+  to {
+    opacity: 0.35;
+  }
+}
+@media (max-width: 700px) {
+  #wanted {
+    top: 122px;
+    right: 8px;
+    font-size: 17px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #wanted.evading {
+    animation: none;
+    opacity: 0.6;
+  }
+}
+#street-map {
+  position: absolute;
+  bottom: 40px;
+  left: 20px;
+  width: clamp(100px, 13vw, 164px);
+  aspect-ratio: 1;
+  background: #11242ded;
+  padding: 4px;
+  border: 1px solid #fff3d990;
+  border-radius: 50%;
+  box-shadow: 0 5px 16px #0e1e2e4d;
+  cursor: pointer;
+}
+#street-map canvas {
+  display: block;
+  width: 100%;
+  border-radius: 50%;
+}
+#street-map:is(:hover, :focus-visible) {
+  outline: 2px solid var(--gold);
+}
+.location span {
+  display: block;
+  max-width: min(38vw, 240px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.clean-view :is(#street-map, #objective, #wanted),
+.lisboa-live-map .lisboa-gps[data-status="idle"],
+body:has(#mission-panel[open]) #objective {
+  display: none;
+}
+#objective,
+#road-map[aria-busy]::after {
+  position: absolute;
+  left: 18px;
+  top: 88px;
+  z-index: 2;
+  background: var(--ink);
+  color: var(--paper);
+  padding: 10px 14px;
+  font-size: 13px;
+  border-radius: 9px;
+  border-left: 3px solid var(--gold);
+  max-width: min(300px, 78vw);
+}
+#road-map[aria-busy]::after {
+  content: "Loading map…";
+  top: 60px;
+  left: auto;
+  right: 0;
+  width: max-content;
+}
+@media (max-width: 740px) {
+  #street-map {
+    left: 10px;
+    bottom: 40px;
+    width: min(30vw, 130px);
+  }
+  #objective {
+    top: 122px;
+    left: 8px;
+  }
+}
+.lisboa-live-map.lisboa-ui {
+  --panel: #11242ded;
+  --panel-strong: #102633;
+  --accent: #ffbf7c;
+}
+.lisboa-places {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 8px 18px;
+  flex-shrink: 0;
+}
+.lisboa-places .lisboa-btn {
+  padding: 5px 12px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.lisboa-live-map .lisboa-map-place {
+  background: #102633f5;
+  border: 1px solid #ffbf7c80;
+  max-width: 95%;
+}
+
+#game:has(.loading:not([hidden])) > :not(.loading) {
+  visibility: hidden;
+}
+/* Loading screen: an original azulejo repeat behind a pool of dark blue. */
+.loading:not([hidden]) {
+  inset: 0;
+  transform: none;
+  margin: 0;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-size: 14px;
+  color: #e7dfce;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background:
+    radial-gradient(ellipse 62% 58% at 50% 50%, #102633 34%, #102633e0 62%, #102633a8 100%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 96'%3E%3Crect width='96' height='96' fill='%23163a4e'/%3E%3Cg fill='none' stroke='%23f1dfb6' stroke-width='1.6' opacity='.62'%3E%3Cpath d='M0 0H96V96H0Z'/%3E%3Cpath d='M48 6Q58 38 90 48Q58 58 48 90Q38 58 6 48Q38 38 48 6Z'/%3E%3Cpath d='M0 26A26 26 0 0 0 26 0M70 0A26 26 0 0 0 96 26M96 70A26 26 0 0 0 70 96M26 96A26 26 0 0 0 0 70'/%3E%3C/g%3E%3Cg fill='%233a7f9c'%3E%3Cpath d='M48 26Q53 43 70 48Q53 53 48 70Q43 53 26 48Q43 43 48 26Z'/%3E%3Cpath d='M0 13A13 13 0 0 0 13 0H0ZM83 0A13 13 0 0 0 96 13V0ZM96 83A13 13 0 0 0 83 96H96ZM13 96A13 13 0 0 0 0 83V96Z'/%3E%3C/g%3E%3Ccircle cx='48' cy='48' r='4.5' fill='%23ff985d'/%3E%3C/svg%3E")
+      center / 96px 96px;
+}
+.loading::before {
+  content: "LISBOA";
+  display: block;
+  font:
+    700 clamp(40px, 9vw, 68px) / 1 Georgia,
+    serif;
+  letter-spacing: 0.2em;
+  margin: 0 -0.2em 20px 0;
+  color: var(--paper);
+}
+.loading::after {
+  content: "";
+  display: block;
+  margin: 22px auto 0;
+  width: 168px;
+  height: 3px;
+  border-radius: 3px;
+  background:
+    linear-gradient(var(--gold), var(--gold)) 50% 0 / 38% 100% no-repeat,
+    #fff3d926;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .loading::after {
+    animation: loading-run 1.3s ease-in-out infinite alternate;
+  }
+  @keyframes loading-run {
+    from {
+      background-position:
+        0 0,
+        0 0;
+    }
+    to {
+      background-position:
+        100% 0,
+        0 0;
+    }
+  }
+}
+.loading:has(button)::after {
+  display: none;
+}
+.loading button {
+  display: block;
+  margin: 18px auto 0;
+  border: none;
+  padding: 10px 24px;
+  border-radius: 6px;
+  color: #102633;
+  background: var(--gold);
+  font:
+    600 14px system-ui,
+    sans-serif;
+  cursor: pointer;
+}
+
+#mission-brief {
+  margin: 10px 0 12px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #dcdccf;
+}
+#mission-list {
+  width: 100%;
+}
+.mission-actions {
+  display: flex;
+  gap: 6px;
+}
+.mission-actions button {
+  padding: 8px 12px;
+}
+.hud-secondary #mission-start:not(:disabled) {
+  flex: 1;
+  background: var(--gold);
+  border-color: var(--gold);
+  color: #102633;
+}
+.hud-secondary #mission-start:not(:disabled):hover {
+  background: #ffd0a0;
+}
+/* The map is modal, so focus lands on it; ring its controls, not the sheet. */
+.lisboa-live-map [role="dialog"]:focus-visible {
+  outline: none;
+}
+
+/* Touch: thumb stick on the left, tappable actions on the right. */
+.touch #game canvas {
+  touch-action: none;
+}
+#touch-stick {
+  position: absolute;
+  z-index: 2;
+  left: calc(20px + env(safe-area-inset-left));
+  bottom: calc(44px + env(safe-area-inset-bottom));
+  width: 128px;
+  height: 128px;
+  border-radius: 50%;
+  border: 1px solid #fff3d966;
+  background: radial-gradient(circle, #11242d73 40%, #11242dbf);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+#touch-stick i {
+  position: absolute;
+  inset: 34px;
+  border-radius: 50%;
+  background: #fff3d9;
+  opacity: 0.86;
+  box-shadow: 0 3px 10px #0e1e2e66;
+  pointer-events: none;
+}
+.touch #street-map {
+  left: calc(8px + env(safe-area-inset-left));
+  top: 76px;
+  bottom: auto;
+  width: 104px;
+}
+.touch #objective {
+  top: 190px;
+  left: calc(8px + env(safe-area-inset-left));
+}
+.touch .controls {
+  right: calc(10px + env(safe-area-inset-right));
+  bottom: calc(44px + env(safe-area-inset-bottom));
+  max-width: min(212px, calc(100vw - 176px));
+  padding: 0;
+  gap: 8px;
+  justify-content: flex-end;
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+.touch
+  .controls
+  > span:is([data-key="WASD"], [data-key="Shift"], [data-key="Drag"], [data-key="M"]) {
+  display: none;
+}
+.touch .controls > span,
+.touch .ball-dock > span:not(.ball-status) {
+  background: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 13px 14px;
+  font-size: 13px;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.touch .controls > span:active,
+.touch .ball-dock > span:not(.ball-status):active {
+  background: #2b4c5c;
+}
+.touch .controls > span::first-letter {
+  text-transform: uppercase;
+}
+.touch .controls kbd {
+  display: none;
+}
+.touch .controls > .ball-dock {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.touch .controls:has(.ball-dock) {
+  left: auto;
+  transform: none;
+  width: auto;
+}
+.touch .ball-status {
+  background: var(--ink);
+  padding: 10px 12px;
+  border-radius: 12px;
+}
+.touch #speed {
+  bottom: calc(212px + env(safe-area-inset-bottom));
+  right: calc(10px + env(safe-area-inset-right));
+}
+.clean-view #touch-stick,
+#game:has(.loading:not([hidden])) #touch-stick {
+  display: none;
+}
+
+/* An open panel goes over the small map, which shares its corner on phones. */
+.touch #game:has(.hud-secondary details[open]) ~ #street-map {
+  visibility: hidden;
+}
+@media (max-width: 740px) {
+  .touch #street-map {
+    top: 122px;
+    width: min(104px, 27vw);
+  }
+  .touch #objective {
+    top: 236px;
+  }
+}
+@media (max-width: 360px) {
+  .hud-secondary {
+    left: 8px;
+    justify-content: space-between;
+  }
+}
+/* Phones held sideways: keep the map sheet's controls on one line. */
+@media (max-height: 460px) {
+  .touch #street-map {
+    top: 84px;
+    width: 88px;
+  }
+  .touch #objective {
+    top: 84px;
+    left: calc(108px + env(safe-area-inset-left));
+    max-width: 240px;
+  }
+  .touch #speed {
+    top: 78px;
+    bottom: auto;
+  }
+  .lisboa-live-map .lisboa-map-head {
+    flex-direction: row;
+    align-items: center;
+    padding: 6px 14px;
+  }
+  .lisboa-live-map :is(.lisboa-kicker, .lisboa-map-foot) {
+    display: none;
+  }
+  .lisboa-places {
+    padding: 4px 14px;
+  }
 }

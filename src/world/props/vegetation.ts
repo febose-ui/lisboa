@@ -3,7 +3,8 @@ import type { GeoArea, TerrainSampler, Vec2 } from "../../contracts";
 import { CarvedStone, disposeObject3D, enableShadows } from "../landmarks/stone";
 
 /**
- * Original instanced Lisbon trees: jacaranda, stone pine and eucalyptus.
+ * Plain stand-in trees for the fixture demo and its budget tests. The game
+ * draws the Blender models in trees.ts through the shared prop field.
  *
  * `scatterTrees` is a deterministic Poisson-ish scatter inside contract
  * `GeoArea` polygons (holes respected, optional road/water exclusions).
@@ -219,7 +220,7 @@ export function scatterTrees(
 
 function jacarandaGeometry(lod: 0 | 1, broadleaf = false): THREE.BufferGeometry {
   const stone = new CarvedStone(0.05);
-  stone.cylinder(0.26, 0.44, 3.7, lod === 0 ? 7 : 5, { y: 1.85 }, BARK[0]);
+  stone.cylinder(0.19, 0.34, 5.3, lod === 0 ? 7 : 5, { y: 2.65 }, BARK[0]);
   const branchY = [3.1, 3.5, 3.8, 4.1];
   const branchCount = lod === 0 ? 4 : 2;
   for (let index = 0; index < branchCount; index++) {
@@ -233,8 +234,8 @@ function jacarandaGeometry(lod: 0 | 1, broadleaf = false): THREE.BufferGeometry 
         x: Math.cos(angle) * 0.55,
         y: (branchY[index] ?? 3.4) + 0.85,
         z: Math.sin(angle) * 0.55,
-        rotationZ: Math.cos(angle) * 0.55,
-        rotationX: -Math.sin(angle) * 0.55,
+        rotationZ: -Math.cos(angle) * 0.55,
+        rotationX: Math.sin(angle) * 0.55,
       },
       BARK[1] ?? BARK[0],
     );
@@ -272,6 +273,25 @@ function jacarandaGeometry(lod: 0 | 1, broadleaf = false): THREE.BufferGeometry 
       lod === 0 ? 5 : 4,
     );
   });
+  if (lod === 0) {
+    // Break the regular canopy silhouette with smaller sunlit sprays.
+    for (let i = 0; i < 15; i++) {
+      const a = i * 2.4,
+        r = 2.1 + 0.44 * Math.sin(i * 1.6);
+      stone.sphere(
+        0.68 + 0.19 * Math.cos(i),
+        {
+          x: r * Math.cos(a),
+          y: 6.93 + 0.97 * Math.sin(i * 0.88),
+          z: r * Math.sin(a),
+          scaleY: 0.83,
+        },
+        broadleaf ? "#799044" : "#aa82c4",
+        5,
+        4,
+      );
+    }
+  }
   const geometry = stone.build();
   if (geometry) geometry.name = broadleaf ? "tree-broadleaf" : "tree-jacaranda";
   return geometry ?? new THREE.BufferGeometry();
@@ -341,7 +361,7 @@ function eucalyptusGeometry(lod: 0 | 1): THREE.BufferGeometry {
         x: side * 0.4,
         y: 8.1,
         z: side * 0.2,
-        rotationZ: side * 0.32,
+        rotationZ: -side * 0.32,
       },
       PALE_BARK[1] ?? PALE_BARK[0],
     );
@@ -423,8 +443,7 @@ export function buildVegetation(
   for (const species of TREE_SPECIES) {
     const list = grouped.get(species);
     if (!list || list.length === 0) continue;
-    const geometry = createTreeGeometry(species, lod);
-    geometries.set(`${species}:${lod}`, geometry);
+    const geometry = treeGeometry(species, lod);
     const mesh = new THREE.InstancedMesh(geometry, material, list.length);
     mesh.name = `vegetation:${species}`;
     list.forEach((tree, index) => {
@@ -433,12 +452,21 @@ export function buildVegetation(
       dummy.scale.setScalar(tree.scale);
       dummy.updateMatrix();
       mesh.setMatrixAt(index, dummy.matrix);
+      const light = 0.84 + 0.16 * Math.cos(tree.heading);
+      mesh.setColorAt(index, new THREE.Color(light, 0.93 + 0.07 * Math.sin(tree.heading), light));
     });
     mesh.instanceMatrix.needsUpdate = true;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     group.add(mesh);
     meshes.set(species, mesh);
+  }
+
+  function treeGeometry(species: TreeSpecies, level: 0 | 1): THREE.BufferGeometry {
+    const key = `${species}:${level}`;
+    const known = geometries.get(key) ?? createTreeGeometry(species, level);
+    geometries.set(key, known);
+    return known;
   }
 
   const buildMs = performance.now() - started;
@@ -460,15 +488,7 @@ export function buildVegetation(
   let activeLod = lod;
   const setLod = (next: 0 | 1) => {
     activeLod = next;
-    for (const [species, mesh] of meshes) {
-      const key = `${species}:${next}`;
-      let geometry = geometries.get(key);
-      if (!geometry) {
-        geometry = createTreeGeometry(species, next);
-        geometries.set(key, geometry);
-      }
-      mesh.geometry = geometry;
-    }
+    for (const [species, mesh] of meshes) mesh.geometry = treeGeometry(species, next);
   };
 
   const built: BuiltVegetation = {
@@ -494,7 +514,9 @@ export function disposeVegetation(vegetation: BuiltVegetation): void {
     Map<string, THREE.BufferGeometry> | undefined;
   const active = new Set<THREE.BufferGeometry>();
   vegetation.group.traverse((object) => {
-    if (object instanceof THREE.Mesh) active.add(object.geometry);
+    if (!(object instanceof THREE.Mesh)) return;
+    active.add(object.geometry);
+    if (object instanceof THREE.InstancedMesh) object.dispose();
   });
   if (cache) {
     for (const geometry of cache.values()) {

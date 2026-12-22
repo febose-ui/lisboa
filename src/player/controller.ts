@@ -184,7 +184,7 @@ class ThirdPersonPlayer implements PlayerControllerHandle {
 
     const position = options.position ?? ZERO;
     const heading = options.heading ?? 0;
-    const ground = this.physics.sampleGround(position.x, position.z);
+    const ground = this.physics.sampleGround(position.x, position.z, position.y);
     this.stateValue = {
       position: { ...position, y: ground ? ground.height : position.y },
       heading,
@@ -219,7 +219,7 @@ class ThirdPersonPlayer implements PlayerControllerHandle {
   }
 
   teleport(position: Vec3, heading: number): void {
-    const ground = this.physics.sampleGround(position.x, position.z);
+    const ground = this.physics.sampleGround(position.x, position.z, position.y);
     this.stateValue = {
       position: { x: position.x, y: ground ? ground.height : position.y, z: position.z },
       heading,
@@ -259,7 +259,11 @@ class ThirdPersonPlayer implements PlayerControllerHandle {
     if (steps === MAX_STEPS) this.accumulator = 0;
     if (steps > 0 && (this.frameLanded || this.frameJumped)) {
       const state = this.stateValue;
-      const ground = this.physics.sampleGround(state.position.x, state.position.z);
+      const ground = this.physics.sampleGround(
+        state.position.x,
+        state.position.z,
+        state.position.y,
+      );
       const speed = this.climb
         ? this.config.walkSpeed * 0.6
         : Math.hypot(state.velocity.x, state.velocity.z);
@@ -305,7 +309,7 @@ class ThirdPersonPlayer implements PlayerControllerHandle {
     const dirX = Math.cos(basisYaw) * right - Math.sin(basisYaw) * forward;
     const dirZ = -Math.sin(basisYaw) * right - Math.cos(basisYaw) * forward;
 
-    const ground = this.physics.sampleGround(state.position.x, state.position.z);
+    const ground = this.physics.sampleGround(state.position.x, state.position.z, state.position.y);
     const slope = ground ? Math.acos(clamp(ground.normal.y, 0, 1)) : 0;
     const sliding = state.grounded && ground !== undefined && slope > config.maxSlope;
 
@@ -406,6 +410,7 @@ class ThirdPersonPlayer implements PlayerControllerHandle {
           const top = this.physics.sampleGround(
             positionX + stepX * config.ledgeForward,
             positionZ + stepZ * config.ledgeForward,
+            positionY,
           );
           if (top) {
             this.climb = {
@@ -440,7 +445,7 @@ class ThirdPersonPlayer implements PlayerControllerHandle {
     }
 
     if (grounded) {
-      const support = this.physics.sampleGround(positionX, positionZ);
+      const support = this.physics.sampleGround(positionX, positionZ, positionY);
       if (!support) {
         grounded = false;
       } else if (positionY - support.height > config.groundSnap) {
@@ -454,7 +459,7 @@ class ThirdPersonPlayer implements PlayerControllerHandle {
     if (!grounded) {
       vertical = Math.max(vertical - config.gravity * dt, -config.maxFallSpeed);
       positionY += vertical * dt;
-      const support = this.physics.sampleGround(positionX, positionZ);
+      const support = this.physics.sampleGround(positionX, positionZ, positionY);
       if (support && positionY <= support.height) {
         positionY = support.height;
         if (!state.grounded) {
@@ -475,7 +480,7 @@ class ThirdPersonPlayer implements PlayerControllerHandle {
       grounded,
       mode: "on-foot",
     };
-    const finalGround = this.physics.sampleGround(positionX, positionZ);
+    const finalGround = this.physics.sampleGround(positionX, positionZ, positionY);
     this.refreshMotion(
       finalGround,
       Math.hypot(velocityX, velocityZ),
@@ -501,7 +506,7 @@ class ThirdPersonPlayer implements PlayerControllerHandle {
           y: climb.from.y + (climb.to.y - climb.from.y) * ease + arc,
           z: climb.from.z + (climb.to.z - climb.from.z) * ease,
         };
-    const support = this.physics.sampleGround(position.x, position.z);
+    const support = this.physics.sampleGround(position.x, position.z, position.y);
     if (finished) position.y = support?.height ?? climb.to.y;
 
     this.stateValue = {

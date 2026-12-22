@@ -21,6 +21,7 @@ export type { VehicleSystemHandle, VehicleSystemOptions } from "./system";
 
 export type { VehicleHandle, VehiclePose, WheelPose } from "./vehicle";
 
+export { registerVehicleModel } from "./models";
 export {
   VEHICLE_TYPES,
   brakedWheelTotal,

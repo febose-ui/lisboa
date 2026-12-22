@@ -187,6 +187,56 @@ describe("VehicleSystem lifecycle and reporting", () => {
     expect(car.state.speedMps).toBeLessThanOrEqual(speedAtExit + 0.1);
   });
 
+  it("reports braking for the pedal, the handbrake and reverse against the motion", () => {
+    const { system, fixture } = build();
+    const car = spawnCar(system);
+    const drive = (inputs: Partial<typeof NEUTRAL>, steps: number) => {
+      car.setInputs({ ...NEUTRAL, ...inputs });
+      for (let step = 0; step < steps; step++) {
+        car.step(TEST_STEP);
+        fixture.step(TEST_STEP);
+      }
+      return car.braking;
+    };
+    expect(drive({ throttle: 1 }, 90)).toBe(false);
+    expect(car.state.speedMps).toBeGreaterThan(1);
+    expect(drive({ throttle: -1 }, 1)).toBe(true);
+    expect(drive({}, 1)).toBe(false);
+    expect(drive({ brake: 1 }, 1)).toBe(true);
+    expect(drive({ handbrake: true }, 1)).toBe(true);
+    // Once stopped, the same key reverses the car with the brakes released.
+    expect(drive({ throttle: -1 }, 240)).toBe(false);
+    expect(car.state.speedMps).toBeLessThan(-0.4);
+  });
+
+  it("keeps the motorbike upright and leans it into the turn", () => {
+    const { system, fixture } = build();
+    const bike = spawnCar(system, "bike", "motorbike");
+    const side = () => {
+      const { x, y, z, w } = bike.pose.rotation;
+      return 2 * (x * y + w * z);
+    };
+    const drive = (inputs: Partial<typeof NEUTRAL>, steps: number) => {
+      bike.setInputs({ ...NEUTRAL, ...inputs });
+      for (let step = 0; step < steps; step++) {
+        bike.step(TEST_STEP);
+        fixture.step(TEST_STEP);
+      }
+    };
+    drive({ brake: 1 }, 300);
+    expect(Math.abs(side())).toBeLessThan(0.05);
+    drive({ throttle: 0.6 }, 150);
+    expect(bike.state.speedMps).toBeGreaterThan(3);
+    const heading = bike.state.heading;
+    drive({ throttle: 0.2, steering: -0.5 }, 45);
+    // Steering left raises the heading and drops the bike's left side.
+    expect(bike.state.heading).toBeGreaterThan(heading);
+    expect(side()).toBeGreaterThan(0.03);
+    expect(Math.abs(side())).toBeLessThan(0.6);
+    drive({ brake: 1 }, 300);
+    expect(Math.abs(side())).toBeLessThan(0.05);
+  });
+
   it("reports horn as an edge and keeps the latest level", () => {
     const horns: string[] = [];
     const bus = createTestBus();
@@ -615,4 +665,39 @@ describe("fixture costs", () => {
         `controller+world: ${perStep.toFixed(3)} ms/step over 600 steps (${elapsed.toFixed(1)} ms total)`,
     );
   });
+});
+
+it("exposes both hatchback tail lamps outside the paint and rear fascia", () => {
+  const car = createVehicleVisual("hatchback");
+  try {
+    car.group.updateMatrixWorld(true);
+    for (const side of [-1, 1]) {
+      const ray = new THREE.Raycaster(
+        new THREE.Vector3(side * 0.54, 0.085, 4),
+        new THREE.Vector3(0, 0, -1),
+      );
+      const hit = ray.intersectObject(car.group, true)[0]?.object as THREE.Mesh<
+        THREE.BufferGeometry,
+        THREE.MeshStandardMaterial
+      >;
+      expect(hit?.material.emissive.getHex()).toBe(0xff0600);
+    }
+  } finally {
+    car.dispose();
+  }
+});
+
+it("holds an unloaded parked vehicle in place and resumes it on return", () => {
+  const drive = rig();
+  stepRig(drive, 90);
+  const position = drive.vehicle.state.position;
+  drive.vehicle.setGroundLoaded(false);
+  stepRig(drive, 120, { ...NEUTRAL, throttle: 1 });
+  expect(drive.vehicle.state.position).toEqual(position);
+  expect(drive.vehicle.enter("player")).toBe(false);
+  drive.vehicle.setGroundLoaded(true);
+  expect(drive.vehicle.enter("player")).toBe(true);
+  drive.vehicle.setGroundLoaded(false);
+  stepRig(drive, 90, { ...NEUTRAL, throttle: 1 });
+  expect(drive.vehicle.state.speedMps).toBeGreaterThan(1);
 });

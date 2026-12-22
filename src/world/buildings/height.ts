@@ -154,6 +154,8 @@ export interface BuildingHeightInput {
 export interface BuildingHeightOptions {
   /** When supplied, foundations follow the lowest sampled ground under the footprint. */
   readonly sampler?: TerrainSampler;
+  /** Known ground under the building, used instead of the sampler. */
+  readonly ground?: GroundRange;
   readonly district?: DistrictProfile;
   readonly clampMinHeight?: number;
   readonly clampMaxHeight?: number;
@@ -177,20 +179,39 @@ export interface ResolvedBuildingHeight {
   readonly groundY: number;
   /** `min_height` tag, in metres above ground. */
   readonly elevationAboveGround: number;
+  /**
+   * Places a roof of the wanted rise. Without it the roof is taken out of the
+   * total height, which is wrong when that height is the cornice.
+   */
+  readonly fitRoof?: (rise: number) => FittedRoof;
+}
+
+export interface FittedRoof {
+  readonly eaveY: number;
+  readonly ridgeY: number;
+  readonly roofHeight: number;
 }
 
 export const DEFAULT_FOUNDATION_DEPTH = 0.25;
 export const DEFAULT_MIN_BUILDING_HEIGHT = 2.5;
 export const DEFAULT_MAX_BUILDING_HEIGHT = 300;
 
-function lowestGround(footprint: PolygonFootprint, sampler: TerrainSampler): number | undefined {
-  let lowest: number | undefined;
+/** A roof clears the highest ground under the building by at least this much. */
+const MIN_CLEAR_HEIGHT = 2.6;
+
+/** Lowest and highest ground under a building. */
+export type GroundRange = readonly [low: number, high: number];
+
+export function sampleGround(footprint: PolygonFootprint, sampler: TerrainSampler): GroundRange {
+  let low = Infinity;
+  let high = -Infinity;
   for (const point of footprintSamplePoints(footprint)) {
     const height = sampler.getHeightAt(point.x, point.z);
     if (height === undefined || !Number.isFinite(height)) continue;
-    if (lowest === undefined || height < lowest) lowest = height;
+    low = Math.min(low, height);
+    high = Math.max(high, height);
   }
-  return lowest;
+  return low <= high ? [low, high] : [0, 0];
 }
 
 /**
@@ -204,7 +225,8 @@ export function resolveBuildingHeight(
 ): ResolvedBuildingHeight {
   const centre = footprintCentroid(input.footprint);
   const district = options.district ?? classifyDistrict(centre);
-  const groundY = options.sampler ? (lowestGround(input.footprint, options.sampler) ?? 0) : 0;
+  const [groundY, crestY] =
+    options.ground ?? (options.sampler ? sampleGround(input.footprint, options.sampler) : [0, 0]);
 
   const groundFloorHeight = district.groundFloorHeight;
   const storeyHeight = district.storeyHeight;
@@ -237,6 +259,8 @@ export function resolveBuildingHeight(
   const maxHeight = Math.max(minHeight, options.clampMaxHeight ?? DEFAULT_MAX_BUILDING_HEIGHT);
   const clamped = height < minHeight || height > maxHeight;
   height = Math.min(maxHeight, Math.max(minHeight, height));
+  // On a slope, a low wide building would otherwise disappear into the hill.
+  if (crestY > groundY) height = Math.max(height, crestY - groundY + MIN_CLEAR_HEIGHT);
   const taggedBase = Math.max(0, parseLengthTag(input.tags["min_height"]) ?? 0);
   const elevationAboveGround = taggedBase < height ? taggedBase : 0;
   const foundationDepth =

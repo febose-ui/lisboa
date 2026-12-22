@@ -99,6 +99,14 @@ export class TagusEnvironment {
   readonly rain: RainField | null;
   readonly mist: MistBand;
 
+  /** Thins the clear-air haze floor, for views from high above the streets. */
+  hazeScale = 1;
+  /** Metres the shadow frustum leads the camera along its line of sight. */
+  shadowLead = 0;
+
+  private readonly shadowFocus = new THREE.Vector3();
+  private readonly shadowRight = new THREE.Vector3();
+  private readonly shadowUp = new THREE.Vector3();
   private readonly options: TagusEnvironmentOptions;
   private readonly loadedChunks = new Map<ChunkId, WorldChunk>();
   private readonly waterMeshes = new Map<ChunkId, THREE.Mesh>();
@@ -243,8 +251,7 @@ export class TagusEnvironment {
   /** Remove and dispose a chunk's water mesh. */
   detachChunk(id: ChunkId): boolean {
     const mesh = this.waterMeshes.get(id);
-    this.loadedChunks.delete(id);
-    this.shoreDirty = true;
+    if (this.loadedChunks.delete(id)) this.shoreDirty = true;
     if (!mesh) return false;
     this.waterGroup.remove(mesh);
     mesh.geometry.dispose();
@@ -269,7 +276,10 @@ export class TagusEnvironment {
     const dayOfYear = dayOfYearFromClock(clock.day, this.options.startDayOfYear ?? 172);
     const solar = solarPosition(clock.timeOfDay, dayOfYear, this.solarOptions());
     const weather = resolveWeather(clock.weather, this.wetness, delta);
-    const fogDensity = Math.max(weather.fogDensity, this.options.minimumFogDensity ?? 0);
+    const fogDensity = Math.max(
+      weather.fogDensity,
+      (this.options.minimumFogDensity ?? 0) * this.hazeScale,
+    );
     const resolved = fogDensity === weather.fogDensity ? weather : { ...weather, fogDensity };
     this.wetness = resolved.wetness;
 
@@ -292,17 +302,18 @@ export class TagusEnvironment {
 
     this.sunLight.color.setRGB(sun.color.r, sun.color.g, sun.color.b);
     this.sunLight.intensity = sun.intensity;
+    const focus = this.aimShadow(camera, solar.direction);
     this.sunLight.position.set(
-      camera.position.x + solar.direction.x * 1200,
-      camera.position.y + solar.direction.y * 1200,
-      camera.position.z + solar.direction.z * 1200,
+      focus.x + solar.direction.x * 1200,
+      focus.y + solar.direction.y * 1200,
+      focus.z + solar.direction.z * 1200,
     );
-    this.sunTarget.position.copy(camera.position);
+    this.sunTarget.position.copy(focus);
     this.sunTarget.updateMatrixWorld();
 
     this.hemisphere.color.copy(palette.zenith).lerp(palette.horizon, 0.55);
-    this.hemisphere.groundColor.copy(palette.ground);
-    this.hemisphere.intensity = 0.16 + 0.72 * palette.daylight + resolved.cloudCover * 0.12;
+    this.hemisphere.groundColor.copy(palette.ground).multiplyScalar(1 + palette.daylight * 1.32);
+    this.hemisphere.intensity = 0.24 + 1.52 * palette.daylight + resolved.cloudCover * 0.12;
     this.ambient.color.set("#22334f").lerp(this.moonlitAmbient, palette.night);
     this.ambient.intensity = 0.05 + 0.12 * palette.night;
 
@@ -375,6 +386,32 @@ export class TagusEnvironment {
     if (this.options.renderer && this.previousExposure !== undefined) {
       this.options.renderer.toneMappingExposure = this.previousExposure;
     }
+  }
+
+  /**
+   * Centre the shadow map on what the camera is looking at, moving in whole
+   * shadow texels. Without the snap every edge crawls as the camera moves.
+   */
+  private aimShadow(camera: THREE.Camera, sun: Vec3): THREE.Vector3 {
+    const focus = this.shadowFocus;
+    if (this.shadowLead > 0) {
+      camera.getWorldDirection(focus).multiplyScalar(this.shadowLead).add(camera.position);
+    } else {
+      focus.copy(camera.position);
+    }
+    if (!this.sunLight.castShadow) return focus;
+    const { camera: frustum, mapSize } = this.sunLight.shadow;
+    const texel = (frustum.right - frustum.left) / Math.max(1, mapSize.x);
+    // Same axes as the light camera: +Y up, looking back along the sun ray.
+    this.shadowRight.set(sun.z, 0, -sun.x);
+    if (this.shadowRight.lengthSq() < 1e-8) return focus;
+    this.shadowRight.normalize();
+    this.shadowUp.set(sun.x, sun.y, sun.z).cross(this.shadowRight).normalize();
+    for (const axis of [this.shadowRight, this.shadowUp]) {
+      const along = focus.dot(axis);
+      focus.addScaledVector(axis, Math.round(along / texel) * texel - along);
+    }
+    return focus;
   }
 
   private solarOptions() {

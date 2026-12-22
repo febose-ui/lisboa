@@ -205,7 +205,7 @@ describe("chunk building geometry", () => {
     for (const result of [lod0, lod1, lod2]) result.geometry.dispose();
   });
 
-  it("rejects malformed footprints with explicit reasons", () => {
+  it("repairs crossed outlines and rejects unusable ones with explicit reasons", () => {
     const bad: GeoArea[] = [
       rect("short", { building: "yes" }, 0, 0, 0, 10),
       {
@@ -269,13 +269,15 @@ describe("chunk building geometry", () => {
 
     const { stats, warnings, geometry } = buildChunkBuildingGeometry(makeChunk("0,0", bad));
     expect(stats.buildings).toBe(5);
-    expect(stats.accepted).toBe(0);
-    expect(stats.rejected).toBe(5);
-    expect(stats.triangles).toBe(0);
-    expect(stats.drawCalls).toBe(0);
-    expect(warnings.join("\n")).toContain("bowtie: self-intersecting");
-    expect(warnings.join("\n")).toContain("hole-outside: hole-outside");
-    expect(geometry.getAttribute("position").count).toBe(0);
+    expect(stats.accepted).toBe(2);
+    expect(stats.rejected).toBe(3);
+    expect(stats.drawCalls).toBe(1);
+    expect(warnings.join("\n")).toContain("short: ");
+    expect(warnings.join("\n")).toContain("collinear: ");
+    expect(warnings.join("\n")).toContain("nan: non-finite");
+    // The stray courtyard at (20, 20) must not turn into a building.
+    geometry.computeBoundingBox();
+    expect(geometry.boundingBox?.max.x).toBeLessThanOrEqual(10);
     geometry.dispose();
   });
 

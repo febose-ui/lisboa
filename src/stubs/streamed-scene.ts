@@ -1,29 +1,54 @@
-import { Group, HemisphereLight, type Mesh, type Scene, type WebGLRenderer } from "three";
-import type { BoundsXZ, ChunkId, Vec2, WorldChunk } from "../contracts";
+import { createSignalControl } from "./lisbon-signal-control";
+import { createBuildingMassingMaterial } from "../world/buildings";
+import { createFrontages, type Front } from "./lisbon-frontages";
 import {
-  buildChunkBuildings,
-  createBuildingMassingMaterial,
-  type BuiltChunkBuildings,
-} from "../world/buildings";
+  Group,
+  HemisphereLight,
+  Mesh,
+  type BufferGeometry,
+  type Material,
+  type Object3D,
+  type Scene,
+  type WebGLRenderer,
+} from "three";
+import type { BoundsXZ, ChunkId, Vec2, WorldChunk } from "../contracts";
+import type { ChunkBuildingsStats, NameBoard, RoofItem } from "../world/buildings";
 import { TagusEnvironment } from "../world/env";
+import { installStreamHaze, type StreamHaze } from "../world/env/stream-haze";
 import { buildRoadMeshes, type RoadMeshes } from "../world/roads";
 import { createChunkStreamer, createFetchChunkLoader, loadChunkManifest } from "../world/streaming";
-import {
-  buildTerrainMesh,
-  createTerrainSampler,
-  createTerrainSplatMaterial,
-} from "../world/terrain";
-import {
-  addLisbonFacadeCoordinates,
-  createLisbonBuildingMaterial,
-  surveyedBuildingPaint,
-} from "./lisbon-style";
+import { createTerrainSampler, createTerrainSplatMaterial } from "../world/terrain";
+import { createLisbonBuildingMaterial } from "./lisbon-style";
 import type { createStreetPhysics } from "./lisbon-motion";
 import { createLisbonDetails, prepareLisbonLandmarkChunk, scenicStarts } from "./lisbon-landmarks";
 import type { MappedTurn } from "./lisbon-road-map";
 import { createSignalTile } from "./lisbon-signals";
 import { loadStreetInventory, type StreetInventoryTile } from "./lisbon-street-inventory";
 import { addPracaPaving, loadPracaPaving } from "./lisbon-plaza";
+import type { TileGeometry } from "./tile-build";
+import { loadCutStreets } from "./lisbon-cut-streets";
+import { createTileBuilder } from "./tile-builder";
+import { createTileTurns } from "./tile-turns";
+
+const HARDWARE_HAZE: StreamHaze = { start: 620, end: 900 };
+const SOFTWARE_HAZE: StreamHaze = { start: 460, end: 640 };
+
+/** Nothing in a tile moves, so its matrices are worked out once. */
+function freeze(root: Object3D) {
+  root.traverse((part) => {
+    part.updateMatrix();
+    part.matrixAutoUpdate = false;
+  });
+  root.updateMatrixWorld(true);
+}
+
+function solid(name: string, geometry: BufferGeometry, material: Material, castShadow: boolean) {
+  const mesh = new Mesh(geometry, material);
+  mesh.name = name;
+  mesh.castShadow = castShadow;
+  mesh.receiveShadow = true;
+  return mesh;
+}
 
 export async function createStreamedScene(
   scene: Scene,
@@ -74,12 +99,23 @@ export async function createStreamedScene(
       roadMetadata.turns = metadata.turns ?? [];
     }
   }
-  const [streetInventory, pracaPaving] = await Promise.all([
+  const tileBuilder = createTileBuilder(real, resolvedManifestUrl);
+  const [streetInventory, pracaPaving, cutStreets] = await Promise.all([
     streetInventoryReady,
     pracaPavingReady,
+    real ? loadCutStreets(resolvedManifestUrl) : undefined,
   ]);
   const tileInventory = new WeakMap<WorldChunk, StreetInventoryTile>();
+  const tileGeometry = new WeakMap<WorldChunk, TileGeometry>();
+  const tileTurns = createTileTurns();
   const loadChunk = createFetchChunkLoader(manifestUrl);
+  /** The streamer keeps showing the old tile until this one is ready to swap in. */
+  async function prepareTile(chunk: WorldChunk, signal: AbortSignal) {
+    const geometry = await tileBuilder.build(chunk, streamer.loaded);
+    tileGeometry.set(chunk, geometry);
+    await tileTurns.wait(signal);
+    return chunk;
+  }
   const streamer = createChunkStreamer({
     manifest,
     loader: real
@@ -90,17 +126,23 @@ export async function createStreamedScene(
           ]);
           const chunk = addPracaPaving(prepareLisbonLandmarkChunk(original), pracaPaving);
           if (inventory) tileInventory.set(chunk, inventory);
-          return chunk;
+          return prepareTile(chunk, signal);
         }
-      : loadChunk,
+      : async (entry, lod, signal) => prepareTile(await loadChunk(entry, lod, signal), signal),
+    concurrency: 4,
     // Hardware GPUs stream farther so the skyline reads across the valley.
-    // Software rasterizers (no shadow map) keep the smaller budget.
+    // Software rasterizers keep the smaller streaming budget.
     ...(real
       ? renderer.shadowMap.enabled
-        ? { viewDistance: 920, unloadDistance: 1180, lod0Distance: 340 }
-        : { viewDistance: 660, unloadDistance: 900, lod0Distance: 320 }
+        ? { viewDistance: HARDWARE_HAZE.end + 20, unloadDistance: 1180, lod0Distance: 340 }
+        : { viewDistance: SOFTWARE_HAZE.end + 20, unloadDistance: 900, lod0Distance: 320 }
       : {}),
   });
+  if (real) installStreamHaze(renderer.shadowMap.enabled ? HARDWARE_HAZE : SOFTWARE_HAZE);
+  const hardwareShadows = renderer.shadowMap.enabled;
+  // Keep the software streaming radius small, but cache a low-resolution
+  // sun map for static architecture between tile and time changes.
+  if (real) renderer.shadowMap.enabled = true;
   const terrain = createTerrainSampler(streamer.loaded);
   const details = real
     ? createLisbonDetails(scene, terrain, streamer, !!streetInventory)
@@ -108,9 +150,10 @@ export async function createStreamedScene(
   const groundMaterial = createTerrainSplatMaterial(
     real
       ? {
+          pracaPaving: !!pracaPaving,
           palette: {
             asphalt: "#3e4042",
-            calcada: "#d9d4c8",
+            calcada: "#c3b8a3",
             grass: "#6a8546",
             forest: "#4b5f37",
             dirt: "#b4a17d",
@@ -125,6 +168,7 @@ export async function createStreamedScene(
     streetGlow.name = "lisbon-street-glow";
     scene.add(streetGlow);
   }
+  const updateFronts = buildingStyle && createFrontages(scene, buildingStyle.night);
   const buildingMaterial = buildingStyle?.material ?? createBuildingMassingMaterial();
   const environment = real
     ? new TagusEnvironment(scene, {
@@ -133,20 +177,42 @@ export async function createStreamedScene(
         skyRadius: 1450,
         utcOffsetHours: 1,
         shoreField: { cellSize: 10 },
-        minimumFogDensity: renderer.shadowMap.enabled ? 0.00095 : 0.00155,
+        minimumFogDensity: hardwareShadows ? 0.00125 : 0.0018,
       })
     : undefined;
-  if (environment?.sunLight.castShadow) {
-    // A tight 280 m frustum at 2048² gives ~14 cm texels around the player.
-    // main.ts re-renders it every 24 m of camera travel.
+  if (environment) {
+    const { start, end } = hardwareShadows ? HARDWARE_HAZE : SOFTWARE_HAZE;
+    environment.waterUniforms.uStreamHaze.value.set(start, end);
+  }
+  /** Street and City views need very different shadow reach and haze. */
+  function setAerial(aerial: boolean) {
+    if (!environment) return;
+    environment.hazeScale = aerial ? 0.42 : 1;
+    if (!hardwareShadows || !environment.sunLight.castShadow) return;
     const shadow = environment.sunLight.shadow;
-    shadow.mapSize.set(2048, 2048);
-    shadow.camera.left = shadow.camera.bottom = -140;
-    shadow.camera.right = shadow.camera.top = 140;
-    shadow.camera.far = 2600;
-    shadow.bias = -0.00025;
-    shadow.normalBias = 0.12;
+    const radius = aerial ? 300 : 72;
+    environment.shadowLead = aerial ? 250 : 38;
+    shadow.camera.left = shadow.camera.bottom = -radius;
+    shadow.camera.right = shadow.camera.top = radius;
+    shadow.normalBias = aerial ? 0.16 : 0.036;
     shadow.camera.updateProjectionMatrix();
+  }
+  if (environment?.sunLight.castShadow) {
+    // A smaller, live frustum resolves moving limbs and balcony shadows.
+    // Software keeps a wider static cache updated by main.ts.
+    renderer.shadowMap.autoUpdate = hardwareShadows;
+    const radius = 140;
+    const shadow = environment.sunLight.shadow;
+    const size = hardwareShadows ? 2048 : 1024;
+    shadow.mapSize.set(size, size);
+    shadow.camera.left = shadow.camera.bottom = -radius;
+    shadow.camera.right = shadow.camera.top = radius;
+    shadow.camera.far = 2600;
+    shadow.bias = hardwareShadows ? -0.000012 : -0.00009;
+    shadow.normalBias = 0.15;
+    shadow.intensity = 0.84;
+    shadow.camera.updateProjectionMatrix();
+    setAerial(false);
   }
   const tiles = new Map<
     ChunkId,
@@ -154,50 +220,86 @@ export async function createStreamedScene(
       group: Group;
       ground: Mesh;
       roads?: RoadMeshes;
-      buildings?: BuiltChunkBuildings;
+      buildings?: { readonly geometry: BufferGeometry; readonly stats: ChunkBuildingsStats };
+      fronts?: Front[];
+      items?: RoofItem[];
+      boards?: NameBoard[];
       signals?: ReturnType<typeof createSignalTile>;
     }
   >();
+  const signalControl = createSignalControl(real ? roadMetadata.signals : {});
   let buildingCount = 0;
   let pitchedRoofCount = 0;
   let signalCount = 0;
   let revision = 0;
+  let compile: ((root: Object3D) => Promise<unknown> | undefined) | undefined;
+
+  function buildRoads(chunk: WorldChunk): RoadMeshes {
+    const near = !real || chunk.lod === 0;
+    return buildRoadMeshes(chunk, {
+      terrain,
+      augustaPaving: real,
+      markings: near,
+      junctionMarkings: near,
+      useSerializedBridgeProfile: real,
+      gradeCheckedElevatedWays: roadMetadata.gradeCheckedElevatedWays,
+      mappedWidths: roadMetadata.mappedWidths,
+      noLaneMarkings: roadMetadata.noLaneMarkings,
+      kerbs: near,
+      sampleStep: near ? 5 : 10,
+      beyond: cutStreets?.(chunk.id),
+    });
+  }
+
+  /** Tiles whose junctions reach onto ground that was still missing, and which ground. */
+  const unsettled = new Map<ChunkId, Set<ChunkId>>();
+  const resettle: ChunkId[] = [];
+  function groundMissing(chunk: WorldChunk): Set<ChunkId> {
+    const missing = new Set<ChunkId>();
+    for (const { points } of cutStreets?.(chunk.id) ?? [])
+      for (const { x, z } of points) {
+        const id: ChunkId = `${Math.floor(x / 250)},${Math.floor(z / 250)}`;
+        if (id !== chunk.id && !tiles.has(id)) missing.add(id);
+      }
+    return missing;
+  }
+  /** Lays a tile's streets again now that the ground beside it is known. */
+  function settleRoads(id: ChunkId) {
+    const chunk = streamer.loaded.get(id);
+    const tile = tiles.get(id);
+    if (!chunk || !tile?.roads) return;
+    const roads = buildRoads(chunk);
+    tile.group.remove(tile.roads.group);
+    tile.roads.dispose();
+    tile.roads = roads;
+    tile.group.add(roads.group);
+    freeze(roads.group);
+    revision++;
+  }
 
   function addTile(chunk: WorldChunk) {
-    // The streamer already selects the tile's height-grid resolution.
-    const ground = buildTerrainMesh(chunk, groundMaterial, {
-      lod: 0,
-      skirt: 2.5,
-      meshedRoads: real,
-    });
-    ground.name = `terrain:${chunk.id}:lod${chunk.lod}`;
-    if (real) ground.castShadow = false;
+    const built = tileGeometry.get(chunk);
+    if (!built) throw new Error(`Tile ${chunk.id} arrived without its geometry`);
+    tileGeometry.delete(chunk);
+    const { buildings, fronts, items, boards } = built;
+    const ground = solid(
+      `terrain:${chunk.id}:lod${chunk.lod}`,
+      built.ground,
+      groundMaterial,
+      !real,
+    );
 
-    const near = !real || chunk.lod === 0;
-    const roads = chunk.roads.length
-      ? buildRoadMeshes(chunk, {
-          terrain,
-          markings: near,
-          junctionMarkings: !real,
-          useSerializedBridgeProfile: real,
-          gradeCheckedElevatedWays: roadMetadata.gradeCheckedElevatedWays,
-          mappedWidths: roadMetadata.mappedWidths,
-          noLaneMarkings: roadMetadata.noLaneMarkings,
-          kerbs: near,
-          sampleStep: near ? 6 : 12,
-        })
-      : undefined;
-    const buildings = chunk.buildings.length
-      ? buildChunkBuildings(chunk, buildingMaterial, {
-          sampler: terrain,
-          skipSeamWalls: false,
-          pitchedRoofs: real,
-          ...(real ? { paint: surveyedBuildingPaint } : {}),
-        })
-      : undefined;
+    const roads = chunk.roads.length ? buildRoads(chunk) : undefined;
     const group = new Group();
+    signalControl.addTile(chunk.id, chunk.roads);
     const signals = real
-      ? createSignalTile(roadMetadata.signals[chunk.id] ?? [], terrain)
+      ? createSignalTile(
+          roadMetadata.signals[chunk.id] ?? [],
+          terrain,
+          chunk.roads,
+          roadMetadata.mappedWidths,
+          signalControl.aspectOf,
+        )
       : undefined;
     if (signals) {
       group.add(signals.group);
@@ -206,23 +308,61 @@ export async function createStreamedScene(
     group.add(ground);
     if (roads) group.add(roads.group);
     if (buildings) {
-      if (buildingStyle) addLisbonFacadeCoordinates(buildings.geometry);
-      group.add(buildings.mesh);
+      const mesh = solid(
+        `buildings:${chunk.id}:lod${chunk.lod}`,
+        buildings.geometry,
+        buildingMaterial,
+        true,
+      );
+      mesh.visible = buildings.stats.triangles > 0;
+      group.add(mesh);
       buildingCount += buildings.stats.accepted;
       pitchedRoofCount += buildings.stats.pitchedRoofs;
     }
-    tiles.set(chunk.id, { group, ground, roads, buildings, signals });
+    tiles.set(chunk.id, {
+      group,
+      ground,
+      roads,
+      buildings,
+      signals,
+      fronts,
+      items,
+      boards,
+    });
     const { rows, columns } = chunk.terrain.heightmap;
+    const placed = scene.children.length;
     const landmark = details?.attach(chunk, tileInventory.get(chunk));
+    const arrivals = [group, ...scene.children.slice(placed)];
     physics?.add(
       chunk.id,
       ground.geometry,
       (rows - 1) * (columns - 1) * 6,
       buildings?.geometry,
-      landmark,
+      landmark?.landmark,
       roads?.elevatedDriveSurface,
+      landmark?.galleries,
     );
+    for (const arrival of arrivals) {
+      freeze(arrival);
+      // A shader nobody has used yet would hold up the frame that first draws it.
+      const ready = compile?.(arrival);
+      if (!ready) continue;
+      arrival.visible = false;
+      void ready.finally(() => {
+        arrival.visible = true;
+        revision++;
+      });
+    }
     scene.add(group);
+    const missing = groundMissing(chunk);
+    if (missing.size) unsettled.set(chunk.id, missing);
+    else unsettled.delete(chunk.id);
+    for (const [id, waiting] of unsettled) {
+      if (!waiting.delete(chunk.id) || waiting.size) continue;
+      unsettled.delete(id);
+      if (tileTurns.open) settleRoads(id);
+      else resettle.push(id);
+    }
     if (chunk.water.length) environment?.attachChunk(chunk);
     revision++;
   }
@@ -234,6 +374,7 @@ export async function createStreamedScene(
     scene.remove(tile.group);
     physics?.remove(id);
     details?.detach(id);
+    signalControl.removeTile(id);
     tile.ground.geometry.dispose();
     environment?.detachChunk(id);
     tile.roads?.dispose();
@@ -247,6 +388,7 @@ export async function createStreamedScene(
       pitchedRoofCount -= tile.buildings.stats.pitchedRoofs;
     }
     tiles.delete(id);
+    unsettled.delete(id);
     revision++;
   });
   streamer.onError((error, entry) => console.warn(`Could not load tile ${entry.id}`, error));
@@ -304,8 +446,23 @@ export async function createStreamedScene(
     roadMetadata,
     captureRoadSurface,
     environment,
-    updateBuildingLight(daylight: number, sunset = 0) {
+    setAerial,
+    tileTurns,
+    /** Has shaders of arriving tiles built before the tiles are shown. */
+    compileWith(compiler: (root: Object3D) => Promise<unknown> | undefined) {
+      compile = compiler;
+    },
+    signalControl,
+    /** Advances every loaded signal to the given simulation time. */
+    updateSignals(elapsedSeconds: number) {
+      signalControl.setTime(elapsedSeconds);
+      for (const { signals } of tiles.values()) signals?.update();
+    },
+    updateBuildingLight(focus: Vec2, daylight: number, sunset = 0) {
+      const id = resettle.shift();
+      if (id) settleRoads(id);
       if (!buildingStyle) return 0;
+      updateFronts?.(focus, revision, tiles);
       buildingStyle.night.value = Math.max(0, 1 - daylight) ** 2;
       if (streetGlow) {
         streetGlow.intensity = 1.1 * Math.max(0, 1 - daylight) ** 0.85 + 0.75 * sunset;

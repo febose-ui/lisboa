@@ -1,3 +1,4 @@
+import { streetUniforms, STREET_SURFACES } from "../street-surfaces";
 import * as THREE from "three";
 
 export interface TerrainSplatPalette {
@@ -21,6 +22,7 @@ export interface TerrainSplatMaterialOptions {
   /** Detail texture. A deterministic tileable one is generated when omitted. */
   readonly detailTexture?: THREE.Texture;
   readonly palette?: Partial<TerrainSplatPalette>;
+  readonly pracaPaving?: boolean;
 }
 
 function mulberry32(seed: number): () => number {
@@ -107,7 +109,24 @@ const SPLAT_VERTEX_MAIN = `
   vTerrainWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
 `;
 
+export const AUGUSTA_INLAY = `
+float augustaInlay(vec2 point) {
+  // Basalt diamonds and twin edging along Rua Augusta. Quantise the
+  // motif to the limestone setts to preserve the hand-laid edge.
+  vec2 rua=mat2(.957,-.29,-.29,-.957)*(point+vec2(28.125,91.699));
+  float promenade=step(9.,rua.y)*(1.-step(138.,rua.y))*(1.-smoothstep(5.5,6.15,abs(rua.x)));
+  vec2 laid=floor(rua*9.+.5)/9.;
+  float diamond=abs(laid.x)+abs(mod(laid.y+2.6,5.2)-2.6);
+  float inset=min(abs(diamond-1.42),min(abs(abs(laid.x)-2.24),abs(abs(laid.x)-2.67)));
+  float mosaic=1.-smoothstep(.10,.16+fwidth(rua.x),inset);
+  mosaic=max(mosaic,1.-smoothstep(.43,.50,diamond));
+  return .84*promenade*mosaic*(1.-smoothstep(.12,.45,fwidth(rua.y)));
+}
+`;
+
 const SPLAT_FRAGMENT_HEAD = `
+${AUGUSTA_INLAY}
+${STREET_SURFACES}
 varying vec4 vTerrainSplat;
 varying vec3 vTerrainWorld;
 uniform sampler2D uTerrainDetail;
@@ -117,6 +136,7 @@ uniform vec3 uTerrainGrass;
 uniform vec3 uTerrainForest;
 uniform vec3 uTerrainDirt;
 uniform float uTerrainGrain;
+uniform float uPraca;
 `;
 
 const SPLAT_ALBEDO = `
@@ -139,20 +159,43 @@ const SPLAT_ALBEDO = `
   vec3 terrainCalcada =
     uTerrainCalcada * (0.78 + 0.44 * terrainMeso) * (0.9 + 0.2 * terrainSpeckle);
   // Calcada portuguesa: hand-set ~12 cm limestone setts with dark grout joints.
-  vec2 terrainSett = vTerrainWorld.xz * 8.0;
+  // Staggered limestone, with paired basalt borders in the central square.
+  vec2 pavement = mat2(.991,-.134,.134,.991)*vTerrainWorld.xz;
+  vec2 terrainSett=pavement*vec2(6.6,7.8);
+  float footprint=max(fwidth(terrainSett.x),fwidth(terrainSett.y));
+  terrainSett.x+=mod(floor(terrainSett.y),2.)*.5;
+  terrainSett+=.12*vec2(terrainMeso,terrainMicro);
+  float nearSquare=uPraca*(1.-smoothstep(67.,79.,max(abs(pavement.x),abs(pavement.y-10.))));
+  vec2 border=abs(fract(pavement/12.)-.5)*12.;
+  // Area coverage per axis: a line thinner than a pixel fades to its average
+  // instead of breaking into dark specks across the square.
+  vec2 span=max(fwidth(pavement),vec2(.025));
+  vec2 lines=clamp(.5+(.11-abs(border-.24))/span,0.,1.)*min(vec2(1.),.22/span);
+  float basalt=max(lines.x,lines.y);
+  terrainCalcada=mix(terrainCalcada,vec3(.078,.087,.089),basalt*nearSquare*.87);
   vec2 terrainSettCell = floor(terrainSett);
   float terrainSettShade = fract(sin(dot(terrainSettCell, vec2(127.1, 311.7))) * 43758.5453);
   vec2 terrainSettLocal = abs(fract(terrainSett) - 0.5);
   float terrainSettJoint = smoothstep(0.37, 0.5, max(terrainSettLocal.x, terrainSettLocal.y));
   float terrainSettDetail =
-    1.0 - smoothstep(0.12, 0.42, max(fwidth(terrainSett.x), fwidth(terrainSett.y)));
+    1.0 - smoothstep(0.24, 0.8, footprint);
   terrainCalcada *= mix(
     1.0,
-    (0.9 + 0.17 * terrainSettShade) * (1.0 - 0.42 * terrainSettJoint),
-    terrainSettDetail
+    (0.78 + 0.28 * terrainSettShade) * (1.0 - 0.44 * terrainSettJoint),
+    terrainSettDetail*(1.-stoneReady)
   );
+  terrainCalcada *= stoneTone(vTerrainWorld.xz);
+  terrainAsphalt *= roadTone(vTerrainWorld.xz);
+  // Lawn: dry and lush drifts, clumps, then blades that fade before they alias.
+  float lawnDrift = texture2D(uTerrainDetail, vTerrainWorld.zx * 0.0083 + 0.37).r;
+  float lawnClump = texture2D(uTerrainDetail, vTerrainWorld.xz * 0.61).g;
+  vec2 bladePoint = vTerrainWorld.xz * vec2(2.9, 2.3);
+  float bladeFade = 1.0 - smoothstep(0.04, 0.22, max(fwidth(bladePoint.x), fwidth(bladePoint.y)));
+  float blades = mix(0.5, texture2D(uTerrainDetail, bladePoint).b, bladeFade);
+  float lawnDry = smoothstep(0.42, 0.68, 0.62 * lawnDrift + 0.38 * terrainMeso);
   vec3 terrainGrass =
-    uTerrainGrass * (0.74 + 0.5 * terrainMeso) * (0.85 + 0.3 * terrainMicro);
+    mix(uTerrainGrass * vec3(0.72, 0.86, 0.74), uTerrainGrass * vec3(1.32, 1.05, 0.86), lawnDry) *
+    (0.66 + 0.62 * lawnClump) * (0.58 + 0.84 * blades);
   vec3 terrainForest =
     uTerrainForest * (0.7 + 0.56 * terrainMeso) * (0.86 + 0.28 * terrainSpeckle);
   vec3 terrainDirtColor =
@@ -164,6 +207,10 @@ const SPLAT_ALBEDO = `
     terrainGrass * terrainWeights.z +
     terrainForest * terrainWeights.w +
     terrainDirtColor * terrainDirt;
+  // Small gravel polygons inside the mapped square otherwise wipe out
+  // the continuous limestone and basalt treatment at tile boundaries.
+  terrainAlbedo=mix(terrainAlbedo,terrainCalcada,nearSquare);
+  terrainAlbedo*=1.-uPraca*augustaInlay(vTerrainWorld.xz);
   terrainAlbedo *= 0.9 + 0.2 * terrainMacro;
   diffuseColor.rgb = terrainAlbedo;
 `;
@@ -195,6 +242,11 @@ export function createTerrainSplatMaterial(
     metalness: 0,
     vertexColors: false,
     side: THREE.FrontSide,
+    // Roads lie centimetres above the ground. Seen at a shallow angle that gap
+    // is smaller than one pixel's change in depth, and the ground breaks through.
+    polygonOffset: true,
+    polygonOffsetFactor: 2,
+    polygonOffsetUnits: 2,
   });
   material.name = "terrain-splat";
 
@@ -207,12 +259,14 @@ export function createTerrainSplatMaterial(
   };
 
   material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, streetUniforms());
     shader.uniforms.uTerrainDetail = { value: detailTexture };
     shader.uniforms.uTerrainAsphalt = { value: colors.asphalt };
     shader.uniforms.uTerrainCalcada = { value: colors.calcada };
     shader.uniforms.uTerrainGrass = { value: colors.grass };
     shader.uniforms.uTerrainForest = { value: colors.forest };
     shader.uniforms.uTerrainDirt = { value: colors.dirt };
+    shader.uniforms.uPraca = { value: options.pracaPaving ? 1 : 0 };
     shader.uniforms.uTerrainGrain = { value: 1 };
 
     shader.vertexShader = shader.vertexShader
@@ -222,9 +276,14 @@ export function createTerrainSplatMaterial(
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>${SPLAT_FRAGMENT_HEAD}`)
       .replace("#include <color_fragment>", `#include <color_fragment>${SPLAT_ALBEDO}`)
+      .replace(
+        "#include <normal_fragment_maps>",
+        `#include <normal_fragment_maps>
+      normal=streetNormal(normal,vTerrainWorld.xz,mix(terrainWeights.y,1.,nearSquare),terrainWeights.x*(1.-nearSquare));`,
+      )
       .replace("#include <roughnessmap_fragment>", SPLAT_ROUGHNESS);
   };
-  material.customProgramCacheKey = () => "lisboa-terrain-splat-v2";
+  material.customProgramCacheKey = () => "lisboa-terrain-splat-v4";
   material.userData.terrainSplat = { detailTexture, ownsTexture };
   return material;
 }

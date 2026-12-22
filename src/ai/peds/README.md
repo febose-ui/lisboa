@@ -20,7 +20,7 @@ system.update(1 / 60);
 
 const batch = createPedestrianBatch(system, { capacity: 128, cullDistance: 140 });
 scene.add(batch.object3D);
-batch.update(camera.position); // one InstancedMesh, one draw call
+batch.update(camera.position, 1 / 60); // one InstancedMesh, one draw call
 ```
 
 - `createLocalNavGraph(data)` validates ids, finite positions and link endpoints,
@@ -34,8 +34,8 @@ batch.update(camera.position); // one InstancedMesh, one draw call
 - Agents follow local shortest paths, idle/wander deterministically, react away
   from a startle point or a hazard and freeze in the `ride` activity while a
   transit follower holds them.
-- `createPedestrianBatch` keeps one `InstancedMesh` (four original boxes, 48
-  triangles per person), instance colours from a CC0 palette, distance culling and
+- `createPedestrianBatch` keeps one `InstancedMesh` with articulated limbs, per-agent
+  stride and coat colours, distance culling and
   a capacity cap. Riding pedestrians are excluded from the batch.
 
 Contract types (`NavData`, `Pedestrian`, `PedestrianSpawn`, `PedestrianState`,
@@ -58,17 +58,8 @@ npm run dev
 
 The pedestrian panel shares the demo with W11 transit: 84 agents, live reaction
 count, rider count and batch metrics. "Startle crowd", "Recover tram", "Pause" and
-the camera presets are wired to the public API. Headless software Chromium renders
-the scene at roughly 70–95 ms/frame with 3–22 draw calls and ~4k triangles; that is
-a smoke metric, not a hardware performance claim.
-
-## Measured fixture cost
-
-Probed on this checkout (Node 24, `performance.now`, 120 agents, plaza fixture):
-`system.update` averages **0.048 ms/step** across 600 fixed steps; the instanced
-batch averages **0.065 ms/update** for 120 instances, 1 draw call and 5,760
-triangles (48 per person). Four transit followers add **0.0012 ms/step** for 4,000
-steps. Timing excludes rendering.
+the camera presets are wired to the public API. The batch reports its actual triangle and instance counts
+through `metrics()`. Supply the elapsed seconds to `update` for frame-rate-independent strides.
 
 ## Checks
 
@@ -80,3 +71,7 @@ npm run lint
 
 Local path finding only runs when a destination or reaction changes; bounded
 graphs keep that work small. The demo and tests cover a single plaza chunk.
+
+## Walking
+
+`walkers.ts` keeps what the renderer remembers about each person: eased speed and heading, stride phase, ground height and slope, and a sidestep around others. `figures.ts` asks `src/animation/gait.ts` for the pose and uploads joint angles per instance. Joint names and pivots must match `tools/blender/people.py` and `src/player/model.ts`. `poseFiguresIn` adds the same pose to materials that redraw the scene.

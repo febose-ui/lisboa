@@ -56,6 +56,7 @@ export interface RigidBodyLike {
   setAngvel(velocity: Vec3Like, wakeUp: boolean): void;
   wakeUp(): void;
   isSleeping(): boolean;
+  setEnabled(enabled: boolean): void;
 }
 
 /** The subset of `DynamicRayCastVehicleController` used here. */
@@ -106,7 +107,15 @@ export interface VehicleWorldLike {
   createVehicleController(chassis: RigidBodyLike): WheelControllerLike;
   removeVehicleController(controller: WheelControllerLike): void;
   removeRigidBody(body: RigidBodyLike): void;
-  castRay(ray: RayLike, maxToi: number, solid: boolean): RayHitLike | null;
+  castRay(
+    ray: RayLike,
+    maxToi: number,
+    solid: boolean,
+    filterFlags?: number,
+    filterGroups?: number,
+    filterExcludeCollider?: undefined,
+    filterExcludeRigidBody?: RigidBodyLike,
+  ): RayHitLike | null;
   step(): void;
   /** Present on a real Rapier world; used by the local fixture teardown. */
   free?(): void;

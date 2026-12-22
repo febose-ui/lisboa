@@ -49,7 +49,7 @@ describe("terrain splat material", () => {
     // Calcada setts and grout joints fade out by screen-space footprint.
     expect(shader.fragmentShader).toContain("terrainSettJoint");
     expect(shader.fragmentShader).toContain("fwidth(terrainSett.x)");
-    expect(material.customProgramCacheKey()).toBe("lisboa-terrain-splat-v2");
+    expect(material.customProgramCacheKey()).toBe("lisboa-terrain-splat-v4");
     disposeTerrainSplatMaterial(material);
   });
 

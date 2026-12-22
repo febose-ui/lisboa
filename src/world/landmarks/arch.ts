@@ -545,6 +545,62 @@ export function buildArcoDaRuaAugusta(options: ArcoDaRuaAugustaOptions = {}): Bu
 
   const stone = new CarvedStone();
   const front = dims.frontZ;
+  // Rua Augusta elevation. The clock sits between the attic cornices.
+  const back = dims.backZ;
+  for (const y of [1.1, 14.4, 15.9, 22.7, 23.5]) {
+    if (y > 2) stone.box(dims.width + 0.26, 0.33, 0.42, { y, z: back - 0.14 }, STONE.pale);
+    for (const side of [-1, 1]) {
+      const x = side * (dims.openingHalf + 2.45);
+      stone.box(3.84, 0.28, 0.36, { x, y, z: back - 0.17 }, STONE.mid);
+    }
+  }
+  for (const side of [-1, 1]) {
+    for (const dx of [1.06, 4.14]) {
+      const x = side * (dims.openingHalf + dx);
+      stone.box(0.77, 14.1, 0.35, { x, y: 7.08, z: back - 0.12 }, STONE.pale);
+      stone.box(1.16, 0.54, 0.42, { x, y: 13.6, z: back - 0.2 }, STONE.mid);
+    }
+  }
+  stone.archRing(
+    dims.openingHalf + 0.53,
+    dims.openingHalf + 0.02,
+    0.25,
+    { y: dims.springY, z: back - 0.22 },
+    STONE.warm,
+    24,
+  );
+  for (const [radius, depth, tint] of [
+    [2.72, 0.1, STONE.mid],
+    [2.43, 0.18, "#443e34"],
+    [2.26, 0.24, "#f6edd2"],
+  ] as const) {
+    stone.cylinder(
+      radius,
+      radius,
+      0.14,
+      48,
+      { y: 19.25, z: back - depth, rotationX: Math.PI / 2 },
+      tint,
+    );
+  }
+  for (let i = 0; i < 12; i++) {
+    const a = (i * Math.PI) / 6;
+    stone.box(
+      0.096,
+      0.4,
+      0.06,
+      { x: -1.91 * Math.sin(a), y: 19.25 + 1.91 * Math.cos(a), z: back - 0.34, rotationZ: a },
+      "#403728",
+    );
+  }
+  for (const a of [-1.04, 0.87])
+    stone.box(
+      0.12,
+      1.59,
+      0.07,
+      { x: -0.67 * Math.sin(a), y: 19.25 + 0.67 * Math.cos(a), z: back - 0.38, rotationZ: a },
+      "#292824",
+    );
 
   // The stepped podium belongs to the two piers. Keep the centre at street level.
   const podium = dims.halfWidth - dims.openingHalf;

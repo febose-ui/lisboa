@@ -62,6 +62,10 @@ export function createLisbonAudio(events: EventBus, clock: GameClock, game: HTML
     honk() {
       if (enabled && !paused) audio.honk();
     },
+    /** 0 is silent, 1 is a patrol car right here. */
+    siren(level: number) {
+      if (enabled) audio.setSiren(level);
+    },
     update(delta: number, position: Vec3, heading: number, throttle: number | null) {
       if (!enabled) return;
       audio.setListener(position, heading);

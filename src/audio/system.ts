@@ -1,3 +1,4 @@
+import { Siren } from "./siren";
 import type {
   ClockState,
   EventBus,
@@ -80,6 +81,8 @@ export class AudioSystem {
   private engineThrottle: number | null = null;
   private telemetry: EngineTelemetry = idleEngineTelemetry();
   private disposed = false;
+  private siren: Siren | null = null;
+  private sirenLevel = 0;
 
   constructor(options: AudioSystemOptions) {
     this.events = options.events;
@@ -203,6 +206,8 @@ export class AudioSystem {
     const graph = this.graph;
     if (!graph) return;
     this.graph = null;
+    this.siren?.dispose();
+    this.siren = null;
     graph.ambience.dispose();
     graph.engine.dispose();
     graph.deck.dispose();
@@ -268,6 +273,16 @@ export class AudioSystem {
     const graph = this.graph;
     if (!graph) return;
     graph.ambience.honk(graph.context.currentTime + 0.01);
+  }
+
+  /** Loudness of a police siren nearby, 0 to 1. */
+  setSiren(level: number): void {
+    const graph = this.graph;
+    if (!graph) return;
+    const loudness = clamp01(level);
+    if (loudness > 0) this.siren ??= new Siren(graph.context, graph.master);
+    if (loudness !== this.sirenLevel) this.siren?.set(loudness);
+    this.sirenLevel = loudness;
   }
 
   nextRadioStation(): string | null {

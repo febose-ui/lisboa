@@ -18,6 +18,8 @@ export interface PedestrianSystemOptions {
   readonly maxPedestrians?: number;
   readonly seed?: number;
   readonly walkSpeedMps?: number;
+  /** How far each person strays from the walking speed: 0.2 is up to 20% either way. */
+  readonly paceVariation?: number;
   readonly runSpeedMps?: number;
   /** A hazard within this radius makes an idle or walking pedestrian react. */
   readonly reactionRadiusM?: number;
@@ -91,6 +93,8 @@ class LocalPedestrian implements Pedestrian {
   private readonly reactionSeconds: number;
   private readonly wanderIdleSeconds: number;
   private pathsRequested = 0;
+  /** This person's own share of the usual walking speed. */
+  private readonly pace: number;
 
   constructor(
     spawn: PedestrianSpawn,
@@ -99,6 +103,7 @@ class LocalPedestrian implements Pedestrian {
     options: {
       readonly wander: boolean;
       readonly walkSpeed: number;
+      readonly pace: number;
       readonly runSpeed: number;
       readonly reactionSeconds: number;
       readonly wanderIdleSeconds: number;
@@ -109,6 +114,7 @@ class LocalPedestrian implements Pedestrian {
     this.random = random;
     this.wander = options.wander;
     this.walkSpeed = options.walkSpeed;
+    this.pace = options.pace;
     this.runSpeed = options.runSpeed;
     this.reactionSeconds = options.reactionSeconds;
     this.wanderIdleSeconds = options.wanderIdleSeconds;
@@ -243,7 +249,7 @@ class LocalPedestrian implements Pedestrian {
       return;
     }
 
-    const speed = this.current.activity === "react" ? this.runSpeed : this.walkSpeed;
+    const speed = this.current.activity === "react" ? this.runSpeed : this.walkSpeed * this.pace;
     let budget = speed * dt;
     let lastDx = 0;
     let lastDz = 0;
@@ -283,7 +289,7 @@ class LocalPedestrian implements Pedestrian {
           ...this.current,
           position: {
             x: this.current.position.x + dx * ratio,
-            y: this.current.position.y,
+            y: this.current.position.y + (target.y - this.current.position.y) * ratio,
             z: this.current.position.z + dz * ratio,
           },
         };
@@ -386,6 +392,7 @@ export function createPedestrianSystem(
   const maxPedestrians = Math.max(1, Math.floor(options.maxPedestrians ?? 128));
   const walkSpeed = Math.max(0.2, options.walkSpeedMps ?? 1.35);
   const runSpeed = Math.max(walkSpeed, options.runSpeedMps ?? 2.9);
+  const paceVariation = Math.min(0.5, Math.max(0, options.paceVariation ?? 0));
   const reactionRadius = Math.max(0.5, options.reactionRadiusM ?? 9);
   const reactionSeconds = Math.max(0.1, options.reactionSeconds ?? 2.4);
   const hazardCooldownSeconds = Math.max(0, options.hazardCooldownSeconds ?? 1.2);
@@ -403,6 +410,7 @@ export function createPedestrianSystem(
     const agent = new LocalPedestrian(spawn, nav, random, {
       wander,
       walkSpeed,
+      pace: paceVariation ? 1 + paceVariation * (random() * 2 - 1) : 1,
       runSpeed,
       reactionSeconds,
       wanderIdleSeconds,

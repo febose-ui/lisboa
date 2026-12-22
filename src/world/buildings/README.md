@@ -61,7 +61,7 @@ stats count clamped footprints.
 - LOD 0 keeps courtyard walls and roof openings, LOD 1 drops courtyard walls, LOD 2 also fills
   courtyard openings. Outer walls never change, so shared seams stay aligned.
 - Foundation walls reach the lowest sampled ground under the footprint (including courtyards), with
-  a 0.25 m skirt when `TerrainSampler` is injected.
+  a 0.25 m skirt when `TerrainSampler` is injected. Roofs clear the highest ground by 2.6 m.
 
 ### Pitched roofs (opt-in)
 
@@ -79,9 +79,14 @@ The default is `false`, so every existing caller keeps byte-identical round-1 ma
 - Heights: the ridge always stays at `resolveBuildingHeight().topY`, so an explicitly tagged total
   height is preserved. Walls stop at the eave (`topY - roof rise`) and the roof occupies the
   difference; roofs never take more than 45% of the building height.
-- Fallbacks (flat roof): courtyards or other holes, footprints touching a chunk seam (W02 clips
-  them), non-convex or non-rectangular outlines (minimum-area rectangle coverage below 0.94),
-  unsupported shapes such as `mansard` and `gambrel`, and degenerate slivers.
+- Irregular plans (courtyards, L and T shapes, crescents) go to `planHippedRoof`, which uses the
+  straight skeleton in `skeleton.ts`: every wall's eave moves inward at the same speed. Roofs too
+  deep for the height limit are levelled off, and `mansard` and `gambrel` get a steep lower slope.
+- Fallbacks (flat roof): `flat`, domes and other curved shapes, untagged irregular buildings over
+  26 m, `paint.flatRoof`, degenerate slivers and outlines the skeleton cannot cover.
+- Buildings cut by a tile edge need `whole`, a lookup of the uncut outline and its ground range.
+  Height, paint and roof then come from the whole building, the roof is clipped to the tile, and
+  no wall is drawn along the cut. Without it they stay flat.
 - LOD 0 and LOD 1 keep pitched roofs; LOD 2 is the flat solid block.
 - Roof planes are up-facing, gable and mono-pitch fills use the wall tint, all in the same chunk
   mesh and draw call. The optional `buildingGable` attribute marks the fills for the facade shader.

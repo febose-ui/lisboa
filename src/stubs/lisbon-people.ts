@@ -1,8 +1,15 @@
+import { augustaPoint } from "./lisbon-terraces";
+import { contactShadows } from "./contact-shadows";
+import { cityModels } from "./lisbon-models";
 import type { Scene } from "three";
 import {
+  createFigureBatch,
   createPedestrianBatch,
   createPedestrianSystem,
+  hashId,
+  type PedestrianBatchOptions,
   type PedestrianSimulation,
+  type StreetCar,
 } from "../ai/peds";
 import type {
   ChunkId,
@@ -12,6 +19,7 @@ import type {
   Vec2,
   Vec3,
   WorldChunk,
+  VehicleSpawn,
 } from "../contracts";
 
 function inside({ x, z }: Vec2, ring: readonly Vec2[]) {
@@ -27,7 +35,44 @@ function inside({ x, z }: Vec2, ring: readonly Vec2[]) {
   return contained;
 }
 
-function walkNetwork(chunk: WorldChunk, terrain: TerrainSampler): NavData {
+/** True when a straight walk between two points runs through one of the outlines. */
+function crosses(a: Vec2, b: Vec2, rings: readonly (readonly Vec2[])[]): boolean {
+  const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.75));
+  for (let i = 0; i <= steps; i++) {
+    const point = { x: a.x + ((b.x - a.x) * i) / steps, z: a.z + ((b.z - a.z) * i) / steps };
+    if (rings.some((ring) => inside(point, ring))) return true;
+  }
+  return false;
+}
+
+/** Where people may walk in one tile. Paths through buildings and the river are left out. */
+export function walkNetwork(chunk: WorldChunk, terrain: TerrainSampler): NavData {
+  const solid = [...chunk.buildings, ...chunk.water].map(({ footprint }) => {
+    const { outer } = footprint;
+    return {
+      footprint,
+      minX: Math.min(...outer.map(({ x }) => x)),
+      maxX: Math.max(...outer.map(({ x }) => x)),
+      minZ: Math.min(...outer.map(({ z }) => z)),
+      maxZ: Math.max(...outer.map(({ z }) => z)),
+    };
+  });
+  function blocked(a: Vec2, b: Vec2) {
+    for (const { footprint, minX, maxX, minZ, maxZ } of solid) {
+      if (
+        Math.max(a.x, b.x) < minX ||
+        Math.min(a.x, b.x) > maxX ||
+        Math.max(a.z, b.z) < minZ ||
+        Math.min(a.z, b.z) > maxZ
+      )
+        continue;
+      if (!crosses(a, b, [footprint.outer])) continue;
+      // Courtyards are open ground, as long as the whole walk stays in one.
+      if (footprint.holes.some((hole) => inside(a, hole) && inside(b, hole))) continue;
+      return true;
+    }
+    return false;
+  }
   const points = new Map<string, Vec3>();
   const links: { from: string; to: string }[] = [];
   const add = (point: Vec2) => {
@@ -37,6 +82,7 @@ function walkNetwork(chunk: WorldChunk, terrain: TerrainSampler): NavData {
     return id;
   };
   function link(a: Vec2, b: Vec2) {
+    if (blocked(a, b)) return;
     const from = add(a);
     const to = add(b);
     if (from !== to) links.push({ from, to });
@@ -49,6 +95,17 @@ function walkNetwork(chunk: WorldChunk, terrain: TerrainSampler): NavData {
     for (const point of road.points) {
       if (previous) link(previous, point);
       previous = point;
+    }
+  }
+  // Follow the pedestrian boulevard on either side of the centre line,
+  // clear of the café seating and the arch piers. Link at the intersections.
+  if (chunk.id === "-1,-1") {
+    for (let i = 16; i <= 132; i += 4) {
+      for (const side of [-1, 1]) {
+        const a = augustaPoint(side * 1.94, i);
+        link(a, augustaPoint(side * 1.94, i + 4));
+        if (side === 1 && i % 16 === 0) link(a, augustaPoint(-1.94, i));
+      }
     }
   }
   const spacing = 8;
@@ -80,16 +137,29 @@ function walkNetwork(chunk: WorldChunk, terrain: TerrainSampler): NavData {
 
 export function createLisbonCrowd(scene: Scene, streamer: ChunkStreamer, terrain: TerrainSampler) {
   const crowds = new Map<ChunkId, PedestrianSimulation>();
-  const peoplePerTile = 12;
+  const peoplePerTile = 22;
   const maxTiles = 6;
-  const batch = createPedestrianBatch(
-    {
-      *agents() {
-        for (const crowd of crowds.values()) yield* crowd.agents();
-      },
+  const shade = contactShadows(scene, peoplePerTile * maxTiles);
+  const source = {
+    *agents() {
+      for (const crowd of crowds.values()) yield* crowd.agents();
     },
-    { capacity: peoplePerTile * maxTiles, cullDistance: 205 },
-  );
+  };
+  let cars: readonly StreetCar[] = [];
+  const options: PedestrianBatchOptions = {
+    capacity: peoplePerTile * maxTiles,
+    cullDistance: 205,
+    // The sculpts load only on hardware GPUs, which redraw shadows every frame.
+    castShadow: !!cityModels.crowd,
+    receiveShadow: true,
+    groundAt: (x, z) => terrain.getHeightAt(x, z) ?? undefined,
+    keepRight: 0.55,
+    cars: () => cars,
+    onVisible: (position, heading) => shade.add(position, 0.49, 0.38, heading),
+  };
+  const batch = cityModels.crowd
+    ? createFigureBatch(source, cityModels.crowd, options)
+    : createPedestrianBatch(source, options);
   batch.object3D.name = "Lisbon pedestrians";
   scene.add(batch.object3D);
   let nextRefresh = 0;
@@ -98,8 +168,29 @@ export function createLisbonCrowd(scene: Scene, streamer: ChunkStreamer, terrain
     crowds.delete(id);
     empty.delete(id);
   });
+  let ejected = 0;
   return {
-    update(deltaSeconds: number, focus: Vec3, hazards: readonly Vec3[]) {
+    /** Puts someone out on the street here, running from whatever is at `from`. */
+    flee(position: Vec3, from: Vec3) {
+      const near = [...crowds.values()].find((crowd) => crowd.nav.nearest(position, 40));
+      if (!near || near.population >= near.maxPedestrians) return;
+      const heading = Math.atan2(from.x - position.x, from.z - position.z);
+      near.spawn({ id: `driver-${ejected++}`, position, heading });
+      near.reactTo(from, Math.hypot(position.x - from.x, position.z - from.z) + 0.5);
+    },
+    /** Everyone on foot, for the traffic to look out for. */
+    *people(): Generator<Vec3> {
+      for (const agent of source.agents()) yield agent.state.position;
+    },
+    update(
+      deltaSeconds: number,
+      focus: Vec3,
+      hazards: readonly Vec3[],
+      car: VehicleSpawn,
+      walking: boolean,
+      traffic: readonly StreetCar[] = [],
+    ) {
+      cars = traffic;
       nextRefresh -= deltaSeconds;
       if (nextRefresh <= 0) {
         nextRefresh = 0.6;
@@ -123,8 +214,21 @@ export function createLisbonCrowd(scene: Scene, streamer: ChunkStreamer, terrain
               navData,
               maxPedestrians: peoplePerTile,
               spawnIdPrefix: chunk.id,
+              // One seed per tile, or every crowd would make the same choices.
+              seed: hashId(chunk.id),
+              paceVariation: 0.18,
             });
-            crowd.spawnCrowd(Math.min(peoplePerTile, Math.ceil(navData.nodes.length / 5)));
+            crowd.spawnCrowd(Math.min(12, Math.ceil(navData.nodes.length / 5)));
+            if (chunk.id === "-1,-1") {
+              for (let i = 0; i < 10; i++) {
+                const pt = augustaPoint((i % 2 ? 1 : -1) * 1.94, 20 + i * 8);
+                crowd.spawn({
+                  id: "baixa-" + i,
+                  position: { ...pt, y: terrain.getHeightAt(pt.x, pt.z) ?? 0 },
+                  heading: 0.294 + (i % 2 ? Math.PI : 0),
+                });
+              }
+            }
             crowds.set(chunk.id, crowd);
           }
           keep.add(chunk.id);
@@ -136,7 +240,10 @@ export function createLisbonCrowd(scene: Scene, streamer: ChunkStreamer, terrain
         crowd.setHazards(hazards);
         crowd.update(deltaSeconds);
       }
-      return batch.update(focus);
+      shade.clear();
+      const metrics = batch.update(focus, deltaSeconds, car, walking ? focus : undefined);
+      shade.flush();
+      return metrics;
     },
   };
 }

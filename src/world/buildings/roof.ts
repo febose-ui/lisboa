@@ -1,10 +1,11 @@
-import type { PolygonFootprint, Vec2, Vec3 } from "../../contracts";
+import type { BoundsXZ, PolygonFootprint, Vec2, Vec3 } from "../../contracts";
 import { footprintCentroid, ringArea, type NormalizedFootprint } from "./footprint";
+import { roofSkeleton, triangulate, type RoofSkeleton } from "./skeleton";
 import { parseLevelsTag, type ResolvedBuildingHeight } from "./height";
 
 /**
  * Deliberately small pitched-roof vocabulary. OSM roof shapes outside this set
- * (mansard, gambrel, saltbox, dome, …) fall back to the flat round-1 roof.
+ * go to `planHippedRoof`, and domes and other curved ones stay flat.
  */
 export type RoofShape = "flat" | "gabled" | "hipped" | "pyramidal" | "skillion";
 
@@ -176,7 +177,7 @@ function convexHull(points: readonly Vec2[]): Vec2[] {
   return [...lower, ...upper];
 }
 
-interface AlignedRect {
+export interface AlignedRect {
   readonly centre: Vec2;
   /** Long axis of the rectangle, unit length. */
   readonly axis: Vec2;
@@ -226,7 +227,7 @@ function rectForAxis(points: readonly Vec2[], rawAxis: Vec2): AlignedRect | unde
 }
 
 /** Minimum-area enclosing rectangle, with `axis` oriented along the long side. */
-function minimumAreaRectangle(points: readonly Vec2[]): AlignedRect | undefined {
+export function minimumAreaRectangle(points: readonly Vec2[]): AlignedRect | undefined {
   const hull = convexHull(points);
   if (hull.length < 3) return undefined;
   let best: AlignedRect | undefined;
@@ -333,8 +334,9 @@ interface RoofHeights {
 function resolveRoofHeights(
   totalHeight: number,
   requestedRise: number,
-  topY: number,
+  { topY, fitRoof }: ResolvedBuildingHeight,
 ): RoofHeights | undefined {
+  if (fitRoof) return fitRoof(requestedRise);
   const budget = Math.min(totalHeight * MAX_ROOF_HEIGHT_FRACTION, MAX_PITCHED_ROOF_HEIGHT);
   if (budget < MIN_PITCHED_ROOF_HEIGHT) return undefined;
   let roofHeight = Math.min(requestedRise, budget);
@@ -362,8 +364,8 @@ function taggedRise(
 }
 
 /**
- * Plan one pitched roof. Returns `undefined` whenever the footprint or tags are
- * outside the supported set, which the caller renders as the round-1 flat roof.
+ * Plan one simple pitched roof. Returns `undefined` whenever the footprint or tags
+ * are outside the supported set; `planHippedRoof` takes the irregular ones.
  *
  * The ridge always sits at `resolved.topY`, so a tagged total height is kept.
  * The walls stop at the returned `eaveY` and the roof occupies the difference.
@@ -412,7 +414,7 @@ export function planPitchedRoof(
       Math.min(rect.halfAlong, rect.halfAcross) *
         Math.tan((DEFAULT_ROOF_PITCH_DEGREES * Math.PI) / 180),
     );
-    const heights = resolveRoofHeights(totalHeight, rise, resolved.topY);
+    const heights = resolveRoofHeights(totalHeight, rise, resolved);
     if (!heights) return undefined;
     const apex: Vec3 = { x: centre.x, y: heights.ridgeY, z: centre.z };
     const faces: RoofFace[] = [];
@@ -463,7 +465,7 @@ export function planPitchedRoof(
     resolved,
     slopeRun * Math.tan((DEFAULT_ROOF_PITCH_DEGREES * Math.PI) / 180),
   );
-  const heights = resolveRoofHeights(totalHeight, rise, resolved.topY);
+  const heights = resolveRoofHeights(totalHeight, rise, resolved);
   if (!heights) return undefined;
 
   const point = (along: number, across: number, y: number): Vec3 => ({
@@ -585,6 +587,114 @@ export function planPitchedRoof(
   };
 }
 
+/** Below this pitch a full hipped roof reads as flat, so it is cut off level instead. */
+const MIN_HIP_PITCH_DEGREES = 14;
+const CUT_HIP_PITCH_DEGREES = 24;
+const MANSARD_PITCH_DEGREES = 62;
+const MANSARD_INSET = 1.7;
+/** Without a roof tag, an irregular block this tall is a modern one with a terrace on top. */
+const TALLEST_DEFAULT_HIP = 26;
+const CURVED = new Set(["dome", "onion", "cone", "round", "crosspitched", "sawtooth"]);
+
+/**
+ * Hipped roof over any outline, for the footprints `planPitchedRoof` has no
+ * simple shape for: courtyard blocks, L and T plans, crescents. It slopes in
+ * from every wall, courtyard walls too. Very deep buildings are levelled off at
+ * the height limit. Returns `undefined` when the building should stay flat.
+ */
+export function planHippedRoof(
+  normalized: NormalizedFootprint,
+  tags: Readonly<Record<string, string>>,
+  resolved: ResolvedBuildingHeight,
+): PitchedRoofPlan | undefined {
+  const tag = tags["roof:shape"];
+  const key = tag === undefined ? "" : normalizeKey(tag);
+  if (parseRoofShape(tag) === "flat" || CURVED.has(key)) return undefined;
+  const totalHeight = resolved.topY - resolved.baseY;
+  if (
+    !(totalHeight > 0.5) ||
+    (key === "" && !resolved.fitRoof && resolved.height > TALLEST_DEFAULT_HIP)
+  )
+    return undefined;
+  const { outer, holes } = normalized;
+  const slopeOf = (degrees: number) => Math.tan((degrees * Math.PI) / 180);
+  let skeleton: RoofSkeleton | undefined = roofSkeleton(outer, holes);
+  if (!skeleton || skeleton.depth < 0.3) return undefined;
+  const rise = taggedRise(tags, resolved, skeleton.depth * slopeOf(DEFAULT_ROOF_PITCH_DEGREES));
+  const heights = resolveRoofHeights(totalHeight, rise, resolved);
+  if (!heights) return undefined;
+
+  const mansard = key === "mansard" || key === "gambrel";
+  const pitch = mansard ? MANSARD_PITCH_DEGREES : CUT_HIP_PITCH_DEGREES;
+  if (mansard || heights.roofHeight < skeleton.depth * slopeOf(MIN_HIP_PITCH_DEGREES)) {
+    const inset = mansard
+      ? Math.min(MANSARD_INSET, heights.roofHeight / slopeOf(pitch))
+      : heights.roofHeight / slopeOf(pitch);
+    if (inset < skeleton.depth) skeleton = roofSkeleton(outer, holes, inset);
+    if (!skeleton) return undefined;
+  }
+  const slope = heights.roofHeight / skeleton.depth;
+  const lift = ({ x, z, inset }: Vec2 & { readonly inset: number }): Vec3 => ({
+    x,
+    y: heights.eaveY + inset * slope,
+    z,
+  });
+  const faces: RoofFace[] = [];
+  const add = (a: Vec3, b: Vec3, c: Vec3) => {
+    const face = upwardFace(a, b, c, "roof");
+    if (face) faces.push(face);
+  };
+  for (const polygon of skeleton.slopes)
+    for (const [a, b, c] of triangulate(polygon)) add(lift(a), lift(b), lift(c));
+  for (const [a, b, c] of skeleton.top) add(lift(a), lift(b), lift(c));
+  return {
+    shape: "hipped",
+    shapeSource: tag === undefined ? "default" : "tag",
+    ...heights,
+    ridge: null,
+    faces,
+  };
+}
+
+/** The part of a roof inside one tile. Cuts at the same line from both sides, so parts meet. */
+export function clipRoofFaces(faces: readonly RoofFace[], bounds: BoundsXZ): RoofFace[] {
+  const planes: readonly ((point: Vec3) => number)[] = [
+    (point) => point.x - bounds.minX,
+    (point) => bounds.maxX - point.x,
+    (point) => point.z - bounds.minZ,
+    (point) => bounds.maxZ - point.z,
+  ];
+  const result: RoofFace[] = [];
+  for (const face of faces) {
+    let ring: Vec3[] = [face.a, face.b, face.c];
+    if (ring.every((point) => planes.every((inside) => inside(point) >= 0))) {
+      result.push(face);
+      continue;
+    }
+    for (const inside of planes) {
+      const next: Vec3[] = [];
+      ring.forEach((a, index) => {
+        const b = ring[(index + 1) % ring.length]!;
+        const from = inside(a);
+        const to = inside(b);
+        if (from >= 0) next.push(a);
+        if (from >= 0 !== to >= 0) {
+          const t = from / (from - to);
+          next.push({
+            x: a.x + (b.x - a.x) * t,
+            y: a.y + (b.y - a.y) * t,
+            z: a.z + (b.z - a.z) * t,
+          });
+        }
+      });
+      ring = next;
+    }
+    for (let index = 2; index < ring.length; index++)
+      result.push({ a: ring[0]!, b: ring[index - 1]!, c: ring[index]!, kind: face.kind });
+  }
+  return result;
+}
+
 /** Debug helper: horizontal footprint area covered by a plan's roof triangles. */
 export function roofPlanArea(plan: PitchedRoofPlan): number {
   let area = 0;
@@ -605,4 +715,18 @@ export function footprintRectangleCoverage(outer: readonly Vec2[]): number | und
   const rect = minimumAreaRectangle(outer);
   if (!rect) return undefined;
   return ringArea(outer) / rect.area;
+}
+
+/** Height of a roof plan over one point, or undefined outside it. */
+export function roofHeightAt(faces: readonly RoofFace[], x: number, z: number): number | undefined {
+  for (const { a, b, c, kind } of faces) {
+    if (kind !== "roof") continue;
+    const area = (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x);
+    if (Math.abs(area) < 1e-9) continue;
+    const v = ((x - a.x) * (c.z - a.z) - (z - a.z) * (c.x - a.x)) / area;
+    const w = ((b.x - a.x) * (z - a.z) - (b.z - a.z) * (x - a.x)) / area;
+    if (v >= -1e-6 && w >= -1e-6 && v + w <= 1 + 1e-6)
+      return a.y + v * (b.y - a.y) + w * (c.y - a.y);
+  }
+  return undefined;
 }

@@ -174,13 +174,16 @@ describe("physics runtime injection boundary", () => {
     }
   });
 
-  it("only imports the contracts, local modules and three", () => {
+  it("only imports the contracts, shared surfaces, local modules and three", () => {
     for (const name of libraryFiles) {
       const source = readFileSync(join(here, name), "utf8");
       const imports = [...source.matchAll(/from\s+"([^"]+)"/g)].map((match) => match[1]!);
       for (const specifier of imports) {
         const allowed =
-          specifier === "three" || specifier === "../contracts" || specifier.startsWith("./");
+          specifier === "three" ||
+          specifier === "../contracts" ||
+          specifier === "../assets/surfaces" ||
+          specifier.startsWith("./");
         expect(allowed, `${name} imports ${specifier}`).toBe(true);
       }
     }

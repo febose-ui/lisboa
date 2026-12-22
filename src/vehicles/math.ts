@@ -24,6 +24,19 @@ export function quaternionFromYaw(yaw: number): RotationLike {
   return { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) };
 }
 
+/** Heading, then nose-up pitch, then roll to the left about the direction of travel. */
+export function quaternionFromAngles(yaw: number, pitch: number, roll: number): RotationLike {
+  const [sy, cy] = [Math.sin(yaw / 2), Math.cos(yaw / 2)];
+  const [sp, cp] = [Math.sin(pitch / 2), Math.cos(pitch / 2)];
+  const [sr, cr] = [Math.sin(roll / 2), Math.cos(roll / 2)];
+  return {
+    x: cy * sp * cr + sy * cp * sr,
+    y: sy * cp * cr - cy * sp * sr,
+    z: cy * cp * sr - sy * sp * cr,
+    w: cy * cp * cr + sy * sp * sr,
+  };
+}
+
 /** Rotates a vector by a unit quaternion. */
 export function rotateVector(rotation: RotationLike, vector: Vec3Like): Vec3 {
   const { x: qx, y: qy, z: qz, w: qw } = rotation;

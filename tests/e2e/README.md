@@ -18,9 +18,7 @@ Optional: `LISBOA_E2E_PORT=4190 npm run test:e2e`.
 
 The config starts `npm run dev -- --host 127.0.0.1 --port 4180 --strictPort` from the repository
 root and uses one worker, so a stale server on the QA port fails loudly instead of testing an older
-checkout. Chromium is launched with `--enable-unsafe-swiftshader`, matching `npm run smoke`; this
-makes headless runs reproducible but means fps is a software-rasterizer number, **not** a 2020
-laptop GPU benchmark.
+checkout. Chromium is launched with `--enable-unsafe-swiftshader`. The default macOS smoke check requests Metal. Neither run establishes the 2020 laptop GPU benchmark.
 
 Results:
 
@@ -31,16 +29,17 @@ Results:
 
 ## Specs
 
-| Spec              | What it proves                                                                                                                                                                                     | Duration      |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| `boot.spec.ts`    | Cold boot reaches `data-state=ready`, the canvas has a size, the clock renders, frames advance, `#game` diagnostics parse, the overlay reports fps/draw calls/triangles, zero console/page errors. | ~15 s         |
-| `walk.spec.ts`    | Six `walk 7 s + idle 3 s` cycles (60 s session) move the player, leave idle drift under 5 cm, keep `data-mode=on-foot` and the frame counter advancing.                                            | ~65 s         |
-| `drive.spec.ts`   | Enters the car with `E`, drives `W + D` for exactly 60 s (in-page 250 ms sampler), accumulates path length, checks `data-mode=vehicle` throughout, brakes, exits with `E` and re-checks `on-foot`. | ~65 s         |
-| `map.spec.ts`     | Gated on W13: OSM map ready marker, road route with ≥2 points and positive distance, minimap pixels, full screenshot.                                                                              | skipped today |
-| `topdown.spec.ts` | Gated on the capture hook: returns a valid PNG data URL, saved as an artifact for the OSM comparison.                                                                                              | skipped today |
+| Spec              | What it proves                                                                                                                                                                                     | Duration  |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| `boot.spec.ts`    | Cold boot reaches `data-state=ready`, the canvas has a size, the clock renders, frames advance, `#game` diagnostics parse, the overlay reports fps/draw calls/triangles, zero console/page errors. | ~15 s     |
+| `walk.spec.ts`    | Six `walk 7 s + idle 3 s` cycles (60 s session) move the player, leave idle drift under 5 cm, keep `data-mode=on-foot` and the frame counter advancing.                                            | ~65 s     |
+| `drive.spec.ts`   | Enters the car with `E`, drives `W + D` for exactly 60 s (in-page 250 ms sampler), accumulates path length, checks `data-mode=vehicle` throughout, brakes, exits with `E` and re-checks `on-foot`. | ~65 s     |
+| `map.spec.ts`     | Opens the local minimap, checks deferred routing, clears and restores a route, travels to Rossio and enters the car.                                                                               | City data |
+| `topdown.spec.ts` | Opens the city map and captures a PNG through the top-down hook.                                                                                                                                   | City data |
+| `hud.spec.ts`     | Exercises scene settings and hiding the HUD across viewport sizes.                                                                                                                                 | City data |
+| `lisbon.spec.ts`  | Checks city startup, crowds and the speedometer.                                                                                                                                                   | City data |
 
-The two gated specs call `test.skip(...)` with the exact missing interface, so they become active
-automatically when integration lands; nothing in the suite needs editing for that.
+The four city checks run when the corresponding generated assets are installed. The fixture checks always use `?world=fixture`.
 
 ## Exact interfaces requested from the lead
 

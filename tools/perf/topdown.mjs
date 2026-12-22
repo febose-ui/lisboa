@@ -294,10 +294,13 @@ async function main() {
         }
         server = startServer();
         await waitForServer(server);
-        await page.goto(options.streamed ? `${origin}/?world=streamed` : origin, {
-          waitUntil: "load",
-          timeout: 60_000,
-        });
+        await page.goto(
+          options.streamed ? `${origin}/?world=streamed` : `${origin}/?world=fixture`,
+          {
+            waitUntil: "load",
+            timeout: 60_000,
+          },
+        );
         const ready = await page
           .waitForFunction(
             () => document.querySelector("#game")?.dataset.state === "ready",

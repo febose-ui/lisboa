@@ -33,6 +33,8 @@ export interface ThirdPersonCameraOptions {
   /** Seconds after the last manual look before the camera recentres. */
   readonly recenterDelay?: number;
   readonly recenterSpeed?: number;
+  /** Largest yaw offset in radians that still recentres. */
+  readonly recenterLimit?: number;
   readonly collisionPadding?: number;
   readonly terrainClearance?: number;
   /** Distance ahead of the player that the camera aims at. */
@@ -149,13 +151,14 @@ export class ThirdPersonCamera {
 
   private readonly sampler: TerrainSampler | undefined;
   private readonly probe: CameraObstacleProbe | undefined;
-  private readonly desiredDistance: number;
+  private desiredDistance: number;
   private readonly minDistance: number;
-  private readonly pivotHeight: number;
+  private pivotHeight: number;
   private readonly shoulder: number;
   private readonly smoothing: number;
   private readonly recenterDelay: number;
   private readonly recenterSpeed: number;
+  private readonly recenterLimit: number;
   private readonly collisionPadding: number;
   private readonly terrainClearance: number;
   private readonly lookAhead: number;
@@ -179,6 +182,7 @@ export class ThirdPersonCamera {
     this.smoothing = options.smoothing ?? 16;
     this.recenterDelay = options.recenterDelay ?? 1.1;
     this.recenterSpeed = options.recenterSpeed ?? 2.2;
+    this.recenterLimit = options.recenterLimit ?? 1.2;
     this.collisionPadding = options.collisionPadding ?? 0.22;
     this.terrainClearance = options.terrainClearance ?? 0.35;
     this.lookAhead = options.lookAhead ?? 1.35;
@@ -206,7 +210,7 @@ export class ThirdPersonCamera {
   }
 
   /** Jumps straight to the current target without smoothing, e.g. after teleport. */
-  snap(state: PlayerState): void {
+  snap(state: Pick<PlayerState, "position" | "heading" | "velocity">): void {
     const paused = this.paused;
     this.paused = false;
     this.initialized = false;
@@ -215,7 +219,16 @@ export class ThirdPersonCamera {
     this.paused = paused;
   }
 
-  update(deltaSeconds: number, state: PlayerState): void {
+  /** Fits the boom to a longer or taller subject, such as a bus. */
+  fit(distance: number, pivotHeight: number): void {
+    this.desiredDistance = Math.max(this.minDistance, distance);
+    this.pivotHeight = pivotHeight;
+  }
+
+  update(
+    deltaSeconds: number,
+    state: Pick<PlayerState, "position" | "heading" | "velocity">,
+  ): void {
     if (this.paused || !(deltaSeconds > 0) || !Number.isFinite(deltaSeconds)) return;
     const dt = Math.min(deltaSeconds, 0.1);
     this.sinceLook += dt;
@@ -224,7 +237,11 @@ export class ThirdPersonCamera {
     const headingDelta = shortestAngle(this.yaw, state.heading);
     // Only settle small offsets. Chasing a side-on or reversed character would
     // rotate the camera-relative movement basis and make strafing curve.
-    if (speed > 0.35 && this.sinceLook > this.recenterDelay && Math.abs(headingDelta) < 1.2) {
+    if (
+      speed > 0.35 &&
+      this.sinceLook > this.recenterDelay &&
+      Math.abs(headingDelta) < this.recenterLimit
+    ) {
       const weight = 1 - Math.exp(-this.recenterSpeed * dt * clamp(speed / 3, 0, 1));
       this.yaw = wrapAngle(this.yaw + headingDelta * weight);
     }
@@ -258,8 +275,9 @@ export class ThirdPersonCamera {
       }
     }
 
-    const toward = allowed < this.distance ? 26 : 4.5;
-    this.distance += (allowed - this.distance) * (1 - Math.exp(-toward * dt));
+    // Resolve obstructions immediately. Only ease the boom back out.
+    if (!this.initialized || allowed < this.distance) this.distance = allowed;
+    else this.distance += (allowed - this.distance) * (1 - Math.exp(-4.5 * dt));
     this.distance = clamp(this.distance, this.minDistance, this.desiredDistance);
 
     this.desiredPosition.set(
@@ -269,7 +287,7 @@ export class ThirdPersonCamera {
     );
     this.applyTerrainClearance(this.desiredPosition);
 
-    if (!this.initialized) {
+    if (!this.initialized || allowed < this.desiredDistance) {
       this.camera.position.copy(this.desiredPosition);
       this.initialized = true;
     } else {
@@ -277,6 +295,7 @@ export class ThirdPersonCamera {
       this.camera.position.lerp(this.desiredPosition, weight);
     }
 
+    this.applyTerrainClearance(this.camera.position);
     this.lookTarget.set(
       this.pivot.x - sinYaw * this.lookAhead,
       this.pivot.y + 0.05,

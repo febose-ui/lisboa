@@ -14,6 +14,10 @@ export type {
   PracaFurnitureLayoutOptions,
   PropPlacement,
 } from "./furniture";
+export { registerStreetModels, streetModel } from "./street-models";
+export type { StreetModel } from "./street-models";
+export { headingToRoad, isCarriageway, nearestRoad, signalApproach, signalPose } from "./roadside";
+export type { RoadsidePose, SignalApproach } from "./roadside";
 export {
   TREE_SPECIES,
   buildVegetation,
@@ -30,3 +34,12 @@ export type {
   VegetationOptions,
   VegetationStats,
 } from "./vegetation";
+export { registerTreeModels, setVegetationWind, treeKinds, TRUNK_RADIUS } from "./trees";
+export { createPropField, fadeInField, lensClearance } from "./field";
+export type { FieldItem, FieldKind, PropField } from "./field";
+export { streetKinds } from "./street-kinds";
+export type { StreetKind } from "./street-kinds";
+export { createPlacer, placeLamps, placeStreetTrees, placeWoodland } from "./placement";
+export type { InventoryPoint, PlacedLamp, Placer } from "./placement";
+export { createSolidPosts } from "./solids";
+export type { SolidPost, SolidPosts } from "./solids";

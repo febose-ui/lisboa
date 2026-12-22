@@ -1,3 +1,4 @@
+import type { SignalAspect } from "./signals";
 import type {
   GameClock,
   RoadEdge,
@@ -18,7 +19,8 @@ export interface DirectionalLaneCounts {
 }
 
 /** Why a vehicle is not at its cruise speed this tick. */
-export type TrafficWaitReason = "none" | "leader" | "signal" | "roundabout" | "intersection";
+export type TrafficWaitReason =
+  "none" | "leader" | "signal" | "roundabout" | "intersection" | "obstacle" | "person";
 
 export interface SignalTiming {
   /** Green time per phase, in seconds. */
@@ -103,15 +105,49 @@ export const DEFAULT_TRAFFIC_CONFIG: TrafficConfig = {
   signalTiming: DEFAULT_SIGNAL_TIMING,
 };
 
+/** Something on the road that traffic must not drive into. */
+export interface TrafficObstacle {
+  readonly position: Vec3;
+  readonly radiusM: number;
+  /**
+   * Someone walking. Cars stop for them only on their own route ahead, not
+   * beside it, and creep on if the person never moves.
+   */
+  readonly person?: boolean;
+}
+
+/** A signal at the end of one direction of a street. */
+export interface TrafficSignalAhead {
+  readonly aspect: SignalAspect;
+  /** Stop line, in metres before the end of the edge. */
+  readonly setbackM: number;
+}
+
 export interface TrafficSystemOptions {
   /** Navigation graph from the data pipeline. Traffic never mutates or fetches it. */
   readonly graph: RoadGraph;
   /** Optional directional lane counts. Return undefined when a mapped split is unavailable. */
   readonly directionalLanes?: (edge: RoadEdge) => DirectionalLaneCounts | undefined;
+  /** Width of one lane where the street is narrower than usual, in metres. */
+  readonly laneWidth?: (edge: RoadEdge) => number | undefined;
   /** Vehicle factory and registry owned by the game. */
   readonly vehicles: VehicleSystem;
   /** Shared clock. Traffic reads `state`; the caller owns ticking. */
   readonly clock: GameClock;
+  /** People and cars outside the traffic system, read once per update. */
+  readonly obstacles?: () => readonly TrafficObstacle[];
+  /**
+   * Live signals from outside the graph, for streets that stream in and out.
+   * Read every update, so aspects and loaded streets may change at any time.
+   */
+  readonly signalAt?: (
+    edge: RoadEdge,
+    direction: TrafficDirection,
+  ) => TrafficSignalAhead | undefined;
+  /** Streets to stay out of in this direction, such as cul-de-sacs. */
+  readonly avoid?: (edge: RoadEdge, direction: TrafficDirection) => boolean;
+  /** True where the player would see a car appear or vanish. */
+  readonly visible?: (position: Vec3) => boolean;
   /** PRNG seed. The same seed and input sequence produce the same run. */
   readonly seed?: number;
   /** Prefix for generated vehicle ids, to keep them visible in diagnostics. */
@@ -178,6 +214,11 @@ export interface TrafficSystem {
   spawn(request: TrafficSpawnRequest): string | undefined;
   /** Removes a traffic vehicle by id. Returns false when this system does not own it. */
   remove(id: string): boolean;
+  /**
+   * Stops driving a vehicle but leaves it on the road, for a player who takes
+   * it. The caller steps and despawns it from then on.
+   */
+  release(id: string): boolean;
   /** Manual demand multiplier applied on top of the time-of-day curve. */
   setDensityMultiplier(multiplier: number): void;
   /** Removes all managed vehicles. Idempotent. */

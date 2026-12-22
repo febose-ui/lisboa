@@ -1,3 +1,4 @@
+import { cycleLength } from "../animation/gait";
 import type { PlayerMotion } from "./controller";
 
 export type PlayerAnimationClip =
@@ -12,6 +13,10 @@ export interface AnimationState {
   readonly phase: number;
   /** Multiplier for the clip playback rate. */
   readonly speedScale: number;
+  /** Smoothed ground speed in metres per second; sets the length of a stride. */
+  readonly speed: number;
+  /** Rise of the ground per metre in the direction of travel. */
+  readonly slope: number;
   /** Forward body lean in radians, positive leans into the movement. */
   readonly lean: number;
   /** Seconds spent in the current clip. */
@@ -26,13 +31,13 @@ export interface AnimationSnapshot {
   readonly sliding: boolean;
   readonly climbing: boolean;
   readonly landed: boolean;
+  /** Rise per metre ahead; level ground when omitted. */
+  readonly slope?: number;
 }
 
 export interface LocomotionAnimatorOptions {
   readonly walkSpeed?: number;
   readonly runSpeed?: number;
-  readonly walkStride?: number;
-  readonly runStride?: number;
   /** Seconds each transition takes to settle. */
   readonly blendTime?: number;
   /** Seconds the landing clip is held. */
@@ -68,8 +73,6 @@ function wrapPhase(phase: number): number {
 export class LocomotionAnimator {
   private readonly walkSpeed: number;
   private readonly runSpeed: number;
-  private readonly walkStride: number;
-  private readonly runStride: number;
   private readonly blendTime: number;
   private readonly landHold: number;
 
@@ -81,12 +84,11 @@ export class LocomotionAnimator {
   private elapsedValue = 0;
   private landTimer = 0;
   private smoothingSpeed = 0;
+  private slopeValue = 0;
 
   constructor(options: LocomotionAnimatorOptions = {}) {
     this.walkSpeed = options.walkSpeed ?? 2.4;
     this.runSpeed = options.runSpeed ?? 6.2;
-    this.walkStride = options.walkStride ?? 1.45;
-    this.runStride = options.runStride ?? 2.35;
     this.blendTime = options.blendTime ?? 0.16;
     this.landHold = options.landHold ?? 0.18;
   }
@@ -98,6 +100,8 @@ export class LocomotionAnimator {
       blend: this.blendValue,
       phase: this.phaseValue,
       speedScale: this.speedScale(),
+      speed: this.smoothingSpeed,
+      slope: this.slopeValue,
       lean: this.leanValue,
       elapsed: this.elapsedValue,
     };
@@ -112,6 +116,7 @@ export class LocomotionAnimator {
     this.elapsedValue = 0;
     this.landTimer = 0;
     this.smoothingSpeed = 0;
+    this.slopeValue = 0;
   }
 
   update(deltaSeconds: number, motion: AnimationSnapshot): void {
@@ -135,6 +140,7 @@ export class LocomotionAnimator {
 
     const speed = Math.max(0, motion.speed);
     this.smoothingSpeed += (speed - this.smoothingSpeed) * Math.min(1, dt * 12);
+    this.slopeValue += ((motion.slope ?? 0) - this.slopeValue) * Math.min(1, dt * 10);
     this.updatePhase(dt, motion, next);
     this.leanValue = this.targetLean(motion);
   }
@@ -160,10 +166,11 @@ export class LocomotionAnimator {
         this.phaseValue = wrapPhase(this.phaseValue + dt * 0.22);
         break;
       case "walk":
-        this.phaseValue = wrapPhase(this.phaseValue + (speed / this.walkStride) * dt);
-        break;
       case "run":
-        this.phaseValue = wrapPhase(this.phaseValue + (speed / this.runStride) * dt);
+        // One cycle per stride length covered, so planted feet do not slide.
+        this.phaseValue = wrapPhase(
+          this.phaseValue + (speed / cycleLength(this.smoothingSpeed)) * dt,
+        );
         break;
       case "jump":
       case "fall":
@@ -198,7 +205,11 @@ export class LocomotionAnimator {
 }
 
 export function animationSnapshotFromMotion(motion: PlayerMotion): AnimationSnapshot {
+  const { x, y, z } = motion.slopeNormal;
+  // The surface falls away towards its normal, and the body faces -Z at heading 0.
+  const ahead = -Math.sin(motion.heading) * x - Math.cos(motion.heading) * z;
   return {
+    slope: motion.grounded && y > 0.5 ? clamp(-ahead / y, -0.5, 0.5) : 0,
     speed: motion.speed,
     sprinting: motion.sprinting,
     grounded: motion.grounded,
