@@ -106,6 +106,29 @@ describe("roofs across tile lines", () => {
     }
   });
 
+  it("gives a tile-cut courtyard block one hipped roof across the seam", () => {
+    const courtyard = ring([236, 50], [244, 50], [244, 60], [236, 60]);
+    const working = (chunk: WorldChunk) =>
+      buildChunkBuildingGeometry(
+        { ...chunk, buildings: chunk.buildings.map((area) => ({ ...area, id: "way/2" })) },
+        {
+          pitchedRoofs: true,
+          skipSeamWalls: false,
+          whole: () => ({ ground: [0, 0], footprint: { outer: outline, holes: [courtyard] } }),
+        },
+      );
+    const parts = [working(west), working(east)];
+    const profiles = parts.map(profile);
+    expect(profiles[0]!.length).toBeGreaterThan(2);
+    expect(new Set(profiles[0]!.map(([, height]) => height)).size).toBeGreaterThan(1);
+    expect(profiles[0]).toEqual(profiles[1]);
+    for (const { stats, geometry } of parts) {
+      expect(stats.pitchedRoofs).toBe(1);
+      expect(stats.seamEdgesSkipped).toBe(1);
+      geometry.dispose();
+    }
+  });
+
   it("stays flat, each part on its own, when the outline is unknown", () => {
     const { stats, geometry } = build(west, false);
     expect(stats.pitchedRoofs).toBe(0);

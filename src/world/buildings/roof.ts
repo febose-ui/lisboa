@@ -609,7 +609,10 @@ export function planHippedRoof(
 ): PitchedRoofPlan | undefined {
   const tag = tags["roof:shape"];
   const key = tag === undefined ? "" : normalizeKey(tag);
-  if (parseRoofShape(tag) === "flat" || CURVED.has(key)) return undefined;
+  const parsed = parseRoofShape(tag);
+  if (parsed === "flat" || CURVED.has(key)) return undefined;
+  // Shapes outside the vocabulary stay flat, except the steep hip profiles handled below.
+  if (parsed === "unsupported" && key !== "mansard" && key !== "gambrel") return undefined;
   const totalHeight = resolved.topY - resolved.baseY;
   if (
     !(totalHeight > 0.5) ||

@@ -102,6 +102,37 @@ try {
     }
   }
 
+  let widthSeams = 0;
+  for (const seam of network.seams) {
+    if (seam.width === undefined) continue;
+    const position = seam.end === "start" ? seam.street.points[0] : seam.street.points.at(-1);
+    if (!position) continue;
+    const home = `${Math.floor(position.x / TILE)},${Math.floor(position.z / TILE)}`;
+    const pieces = new Set();
+    const touched = new Set();
+    for (const street of [seam.street, seam.other]) {
+      const first = street.points[0];
+      const atStart =
+        first !== undefined && Math.hypot(first.x - position.x, first.z - position.z) < 1e-3;
+      const members = atStart ? street.members : [...street.members].reverse();
+      let along = 0;
+      for (const edge of members) {
+        if (along > REACH) break;
+        pieces.add(edge);
+        if (along === 0) touched.add(tileOf.get(edge));
+        along += lengthOf(edge);
+      }
+    }
+    const tilesAtSeam = new Set([...touched].filter(Boolean));
+    if (!tilesAtSeam.has(home)) tilesAtSeam.add(home);
+    if (tilesAtSeam.size < 2) continue;
+    widthSeams++;
+    for (const id of tilesAtSeam) {
+      if (!needs.has(id)) needs.set(id, new Set());
+      for (const edge of pieces) if (tileOf.get(edge) !== id) needs.get(id).add(edge);
+    }
+  }
+
   const index = new Map();
   const list = [];
   const tiles = {};
@@ -123,7 +154,7 @@ try {
   await writeFile(`${output}.tmp`, `${JSON.stringify({ version: 1, edges: list, tiles })}\n`);
   await rename(`${output}.tmp`, output);
   console.log(
-    `${output}: ${junctions} junctions, ${list.length} pieces for ${Object.keys(tiles).length} tiles`,
+    `${output}: ${junctions} junctions, ${widthSeams} width seams, ${list.length} pieces for ${Object.keys(tiles).length} tiles`,
   );
 } finally {
   await server.close();

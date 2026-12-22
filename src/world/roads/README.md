@@ -50,6 +50,8 @@ meshes.dispose();
 
 Pass `beyond`, the pieces from neighbouring tiles that meet a junction on this tile's
 edge, so the junction gets all its arms. One tile owns each such junction and draws it.
+The same pieces also let a street that continues as a different width blend to the mean
+width over a taper, including across tile lines, instead of stepping at the seam.
 
 `RoadMeshOptions`: `terrain` (required), `graph`, `beyond`, `markings`, `kerbs`,
 `crossings`, `roundaboutIslands`, `includeTunnels`, `sampleStep`,

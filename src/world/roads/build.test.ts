@@ -4,7 +4,11 @@ import { createRoadGraph } from "./graph";
 import { buildRoadMeshes } from "./build";
 import { createLayerCrossingFixture, createRoadsFixture, roadsFixtureHeight } from "./fixtures";
 import { markRoadworksDeck } from "../terrain/roadworks";
-import { createFixtureTerrainSampler, createTerrainHeights } from "./terrain";
+import {
+  createConstantTerrainSampler,
+  createFixtureTerrainSampler,
+  createTerrainHeights,
+} from "./terrain";
 import { roadProfile } from "./profile";
 
 function positions(mesh: Mesh<BufferGeometry>): number[] {
@@ -123,6 +127,152 @@ describe("road meshes", () => {
     expect(top("pedestrian")).toBeLessThan(top("service") - 0.01);
     expect(top("service")).toBeLessThan(top("residential") - 0.005);
     expect(top("pedestrian")).toBeGreaterThan(20.03);
+  });
+
+  it("tapers the carriageway where two streets of different width meet", () => {
+    const base = {
+      class: "residential" as const,
+      lanes: 2,
+      oneway: "both" as const,
+      speedKph: 30,
+      layer: 0,
+      bridge: false,
+      tunnel: false,
+    };
+    const roads = [
+      {
+        ...base,
+        id: "way/1",
+        from: "a",
+        to: "b",
+        points: [
+          { x: 50, y: 0, z: 10 },
+          { x: 50, y: 0, z: 50 },
+        ],
+      },
+      {
+        ...base,
+        id: "way/2",
+        from: "b",
+        to: "c",
+        points: [
+          { x: 50, y: 0, z: 50 },
+          { x: 50, y: 0, z: 90 },
+        ],
+      },
+    ];
+    const chunk = {
+      id: "0,0",
+      lod: 0,
+      bounds: { minX: 0, minZ: 0, maxX: 250, maxZ: 250 },
+      roads,
+      buildings: [],
+      water: [],
+      landuse: [],
+      roadJunctions: [],
+    } as unknown as Parameters<typeof buildRoadMeshes>[0];
+    const result = buildRoadMeshes(chunk, {
+      terrain: createConstantTerrainSampler(0),
+      mappedWidths: new Map([
+        ["way/1", 3.2],
+        ["way/2", 6],
+      ]),
+    });
+    try {
+      const data = positions(result.surface);
+      const halfs = new Map<number, number>();
+      for (let index = 0; index < data.length; index += 3) {
+        const x = data[index]!;
+        const z = data[index + 2]!;
+        if (Math.abs(x - 50) > 6) continue;
+        const row = Math.round(z * 100) / 100;
+        halfs.set(row, Math.max(halfs.get(row) ?? 0, Math.abs(x - 50)));
+      }
+      // Narrow street far from the join stays 3.2 m wide; wide street 6 m.
+      expect(halfs.get(20)).toBeCloseTo(1.6, 2);
+      expect(halfs.get(80)).toBeCloseTo(3, 2);
+      // Both sides meet at the mean width at the shared node.
+      expect(halfs.get(50)).toBeCloseTo(2.3, 2);
+      // Neighbouring rows change smoothly, with no abrupt step.
+      const rows = [...halfs.entries()].sort(([a], [b]) => a - b);
+      for (let index = 1; index < rows.length; index += 1) {
+        const [za, ha] = rows[index - 1]!;
+        const [zb, hb] = rows[index]!;
+        expect(Math.abs(ha - hb)).toBeLessThanOrEqual(0.05 * (zb - za) + 0.1);
+      }
+    } finally {
+      result.dispose();
+    }
+  });
+
+  it("blends a width change across a tile seam when the neighbour is passed as beyond", () => {
+    const base = {
+      class: "tertiary" as const,
+      lanes: 2,
+      oneway: "forward" as const,
+      speedKph: 50,
+      layer: 0,
+      bridge: false,
+      tunnel: false,
+    };
+    const narrow = {
+      ...base,
+      id: "way/1#0.0",
+      from: "a",
+      to: "m",
+      points: [
+        { x: 50, y: 0, z: 100 },
+        { x: 50, y: 0, z: 250 },
+      ],
+    };
+    const wide = {
+      ...base,
+      id: "way/2#0.0",
+      from: "m",
+      to: "b",
+      points: [
+        { x: 50, y: 0, z: 250 },
+        { x: 50, y: 0, z: 400 },
+      ],
+    };
+    const tile = (row: number, own: typeof narrow) =>
+      ({
+        id: `0,${row}`,
+        lod: 0,
+        bounds: { minX: 0, minZ: row * 250, maxX: 250, maxZ: (row + 1) * 250 },
+        roads: [own],
+        buildings: [],
+        water: [],
+        landuse: [],
+        roadJunctions: [],
+      }) as unknown as Parameters<typeof buildRoadMeshes>[0];
+    const options = {
+      terrain: createConstantTerrainSampler(0),
+      mappedWidths: new Map([
+        ["way/1", 3.2],
+        ["way/2", 6],
+      ]),
+    };
+    const west = buildRoadMeshes(tile(0, narrow), { ...options, beyond: [wide] });
+    const east = buildRoadMeshes(tile(1, wide), { ...options, beyond: [narrow] });
+    try {
+      const halfAt = (result: typeof west, z: number) => {
+        const data = positions(result.surface);
+        let half = 0;
+        for (let index = 0; index < data.length; index += 3) {
+          if (Math.abs(data[index]! - 50) > 6 || Math.abs(data[index + 2]! - z) > 1e-4) continue;
+          half = Math.max(half, Math.abs(data[index]! - 50));
+        }
+        return half;
+      };
+      expect(halfAt(west, 250)).toBeCloseTo(2.3, 2);
+      expect(halfAt(east, 250)).toBeCloseTo(2.3, 2);
+      expect(halfAt(west, 150)).toBeCloseTo(1.6, 2);
+      expect(halfAt(east, 350)).toBeCloseTo(3, 2);
+    } finally {
+      west.dispose();
+      east.dispose();
+    }
   });
 
   it("builds surface, markings, kerbs and the roundabout island", () => {

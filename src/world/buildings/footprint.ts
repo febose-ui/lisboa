@@ -425,6 +425,21 @@ export function repairFootprint(
   return solids.map(({ outer, holes }) => ({ outer, holes }));
 }
 
+/**
+ * Normalize a cut building's whole outline. An invalid outline is repaired
+ * only when that yields a single piece, so no part of the building is dropped.
+ */
+export function normalizeCutFootprint(
+  footprint: PolygonFootprint,
+): NormalizedFootprint | undefined {
+  const validation = validateFootprint(footprint);
+  if (validation.ok) return validation.footprint;
+  const parts = repairFootprint(footprint);
+  if (parts.length !== 1) return undefined;
+  const repaired = validateFootprint(parts[0]!);
+  return repaired.ok ? repaired.footprint : undefined;
+}
+
 /** Area-weighted centroid of the outer ring, with an average fallback. */
 export function footprintCentroid(footprint: PolygonFootprint): Vec2 {
   const ring = openRing(footprint.outer);
