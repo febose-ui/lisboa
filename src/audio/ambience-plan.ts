@@ -21,6 +21,8 @@ export interface AmbienceContext {
   readonly weather: WeatherState;
   readonly inVehicle: boolean;
   readonly listener: Vec3;
+  /** District id from `src/world/districts.ts`; fado only plays in Alfama. */
+  readonly district?: string;
   /** Absolute speed, used for the wind layer. */
   readonly speedMps?: number;
 }
@@ -38,7 +40,7 @@ export interface AmbienceCue {
   /** Metres from the listener, used for attenuation and air absorption. */
   readonly distance: number;
   readonly midi?: number;
-  readonly variant?: "car" | "ferry" | "electrico" | "melody" | "bass";
+  readonly variant?: "car" | "ferry" | "electrico" | "melody" | "bass" | "guitar";
 }
 
 const LAYER_ORDER: readonly AmbienceLayerId[] = [
@@ -64,6 +66,19 @@ export function nightFactor(hour: number): number {
   const shifted = wrapped < 6 ? wrapped + 24 : wrapped;
   return smoothstep(20, 22, shifted) * (1 - smoothstep(28, 30, shifted));
 }
+
+/** District-specific fado: only Alfama sings at night. */
+export function fadoFactor(hour: number, district?: string): number {
+  return district === "alfama" ? nightFactor(hour) : 0;
+}
+
+/** Fado guitar chord shapes: Am, F, Dm, E, each with a plucked arpeggio. */
+const FADO_CHORDS = [
+  { bass: 45, arpeggio: [57, 60, 64, 69, 71, 69, 64, 60] },
+  { bass: 41, arpeggio: [53, 57, 60, 65, 69, 65, 60, 57] },
+  { bass: 38, arpeggio: [50, 53, 57, 62, 65, 62, 57, 53] },
+  { bass: 40, arpeggio: [52, 56, 59, 64, 68, 64, 59, 56] },
+] as const;
 
 function rushFactor(hour: number): number {
   const morning = Math.exp(-((hour - 8.5) ** 2) / (2 * 1.3 ** 2));
@@ -120,7 +135,7 @@ export function ambienceLayerMixes(context: AmbienceContext): readonly AmbienceL
   );
   const crowd = clamp01(0.12 + day * 0.3 + night * 0.5);
   const gulls = clamp01(day * 0.92);
-  const fado = clamp01(night * 0.9);
+  const fado = clamp01(fadoFactor(hour, context.district) * 0.9);
   const values = { day, night, traffic, crowd, gulls, fado };
   return LAYER_ORDER.map((id) => ({ id, gain: layerGain(id, context, values) }));
 }
@@ -292,6 +307,7 @@ export class AmbiencePlanner {
         const step = this.fadoStep;
         const motif = [62, 65, 69, 72, 70, 69, 67, 69, 62, 65, 69, 74, 72, 69, 67, 65];
         const midi = motif[step % motif.length] ?? 62;
+        const chord = FADO_CHORDS[Math.floor(step / 8) % FADO_CHORDS.length] ?? FADO_CHORDS[0]!;
         push({
           kind: "fado-note",
           at,
@@ -302,9 +318,20 @@ export class AmbiencePlanner {
           midi,
           variant: "melody",
         });
+        if (step % 2 === 1) {
+          const arp = chord.arpeggio[Math.floor(step / 2) % chord.arpeggio.length] ?? 69;
+          push({
+            kind: "fado-note",
+            at: at + 0.2,
+            duration: this.fado.between(0.4, 0.7),
+            gain: fadoGain * this.fado.between(0.1, 0.18),
+            pan: 0.42,
+            distance: this.fado.between(16, 30),
+            midi: arp,
+            variant: "guitar",
+          });
+        }
         if (step % 8 === 0) {
-          const roots = [50, 43, 46, 45];
-          const root = roots[Math.floor(step / 8) % roots.length] ?? 50;
           push({
             kind: "fado-note",
             at,
@@ -312,19 +339,19 @@ export class AmbiencePlanner {
             gain: fadoGain * 0.28,
             pan: 0.28,
             distance: 24,
-            midi: root,
+            midi: chord.bass,
             variant: "bass",
           });
-          for (const offset of [0, 3, 7]) {
+          for (let index = 0; index < 4; index += 1) {
             push({
               kind: "fado-note",
-              at: at + 0.02,
-              duration: 1.4,
-              gain: fadoGain * 0.14,
-              pan: 0.3,
+              at: at + 0.02 + index * 0.09,
+              duration: 1.1,
+              gain: fadoGain * 0.13,
+              pan: 0.34,
               distance: 24,
-              midi: root + 12 + offset,
-              variant: "melody",
+              midi: chord.arpeggio[index] ?? 69,
+              variant: "guitar",
             });
           }
         }

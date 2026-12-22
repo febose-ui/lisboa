@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { EventBus, GameEvents, Vec3, VehicleState } from "../contracts";
-import { createAudioSystem } from "./system";
+import { createAudioSystem, listenerDistrict } from "./system";
+import { FakeAudioContext } from "./test-helpers";
+import { RADIO_STATION_FACTORIES } from "./radio";
 
 function createBus(): EventBus<GameEvents> {
   const target = new EventTarget();
@@ -55,5 +57,48 @@ describe("AudioSystem event wiring", () => {
     await audio.dispose();
     bus.emit("vehicle:enter", { actorId: "player", vehicleId: "taxi" });
     expect(audio.isInVehicle).toBe(false);
+  });
+
+  it("maps listener positions to Lisbon districts for the fado layer", () => {
+    expect(listenerDistrict({ x: 565, y: 0, z: -430 })).toBe("alfama");
+    expect(listenerDistrict({ x: -87, y: 0, z: -320 })).toBe("baixa");
+    expect(listenerDistrict({ x: 0, y: 0, z: 3000 })).toBe("lisboa");
+  });
+
+  it("registers all three stations on unlock and drives the siren from pursuit level", async () => {
+    const bus = createBus();
+    const fake = new FakeAudioContext();
+    const audio = createAudioSystem({
+      events: bus,
+      gestureTarget: null,
+      autoUnlock: false,
+      contextFactory: () => fake as unknown as AudioContext,
+    });
+    expect(audio.state).toBe("idle");
+    expect(audio.radio).toBeNull();
+    expect(await audio.unlock()).toBe(true);
+    expect(audio.state).toBe("running");
+    expect(audio.radio?.stations.map((station) => station.id)).toEqual(
+      RADIO_STATION_FACTORIES.map((station) => station.id),
+    );
+    expect(audio.nowPlaying ?? audio.radio?.currentStation).not.toBeNull();
+    expect(audio.setRadioStation("fanal")).toBe(true);
+    expect(audio.nextRadioStation()).toBe("tasca");
+    expect(audio.nextRadioStation()).toBe("vaga");
+
+    const oscillatorsBefore = fake.oscillators.length;
+    audio.setSiren(0);
+    expect(fake.oscillators.length).toBe(oscillatorsBefore);
+    audio.setSiren(1);
+    expect(fake.oscillators.length).toBeGreaterThan(oscillatorsBefore);
+    const sirenGain = fake.gains.filter((gain) => gain.gain.targets.at(-1) === 0.12);
+    expect(sirenGain.length).toBeGreaterThan(0);
+    audio.setSiren(0);
+    expect(fake.gains.some((gain) => gain.gain.targets.at(-1) === 0)).toBe(true);
+
+    audio.update(1 / 60);
+    await audio.dispose();
+    expect(audio.state).toBe("disposed");
+    expect(audio.radio).toBeNull();
   });
 });

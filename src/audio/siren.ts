@@ -1,3 +1,5 @@
+import type { Vec3 } from "../contracts";
+
 /** An original two-tone horn, the pattern Lisbon's patrol cars use. */
 export class Siren {
   private readonly out: GainNode;
@@ -31,11 +33,34 @@ export class Siren {
 
   /** Loudness from 0 to 1. */
   set(level: number): void {
-    this.out.gain.setTargetAtTime(level * 0.12, this.context.currentTime, 0.12);
+    const loudness = Math.max(0, Math.min(1, level));
+    this.out.gain.setTargetAtTime(loudness * 0.12, this.context.currentTime, 0.12);
   }
 
   dispose(): void {
     for (const oscillator of this.oscillators) oscillator.stop();
     this.out.disconnect();
   }
+}
+
+/**
+ * Siren loudness for the nearest active pursuit unit: zero with no wanted
+ * level or no units, rising to 1 when a patrol car is on top of the listener.
+ */
+export function pursuitSirenLevel(
+  listener: Vec3,
+  wantedLevel: number,
+  units: readonly { readonly position: Vec3 }[],
+): number {
+  if (!(wantedLevel > 0) || units.length === 0) return 0;
+  let nearest = Infinity;
+  for (const unit of units) {
+    const dx = unit.position.x - listener.x;
+    const dz = unit.position.z - listener.z;
+    const distance = Math.hypot(dx, dz);
+    if (distance < nearest) nearest = distance;
+  }
+  if (!Number.isFinite(nearest)) return 0;
+  const falloff = Math.max(0, 1 - nearest / 160);
+  return falloff * falloff;
 }

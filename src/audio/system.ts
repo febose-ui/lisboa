@@ -12,7 +12,8 @@ import { EngineAudio } from "./engine-audio";
 import { EngineModel, idleEngineTelemetry } from "./engine-model";
 import type { EngineTelemetry } from "./engine-model";
 import { AudioLifecycle } from "./lifecycle";
-import { RadioDeck, VAGA_STATION } from "./radio";
+import { RadioDeck, RADIO_STATION_FACTORIES } from "./radio";
+import { districtAt } from "../world/districts";
 import type { RadioSegment } from "./radio-program";
 import { clamp, clamp01 } from "./random";
 import { setListenerTransform } from "./synth";
@@ -52,6 +53,11 @@ const DEFAULT_CLOCK: ClockState = {
 };
 
 const DEFAULT_ORIGIN: Vec3 = { x: 0, y: 0, z: 0 };
+
+/** District at a listener position, from the same weights as facades and HUD. */
+export function listenerDistrict(position: Vec3): string {
+  return districtAt({ x: position.x, z: position.z }).id;
+}
 
 /**
  * Single entry point the lead wires into the game loop.
@@ -179,8 +185,8 @@ export class AudioSystem {
     });
     const engine = new EngineAudio(context, master, { seed });
     const deck = new RadioDeck(context, master, { volume: 0, fadeSeconds: 0.8 });
-    deck.register(VAGA_STATION);
-    deck.play(VAGA_STATION.id);
+    for (const station of RADIO_STATION_FACTORIES) deck.register(station);
+    deck.play(RADIO_STATION_FACTORIES[0]?.id ?? "vaga");
 
     this.graph = {
       context,
@@ -368,6 +374,7 @@ export class AudioSystem {
       weather: this.clockState.weather,
       inVehicle: this.inVehicle,
       listener: position,
+      district: listenerDistrict(position),
       speedMps: this.inVehicle ? Math.abs(speedMps) : 0,
     });
 
