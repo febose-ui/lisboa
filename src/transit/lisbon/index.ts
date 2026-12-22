@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { sculptedVehicle } from "./sculpted";
 import type { TerrainSampler, Vec2, Vec3 } from "../../contracts";
 import lines from "./lines.json";
 import {
@@ -49,9 +50,16 @@ export interface KinematicHost {
   ): { set(position: Vec3, yaw: number, pitch?: number): void; remove(): void };
 }
 
+/** A stepped car whose downhill end is −Z and whose cabins can be stood upright. */
+export interface FunicularCar {
+  readonly object: THREE.Object3D;
+  level(pitch: number): void;
+}
+
 interface Vehicle {
   readonly car: LineCar;
   readonly group: THREE.Group;
+  readonly cabin?: FunicularCar;
   body?: ReturnType<KinematicHost["addKinematicBox"]>;
   y: number;
   pitch: number;
@@ -133,9 +141,18 @@ export function createLisbonTransit(
   scene: THREE.Scene,
   terrain: TerrainSampler,
   physics?: KinematicHost,
-  options: { shadows?: boolean } = {},
+  options: {
+    shadows?: boolean;
+    /** Sculpted vehicles; the box models stand in for any that did not load. */
+    models?: { tram?: THREE.Object3D; ferry?: THREE.Object3D; funicular?: () => FunicularCar };
+  } = {},
 ) {
   const materials = createTransitMaterials();
+  const { models = {}, shadows } = options;
+  const sculptedTram =
+    models.tram && sculptedVehicle(models.tram, "tram", { farMetres: 70, shadows });
+  const sculptedFerry =
+    models.ferry && sculptedVehicle(models.ferry, "ferry", { farMetres: 260, shadows });
   const tramGeometry = buildTramGeometry();
   const ferryGeometry = buildFerryGeometry();
   const funicularGeometry = buildFunicularGeometry();
@@ -143,12 +160,18 @@ export function createLisbonTransit(
   root.name = "lisbon-transit";
   scene.add(root);
 
-  function vehicleGroup(geometry: { body: THREE.BufferGeometry; lights: THREE.BufferGeometry }) {
+  function vehicleGroup(
+    geometry: { body: THREE.BufferGeometry; lights: THREE.BufferGeometry },
+    sculpted?: THREE.Object3D,
+  ) {
     const group = new THREE.Group();
-    const body = new THREE.Mesh(geometry.body, materials.body);
-    body.castShadow = Boolean(options.shadows);
-    body.receiveShadow = true;
-    group.add(body, new THREE.Mesh(geometry.lights, materials.lights));
+    if (sculpted) group.add(sculpted);
+    else {
+      const body = new THREE.Mesh(geometry.body, materials.body);
+      body.castShadow = Boolean(options.shadows);
+      body.receiveShadow = true;
+      group.add(body, new THREE.Mesh(geometry.lights, materials.lights));
+    }
     group.visible = false;
     group.rotation.order = "YXZ";
     root.add(group);
@@ -188,7 +211,12 @@ export function createLisbonTransit(
     vehicles: [],
   };
   for (const car of tram.service.cars)
-    tram.vehicles.push({ car, group: vehicleGroup(tramGeometry), y: 0, pitch: 0 });
+    tram.vehicles.push({
+      car,
+      group: vehicleGroup(tramGeometry, sculptedTram?.copy()),
+      y: 0,
+      pitch: 0,
+    });
 
   const gloriaPath = polylinePath(GLORIA.points);
   const gloria: Line = {
@@ -218,8 +246,16 @@ export function createLisbonTransit(
     }),
     vehicles: [],
   };
-  for (const car of gloria.service.cars)
-    gloria.vehicles.push({ car, group: vehicleGroup(funicularGeometry), y: 0, pitch: 0 });
+  for (const car of gloria.service.cars) {
+    const cabin = models.funicular?.();
+    gloria.vehicles.push({
+      car,
+      group: vehicleGroup(funicularGeometry, cabin?.object),
+      cabin,
+      y: 0,
+      pitch: 0,
+    });
+  }
 
   const ferries: Line[] = FERRY_ROUTES.map((route) => {
     const path = polylinePath(route.points);
@@ -255,7 +291,12 @@ export function createLisbonTransit(
       vehicles: [],
     };
     for (const car of line.service.cars)
-      line.vehicles.push({ car, group: vehicleGroup(ferryGeometry), y: WATER_Y, pitch: 0 });
+      line.vehicles.push({
+        car,
+        group: vehicleGroup(ferryGeometry, sculptedFerry?.copy()),
+        y: WATER_Y,
+        pitch: 0,
+      });
     return line;
   });
 
@@ -368,7 +409,11 @@ export function createLisbonTransit(
     }
     group.visible = near < drawDistance;
     group.position.set(car.x, vehicle.y, car.z);
-    group.rotation.set(vehicle.pitch, car.heading, 0);
+    // A funicular never turns round: the same end always points downhill.
+    const turned = vehicle.cabin !== undefined && vehicle.pitch > 0;
+    const pitch = turned ? -vehicle.pitch : vehicle.pitch;
+    group.rotation.set(pitch, car.heading + (turned ? Math.PI : 0), 0);
+    vehicle.cabin?.level(pitch);
     const wantsBody = physics && near < 260 && line.kind !== "ferry";
     if (wantsBody && !vehicle.body)
       vehicle.body = physics.addKinematicBox(line.halfWidth, line.halfHeight, line.halfLength);
@@ -403,6 +448,8 @@ export function createLisbonTransit(
       traffic: readonly Vec2[] = [],
     ) {
       materials.lights.emissiveIntensity = 0.15 + lamps * 2.2;
+      sculptedTram?.setLamps(lamps);
+      sculptedFerry?.setLamps(lamps);
       for (const line of linesList) {
         if (line.kind === "ferry") line.service.step(seconds);
         else line.service.step(seconds, obstacles, traffic);
@@ -473,6 +520,8 @@ export function createLisbonTransit(
         g.lights.dispose();
       }
       rails.geometry.dispose();
+      sculptedTram?.dispose();
+      sculptedFerry?.dispose();
       for (const m of Object.values(materials)) m.dispose();
     },
   };

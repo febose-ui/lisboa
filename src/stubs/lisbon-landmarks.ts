@@ -1,4 +1,5 @@
 import { buildingsAcrossRoads } from "../game/road-clearance";
+import { createLampLight, type LampSpot } from "./lamp-light";
 import { ruaAugusta } from "./lisbon-terraces";
 import {
   Color,
@@ -452,6 +453,7 @@ export function createLisbonDetails(
   let streetLampCount = 0;
   let lampGlow = 0;
   const windowGlow = { value: 0 };
+  const lampLight = createLampLight(scene, terrain);
 
   /** Defines a monument the first time its tile loads, then stands it there. */
   function raise(id: ChunkId, make: () => FieldKind | undefined, matrix: Matrix4) {
@@ -480,6 +482,7 @@ export function createLisbonDetails(
     const mappedLamps = plazaTiles.flatMap((id) => tiles.get(id)?.inventory?.lamps ?? []);
     const items: FieldItem[] = [];
     const posts: SolidPost[] = [];
+    const lights: LampSpot[] = [];
     plazaLamps = 0;
     for (const [kind, spots, clearance] of [
       ["lamp", layout.lamps, 0.6],
@@ -499,7 +502,11 @@ export function createLisbonDetails(
           continue;
         const y = terrain.getHeightAt(x, z);
         if (y === undefined) continue;
-        if (kind === "lamp") plazaLamps++;
+        if (kind === "lamp") {
+          plazaLamps++;
+          // The candelabra stand upright, so their light falls round the foot.
+          lights.push({ x, y, z, heading, height: 0.9 });
+        }
         items.push({ kind, matrix: standing({ x, y, z }, heading) });
         for (const [side, radius, height] of FURNITURE_POSTS[kind]) {
           posts.push({
@@ -513,6 +520,7 @@ export function createLisbonDetails(
       }
     }
     field.plant(plazaId, items);
+    lampLight.add(plazaId, lights);
     tiles.get(archTile)?.solids.add(posts);
     plazaReady = true;
   }
@@ -548,6 +556,10 @@ export function createLisbonDetails(
       );
       const { items, posts } = tileItems(placed);
       field.plant(chunk.id, items);
+      lampLight.add(
+        chunk.id,
+        placed.lamps.map((lamp) => ({ ...lamp, height: lampHeight(lamp.kind) })),
+      );
       const trees = placed.streetTrees.length + placed.woodland.length;
       treeCount += trees;
       streetTreeCount += placed.streetTrees.length;
@@ -582,11 +594,13 @@ export function createLisbonDetails(
       if (!tile) return;
       scene.remove(tile.group);
       field.fell(id);
+      lampLight.remove(id);
       const columns = columnsIn(id).map(({ design }) => `column:${design}`);
       for (const name of ["arch", "belem", "dom-jose-i", ...columns])
         field.fell(`monument:${id}:${name}`);
       if (id === archTile) {
         field.fell(plazaId);
+        lampLight.remove(plazaId);
         plazaReady = false;
         plazaLamps = 0;
       }
@@ -604,6 +618,7 @@ export function createLisbonDetails(
       setVegetationWind(performance.now() / 1000, daylight);
       windowGlow.value = Math.max(0, 1 - daylight * 2);
       street.setGlow(lampGlow);
+      lampLight.setGlow(lampGlow);
       const praca = tiles.get(archTile);
       if (
         praca &&

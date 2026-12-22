@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { LIFT_GLSL } from "../../world/lift";
 import { MeshKit } from "../../world/landmarks/lisbon/kit";
 
 /**
@@ -102,6 +103,25 @@ export function buildFunicularGeometry(color = "#f0b323") {
   return { body: kit.build(), lights: glow.build() };
 }
 
+/** Rails follow the terrain while the asphalt rests just above it. */
+function railMaterial() {
+  const material = new THREE.MeshStandardMaterial({
+    color: "#8f9496",
+    roughness: 0.34,
+    metalness: 0.55,
+  });
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", `#include <common>\n${LIFT_GLSL}`)
+      .replace(
+        "#include <project_vertex>",
+        `#include <project_vertex>
+        gl_Position = projectionMatrix * vec4(liftToLens(mvPosition.xyz, .3), 1.);`,
+      );
+  };
+  return material;
+}
+
 export function createTransitMaterials() {
   return {
     body: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.05 }),
@@ -111,14 +131,7 @@ export function createTransitMaterials() {
       emissive: "#fff1c8",
       emissiveIntensity: 0.15,
     }),
-    rail: new THREE.MeshStandardMaterial({
-      color: "#b9bcbd",
-      roughness: 0.4,
-      metalness: 0.1,
-      polygonOffset: true,
-      polygonOffsetFactor: -2,
-      polygonOffsetUnits: -2,
-    }),
+    rail: railMaterial(),
     wake: new THREE.MeshBasicMaterial({
       color: "#ffffff",
       transparent: true,

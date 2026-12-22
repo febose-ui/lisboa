@@ -20,6 +20,7 @@ const spots = [
   ["baixa", -128, -296, -2.85],
   ["alfama", 533, -524, 2.15],
   ["belem", -6845, 1686, 2.45],
+  ["jeronimos", -6120, 1190, -0.8],
 ];
 const rows = [];
 for (const [name, x, z, h] of spots) {

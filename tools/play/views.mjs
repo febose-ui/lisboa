@@ -1,4 +1,4 @@
-// Fixed-camera landmark screenshots: node tools/play/views.mjs <outDir> '<json [{name, eye:[x,y,z], look:[x,y,z], time?, wait?}]>'
+// Fixed-camera landmark screenshots: node tools/play/views.mjs <outDir> '<json [{name, eye:[x,y,z], look:[x,y,z], time? (hour of a preset: 8, 15, 20.5, 23), weather?, wait?}]>'
 import { chromium } from "@playwright/test";
 const out = process.argv[2];
 const views = JSON.parse(process.argv[3]);
@@ -17,13 +17,26 @@ await page.waitForFunction(() => document.querySelector("#game")?.dataset.state 
   timeout: 180000,
 });
 for (const view of views) {
-  if (view.time) await page.selectOption("#time-mode", view.time);
-  if (view.weather) await page.selectOption("#weather-mode", view.weather);
+  // The selects sit in the closed settings panel, so set them directly.
+  for (const [id, value] of [
+    ["time-mode", view.time],
+    ["weather-mode", view.weather],
+  ])
+    if (value)
+      await page.evaluate(
+        ([id, value]) => {
+          const select = document.getElementById(id);
+          select.value = value;
+          select.dispatchEvent(new Event("change", { bubbles: true }));
+        },
+        [id, String(value)],
+      );
   await page.evaluate(([eye, look]) => window.__lisboaQA.view(eye, look), [view.eye, view.look]);
   await page.waitForTimeout(view.wait ?? 3500);
   if (view.hideHud)
     await page.addStyleTag({
-      content: ".hud, #controls, .panel, header, aside { visibility: hidden !important }",
+      content:
+        "#game > :not(canvas), body > :not(#game), #game ~ * { visibility: hidden !important }",
     });
   await page.screenshot({ path: `${out}/${view.name}.png` });
   const info = await page.evaluate(() => document.querySelector("#game").dataset.landmarks);

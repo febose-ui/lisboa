@@ -27,7 +27,7 @@ export function createStubScene(real = false) {
     renderer.shadowMap.autoUpdate = false;
   }
 
-  const camera = new THREE.PerspectiveCamera(54, 1, real ? 0.2 : 0.1, real ? 1600 : 750);
+  const camera = new THREE.PerspectiveCamera(54, 1, real ? 0.2 : 0.1, real ? 6500 : 750);
   if (!real) {
     scene.add(new THREE.HemisphereLight("#fff1cc", "#425c54", 2));
     const sun = new THREE.DirectionalLight("#ffe5b6", 2.2);

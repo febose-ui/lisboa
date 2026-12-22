@@ -8,3 +8,4 @@ test-results/
 .cache/
 .DS_Store
 *.local
+__pycache__/

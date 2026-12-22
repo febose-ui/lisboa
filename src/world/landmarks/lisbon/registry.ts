@@ -1,3 +1,4 @@
+import { sculptSource, type Sculpts } from "./sculpts";
 import type * as THREE from "three";
 import type {
   ChunkId,
@@ -144,15 +145,16 @@ export function createLisbonLandmarkSet(
   terrain: TerrainSampler,
   streamer: ChunkStreamer,
   physics?: StaticColliderHost,
-  options: { shadows?: boolean } = {},
+  options: { shadows?: boolean; sculpts?: Sculpts } = {},
 ) {
   const materials = createKitMaterials();
+  const sculpts = () => sculptSource(options.sculpts ?? {}, materials);
   const definitions: LandmarkDefinition[] = [
     {
       key: "ponte-25-de-abril",
       label: "Ponte 25 de Abril",
       distance: (p) => segmentDistance(p, BRIDGE_LINE),
-      buildRadius: 1700,
+      buildRadius: 4200,
       build: () => {
         const bridge = buildBridge(materials);
         return { ...bridge, walls: bridge.walls, deck: bridge.deck };
@@ -162,7 +164,7 @@ export function createLisbonLandmarkSet(
       key: "castelo",
       label: "Castelo de São Jorge",
       distance: pointDistance(CASTLE_CENTRE),
-      buildRadius: 1300,
+      buildRadius: 1500,
       requires: around(CASTLE_CENTRE, 120),
       build: () => {
         const parts = [...captured.castle.values()];
@@ -173,28 +175,32 @@ export function createLisbonLandmarkSet(
       key: "jeronimos",
       label: "Mosteiro dos Jerónimos",
       distance: pointDistance(JERONIMOS_CENTRE),
-      buildRadius: 1300,
+      buildRadius: 1500,
       requires: around({ x: -6100, z: 1080 }, 160),
       build: () => {
         const parts = [...captured.jeronimos.values()];
-        return parts.length ? buildJeronimos(parts, terrain, materials) : undefined;
+        return parts.length ? buildJeronimos(parts, terrain, materials, sculpts()) : undefined;
       },
     },
     {
       key: "padrao",
       label: "Padrão dos Descobrimentos",
       distance: pointDistance(PADRAO),
-      buildRadius: 1300,
+      buildRadius: 1500,
       requires: [chunkOf(PADRAO)],
       build: () =>
-        buildPadrao(materials, (terrain.getHeightAt(PADRAO.x, PADRAO.z - 30) ?? 1) + 0.6),
+        buildPadrao(
+          materials,
+          (terrain.getHeightAt(PADRAO.x, PADRAO.z - 30) ?? 1) + 0.6,
+          sculpts(),
+        ),
     },
     {
       key: "cristo-rei",
       label: "Cristo Rei",
       distance: pointDistance(CRISTO_REI),
-      buildRadius: 1800,
-      build: () => buildCristoRei(materials),
+      buildRadius: 5200,
+      build: () => buildCristoRei(materials, undefined, sculpts()),
     },
     {
       key: "santa-justa",
@@ -203,7 +209,11 @@ export function createLisbonLandmarkSet(
       buildRadius: 1000,
       requires: [chunkOf(SANTA_JUSTA), chunkOf({ x: SANTA_JUSTA.x, z: SANTA_JUSTA.z - 5 })],
       build: () =>
-        buildSantaJusta(materials, terrain.getHeightAt(SANTA_JUSTA.x + 6, SANTA_JUSTA.z) ?? 20.8),
+        buildSantaJusta(
+          materials,
+          terrain.getHeightAt(SANTA_JUSTA.x + 6, SANTA_JUSTA.z) ?? 20.8,
+          sculpts(),
+        ),
     },
     {
       key: "praca-arcades",

@@ -292,14 +292,20 @@ async function boot() {
           terrain,
           streamer,
           contacts,
-          { shadows: !software },
+          {
+            shadows: !software,
+            sculpts: (await import("./stubs/lisbon-models")).cityModels.landmarks,
+          },
         )
       : undefined;
   const transit =
     real && world
-      ? (await import("./transit/lisbon")).createLisbonTransit(scene, terrain, contacts, {
-          shadows: !software,
-        })
+      ? (await import("./transit/lisbon")).createLisbonTransit(
+          scene,
+          contacts?.streetLevel(terrain) ?? terrain,
+          contacts,
+          { shadows: !software, models: await transitModels() },
+        )
       : undefined;
   transit?.onBell((position) => {
     audio?.bell(position);
@@ -1769,3 +1775,13 @@ void boot().catch((error: unknown) => {
   }
   console.error(error);
 });
+
+/** Sculpted trams, ferries and funicular cars, for as many as have loaded. */
+async function transitModels() {
+  const [{ cityModels }, { sculptedBicaCar }] = await Promise.all([
+    import("./stubs/lisbon-models"),
+    import("./stubs/lisbon-bica-car"),
+  ]);
+  const { tram, ferry, gloria } = cityModels;
+  return { tram, ferry, funicular: gloria && (() => sculptedBicaCar(gloria, "gloria")) };
+}

@@ -19,6 +19,7 @@ GRADE = 0.16
 TILT = math.atan(GRADE)
 # Half width, compartment length, floor to waist, floor to eaves.
 W, L, SILL, HEAD = 1.03, 2.03, 0.86, 1.98
+LABEL = "BICA"
 GAUGE, WHEEL, AXLES = 0.9, 0.3, (-1.75, 1.75)
 FRAME_TOP = 0.46
 FLOOR = FRAME_TOP + L / 2 * math.sin(TILT) + 0.05
@@ -107,7 +108,7 @@ def end_wall(p, y, e, fine):
         items.append(kit.transform(tail, Matrix.Translation((s * 0.7, face, 0.27)) @ turn))
     upright = Matrix.Rotation(math.pi if e > 0 else 0, 4, "Z") @ Matrix.Rotation(math.pi / 2, 4, "X")
     items.append(box("board", (0.94, 0.03, 0.17), (0, y + e * 0.052, HEAD - 0.05), p["ink"], 0.006, 1))
-    items.append(kit.text("name", "BICA", 0.14, p["white"], Matrix.Translation((0, y + e * 0.0685, HEAD - 0.05)) @ upright, 0.001))
+    items.append(kit.text("name", LABEL, 0.14, p["white"], Matrix.Translation((0, y + e * 0.0685, HEAD - 0.05)) @ upright, 0.001))
     items.append(kit.text("number", "1", 0.17, p["white"], Matrix.Translation((-e * 0.55, face + e * 0.002, 0.5)) @ upright, 0.001))
     items.append(box("desk", (0.34, 0.2, 0.72), (0.3, y - e * 0.2, 0.36), p["dark"], 0.03))
     items.append(lathe("handle", [(0, 0.03), (0.09, 0.03), (0.1, 0.015), (0.09, 0), (0, 0)], p["brass"], 16, "Z", (0.3, y - e * 0.2, 0.75)))
@@ -228,6 +229,8 @@ def collector(p, place):
 
 
 def build(name, out, preview=None):
+    global LABEL
+    LABEL = {"gloria": "GLÓRIA"}.get(name, "BICA")
     kit.reset()
     p = paints()
     models = []
@@ -261,4 +264,5 @@ def build(name, out, preview=None):
     kit.export(f"{out}/{name}.glb", models)
 
 
-FUNICULAR = {"bica": build}
+# The Glória has the same bodies; only its board differs.
+FUNICULAR = {"bica": build, "gloria": build}

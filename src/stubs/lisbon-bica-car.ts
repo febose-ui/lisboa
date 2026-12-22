@@ -68,12 +68,12 @@ const MAX_LEAN = 0.31;
  * The stepped car from tools/blender/funicular.py. Its -Z end is the downhill
  * one, and must stay so: a funicular never turns round.
  */
-export function sculptedBicaCar(root: Object3D): BicaCar {
-  const frame = root.getObjectByName("bica");
+export function sculptedBicaCar(root: Object3D, name = "bica"): BicaCar {
+  const frame = root.getObjectByName(name);
   if (!frame) throw new Error("The Bica model has no frame");
   const near = version(frame, slotOf);
   const cabins = [0, 1, 2].flatMap((index) => {
-    const part = root.getObjectByName(`bica-cabin-${index}`);
+    const part = root.getObjectByName(`${name}-cabin-${index}`);
     if (!part) return [];
     const place = part.position.clone();
     // Bake around the cabin's own floor centre, which it turns about.
@@ -89,7 +89,7 @@ export function sculptedBicaCar(root: Object3D): BicaCar {
   });
   const object = new LOD();
   object.addLevel(near, 0);
-  const far = root.getObjectByName("bica-far");
+  const far = root.getObjectByName(`${name}-far`);
   if (far)
     object.addLevel(
       version(far, () => "painted"),

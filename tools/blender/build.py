@@ -20,6 +20,8 @@ import monuments  # noqa: E402
 import people  # noqa: E402
 import pombaline  # noqa: E402
 import street  # noqa: E402
+import skyline  # noqa: E402
+import transit  # noqa: E402
 import trees  # noqa: E402
 
 arguments = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
@@ -39,6 +41,8 @@ builders.update(columns.COLUMNS)
 builders.update(pombaline.POMBALINE)
 builders.update(arch.ARCH)
 builders.update(belem.BELEM)
+builders.update(transit.TRANSIT)
+builders.update(skyline.SKYLINE)
 builders["street"] = street.build
 builders["trees"] = trees.build
 for name in arguments or builders:

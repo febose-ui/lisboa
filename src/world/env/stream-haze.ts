@@ -7,6 +7,12 @@ export interface StreamHaze {
   readonly end: number;
 }
 
+/**
+ * Define this on a material that is not streamed in tiles, such as the bridge.
+ * It has no cut edge to hide, so it stays visible across the river.
+ */
+export const FAR_SEEN = "FAR_SEEN";
+
 const original = ShaderChunk.fog_fragment;
 
 /**
@@ -21,7 +27,11 @@ export function installStreamHaze(haze?: StreamHaze): void {
   ShaderChunk.fog_fragment = haze
     ? original.replace(
         "gl_FragColor.rgb = mix(",
-        `fogFactor = max( fogFactor, smoothstep( ${haze.start.toFixed(1)}, ${haze.end.toFixed(1)}, vFogDepth ) );
+        `#ifdef ${FAR_SEEN}
+	fogFactor *= .72;
+	#else
+	fogFactor = max( fogFactor, smoothstep( ${haze.start.toFixed(1)}, ${haze.end.toFixed(1)}, vFogDepth ) );
+	#endif
 	gl_FragColor.rgb = mix(`,
       )
     : original;

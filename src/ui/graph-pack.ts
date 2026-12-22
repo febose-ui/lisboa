@@ -114,6 +114,8 @@ export function packedBuffers(packed: PackedRoadGraph): ArrayBuffer[] {
   return [positions, edges, points, starts, outgoing].map(({ buffer }) => buffer as ArrayBuffer);
 }
 
+const SLOW_FRAME_MS = 50;
+
 /** Lets a frame through between slices of work. */
 const breathe = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
@@ -123,8 +125,12 @@ export async function unpackRoadGraph(
 ): Promise<RoadGraph> {
   let sliceEnds = performance.now() + SLICE_MS;
   const rest = async () => {
+    const paused = performance.now();
     await pause();
-    sliceEnds = performance.now() + SLICE_MS;
+    const now = performance.now();
+    // Where frames are slow, one short slice per frame would take minutes, so a
+    // slice may last half as long as the frame it waited for.
+    sliceEnds = now + (now - paused > SLOW_FRAME_MS ? (now - paused) / 2 : SLICE_MS);
   };
   const due = (index: number) => index % 256 === 0 && performance.now() > sliceEnds;
 

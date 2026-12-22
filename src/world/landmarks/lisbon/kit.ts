@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { FAR_SEEN } from "../../env/stream-haze";
 import type { Vec2 } from "../../../contracts";
 
 /**
@@ -249,7 +250,8 @@ export function centroid(ring: readonly Vec2[]): Vec2 {
 
 /** Shared vertex-coloured materials for every Lisbon landmark. */
 export function createKitMaterials() {
-  return {
+  // Landmarks are single models, so they show beyond the streamed tiles.
+  const materials = {
     // Double-sided so authored quads never vanish because of winding.
     matte: new THREE.MeshStandardMaterial({
       vertexColors: true,
@@ -270,6 +272,12 @@ export function createKitMaterials() {
       emissiveIntensity: 0,
     }),
   };
+  for (const material of Object.values(materials)) {
+    material.defines = { ...material.defines, [FAR_SEEN]: "" };
+    // Lit faces would stripe themselves; the far side of a solid casts the same shadow.
+    material.shadowSide = THREE.BackSide;
+  }
+  return materials;
 }
 export type KitMaterials = ReturnType<typeof createKitMaterials>;
 

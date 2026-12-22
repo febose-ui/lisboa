@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { GeoArea, TerrainSampler, Vec2 } from "../../../contracts";
 import { MeshKit, centroid, kitMesh, samePoint, signedArea, type KitMaterials } from "./kit";
+import type { SculptSource } from "./sculpts";
 
 /**
  * Landmarks rebuilt on their own OpenStreetMap footprints (© OpenStreetMap
@@ -157,18 +158,26 @@ export function buildJeronimos(
   parts: readonly GeoArea[],
   sampler: TerrainSampler,
   materials: KitMaterials,
+  sculpts?: SculptSource,
 ): BuiltFootprintLandmark {
   const kit = new MeshKit();
   const walls = new MeshKit();
+  const sculpted = sculpts?.has("jeronimos-bay") ? sculpts : undefined;
+  const bays: { ring: readonly Vec2[]; church: boolean; ground: number }[] = [];
   let church: { ring: readonly Vec2[]; top: number; ground: number } | undefined;
   for (const part of parts) {
     const ring = ringOf(part);
     if (ring.length < 3) continue;
     const ground = groundRange(ring, sampler, 8);
     const isChurch = part.tags.building === "church" || part.id === "relation/11318402";
-    const top = ground.max + (isChurch ? 25 : 17);
-    kit.prism(ring, ground.min - 3, top, LIMESTONE, "#b9a98a");
+    const top = ground.max + (sculpted ? (isChurch ? 24 : 16.1) : isChurch ? 25 : 17);
+    kit.prism(ring, ground.min - 3, top, sculpted ? "#ddd3bb" : LIMESTONE, "#b9a98a");
     walls.prism(ring, ground.min - 3, top, LIMESTONE, null);
+    if (isChurch) church = { ring, top, ground: ground.max };
+    if (sculpted) {
+      bays.push({ ring, church: isChurch, ground: ground.max });
+      continue;
+    }
     // Cornice band.
     const area = signedArea(ring);
     for (let i = 0; i < ring.length; i++) {
@@ -211,10 +220,9 @@ export function buildJeronimos(
         }
       }
     }
-    if (isChurch) church = { ring, top, ground: ground.max };
   }
   // Domed bell tower at the church's west end and the south portal.
-  if (church) {
+  if (church && !sculpted) {
     const ring = church.ring;
     const west = ring.reduce((best, p) => (p.x < best.x ? p : best), ring[0]!);
     const c = centroid(ring);
@@ -272,16 +280,115 @@ export function buildJeronimos(
   group.name = "mosteiro-dos-jeronimos";
   const geometry = kit.build();
   group.add(kitMesh(geometry, materials.matte, "jeronimos:stone"));
+  if (sculpted) group.add(...dressJeronimos(bays, sampler, sculpted, walls));
   const wallGeometry = walls.build();
   return {
     group,
     walls: wallGeometry,
     parts: parts.length,
     dispose() {
+      sculpts?.dispose();
       geometry.dispose();
       wallGeometry.dispose();
     },
   };
+}
+
+interface WallEdge {
+  readonly a: Vec2;
+  readonly b: Vec2;
+  readonly n: Vec2;
+  readonly yaw: number;
+  readonly length: number;
+}
+
+/** Where a tile boundary cut a footprint: no wall stands there. */
+const onTileEdge = (a: number, b: number) =>
+  Math.abs(a - b) < 0.05 && Math.abs(a - Math.round(a / 250) * 250) < 0.05;
+
+/** The church's south side, which the map cuts into short walls at every buttress. */
+function southFront(edges: readonly WallEdge[]) {
+  const walls = edges.filter(({ n, length }) => n.z > 0.8 && length > 1);
+  if (!walls.length) return undefined;
+  const ends = walls.flatMap(({ a, b }) => [a, b]);
+  const west = ends.reduce((best, p) => (p.x < best.x ? p : best));
+  const east = ends.reduce((best, p) => (p.x > best.x ? p : best));
+  const x = west.x + (east.x - west.x) * 0.36;
+  const spans = walls.filter(({ a, b }) => Math.min(a.x, b.x) <= x && Math.max(a.x, b.x) >= x);
+  const south = (wall: WallEdge) => Math.max(wall.a.z, wall.b.z);
+  const wall = spans.sort((p, q) => south(q) - south(p))[0] ?? walls[0]!;
+  const t = Math.min(1, Math.max(0, (x - wall.a.x) / (wall.b.x - wall.a.x || 1)));
+  return {
+    door: {
+      x: wall.a.x + (wall.b.x - wall.a.x) * t,
+      z: wall.a.z + (wall.b.z - wall.a.z) * t,
+    },
+    west,
+    n: wall.n,
+    yaw: wall.yaw,
+  };
+}
+
+/** Hangs the sculpted bays, south portal and bell tower on the mapped walls. */
+function dressJeronimos(
+  outlines: readonly { ring: readonly Vec2[]; church: boolean; ground: number }[],
+  sampler: TerrainSampler,
+  sculpts: SculptSource,
+  walls: MeshKit,
+): THREE.Object3D[] {
+  const parts: THREE.Object3D[] = [];
+  const up = new THREE.Vector3(0, 1, 0);
+  const pieces = outlines.map(({ ring, church, ground }) => {
+    const area = signedArea(ring);
+    const edges = ring.flatMap((a, i): WallEdge[] => {
+      const b = ring[(i + 1) % ring.length]!;
+      if (onTileEdge(a.x, b.x) || onTileEdge(a.z, b.z)) return [];
+      const n = outwardNormal(a, b, area);
+      // The sculpts face −Z.
+      const yaw = Math.atan2(-n.x, -n.z);
+      return [{ a, b, n, yaw, length: Math.hypot(b.x - a.x, b.z - a.z) }];
+    });
+    return { church, ground, edges };
+  });
+  // Tiles cut the church in two; its south front is judged as a whole.
+  const south = southFront(pieces.flatMap(({ church, edges }) => (church ? edges : [])));
+  const door = south?.door;
+  for (const { church, ground, edges } of pieces) {
+    const width = church ? 6.4 : 5.2;
+    const places: THREE.Matrix4[] = [];
+    for (const edge of edges) {
+      const { a, b, yaw, length } = edge;
+      if (length < width * 0.6) continue;
+      const count = Math.max(1, Math.round(length / width));
+      const turn = new THREE.Quaternion().setFromAxisAngle(up, yaw);
+      const scale = new THREE.Vector3(length / count / width, 1, 1);
+      for (let k = 0; k < count; k++) {
+        const t = (k + 0.5) / count;
+        const at = new THREE.Vector3(a.x + (b.x - a.x) * t, ground, a.z + (b.z - a.z) * t);
+        if (church && door && edge.n.z > 0.5 && Math.hypot(at.x - door.x, at.z - door.z) < 8.4)
+          continue;
+        places.push(new THREE.Matrix4().compose(at, turn, scale));
+      }
+    }
+    parts.push(...sculpts.rows(church ? "jeronimos-church" : "jeronimos-bay", places, 75));
+  }
+  if (south && door) {
+    const ground = Math.max(...pieces.filter(({ church }) => church).map((piece) => piece.ground));
+    const { n, yaw, west } = south;
+    const portal = sculpts.model("jeronimos-portal", 170);
+    const foot = sampler.getHeightAt(door.x + n.x * 2, door.z + n.z * 2) ?? ground;
+    portal.position.set(door.x, Math.min(foot, ground), door.z);
+    portal.rotation.y = yaw;
+    // The tower stands at the west end of the south front, a little proud of it.
+    const x = west.x + n.z * 4 - n.x * 4.6;
+    const z = west.z - n.x * 4 - n.z * 4.6;
+    const tower = sculpts.model("jeronimos-tower", 240);
+    tower.position.set(x, ground, z);
+    tower.rotation.y = yaw;
+    walls.box(x, ground + 18, z, 5.6, 18, 5.6, yaw, LIMESTONE);
+    parts.push(portal, tower);
+  }
+  return parts;
 }
 
 /**

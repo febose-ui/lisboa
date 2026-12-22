@@ -12,12 +12,19 @@ import bicaUrl from "../assets/models/bica.glb?url";
 import busUrl from "../assets/models/bus.glb?url";
 import columnsUrl from "../assets/models/columns.glb?url";
 import crowdUrl from "../assets/models/crowd.glb?url";
+import gloriaUrl from "../assets/models/gloria.glb?url";
 import hatchbackUrl from "../assets/models/hatchback.glb?url";
 import motorbikeUrl from "../assets/models/motorbike.glb?url";
 import playerUrl from "../assets/models/player.glb?url";
 import policeUrl from "../assets/models/police.glb?url";
 import statueUrl from "../assets/models/statue.glb?url";
 import streetUrl from "../assets/models/street.glb?url";
+import ferryUrl from "../assets/models/ferry.glb?url";
+import tramUrl from "../assets/models/tram.glb?url";
+import cristoReiUrl from "../assets/models/cristo-rei.glb?url";
+import jeronimosUrl from "../assets/models/jeronimos.glb?url";
+import padraoUrl from "../assets/models/padrao.glb?url";
+import santaJustaUrl from "../assets/models/santa-justa.glb?url";
 import taxiUrl from "../assets/models/taxi.glb?url";
 import treesUrl from "../assets/models/trees.glb?url";
 import vanUrl from "../assets/models/van.glb?url";
@@ -28,10 +35,19 @@ export const cityModels: {
   arch?: Object3D;
   belem?: Object3D;
   bica?: Object3D;
+  gloria?: Object3D;
   columns?: Object3D;
   crowd?: FigureModels;
   statue?: Object3D;
-} = {};
+  tram?: Object3D;
+  ferry?: Object3D;
+  /** Skyline monuments by part name. */
+  readonly landmarks: Partial<Record<string, Object3D>>;
+} = { landmarks: {} };
+
+function installLandmarks(root: Object3D) {
+  for (const part of root.children) cityModels.landmarks[part.name] = part;
+}
 
 /**
  * Loads the original Blender art (tools/blender) before the scene is built.
@@ -56,6 +72,12 @@ export async function loadCityModels(): Promise<number> {
     [belemUrl, (root) => (cityModels.belem = root)],
     [streetUrl, registerStreetModels],
     [columnsUrl, (root) => (cityModels.columns = root)],
+    [tramUrl, (root) => (cityModels.tram = root)],
+    [ferryUrl, (root) => (cityModels.ferry = root)],
+    ...[cristoReiUrl, jeronimosUrl, padraoUrl, santaJustaUrl].map(
+      (url) => [url, installLandmarks] as const,
+    ),
+    [gloriaUrl, (root) => (cityModels.gloria = root)],
     [bicaUrl, (root) => (cityModels.bica = root)],
   ];
   const loaded = await Promise.all(

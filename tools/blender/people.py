@@ -350,10 +350,10 @@ def head(c, mats, tris):
         white = ball(at, 0.0126, 14 if FINE["lids"] else 8)
         white.data.materials.append(mats["white"])
         weigh(white, only(HEAD))
-        iris = ball(at + Vector((side * -0.0004, 0.0084, 0.0)), (0.007, 0.0052, 0.007), 10 if FINE["lids"] else 6)
+        iris = ball(at + Vector((side * -0.0004, 0.0084, 0.0)), (0.0083, 0.0053, 0.0083), 10 if FINE["lids"] else 6)
         iris.data.materials.append(mats["eye"])
         weigh(iris, only(HEAD))
-        for normal, low in () if not FINE["lids"] else (((side * 0.14, -0.12, 1), 0.0034), ((0, 0.0, -1), 0.0058)):
+        for normal, low in () if not FINE["lids"] else (((side * 0.16, -0.1, 1), 0.0021), ((0, 0.0, -1), 0.0046)):
             lid = eyelid(at, 0.0139, Vector(normal).normalized(), low, mats["skin"])
             weigh(lid, only(HEAD))
             items.append(lid)
@@ -589,7 +589,7 @@ def player_materials():
         "accent": m("accent", "#b23c22", 0.7),
         "satchel": m("satchel", "#7d4524", 0.55),
         "buckle": m("buckle", "#d3a255", 0.3, 0.8),
-        "white": m("eyeWhite", "#efe9e0", 0.3),
+        "white": m("eyeWhite", "#d8cfc2", 0.35),
         "eye": m("eye", "#2b1a10", 0.15),
     }
 
@@ -704,7 +704,7 @@ BASE = {
     "shoe": ("#3a2a22", FIXED),
     "sole": ("#1d1917", FIXED),
     "accent": ("#8a4a34", FIXED),
-    "white": ("#efe9e0", FIXED),
+    "white": ("#cfc5b7", FIXED),
     "eye": ("#241710", FIXED),
     "shirt": ("#efe8da", FIXED),
     "leather": ("#5f3a24", FIXED),
