@@ -79,6 +79,18 @@ const ROUTE_REACH_M = 45;
 /** After waiting this long for someone who stays put, a car creeps on. */
 const PATIENCE_SECONDS = 6;
 const CREEP_MPS = 2.4;
+/** After waiting this long for a transit vehicle that stays put, a car creeps on. */
+const TRANSIT_PATIENCE_SECONDS = 12;
+/** How far ahead a car looks for transit vehicles on its route. */
+const TRANSIT_REACH_M = 42;
+/** Lateral room beyond a transit vehicle's radius for it to count as in the way. */
+const TRANSIT_ASIDE_M = 0.9;
+/** How far ahead a car checks for people on foot. */
+const PERSON_REACH_M = 36;
+/** People this close outside the lane edge may be stepping in: slow down, do not stop. */
+const PERSON_CAUTION_ASIDE_M = 1.9;
+/** Fastest a car passes someone at the edge of the carriageway. */
+const PERSON_CAUTION_MPS = 3.5;
 /** Amber means stop unless that would take harder braking than this. */
 const AMBER_DECEL_MPS2 = 4;
 /** Where two routes come closer than this, only one car may pass at a time. */
@@ -122,6 +134,8 @@ interface TrafficMember {
   readonly route: NextLane[];
   /** Time spent stopped for people on foot; past the limit the car creeps. */
   personSeconds: number;
+  /** Time spent stopped for a tram or other transit vehicle; past the limit the car creeps. */
+  transitSeconds: number;
   reverseSeconds: number;
   reverseAtSeconds: number;
   /** Room before the crossing where this car has to give way, if any. */
@@ -276,6 +290,7 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
       stuckSeconds: 0,
       route: [],
       personSeconds: 0,
+      transitSeconds: 0,
       reverseSeconds: 0,
       reverseAtSeconds: RETRY_SECONDS,
       yieldM: undefined,
@@ -730,7 +745,7 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     const cos = Math.cos(heading);
     let gap: number | undefined;
     for (const obstacle of obstacles) {
-      if (obstacle.person) continue;
+      if (obstacle.person || obstacle.transit) continue;
       const dx = obstacle.position.x - position.x;
       const dz = obstacle.position.z - position.z;
       const ahead = -sin * dx - cos * dz;
@@ -860,13 +875,27 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
       limit(stopSpeedMps(Math.max(0, clear - config.minGapM), config.followDecelMps2), "obstacle");
 
     let person: number | undefined;
+    let cautious: number | undefined;
+    const alongside = profile.lengthM / 2 - 0.4;
     for (const obstacle of obstacles) {
       if (!obstacle.person) continue;
-      const ahead = aheadOnRoute(member, obstacle.position, 1.1 + obstacle.radiusM, 32);
+      const ahead = aheadOnRoute(member, obstacle.position, 1.1 + obstacle.radiusM, PERSON_REACH_M);
+      if (ahead !== undefined && ahead >= alongside) {
+        const free = ahead - obstacle.radiusM - profile.lengthM / 2;
+        if (person === undefined || free < person) person = free;
+        continue;
+      }
+      // Close to the lane edge without being in it yet: slow down in case they step in.
+      const near = aheadOnRoute(
+        member,
+        obstacle.position,
+        PERSON_CAUTION_ASIDE_M + obstacle.radiusM,
+        PERSON_REACH_M,
+      );
       // Beside the car already: driving on is what clears them.
-      if (ahead === undefined || ahead < profile.lengthM / 2 - 0.4) continue;
-      const free = ahead - obstacle.radiusM - profile.lengthM / 2;
-      if (person === undefined || free < person) person = free;
+      if (near === undefined || near < alongside) continue;
+      const nearFree = near - obstacle.radiusM - profile.lengthM / 2;
+      if (cautious === undefined || nearFree < cautious) cautious = nearFree;
     }
     if (person === undefined)
       member.personSeconds = Math.max(0, member.personSeconds - deltaSeconds * 4);
@@ -875,9 +904,40 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
         member.personSeconds += deltaSeconds;
       const stop = stopSpeedMps(Math.max(0, person - 1.8), config.followDecelMps2);
       // Someone who stays put gets nudged: a moving car makes people step aside.
-      if (member.personSeconds > PATIENCE_SECONDS)
-        desired = Math.min(desired, Math.max(stop, CREEP_MPS));
+      if (member.personSeconds > PATIENCE_SECONDS) limit(Math.max(stop, CREEP_MPS), "person");
       else limit(stop, "person");
+    }
+    if (cautious !== undefined) {
+      const approach = Math.max(
+        PERSON_CAUTION_MPS,
+        stopSpeedMps(Math.max(0, cautious - 2), config.followDecelMps2 * 0.7),
+      );
+      limit(approach, "person");
+    }
+
+    let transit: number | undefined;
+    for (const obstacle of obstacles) {
+      if (!obstacle.transit) continue;
+      const ahead = aheadOnRoute(
+        member,
+        obstacle.position,
+        obstacle.radiusM + TRANSIT_ASIDE_M,
+        TRANSIT_REACH_M,
+      );
+      if (ahead === undefined || ahead < alongside) continue;
+      const free = ahead - obstacle.radiusM - profile.lengthM / 2;
+      if (transit === undefined || free < transit) transit = free;
+    }
+    if (transit === undefined)
+      member.transitSeconds = Math.max(0, member.transitSeconds - deltaSeconds * 2);
+    else {
+      if (speed < 0.6 || member.transitSeconds > TRANSIT_PATIENCE_SECONDS)
+        member.transitSeconds += deltaSeconds;
+      const stop = stopSpeedMps(Math.max(0, transit - config.minGapM - 1), config.followDecelMps2);
+      // A tram that stays put gets room to be worked around rather than blocking for ever.
+      if (member.transitSeconds > TRANSIT_PATIENCE_SECONDS)
+        limit(Math.max(stop, CREEP_MPS), "transit");
+      else limit(stop, "transit");
     }
 
     // Look round the corner: slow for the turn and steer into it.

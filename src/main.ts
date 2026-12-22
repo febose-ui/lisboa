@@ -333,6 +333,7 @@ async function boot() {
           const direction = { x: ray.x / length, y: ray.y / length, z: ray.z / length };
           return contacts?.obstacleProbe(from, direction, length) === undefined;
         },
+        () => transit?.trafficObstacles() ?? [],
       ),
     real
       ? import("./stubs/lisbon-missions").then(({ createLisbonMissions }) =>

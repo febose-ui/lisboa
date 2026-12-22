@@ -72,7 +72,13 @@ constructor indexes junctions and lights once (`buildSignalPlan`).
   update. Cars look 45 m along their planned route, so a stop line several short edges away counts.
   Amber means stop unless that would need more than 4 m/s² of braking.
 - **People.** Obstacles marked `person` stop a car only when they are on its route, not beside it.
-  After 6 s behind someone who stays put it creeps on at 2.4 m/s.
+  Someone just outside the lane edge (within about 0.35 m of the kerb-side lane boundary) counts as
+  stepping in: the car slows to 3.5 m/s for them rather than stopping. After 6 s behind someone who
+  stays put it creeps on at 2.4 m/s.
+- **Transit.** Obstacles marked `transit` (the 28E trams and Glória funicular cars, published by
+  `src/transit/lisbon` as discs along each vehicle) stop cars on the same route up to 42 m ahead
+  with room for the wider body. After 12 s behind a transit vehicle that stays put, the car creeps
+  on at 2.4 m/s so a stopped tram or Glória car cannot deadlock the street.
 - **Unsignalised intersections.** The first car within 16 m claims the junction; a car that just
   cleared it blocks for 3 m. This is deliberately conservative and only covers junction nodes
   present in the graph metadata.

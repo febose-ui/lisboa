@@ -151,6 +151,8 @@ export function createLisbonTraffic(
   sees?: (position: Vec3) => boolean,
   /** False when a wall stands between two points. */
   clearLine?: (from: Vec3, to: Vec3) => boolean,
+  /** Trams and funicular cars on the street, read every traffic step. */
+  transitObstacles?: () => readonly TrafficObstacle[],
 ) {
   const widthOf = (edge: RoadEdge) => {
     const way = /^(?:ramp:)?(way\/\d+)/u.exec(edge.id)?.[1];
@@ -375,7 +377,11 @@ export function createLisbonTraffic(
     ) {
       const parked = [...left.values()].flatMap(carObstacles);
       const police = pursuit.state.units.map(({ position }) => ({ position, radiusM: 1.6 }));
-      obstacles = parked.length || police.length ? [...blocking, ...parked, ...police] : blocking;
+      const transit = transitObstacles?.() ?? [];
+      obstacles =
+        parked.length || police.length || transit.length
+          ? [...blocking, ...parked, ...police, ...transit]
+          : blocking;
       if (dirty) rebuildGraph();
       signals?.setTime(clock.state.elapsedSeconds);
       traffic.update(delta, focus);

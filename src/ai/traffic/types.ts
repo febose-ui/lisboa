@@ -20,7 +20,7 @@ export interface DirectionalLaneCounts {
 
 /** Why a vehicle is not at its cruise speed this tick. */
 export type TrafficWaitReason =
-  "none" | "leader" | "signal" | "roundabout" | "intersection" | "obstacle" | "person";
+  "none" | "leader" | "signal" | "roundabout" | "intersection" | "obstacle" | "person" | "transit";
 
 export interface SignalTiming {
   /** Green time per phase, in seconds. */
@@ -111,9 +111,16 @@ export interface TrafficObstacle {
   readonly radiusM: number;
   /**
    * Someone walking. Cars stop for them only on their own route ahead, not
-   * beside it, and creep on if the person never moves.
+   * beside it, and creep on if the person never moves. People just outside the
+   * lane edge are treated as about to step in: cars slow for them.
    */
   readonly person?: boolean;
+  /**
+   * A transit vehicle on the street (the 28E tram, a funicular car). Cars give
+   * way along their route with a larger margin and creep past once the transit
+   * vehicle has stayed in the way past their patience.
+   */
+  readonly transit?: boolean;
 }
 
 /** A signal at the end of one direction of a street. */
