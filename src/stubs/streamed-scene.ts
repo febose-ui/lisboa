@@ -49,6 +49,7 @@ function solid(name: string, geometry: BufferGeometry, material: Material, castS
   mesh.receiveShadow = true;
   return mesh;
 }
+import { prepareLandmarkChunk } from "../world/landmarks/lisbon/registry";
 
 export async function createStreamedScene(
   scene: Scene,
@@ -124,7 +125,10 @@ export async function createStreamedScene(
             loadChunk(entry, lod, signal),
             streetInventory?.getTile(entry.id, signal),
           ]);
-          const chunk = addPracaPaving(prepareLisbonLandmarkChunk(original), pracaPaving);
+          const chunk = addPracaPaving(
+            prepareLandmarkChunk(prepareLisbonLandmarkChunk(original)),
+            pracaPaving,
+          );
           if (inventory) tileInventory.set(chunk, inventory);
           return prepareTile(chunk, signal);
         }

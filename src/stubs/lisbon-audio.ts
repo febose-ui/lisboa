@@ -66,6 +66,12 @@ export function createLisbonAudio(events: EventBus, clock: GameClock, game: HTML
     siren(level: number) {
       if (enabled) audio.setSiren(level);
     },
+    bell(position: Vec3) {
+      if (enabled && !paused) audio.bell(position);
+    },
+    crash(position: Vec3, strength: number) {
+      if (enabled && !paused) audio.crash(position, strength);
+    },
     update(delta: number, position: Vec3, heading: number, throttle: number | null) {
       if (!enabled) return;
       audio.setListener(position, heading);

@@ -7,6 +7,11 @@
 
 ## Handoff log
 
+- Overnight lead G1 (branch `overnight/gta-lisbon-dec11`): play audit in `docs/handoff-gta-lisbon.md`; fixed the teleport/fast-travel streaming race, fall-through and stuck-in-building recovery (`src/game/placement.ts`, `src/main.ts`) and the shore texture resize warning. 633 tests, lint, format, build and three smokes passed. Next: G2 landmarks.
+- Overnight lead G2 (2026-12-10 23:57, branch `overnight/gta-lisbon-dec11`): original landmark models in `src/world/landmarks/lisbon/` (drivable 25 de Abril bridge verified end to end with deck wheel contact, castle, Jerónimos, Padrão, Cristo Rei, Santa Justa, Praça arcades), OSM placement tests, height-aware building watchdog. 652 tests, lint, format, build and three smokes passed. Next: G3 Lisbon character.
+- Overnight lead G3 (2026-12-11 00:44, branch `overnight/gta-lisbon-dec11`): 28E tram loop on real tracks (board/ride/alight, blockable, bell), Glória, Tagus ferries, miradouros with panorama, district azulejos and HUD location (`src/transit/lisbon/`, `src/world/districts.ts`). 666 tests, lint, format, build and three smokes passed. Next: G4 driving feel.
+- Overnight lead G4 (2026-12-11 04:31, branch `overnight/gta-lisbon-dec11`): surface/wet grip, grip-limited braking, hill hold, weight transfer, Space handbrake, eased steering, damage with dents/smoke/wreck, car stealing, tram cab, scooter (`src/vehicles/`, `src/main.ts`); road-clearance filter and district radii. Recorded 6.5 km Baixa→Belém drive, 0 below-ground samples (`docs/qa/g4-baixa-belem-drive.json`). 689 tests, lint, format, build, three smokes and test:e2e (4) passed. Next: G5 on foot.
+
 - Sol completed Phase 0 on contract 0.1.0. Build, lint, formatting and 9 tests passed. Chromium rendered 281 frames in 30 seconds after walk and drive checks with zero console or page errors. Round 1 starts from this baseline.
 
 - Sol inspected Sete Colinas and recorded the startup transfer target in DECISIONS.md. Rapier now loads as separate WASM and JS in LISBOA. Build, lint, formatting, 9 tests, production WASM boot and 30 seconds in the dev build all passed.

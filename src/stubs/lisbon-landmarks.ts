@@ -1,3 +1,4 @@
+import { buildingsAcrossRoads } from "../game/road-clearance";
 import { ruaAugusta } from "./lisbon-terraces";
 import {
   Color,
@@ -180,11 +181,21 @@ function paveSquares(chunk: WorldChunk): WorldChunk {
   return squares.length ? { ...chunk, landuse: [...chunk.landuse, ...squares] } : chunk;
 }
 
+/** Buildings dropped because a through road runs across them, for QA. */
+export const roadClearance = { removed: [] as string[] };
+
 export function prepareLisbonLandmarkChunk(source: WorldChunk): WorldChunk {
   const chunk = paveSquares(raiseDryGround(source));
+  const blocking = buildingsAcrossRoads(chunk.buildings, chunk.roads);
+  for (const id of blocking)
+    if (!roadClearance.removed.includes(id)) roadClearance.removed.push(id);
   // Mapped pillars belong to a larger structure; extruded they look like tiny houses.
   const buildings = chunk.buildings.filter(
-    ({ id, tags }) => !modelIds.has(id) && tags.building !== "pillar" && standsAboveGround(tags),
+    ({ id, tags }) =>
+      !modelIds.has(id) &&
+      !blocking.has(id) &&
+      tags.building !== "pillar" &&
+      standsAboveGround(tags),
   );
   const { bounds, rows, columns, samples } = chunk.terrain.heightmap;
   if (bounds.maxX < -70 || bounds.minX > 10 || bounds.maxZ < -160 || bounds.minZ > -37) {

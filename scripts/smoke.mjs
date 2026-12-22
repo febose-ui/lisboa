@@ -122,12 +122,22 @@ try {
     const parked = await game.getAttribute("data-position");
     await page.keyboard.down("KeyW");
     await delay(500);
-    await page.keyboard.up("KeyW");
+    if (lisbon) {
+      // SwiftShader can render two frames a second here, so wait on the simulation rather than a fixed delay.
+      const accelerated = await page
+        .waitForFunction(
+          () => Number(document.querySelector("#game")?.dataset.vehicleSpeed) > 0.5,
+          undefined,
+          { timeout: 15_000 },
+        )
+        .then(() => true)
+        .catch(() => false);
+      await page.keyboard.up("KeyW");
+      if (!accelerated) throw new Error("The Rapier car did not accelerate.");
+    } else await page.keyboard.up("KeyW");
     if ((await game.getAttribute("data-position")) === parked)
       throw new Error("Driving did not move the car.");
     if (lisbon) {
-      if (Number(await game.getAttribute("data-vehicle-speed")) <= 0.5)
-        throw new Error("The Rapier car did not accelerate.");
       await page.keyboard.down("Space");
       await page.waitForFunction(
         () => Math.abs(Number(document.querySelector("#game")?.dataset.vehicleSpeed)) < 0.4,

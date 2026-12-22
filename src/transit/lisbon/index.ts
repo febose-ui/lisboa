@@ -1,0 +1,554 @@
+import * as THREE from "three";
+import type { TerrainSampler, Vec2, Vec3 } from "../../contracts";
+import lines from "./lines.json";
+import {
+  createLineService,
+  polylinePath,
+  type LineCar,
+  type LineService,
+  type LineStation,
+} from "./line-service";
+import {
+  FERRY_HALF_LENGTH,
+  FERRY_HALF_WIDTH,
+  TRAM_HALF_LENGTH,
+  TRAM_HALF_WIDTH,
+  buildFerryGeometry,
+  buildFunicularGeometry,
+  buildTramGeometry,
+  createTransitMaterials,
+} from "./models";
+
+/** What the player holds on to while riding: the camera follows it. */
+export interface TransitRide {
+  readonly label: string;
+  readonly position: Vec3;
+  readonly heading: number;
+  readonly speedMps: number;
+  /** True while stopped, so the player may get off. */
+  readonly canAlight: boolean;
+  readonly nextStop: string | undefined;
+  /** Chase-camera distance behind and height above the vehicle. */
+  readonly camera: { readonly distance: number; readonly height: number };
+  alight(): { position: Vec3; heading: number } | undefined;
+  /** Trams can be driven from the cab; undefined for other vehicles. */
+  readonly cab?: {
+    readonly driving: boolean;
+    /** Takes or hands back the controls. */
+    toggle(): void;
+    /** −1 brake … +1 full power. */
+    throttle(value: number): void;
+  };
+}
+
+export interface KinematicHost {
+  addKinematicBox(
+    halfX: number,
+    halfY: number,
+    halfZ: number,
+  ): { set(position: Vec3, yaw: number, pitch?: number): void; remove(): void };
+}
+
+interface Vehicle {
+  readonly car: LineCar;
+  readonly group: THREE.Group;
+  body?: ReturnType<KinematicHost["addKinematicBox"]>;
+  y: number;
+  pitch: number;
+}
+
+interface Line {
+  readonly key: string;
+  readonly label: string;
+  readonly kind: "tram" | "funicular" | "ferry";
+  readonly service: LineService;
+  readonly vehicles: Vehicle[];
+  readonly halfLength: number;
+  readonly halfWidth: number;
+  readonly halfHeight: number;
+  /** Where a ferry passenger steps ashore at each end. */
+  readonly landing?: ReadonlyMap<string, Vec2>;
+}
+
+export const TRAM_28E = lines.tram28;
+export const GLORIA = lines.gloria;
+export const FERRY_TERMINALS = lines.terminals;
+export const MIRADOUROS = lines.miradouros;
+
+const WATER_Y = 0.2;
+
+/**
+ * Ferry crossings: dock positions sit off the mapped terminal buildings in
+ * open water; `land` is where foot passengers step ashore.
+ */
+const FERRY_ROUTES = [
+  {
+    key: "ferry-cacilhas",
+    label: "Ferry Cais do Sodré – Cacilhas",
+    points: [
+      { x: -790, z: 345 },
+      { x: -820, z: 700 },
+      { x: -920, z: 1500 },
+      { x: -975, z: 2080 },
+    ],
+    stations: [
+      { id: "cais-do-sodre", name: "Cais do Sodré", land: { x: -801, z: 269 } },
+      { id: "cacilhas", name: "Cacilhas", land: { x: -985, z: 2150 } },
+    ],
+    cars: 2,
+  },
+  {
+    key: "ferry-barreiro",
+    label: "Ferry Terreiro do Paço – Barreiro",
+    points: [
+      { x: 300, z: 140 },
+      { x: 520, z: 520 },
+      { x: 1000, z: 1100 },
+      { x: 1430, z: 1700 },
+    ],
+    stations: [
+      { id: "terreiro-do-paco", name: "Terreiro do Paço", land: { x: 292, z: 95 } },
+      { id: "barreiro", name: "Barreiro (open water)", land: null },
+    ],
+    cars: 1,
+  },
+  {
+    key: "ferry-trafaria",
+    label: "Ferry Belém – Trafaria",
+    points: [
+      { x: -5395, z: 1460 },
+      { x: -5380, z: 2000 },
+      { x: -5330, z: 2600 },
+      { x: -5300, z: 3060 },
+    ],
+    stations: [
+      { id: "belem", name: "Belém", land: { x: -5398, z: 1400 } },
+      { id: "trafaria", name: "Trafaria (open water)", land: null },
+    ],
+    cars: 1,
+  },
+] as const;
+
+export function createLisbonTransit(
+  scene: THREE.Scene,
+  terrain: TerrainSampler,
+  physics?: KinematicHost,
+  options: { shadows?: boolean } = {},
+) {
+  const materials = createTransitMaterials();
+  const tramGeometry = buildTramGeometry();
+  const ferryGeometry = buildFerryGeometry();
+  const funicularGeometry = buildFunicularGeometry();
+  const root = new THREE.Group();
+  root.name = "lisbon-transit";
+  scene.add(root);
+
+  function vehicleGroup(geometry: { body: THREE.BufferGeometry; lights: THREE.BufferGeometry }) {
+    const group = new THREE.Group();
+    const body = new THREE.Mesh(geometry.body, materials.body);
+    body.castShadow = Boolean(options.shadows);
+    body.receiveShadow = true;
+    group.add(body, new THREE.Mesh(geometry.lights, materials.lights));
+    group.visible = false;
+    group.rotation.order = "YXZ";
+    root.add(group);
+    return group;
+  }
+
+  const tramPath = polylinePath(TRAM_28E.points);
+  const tramStations: LineStation[] = TRAM_28E.stations;
+  const tramLength = tramPath.length;
+  const tram: Line = {
+    key: "tram-28e",
+    label: "Tram 28E",
+    kind: "tram",
+    halfLength: TRAM_HALF_LENGTH,
+    halfWidth: TRAM_HALF_WIDTH,
+    halfHeight: 1.6,
+    service: createLineService({
+      path: tramPath,
+      loop: true,
+      stations: tramStations,
+      // Spread over the loop so a tram passes a stop every few minutes.
+      cars: [0, 0.17, 0.34, 0.5, 0.67, 0.84].map((f, i) => ({
+        id: `28e-${i + 1}`,
+        distance: tramLength * f,
+        direction: 1 as const,
+      })),
+      cruiseMps: 6.5,
+      accelMps2: 0.9,
+      decelMps2: 1.5,
+      dwellSeconds: 10,
+      terminalDwellSeconds: 25,
+      // The mapped tracks are the rails: no lateral lane offset.
+      laneOffset: 0,
+      trackHalfWidth: 1.6,
+      stopGap: TRAM_HALF_LENGTH + 2.4,
+    }),
+    vehicles: [],
+  };
+  for (const car of tram.service.cars)
+    tram.vehicles.push({ car, group: vehicleGroup(tramGeometry), y: 0, pitch: 0 });
+
+  const gloriaPath = polylinePath(GLORIA.points);
+  const gloria: Line = {
+    key: "gloria",
+    label: "Elevador da Glória",
+    kind: "funicular",
+    halfLength: 4.4,
+    halfWidth: 1.1,
+    halfHeight: 1.5,
+    service: createLineService({
+      path: gloriaPath,
+      stations: [
+        { id: "restauradores", name: "Restauradores", distance: 0 },
+        { id: "sao-pedro", name: "São Pedro de Alcântara", distance: gloriaPath.length },
+      ],
+      cars: [
+        { id: "gloria-1", distance: 0, direction: 1 },
+        { id: "gloria-2", distance: gloriaPath.length, direction: -1 },
+      ],
+      cruiseMps: 3,
+      accelMps2: 0.4,
+      decelMps2: 0.6,
+      dwellSeconds: 30,
+      terminalDwellSeconds: 30,
+      laneOffset: 1.15,
+      stopGap: 6,
+    }),
+    vehicles: [],
+  };
+  for (const car of gloria.service.cars)
+    gloria.vehicles.push({ car, group: vehicleGroup(funicularGeometry), y: 0, pitch: 0 });
+
+  const ferries: Line[] = FERRY_ROUTES.map((route) => {
+    const path = polylinePath(route.points);
+    const stations = [
+      { id: route.stations[0].id, name: route.stations[0].name, distance: 0 },
+      { id: route.stations[1].id, name: route.stations[1].name, distance: path.length },
+    ];
+    const cars = Array.from({ length: route.cars }, (_, i) => ({
+      id: `${route.key}-${i + 1}`,
+      distance: i === 0 ? 0 : path.length,
+      direction: (i === 0 ? 1 : -1) as 1 | -1,
+    }));
+    const line: Line = {
+      key: route.key,
+      label: route.label,
+      kind: "ferry",
+      halfLength: FERRY_HALF_LENGTH,
+      halfWidth: FERRY_HALF_WIDTH,
+      halfHeight: 2,
+      landing: new Map(route.stations.flatMap((s) => (s.land ? [[s.id, s.land] as const] : []))),
+      service: createLineService({
+        path,
+        stations,
+        cars,
+        cruiseMps: 9,
+        accelMps2: 0.35,
+        decelMps2: 0.45,
+        dwellSeconds: 45,
+        terminalDwellSeconds: 45,
+        laneOffset: route.cars > 1 ? 30 : 0,
+        stopGap: 30,
+      }),
+      vehicles: [],
+    };
+    for (const car of line.service.cars)
+      line.vehicles.push({ car, group: vehicleGroup(ferryGeometry), y: WATER_Y, pitch: 0 });
+    return line;
+  });
+
+  const linesList = [tram, gloria, ...ferries];
+
+  // ---- Rails around the focus ---------------------------------------------
+  const rails = new THREE.Mesh(new THREE.BufferGeometry(), materials.rail);
+  rails.name = "tram-rails";
+  rails.receiveShadow = true;
+  root.add(rails);
+  let railFocus: Vec2 | undefined;
+  let railTimer = 0;
+  let railMissing = 0;
+
+  function buildRails(focus: Vec2) {
+    const positions: number[] = [];
+    let missing = 0;
+    const radius = 420;
+    const tracks: { path: ReturnType<typeof polylinePath>; offset: number }[] = [
+      { path: tramPath, offset: 0 },
+      { path: gloriaPath, offset: 1.15 },
+      { path: gloriaPath, offset: -1.15 },
+    ];
+    for (const { path, offset } of tracks) {
+      const stepM = 3;
+      for (let s = 0; s < path.length; s += stepM) {
+        const a = path.at(s);
+        if (Math.abs(a.x - focus.x) > radius || Math.abs(a.z - focus.z) > radius) continue;
+        const b = path.at(Math.min(path.length, s + stepM));
+        for (const gauge of [-0.45, 0.45]) {
+          const o = offset + gauge;
+          const ax = a.x - a.tz * o;
+          const az = a.z + a.tx * o;
+          const bx = b.x - b.tz * o;
+          const bz = b.z + b.tx * o;
+          const ay = terrain.getHeightAt(ax, az);
+          const by = terrain.getHeightAt(bx, bz);
+          if (ay === undefined || by === undefined) {
+            missing++;
+            continue;
+          }
+          const w = 0.05;
+          const nx = -a.tz * w;
+          const nz = a.tx * w;
+          const lift = 0.1;
+          positions.push(
+            ax - nx,
+            ay + lift,
+            az - nz,
+            bx - nx,
+            by + lift,
+            bz - nz,
+            bx + nx,
+            by + lift,
+            bz + nz,
+            ax - nx,
+            ay + lift,
+            az - nz,
+            bx + nx,
+            by + lift,
+            bz + nz,
+            ax + nx,
+            ay + lift,
+            az + nz,
+          );
+        }
+      }
+    }
+    // Two-sided strips: wind each quad both ways so it faces up regardless.
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geometry.computeVertexNormals();
+    const normals = geometry.getAttribute("normal");
+    for (let i = 0; i < normals.count; i++) {
+      if (normals.getY(i) < 0) normals.setXYZ(i, 0, 1, 0);
+    }
+    rails.geometry.dispose();
+    rails.geometry = geometry;
+    railFocus = focus;
+    railMissing = missing;
+  }
+  materials.rail.side = THREE.DoubleSide;
+
+  // ---- Per-frame -----------------------------------------------------------
+  let ride: { line: Line; vehicle: Vehicle } | undefined;
+  const bellListeners: ((position: Vec3) => void)[] = [];
+  const bells = new Map<LineCar, number>();
+
+  function placeVehicle(line: Line, vehicle: Vehicle, focus: Vec2) {
+    const { car, group } = vehicle;
+    const near = Math.hypot(car.x - focus.x, car.z - focus.z);
+    const drawDistance = line.kind === "ferry" ? 2600 : 650;
+    if (line.kind === "ferry") {
+      vehicle.y = WATER_Y + Math.sin(performance.now() / 1300 + car.distance * 0.01) * 0.12;
+      vehicle.pitch = 0;
+    } else {
+      const ground = terrain.getHeightAt(car.x, car.z);
+      if (ground === undefined) {
+        group.visible = false;
+        vehicle.body?.remove();
+        vehicle.body = undefined;
+        return;
+      }
+      const fx = -Math.sin(car.heading) * line.halfLength * 0.8;
+      const fz = -Math.cos(car.heading) * line.halfLength * 0.8;
+      const front = terrain.getHeightAt(car.x + fx, car.z + fz) ?? ground;
+      const back = terrain.getHeightAt(car.x - fx, car.z - fz) ?? ground;
+      vehicle.y = ground + 0.02;
+      vehicle.pitch = Math.atan2(front - back, line.halfLength * 1.6);
+    }
+    group.visible = near < drawDistance;
+    group.position.set(car.x, vehicle.y, car.z);
+    group.rotation.set(vehicle.pitch, car.heading, 0);
+    const wantsBody = physics && near < 260 && line.kind !== "ferry";
+    if (wantsBody && !vehicle.body)
+      vehicle.body = physics.addKinematicBox(line.halfWidth, line.halfHeight, line.halfLength);
+    if (!wantsBody && vehicle.body) {
+      vehicle.body.remove();
+      vehicle.body = undefined;
+    }
+    vehicle.body?.set({ x: car.x, y: vehicle.y + 0.15, z: car.z }, car.heading, vehicle.pitch);
+  }
+
+  return {
+    lines: linesList,
+    get tramCars() {
+      return tram.service.cars;
+    },
+    get riding() {
+      return ride !== undefined;
+    },
+    onBell(listener: (position: Vec3) => void) {
+      bellListeners.push(listener);
+    },
+    /**
+     * Advances every line. `obstacles` are the things trams must not run
+     * through (player, the player's car); `traffic` are AI cars, which trams
+     * wait for and then nudge past. `lamps` lights headlamps and destination boxes.
+     */
+    update(
+      seconds: number,
+      focus: Vec3,
+      obstacles: readonly Vec2[],
+      lamps = 0,
+      traffic: readonly Vec2[] = [],
+    ) {
+      materials.lights.emissiveIntensity = 0.15 + lamps * 2.2;
+      for (const line of linesList) {
+        if (line.kind === "ferry") line.service.step(seconds);
+        else line.service.step(seconds, obstacles, traffic);
+        for (const vehicle of line.vehicles) {
+          placeVehicle(line, vehicle, focus);
+          const rung = bells.get(vehicle.car) ?? 0;
+          if (vehicle.car.bells > rung) {
+            bells.set(vehicle.car, vehicle.car.bells);
+            if (Math.hypot(vehicle.car.x - focus.x, vehicle.car.z - focus.z) < 80)
+              for (const listener of bellListeners)
+                listener({ x: vehicle.car.x, y: vehicle.y, z: vehicle.car.z });
+          }
+        }
+      }
+      railTimer += seconds;
+      if (
+        !railFocus ||
+        Math.hypot(focus.x - railFocus.x, focus.z - railFocus.z) > 120 ||
+        (railMissing > 0 && railTimer > 1.5)
+      ) {
+        railTimer = 0;
+        buildRails({ x: focus.x, z: focus.z });
+      }
+    },
+    /** Vehicle the player can board from `p` right now, with a HUD label. */
+    boardable(p: Vec2) {
+      for (const line of linesList) {
+        for (const vehicle of line.vehicles) {
+          const { car } = vehicle;
+          if (car.speed > 0.3) continue;
+          const dx = p.x - car.x;
+          const dz = p.z - car.z;
+          const reach =
+            line.kind === "ferry"
+              ? Math.hypot(dx, dz) < 100 && car.station !== undefined
+              : Math.hypot(dx, dz) < line.halfLength + 5;
+          if (!reach) continue;
+          const toward = headsign(line, car);
+          return {
+            label: `${line.label}${toward ? ` to ${toward.name}` : ""}`,
+            board: () => {
+              ride = { line, vehicle };
+              line.service.depart(car);
+              return rideView();
+            },
+          };
+        }
+      }
+      return undefined;
+    },
+    /** The current ride, if any (refreshed each call). */
+    ride(): TransitRide | undefined {
+      return ride ? rideView() : undefined;
+    },
+    /** Positions occupied by transit vehicles, for traffic and crowds to avoid. */
+    obstacles(): Vec2[] {
+      const out: Vec2[] = [];
+      for (const line of linesList)
+        if (line.kind !== "ferry")
+          for (const v of line.vehicles) out.push({ x: v.car.x, z: v.car.z });
+      return out;
+    },
+    dispose() {
+      for (const line of linesList) for (const v of line.vehicles) v.body?.remove();
+      scene.remove(root);
+      for (const g of [tramGeometry, ferryGeometry, funicularGeometry]) {
+        g.body.dispose();
+        g.lights.dispose();
+      }
+      rails.geometry.dispose();
+      for (const m of Object.values(materials)) m.dispose();
+    },
+  };
+
+  /** The terminal a car is heading for, as on its destination board. */
+  function headsign(line: Line, car: LineCar) {
+    const stations = line.service.stations;
+    if (line === tram) {
+      const ahead = stations.filter((s) => s.terminal && s !== car.station);
+      return ahead.find((s) => s.distance > car.distance) ?? ahead.find((s) => s.distance >= 0);
+    }
+    const ends = [stations[0]!, stations.at(-1)!];
+    const end = car.direction > 0 ? ends[1] : ends[0];
+    return end === car.station ? (car.direction > 0 ? ends[0] : ends[1]) : end;
+  }
+
+  function rideView(): TransitRide | undefined {
+    if (!ride) return undefined;
+    const { line, vehicle } = ride;
+    const { car } = vehicle;
+    const stations = line.service.stations;
+    const ahead =
+      car.direction > 0
+        ? (stations.find((s) => s.distance > car.distance + 0.5) ?? stations[0])
+        : [...stations].reverse().find((s) => s.distance < car.distance - 0.5);
+    const deckY = line.kind === "ferry" ? 2.6 : 1.0;
+    return {
+      label: line.label,
+      position: { x: car.x, y: vehicle.y + deckY, z: car.z },
+      heading: car.heading,
+      speedMps: car.speed,
+      canAlight: car.speed < 0.3 && (line.kind !== "ferry" || car.station !== undefined),
+      nextStop: car.station?.name ?? ahead?.name,
+      camera:
+        line.kind === "ferry"
+          ? { distance: 34, height: 13 }
+          : line.kind === "tram"
+            ? { distance: 12, height: 5.5 }
+            : { distance: 10, height: 5 },
+      cab:
+        line.kind === "tram"
+          ? {
+              driving: car.manual !== undefined,
+              toggle: () => {
+                car.manual = car.manual === undefined ? 0 : undefined;
+                if (car.manual === undefined) car.lastStation = car.station;
+              },
+              throttle: (value: number) => {
+                if (car.manual !== undefined) car.manual = value;
+              },
+            }
+          : undefined,
+      alight: () => {
+        if (car.speed >= 0.3) return undefined;
+        car.manual = undefined;
+        if (line.kind === "ferry") {
+          if (!car.station) return undefined;
+          const land = line.landing?.get(car.station.id);
+          if (!land) return undefined;
+          ride = undefined;
+          const y = terrain.getHeightAt(land.x, land.z) ?? 1;
+          return { position: { x: land.x, y, z: land.z }, heading: car.heading + Math.PI };
+        }
+        // Step off on the kerb side (right of travel).
+        const side = line.halfWidth + 1.3;
+        const rx = Math.cos(car.heading) * side;
+        const rz = -Math.sin(car.heading) * side;
+        const x = car.x + rx;
+        const z = car.z + rz;
+        ride = undefined;
+        return {
+          position: { x, y: terrain.getHeightAt(x, z) ?? vehicle.y, z },
+          heading: car.heading,
+        };
+      },
+    };
+  }
+}
+export type LisbonTransit = ReturnType<typeof createLisbonTransit>;

@@ -154,7 +154,7 @@ const van: VehicleSpec = {
 
 const motorbike: VehicleSpec = {
   type: "motorbike",
-  label: "Motorbike",
+  label: "Scooter",
   halfExtents: { x: 0.32, y: 0.35, z: 1 },
   mass: 220,
   rideHeight: 0.58,

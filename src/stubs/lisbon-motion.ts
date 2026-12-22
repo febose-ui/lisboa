@@ -15,6 +15,7 @@ export function createStreetPhysics(
   world: import("@dimforge/rapier3d").World,
 ) {
   const tiles = new Map<ChunkId, ReturnType<typeof world.createCollider>[]>();
+  const statics = new Map<string, ReturnType<typeof world.createCollider>[]>();
   const walls = new Set<number>();
   const decks = new Set<number>();
   // Trunks, lamps and furniture. The camera passes through them, so they are not
@@ -136,6 +137,63 @@ export function createStreetPhysics(
       postTiles.set(id, []);
       const solids = galleries?.userData.solids as SolidPosts | undefined;
       solids?.listen((posts) => addPosts(id, posts));
+    },
+    /** Static landmark colliders (bridge deck, castle walls…), keyed by landmark. */
+    addStatic(
+      key: string,
+      parts: readonly { geometry: BufferGeometry; kind: "wall" | "deck" | "ground" }[],
+    ) {
+      const colliders = parts.map(({ geometry, kind }) => {
+        const collider = addMesh(geometry);
+        if (kind === "wall") walls.add(collider.handle);
+        if (kind === "deck") decks.add(collider.handle);
+        return collider;
+      });
+      statics.set(key, colliders);
+    },
+    /**
+     * A moving solid box (tram, ferry): kinematic, so cars bounce off it and
+     * the walking player's sweep stops at it. Call `set` every frame.
+     */
+    addKinematicBox(halfX: number, halfY: number, halfZ: number) {
+      const body = world.createRigidBody(rapier.RigidBodyDesc.kinematicPositionBased());
+      const collider = world.createCollider(
+        rapier.ColliderDesc.cuboid(halfX, halfY, halfZ).setTranslation(0, halfY, 0),
+        body,
+      );
+      walls.add(collider.handle);
+      let placed = false;
+      return {
+        /** Base centre position and yaw about +Y (pitch optional, about local X). */
+        set(position: Vec3, yaw: number, pitch = 0) {
+          const cy = Math.cos(yaw / 2);
+          const sy = Math.sin(yaw / 2);
+          const cp = Math.cos(pitch / 2);
+          const sp = Math.sin(pitch / 2);
+          // q = yaw(Y) * pitch(X)
+          const rotation = { x: cy * sp, y: sy * cp, z: -sy * sp, w: cy * cp };
+          if (!placed) {
+            body.setTranslation(position, true);
+            body.setRotation(rotation, true);
+            placed = true;
+          } else {
+            body.setNextKinematicTranslation(position);
+            body.setNextKinematicRotation(rotation);
+          }
+        },
+        remove() {
+          walls.delete(collider.handle);
+          world.removeRigidBody(body);
+        },
+      };
+    },
+    removeStatic(key: string) {
+      for (const collider of statics.get(key) ?? []) {
+        walls.delete(collider.handle);
+        decks.delete(collider.handle);
+        world.removeCollider(collider, true);
+      }
+      statics.delete(key);
     },
     remove(id: ChunkId) {
       for (const collider of tiles.get(id) ?? []) {

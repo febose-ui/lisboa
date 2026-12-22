@@ -36,6 +36,7 @@ import type {
   VehicleSpawn,
 } from "../contracts";
 import {
+  SMOKE_INTEGRITY,
   createVehicleVisual,
   syncVehicleVisual,
   type VehicleHandle,
@@ -410,6 +411,7 @@ export function createLisbonTraffic(
       shadows.clear();
       const hazards = [];
       const cars = [];
+      const damaged: VehicleHandle[] = [];
       const { vehicles: driven } = traffic.state;
       const yielding = new Set(
         driven.filter((car) => car.waitReason === "person").map((car) => car.id),
@@ -421,6 +423,8 @@ export function createLisbonTraffic(
         const vehicle = vehicles.get(id);
         if (!vehicle) continue;
         syncVehicleVisual(visual, vehicle.pose);
+        visual.setDamage(vehicle.dents, vehicle.state.integrity);
+        if (vehicle.state.integrity < SMOKE_INTEGRITY) damaged.push(vehicle);
         const parked = left.has(id);
         visual.setLights(parked ? 0 : lamps, !parked && vehicle.braking);
         const { position, speedMps, heading } = vehicle.state;
@@ -431,7 +435,7 @@ export function createLisbonTraffic(
         if (Math.abs(speedMps) > 2 && !yielding.has(id)) hazards.push(position);
       }
       shadows.flush();
-      return { population: driven.length, moving: hazards.length, hazards, cars };
+      return { population: driven.length, moving: hazards.length, hazards, cars, damaged };
     },
   };
 }

@@ -20,6 +20,7 @@ import {
 } from "./math";
 import type {
   RigidBodyLike,
+  RotationLike,
   VehiclePhysicsRuntime,
   VehicleWorldLike,
   WheelControllerLike,
@@ -66,6 +67,32 @@ export interface VehiclePose {
   readonly wheels: readonly WheelPose[];
 }
 
+/** A dent in chassis-local space (metres): where it hit and how deep. */
+export interface VehicleDent {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  /** Unit direction the panel is pushed in (local, horizontal). */
+  readonly nx: number;
+  readonly nz: number;
+  readonly depth: number;
+}
+
+export interface VehicleImpact {
+  /** Velocity change beyond normal driving in that step, m/s. */
+  readonly speed: number;
+  /** Simulated seconds since spawn when it happened. */
+  readonly time: number;
+  readonly local: { readonly x: number; readonly z: number };
+}
+
+/** Speed change in one step (m/s) above which a hit counts as an impact. */
+export const IMPACT_THRESHOLD_MPS = 2.5;
+/** Integrity lost per m/s of impact above the threshold, for a 1150 kg car. */
+export const DAMAGE_PER_MPS = 0.035;
+/** Below this integrity the engine loses power and smokes. */
+export const SMOKE_INTEGRITY = 0.4;
+
 export interface VehicleHandle extends Vehicle {
   readonly id: string;
   readonly type: VehicleSpec["type"];
@@ -82,6 +109,20 @@ export interface VehicleHandle extends Vehicle {
   repair(): void;
   /** Teleports the chassis and clears its velocity. `position` is a ground point. */
   reset(position: Vec3, heading: number): void;
+  /**
+   * Surface grip multiplier applied to every tyre: 1 for dry asphalt, about
+   * 0.8 wet asphalt, 0.8 dry calçada, 0.55 wet calçada.
+   */
+  setGrip(scale: number): void;
+  readonly grip: number;
+  /** Sideways sliding speed at the chassis, m/s: drives skid marks and squeal. */
+  readonly slipMps: number;
+  /** Increments for every impact; compare against a stored count. */
+  readonly impactCount: number;
+  readonly lastImpact: VehicleImpact | undefined;
+  readonly dents: readonly VehicleDent[];
+  /** Integrity hit zero: the engine is dead. */
+  readonly wrecked: boolean;
 }
 
 export interface VehicleInternals {
@@ -92,8 +133,6 @@ export interface VehicleInternals {
   readonly onHorn?: (vehicle: VehicleHandle) => void;
 }
 
-/** Below this speed a car with no pedal pressed holds itself, in m/s. */
-const HOLD_SPEED = 0.7;
 /** Shoulder room someone needs to stand beside the car. */
 const PERSON_RADIUS = 0.36;
 
@@ -145,6 +184,17 @@ export class RapierVehicle implements VehicleHandle {
   private leanAngle = 0;
   /** Wheels in a single line have nothing to stop them toppling, except a rider. */
   private readonly balances: boolean;
+  /** Smoothed steering input, −1..1. */
+  private steerState = 0;
+  private gripScale = 1;
+  private longitudinalAccel = 0;
+  private previousSpeed = 0;
+  private previousVelocity: Vec3 | null = null;
+  private slip = 0;
+  private time = 0;
+  private impacts = 0;
+  private impact: VehicleImpact | undefined;
+  private dentList: VehicleDent[] = [];
   private cachedState: VehicleState | null = null;
   private cachedPose: VehiclePose | null = null;
 
@@ -335,12 +385,24 @@ export class RapierVehicle implements VehicleHandle {
     // A long frame (tab restore) must not explode the raycast suspension. The
     // world owner should clamp its fixed step to the same range.
     const dt = Math.min(deltaSeconds, 0.05);
+    this.time += dt;
     const velocity = this.body.linvel();
     const rotation = this.body.rotation();
     const forward = forwardFromRotation(rotation);
+    const right = rightFromRotation(rotation);
     const speed = dot(velocity, forward);
     const inputs = this.inputs;
+    this.detectImpact(velocity, rotation, dt);
+    this.slip = dot(velocity, right);
+    // Low-passed longitudinal acceleration drives the weight transfer.
+    const accel = (speed - this.previousSpeed) / dt;
+    this.previousSpeed = speed;
+    this.longitudinalAccel +=
+      (clamp(accel, -15, 15) - this.longitudinalAccel) * Math.min(1, dt * 8);
 
+    const wrecked = this.integrity <= 0;
+    // A damaged engine loses power; a wreck has none.
+    const power = wrecked ? 0 : this.integrity < SMOKE_INTEGRITY ? 0.45 + this.integrity : 1;
     let engineForce = 0;
     let brakeImpulse = inputs.brake * this.spec.brakeImpulse;
     if (inputs.throttle > 0) {
@@ -348,7 +410,7 @@ export class RapierVehicle implements VehicleHandle {
         brakeImpulse = Math.max(brakeImpulse, inputs.throttle * this.spec.brakeImpulse);
       } else {
         const taper = 1 - clamp01(speed / this.spec.maxSpeed);
-        engineForce = -inputs.throttle * this.spec.maxEngineForce * taper;
+        engineForce = -inputs.throttle * this.spec.maxEngineForce * taper * power;
       }
     } else if (inputs.throttle < 0) {
       if (speed > 0.4) {
@@ -356,20 +418,38 @@ export class RapierVehicle implements VehicleHandle {
       } else {
         const reverseCap = Math.max(1, this.spec.maxSpeed * 0.35);
         const taper = 1 - clamp01(-speed / reverseCap);
-        engineForce = -inputs.throttle * this.spec.maxReverseForce * taper;
+        engineForce = -inputs.throttle * this.spec.maxReverseForce * taper * power;
       }
     }
+    // Rapier's raycast wheels never lock, so braking is limited here: the
+    // pedal gives about 7.5 m/s² on dry asphalt and proportionally less on
+    // wet stone. Hill hold and the handbrake are not grip-scaled.
+    brakeImpulse *= Math.min(1, this.gripScale);
+    // Hill hold: with no pedal pressed at a near standstill the brakes hold
+    // the car, so it neither rolls back on a Lisbon hill nor creeps away.
+    // Pressing the throttle releases it in the same step, so starts are clean.
+    if (inputs.throttle === 0 && Math.abs(speed) < 0.6 && !inputs.handbrake) {
+      brakeImpulse = Math.max(brakeImpulse, this.spec.brakeImpulse * 0.6);
+    }
+    // Wrecks keep rolling slowly to a halt rather than skating.
+    if (wrecked) brakeImpulse = Math.max(brakeImpulse, this.spec.brakeImpulse * 0.15);
 
     const speedRatio = clamp01(Math.abs(speed) / this.spec.maxSpeed);
+    // Steering winds on progressively, slower at speed, and self-centres faster.
+    const target = inputs.steering;
+    const centring = Math.abs(target) < Math.abs(this.steerState) || target * this.steerState < 0;
+    const rate = (centring ? 6 : 4.2) * (1 - 0.45 * speedRatio);
+    const delta = target - this.steerState;
+    // AI drivers already plan smooth steering; only a human's keys are eased.
+    this.steerState =
+      this.driverId === null ? target : this.steerState + clamp(delta, -rate * dt, rate * dt);
     const maxSteer =
       this.spec.maxSteerLowSpeed +
       (this.spec.maxSteerHighSpeed - this.spec.maxSteerLowSpeed) * speedRatio;
-    this.lastSteerAngle = -inputs.steering * maxSteer;
+    this.lastSteerAngle = -this.steerState * maxSteer;
 
     this.brakingFlag = inputs.handbrake || brakeImpulse > this.spec.brakeImpulse * 0.05;
-    // Hold a car that has come to rest, or it rolls away on Lisbon's hills.
-    if (inputs.throttle === 0 && Math.abs(speed) < HOLD_SPEED)
-      brakeImpulse = Math.max(brakeImpulse, this.spec.brakeImpulse * 0.4);
+    this.applyGrip(inputs.handbrake && Math.abs(speed) > 1.5);
     this.applyWheelForces(engineForce, brakeImpulse, inputs.handbrake);
     this.controller.updateVehicle(dt);
     if (this.balances) this.balance(dt, speed);
@@ -395,6 +475,99 @@ export class RapierVehicle implements VehicleHandle {
     this.body.setAngvel(addScaled(spin, forward, -roll), true);
   }
 
+  get grip(): number {
+    return this.gripScale;
+  }
+
+  setGrip(scale: number): void {
+    if (Number.isFinite(scale)) this.gripScale = clamp(scale, 0.2, 1.5);
+  }
+
+  get slipMps(): number {
+    return this.slip;
+  }
+
+  get impactCount(): number {
+    return this.impacts;
+  }
+
+  get lastImpact(): VehicleImpact | undefined {
+    return this.impact;
+  }
+
+  get dents(): readonly VehicleDent[] {
+    return this.dentList;
+  }
+
+  get wrecked(): boolean {
+    return this.integrity <= 0;
+  }
+
+  /**
+   * An impact is a change in velocity in one step that braking, the engine
+   * and gravity cannot explain. It costs integrity scaled by mass (a van
+   * shrugs off what crumples a hatchback) and leaves a dent where it hit.
+   */
+  private detectImpact(velocity: Vec3, rotation: RotationLike, dt: number): void {
+    const previous = this.previousVelocity;
+    this.previousVelocity = cloneVec3(velocity);
+    if (!previous) return;
+    const dx = velocity.x - previous.x;
+    const dz = velocity.z - previous.z;
+    // Landings count for less than walls: suspension absorbs most of them.
+    const dy = Math.max(0, velocity.y - previous.y) * 0.3;
+    const change = Math.hypot(dx, dz, dy) - 14 * dt;
+    if (change < IMPACT_THRESHOLD_MPS) return;
+    const forward = forwardFromRotation(rotation);
+    const right = rightFromRotation(rotation);
+    // The hit pushes the car away from the contact, so the dent faces −Δv.
+    const lx = -(dx * right.x + dz * right.z);
+    // Local +Z is backwards, so the contact side along Z is +Δv·forward.
+    const lz = dx * forward.x + dz * forward.z;
+    const length = Math.hypot(lx, lz) || 1;
+    const nx = lx / length;
+    const nz = lz / length;
+    this.impacts++;
+    this.impact = { speed: change, time: this.time, local: { x: nx, z: nz } };
+    const massScale = clamp(1150 / this.spec.mass, 0.25, 1.5);
+    this.damage((change - IMPACT_THRESHOLD_MPS) * DAMAGE_PER_MPS * massScale + 0.01);
+    const h = this.spec.halfExtents;
+    // Project the hit direction onto the chassis box surface.
+    const scale = Math.min(h.x / Math.max(1e-3, Math.abs(nx)), h.z / Math.max(1e-3, Math.abs(nz)));
+    this.dentList.push({
+      x: nx * scale,
+      y: 0,
+      z: nz * scale,
+      nx: -nx,
+      nz: -nz,
+      depth: clamp(change * 0.012, 0.03, 0.22),
+    });
+    if (this.dentList.length > 12) this.dentList.shift();
+  }
+
+  /**
+   * Tyre grip per wheel: the surface, then weight transfer (braking loads the
+   * front and lightens the rear, so lifting mid-corner tucks the nose in),
+   * then the handbrake, which lets the rear slide.
+   */
+  private applyGrip(handbrakeSlide: boolean): void {
+    const load = clamp(-this.longitudinalAccel / 9.81, -0.35, 0.6);
+    const base = this.spec.suspension;
+    for (let index = 0; index < this.spec.wheels.length; index++) {
+      const wheel = this.spec.wheels[index]!;
+      const rear = wheel.z > 0;
+      const transfer = rear ? 1 - 0.45 * load : 1 + 0.45 * load;
+      let slipScale = this.gripScale * transfer;
+      let sideScale = this.gripScale * transfer;
+      if (rear && handbrakeSlide) {
+        slipScale *= 0.6;
+        sideScale *= 0.3;
+      }
+      this.controller.setWheelFrictionSlip(index, base.frictionSlip * slipScale);
+      this.controller.setWheelSideFrictionStiffness(index, base.sideFriction * sideScale);
+    }
+  }
+
   damage(amount: number): number {
     if (this.disposedFlag || !Number.isFinite(amount) || amount <= 0) return this.integrity;
     this.integrity = clamp01(this.integrity - amount);
@@ -405,6 +578,7 @@ export class RapierVehicle implements VehicleHandle {
   repair(): void {
     if (this.disposedFlag) return;
     this.integrity = 1;
+    this.dentList = [];
     this.emitState();
   }
 
@@ -421,6 +595,10 @@ export class RapierVehicle implements VehicleHandle {
     this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
     this.inputs = NEUTRAL_INPUTS;
     this.brakingFlag = false;
+    this.steerState = 0;
+    this.previousVelocity = null;
+    this.previousSpeed = 0;
+    this.longitudinalAccel = 0;
     this.body.wakeUp();
     this.emitState();
   }
