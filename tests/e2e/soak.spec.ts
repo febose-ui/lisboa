@@ -238,6 +238,8 @@ test.describe("gameplay soak", () => {
     await expect(game).toHaveAttribute("data-wanted", "0", { timeout: 15_000 });
 
     // Mounting the map once must not poison later Escape, Tab or weapon input.
+    // It was opened with the mouse, so closing it leaves the next Tab to the
+    // game instead of restoring keyboard focus to a HUD control.
     await page.locator("#street-map").click();
     await expect(page.locator(".lisboa-map-canvas")).toBeVisible({ timeout: 60_000 });
     await page.keyboard.press("Escape");

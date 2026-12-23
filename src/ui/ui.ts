@@ -259,6 +259,7 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
   let drag: DragState | null = null;
   let disconnectResize: (() => void) | null = null;
   let returnFocus: HTMLElement | null = null;
+  let returnFocusKeyboard = false;
 
   function panelOpen(): boolean {
     return mapOpen || phoneOpen || sheet !== null;
@@ -268,13 +269,18 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
     if (panelOpen()) return;
     const active = document.activeElement;
     returnFocus = active instanceof HTMLElement && active !== document.body ? active : null;
+    returnFocusKeyboard = returnFocus?.matches(":focus-visible") ?? false;
   }
 
   function restoreFocus(): void {
     if (panelOpen()) return;
     const target = returnFocus;
+    const keyboard = returnFocusKeyboard;
     returnFocus = null;
-    if (target?.isConnected) target.focus({ preventScroll: true });
+    returnFocusKeyboard = false;
+    // A mouse or touch player's next Tab belongs to the game (the character
+    // wheel), not to the HUD ring the restored focus would look keyboard-made.
+    if (keyboard && target?.isConnected) target.focus({ preventScroll: true });
   }
 
   const diagnosticsElement =

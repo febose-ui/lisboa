@@ -212,6 +212,7 @@ export function createGameMenu(options: GameMenuOptions = {}): GameMenuHandle {
   let view: MenuView = "pause";
   let confirmReset = false;
   let previousFocus: HTMLElement | null = null;
+  let previousFocusKeyboard = false;
   let soundButton: HTMLButtonElement | null = null;
   let radioButton: HTMLButtonElement | null = null;
   let stationButton: HTMLButtonElement | null = null;
@@ -617,6 +618,7 @@ export function createGameMenu(options: GameMenuOptions = {}): GameMenuHandle {
       if (game && game.dataset.state !== "ready") return;
       open = true;
       previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      previousFocusKeyboard = previousFocus?.matches(":focus-visible") ?? false;
       root.hidden = false;
       document.body.classList.add("menu-open");
       setPaused(true);
@@ -633,8 +635,14 @@ export function createGameMenu(options: GameMenuOptions = {}): GameMenuHandle {
     document.body.classList.remove("menu-open");
     confirmReset = false;
     setPaused(false);
-    if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
+    // Restoring a pointer-focused trigger during a keyboard Escape would make
+    // it match :focus-visible and hand the next Tab to the HUD ring instead of
+    // the game (the character wheel).
+    if (previousFocusKeyboard && previousFocus?.isConnected) {
+      previousFocus.focus({ preventScroll: true });
+    }
     previousFocus = null;
+    previousFocusKeyboard = false;
   };
 
   const handleAction = (action: string, target: HTMLElement): void => {
