@@ -1,8 +1,9 @@
 import { expect, test } from "@playwright/test";
-import { bootGame, watchErrors } from "./support/game";
+import { bootGame, dismissOnboarding, watchErrors } from "./support/game";
 test("plays leash ball, recalls and stows on entering the car", async ({ page }) => {
   const errors = watchErrors(page);
   await bootGame(page);
+  await dismissOnboarding(page);
   const hud = page.locator("#controls");
   await expect(hud).toContainText("G leash ball");
   await page.keyboard.press("g");

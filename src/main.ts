@@ -39,7 +39,14 @@ const DOOR_REACH = 2.4;
 /** Nobody climbs into a car going faster than this. */
 const BOARDING_MPS = 4;
 /** Added to the wanted level; 0.2 is one star. */
-const CRIME = { theft: 0.2, policeTheft: 0.4, ram: 0.07, policeRam: 0.2, pedestrian: 0.45 };
+const CRIME = {
+  theft: 0.2,
+  policeTheft: 0.4,
+  ram: 0.07,
+  policeRam: 0.2,
+  pedestrian: 0.45,
+  weapon: 0.12,
+};
 /** A change of speed this sudden, in m/s, is a crash and not the brakes. */
 const CRASH_MPS = 2.2;
 const CAR_NAMES: Readonly<Record<VehicleType, string>> = {
@@ -420,6 +427,19 @@ async function boot() {
       })
     : undefined;
   const pedestrianHits = createPedestrianHitDetector();
+  const weapons = await (
+    await import("./stubs/lisbon-weapons")
+  ).createLisbonWeapons(scene, {
+    camera,
+    player,
+    terrain,
+    rig,
+    chase,
+    obstacleProbe: contacts?.obstacleProbe,
+    audio,
+    onCrime: () => missions?.crime(CRIME.weapon),
+    game,
+  });
 
   game.prepend(renderer.domElement);
   const postModule = real ? await import("./stubs/lisbon-post") : undefined;
@@ -1413,12 +1433,23 @@ async function boot() {
     );
     bica?.step(frameSeconds, p);
     const bicaState = bica?.state;
+    weapons?.update(
+      frameSeconds,
+      walking &&
+        !inputSource?.paused &&
+        !travelling &&
+        !roadMap?.keyboardOwned &&
+        !onboarding.isOpen() &&
+        !menu.isOpen(),
+    );
     const crowdMetrics = crowd?.update(
       frameSeconds,
       p,
-      Math.abs(v.speedMps) > 2
-        ? [v.position, ...(roadTraffic?.hazards ?? [])]
-        : (roadTraffic?.hazards ?? []),
+      [
+        ...(Math.abs(v.speedMps) > 2 ? [v.position] : []),
+        ...(roadTraffic?.hazards ?? []),
+        ...(weapons?.hazards ?? []),
+      ],
       v,
       walking,
       roadTraffic?.cars,
@@ -1667,6 +1698,7 @@ async function boot() {
       player,
       missions,
       interiors,
+      weapons,
       /** Streams the destination, then places the player (and car when driving). */
       async teleport(x: number, z: number, heading = 0, drive = false) {
         travelling = true;

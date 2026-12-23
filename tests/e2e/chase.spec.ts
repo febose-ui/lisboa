@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { bootGame, watchErrors } from "./support/game";
+import { bootGame, dismissOnboarding, watchErrors } from "./support/game";
 
 interface TrafficCar {
   readonly id: string;
@@ -93,7 +93,8 @@ test("takes an occupied car, starts a chase on foot and is arrested with the sir
   const errors = watchErrors(page);
   await page.addInitScript(qaScript);
   await page.setViewportSize({ width: 800, height: 450 });
-  await bootGame(page, "/?world=lisbon&spot=plaza");
+  await bootGame(page, "/?world=lisbon");
+  await dismissOnboarding(page);
   const game = page.locator("#game");
 
   await page.getByRole("button", { name: "Enable sound" }).click();
