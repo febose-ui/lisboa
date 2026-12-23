@@ -71,6 +71,14 @@ describe("W13 localization", () => {
     expect(formatMoney(Number.NaN, "en")).toContain("0");
   });
 
+  it("keeps player-facing copy free of developer jargon", () => {
+    for (const locale of LOCALES) {
+      for (const key of ["fixtureBadge", "fixtureNotice", "fixtureLabel", "contract"] as const) {
+        expect(STRINGS[locale][key], `${locale}.${key}`).not.toMatch(/W13|fixture|contract/i);
+      }
+    }
+  });
+
   it("translates every road class in both locales", () => {
     expect(roadLabel("pt-PT", "motorway")).toBe("Autoestrada");
     expect(roadLabel("en", "residential")).toBe("Residential");

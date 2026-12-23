@@ -388,10 +388,73 @@ body {
   width: min(160px, 30vw);
 }
 
-.lisboa-live-map .lisboa-bottom-left,
 .lisboa-live-map .lisboa-mission-card,
 .lisboa-live-map .lisboa-hint {
   display: none;
+}
+.lisboa-live-map .lisboa-bottom-left {
+  left: 18px;
+  bottom: 212px;
+}
+@media (max-width: 740px) {
+  .lisboa-live-map .lisboa-bottom-left {
+    left: 12px;
+    bottom: 186px;
+    gap: 6px;
+  }
+}
+
+/* Touch live map: the stick, action chips, weapon dock, switch button and GPS
+   card all share the bottom half, so the status pills sit above the stick and
+   the speed card steps aside (the #speed readout covers driving). */
+.touch .lisboa-live-map .lisboa-bottom-left {
+  left: calc(8px + env(safe-area-inset-left));
+  bottom: calc(186px + env(safe-area-inset-bottom));
+  gap: 6px;
+}
+.touch .lisboa-live-map .lisboa-speed-card {
+  display: none;
+}
+.touch .lisboa-live-map .lisboa-gps {
+  top: 84px;
+  left: 120px;
+  right: 8px;
+  bottom: auto;
+}
+.touch .lisboa-live-map .lisboa-gps[data-status="idle"] {
+  display: none;
+}
+.touch .lisboa-live-map .lisboa-gps .lisboa-kicker {
+  display: none;
+}
+body:has(.lisboa-gps:not([data-status="idle"])) #weapon-hud {
+  top: 168px !important;
+}
+@media (max-width: 740px) {
+  .touch .lisboa-live-map .lisboa-gps {
+    top: 122px;
+  }
+  body:has(.lisboa-gps:not([data-status="idle"])) #wanted {
+    top: 184px;
+  }
+  body:has(.lisboa-gps:not([data-status="idle"])) #weapon-hud {
+    top: 224px !important;
+  }
+  body:has(.lisboa-gps:not([data-status="idle"])) #objective {
+    top: 264px;
+  }
+}
+@media (max-height: 460px) {
+  .touch .lisboa-live-map .lisboa-bottom-left {
+    left: calc(8px + env(safe-area-inset-left));
+    bottom: calc(180px + env(safe-area-inset-bottom));
+  }
+  .touch .lisboa-live-map .lisboa-gps {
+    top: 172px;
+    left: calc(216px + env(safe-area-inset-left));
+    right: auto;
+    width: 300px;
+  }
 }
 
 .controls:has(.ball-dock) {
@@ -829,15 +892,19 @@ body:has(#loading:not([hidden])) #touch-stick {
   place-items: center;
   padding: 20px;
   pointer-events: none;
+  background: rgba(5, 12, 11, 0.62);
+  backdrop-filter: blur(4px);
 }
 .onboarding[hidden] {
   display: none;
 }
 .onboarding-card {
   pointer-events: auto;
+  display: flex;
+  flex-direction: column;
   width: min(620px, 100%);
   max-height: min(86dvh, 720px);
-  overflow: auto;
+  overflow: hidden;
   padding: 22px 24px;
   border: 1px solid var(--line);
   border-radius: 18px;
@@ -847,6 +914,7 @@ body:has(#loading:not([hidden])) #touch-stick {
   backdrop-filter: blur(10px);
 }
 .onboarding-head {
+  flex: none;
   display: flex;
   justify-content: space-between;
   gap: 16px;
@@ -888,11 +956,16 @@ body:has(#loading:not([hidden])) #touch-stick {
   background: #ffffff1f;
 }
 .onboarding-topics {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
   list-style: none;
   margin: 18px 0 12px;
-  padding: 0;
+  padding: 0 4px 0 0;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
   gap: 10px 16px;
 }
 .onboarding-topics li {
@@ -930,12 +1003,14 @@ body:has(#loading:not([hidden])) #touch-stick {
   line-height: 1.45;
 }
 .onboarding-touch {
+  flex: none;
   margin: 0 0 14px;
   color: #c9c2b2;
   font-size: 12px;
   line-height: 1.45;
 }
 .onboarding-actions {
+  flex: none;
   display: flex;
   justify-content: flex-end;
   gap: 8px;
@@ -974,6 +1049,9 @@ body:has(#loading:not([hidden])) #touch-stick {
     max-height: 88dvh;
   }
   .onboarding-topics {
+    gap: 8px;
+  }
+  .onboarding-topics {
     grid-template-columns: 1fr;
     gap: 8px;
   }
@@ -1001,7 +1079,10 @@ body:has(#loading:not([hidden])) #touch-stick {
     place-items: start center;
   }
   .onboarding-card {
-    max-height: 50dvh;
+    max-height: calc(100dvh - 20px);
+  }
+  .onboarding-topics {
+    margin: 10px 0 8px;
   }
 }
 
@@ -1455,7 +1536,141 @@ body:has(#loading:not([hidden])) #touch-stick {
   }
 }
 
+/* A toolbar tray is a popover over the HUD; the readouts and action chips
+   step aside while it is open. */
+body:has(.hud-secondary details[open]) #weapon-hud,
+body:has(.hud-secondary details[open]) #weapon-dock,
+body:has(.hud-secondary details[open]) #controls,
+body:has(.hud-secondary details[open]) #radio-program {
+  visibility: hidden;
+}
+
+/* Small touch screens cannot fit a floating radio pill beside the toolbar. The
+   live region stays for screen readers; the station shows in the pause menu. */
+@media (pointer: coarse) {
+  #radio-program {
+    position: absolute !important;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+  #weapon-hud > span:nth-of-type(3) {
+    display: none !important;
+  }
+}
+
+/* Character wheel, switch button and weapon controls share the right edge on
+   touch screens; keep them clear of each other and inside the viewport. */
+#character-wheel,
+#character-wheel * {
+  box-sizing: border-box;
+}
+#character-wheel {
+  overflow: auto;
+}
+.character-wheel-panel {
+  width: min(760px, 100%);
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+}
+.character-slot:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+body.touch #character-switch {
+  bottom: calc(330px + env(safe-area-inset-bottom));
+}
+body.touch #weapon-dock {
+  bottom: calc(160px + env(safe-area-inset-bottom)) !important;
+}
+body.touch #controls:has(.ball-dock) ~ #weapon-dock {
+  top: 264px !important;
+  bottom: auto !important;
+  right: calc(10px + env(safe-area-inset-right)) !important;
+}
+@media (max-width: 740px) {
+  .touch .controls:has(.ball-dock) {
+    right: calc(6px + env(safe-area-inset-right));
+    max-width: 196px;
+  }
+}
+@media (max-width: 720px) {
+  #character-wheel {
+    place-items: start center;
+    padding: 8px;
+  }
+  .character-wheel-panel {
+    width: 100%;
+    padding: 14px;
+  }
+}
+@media (max-height: 460px) {
+  #character-wheel {
+    place-items: start center;
+    padding: 8px;
+  }
+  .character-wheel-panel {
+    padding: 12px 16px;
+  }
+  .character-wheel-panel h2 {
+    font-size: 20px;
+  }
+  .character-wheel-hint {
+    margin-bottom: 8px;
+  }
+  .character-slots {
+    gap: 8px;
+  }
+  .character-slot {
+    padding: 10px;
+  }
+  body.touch #character-switch {
+    top: auto;
+    right: auto;
+    left: 50%;
+    bottom: calc(8px + env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+  }
+  body.touch #weapon-hud {
+    top: 120px !important;
+    right: 12px !important;
+  }
+  body.touch #speed {
+    top: 120px;
+  }
+  body.touch #wanted {
+    top: 78px;
+    right: 12px;
+  }
+  body.touch #weapon-dock,
+  body.touch #controls:has(.ball-dock) ~ #weapon-dock {
+    top: auto !important;
+    right: auto !important;
+    left: calc(156px + env(safe-area-inset-left)) !important;
+    bottom: calc(48px + env(safe-area-inset-bottom)) !important;
+    max-width: 300px !important;
+  }
+  body.touch:has(.ball-dock) #weapon-hud {
+    display: none !important;
+  }
+  body.touch .controls:has(.ball-dock) {
+    bottom: calc(8px + env(safe-area-inset-bottom));
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  #character-fade.flash {
+    animation: none !important;
+    opacity: 0 !important;
+  }
+  .character-slot {
+    transition: none;
+  }
   .loading-progress i,
   .loading-progress.indeterminate i {
     animation: none !important;

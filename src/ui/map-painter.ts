@@ -327,43 +327,68 @@ function appendEdge(path: Path2D, edge: RoadEdge, projection: Projection) {
   }
 }
 
+export interface ScreenPoint {
+  readonly x: number;
+  readonly y: number;
+}
+
+export interface OneWayArrow extends ScreenPoint {
+  readonly angle: number;
+}
+
+/**
+ * One-way arrow markers on a screen-space polyline: first at half a spacing
+ * from the start, then every `spacing` pixels of path length. The gap left
+ * over at a vertex carries into the next segment, so spacing stays even
+ * through bends and across short segments.
+ */
+export function oneWayArrowPoints(
+  points: readonly ScreenPoint[],
+  options: { readonly spacing?: number; readonly limit?: number; readonly reverse?: boolean } = {},
+): OneWayArrow[] {
+  const spacing = options.spacing ?? 58;
+  const limit = options.limit ?? 8;
+  if (points.length < 2 || !(spacing > 0) || limit <= 0) return [];
+  const reverse = options.reverse === true;
+  const arrows: OneWayArrow[] = [];
+  // Distance from the start of the current segment to the next arrow.
+  let phase = spacing / 2;
+  for (let index = 1; index < points.length && arrows.length < limit; index += 1) {
+    const start = points[index - 1];
+    const end = points[index];
+    if (!start || !end) continue;
+    const segment = Math.hypot(end.x - start.x, end.y - start.y);
+    if (segment < 1e-3) continue;
+    for (let position = phase; position < segment && arrows.length < limit; position += spacing) {
+      const t = position / segment;
+      const angle = Math.atan2(end.y - start.y, end.x - start.x) + (reverse ? Math.PI : 0);
+      arrows.push({
+        x: start.x + (end.x - start.x) * t,
+        y: start.y + (end.y - start.y) * t,
+        angle,
+      });
+    }
+    phase = (((phase - segment) % spacing) + spacing) % spacing;
+  }
+  return arrows;
+}
+
 function drawOneWayArrows(
   context: CanvasRenderingContext2D,
   edge: RoadEdge,
   projection: Projection,
 ): void {
   const points = edge.points.map((point) => projection.toScreen(point));
-  if (points.length < 2) return;
-  const reverse = edge.oneway === "reverse";
-  let carried = 0;
-  let arrows = 0;
-  const spacing = 58;
-  for (let index = 1; index < points.length && arrows < 8; index += 1) {
-    const start = points[index - 1];
-    const end = points[index];
-    if (!start || !end) continue;
-    const segment = Math.hypot(end.x - start.x, end.y - start.y);
-    if (segment < 1e-3) continue;
-    let position = carried === 0 ? spacing / 2 : spacing - carried;
-    while (position < segment && arrows < 8) {
-      const t = position / segment;
-      const x = start.x + (end.x - start.x) * t;
-      const y = start.y + (end.y - start.y) * t;
-      const direction = reverse ? -1 : 1;
-      const angle = Math.atan2((end.y - start.y) * direction, (end.x - start.x) * direction);
-      context.save();
-      context.translate(x, y);
-      context.rotate(angle);
-      context.beginPath();
-      context.moveTo(-3.2, -2.6);
-      context.lineTo(2.2, 0);
-      context.lineTo(-3.2, 2.6);
-      context.stroke();
-      context.restore();
-      arrows += 1;
-      position += spacing;
-    }
-    carried = (carried + segment) % spacing;
+  for (const arrow of oneWayArrowPoints(points, { reverse: edge.oneway === "reverse" })) {
+    context.save();
+    context.translate(arrow.x, arrow.y);
+    context.rotate(arrow.angle);
+    context.beginPath();
+    context.moveTo(-3.2, -2.6);
+    context.lineTo(2.2, 0);
+    context.lineTo(-3.2, 2.6);
+    context.stroke();
+    context.restore();
   }
 }
 

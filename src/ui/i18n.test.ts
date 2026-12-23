@@ -65,8 +65,13 @@ describe("dynamic UI localization", () => {
     expect(pt("28E · Next stop: Rossio")).toBe("28E · Próxima paragem: Rossio");
     expect(pt("28E · Next stop: terminus")).toBe("28E · Próxima paragem: terminal");
     expect(pt("F board 28E · WASD walk")).toBe("F entrar em 28E · WASD andar");
+    expect(pt("F board Tram 28E · WASD walk")).toBe("F entrar no Elétrico 28E · WASD andar");
     expect(pt("Wait for the next stop: Rossio")).toBe("Aguarde a próxima paragem: Rossio");
     expect(pt("Boarded 28E")).toBe("Entrou em 28E");
+    expect(pt("Boarded Tram 28E to Rossio")).toBe("Entrou no Elétrico 28E para Rossio");
+    expect(pt("Boarded Ferry Cais do Sodré – Cacilhas to Cacilhas")).toBe(
+      "Entrou no Barco Cais do Sodré – Cacilhas para Cacilhas",
+    );
     expect(pt("Get off at the next stop before travelling")).toBe(
       "Saia na próxima paragem antes de viajar",
     );
@@ -77,8 +82,12 @@ describe("dynamic UI localization", () => {
   it("translates flashes and notices", () => {
     expect(pt("Paused · Esc resume")).toBe("Em pausa · Esc continuar");
     expect(pt("Travelling…")).toBe("A viajar…");
-    expect(pt("Tlim-tlim! The 28E wants its track back")).toBe(
-      "Tlim-tlim! O 28E quer a sua linha de volta",
+    expect(pt("Tlim-tlim! The 28E wants its track back")).toBe("Tlim-tlim! Deixe os carris livres");
+    expect(translateDynamic("Tlim-tlim! The 28E wants its track back", "en")).toBe(
+      "Tlim-tlim! Clear the rails",
+    );
+    expect(pt(" Tlim-tlim! The 28E wants its track back")).toBe(
+      " Tlim-tlim! Deixe os carris livres",
     );
     expect(pt("Too fast · Step in front to stop it")).toBe(
       "Demasiado rápido · Ponha-se à frente para o parar",
@@ -144,6 +153,62 @@ describe("dynamic UI localization", () => {
       "Fotografar a Torre de Belém · 120 m · Missão guardada",
     );
     expect(pt("Wanted level 3 of 5")).toBe("Nível de procurado 3 de 5");
+  });
+
+  it("translates transit, interior and flash labels written by the game loop", () => {
+    expect(pt("Tram 28E")).toBe("Elétrico 28E");
+    expect(pt("F board Tram 28E to Campo de Ourique (Prazeres) · WASD walk")).toBe(
+      "F entrar no Elétrico 28E para Campo de Ourique (Prazeres) · WASD andar",
+    );
+    expect(pt("F board Elevador do Lavra to Rua Câmara Pestana · WASD walk")).toBe(
+      "F entrar no Elevador do Lavra para Rua Câmara Pestana · WASD andar",
+    );
+    expect(pt("Elevador do Lavra · Next stop: Rua Câmara Pestana")).toBe(
+      "Elevador do Lavra · Próxima paragem: Rua Câmara Pestana",
+    );
+    expect(pt("Driving the Elevador do Lavra · W power · S brake · H bell · G hand back")).toBe(
+      "A conduzir o Elevador do Lavra · W acelerar · S travar · H sino · G devolver",
+    );
+    expect(pt("Boarded Elevador do Lavra to Largo da Anunciada")).toBe(
+      "Entrou no Elevador do Lavra para Largo da Anunciada",
+    );
+    expect(pt("Tram 28E · Next stop: Praça Luís de Camões")).toBe(
+      "Elétrico 28E · Próxima paragem: Praça Luís de Camões",
+    );
+    expect(pt("Tram 28E · F get off at Rossio")).toBe("Elétrico 28E · F sair em Rossio");
+    expect(pt("Driving the Tram 28E · W power · S brake · H bell · G hand back")).toBe(
+      "A conduzir o Elétrico 28E · W acelerar · S travar · H sino · G devolver",
+    );
+    expect(pt("Boarded Tram 28E to Rossio")).toBe("Entrou no Elétrico 28E para Rossio");
+    expect(pt("Ferry Cais do Sodré – Cacilhas")).toBe("Barco Cais do Sodré – Cacilhas");
+    expect(pt("F board Ferry Belém – Trafaria to Trafaria (open water) · WASD walk")).toBe(
+      "F entrar no Barco Belém – Trafaria para Trafaria (open water) · WASD andar",
+    );
+    expect(pt("Elevador da Glória to São Pedro de Alcântara")).toBe(
+      "Elevador da Glória para São Pedro de Alcântara",
+    );
+    expect(pt("F enter Mosteiro dos Jerónimos · WASD walk")).toBe(
+      "F entrar no Mosteiro dos Jerónimos · WASD andar",
+    );
+    expect(pt("F leave Castelo de São Jorge · WASD walk")).toBe(
+      "F sair do Castelo de São Jorge · WASD andar",
+    );
+    expect(pt("F ride Elevador de Santa Justa · WASD walk")).toBe(
+      "F subir no Elevador de Santa Justa · WASD andar",
+    );
+    expect(pt("F ride down · Elevador de Santa Justa")).toBe("F descer · Elevador de Santa Justa");
+    // In the hint row the key cap is its own <kbd>, so the text node has no key.
+    expect(pt(" enter Mosteiro dos Jerónimos")).toBe(" entrar no Mosteiro dos Jerónimos");
+    expect(pt("leave Castelo de São Jorge")).toBe("sair do Castelo de São Jorge");
+    expect(pt("ride down")).toBe("descer");
+    expect(pt("board Bica")).toBe("entrar no Bica");
+    expect(pt("enter Elevador de Santa Justa")).toBe("entrar no Elevador de Santa Justa");
+    expect(pt("ride Elevador de Santa Justa")).toBe("subir no Elevador de Santa Justa");
+    expect(pt("or W to look away")).toBe("ou W para olhar para o lado");
+    expect(pt("board Tram 28E to Rossio")).toBe("entrar no Elétrico 28E para Rossio");
+    expect(pt("enter Somewhere")).toBe("entrar em Somewhere");
+    expect(pt("Hit a pedestrian")).toBe("Atropelou um peão");
+    expect(pt("Wait for the lift")).toBe("Aguarde o elevador");
   });
 
   it("translates shell, loading, radio and map labels", () => {
