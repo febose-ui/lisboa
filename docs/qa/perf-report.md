@@ -183,7 +183,7 @@ comparable to the 4-vCPU fixed-view numbers above.
   from 16.60 to 35.17 fps, and main's #22 Lavra model raises initial transfer from 5.29 to 6.11 MB.
   The 4-vCPU baseline was refreshed on the rebased branch (`e1f5447`) for the final profile above.
 
-## Merged wave after LISB-27 (#22–#27)
+## Merged wave after LISB-27 (#22–#32)
 
 - **#22 LISB-30 (transit/Lavra)** — no budget run reported. Adds `lavra.glb` (812,168 bytes), which
   raises initial transfer from 5.29 MB to 6.11 MB; the absolute transfer cap and scaffold budget
@@ -222,6 +222,26 @@ fixed-camera default.
   while active. Verified 160 test files / 1163 tests, e2e 39 passed / 1 failed (40 tests, 16.3 min;
   pre-existing 28E cab-alight failure), smokes 1411 / 633 / 545.
 - **#27 LISB-32 (UX/i18n/a11y)** — no budget run reported; UI/CSS/i18n changes only. Verified 160
+- **#28 LISB-28 (gameplay robustness)** — no budget run reported; gameplay/state-machine changes
+  only. Verified 161 test files / 1194 tests, e2e 39 passed / 1 failed (23.5 min; pre-existing 28E
+  cab-alight failure), smokes 1457 / 759 / 902; 5-minute mixed-play soak 362 iterations /
+  14,444 frames, min delta 9 ms, heap 272.8→272.8 MB.
+- **#29 LISB-36 (seam bug hunt)** — no budget run reported; vehicle/traffic AI/animation/transit
+  correctness fixes. Verified 165 test files / 1246 tests, smokes 1516 / 771 / 921, e2e 47 passed /
+  1 failed of 48 (`soak.spec.ts:247` Tab-after-map on clean `08fd72d`); fixed the 28E cab e2e spec.
+- **#30 LISB-29 (world fidelity)** — no budget run reported (route perf pending); 49 files.
+  World/landmark fixes shift software-default per-spot counts slightly: praca 368→370 calls /
+  185,357→187,772 tris, arcade 341→361 / 182,400→186,407, marques 23→25 / 51,496→55,150, rossio
+  28→32 / 80,916→83,717, castelo 21→23 / 71,046→78,583, jeronimos 22→23 / 52,479→71,309, ships
+  243→261 / 55,317→58,687; `models=on` bridge-north 138 calls / 307,311 tris. Verified 168 test
+  files / 1249 tests, smokes 1005 / 410 / 448, e2e 46 passed / 2 failed of 48 on its branch
+  (28E fixed on main by #29; `soak.spec.ts:183` being fixed by LISB-40).
+- **#31 LISB-40 (UI leftovers)** — no budget run reported; touch/focus UI fixes. Verified 163 test
+  files / 1216 passed + 1 skipped (1217), smoke 817 frames, e2e 29 passed / 23 skipped (52 tests,
+  city-gated skips, no local city build on that machine).
+- **#32 LISB-40 (character-wheel focus)** — no budget run reported; UI focus fix. Verified 163 test
+  files / 1216 passed + 1 skipped (1217), smoke 868 frames, targeted e2e 7 passed / 1 skipped.
+  The recorded 4-vCPU baseline is unchanged by #26–#32 (UI/world/audio changes only).
   test files / 1158 tests (branch base), e2e 41 passed / 1 failed (42 tests, 16.1 min; pre-existing
   28E cab-alight failure), smokes 1303 / 624 / 657. The recorded 4-vCPU baseline is unchanged.
 
@@ -281,16 +301,21 @@ and got 8 passed / 2 failed Lisbon (long-task count 320 vs limit 267; transfer 5
   loading the Lavra model would bring transfer back under 6 MB.
 - **Long tasks**: pre-rebase the count was effectively one entry per software-rendered long frame
   (~15/s); main's #24 render-perf brought the rebased fixed view down to 0–7 entries / 0–568 ms.
-- **Merged-main e2e failure**: `tests/e2e/lisbon-flows.spec.ts:202` (28E cab alight) fails on merged
-  main (36/37 on `9ab355f`, 36/37 on #21, 37/38 on #25, 39/40 on #26, 41/42 on #27, 37/38 on
-  `4422943`, 45/46 on `78c1df1`) because #22's `canAlight` requires open doors at a
-  station (manual cab stops within 4 m of a platform) while the spec brakes mid-track after >10 m;
-  fix belongs to the tests/transit owner.
+- **Open e2e failure**: `tests/e2e/soak.spec.ts` fails on Tab right after closing the road map
+  (`data-character` stays `rui`; `:247` on #29's final head, `:183` on #30's branch; reproduced on
+  clean `origin/main` `08fd72d`); LISB-40 is fixing it. #29 fixed the 28E cab spec
+  (`lisbon-flows.spec.ts:202` now passes in 1.2 min on #29's final head). Full e2e was not re-run
+  on merged main `01ad853` (skipped per Captain in the docs pass).
 - **Baseline provenance**: the 4-vCPU profiles in `tools/perf/baseline.json` were recorded on
-  `main` `9ab355f` at `e1f5447` (with #22/#24, before #25's audio-only merge and #26/#27's UI-only
-  changes). Re-run `budget.mjs` and `check.mjs --update` after future perf/content changes.
+  `main` `9ab355f` at `e1f5447` (with #22/#24, before #25's audio-only merge and #26–#32's
+  UI/world/audio changes). Re-run `budget.mjs` and `check.mjs --update` after future perf/content
+  changes; #30's world/landmark fixes are the first content changes since the refresh and shifted
+  software-default spot counts slightly (see #30 row above).
 - **Hardware-night visual defect (LISB-34)**: at Rua Augusta 23:00 the small shop-sign panel above
   a first-floor window renders as a flat white bar under Balanced/Cinematic on Metal (cosmetic).
+  #30 reduced night shop-sign emissive to `.04 + .28 * streetNight` and booted clean on SwiftShader
+  with a spoofed Metal renderer (26 models, 0 errors), but the exact LISB-34 frame was not
+  visually confirmed on real Metal.
 
 ## Unavailable / not run
 
@@ -298,3 +323,4 @@ and got 8 passed / 2 failed Lisbon (long-task count 320 vs limit 267; transfer 5
   MacBook Air, not the target hardware).
 - In-game `renderer.info` is not used for draw/triangle metrics; the overlay wraps WebGL commands.
 - Earlier 2-vCPU baseline values remain in git history and the #16–#20 rows above only.
+- Budget runs for #26–#32 were not reported by their PRs (UI, audio, gameplay, seam and world changes); #30's route perf was marked pending. No budget run was made in the LISB-38 docs pass; full e2e was not re-run on merged main `01ad853`.
