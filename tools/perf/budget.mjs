@@ -230,6 +230,7 @@ function markdown(report) {
   const lines = [];
   lines.push("# LISBOA W15 budget report", "");
   lines.push(`- Generated: ${report.generatedAt}`);
+  if (report.label) lines.push(`- Label: ${report.label}`);
   lines.push(`- Commit: \`${report.git.commit ?? "unknown"}\` (${report.git.branch ?? "unknown"})`);
   lines.push(`- Mode: ${report.environment.serverMode} · ${report.environment.viewport}`);
   lines.push(`- Browser: ${report.environment.browser}`);
@@ -252,6 +253,9 @@ function markdown(report) {
   lines.push("");
   lines.push("## Hardware and comparison validity", "");
   lines.push(`- GPU renderer: \`${report.hardware.gpuRenderer ?? "unavailable"}\``);
+  lines.push(
+    `- Host: ${report.hardware.cpuCount ?? "unknown"} vCPU · ${report.hardware.totalMemGB ?? "unknown"} GB RAM · ${report.hardware.platform ?? "unknown"}`,
+  );
   lines.push(`- Software rasterizer: **${report.hardware.softwareRendering}**`);
   lines.push(
     `- Comparable to a 2020 laptop GPU benchmark: **${report.hardware.comparableTo2020LaptopGpu}**`,
