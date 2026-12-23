@@ -77,22 +77,30 @@ relations need member ids and roles, and neither needs expanded geometry. The
 bbox is taken from `GEOGRAPHIC_BOUNDS` in `src/contracts/coordinates`, so the
 capture cannot drift from the game frame. Only these endpoints are declared:
 
-| Id             | URL                                                       | Note                                                         |
-| -------------- | --------------------------------------------------------- | ------------------------------------------------------------ |
-| `maps-mail-ru` | `https://maps.mail.ru/osm/tools/overpass/api/interpreter` | Served the 2026-12-10 Lisbon captures; can return nginx 504. |
-| `maps-vk-com`  | `https://maps.vk.com/osm/tools/overpass/api/interpreter`  | Same operator and database as `maps-mail-ru`.                |
+| Id                   | URL                                                       | Note                                                                                                    |
+| -------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `ovp-dresel-systems` | `https://ovp.dresel.systems/api/interpreter`              | Europe extract from Geofabrik, updated nightly; served the capture while the main cluster was full.     |
+| `overpass-api-z`     | `https://z.overpass-api.de/api/interpreter`               | Overpass API companion host; served the 2026-12-22 Lisbon capture in under a second when not saturated. |
+| `overpass-api-de`    | `https://overpass-api.de/api/interpreter`                 | Main Overpass API host; requires a descriptive `User-Agent`, may queue or return 502 at capacity.       |
+| `maps-vk-com`        | `https://maps.vk.com/osm/tools/overpass/api/interpreter`  | Mirror alongside `maps-mail-ru`; intermittently returns nginx 504.                                      |
+| `maps-mail-ru`       | `https://maps.mail.ru/osm/tools/overpass/api/interpreter` | Served the 2026-12-10 captures; intermittently returns nginx 504.                                       |
 
-Measured on 2026-12-10 from this workstation:
+Measured on 2026-12-22 from the cloud build machine:
 
-- `overpass-api.de`, `z.overpass-api.de` and `lz4.overpass-api.de` returned
-  HTTP 200 with `Your queries are permanently banned from overpass-api.de`.
+- `overpass-api.de` and `z.overpass-api.de` serve the full-bbox query with a
+  `User-Agent` header; omitting it returns HTTP 406. Both carry the same OSM
+  database, but the public cluster intermittently returns 502 or resets
+  connections while at capacity.
+- `ovp.dresel.systems` (Europe) served the full capture query and a 10 MB
+  building query in a few seconds, with a nightly-updated 2026-12-21 snapshot.
+- `maps.mail.ru` and `maps.vk.com` mostly answered HTTP 504; `maps.vk.com`
+  occasionally served the query after several seconds.
 - `overpass.private.coffee` and `overpass.kumi.systems` returned an Overpass
   XML error (`runtime error: open64: … osm3s_osm_base`): database unavailable.
 - `overpass.osm.ch` answers but is a Switzerland-only extract (zero Lisbon
   elements).
-- The two declared mirrors are the only global endpoints that served this
-  bbox. They are tried in the declared order; a bad or failed response moves to
-  the next endpoint, with one retry and linear backoff per endpoint.
+- Declared endpoints are tried in order; a bad or failed response moves to the
+  next endpoint, with one retry and linear backoff per endpoint.
 
 The first valid response completes the capture. Each endpoint allows one
 retry with a 5 s backoff. Requests run sequentially with a `[timeout:300]`
