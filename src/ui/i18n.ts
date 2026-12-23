@@ -48,7 +48,7 @@ const DYNAMIC_PT: Readonly<Record<string, string>> = {
   "No playable save": "Sem gravação jogável",
   "Save unavailable": "Gravação indisponível",
   "C take photo": "C tirar foto",
-  "Tlim-tlim! The 28E wants its track back": "Tlim-tlim! O 28E quer a sua linha de volta",
+  "Tlim-tlim! The 28E wants its track back": "Tlim-tlim! Deixe os carris livres",
   "Too fast · Step in front to stop it": "Demasiado rápido · Ponha-se à frente para o parar",
   "Too fast": "Demasiado rápido",
   "Step in front to stop it": "Ponha-se à frente para o parar",
@@ -69,6 +69,28 @@ const DYNAMIC_PT: Readonly<Record<string, string>> = {
   "Set a waypoint on the map first (M, then click a street)":
     "Defina primeiro um destino no mapa (M e clique numa rua)",
   "Arrived at the waypoint": "Chegou ao destino",
+  "Hit a pedestrian": "Atropelou um peão",
+  "Wait for the lift": "Aguarde o elevador",
+  "Tram 28E": "Elétrico 28E",
+  "Ferry Cais do Sodré – Cacilhas": "Barco Cais do Sodré – Cacilhas",
+  "Ferry Terreiro do Paço – Barreiro": "Barco Terreiro do Paço – Barreiro",
+  "Ferry Belém – Trafaria": "Barco Belém – Trafaria",
+  // Hint buttons split the key cap from its text: "F" + " enter Mosteiro…".
+  "enter Mosteiro dos Jerónimos": "entrar no Mosteiro dos Jerónimos",
+  "enter Castelo de São Jorge": "entrar no Castelo de São Jorge",
+  "enter Elevador de Santa Justa": "entrar no Elevador de Santa Justa",
+  "ride Elevador de Santa Justa": "subir no Elevador de Santa Justa",
+  "leave Mosteiro dos Jerónimos": "sair do Mosteiro dos Jerónimos",
+  "leave Castelo de São Jorge": "sair do Castelo de São Jorge",
+  "ride down": "descer",
+  "or W to look away": "ou W para olhar para o lado",
+  "F enter Mosteiro dos Jerónimos": "F entrar no Mosteiro dos Jerónimos",
+  "F enter Castelo de São Jorge": "F entrar no Castelo de São Jorge",
+  "F enter Elevador de Santa Justa": "F entrar no Elevador de Santa Justa",
+  "F leave Mosteiro dos Jerónimos": "F sair do Mosteiro dos Jerónimos",
+  "F leave Castelo de São Jorge": "F sair do Castelo de São Jorge",
+  "F ride Elevador de Santa Justa": "F subir no Elevador de Santa Justa",
+  "F ride down · Elevador de Santa Justa": "F descer · Elevador de Santa Justa",
   "Recovered the car to the road": "Carro recuperado para a estrada",
   "Car freed": "Carro desencravado",
   "Back on the street": "De volta à rua",
@@ -208,6 +230,29 @@ function stopName(name: string): string {
   return name === "terminus" ? "terminal" : name;
 }
 
+// Transit labels name a line and, when headed somewhere, its destination.
+function transitParts(label: string): { readonly noun: string; readonly to: string } | undefined {
+  const tram = /^Tram (28E)(?: to (.+))?$/u.exec(label);
+  if (tram) return { noun: `Elétrico ${tram[1]}`, to: tram[2] ?? "" };
+  const ferry = /^Ferry (.+?)(?: to (.+))?$/u.exec(label);
+  if (ferry) return { noun: `Barco ${ferry[1]}`, to: ferry[2] ?? "" };
+  const lift = /^(Elevador .+?)(?: to (.+))?$/u.exec(label);
+  if (lift) return { noun: lift[1] ?? label, to: lift[2] ?? "" };
+  return undefined;
+}
+
+function translateTransit(label: string): string {
+  const parts = transitParts(label);
+  return parts ? `${parts.noun}${parts.to ? ` para ${parts.to}` : ""}` : label;
+}
+
+/** "entrar no Elétrico 28E para Rossio", "entrar em Somewhere" for a plain label. */
+function boardPhrase(label: string): string {
+  const parts = transitParts(label);
+  if (!parts) return `entrar em ${label}`;
+  return `entrar no ${parts.noun}${parts.to ? ` para ${parts.to}` : ""}`;
+}
+
 const DYNAMIC_RULES: readonly DynamicRule[] = [
   { pattern: /^Loading (.+)…$/, replace: (m) => `A carregar ${m[1]}…` },
   { pattern: /^Busted · Fined €(\d+)$/, replace: (m) => `Apanhado · Multa €${m[1]}` },
@@ -229,7 +274,16 @@ const DYNAMIC_RULES: readonly DynamicRule[] = [
     pattern: /^Wait for the next stop: (.+)$/,
     replace: (m) => `Aguarde a próxima paragem: ${stopName(m[1] ?? "")}`,
   },
-  { pattern: /^Boarded (.+)$/, replace: (m) => `Entrou em ${m[1]}` },
+  {
+    pattern: /^Boarded (.+)$/,
+    replace: (m) => `Entrou ${boardPhrase(m[1] ?? "").replace(/^entrar /u, "")}`,
+  },
+  { pattern: /^F enter ([^·]+)$/, replace: (m) => `F entrar em ${(m[1] ?? "").trim()}` },
+  { pattern: /^F leave ([^·]+)$/, replace: (m) => `F sair de ${(m[1] ?? "").trim()}` },
+  { pattern: /^F ride ([^·]+)$/, replace: (m) => `F subir em ${(m[1] ?? "").trim()}` },
+  { pattern: /^enter ([^·]+)$/, replace: (m) => `entrar em ${(m[1] ?? "").trim()}` },
+  { pattern: /^leave ([^·]+)$/, replace: (m) => `sair de ${(m[1] ?? "").trim()}` },
+  { pattern: /^ride ([^·]+)$/, replace: (m) => `subir em ${(m[1] ?? "").trim()}` },
   {
     pattern: /^(.+) · miradouro (\d) of 5 found$/,
     replace: (m) => `${m[1]} · miradouro ${m[2]} de 5 encontrados`,
@@ -246,20 +300,20 @@ const DYNAMIC_RULES: readonly DynamicRule[] = [
   {
     pattern: /^Driving the (.+?) · W power · S brake · H bell · G hand back( · F get off)?$/,
     replace: (m) =>
-      `A conduzir o ${m[1]} · W acelerar · S travar · H sino · G devolver${m[2] ? " · F sair" : ""}`,
+      `A conduzir o ${translateTransit(m[1] ?? "")} · W acelerar · S travar · H sino · G devolver${m[2] ? " · F sair" : ""}`,
   },
   {
     pattern: /^(.+?) · F get off at (.+)$/,
-    replace: (m) => `${m[1]} · F sair em ${m[2]}`,
+    replace: (m) => `${translateTransit(m[1] ?? "")} · F sair em ${m[2]}`,
   },
-  { pattern: /^(.+?) · F get off$/, replace: (m) => `${m[1]} · F sair` },
+  { pattern: /^(.+?) · F get off$/, replace: (m) => `${translateTransit(m[1] ?? "")} · F sair` },
   {
     pattern: /^(.+?) · Next stop: (.+)$/,
-    replace: (m) => `${m[1]} · Próxima paragem: ${stopName(m[2] ?? "")}`,
+    replace: (m) => `${translateTransit(m[1] ?? "")} · Próxima paragem: ${stopName(m[2] ?? "")}`,
   },
   {
     pattern: /^F board (.+?) · WASD walk$/,
-    replace: (m) => `F entrar em ${m[1]} · WASD andar`,
+    replace: (m) => `F ${boardPhrase(m[1] ?? "")} · WASD andar`,
   },
   {
     pattern: /^(.+?) · F or W to look away$/,
@@ -277,9 +331,12 @@ const DYNAMIC_RULES: readonly DynamicRule[] = [
       return `Saia ${where} antes de viajar`;
     },
   },
-  { pattern: /^Driving the (.+)$/, replace: (m) => `A conduzir o ${m[1]}` },
+  {
+    pattern: /^Driving the (.+)$/,
+    replace: (m) => `A conduzir o ${translateTransit(m[1] ?? "")}`,
+  },
   { pattern: /^Next stop: (.+)$/, replace: (m) => `Próxima paragem: ${stopName(m[1] ?? "")}` },
-  { pattern: /^board (.+)$/, replace: (m) => `entrar em ${m[1]}` },
+  { pattern: /^board (.+)$/, replace: (m) => boardPhrase(m[1] ?? "") },
   { pattern: /^take (.+)$/, replace: (m) => `apanhar ${translateCar(m[1] ?? "")}` },
 ];
 
@@ -287,6 +344,8 @@ function translateCore(core: string, locale: Locale, depth: number): string {
   if (locale === "en") return core;
   const exact = DYNAMIC_PT[core];
   if (exact !== undefined) return exact;
+  const transit = translateTransit(core);
+  if (transit !== core) return transit;
   for (const rule of DYNAMIC_RULES) {
     const match = core.match(rule.pattern);
     if (match) return rule.replace(match, locale);
@@ -300,15 +359,27 @@ function translateCore(core: string, locale: Locale, depth: number): string {
   return core;
 }
 
+// The game flashes the 28E line for any nearby transit bell, including the
+// Glória and Lavra funiculars, and passes no line in the text. A neutral
+// message is true for every rail vehicle; per-line wording needs the line
+// passed from the bell handler.
+const BELL_FLASH = "Tlim-tlim! The 28E wants its track back";
+const BELL_NEUTRAL: Readonly<Record<Locale, string>> = {
+  en: "Tlim-tlim! Clear the rails",
+  "pt-PT": "Tlim-tlim! Deixe os carris livres",
+};
+
 /** Translate a dynamic English UI string into the active locale, preserving whitespace. */
 export function translateDynamic(raw: string, locale: Locale): string {
-  if (locale === "en" || raw === "") return raw;
+  if (raw === "") return raw;
   const lead = raw.match(/^\s*/)?.[0] ?? "";
   const trail = raw.match(/\s*$/)?.[0] ?? "";
   const start = lead.length;
   const end = raw.length - trail.length;
   if (end <= start) return raw;
   const core = raw.slice(start, end);
+  if (core === BELL_FLASH) return `${lead}${BELL_NEUTRAL[locale]}${trail}`;
+  if (locale === "en") return raw;
   const translated = translateCore(core, locale, 0);
   return `${lead}${translated}${trail}`;
 }

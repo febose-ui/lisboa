@@ -62,6 +62,7 @@ export function createOnboarding(options: OnboardingOptions = {}): OnboardingHan
 
   const card = document.createElement("div");
   card.className = "onboarding-card";
+  card.tabIndex = -1;
 
   const header = document.createElement("header");
   header.className = "onboarding-head";
@@ -144,22 +145,25 @@ export function createOnboarding(options: OnboardingOptions = {}): OnboardingHan
     if (!open) return;
     if (event.key === "Tab") {
       const items = focusable();
-      if (items.length === 0) return;
-      const first = items[0]!;
-      const last = items[items.length - 1]!;
-      const active = document.activeElement;
-      if (event.shiftKey) {
-        if (active === first || !card.contains(active)) {
-          event.preventDefault();
-          last.focus({ preventScroll: true });
-        }
-      } else if (active === last || !card.contains(active)) {
-        event.preventDefault();
-        first.focus({ preventScroll: true });
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (items.length === 0) {
+        card.focus({ preventScroll: true });
+        return;
       }
+      const current = items.indexOf(document.activeElement as HTMLElement);
+      const next = event.shiftKey
+        ? current <= 0
+          ? items.length - 1
+          : current - 1
+        : current === -1 || current >= items.length - 1
+          ? 0
+          : current + 1;
+      items[next]!.focus({ preventScroll: true });
       return;
     }
     if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (["Shift", "Control", "Alt", "Meta", "CapsLock", "AltGraph"].includes(event.key)) return;
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopImmediatePropagation();

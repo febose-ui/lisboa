@@ -7,6 +7,7 @@ import {
   hoursForTimeOption,
   resetSave,
   setPreferences,
+  storedPreferences,
   subscribePreferences,
   TIME_OPTIONS,
   timeOptionFor,
@@ -108,6 +109,7 @@ export const CONTROL_GROUPS: readonly ControlGroup[] = [
     titleKey: "controlsOther",
     rows: [
       { keys: "Esc", labelKey: "controlPause" },
+      { keys: "J", labelKey: "controlMissions" },
       { keys: "F2", labelKey: "controlCleanView" },
       { keys: "V", labelKey: "controlCamera" },
       { keys: "F", labelKey: "controlBica" },
@@ -588,9 +590,11 @@ export function createGameMenu(options: GameMenuOptions = {}): GameMenuHandle {
   const render = (focus?: { action?: string; value?: string; first?: boolean }): void => {
     const active = document.activeElement;
     const activeAction =
-      active instanceof HTMLElement && panel.contains(active) ? active.dataset.action : undefined;
+      active instanceof HTMLElement && panel.contains(active)
+        ? active.dataset.action
+        : focus?.action;
     const activeValue =
-      active instanceof HTMLElement && panel.contains(active) ? active.dataset.value : undefined;
+      active instanceof HTMLElement && panel.contains(active) ? active.dataset.value : focus?.value;
     panel.replaceChildren();
     panel.dataset.view = view;
     if (view === "pause") renderPause();
@@ -676,9 +680,11 @@ export function createGameMenu(options: GameMenuOptions = {}): GameMenuHandle {
         break;
       case "locale":
         if (value === "pt-PT" || value === "en") setPreferences({ locale: value });
+        render({ action, value });
         break;
       case "graphics":
         if (value === "cinematic" || value === "balanced" || value === "fast") applyGraphics(value);
+        render({ action, value });
         break;
       case "time":
         if (
@@ -689,11 +695,13 @@ export function createGameMenu(options: GameMenuOptions = {}): GameMenuHandle {
         ) {
           applyTime(hoursForTimeOption(value));
         }
+        render({ action, value });
         break;
       case "weather":
         if (value === "clear" || value === "cloudy" || value === "rain" || value === "fog") {
           applyWeather(value);
         }
+        render({ action, value });
         break;
       case "sound-toggle":
         document.querySelector<HTMLButtonElement>("#sound-toggle")?.click();
@@ -709,18 +717,23 @@ export function createGameMenu(options: GameMenuOptions = {}): GameMenuHandle {
         break;
       case "minimap":
         if (value === "north" || value === "heading") applyMapSettings({ minimap: value });
+        render({ action, value });
         break;
       case "map-theme":
         if (value === "light" || value === "dark") applyMapSettings({ theme: value });
+        render({ action, value });
         break;
       case "units":
         if (value === "metric" || value === "imperial") applyMapSettings({ units: value });
+        render({ action, value });
         break;
       case "toggle-arrows":
         applyMapSettings({ oneWayArrows: !getPreferences().oneWayArrows });
+        render({ action });
         break;
       case "toggle-labels":
         applyMapSettings({ labels: !getPreferences().showLabels });
+        render({ action });
         break;
       default:
         break;
@@ -771,6 +784,12 @@ export function createGameMenu(options: GameMenuOptions = {}): GameMenuHandle {
     }
   };
   window.addEventListener("keydown", onKeyDown, true);
+
+  // The game loop reads the clock defaults on boot, so a saved time of day
+  // and weather are applied here once the shell exists.
+  const stored = storedPreferences();
+  if (stored.timeOfDay !== undefined) applyTime(stored.timeOfDay);
+  if (stored.weather !== undefined) applyWeather(stored.weather);
 
   const soundControls = document.querySelector<HTMLElement>("#sound-controls");
   const soundObserver = new MutationObserver(() => syncSound());

@@ -123,6 +123,14 @@ describe("UI preferences", () => {
     expect(timeOptionFor(14.8)).toBe("afternoon");
     expect(timeOptionFor(20)).toBe("sunset");
     expect(timeOptionFor(23)).toBe("night");
+    // Midnight is the wrap point: 00:30 and 23:45 are both nearest to Night.
+    expect(timeOptionFor(0.5)).toBe("night");
+    expect(timeOptionFor(23.75)).toBe("night");
+    expect(timeOptionFor(24.5)).toBe("night");
+    expect(timeOptionFor(-0.5)).toBe("night");
+    expect(timeOptionFor(6.5)).toBe("morning");
+    expect(timeOptionFor(12)).toBe("afternoon");
+    expect(timeOptionFor(Number.NaN)).toBe("afternoon");
     expect(hoursForTimeOption("sunset")).toBe(20.5);
     expect(hoursForTimeOption("night")).toBe(23);
   });

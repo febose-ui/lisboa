@@ -224,10 +224,15 @@ export function clearSave(storage: StorageLike | null): string[] {
 }
 
 export function timeOptionFor(hours: number): TimeOptionId {
+  if (!Number.isFinite(hours)) return "afternoon";
+  const wrapped = ((hours % 24) + 24) % 24;
   let best: TimeOptionId = "afternoon";
   let bestDistance = Infinity;
   for (const option of TIME_OPTIONS) {
-    const distance = Math.abs(option.hours - hours);
+    // The clock wraps at midnight, so 23:30 is half an hour from Night, not
+    // seven and a half hours from Morning.
+    const difference = Math.abs(option.hours - wrapped);
+    const distance = Math.min(difference, 24 - difference);
     if (distance < bestDistance) {
       bestDistance = distance;
       best = option.id;

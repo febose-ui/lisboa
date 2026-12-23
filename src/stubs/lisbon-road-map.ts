@@ -2,6 +2,8 @@ import type { GeoSource, RoadEdge, RoadGraph, RoadNode, Vec2, Vec3 } from "../co
 import { unpackRoadGraph, type PackedRoadGraph } from "../ui/graph-pack";
 import { fetchRoadGraph, type GraphReply } from "../ui/graph-worker";
 import { mountMapUi, type MapUiHandle, type RouteTurnPolicy } from "../ui";
+import { currentLocale } from "../ui/i18n";
+import { getPreferences } from "../ui/preferences";
 
 export type MappedTurn = readonly [
   node: string,
@@ -202,8 +204,8 @@ export function createLisbonRoadMap(
       ui = mountMapUi({
         roadGraph: graph,
         sources,
-        locale: "en",
-        theme: "dark",
+        locale: currentLocale(),
+        theme: getPreferences().mapTheme,
         water,
         labels: [
           { text: { en: "River Tagus", "pt-PT": "Rio Tejo" }, position: { x: -900, z: 900 } },

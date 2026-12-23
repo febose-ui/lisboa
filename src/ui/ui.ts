@@ -258,6 +258,24 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
   let viewInitialized = false;
   let drag: DragState | null = null;
   let disconnectResize: (() => void) | null = null;
+  let returnFocus: HTMLElement | null = null;
+
+  function panelOpen(): boolean {
+    return mapOpen || phoneOpen || sheet !== null;
+  }
+
+  function rememberFocus(): void {
+    if (panelOpen()) return;
+    const active = document.activeElement;
+    returnFocus = active instanceof HTMLElement && active !== document.body ? active : null;
+  }
+
+  function restoreFocus(): void {
+    if (panelOpen()) return;
+    const target = returnFocus;
+    returnFocus = null;
+    if (target?.isConnected) target.focus({ preventScroll: true });
+  }
 
   const diagnosticsElement =
     options.diagnosticsElement !== undefined
@@ -389,7 +407,7 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
   mapHeader.append(mapHeading, mapActions);
   const mapStage = el("div", "lisboa-map-stage");
   const mapCanvas = el("canvas", "lisboa-map-canvas");
-  mapCanvas.dataset.i18nAria = "mapTitle";
+  mapCanvas.dataset.i18nAria = "mapCanvasLabel";
   const scaleBar = el("div", "lisboa-scale-bar");
   const scaleLine = el("span", "lisboa-scale-line");
   const scaleText = el("span", undefined, "");
@@ -403,6 +421,7 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
   mapHint.dataset.i18n = "mapHint";
   mapFoot.append(legend, mapHint);
   const places = el("nav", "lisboa-places");
+  places.dataset.i18nAria = "mapDestinations";
   for (const destination of destinations) {
     const button = uiButton(destination.label[locale], "plan-destination", "lisboa-btn");
     button.dataset.id = destination.id;
@@ -435,7 +454,10 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
   phoneHeader.append(phoneTitle, closePhoneButton);
   const phoneTabs = el("nav", "lisboa-phone-tabs");
   phoneTabs.dataset.i18nAria = "phoneTitle";
+  phoneTabs.setAttribute("aria-label", t("phoneTitle"));
   const phoneBody = el("div", "lisboa-phone-body");
+  phoneBody.id = "lisboa-phone-panel";
+  phoneBody.setAttribute("role", "tabpanel");
   const phoneHome = uiButton("", "close-phone", "lisboa-phone-home");
   phoneHome.dataset.i18nAria = "closePanel";
   phone.append(phoneTop, phoneHeader, phoneTabs, phoneBody, phoneHome);
@@ -447,8 +469,10 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
   const pauseDialog = el("section", "lisboa-dialog lisboa-pause");
   pauseDialog.setAttribute("role", "dialog");
   pauseDialog.setAttribute("aria-modal", "true");
+  pauseDialog.setAttribute("aria-labelledby", "lisboa-pause-title");
   const pauseKicker = el("p", "lisboa-kicker", "LISBOA");
   const pauseTitle = el("h2");
+  pauseTitle.id = "lisboa-pause-title";
   pauseTitle.dataset.i18n = "pause";
   const pauseSubtitle = el("p", "lisboa-muted");
   pauseSubtitle.dataset.i18n = "pauseSubtitle";
@@ -540,7 +564,10 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
       button.dataset.action = "phone-tab";
       button.dataset.tab = tab.id;
       button.setAttribute("role", "tab");
+      button.id = `lisboa-phone-tab-${tab.id}`;
+      button.setAttribute("aria-controls", "lisboa-phone-panel");
       button.setAttribute("aria-selected", String(phoneTab === tab.id));
+      button.tabIndex = phoneTab === tab.id ? 0 : -1;
       phoneTabs.append(button);
     }
   }
@@ -613,10 +640,25 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
   function renderSheet(): void {
     sheetOverlay.hidden = sheet === null;
     if (!sheet) return;
+    const before = document.activeElement;
+    const action =
+      before instanceof HTMLElement && sheetBody.contains(before)
+        ? before.dataset.action
+        : undefined;
+    const value =
+      before instanceof HTMLElement && sheetBody.contains(before)
+        ? before.dataset.value
+        : undefined;
     sheetTitle.textContent = sheet === "settings" ? t("settings") : t("credits");
     sheetBody.replaceChildren();
     if (sheet === "settings") renderSettings();
     else renderCredits();
+    if (action) {
+      const selector = value
+        ? `[data-action="${action}"][data-value="${value}"]`
+        : `[data-action="${action}"]`;
+      sheetBody.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
+    }
   }
 
   function segmented(
@@ -631,6 +673,8 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
     const field = el("div", "lisboa-field");
     field.append(el("span", "lisboa-field-label", label));
     const row = el("div", "lisboa-seg");
+    row.setAttribute("role", "group");
+    row.setAttribute("aria-label", label);
     for (const entry of entries) {
       const button = uiButton(entry.text, entry.action);
       button.dataset.value = entry.value;
@@ -868,6 +912,10 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
     phoneOverlay.hidden = !phoneOpen;
     pauseOverlay.hidden = !(paused && !mapOpen && !phoneOpen && sheet === null);
     sheetOverlay.hidden = sheet === null;
+    mapPanel.hidden = !mapOpen;
+    phone.hidden = !phoneOpen;
+    pauseDialog.hidden = !(paused && !mapOpen && !phoneOpen && sheet === null);
+    sheetDialog.hidden = sheet === null;
     root.dataset.paused = String(paused);
     root.dataset.map = mapOpen ? "open" : "closed";
   }
@@ -1018,6 +1066,7 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
 
   function setMapOpen(open: boolean): void {
     if (mapOpen === open) return;
+    if (open) rememberFocus();
     mapOpen = open;
     if (open) {
       phoneOpen = false;
@@ -1032,9 +1081,11 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
           );
           viewInitialized = true;
         } else if (!viewInitialized) resetView();
-        mapPanel.focus({ preventScroll: true });
+        if (!mapPanel.contains(document.activeElement)) mapPanel.focus({ preventScroll: true });
         scheduleDraw();
       });
+    } else {
+      restoreFocus();
     }
     syncPanels();
     updateHud();
@@ -1043,26 +1094,40 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
 
   function setPhoneOpen(open: boolean): void {
     if (phoneOpen === open) return;
+    if (open) rememberFocus();
     phoneOpen = open;
     if (open) {
       mapOpen = false;
       sheet = null;
       renderSheet();
       renderPhone();
-      phone.focus({ preventScroll: true });
+    } else {
+      restoreFocus();
     }
     syncPanels();
+    if (open)
+      requestAnimationFrame(() => {
+        if (phoneOpen && !phone.contains(document.activeElement)) {
+          phone.focus({ preventScroll: true });
+        }
+      });
     scheduleDraw();
   }
 
   function setSheetOpen(next: SheetKind | null): void {
+    if (next) rememberFocus();
     sheet = next;
     if (next) {
       phoneOpen = false;
       renderSheet();
-      requestAnimationFrame(() => sheetDialog.focus({ preventScroll: true }));
+      requestAnimationFrame(() => {
+        if (sheet !== null && !sheetDialog.contains(document.activeElement)) {
+          sheetDialog.focus({ preventScroll: true });
+        }
+      });
     } else {
       renderSheet();
+      restoreFocus();
     }
     syncPanels();
   }
@@ -1164,6 +1229,9 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
         if (tab === "gps" || tab === "messages" || tab === "about") {
           phoneTab = tab;
           renderPhone();
+          phoneTabs
+            .querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+            ?.focus({ preventScroll: true });
         }
         break;
       }
@@ -1316,6 +1384,48 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
   mapCanvas.addEventListener("pointerup", onPointerUp);
   mapCanvas.addEventListener("pointercancel", onPointerCancel);
 
+  const onTabTrap = (event: KeyboardEvent): void => {
+    if (event.key !== "Tab") return;
+    const surface =
+      sheet !== null
+        ? sheetDialog
+        : phoneOpen
+          ? phone
+          : mapOpen
+            ? mapPanel
+            : paused && !mapOpen && !phoneOpen
+              ? pauseDialog
+              : null;
+    if (!surface || surface.hidden) return;
+    const items = [
+      ...surface.querySelectorAll<HTMLElement>(
+        'button, a[href], select, input, textarea, [tabindex]:not([tabindex="-1"])',
+      ),
+    ].filter(
+      (node) =>
+        !node.hasAttribute("disabled") &&
+        !node.hasAttribute("hidden") &&
+        !node.closest("[hidden]") &&
+        node.tabIndex >= 0,
+    );
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (items.length === 0) {
+      surface.focus({ preventScroll: true });
+      return;
+    }
+    const current = items.indexOf(document.activeElement as HTMLElement);
+    const next = event.shiftKey
+      ? current <= 0
+        ? items.length - 1
+        : current - 1
+      : current === -1 || current >= items.length - 1
+        ? 0
+        : current + 1;
+    items[next]!.focus({ preventScroll: true });
+  };
+  window.addEventListener("keydown", onTabTrap, true);
+
   const onKeyDown = (event: KeyboardEvent): void => {
     const target = event.target;
     if (
@@ -1336,6 +1446,29 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
       event.preventDefault();
       setPhoneOpen(!phoneOpen);
       return;
+    }
+    if (phoneOpen && event.target instanceof Element && event.target.closest(".lisboa-phone-tab")) {
+      const tabs: readonly PhoneTab[] = ["gps", "messages", "about"];
+      const current = tabs.indexOf(phoneTab);
+      const next =
+        event.code === "ArrowRight"
+          ? (current + 1) % tabs.length
+          : event.code === "ArrowLeft"
+            ? (current - 1 + tabs.length) % tabs.length
+            : event.code === "Home"
+              ? 0
+              : event.code === "End"
+                ? tabs.length - 1
+                : -1;
+      if (next >= 0 && tabs[next]) {
+        event.preventDefault();
+        phoneTab = tabs[next];
+        renderPhone();
+        phoneTabs
+          .querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+          ?.focus({ preventScroll: true });
+        return;
+      }
     }
     if (event.code === "Escape") {
       event.preventDefault();
@@ -1513,6 +1646,7 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
       destroyed = true;
       if (frameHandle !== 0) cancelAnimationFrame(frameHandle);
       window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keydown", onTabTrap, true);
       window.removeEventListener("resize", onResize);
       unsubscribePreferences();
       root.removeEventListener("click", onClick);
