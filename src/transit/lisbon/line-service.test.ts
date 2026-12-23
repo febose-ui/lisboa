@@ -100,6 +100,43 @@ describe("line service", () => {
     expect(Math.sign(lead.x)).toBe(-Math.sign(oncoming.x));
   });
 
+  it("keeps each shuttle car on its own lane when it turns back", () => {
+    const service = createLineService({
+      path,
+      stations: [stations[0]!, stations[2]!],
+      cars: [
+        { id: "up", distance: 0, direction: 1 },
+        { id: "down", distance: 600, direction: -1 },
+      ],
+      cruiseMps: 8,
+      dwellSeconds: 2,
+      terminalDwellSeconds: 2,
+      laneOffset: 2,
+    });
+    const [up, down] = service.cars as [LineCar, LineCar];
+    const sides = { up: Math.sign(up.x), down: Math.sign(down.x) };
+    expect(Math.abs(up.x)).toBeCloseTo(2, 5);
+    expect(Math.abs(down.x)).toBeCloseTo(2, 5);
+    expect(sides.up).toBe(-sides.down);
+    let reversals = 0;
+    for (let t = 0, last = up.direction; t < 500; t += 0.05) {
+      const before = { x: up.x, z: up.z, downX: down.x };
+      service.step(0.05);
+      if (up.direction !== last) {
+        reversals++;
+        last = up.direction;
+      }
+      // No sideways hop at the termini: the car stays on its own rail.
+      expect(Math.abs(up.x - before.x)).toBeLessThan(0.2);
+      expect(Math.abs(down.x - before.downX)).toBeLessThan(0.2);
+      expect(Math.sign(up.x)).toBe(sides.up);
+      expect(Math.sign(down.x)).toBe(sides.down);
+      expect(Math.abs(up.x)).toBeCloseTo(2, 5);
+      expect(Math.abs(down.x)).toBeCloseTo(2, 5);
+    }
+    expect(reversals).toBeGreaterThan(2);
+  });
+
   it("is deterministic", () => {
     const make = () =>
       createLineService({

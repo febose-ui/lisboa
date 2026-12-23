@@ -79,6 +79,25 @@ Attribution expected in the final game credits: **© OpenStreetMap contributors,
 ODbL 1.0** for any adopted route geometry, plus the Carris reference for line
 identity. Do not present a fixture route as the real 28E or a real funicular.
 
+## Lisbon lines
+
+The real-city game builds its transit from `src/transit/lisbon/lines.json`,
+generated from cached OpenStreetMap data by `tools/osm/build-lisbon-lines.mjs`:
+
+- Tram 28E: the two mapped 28E route relations (6552489 Martim Moniz →
+  Prazeres, 6552490 Prazeres → Martim Moniz), joined into one loop with all 69
+  mapped stops in running order at their mapped platform positions.
+- Elevador da Glória: way/1378927509, two cars on the Restauradores ↔ São Pedro
+  de Alcântara shuttle.
+- Elevador do Lavra: way/1378960265 from the mapped halt at Largo da Anunciada
+  up to Rua Câmara Pestana (52E), 176.4 m, two cars sharing the Glória car
+  sculpt (`src/assets/models/lavra.glb`, rebuilt by `tools/blender/funicular.py`).
+- Tagus ferries: Cais do Sodré ↔ Cacilhas, Terreiro do Paço ↔ Barreiro (the
+  crossing ends in open water inside the world) and Belém ↔ Trafaria (likewise).
+
+Each line's cars keep their own mapped track or lane when they turn back at a
+terminus, and riders board or leave only while the doors are open at a stop.
+
 ## Fixtures
 
 `src/transit/fixtures.ts` is original CC0 synthetic data:

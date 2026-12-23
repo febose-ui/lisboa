@@ -31,9 +31,32 @@ function slotOf(name: string): Slot {
   return METALS.has(name) ? "metal" : "painted";
 }
 
-function version(part: Object3D, slots: (material: string) => Slot): Group {
-  const group = new Group();
-  for (const [slot, { geometry }] of bakeSurfaces(part, (material) => ({
+type SculptedKit = { readonly template: Group; readonly owned: { dispose(): void }[] };
+/** Baked parts of a Blender model, shared by every car of that model. */
+const kits = new WeakMap<Object3D, Map<string, SculptedKit>>();
+
+/**
+ * Bakes one part of a sculpt into its shading slots, once per model: every
+ * funicular car built from it shares the geometry and materials.
+ */
+function kitFor(
+  part: Object3D,
+  key: string,
+  upright: boolean,
+  slots: (material: string) => Slot,
+): SculptedKit {
+  let byKey = kits.get(part);
+  if (!byKey) kits.set(part, (byKey = new Map()));
+  const cached = byKey.get(key);
+  if (cached) return cached;
+  const source = upright ? part.clone(true) : part;
+  if (upright) {
+    source.position.set(0, 0, 0);
+    source.rotation.set(0, 0, 0);
+  }
+  const template = new Group();
+  const owned: { dispose(): void }[] = [];
+  for (const [slot, { geometry }] of bakeSurfaces(source, (material) => ({
     slot: slots(material),
   }))) {
     const glass = slot === "glass";
@@ -50,15 +73,30 @@ function version(part: Object3D, slots: (material: string) => Slot): Group {
     mesh.name = `bica:${slot}`;
     mesh.castShadow = !glass;
     mesh.receiveShadow = true;
-    group.add(mesh);
+    template.add(mesh);
+    owned.push(geometry, material);
   }
-  return group;
+  const kit = { template, owned };
+  byKey.set(key, kit);
+  return kit;
+}
+
+function releaseKits(parts: readonly (Object3D | undefined)[]) {
+  for (const part of parts) {
+    if (!part) continue;
+    const byKey = kits.get(part);
+    if (!byKey) continue;
+    for (const { owned } of byKey.values()) for (const item of owned) item.dispose();
+    kits.delete(part);
+  }
 }
 
 export interface BicaCar {
   readonly object: Object3D;
   /** Stands the cabins upright on a frame pitched by `pitch` (nose down is negative). */
   level(pitch: number): void;
+  /** Frees the baked geometry, once no car of this model is left. */
+  dispose(): void;
 }
 
 /** The steps between cabins close up on the flat and open on the steepest street. */
@@ -70,19 +108,18 @@ const MAX_LEAN = 0.31;
  */
 export function sculptedBicaCar(root: Object3D, name = "bica"): BicaCar {
   const frame = root.getObjectByName(name);
-  if (!frame) throw new Error("The Bica model has no frame");
-  const near = version(frame, slotOf);
+  if (!frame) throw new Error(`The ${name} model has no frame`);
+  const parts: Object3D[] = [frame];
+  const near = kitFor(frame, "frame", false, slotOf).template.clone(true);
   const cabins = [0, 1, 2].flatMap((index) => {
     const part = root.getObjectByName(`${name}-cabin-${index}`);
     if (!part) return [];
-    const place = part.position.clone();
+    parts.push(part);
     // Bake around the cabin's own floor centre, which it turns about.
-    const upright = part.clone();
-    upright.position.set(0, 0, 0);
-    upright.rotation.set(0, 0, 0);
-    // Handles and lamp rims are too small to deserve draws of their own.
-    const cabin = version(upright, (name) => (METALS.has(name) ? "painted" : slotOf(name)));
-    cabin.position.copy(place);
+    const cabin = kitFor(part, `cabin-${index}`, true, (material) =>
+      METALS.has(material) ? "painted" : slotOf(material),
+    ).template.clone(true);
+    cabin.position.copy(part.position);
     cabin.rotation.copy(part.rotation);
     near.add(cabin);
     return [cabin];
@@ -90,16 +127,21 @@ export function sculptedBicaCar(root: Object3D, name = "bica"): BicaCar {
   const object = new LOD();
   object.addLevel(near, 0);
   const far = root.getObjectByName(`${name}-far`);
-  if (far)
+  if (far) {
+    parts.push(far);
     object.addLevel(
-      version(far, () => "painted"),
+      kitFor(far, "far", false, () => "painted").template.clone(true),
       FAR_METRES,
       0.06,
     );
+  }
   return {
     object,
     level(pitch) {
       for (const cabin of cabins) cabin.rotation.x = Math.max(0, Math.min(MAX_LEAN, -pitch));
+    },
+    dispose() {
+      releaseKits(parts);
     },
   };
 }
