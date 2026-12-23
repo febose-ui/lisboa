@@ -213,6 +213,26 @@ export class MeshKit {
     }
   }
 
+  /** Place finished vertex-coloured art at a point, turned about +Y. */
+  append(source: THREE.BufferGeometry, x: number, y: number, z: number, yaw: number) {
+    const position = source.getAttribute("position");
+    const normal = source.getAttribute("normal");
+    const color = source.getAttribute("color");
+    const cos = Math.cos(yaw);
+    const sin = Math.sin(yaw);
+    const count = source.index?.count ?? position.count;
+    for (let corner = 0; corner < count; corner++) {
+      const i = source.index?.getX(corner) ?? corner;
+      const px = position.getX(i);
+      const pz = position.getZ(i);
+      const nx = normal.getX(i);
+      const nz = normal.getZ(i);
+      this.positions.push(x + px * cos + pz * sin, y + position.getY(i), z - px * sin + pz * cos);
+      this.normals.push(nx * cos + nz * sin, normal.getY(i), nz * cos - nx * sin);
+      this.colors.push(color.getX(i), color.getY(i), color.getZ(i));
+    }
+  }
+
   build(): THREE.BufferGeometry {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.Float32BufferAttribute(this.positions, 3));

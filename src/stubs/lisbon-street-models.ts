@@ -1,4 +1,6 @@
 import { Float32BufferAttribute } from "three";
+import { artGeometry } from "../art/mesh";
+import terrace from "../art/terrace.json";
 import { MeshKit } from "../world/landmarks/lisbon/kit";
 import type { StreetPiece } from "./lisbon-street-plan";
 
@@ -155,20 +157,12 @@ export function streetModel(kind: StreetPiece) {
         );
       }
       break;
-    case "terrace":
-      board(0, 0.36, 0, 0.083, 0.76, 0.083, iron);
-      board(0, 0.08, 0, 0.51, 0.077, 0.51, iron);
-      board(0, 0.779, 0, 0.87, 0.078, 0.79, buff);
-      for (const s of [-1, 1]) {
-        board(s * 0.23, 0.875, 0, 0.134, 0.116, 0.133, buff);
-        board(s * 0.79, 0.455, 0, 0.453, 0.055, 0.434, wood);
-        for (const z of [-0.197, 0.197]) {
-          board(s * 0.607, 0.226, z, 0.044, 0.48, 0.044, iron);
-          board(s * 0.99, 0.452, z, 0.043, 0.958, 0.043, iron);
-        }
-        board(s * 0.99, 0.855, 0, 0.05, 0.18, 0.44, wood);
-      }
+    case "terrace": {
+      const set = artGeometry(terrace, "terrace");
+      kit.append(set, 0, 0, 0, 0);
+      set.dispose();
       break;
+    }
     case "kiosk":
       board(0, 1.22, 0, 1.85, 2.6, 1.49, "#28574c");
       board(0, 1.56, 0.75, 1.64, 1, 0.06, "#24333a");

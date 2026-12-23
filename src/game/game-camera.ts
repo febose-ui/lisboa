@@ -446,7 +446,10 @@ export function createGameCamera(runtime: GameRuntime) {
       targetSpring.clear();
       pitchHeld = false;
     }
-    if (!(chase && walking && !aerial)) playerFade.value = 1;
+    // The wall fade belongs to the chase boom. Photo mode and other overrides
+    // must not inherit it, or the player vanishes from their own picture.
+    if (play.cameraOverride || panorama || indoors || !(chase && walking && !aerial))
+      playerFade.value = 1;
     if (!walking) aiming = false;
     const mode = panorama
       ? "panorama"

@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { artGeometry, mirrorX } from "../art/mesh";
+import playerArt from "../art/player.json";
 
 interface PlayerBones {
   hips: THREE.Bone;
@@ -17,7 +19,7 @@ const HAIR = "#312922";
 
 // Material buckets share one skinned mesh; vertex colours carry the tint, so
 // each bucket only fixes how the surface responds to light.
-type MaterialKey = "skin" | "cloth" | "denim" | "hair" | "leather" | "metal";
+type MaterialKey = "skin" | "eye" | "cloth" | "denim" | "hair" | "leather" | "metal";
 const MATERIAL_ORDER: readonly MaterialKey[] = [
   "skin",
   "cloth",
@@ -25,6 +27,7 @@ const MATERIAL_ORDER: readonly MaterialKey[] = [
   "hair",
   "leather",
   "metal",
+  "eye",
 ];
 
 function createMaterial(key: MaterialKey): THREE.MeshStandardMaterial {
@@ -32,6 +35,8 @@ function createMaterial(key: MaterialKey): THREE.MeshStandardMaterial {
   switch (key) {
     case "skin":
       return new THREE.MeshStandardMaterial({ ...shared, roughness: 0.58, metalness: 0.02 });
+    case "eye":
+      return new THREE.MeshStandardMaterial({ ...shared, roughness: 0.12, metalness: 0 });
     case "cloth":
       return new THREE.MeshStandardMaterial({ ...shared, roughness: 0.92, metalness: 0 });
     case "denim":
@@ -178,6 +183,8 @@ export function createPlayerAppearance(group: THREE.Group, parts: PlayerBones) {
     shape.deleteAttribute("uv");
     const position = shape.getAttribute("position");
     const normals = shape.getAttribute("normal");
+    // Blender art arrives with painted multipliers; primitives start neutral.
+    const painted = shape.getAttribute("color");
     const colors = new Float32Array(position.count * 3);
     const joints = new Uint16Array(position.count * 4);
     const weights = new Float32Array(position.count * 4);
@@ -192,7 +199,10 @@ export function createPlayerAppearance(group: THREE.Group, parts: PlayerBones) {
       if (options.tone) shade *= options.tone(x, y, z);
       if (options.noise) shade *= 1 + softNoise(x * 34, y * 34, z * 34) * options.noise;
       if (color === JACKET) cloth.push({ index: clothVertices + i, shade });
-      colors.set([tint.r * shade, tint.g * shade, tint.b * shade], i * 3);
+      const r = painted ? painted.getX(i) : 1;
+      const g = painted ? painted.getY(i) : 1;
+      const b = painted ? painted.getZ(i) : 1;
+      colors.set([tint.r * shade * r, tint.g * shade * g, tint.b * shade * b], i * 3);
       let weight = 0;
       if (options.bend) {
         const t = THREE.MathUtils.smoothstep(
@@ -205,8 +215,6 @@ export function createPlayerAppearance(group: THREE.Group, parts: PlayerBones) {
       joints.set([primary, secondary, 0, 0], i * 4);
       weights.set([1 - weight, weight, 0, 0], i * 4);
     }
-    // Keep facial landmarks and hair attached as the crown is shortened.
-    if (bone === parts.head) shape.scale(1.05, 0.89, 1);
     shape.applyMatrix4(bone.matrixWorld);
     shape.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     shape.setAttribute("skinIndex", new THREE.BufferAttribute(joints, 4));
@@ -558,213 +566,12 @@ export function createPlayerAppearance(group: THREE.Group, parts: PlayerBones) {
   );
 
   // ------------------------------------------------------------------
-  // Head: sculpted skull with jaw, cheekbones, brow and eye sockets.
+  // Head: one continuous Blender sculpt with lidded eyes and layered hair.
+  // Its vertex colours carry the lips, sockets, stubble and lock variation.
   // ------------------------------------------------------------------
-  const skull = sweep(
-    [
-      [-0.118, 0.026, 0.03, -0.032, 0, 2],
-      [-0.105, 0.044, 0.05, -0.028, 0, 2.1],
-      [-0.088, 0.058, 0.064, -0.02, 0, 2.15],
-      [-0.066, 0.067, 0.073, -0.013, 0, 2.2],
-      [-0.044, 0.072, 0.079, -0.007, 0, 2.2],
-      [-0.02, 0.075, 0.083, -0.003, 0, 2.2],
-      [0.004, 0.076, 0.085, 0, 0, 2.2],
-      [0.028, 0.075, 0.086, 0.002, 0, 2.2],
-      [0.052, 0.072, 0.085, 0.004, 0, 2.15],
-      [0.076, 0.066, 0.08, 0.006, 0, 2.1],
-      [0.098, 0.056, 0.07, 0.006, 0, 2.05],
-      [0.118, 0.042, 0.054, 0.005, 0, 2],
-      [0.134, 0.026, 0.034, 0.003, 0, 2],
-      [0.142, 0.012, 0.016, 0.001, 0, 2],
-    ],
-    26,
-  );
-  sculpt(skull, (x, y, z, out) => {
-    let px = x;
-    const py = y;
-    let pz = z;
-    const front = smoothstep(0.0, -0.05, z); // 1 on the face plane
-    // Eye sockets: shallow paired indentations below the brow.
-    for (const side of [-1, 1]) {
-      const socket = gauss(Math.hypot(x - side * 0.035, (y - 0.006) * 1.25), 0.024);
-      pz += socket * front * 0.0075;
-      // Cheekbones catch light just below and outside the sockets.
-      const cheek = gauss(Math.hypot(x - side * 0.052, (y + 0.028) * 1.4), 0.026);
-      pz -= cheek * front * 0.004;
-      px += cheek * side * 0.002;
-    }
-    // Brow ridge: a continuous shallow bar above the sockets.
-    const brow = gauss((y - 0.022) * 1.8, 0.017) * smoothstep(0.085, 0.02, Math.abs(x));
-    pz -= brow * front * 0.004;
-    // Jaw taper: narrow the lower face in width, then a small chin knob.
-    if (y < -0.02) {
-      const taper = smoothstep(-0.02, -0.11, y);
-      px *= 1 - taper * 0.09 * smoothstep(0.02, 0.06, Math.abs(x));
-    }
-    const chin = gauss(Math.hypot(x * 1.6, (y + 0.096) * 1.3), 0.026);
-    pz -= chin * front * 0.007;
-    // Mouth area: gentle mound for the lips, painted by tone later.
-    const mouth = gauss(Math.hypot(x * 1.35, (y + 0.052) * 2.1), 0.026);
-    pz -= mouth * front * 0.0035;
-    // Flatten the sides of the cranium a touch; widen the back of the skull.
-    px *= 1 - smoothstep(0.03, 0.09, y) * 0.03;
-    if (z > 0.03 && y > -0.04 && y < 0.07) pz += 0.004 * gauss((y - 0.015) * 1.4, 0.05);
-    // Under-jaw: pull the floor of the jaw back towards the neck.
-    if (y < -0.085) pz += smoothstep(-0.085, -0.118, y) * front * 0.018;
-    out.set(px, py, pz);
-  });
-  add(skull, head, SKIN, "skin", {
-    noise: 0.025,
-    tone: (x, y, z) => {
-      let shade = 1;
-      // Eye socket shadowing, temple shade and the lip tint band.
-      for (const side of [-1, 1]) {
-        shade -=
-          gauss(Math.hypot(x - side * 0.035, (y - 0.004) * 1.3), 0.026) *
-          smoothstep(0, -0.05, z) *
-          0.14;
-      }
-      const lips =
-        gauss(Math.hypot(x * 1.5, (y + 0.052) * 2.4), 0.024) * smoothstep(0.01, -0.04, z);
-      shade -= lips * 0.1;
-      const underJaw = smoothstep(-0.07, -0.115, y) * 0.2;
-      const hairlineShade = smoothstep(0.05, 0.11, y) * 0.08;
-      return shade - underJaw - hairlineShade;
-    },
-  });
-
-  // Nose: a vertical wedge growing out of the face plane — narrow bridge,
-  // rounded tip protruding well past the cheeks, nostril wings at the base.
-  const nose = sweep(
-    [
-      [0.02, 0.009, 0.007, -0.084, 0, 2],
-      [0.006, 0.0095, 0.009, -0.0885, 0, 2],
-      [-0.008, 0.0105, 0.011, -0.0915, 0, 2],
-      [-0.02, 0.0115, 0.012, -0.093, 0, 2.2],
-      [-0.028, 0.015, 0.011, -0.0895, 0, 2.3],
-      [-0.036, 0.0155, 0.008, -0.084, 0, 2.2],
-      [-0.042, 0.011, 0.005, -0.081, 0, 2],
-    ],
-    14,
-  );
-  sculpt(nose, (x, y, z, out) => {
-    // Nostril wings flare sideways at the base; the tip rounds forward.
-    const wings = gauss((y + 0.032) * 2.2, 0.012) * smoothstep(0.004, 0.013, Math.abs(x));
-    const tip = gauss(Math.hypot(x * 2.2, (y + 0.022) * 1.6), 0.013);
-    out.set(x + Math.sign(x) * wings * 0.0035, y, z - tip * 0.004 + wings * 0.001);
-  });
-  add(nose, head, SKIN, "skin", {
-    noise: 0.02,
-    tone: (x, y) => 1 - smoothstep(-0.028, -0.042, y) * smoothstep(0.0, 0.01, Math.abs(x)) * 0.2,
-  });
-
-  // Lips: one shallow wide shell flush with the face — enough to catch a
-  // warmer tone and a centre shadow line without reading as a prosthetic.
-  const lips = new THREE.SphereGeometry(1, 14, 8);
-  sculpt(lips, (x, y, z, out) => {
-    // Two soft lobes below a flatter upper lip, widest across the mouth.
-    const upper = y > 0 ? 0.32 : 0.5;
-    const pinch = gauss(x * 3.2, 0.5) * 0.2; // narrow the middle slightly
-    out.set(x * 0.0245, y * 0.0085 * upper * (1 - pinch * 0.4), z * 0.006);
-  });
-  lips.translate(0, -0.0525, -0.0845);
-  add(lips, head, "#a96a52", "skin", {
-    noise: 0.02,
-    tone: (x, y) => 1 - smoothstep(0.0, -0.006, y + 0.0525) * 0.0 - (y < -0.053 ? 0.16 : 0.05),
-  });
-
-  // Ears: flattened shells pressed against the skull with a rim shade.
-  for (const side of [-1, 1]) {
-    const ear = new THREE.SphereGeometry(1, 12, 9);
-    sculpt(ear, (x, y, z, out) => {
-      // Curl the rim: outer edge folds forward, lobe softens the bottom.
-      const rim = smoothstep(0.4, 0.95, Math.hypot(x * 1.4, z)) * Math.max(0, y);
-      out.set(x * 0.011, y * 0.03, z * 0.021 - rim * 0.004);
-    });
-    ear.rotateY(side * 0.28);
-    ear.rotateZ(side * -0.1);
-    ear.translate(side * 0.0795, -0.004, 0.008);
-    add(ear, head, SKIN, "skin", {
-      noise: 0.02,
-      tone: (x, y, z) => 1 - gauss(Math.hypot(y + 0.002, z - 0.008), 0.012) * 0.22,
-    });
-  }
-
-  // Eyes: small wet spheres set into the sockets with a dark iris.
-  for (const side of [-1, 1]) {
-    oval(head, "#eadfcd", "skin", [0.0148, 0.0067, 0.0052], [side * 0.032, 0.0045, -0.076]);
-    oval(head, "#3a2718", "skin", [0.007, 0.0072, 0.0032], [side * 0.032, 0.004, -0.079]);
-    oval(head, "#11100e", "skin", [0.0031, 0.0032, 0.0018], [side * 0.032, 0.004, -0.081]);
-    oval(head, "#fff9ea", "skin", [0.0015, 0.0015, 0.0008], [side * 0.0298, 0.0062, -0.0824]);
-    // Upper eyelid: a thin skin shell overlapping the eyeball top.
-    const lid = new THREE.SphereGeometry(1, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.42);
-    lid.scale(0.0165, 0.009, 0.0095);
-    lid.rotateX(-0.5);
-    lid.translate(side * 0.032, 0.0085, -0.074);
-    add(lid, head, SKIN, "skin", { noise: 0.02 });
-    // Brow: a narrow tapered tuft following the brow ridge.
-    const browTuft = sweep(
-      [
-        [-0.011, 0.0028, 0.0028],
-        [-0.004, 0.004, 0.0032],
-        [0.005, 0.0042, 0.003],
-        [0.012, 0.0024, 0.0024],
-      ],
-      6,
-    );
-    sculpt(browTuft, (x, y, z, out) => out.set(x, y + x * x * 8, z));
-    browTuft.rotateZ(Math.PI / 2 + side * 0.16);
-    browTuft.rotateY(side * 0.35);
-    browTuft.translate(side * 0.032, 0.024, -0.0806);
-    add(browTuft, head, "#241c15", "hair", { noise: 0.1 });
-  }
-
-  // ------------------------------------------------------------------
-  // Hair: a scalp shell with a shaped hairline, volume and strand noise.
-  // ------------------------------------------------------------------
-  const hairGeo = new THREE.SphereGeometry(1, 30, 20);
-  sculpt(hairGeo, (x, y, z, out) => {
-    // Start from an ellipsoid hugging the cranium, centred high and back.
-    let px = x * 0.084;
-    let py = y * 0.104 + 0.048;
-    let pz = z * 0.0895 + 0.006;
-    const azimuth = Math.atan2(z, x); // 0 = +X side, ±PI = -X, front is -Z
-    // Hairline height by direction: high on the forehead, low at the nape,
-    // intermediate over the ears. Front is azimuth -PI/2 (z negative).
-    const frontness = Math.max(0, -Math.sin(azimuth));
-    const backness = Math.max(0, Math.sin(azimuth));
-    const hairline =
-      0.062 * frontness - 0.052 * backness + 0.01 * (1 - Math.abs(Math.sin(azimuth)));
-    // Sink everything below the hairline inside the skull so it disappears.
-    if (py < hairline) {
-      const sink = smoothstep(hairline, hairline - 0.035, py);
-      px *= 1 - sink * 0.32;
-      py = py * (1 - sink * 0.25) - sink * 0.02;
-      pz *= 1 - sink * 0.3;
-    }
-    // Volume: lift the crown and add a slight sweep backwards.
-    const crown = smoothstep(0.04, 0.12, py);
-    py += crown * 0.007;
-    pz += crown * 0.004;
-    // Strand clumping: low-frequency radial noise plus a fine grain.
-    const radial = Math.hypot(px, pz) || 1;
-    const clump =
-      softNoise(Math.atan2(pz, px) * 3.1, py * 16, 1.7) * 0.0032 +
-      softNoise(px * 90, py * 90, pz * 90) * 0.0012;
-    px += (px / radial) * clump;
-    pz += (pz / radial) * clump;
-    py += clump * 0.5;
-    out.set(px, py, pz);
-  });
-  add(hairGeo, head, HAIR, "hair", {
-    noise: 0.09,
-    tone: (x, y, z) => {
-      // Darker towards the nape and above the ears, lighter on top.
-      const topLight = smoothstep(0.05, 0.13, y) * 0.14;
-      const nape = smoothstep(0.0, -0.04, y) * smoothstep(0.0, 0.05, z) * 0.18;
-      return 1 + topLight - nape;
-    },
-  });
+  add(artGeometry(playerArt, "head"), head, SKIN, "skin");
+  add(artGeometry(playerArt, "eye"), head, "#ffffff", "eye");
+  add(artGeometry(playerArt, "hair"), head, HAIR, "hair");
 
   // ------------------------------------------------------------------
   // Arms: deltoid cap, sleeve tapering to a ribbed cuff, proper hands.
@@ -834,57 +641,10 @@ export function createPlayerAppearance(group: THREE.Group, parts: PlayerBones) {
       { noise: 0.08 },
     );
 
-    // Hand: palm, four fingers held together in a relaxed curl and a thumb.
-    // Palm width runs along z (the palm faces the thigh), thickness along x.
-    oval(forearm, SKIN, "skin", [0.023, 0.048, 0.029], [0, -0.259, 0]);
-    const palm = new THREE.SphereGeometry(1, 14, 12);
-    sculpt(palm, (x, y, z, out) => {
-      // An ellipsoid squared into a palm: longer than wide, thicker at the
-      // wrist heel, narrowing towards the knuckles.
-      let px = x * 0.0165;
-      const py = y * 0.049;
-      let pz = z * 0.04;
-      const along = y; // -1 finger end .. +1 wrist end
-      // Knuckle end slightly wider than the finger root, wrist narrower.
-      pz *= 1 + along * 0.1;
-      // Heel of the hand: a soft swelling towards the wrist on the palm side.
-      const heel = gauss(Math.hypot((along - 0.55) * 1.4, z * 1.1), 0.55);
-      px -= heel * 0.004 * side;
-      // Flatten the palm plane a little, round the back of the hand.
-      if (x * side < 0) px *= 0.82;
-      out.set(px, py, pz);
-    });
-    palm.translate(0, -0.312, 0.002);
-    add(palm, forearm, SKIN, "skin", {
-      noise: 0.03,
-      tone: (x, y) => 1 - smoothstep(-0.32, -0.36, y) * 0.05,
-    });
-    // Fingers: capsules stepped in length, clustered close and curled forwards
-    // into the relaxed soft-fist silhouette.
-    const fingerLengths = [0.044, 0.05, 0.046, 0.035];
-    const fingerZ = [-0.024, -0.0085, 0.007, 0.0215];
-    for (let finger = 0; finger < 4; finger++) {
-      const length = fingerLengths[finger]!;
-      const fingerGeo = new THREE.CapsuleGeometry(0.0076, length, 3, 8);
-      sculpt(fingerGeo, (x, y, z, out) => {
-        const tipTaper = 1 - smoothstep(0.0, -length / 2 - 0.008, y) * 0.3;
-        out.set(x * tipTaper, y, z * tipTaper);
-      });
-      const curl = 0.42 + finger * 0.05;
-      fingerGeo.rotateX(curl);
-      fingerGeo.translate(
-        -0.0015 * side,
-        -0.356 - length * 0.19,
-        fingerZ[finger]! - Math.sin(curl) * length * 0.36,
-      );
-      add(fingerGeo, forearm, SKIN, "skin", { noise: 0.03 });
-    }
-    // Thumb: shorter, thicker, resting against the palm front edge.
-    const thumb = new THREE.CapsuleGeometry(0.0088, 0.032, 3, 8);
-    thumb.rotateX(0.55);
-    thumb.rotateZ(side * 0.5);
-    thumb.translate(side * -0.013, -0.318, -0.026);
-    add(thumb, forearm, SKIN, "skin", { noise: 0.03 });
+    // Hand: a fused sculpt whose fingers curl towards the thigh.
+    const hand = artGeometry(playerArt, "hand");
+    if (side < 0) mirrorX(hand);
+    add(hand, forearm, SKIN, "skin");
   }
 
   // ------------------------------------------------------------------

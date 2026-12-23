@@ -6,3 +6,4 @@ coverage/
 test-results/
 playwright-report/
 .agents/board.md
+src/art/*.json

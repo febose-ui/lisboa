@@ -1,32 +1,56 @@
 import { expect, it } from "vitest";
 import { Mesh, Vector3, Raycaster, MeshStandardMaterial } from "three";
-import { flank, sheet, wheelOpening, compactAxles } from "./compact-shell";
+import { artGeometry } from "../art/mesh";
+import hatchback from "../art/hatchback.json";
 import { createVehicleVisual } from "./visual";
 import { vehicleSpec } from "./specs";
 
-it("keeps a smooth shoulder above each tyre through the entire opening", () => {
+it("keeps the cut arches clear of each tyre and closed behind it", () => {
+  const visual = createVehicleVisual("hatchback", { privateCompact: true });
+  visual.group.updateMatrixWorld(true);
   const spec = vehicleSpec("hatchback");
-  expect([...new Set(spec.wheels.map((w) => w.z))]).toEqual(compactAxles);
+  const shell = visual.group.children[0]!;
   for (const wheel of spec.wheels) {
-    for (let i = 0; i < 101; i++) {
-      const angle = (i * Math.PI) / 100;
-      const z = wheel.z + wheel.radius * Math.cos(angle);
-      const tyreTop = wheel.radius * (1 + Math.sin(angle));
-      expect(wheelOpening(z)).toBeGreaterThan(tyreTop + 0.05);
+    const side = Math.sign(wheel.x);
+    const hub = wheel.y - spec.suspension.restLength;
+    const probe = (radius: number, angle: number) =>
+      new Raycaster(
+        new Vector3(side * 2, hub + radius * Math.sin(angle), wheel.z + radius * Math.cos(angle)),
+        new Vector3(-side, 0, 0),
+      ).intersectObject(shell)[0]!.point.x * side;
+    for (let i = 1; i < 12; i++) {
+      const angle = (i * Math.PI) / 12;
+      // Inside the opening the first hit is the liner, behind the tyre.
+      expect(probe(wheel.radius + 0.03, angle)).toBeLessThan(Math.abs(wheel.x) - 0.13);
+      expect(probe(wheel.radius + 0.12, angle)).toBeGreaterThan(0.6);
     }
   }
-  expect(flank(0.55, 0)).toBeGreaterThan(flank(0.17, 0));
-  expect(flank(0.55, 0)).toBeGreaterThan(flank(0.55, 1.86));
+  visual.dispose();
 });
 
-it("keeps smooth sheet winding and lens coordinates after reflection", () => {
-  for (const reverse of [false, true]) {
-    const g = sheet(3, 5, (u, v) => [u, v, 0], reverse);
-    expect(g.index?.count).toBe(90);
-    expect(g.getAttribute("uv").count).toBe(24);
-    expect(g.getAttribute("normal").getZ(1)).toBe(reverse ? -1 : 1);
+it("decodes consistent, outward-facing art for every part", () => {
+  for (const key of Object.keys(hatchback.parts)) {
+    const g = artGeometry(hatchback, key);
+    const index = g.index!;
+    const count = g.getAttribute("position").count;
+    expect(index.count % 3).toBe(0);
+    for (let i = 0; i < index.count; i++) expect(index.getX(i)).toBeLessThan(count);
     g.dispose();
   }
+  const body = artGeometry(hatchback, "body");
+  const position = body.getAttribute("position");
+  const normal = body.getAttribute("normal");
+  let outward = 0,
+    flank = 0;
+  for (let i = 0; i < position.count; i++) {
+    // The door skins only: handles and mirrors are closed solids with far sides.
+    if (Math.abs(position.getX(i)) < 0.79 || Math.abs(position.getZ(i)) > 1) continue;
+    if (position.getY(i) > 0.76) continue;
+    flank++;
+    if (normal.getX(i) * position.getX(i) > 0) outward++;
+  }
+  expect(outward / flank).toBeGreaterThan(0.95);
+  body.dispose();
 });
 
 it("leaves the cabin hollow, keeps seats when parked and batches the curved body", () => {

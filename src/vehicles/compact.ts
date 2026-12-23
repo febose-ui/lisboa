@@ -1,88 +1,27 @@
 import * as THREE from "three";
 import { mergeByMaterial, type SculptedPaint, type SculptedBody } from "./body";
-import { skinCompact, compactTools, sheet } from "./compact-shell";
+import { compactTools } from "./compact-tools";
+import { artGeometry } from "../art/mesh";
+import hatchback from "../art/hatchback.json";
 import type { VehicleSpec } from "./specs";
 
-function fascias(group: THREE.Group, p: SculptedPaint) {
-  const { add, block, oval, bead } = compactTools(group);
-  for (const end of [-1, 1]) {
-    for (const [y, h, material] of [
-      [0.25, 0.148, p.trim],
-      [0.375, 0.152, p.body],
-    ] as const) {
-      add(
-        material,
-        sheet(
-          8,
-          30,
-          (u, v) => {
-            const t = 2 * v - 1,
-              bulge = Math.sin(Math.PI * u);
-            return [
-              t * (0.704 + 0.04 * bulge),
-              y + h * (u - 0.5) + 0.047 * t * t,
-              end * (1.871 + 0.055 * bulge - 0.105 * t ** 6),
-            ];
-          },
-          end > 0,
-        ),
-      );
-    }
-    block(p.trim, [0, 0.396, end * 1.93], [0.44, 0.122, 0.021]);
-    block(p.accent, [0, 0.397, end * 1.945], [0.405, 0.091, 0.012]);
-    for (let i = 0; i < 6; i++)
-      block(p.trim, [(i - 2.5) * 0.056, 0.397, end * 1.953], [0.029, 0.05, 0.006]);
-    for (const side of [-1, 1]) {
-      const y = end < 0 ? 0.621 : 0.757;
-      const lens = (u: number, v: number, offset: number): [number, number, number] => {
-        const taper = Math.sin(v * Math.PI) ** 0.38;
-        return [
-          side * (0.316 + 0.438 * v),
-          y + (u - 0.5) * (0.058 + 0.121 * taper) + 0.069 * v * v,
-          end * (1.868 + 0.041 * taper - 0.132 * v ** 5 + offset),
-        ];
-      };
-      add(
-        p.trim,
-        sheet(6, 16, (u, v) => lens(u, v, 0), side * end > 0),
-      );
-      add(
-        end < 0 ? p.headlight : p.taillight,
-        sheet(6, 16, (u, v) => lens(0.093 + 0.814 * u, 0.04 + 0.91 * v, 0.011), side * end > 0),
-      );
-      bead(end < 0 ? p.chrome : p.taillight, 0.012, (v) => lens(0.83, v, 0.017), 16);
-      if (end > 0) {
-        bead(p.trim, 0.009, (v) => lens(0.41, v, 0.017), 16);
-        bead(p.chrome, 0.016, (v) => lens(0.248, 0.085 + 0.289 * v, 0.021), 8);
-        for (let i = 0; i < 5; i++) {
-          const v = 0.486 + i * 0.086;
-          bead(p.trim, 0.005, (u) => lens(0.19 + 0.15 * u, v, 0.018), 3);
-        }
-      }
-      if (end < 0) {
-        oval(p.chrome, [side * 0.47, 0.617, -1.92], [0.073, 0.065, 0.016]);
-        oval(p.headlight, [side * 0.47, 0.617, -1.937], [0.054, 0.05, 0.014]);
-      }
-      oval(
-        end < 0 ? p.headlight : p.taillight,
-        [side * 0.535, 0.329, end * 1.904],
-        [0.091, 0.018, 0.021],
-      );
-    }
+/** Lay the Blender-authored shell and its fittings onto the live paints. */
+function shell(group: THREE.Group, p: SculptedPaint) {
+  const paints: Readonly<Record<string, THREE.Material>> = {
+    body: p.body,
+    roof: p.roof,
+    trim: p.trim,
+    glass: p.glass,
+    chrome: p.chrome,
+    accent: p.accent,
+    headlight: p.headlight,
+    taillight: p.taillight,
+  };
+  for (const key of Object.keys(hatchback.parts)) {
+    const material = paints[key];
+    if (!material) throw new Error(`No paint for hatchback part ${key}`);
+    group.add(new THREE.Mesh(artGeometry(hatchback, key), material));
   }
-  for (const side of [-1, 1]) {
-    bead(p.trim, 0.005, (u) => [side * (0.72 - 0.11 * u), 0.47 + 0.409 * u, 1.863], 12);
-  }
-  block(p.trim, [0, 0.603, -1.867], [0.625, 0.158, 0.039]);
-  for (let i = 0; i < 4; i++)
-    block(i === 3 ? p.chrome : p.occupant, [0, 0.549 + 0.037 * i, -1.89], [0.59, 0.012, 0.014]);
-  block(p.trim, [0, 0.279, -1.923], [0.756, 0.081, 0.017]);
-  for (let i = -6; i <= 6; i++) block(p.occupant, [0.05 * i, 0.279, -1.936], [0.014, 0.078, 0.01]);
-  block(p.trim, [0, 0.724, 1.874], [0.646, 0.102, 0.03]);
-  block(p.chrome, [0, 0.749, 1.892], [0.645, 0.014, 0.017]);
-  oval(p.trim, [0, 0.666, 1.896], [0.095, 0.021, 0.025]);
-  oval(p.chrome, [-0.456, 0.202, 1.88], [0.081, 0.047, 0.048]);
-  oval(p.trim, [-0.456, 0.202, 1.908], [0.068, 0.036, 0.035]);
 }
 
 function interior(group: THREE.Group, p: SculptedPaint) {
@@ -90,9 +29,12 @@ function interior(group: THREE.Group, p: SculptedPaint) {
   block(p.occupant, [0, 0.32, 0.13], [1.38, 0.054, 2.1]);
   for (const side of [-1, 1]) {
     const x = side * 0.365;
-    block(p.trim, [side * 0.765, 0.641, 0.186], [0.068, 0.54, 1.76]);
-    block(p.occupant, [side * 0.717, 0.713, 0.156], [0.093, 0.082, 1.34]);
-    oval(p.chrome, [side * 0.679, 0.797, -0.18], [0.023, 0.024, 0.085]);
+    // Door card, stopping short of the rear arch, then the quarter panel above it.
+    block(p.trim, [side * 0.75, 0.605, 0.065], [0.066, 0.49, 1.45]);
+    block(p.trim, [side * 0.715, 0.866, 0.065], [0.05, 0.07, 1.45]);
+    block(p.trim, [side * 0.69, 0.832, 1.12], [0.05, 0.17, 0.7]);
+    block(p.occupant, [side * 0.7, 0.713, 0.09], [0.093, 0.082, 1.34]);
+    oval(p.chrome, [side * 0.672, 0.797, -0.18], [0.023, 0.024, 0.085]);
     oval(p.occupant, [x, 0.547, 0.11], [0.262, 0.112, 0.306]);
     oval(p.occupant, [x, 0.818, 0.402], [0.262, 0.348, 0.112]).rotation.x = 0.177;
     oval(p.trim, [x, 1.223, 0.459], [0.151, 0.115, 0.071]);
@@ -155,8 +97,7 @@ export function buildCompact(spec: VehicleSpec, p: SculptedPaint): SculptedBody 
     cabin = new THREE.Group();
   const first = spec.wheels[0]!;
   group.position.y = first.y - spec.suspension.restLength - first.radius;
-  skinCompact(group, p);
-  fascias(group, p);
+  shell(group, p);
   interior(group, p);
   mergeByMaterial(group);
   cabin.name = "vehicle:cabin";

@@ -8,6 +8,8 @@ import type {
   VehicleType,
   WorldChunk,
 } from "../contracts";
+import { artGeometry } from "../art/mesh";
+import terrace from "../art/terrace.json";
 import { insideBuilding } from "../game/placement";
 import { MeshKit } from "../world/landmarks/lisbon/kit";
 import { pracaFacades } from "../world/landmarks/lisbon/footprint-models";
@@ -281,37 +283,11 @@ function buildTerraceGeometry(
   height: (x: number, z: number) => number,
 ) {
   const kit = new MeshKit();
+  // The same Blender-authored table and chairs as the shopping streets.
+  const set = artGeometry(terrace, "terrace");
   for (const { x, z, yaw, parasol } of tables) {
     const y = height(x, z);
-    // Round metal table: column, base and an octagonal top.
-    kit.box(x, y + 0.36, z, 0.035, 0.36, 0.035, yaw, "#2b2d2c");
-    kit.box(x, y + 0.02, z, 0.24, 0.02, 0.24, yaw + Math.PI / 4, "#2b2d2c");
-    for (let i = 0; i < 4; i++)
-      kit.box(x, y + 0.74, z, 0.36, 0.018, 0.15, yaw + (i * Math.PI) / 4, "#dcd8cf");
-    // Two bistro chairs facing the table.
-    const ux = Math.sin(yaw + Math.PI / 2);
-    const uz = Math.cos(yaw + Math.PI / 2);
-    for (const side of [-1, 1]) {
-      const cx = x + ux * side * 0.72;
-      const cz = z + uz * side * 0.72;
-      const chairYaw = yaw + Math.PI / 2;
-      kit.box(cx, y + 0.45, cz, 0.21, 0.025, 0.21, chairYaw, "#7d4f2f");
-      for (const lx of [-0.17, 0.17])
-        for (const lz of [-0.17, 0.17])
-          kit.box(
-            cx + lx * Math.cos(chairYaw) + lz * Math.sin(chairYaw),
-            y + 0.22,
-            cz - lx * Math.sin(chairYaw) + lz * Math.cos(chairYaw),
-            0.015,
-            0.22,
-            0.015,
-            chairYaw,
-            "#2b2d2c",
-          );
-      const backX = cx + ux * side * 0.2;
-      const backZ = cz + uz * side * 0.2;
-      kit.box(backX, y + 0.72, backZ, 0.2, 0.17, 0.02, chairYaw, "#7d4f2f");
-    }
+    kit.append(set, x, y, z, yaw);
     if (parasol) {
       kit.box(x, y + 1.25, z, 0.03, 1.25, 0.03, yaw, "#d9d2c0");
       // Square canopy: four sloping panels and a valance.
