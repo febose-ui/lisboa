@@ -206,6 +206,11 @@ const EN = {
   controlCleanView: "Hide / show the HUD",
   controlCamera: "City / street view",
   controlTouch: "Touch: left stick moves, drag the scene to look, tap the action chips.",
+  touchMove: "Movement",
+  touchMoveForward: "Move forward",
+  touchMoveBack: "Move back",
+  touchMoveLeft: "Move left",
+  touchMoveRight: "Move right",
   creditsOsm: "OpenStreetMap",
   creditsOsmValue:
     "Map data © OpenStreetMap contributors, available under the Open Database Licence (ODbL).",
@@ -214,6 +219,21 @@ const EN = {
   creditsCopernicusValue:
     "Elevation data © Copernicus DEM GLO-30, licensed under the Copernicus DEM licence.",
   creditsCopernicusLicence: "Copernicus DEM licence",
+  creditsPolyHaven: "Poly Haven textures",
+  creditsPolyHavenValue:
+    "Cobblestone 04 by Charlotte Baglioni, Asphalt 02 and Plastered Wall 03 by Rob Tuytel: CC0 surface scans.",
+  creditsPolyHavenLicence: "CC0 1.0",
+  creditsArvoredo: "Arvoredo",
+  creditsArvoredoValue:
+    "Mapped street-tree coordinates and species codes from Município de Lisboa.",
+  creditsArvoredoLicence: "CC0 1.0",
+  creditsCandeeiros: "Candeeiros de Iluminação Pública",
+  creditsCandeeirosValue: "Mapped locations of freestanding streetlights from Município de Lisboa.",
+  creditsCandeeirosLicence: "CC0 1.0",
+  creditsMapzen: "Mapzen Terrain Tiles",
+  creditsMapzenValue:
+    "Elevation fixtures in the standalone terrain demo, from the Tilezen Mapzen Terrain Tiles.",
+  creditsMapzenLicence: "Tilezen source attribution",
   creditsOriginal: "Original assets",
   creditsOriginalValue:
     "All game art, models, music, radio stations and sound effects are original or CC0, created for LISBOA.",
@@ -550,6 +570,11 @@ const PT: UiStrings = {
   controlCamera: "Vista da cidade / da rua",
   controlTouch:
     "Táctil: manípulo esquerdo move, arraste a cena para olhar, toque nos botões de ação.",
+  touchMove: "Movimento",
+  touchMoveForward: "Mover para a frente",
+  touchMoveBack: "Mover para trás",
+  touchMoveLeft: "Mover para a esquerda",
+  touchMoveRight: "Mover para a direita",
   creditsOsm: "OpenStreetMap",
   creditsOsmValue:
     "Dados cartográficos © colaboradores do OpenStreetMap, disponíveis ao abrigo da Open Database Licence (ODbL).",
@@ -558,6 +583,22 @@ const PT: UiStrings = {
   creditsCopernicusValue:
     "Dados de elevação © Copernicus DEM GLO-30, licenciados ao abrigo da licença Copernicus DEM.",
   creditsCopernicusLicence: "Licença Copernicus DEM",
+  creditsPolyHaven: "Texturas Poly Haven",
+  creditsPolyHavenValue:
+    "Cobblestone 04 de Charlotte Baglioni, Asphalt 02 e Plastered Wall 03 de Rob Tuytel: digitalizações de superfície CC0.",
+  creditsPolyHavenLicence: "CC0 1.0",
+  creditsArvoredo: "Arvoredo",
+  creditsArvoredoValue:
+    "Coordenadas e códigos de espécie das árvores de rua do Município de Lisboa.",
+  creditsArvoredoLicence: "CC0 1.0",
+  creditsCandeeiros: "Candeeiros de Iluminação Pública",
+  creditsCandeeirosValue:
+    "Localizações dos candeeiros de iluminação pública do Município de Lisboa.",
+  creditsCandeeirosLicence: "CC0 1.0",
+  creditsMapzen: "Mapzen Terrain Tiles",
+  creditsMapzenValue:
+    "Fixtures de elevação na demonstração de terreno autónoma, dos Mapzen Terrain Tiles da Tilezen.",
+  creditsMapzenLicence: "Atribuição da fonte Tilezen",
   creditsOriginal: "Recursos originais",
   creditsOriginalValue:
     "Toda a arte, modelos, música, estações de rádio e efeitos sonoros do jogo são originais ou CC0, criados para LISBOA.",

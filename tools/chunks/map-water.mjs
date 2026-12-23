@@ -78,6 +78,12 @@ try {
       pieces.push({ id, footprint });
     }
   }
+  const largest = Math.max(0, ...whole.values());
+  if (largest < 1_000_000) {
+    throw new Error(
+      `Largest water body is only ${Math.round(largest)} m²; the Tagus outline is missing. Check that OSM water relations and their member ways were fetched.`,
+    );
+  }
   const water = pieces
     // Judge size on the whole water body, so its slivers at tile edges stay.
     .filter(({ id }) => whole.get(id) >= MIN_AREA_M2)

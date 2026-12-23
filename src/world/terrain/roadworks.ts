@@ -24,6 +24,7 @@ export interface Roadworks {
 }
 
 const MAGIC = 0x3157524c;
+const MAGIC_PAETH = 0x3257524c;
 const graded = new WeakSet<WorldChunk>();
 const gradedDecks = new WeakSet<RoadEdge>();
 
@@ -76,8 +77,8 @@ export function encodeRoadworks(
     const out = new Writer();
     const size = Math.sqrt(changes.length);
     out.signed(size);
-    // Each sample is stored as its difference from the plane through its neighbours.
-    changes.forEach((change, index) => out.signed(change - predict(changes, index, size)));
+    // Each sample is stored as its difference from the Paeth estimate of its neighbours.
+    changes.forEach((change, index) => out.signed(change - predictPaeth(changes, index, size)));
     out.signed(decks.length);
     for (const { road, from, to } of decks) {
       out.signed(road);
@@ -89,7 +90,7 @@ export function encodeRoadworks(
   const header = 8 + used.length * 8;
   const bytes = new Uint8Array(header + bodies.reduce((sum, { length }) => sum + length, 0));
   const view = new DataView(bytes.buffer);
-  view.setUint32(0, MAGIC, true);
+  view.setUint32(0, MAGIC_PAETH, true);
   view.setUint32(4, used.length, true);
   let at = header;
   used.forEach(({ id }, index) => {
@@ -111,6 +112,24 @@ function predict(values: Int16Array, index: number, size: number): number {
   return column ? west + north - values[index - size - 1]! : north;
 }
 
+function predictPaeth(values: Int16Array, index: number, size: number): number {
+  const column = index % size;
+  const west = column ? values[index - 1]! : 0;
+  if (index < size) return west;
+  const north = values[index - size]!;
+  if (!column) return north;
+  const northwest = values[index - size - 1]!;
+  const estimate = west + north - northwest;
+  const westGap = Math.abs(estimate - west);
+  const northGap = Math.abs(estimate - north);
+  const cornerGap = Math.abs(estimate - northwest);
+  return westGap <= northGap && westGap <= cornerGap
+    ? west
+    : northGap <= cornerGap
+      ? north
+      : northwest;
+}
+
 /** Accepts the file as stored (gzip) or already unpacked by the server. */
 export async function parseRoadworks(source: Uint8Array): Promise<Roadworks> {
   let bytes = source;
@@ -121,8 +140,9 @@ export async function parseRoadworks(source: Uint8Array): Promise<Roadworks> {
     bytes = new Uint8Array(await new Response(stream).arrayBuffer());
   }
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (bytes.length < 8 || view.getUint32(0, true) !== MAGIC)
-    throw new Error("Not a LISBOA roadworks file");
+  const magic = bytes.length >= 8 ? view.getUint32(0, true) : 0;
+  if (magic !== MAGIC && magic !== MAGIC_PAETH) throw new Error("Not a LISBOA roadworks file");
+  const predictor = magic === MAGIC_PAETH ? predictPaeth : predict;
   const offsets = new Map<ChunkId, number>();
   for (let index = 0; index < view.getUint32(4, true); index += 1)
     offsets.set(
@@ -137,7 +157,7 @@ export async function parseRoadworks(source: Uint8Array): Promise<Roadworks> {
       const size = read.signed();
       const changes = new Int16Array(size * size);
       for (let index = 0; index < changes.length; index += 1)
-        changes[index] = predict(changes, index, size) + read.signed();
+        changes[index] = predictor(changes, index, size) + read.signed();
       const decks = Array.from({ length: read.signed() }, () => {
         const road = read.signed();
         const from = read.signed() / 100;

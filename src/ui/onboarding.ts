@@ -55,7 +55,8 @@ export function createOnboarding(options: OnboardingOptions = {}): OnboardingHan
   const root = document.createElement("div");
   root.className = "onboarding";
   root.hidden = true;
-  root.setAttribute("role", "region");
+  root.setAttribute("role", "dialog");
+  root.setAttribute("aria-modal", "true");
   root.setAttribute("aria-labelledby", "onboarding-title");
 
   const card = document.createElement("div");
@@ -133,9 +134,30 @@ export function createOnboarding(options: OnboardingOptions = {}): OnboardingHan
   let open = false;
   let previousFocus: HTMLElement | null = null;
 
+  const focusable = (): HTMLElement[] =>
+    [
+      ...card.querySelectorAll<HTMLElement>("button, a[href], input, select, textarea, [tabindex]"),
+    ].filter((node) => !node.hasAttribute("disabled") && node.tabIndex >= 0);
+
   const onKeyDown = (event: KeyboardEvent): void => {
     if (!open) return;
-    if (event.key === "Tab") return;
+    if (event.key === "Tab") {
+      const items = focusable();
+      if (items.length === 0) return;
+      const first = items[0]!;
+      const last = items[items.length - 1]!;
+      const active = document.activeElement;
+      if (event.shiftKey) {
+        if (active === first || !card.contains(active)) {
+          event.preventDefault();
+          last.focus({ preventScroll: true });
+        }
+      } else if (active === last || !card.contains(active)) {
+        event.preventDefault();
+        first.focus({ preventScroll: true });
+      }
+      return;
+    }
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.key === "Escape") {
       event.preventDefault();

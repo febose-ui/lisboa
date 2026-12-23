@@ -156,6 +156,8 @@ export async function createStreamedScene(
     await tileTurns.wait(signal);
     return chunk;
   }
+  // Software rasterizers never pay for a shadow map, even if something enabled it earlier.
+  if (software) renderer.shadowMap.enabled = false;
   const hardwareShadows = !software && renderer.shadowMap.enabled;
   const streamer = createChunkStreamer({
     manifest,
