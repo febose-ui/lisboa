@@ -9,6 +9,7 @@
  */
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import prettier from "prettier";
 import { createServer } from "vite";
 
 const [world = "public/lisbon", output = "src/assets/map-water.json"] = process.argv.slice(2);
@@ -86,7 +87,11 @@ try {
       ),
     )
     .filter(([outer]) => outer.length >= 6);
-  await writeFile(output, `${JSON.stringify(water)}\n`);
+  const text = await prettier.format(`${JSON.stringify(water)}\n`, {
+    parser: "json",
+    printWidth: 100,
+  });
+  await writeFile(output, text);
   console.log(`${water.length} water areas from ${files.length} tiles`);
 } finally {
   await server.close();

@@ -10,6 +10,16 @@ npm run dev
 ## Build the real Lisbon map
 
 ```sh
+npm ci
+npm run build:lisbon
+npm run dev
+```
+
+`npm run build:lisbon` (`node scripts/build-lisbon-world.mjs`) builds the whole real Lisbon world from a clean checkout: it fetches OpenStreetMap over Overpass and the Copernicus GLO-30 DEM into `.cache/`, normalizes the world, captures the road-fidelity controls and sidecar, builds the 250 m chunks into `public/lisbon`, then runs the terrain, roadworks, cut-building, cut-street, tile-margin, transit, plaza, street-inventory, road-map compression and map-water passes in the required order. It prints a progress line per step, stops with a non-zero exit code on the first failure, and prints the elapsed time and output sizes at the end. Cached Overpass and DEM downloads are reused on later runs; delete `.cache/` or pass `--refresh` to `tools/osm/cli.mjs world` to fetch fresh data. Public Overpass hosts require a descriptive `User-Agent` and can return 502/504 at capacity, so the fetch tries several endpoints with retry and fallback.
+
+The equivalent manual steps, in order:
+
+```sh
 node tools/osm/cli.mjs world --out .cache/lisbon/normalized-world.json
 node tools/osm/road-fidelity-capture-cli.mjs
 node tools/osm/road-fidelity-cli.mjs \
@@ -17,21 +27,22 @@ node tools/osm/road-fidelity-cli.mjs \
   --input .cache/osm/supplemental/controls.json \
   --out .cache/lisbon/road-fidelity.json
 node tools/chunks/run.mjs --input .cache/lisbon/normalized-world.json --bridge-clearance 0 --output public/lisbon
+node scripts/compress-lisbon-map.mjs \
+  public/lisbon/road-graph.json \
+  .cache/lisbon/normalized-world.json \
+  .cache/lisbon/road-fidelity.json   # writes road-metadata.json, needed by roadworks and cut-streets
 node scripts/build-lisbon-bare-earth.mjs   # GLO-30 surface → bare-earth estimate; --restore undoes it
+node scripts/build-lisbon-roadworks.mjs    # grades ground to roads; writes roadworks.bin for cut-streets
 node scripts/build-lisbon-cut-buildings.mjs   # whole outlines of buildings cut by tile lines
-node scripts/build-lisbon-cut-streets.mjs   # street pieces for junctions on tile lines
+node scripts/build-lisbon-cut-streets.mjs   # street pieces for junctions on tile lines; needs roadworks.bin
 node scripts/build-lisbon-tile-margins.mjs   # what stands just outside each tile, for the ground colour
 node scripts/build-lisbon-transit.mjs
 node scripts/build-lisbon-plaza.mjs
 node scripts/build-lisbon-street-inventory.mjs
-node scripts/compress-lisbon-map.mjs \
-  public/lisbon/road-graph.json \
-  .cache/lisbon/normalized-world.json \
-  .cache/lisbon/road-fidelity.json
-npm run dev
+node tools/chunks/map-water.mjs   # refresh the river drawn on the road map
 ```
 
-Open `http://localhost:5173/?world=lisbon`. Run `npm run smoke -- --lisbon` to start a separate test server, or point the smoke test at a running local preview via `LISBOA_SMOKE_ORIGIN=http://127.0.0.1:5173`. Generated files under `public/lisbon` are local data products. After rebuilding them, run `node tools/chunks/map-water.mjs` to refresh the river drawn on the road map. The map uses OpenStreetMap roads and footprints and Copernicus GLO-30 elevation. The facades, roof finishes, sky and river shading are original procedural previews. See [geodata sources and terms](tools/osm/README.md).
+Open `http://localhost:5173/?world=lisbon`. Run `npm run smoke -- --lisbon` to start a separate test server, or point the smoke test at a running local preview via `LISBOA_SMOKE_ORIGIN=http://127.0.0.1:5173`. Generated files under `public/lisbon` are local data products. The map uses OpenStreetMap roads and footprints and Copernicus GLO-30 elevation. The facades, roof finishes, sky and river shading are original procedural previews. See [geodata sources and terms](tools/osm/README.md).
 
 Open `http://localhost:5173/?world=lisbon&spot=bica` to start at Largo do Calhariz. Press F beside the funicular to board and F at the next open stop to get off. The simulated ride uses the mapped outdoor track to the lower station portal and samples city terrain for height. `npm run smoke -- --bica` exercises boarding, the ride and arrival at the lower stop. [OpenStreetMap track](https://www.openstreetmap.org/way/1378977865)
 

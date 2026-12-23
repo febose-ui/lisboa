@@ -13,6 +13,7 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "build:lisbon": "node scripts/build-lisbon-world.mjs",
     "chunks:build": "node tools/chunks/run.mjs --output public/world",
     "test:e2e": "playwright test -c tests/e2e/playwright.config.ts",
     "perf:budget": "node tools/perf/budget.mjs",
