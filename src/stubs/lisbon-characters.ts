@@ -509,6 +509,7 @@ export function createCharacterSystem(options: CharacterSystemOptions): Characte
   const panel = document.createElement("div");
   panel.className = "character-wheel-panel";
   panel.hidden = true;
+  panel.tabIndex = -1;
   panel.setAttribute("role", "dialog");
   panel.setAttribute("aria-modal", "true");
   const wheelTitle = document.createElement("h2");
@@ -570,6 +571,7 @@ export function createCharacterSystem(options: CharacterSystemOptions): Characte
   let wheelOpen = false;
   let wheelIndex = 0;
   let pausedByWheel = false;
+  let previousFocus: HTMLElement | null = null;
   let tabHeld = false;
   let tabDownAt = 0;
   let nextPublish = 0;
@@ -645,6 +647,12 @@ export function createCharacterSystem(options: CharacterSystemOptions): Characte
     return undefined;
   }
 
+  function focusWheelSlot(index: number): void {
+    const id = CHARACTER_IDS[index];
+    const slot = id ? slotButtons.get(id) : undefined;
+    (slot ?? panel).focus({ preventScroll: true });
+  }
+
   function openWheel(): boolean {
     if (wheelOpen) return true;
     if (game.dataset.state !== "ready") return false;
@@ -659,6 +667,7 @@ export function createCharacterSystem(options: CharacterSystemOptions): Characte
       return false;
     }
     wheelOpen = true;
+    previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     wheelIndex = CHARACTER_IDS.indexOf(roster.activeId);
     wheel.hidden = false;
     panel.hidden = false;
@@ -666,6 +675,7 @@ export function createCharacterSystem(options: CharacterSystemOptions): Characte
     pausedByWheel = !options.isPaused();
     if (pausedByWheel) options.setPaused(true);
     renderWheel();
+    focusWheelSlot(wheelIndex);
     return true;
   }
 
@@ -679,6 +689,9 @@ export function createCharacterSystem(options: CharacterSystemOptions): Characte
       options.setPaused(false);
       pausedByWheel = false;
     }
+    const focus = previousFocus;
+    previousFocus = null;
+    if (focus?.isConnected) focus.focus({ preventScroll: true });
     if (apply) {
       const target = CHARACTER_IDS[wheelIndex]!;
       if (target !== roster.activeId) switchTo(target);
@@ -892,7 +905,26 @@ export function createCharacterSystem(options: CharacterSystemOptions): Characte
     if (event.target instanceof Element && event.target.closest("input, select, textarea")) return;
     if (event.code === "Tab") {
       event.preventDefault();
-      if (event.repeat || wheelOpen) return;
+      if (event.repeat) return;
+      if (wheelOpen) {
+        const items = CHARACTER_IDS.map((id) => slotButtons.get(id)).filter(
+          (slot): slot is HTMLButtonElement => Boolean(slot),
+        );
+        if (items.length === 0) {
+          panel.focus({ preventScroll: true });
+          return;
+        }
+        const current = items.indexOf(document.activeElement as HTMLButtonElement);
+        const next = event.shiftKey
+          ? current <= 0
+            ? items.length - 1
+            : current - 1
+          : current === -1 || current >= items.length - 1
+            ? 0
+            : current + 1;
+        items[next]!.focus({ preventScroll: true });
+        return;
+      }
       if (options.isPaused() || options.isUiOpen()) return;
       if (openWheel()) {
         tabDownAt = performance.now();
@@ -911,12 +943,14 @@ export function createCharacterSystem(options: CharacterSystemOptions): Characte
       event.preventDefault();
       wheelIndex = (wheelIndex - 1 + CHARACTER_IDS.length) % CHARACTER_IDS.length;
       renderWheel();
+      focusWheelSlot(wheelIndex);
       return;
     }
     if (event.code === "ArrowRight" || event.code === "KeyD") {
       event.preventDefault();
       wheelIndex = (wheelIndex + 1) % CHARACTER_IDS.length;
       renderWheel();
+      focusWheelSlot(wheelIndex);
       return;
     }
     if (event.code === "Digit1" || event.code === "Digit2" || event.code === "Digit3") {

@@ -325,3 +325,41 @@ test.describe("MapUi fixture dialogs", () => {
     expect(errors, errors.join("\n")).toEqual([]);
   });
 });
+
+test.describe("character wheel focus", () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+
+  test("moves focus into the wheel, traps Tab and restores focus on close", async ({ page }) => {
+    const errors = watchErrors(page);
+    await bootGame(page, "/?world=fixture");
+    await dismissOnboarding(page);
+    const activeCharacter = () =>
+      page.evaluate(
+        () => (document.activeElement as HTMLElement | null)?.dataset.character ?? null,
+      );
+    const trigger = page.locator("#character-switch");
+    await trigger.focus();
+    await page.keyboard.press("Enter");
+    const wheel = page.locator("#character-wheel");
+    await expect(wheel).toBeVisible();
+    await expect.poll(activeCharacter).toBe("rui");
+
+    await page.keyboard.press("Tab");
+    expect(await activeCharacter()).toBe("amelia");
+    await page.keyboard.press("Tab");
+    expect(await activeCharacter()).toBe("ines");
+    await page.keyboard.press("Tab");
+    expect(await activeCharacter()).toBe("rui");
+    await page.keyboard.press("Shift+Tab");
+    expect(await activeCharacter()).toBe("ines");
+    await page.keyboard.press("ArrowRight");
+    expect(await activeCharacter()).toBe("rui");
+    await page.keyboard.press("ArrowLeft");
+    expect(await activeCharacter()).toBe("ines");
+
+    await page.keyboard.press("Escape");
+    await expect(wheel).toBeHidden();
+    await expect(trigger).toBeFocused();
+    expect(errors, errors.join("\n")).toEqual([]);
+  });
+});
