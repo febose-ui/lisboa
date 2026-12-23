@@ -82,11 +82,23 @@ export function createLisbonMissions(scene: Scene, events: EventBus, terrain: Te
   let lastStatus = "";
   let resultSeconds = 0;
   let canPhotograph = false;
-  start.addEventListener("click", () => {
-    if (!system.startById(menu.value)) return;
+  let pursuitSeconds = 0;
+  const pursuitHoldSeconds = 45;
+  const escapeActive = () =>
+    system.activeMission?.objectives.some(({ type }) => type === "escape") ?? false;
+  const pursuitOver = () => escapeActive() && pursuitSeconds >= pursuitHoldSeconds;
+  const startMission = (missionId: string) => {
+    if (!system.startById(missionId)) return false;
+    pursuitSeconds = 0;
+    // An escape brief starts with the patrol already on the player.
+    if (escapeActive()) system.reportCrime("standard");
     notice = "";
     // The objective card sits under this panel.
     if (panel instanceof HTMLDetailsElement) panel.open = false;
+    return true;
+  };
+  start.addEventListener("click", () => {
+    startMission(menu.value);
   });
   abandon.addEventListener("click", () => {
     if (system.fail()) notice = "Mission abandoned";
@@ -104,6 +116,7 @@ export function createLisbonMissions(scene: Scene, events: EventBus, terrain: Te
       const save = localStorage.getItem(storageKey);
       if (save && system.load(save).ok) {
         notice = "Mission loaded";
+        pursuitSeconds = 0;
         const id = system.snapshot.missionId;
         if (id) menu.value = id;
         describe();
@@ -113,6 +126,14 @@ export function createLisbonMissions(scene: Scene, events: EventBus, terrain: Te
     }
   });
   return {
+    /** Current mission, timer, money and wanted state, for QA. */
+    get snapshot() {
+      return system.snapshot;
+    },
+    /** Starts a brief by id; an escape brief raises the wanted level. */
+    start(missionId: string) {
+      return missions.some(({ id }) => id === missionId) && startMission(missionId);
+    },
     /** Stars from 0 to 5, and whether the police have lost the player. */
     get wanted() {
       const { level, evading } = system.snapshot.wanted;
@@ -120,9 +141,12 @@ export function createLisbonMissions(scene: Scene, events: EventBus, terrain: Te
     },
     /** Heat to add, where 0.2 is one star. */
     crime(heat: number) {
+      // Escape briefs keep their opening wanted level; scrapes do not add stars.
+      if (escapeActive()) return;
       system.reportCrime(heat);
     },
     spotted() {
+      if (pursuitOver()) return;
       system.spotted();
     },
     /** Ends the chase and returns the fine that was paid. */
@@ -143,6 +167,10 @@ export function createLisbonMissions(scene: Scene, events: EventBus, terrain: Te
     },
     step(delta: number, position: Vec3) {
       system.step(delta);
+      // The patrol keeps the heat on through the opening pursuit, then the
+      // normal cool-off lets a clean escape shake them.
+      if (escapeActive() && !pursuitOver()) system.spotted();
+      if (system.activeMission) pursuitSeconds += delta;
       system.updatePosition(position);
       const { mission, missionId, objective, objectiveRemainingSeconds, moneyEur } =
         system.snapshot;
@@ -175,14 +203,15 @@ export function createLisbonMissions(scene: Scene, events: EventBus, terrain: Te
       pointer.visible = beacon.visible = false;
       if (objective) {
         const { x, z } = objective.position;
-        const y = terrain.getHeightAt(x, z);
+        const y = terrain.getHeightAt(x, z) ?? 0;
         const metres = Math.round(Math.hypot(x - position.x, z - position.z));
-        beacon.visible = y !== undefined;
+        // The beam marks a distant objective even before its ground tile streams in.
+        beacon.visible = true;
         // Up close the light would fill the view, so only the arrow stays, out of the way.
         beacon.material.opacity = 0.17 * Math.min(1, Math.max(0, (metres - 5) / 20));
         pointer.visible = beacon.visible && metres > 5;
-        beacon.position.set(x, y ?? 0, z);
-        pointer.position.set(x, (y ?? 0) + 3 + 0.35 * Math.sin(performance.now() / 420), z);
+        beacon.position.set(x, y, z);
+        pointer.position.set(x, y + 3 + 0.35 * Math.sin(performance.now() / 420), z);
         text = `${objective.label.en} · ${metres} m`;
         if (objectiveRemainingSeconds !== null)
           text += ` · ${Math.ceil(objectiveRemainingSeconds)} s`;

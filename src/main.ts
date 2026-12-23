@@ -749,6 +749,7 @@ async function boot() {
         speed: number;
         offset: number;
         index: number;
+        reverse?: boolean;
         held?: boolean;
         heldSince?: number;
         overtakeUntil?: number;
@@ -774,6 +775,19 @@ async function boot() {
       }
     }
     pilot.index = best;
+    // Slow for the sharpest bend in the next 40 m.
+    let bend = 0;
+    let along = 0;
+    for (let j = best + 1; j < path.length - 1 && along < 40; j++) {
+      const ax = path[j]!.x - path[j - 1]!.x;
+      const az = path[j]!.z - path[j - 1]!.z;
+      const bx = path[j + 1]!.x - path[j]!.x;
+      const bz = path[j + 1]!.z - path[j]!.z;
+      along += Math.hypot(ax, az);
+      if (Math.hypot(bx, bz) < 0.5) continue;
+      bend = Math.max(bend, Math.abs(Math.atan2(ax * bz - az * bx, ax * bx + az * bz)));
+    }
+    const now = performance.now();
     // Short enough not to cut the Baixa's tight corners through a building.
     const lookahead = Math.min(18, 5 + Math.abs(state.speedMps) * 0.55);
     let travelled = 0;
@@ -788,7 +802,6 @@ async function boot() {
     const b = path[i]!;
     const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
     // Stuck behind a stopped car for 4 s: pull out to the left for 6 s.
-    const now = performance.now();
     if (pilot.held) pilot.heldSince ??= now;
     else pilot.heldSince = undefined;
     if (pilot.heldSince !== undefined && now - pilot.heldSince > 4000) {
@@ -803,34 +816,40 @@ async function boot() {
       x: target.x + (-(b.z - a.z) / l) * offset,
       z: target.z + ((b.x - a.x) / l) * offset,
     };
-    const desired = Math.atan2(-(goal.x - p.x), -(goal.z - p.z));
+    const desired = pilot.reverse
+      ? Math.atan2(goal.x - p.x, goal.z - p.z)
+      : Math.atan2(-(goal.x - p.x), -(goal.z - p.z));
     let diff = desired - state.heading;
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
+    const steering = Math.max(-1, Math.min(1, (pilot.reverse ? diff : -diff) * 2.4));
     const done = best >= path.length - 2;
     const speed = Math.abs(state.speedMps);
-    // Slow for the sharpest bend in the next 40 m.
-    let bend = 0;
-    let along = 0;
-    for (let j = best + 1; j < path.length - 1 && along < 40; j++) {
-      const ax = path[j]!.x - path[j - 1]!.x;
-      const az = path[j]!.z - path[j - 1]!.z;
-      const bx = path[j + 1]!.x - path[j]!.x;
-      const bz = path[j + 1]!.z - path[j]!.z;
-      along += Math.hypot(ax, az);
-      if (Math.hypot(bx, bz) < 0.5) continue;
-      bend = Math.max(bend, Math.abs(Math.atan2(ax * bz - az * bx, ax * bx + az * bz)));
-    }
     let limit = pilot.speed * (1 - Math.min(0.7, bend / 1.2));
+    if (pilot.reverse) {
+      limit = Math.min(limit, 5);
+      const signed = state.speedMps;
+      const throttle = done
+        ? signed < -0.6
+          ? 1
+          : 0
+        : signed > -limit + 0.5
+          ? -1
+          : signed < -limit - 1.5
+            ? 1
+            : 0;
+      return { steer: steering, throttle, brake: false };
+    }
     // Brake for anything in our lane ahead: traffic, parked cars, trams.
     const fx = -Math.sin(state.heading);
     const fz = -Math.cos(state.heading);
-    const reach = 7 + speed * 1.6;
+    const reach = 7 + Math.max(speed, pilot.speed * 0.5) * 1.6;
     const others = [
       ...[...(motorPool?.values() ?? [])]
         .filter((car) => car !== motor && !(overtaking && Math.abs(car.state.speedMps) < 0.5))
         .map((car) => car.state.position),
       ...(transit?.obstacles() ?? []),
+      ...(crowd?.people() ?? []),
     ];
     if (overtaking) limit = Math.min(limit, 5);
     for (const o of others) {
@@ -844,10 +863,10 @@ async function boot() {
         limit = Math.min(limit, brake);
       }
     }
-    pilot.held = limit < 0.5;
+    pilot.held = limit < 1;
     const slow = done || speed > limit + 1.5;
     return {
-      steer: Math.max(-1, Math.min(1, -diff * 2.4)),
+      steer: steering,
       // S brakes while rolling; at a standstill, no pedal lets hill hold keep it.
       throttle: slow ? (speed > 0.5 ? -1 : 0) : speed < limit ? 1 : 0,
       brake: false,
@@ -1640,8 +1659,9 @@ async function boot() {
         cameraOverride = { eye, look };
       },
       /** Drives the player's car along `path` (game X/Z) at `speed` m/s, `offset` m right of it. */
-      autopilot(path: { x: number; z: number }[] | null, speed = 15, offset = 0) {
-        autopilot = path && path.length > 1 ? { path, speed, offset, index: 0 } : undefined;
+      autopilot(path: { x: number; z: number }[] | null, speed = 15, offset = 0, reverse = false) {
+        autopilot =
+          path && path.length > 1 ? { path, speed, offset, index: 0, reverse } : undefined;
       },
       get autopilotIndex() {
         return autopilot?.index ?? -1;
