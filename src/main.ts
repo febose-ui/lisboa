@@ -4,6 +4,8 @@ import { fixtureSweep } from "./gameplay/leash-fixture";
 import { Leash, radius, reach } from "./gameplay/leash";
 import { createRiverRescue, createShoreline } from "./gameplay/shoreline";
 import { createLeashView } from "./gameplay/leash-view";
+import { blocksFastTravel } from "./gameplay/wanted";
+import { createPedestrianHitDetector } from "./ai/police";
 import { Group, SpotLight, Vector3 } from "three";
 import type { PlayerInput, Vec3, Vehicle, VehicleType } from "./contracts";
 import { createShaderWarmup } from "./stubs/shader-warmup";
@@ -33,7 +35,7 @@ const DOOR_REACH = 2.4;
 /** Nobody climbs into a car going faster than this. */
 const BOARDING_MPS = 4;
 /** Added to the wanted level; 0.2 is one star. */
-const CRIME = { theft: 0.2, policeTheft: 0.4, ram: 0.07, policeRam: 0.2 };
+const CRIME = { theft: 0.2, policeTheft: 0.4, ram: 0.07, policeRam: 0.2, pedestrian: 0.45 };
 /** A change of speed this sudden, in m/s, is a crash and not the brakes. */
 const CRASH_MPS = 2.2;
 const CAR_NAMES: Readonly<Record<VehicleType, string>> = {
@@ -314,6 +316,13 @@ async function boot() {
     if (Math.hypot(position.x - p.x, position.z - p.z) < 30)
       flash("Tlim-tlim! The 28E wants its track back");
   });
+  const clearLine = (from: Vec3, to: Vec3) => {
+    const ray = { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z };
+    const length = Math.hypot(ray.x, ray.y, ray.z);
+    if (length < 0.1) return true;
+    const direction = { x: ray.x / length, y: ray.y / length, z: ray.z / length };
+    return contacts?.obstacleProbe(from, direction, length) === undefined;
+  };
   const [traffic, missions] = await Promise.all([
     motorPool &&
       streetCars?.createLisbonTraffic(
@@ -327,13 +336,7 @@ async function boot() {
         world?.roadMetadata.mappedWidths,
         world?.signalControl,
         streetCars.createSightline(camera, contacts?.obstacleProbe),
-        (from, to) => {
-          const ray = { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z };
-          const length = Math.hypot(ray.x, ray.y, ray.z);
-          if (length < 0.1) return true;
-          const direction = { x: ray.x / length, y: ray.y / length, z: ray.z / length };
-          return contacts?.obstacleProbe(from, direction, length) === undefined;
-        },
+        clearLine,
         () => transit?.trafficObstacles() ?? [],
       ),
     real
@@ -342,6 +345,14 @@ async function boot() {
         )
       : undefined,
   ]);
+  const police = real
+    ? (await import("./stubs/lisbon-police")).createLisbonPolice(scene, {
+        terrain,
+        clearLine,
+        shadows: !software,
+      })
+    : undefined;
+  const pedestrianHits = createPedestrianHitDetector();
 
   game.prepend(renderer.domElement);
   const postModule = real ? await import("./stubs/lisbon-post") : undefined;
@@ -580,7 +591,7 @@ async function boot() {
       flash(`Get off ${ride ? "at the next stop" : "Bica"} before travelling`);
       return;
     }
-    if (missions?.wanted.level) {
+    if (missions && blocksFastTravel(missions.wanted)) {
       flash("Lose the police before travelling");
       return;
     }
@@ -1061,6 +1072,16 @@ async function boot() {
         if (motor && streetCars) blocking.push(...streetCars.carObstacles(motor));
         if (walking) blocking.push({ position: player.state.position, radiusM: 0.4 });
         for (const person of people) blocking.push(person);
+        const chaseTarget = wantedLevel
+          ? {
+              units: Math.min(4, wantedLevel),
+              target: {
+                position: driving ? vehicle.state.position : player.state.position,
+                velocity: driving ? vehicle.state.velocity : player.state.velocity,
+                onFoot: !driving,
+              },
+            }
+          : undefined;
         traffic.step(
           step,
           driving
@@ -1071,20 +1092,28 @@ async function boot() {
                 ? ride.position
                 : player.state.position,
           blocking,
-          wantedLevel
-            ? {
-                units: Math.min(4, wantedLevel),
-                target: {
-                  position: driving ? vehicle.state.position : player.state.position,
-                  velocity: driving ? vehicle.state.velocity : player.state.velocity,
-                  onFoot: !driving,
-                },
-              }
-            : undefined,
+          chaseTarget,
         );
+        if (police) police.update(step, traffic.pursuit, wantedLevel, chaseTarget?.target);
       }
       const speedBefore = vehicle.state.speedMps;
       if (motor) physics.step();
+      if (driving && motor && missions && people.length) {
+        const hits = pedestrianHits.scan(
+          {
+            position: motor.state.position,
+            heading: motor.state.heading,
+            halfExtents: motor.spec.halfExtents,
+          },
+          motor.state.speedMps,
+          people,
+          clock.state.elapsedSeconds,
+        );
+        if (hits.length) {
+          for (let index = 0; index < hits.length; index += 1) missions.crime(CRIME.pedestrian);
+          flash("Hit a pedestrian");
+        }
+      }
       crashPause -= step;
       const jolt = Math.abs(vehicle.state.speedMps - speedBefore);
       if (driving && jolt > CRASH_MPS && Math.abs(speedBefore) > 4 && crashPause <= 0) {
@@ -1249,12 +1278,18 @@ async function boot() {
     world?.updateSignals(clock.state.elapsedSeconds);
     const objective = missions ? missions.step(frameSeconds, p) : undefined;
     const pursuit = traffic?.pursuit;
-    if (pursuit && missions && wantedLevel) {
-      if (pursuit.sighted) missions.spotted();
-      if (pursuit.arrest >= 1 && !ridingBica) arrest();
+    const policeState = police?.state;
+    if (missions && wantedLevel && (pursuit || policeState)) {
+      if ((pursuit?.sighted ?? false) || (policeState?.sighted ?? false)) missions.spotted();
+      const arrestProgress = policeState?.officers.length
+        ? policeState.arrest
+        : (pursuit?.arrest ?? 0);
+      if (arrestProgress >= 1 && !ridingBica) arrest();
     }
+    const sirenUnits = [...(pursuit?.units ?? []), ...(policeState?.officers ?? [])];
+    const sirenLevel = pursuitSirenLevel(p, wantedLevel, sirenUnits);
     if (audio) {
-      audio.siren(pursuitSirenLevel(p, wantedLevel, pursuit?.units ?? []));
+      audio.siren(sirenLevel);
     }
     streetMap?.(
       now,
@@ -1264,7 +1299,7 @@ async function boot() {
       objective,
       roadMap?.route,
       !!roadMap?.northUp,
-      wantedLevel ? pursuit?.units.map(({ position }) => position) : undefined,
+      wantedLevel ? sirenUnits.map(({ position }) => position) : undefined,
     );
     bica?.step(frameSeconds, p);
     const bicaState = bica?.state;
@@ -1447,6 +1482,11 @@ async function boot() {
     }
     if (missions) publish("wanted", String(missions.wanted.level));
     if (pursuit) publish("police", String(pursuit.units.length));
+    if (policeState) {
+      publish("officers", String(policeState.officers.length));
+      publish("officerArrest", policeState.arrest.toFixed(2));
+    }
+    publish("siren", sirenLevel.toFixed(2));
     if (motor) publish("car", `${motor.state.id} ${motor.spec.type}`);
     if (roadTraffic) {
       publish("traffic", String(roadTraffic.population));
@@ -1499,6 +1539,7 @@ async function boot() {
       scene,
       renderer,
       traffic,
+      police,
       player,
       missions,
       /** Streams the destination, then places the player (and car when driving). */

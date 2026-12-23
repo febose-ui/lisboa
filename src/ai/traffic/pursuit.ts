@@ -27,7 +27,13 @@ export interface PursuitOptions {
 }
 
 export interface PursuitState {
-  readonly units: readonly { readonly id: string; readonly position: Vec3 }[];
+  readonly units: readonly {
+    readonly id: string;
+    readonly position: Vec3;
+    readonly heading: number;
+    readonly speedMps: number;
+    readonly sees: boolean;
+  }[];
   /** A unit can see the target. */
   readonly sighted: boolean;
   /** 0 to 1; at 1 the target is caught. */
@@ -462,9 +468,12 @@ export function createPursuit(options: PursuitOptions): PursuitSystem {
 
   function snapshot(): PursuitState {
     return {
-      units: [...units.values()].map(({ id, vehicle }) => ({
+      units: [...units.values()].map(({ id, vehicle, sees: inView }) => ({
         id,
         position: vehicle.state.position,
+        heading: vehicle.state.heading,
+        speedMps: vehicle.state.speedMps,
+        sees: inView,
       })),
       sighted,
       arrest,
