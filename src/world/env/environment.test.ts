@@ -220,6 +220,15 @@ describe("TagusEnvironment", () => {
     expect(run()).toEqual(run());
   });
 
+  it("selects the software sky and water shaders when asked", () => {
+    const env = new TagusEnvironment(scene, { shoreField: false, rain: false, software: true });
+    expect(env.sky.material.userData.software).toBe(true);
+    expect(env.waterMaterial.userData.software).toBe(true);
+    expect(env.sky.material.fragmentShader).not.toContain("lisboaFbm");
+    expect(env.waterMaterial.fragmentShader).not.toContain("lisboaValueNoise");
+    env.dispose();
+  });
+
   it("restores the scene and stops responding after disposal", () => {
     const fixture = loadEnvironmentFixture("seam-channel");
     const baseline = scene.children.length;

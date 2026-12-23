@@ -2,9 +2,11 @@ import { createSignalControl } from "./lisbon-signal-control";
 import { createBuildingMassingMaterial } from "../world/buildings";
 import { createFrontages, type Front } from "./lisbon-frontages";
 import {
+  DoubleSide,
   Group,
   HemisphereLight,
   Mesh,
+  MeshLambertMaterial,
   type BufferGeometry,
   type Material,
   type Object3D,
@@ -14,9 +16,16 @@ import {
 import type { BoundsXZ, ChunkId, Vec2, WorldChunk } from "../contracts";
 import type { ChunkBuildingsStats, NameBoard, RoofItem } from "../world/buildings";
 import { TagusEnvironment } from "../world/env";
-import { installStreamHaze, type StreamHaze } from "../world/env/stream-haze";
+import { installStreamHaze } from "../world/env/stream-haze";
 import { buildRoadMeshes, type RoadMeshes } from "../world/roads";
-import { createChunkStreamer, createFetchChunkLoader, loadChunkManifest } from "../world/streaming";
+import {
+  HARDWARE_HAZE,
+  SOFTWARE_HAZE,
+  createChunkStreamer,
+  createFetchChunkLoader,
+  loadChunkManifest,
+  streamingBudget,
+} from "../world/streaming";
 import { createTerrainSampler, createTerrainSplatMaterial } from "../world/terrain";
 import { createLisbonBuildingMaterial } from "./lisbon-style";
 import type { createStreetPhysics } from "./lisbon-motion";
@@ -30,8 +39,37 @@ import { loadCutStreets } from "./lisbon-cut-streets";
 import { createTileBuilder } from "./tile-builder";
 import { createTileTurns } from "./tile-turns";
 
-const HARDWARE_HAZE: StreamHaze = { start: 620, end: 900 };
-const SOFTWARE_HAZE: StreamHaze = { start: 460, end: 640 };
+function createSoftwareBuildingMaterial() {
+  const material = new MeshLambertMaterial({ vertexColors: true });
+  material.name = "lisbon:painted-masonry-software";
+  return material;
+}
+
+/** Swaps the road street shader for flat vertex-coloured Lambert on software renderers. */
+function softenRoadMaterials(roads: RoadMeshes) {
+  for (const child of roads.group.children) {
+    if (!(child instanceof Mesh) || Array.isArray(child.material)) continue;
+    const source = child.material;
+    const name = source.name;
+    let replacement: MeshLambertMaterial | undefined;
+    if (name === "road-surface") replacement = new MeshLambertMaterial({ vertexColors: true });
+    else if (name === "road-markings")
+      replacement = new MeshLambertMaterial({
+        color: 0xf2efe2,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      });
+    else if (name === "road-kerbs")
+      replacement = new MeshLambertMaterial({ color: 0x9c988f, side: DoubleSide });
+    else if (name === "roundabout-islands")
+      replacement = new MeshLambertMaterial({ color: 0x43583b });
+    if (!replacement) continue;
+    replacement.name = `${name}-software`;
+    child.material = replacement;
+    source.dispose();
+  }
+}
 
 /** Nothing in a tile moves, so its matrices are worked out once. */
 function freeze(root: Object3D) {
@@ -56,6 +94,7 @@ export async function createStreamedScene(
   renderer: WebGLRenderer,
   real = false,
   physics?: ReturnType<typeof createStreetPhysics>,
+  software = false,
 ) {
   const manifestUrl = `${import.meta.env.BASE_URL}${real ? "lisbon" : "world"}/manifest.json`;
   const manifest = await loadChunkManifest(manifestUrl);
@@ -117,6 +156,7 @@ export async function createStreamedScene(
     await tileTurns.wait(signal);
     return chunk;
   }
+  const hardwareShadows = !software && renderer.shadowMap.enabled;
   const streamer = createChunkStreamer({
     manifest,
     loader: real
@@ -133,20 +173,12 @@ export async function createStreamedScene(
           return prepareTile(chunk, signal);
         }
       : async (entry, lod, signal) => prepareTile(await loadChunk(entry, lod, signal), signal),
-    concurrency: 4,
+    concurrency: real && !hardwareShadows ? 2 : 4,
     // Hardware GPUs stream farther so the skyline reads across the valley.
     // Software rasterizers keep the smaller streaming budget.
-    ...(real
-      ? renderer.shadowMap.enabled
-        ? { viewDistance: HARDWARE_HAZE.end + 20, unloadDistance: 1180, lod0Distance: 340 }
-        : { viewDistance: SOFTWARE_HAZE.end + 20, unloadDistance: 900, lod0Distance: 320 }
-      : {}),
+    ...(streamingBudget(real, hardwareShadows) ?? {}),
   });
-  if (real) installStreamHaze(renderer.shadowMap.enabled ? HARDWARE_HAZE : SOFTWARE_HAZE);
-  const hardwareShadows = renderer.shadowMap.enabled;
-  // Keep the software streaming radius small, but cache a low-resolution
-  // sun map for static architecture between tile and time changes.
-  if (real) renderer.shadowMap.enabled = true;
+  if (real) installStreamHaze(hardwareShadows ? HARDWARE_HAZE : SOFTWARE_HAZE);
   const terrain = createTerrainSampler(streamer.loaded);
   const details = real
     ? createLisbonDetails(scene, terrain, streamer, !!streetInventory)
@@ -155,6 +187,7 @@ export async function createStreamedScene(
     real
       ? {
           pracaPaving: !!pracaPaving,
+          software,
           palette: {
             asphalt: "#3e4042",
             calcada: "#c3b8a3",
@@ -165,7 +198,8 @@ export async function createStreamedScene(
         }
       : {},
   );
-  const buildingStyle = real ? createLisbonBuildingMaterial() : undefined;
+  const buildingStyle = real && !software ? createLisbonBuildingMaterial() : undefined;
+  const night = buildingStyle?.night ?? { value: 0 };
   // Night fill: moonlit sky above, warm sodium bounce from lamps and windows below.
   const streetGlow = real ? new HemisphereLight("#4a5c86", "#d98a4c", 0) : undefined;
   if (streetGlow) {
@@ -173,14 +207,18 @@ export async function createStreamedScene(
     scene.add(streetGlow);
   }
   const updateFronts = buildingStyle && createFrontages(scene, buildingStyle.night);
-  const buildingMaterial = buildingStyle?.material ?? createBuildingMassingMaterial();
+  const buildingMaterial =
+    buildingStyle?.material ??
+    (real ? createSoftwareBuildingMaterial() : createBuildingMassingMaterial());
   const environment = real
     ? new TagusEnvironment(scene, {
         renderer,
-        shadows: renderer.shadowMap.enabled,
+        shadows: hardwareShadows,
         skyRadius: 1450,
         utcOffsetHours: 1,
-        shoreField: { cellSize: 10 },
+        shoreField: software ? false : { cellSize: 10 },
+        rain: software ? false : undefined,
+        software,
         minimumFogDensity: hardwareShadows ? 0.00125 : 0.0018,
       })
     : undefined;
@@ -240,7 +278,7 @@ export async function createStreamedScene(
 
   function buildRoads(chunk: WorldChunk): RoadMeshes {
     const near = !real || chunk.lod === 0;
-    return buildRoadMeshes(chunk, {
+    const roads = buildRoadMeshes(chunk, {
       terrain,
       augustaPaving: real,
       markings: near,
@@ -253,6 +291,8 @@ export async function createStreamedScene(
       sampleStep: near ? 5 : 10,
       beyond: cutStreets?.(chunk.id),
     });
+    if (software) softenRoadMaterials(roads);
+    return roads;
   }
 
   /** Tiles whose junctions reach onto ground that was still missing, and which ground. */
@@ -465,13 +505,12 @@ export async function createStreamedScene(
     updateBuildingLight(focus: Vec2, daylight: number, sunset = 0) {
       const id = resettle.shift();
       if (id) settleRoads(id);
-      if (!buildingStyle) return 0;
-      updateFronts?.(focus, revision, tiles);
-      buildingStyle.night.value = Math.max(0, 1 - daylight) ** 2;
+      if (buildingStyle) updateFronts?.(focus, revision, tiles);
+      night.value = Math.max(0, 1 - daylight) ** 2;
       if (streetGlow) {
         streetGlow.intensity = 1.1 * Math.max(0, 1 - daylight) ** 0.85 + 0.75 * sunset;
       }
-      return buildingStyle.night.value;
+      return night.value;
     },
     get revision() {
       return revision;

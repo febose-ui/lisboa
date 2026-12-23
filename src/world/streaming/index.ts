@@ -42,5 +42,13 @@ export type {
   BuiltRoadGraph,
   RoadGraphBuildOptions,
 } from "./roadGraph";
+export {
+  HARDWARE_HAZE,
+  HARDWARE_STREAMING,
+  SOFTWARE_HAZE,
+  SOFTWARE_STREAMING,
+  streamingBudget,
+} from "./budget";
+export type { StreamingBudget } from "./budget";
 export { createChunkStreamer, distanceToChunkCenter } from "./streamer";
 export type { ChunkStreamerOptions, StreamerDiagnostics, StreamingChunkStreamer } from "./streamer";

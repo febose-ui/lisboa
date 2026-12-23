@@ -61,6 +61,8 @@ export interface TagusEnvironmentOptions {
   readonly minimumFogDensity?: number;
   readonly rain?: boolean | { readonly drops?: number; readonly radius?: number };
   readonly palette?: Partial<WaterPalette>;
+  /** Software renderers use the gradient sky and flat-fresnel water shaders. */
+  readonly software?: boolean;
 }
 
 export interface EnvironmentState {
@@ -130,7 +132,7 @@ export class TagusEnvironment {
     this.fog = new THREE.FogExp2("#c6d7e4", 0.0002);
     scene.fog = this.fog;
 
-    this.sky = createSkyDome({ radius: options.skyRadius });
+    this.sky = createSkyDome({ radius: options.skyRadius, software: options.software });
     scene.add(this.sky.mesh);
 
     this.sunLight = new THREE.DirectionalLight("#fff3e2", 2.4);
@@ -158,7 +160,7 @@ export class TagusEnvironment {
     this.ambient.name = "lisbon-night-floor";
     scene.add(this.hemisphere, this.ambient);
 
-    const water = createWaterMaterial({ palette: options.palette });
+    const water = createWaterMaterial({ palette: options.palette, software: options.software });
     this.waterMaterial = water.material;
     this.waterUniforms = water.uniforms;
     this.waterUniforms.uShoreMax.value = 140;

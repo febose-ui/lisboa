@@ -239,38 +239,63 @@ export function createLisbonPost(
   initial: GraphicsQuality,
 ) {
   const size = renderer.getSize(new Vector2());
-  const depthTexture = new DepthTexture(1, 1, UnsignedIntType);
-  const target = new WebGLRenderTarget(Math.max(1, size.x), Math.max(1, size.y), {
-    type: HalfFloatType,
-    depthTexture,
-  });
-  const composer = new EffectComposer(renderer, target);
-  const ao = new SceneDepthAOPass(scene, camera as PerspectiveCamera, size.x, size.y, depthTexture);
-  ao.updateGtaoMaterial({
-    radius: 1.6,
-    distanceExponent: 1.4,
-    thickness: 2.5,
-    distanceFallOff: 0.6,
-    scale: 1.15,
-    samples: 12,
-  });
-  // The denoiser counts in occlusion pixels, which are two screen pixels wide.
-  ao.updatePdMaterial({ radius: 4 });
-  ao.blendIntensity = 0.85;
-  const bloom = new UnrealBloomPass(new Vector2(size.x, size.y), 0.22, 0.55, 0.88);
-  const grade = new ShaderPass(LisbonGradeShader);
-  composer.addPass(new RenderPass(scene, camera));
-  composer.addPass(ao);
-  composer.addPass(bloom);
-  composer.addPass(new OutputPass());
-  composer.addPass(grade);
-  composer.addPass(new SMAAPass());
-
   let quality = initial;
-  const apply = () => {
-    ao.enabled = quality === "cinematic";
+  let pipeline:
+    | {
+        composer: EffectComposer;
+        ao: SceneDepthAOPass;
+        bloom: UnrealBloomPass;
+        grade: ShaderPass;
+      }
+    | undefined;
+
+  const build = () => {
+    if (pipeline) return pipeline;
+    const depthTexture = new DepthTexture(1, 1, UnsignedIntType);
+    const target = new WebGLRenderTarget(Math.max(1, size.x), Math.max(1, size.y), {
+      type: HalfFloatType,
+      depthTexture,
+    });
+    const composer = new EffectComposer(renderer, target);
+    const ao = new SceneDepthAOPass(
+      scene,
+      camera as PerspectiveCamera,
+      size.x,
+      size.y,
+      depthTexture,
+    );
+    ao.updateGtaoMaterial({
+      radius: 1.6,
+      distanceExponent: 1.4,
+      thickness: 2.5,
+      distanceFallOff: 0.6,
+      scale: 1.15,
+      samples: 12,
+    });
+    // The denoiser counts in occlusion pixels, which are two screen pixels wide.
+    ao.updatePdMaterial({ radius: 4 });
+    ao.blendIntensity = 0.85;
+    const bloom = new UnrealBloomPass(new Vector2(size.x, size.y), 0.22, 0.55, 0.88);
+    const grade = new ShaderPass(LisbonGradeShader);
+    composer.addPass(new RenderPass(scene, camera));
+    composer.addPass(ao);
+    composer.addPass(bloom);
+    composer.addPass(new OutputPass());
+    composer.addPass(grade);
+    composer.addPass(new SMAAPass());
+    composer.setPixelRatio(renderer.getPixelRatio());
+    composer.setSize(size.x, size.y);
+    pipeline = { composer, ao, bloom, grade };
+    return pipeline;
   };
-  apply();
+
+  const apply = () => {
+    if (pipeline) pipeline.ao.enabled = quality === "cinematic";
+  };
+  if (quality !== "fast") {
+    build();
+    apply();
+  }
 
   return {
     get quality() {
@@ -278,15 +303,20 @@ export function createLisbonPost(
     },
     setQuality(next: GraphicsQuality) {
       quality = next;
-      apply();
+      if (quality !== "fast") {
+        build();
+        apply();
+      }
     },
     setSize(width: number, height: number) {
-      composer.setPixelRatio(renderer.getPixelRatio());
-      composer.setSize(width, height);
+      size.set(width, height);
+      if (!pipeline) return;
+      pipeline.composer.setPixelRatio(renderer.getPixelRatio());
+      pipeline.composer.setSize(width, height);
     },
     /** Where the scene itself is drawn; null is the canvas. */
     get sceneTarget() {
-      return quality === "fast" ? null : composer.readBuffer;
+      return quality === "fast" ? null : build().composer.readBuffer;
     },
     /** `night` is 0 in daylight and 1 at full night; it lifts the lamp and window bloom. */
     render(night: number, wetness = 0) {
@@ -294,15 +324,18 @@ export function createLisbonPost(
         renderer.render(scene, camera);
         return;
       }
+      const { composer, bloom, grade } = build();
       bloom.strength = 0.16 + 0.22 * night + 0.1 * wetness;
       bloom.threshold = 0.9 - 0.12 * night;
       grade.uniforms.saturation!.value = 1.01 - 0.1 * night - 0.12 * wetness;
       composer.render();
     },
     dispose() {
-      composer.dispose();
-      ao.dispose();
-      bloom.dispose();
+      if (!pipeline) return;
+      pipeline.composer.dispose();
+      pipeline.ao.dispose();
+      pipeline.bloom.dispose();
+      pipeline = undefined;
     },
   };
 }

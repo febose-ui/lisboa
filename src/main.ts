@@ -159,7 +159,7 @@ async function boot() {
   const world = streamed
     ? await (
         await import("./stubs/streamed-scene")
-      ).createStreamedScene(scene, renderer, real, contacts)
+      ).createStreamedScene(scene, renderer, real, contacts, software)
     : undefined;
   const streamer = world?.streamer ?? createChunkStreamer(events);
   const terrain = world?.terrain ?? streamer;
@@ -300,7 +300,7 @@ async function boot() {
   // The car the player drives, or drove last. Taking another one swaps all of these.
   let motor = motorPool?.spawn(vehicleOptions);
   let vehicle: Vehicle = motor ?? createFixtureVehicles(events).spawn(vehicleOptions);
-  if (real && motors) {
+  if (real && motors && !software) {
     const { createSkyReflection } = await import("./stubs/lisbon-reflections");
     motors.setVehicleEnvironment(createSkyReflection(renderer));
   }

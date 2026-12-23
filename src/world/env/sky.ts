@@ -267,6 +267,46 @@ const SKY_FRAGMENT = /* glsl */ `
   }
 `;
 
+const SKY_FRAGMENT_SOFTWARE = /* glsl */ `
+  ${SKY_GRADIENT_GLSL}
+
+  uniform vec3 uSkyZenith;
+  uniform vec3 uSkyHorizon;
+  uniform vec3 uSkyGround;
+  uniform vec3 uSunDirection;
+  uniform vec3 uSunTint;
+  uniform vec3 uSunColor;
+  uniform float uSunIntensity;
+  uniform float uDaylight;
+  uniform float uSunset;
+  uniform float uFogAmount;
+
+  varying vec3 vSkyDirection;
+
+  void main() {
+    vec3 direction = normalize(vSkyDirection);
+    float mu = max(dot(direction, uSunDirection), 0.0);
+    vec3 colour = lisboaSkyGradient(
+      direction,
+      uSunDirection,
+      uSkyZenith,
+      uSkyHorizon,
+      uSunTint,
+      uSunset
+    );
+    colour = mix(colour, uSkyGround, 1.0 - smoothstep(-0.13, -0.01, direction.y));
+    colour *= mix(vec3(1.0), vec3(0.56, 0.85, 1.14), uDaylight * smoothstep(0.0, 0.29, direction.y) * (1.0 - uFogAmount));
+    float disc = smoothstep(0.99986, 0.99994, mu);
+    float bloom = pow(mu, 900.0) * 0.35 + pow(mu, 90.0) * 0.08;
+    colour += uSunColor * (disc + bloom) * uSunIntensity * 1.15;
+    float haze = exp(-max(direction.y, 0.0) * 11.0);
+    colour = mix(colour, uSkyHorizon, haze * (0.2 + uFogAmount * 0.55));
+    gl_FragColor = vec4(colour, 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }
+`;
+
 export interface SkyUniforms {
   readonly [name: string]: THREE.IUniform;
   uSkyZenith: { value: THREE.Color };
@@ -290,6 +330,8 @@ export interface SkyDomeOptions {
   readonly radius?: number;
   readonly widthSegments?: number;
   readonly heightSegments?: number;
+  /** Software renderers keep the gradient, sun and haze without cloud noise. */
+  readonly software?: boolean;
 }
 
 export interface SkyDome {
@@ -324,17 +366,19 @@ export function createSkyDome(options: SkyDomeOptions = {}): SkyDome {
     uTime: { value: 0 },
     uFogAmount: { value: 0 },
   };
+  const software = options.software === true;
   const material = new THREE.ShaderMaterial({
     name: "lisboa-sky",
     uniforms,
     vertexShader: SKY_VERTEX,
-    fragmentShader: SKY_FRAGMENT,
+    fragmentShader: software ? SKY_FRAGMENT_SOFTWARE : SKY_FRAGMENT,
     side: THREE.BackSide,
     depthWrite: false,
     depthTest: false,
     fog: false,
     toneMapped: true,
   });
+  material.userData.software = software;
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = "lisboa-sky";
   mesh.frustumCulled = false;

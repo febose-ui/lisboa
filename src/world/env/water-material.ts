@@ -32,6 +32,8 @@ export interface WaterMaterialOptions {
   readonly shoreFalloff?: number;
   /** Total ripple height in metres. */
   readonly waveStrength?: number;
+  /** Software renderers keep the flat fresnel reflection and skip wave noise. */
+  readonly software?: boolean;
 }
 
 export interface WaterUniforms {
@@ -237,6 +239,58 @@ const WATER_FRAGMENT = /* glsl */ `
   }
 `;
 
+const WATER_FRAGMENT_SOFTWARE = /* glsl */ `
+  ${SKY_GRADIENT_GLSL}
+
+  uniform vec3 uSkyZenith;
+  uniform vec3 uSkyHorizon;
+  uniform vec3 uSkyTint;
+  uniform float uSkyGlow;
+  uniform vec3 uSunDirection;
+  uniform vec3 uSunColor;
+  uniform float uSunIntensity;
+  uniform vec3 uDeepColor;
+  uniform vec3 uShallowColor;
+  uniform vec3 uFogColor;
+  uniform float uFogDensity;
+  uniform float uDaylight;
+  uniform float uSpecularPower;
+  uniform float uAerialPerspective;
+  uniform vec2 uStreamHaze;
+
+  varying vec3 vWaterWorld;
+  varying vec2 vWaterPlan;
+  varying vec3 vWaterView;
+
+  void main() {
+    vec3 view = normalize(vWaterView);
+    vec3 normal = vec3(0.0, 1.0, 0.0);
+    vec3 body = mix(uDeepColor, uShallowColor, 0.35) * mix(0.22, 1.0, uDaylight);
+    vec3 reflected = reflect(-view, normal);
+    vec3 sky = lisboaSkyGradient(
+      reflected,
+      uSunDirection,
+      uSkyZenith,
+      uSkyHorizon,
+      uSkyTint,
+      uSkyGlow
+    );
+    float fresnel = 0.02 + 0.98 * pow(1.0 - max(dot(normal, view), 0.0), 5.0);
+    vec3 colour = mix(body, sky, clamp(fresnel, 0.0, 0.66));
+    vec3 halfVector = normalize(view + uSunDirection);
+    float glint = pow(max(dot(normal, halfVector), 0.0), uSpecularPower);
+    colour += uSunColor * glint * 2.1 * uSunIntensity * max(uDaylight, 0.0);
+    float distanceToCamera = length(vWaterView);
+    float fog = 1.0 - exp(-uFogDensity * uFogDensity * distanceToCamera * distanceToCamera);
+    fog = clamp(fog * uAerialPerspective, 0.0, 1.0);
+    fog = max(fog, smoothstep(uStreamHaze.x, uStreamHaze.y, distanceToCamera));
+    colour = mix(colour, uFogColor, fog);
+    gl_FragColor = vec4(colour, 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }
+`;
+
 /** 1x1 deep-water fallback so the shader always has a valid sampler. */
 function createShoreFallback(): THREE.DataTexture {
   const texture = new THREE.DataTexture(
@@ -293,17 +347,19 @@ export function createWaterMaterial(options: WaterMaterialOptions = {}): WaterMa
     uStreamHaze: { value: new THREE.Vector2(1e6, 2e6) },
   };
 
+  const software = options.software === true;
   const material = new THREE.ShaderMaterial({
     name: "tagus-water",
     uniforms,
     vertexShader: WATER_VERTEX,
-    fragmentShader: WATER_FRAGMENT,
+    fragmentShader: software ? WATER_FRAGMENT_SOFTWARE : WATER_FRAGMENT,
     transparent: false,
     depthWrite: true,
     depthTest: true,
     side: THREE.FrontSide,
     fog: false,
   });
+  material.userData.software = software;
 
   return { material, uniforms, ownsShoreFallback: true };
 }

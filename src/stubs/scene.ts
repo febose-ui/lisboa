@@ -1,5 +1,35 @@
 import * as THREE from "three";
 
+/** Software rasterizers render at three-quarter resolution and skip MSAA. */
+export const SOFTWARE_PIXEL_RATIO = 0.75;
+
+const SOFTWARE_GPU = /swiftshader|llvmpipe|software renderer|software rasterizer/i;
+
+export function isSoftwareRenderer(gpu: string): boolean {
+  return SOFTWARE_GPU.test(gpu);
+}
+
+/** Reads the unmasked GPU name from a throwaway context before the real renderer exists. */
+export function detectSoftwareRenderer(): boolean {
+  if (typeof document === "undefined") return false;
+  try {
+    const canvas = document.createElement("canvas");
+    const gl = (canvas.getContext("webgl2") ?? canvas.getContext("webgl")) as
+      WebGLRenderingContext | WebGL2RenderingContext | null;
+    if (!gl) return false;
+    const debug = gl.getExtension("WEBGL_debug_renderer_info");
+    const gpu = debug ? String(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL)) : "";
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
+    return isSoftwareRenderer(gpu);
+  } catch {
+    return false;
+  }
+}
+
+export function rendererPixelRatio(devicePixelRatio: number, software: boolean): number {
+  return software ? SOFTWARE_PIXEL_RATIO : Math.min(devicePixelRatio, 1.5);
+}
+
 export function createStubScene(real = false) {
   const scene = new THREE.Scene();
   const fixture = new THREE.Group();
@@ -7,8 +37,9 @@ export function createStubScene(real = false) {
   scene.background = new THREE.Color(real ? "#a5c4d2" : "#e7d6bc");
   scene.fog = new THREE.FogExp2(real ? "#c4d4d7" : "#e7d6bc", real ? 0.00155 : 0.008);
 
+  const probedSoftware = detectSoftwareRenderer();
   const renderer = new THREE.WebGLRenderer({
-    antialias: true,
+    antialias: !probedSoftware,
     powerPreference: real ? "high-performance" : "default",
   });
   // Reading the compile log waits for the driver, so only developers pay for it.
@@ -16,8 +47,8 @@ export function createStubScene(real = false) {
   const gl = renderer.getContext();
   const debug = real ? gl.getExtension("WEBGL_debug_renderer_info") : null;
   const gpu = debug ? String(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL)) : "";
-  const software = /swiftshader|llvmpipe|software renderer|software rasterizer/i.test(gpu);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, software ? 1 : 1.5));
+  const software = probedSoftware || isSoftwareRenderer(gpu);
+  renderer.setPixelRatio(rendererPixelRatio(window.devicePixelRatio, software));
   renderer.domElement.setAttribute("aria-label", real ? "Lisbon in 3D" : "LISBOA test scene");
   if (real) {
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
