@@ -35,10 +35,12 @@ def size(piece):
     return (high - low).length
 
 
-def simplify(item, name, target, smallest=0.0, keep=None, spare=None):
+def simplify(item, name, target, smallest=0.0, keep=None, spare=None, relight_longest=2.6):
     """A copy with about `target` triangles, without pieces under `smallest` metres.
 
-    Pieces that pass `spare` are left exactly as they are.
+    Pieces that pass `spare` are left exactly as they are. `relight_longest`
+    gives wide faces points to carry baked shade; zero skips it for very large
+    parts whose far level must stay light.
     """
     made = kit.copy(item, name)
     made.data.name = name
@@ -63,7 +65,8 @@ def simplify(item, name, target, smallest=0.0, keep=None, spare=None):
     bm.free()
     if target:
         kit.decimate(made, target)
-        relight(made, item)
+        if relight_longest:
+            relight(made, item, relight_longest)
     if whole:
         made = kit.join([made, whole], name)
     kit.smooth_by_angle(made, 40)

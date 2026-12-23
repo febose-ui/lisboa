@@ -529,7 +529,9 @@ export function buildStyledGeometry(
               );
         const wanted = trading.get(entry)?.get(ring)?.get(index);
         const shops =
-          wanted && !canopy ? openShops(wanted, code, storeys, width, height, seed, from, to) : [];
+          wanted && !canopy && !wanted.some(({ place }) => place.fuel)
+            ? openShops(wanted, code, storeys, width, height, seed, from, to)
+            : [];
         if (wanted && lod === 0 && !(shops.length && SHOP_KINDS.has(kind)))
           boards.push(
             ...nameWall(
@@ -922,6 +924,23 @@ function findWalls(
       hang(entry, ring, index, place, width / 2);
     }
   }
+  // A fuel brand goes on its canopy when mapped, otherwise on the station building.
+  const stationRank = (entry: Planned) => {
+    const { kind } = entry.building;
+    const tags = entry.area.tags;
+    if (kind === "canopy" || tags.amenity === "fuel") return 2;
+    const type = tags.building;
+    if (
+      type === "yes" ||
+      type === "industrial" ||
+      type === "retail" ||
+      type === "commercial" ||
+      type === "warehouse" ||
+      /car/.test(tags.shop ?? "")
+    )
+      return 1;
+    return 0;
+  };
   for (const place of places) {
     const { at } = place;
     const reach = place.fuel ? 40 : 12;
@@ -931,7 +950,7 @@ function findWalls(
         at.x < maxX + reach &&
         at.z > minZ - reach &&
         at.z < maxZ + reach &&
-        (!place.fuel || entry.building.kind === "canopy"),
+        (!place.fuel || entry.area.id === place.id || stationRank(entry) > 0),
     );
     const holding = near
       .filter(
@@ -939,7 +958,12 @@ function findWalls(
           (entry.building.kind !== "canopy" || place.fuel) &&
           (entry.area.id === place.id || outlines.some((outline) => inside(outline, at))),
       )
-      .sort((a, b) => a.entry.building.size - b.entry.building.size);
+      .sort((a, b) =>
+        place.fuel
+          ? stationRank(b.entry) - stationRank(a.entry) ||
+            a.entry.building.size - b.entry.building.size
+          : a.entry.building.size - b.entry.building.size,
+      );
     const candidates = holding.length ? holding.slice(0, 1) : near;
     let best: { entry: Planned; ring: readonly Vec2[]; index: number; u: number } | undefined;
     let least = Infinity;
@@ -970,7 +994,8 @@ function findWalls(
           const cost =
             away +
             0.8 * toStreet({ x: door.x + nx * 1.5, z: door.z + nz * 1.5 }) +
-            (width < 3.5 ? 6 : 0);
+            (width < 3.5 ? 6 : 0) +
+            (place.fuel ? (2 - stationRank(entry)) * 8 : 0);
           if (cost < least) {
             least = cost;
             best = { entry, ring: outer, index, u: t * width };
@@ -1075,7 +1100,9 @@ function nameWall(
           ? Math.min(2.6, Math.max(0.7, tall * 0.2))
           : kind === "canopy"
             ? 0.42
-            : 0.52;
+            : place.fuel
+              ? 0.72
+              : 0.52;
       const long = Math.min(room * 0.92, height * (1.6 + 0.62 * name.length));
       const low = from + index * room + long / 2;
       const high = from + (index + 1) * room - long / 2;

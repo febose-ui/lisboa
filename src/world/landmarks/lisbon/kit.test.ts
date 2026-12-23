@@ -48,4 +48,36 @@ describe("MeshKit", () => {
       expect(outward(kit.build(), new THREE.Vector3(5, 2.5, 5))).toBe(0);
     }
   });
+
+  it("caps a prism around its courtyard hole", () => {
+    const outer = [
+      { x: 0, z: 0 },
+      { x: 20, z: 0 },
+      { x: 20, z: 20 },
+      { x: 0, z: 20 },
+    ];
+    const hole = [
+      { x: 7, z: 7 },
+      { x: 13, z: 7 },
+      { x: 13, z: 13 },
+      { x: 7, z: 13 },
+    ];
+    const kit = new MeshKit();
+    kit.prism(outer, 0, 5, "#fff", "#fff", [hole]);
+    const geometry = kit.build();
+    const position = geometry.getAttribute("position");
+    const normal = geometry.getAttribute("normal");
+    let capArea = 0;
+    let wallArea = 0;
+    for (let i = 0; i < position.count; i += 3) {
+      const a = new THREE.Vector3().fromBufferAttribute(position, i);
+      const b = new THREE.Vector3().fromBufferAttribute(position, i + 1);
+      const c = new THREE.Vector3().fromBufferAttribute(position, i + 2);
+      const area = b.clone().sub(a).cross(c.clone().sub(a)).length() / 2;
+      if (normal.getY(i) > 0.99) capArea += area;
+      else wallArea += area;
+    }
+    expect(capArea).toBeCloseTo(400 - 36, 1);
+    expect(wallArea).toBeCloseTo((4 * 20 + 4 * 6) * 5, 1);
+  });
 });

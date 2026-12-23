@@ -21,6 +21,9 @@ import statueUrl from "../assets/models/statue.glb?url";
 import streetUrl from "../assets/models/street.glb?url";
 import ferryUrl from "../assets/models/ferry.glb?url";
 import tramUrl from "../assets/models/tram.glb?url";
+import bridgeUrl from "../assets/models/bridge.glb?url";
+import castleUrl from "../assets/models/castle.glb?url";
+import harbourUrl from "../assets/models/harbour.glb?url";
 import cristoReiUrl from "../assets/models/cristo-rei.glb?url";
 import jeronimosUrl from "../assets/models/jeronimos.glb?url";
 import padraoUrl from "../assets/models/padrao.glb?url";
@@ -74,7 +77,7 @@ export async function loadCityModels(): Promise<number> {
     [columnsUrl, (root) => (cityModels.columns = root)],
     [tramUrl, (root) => (cityModels.tram = root)],
     [ferryUrl, (root) => (cityModels.ferry = root)],
-    ...[cristoReiUrl, jeronimosUrl, padraoUrl, santaJustaUrl].map(
+    ...[bridgeUrl, castleUrl, harbourUrl, cristoReiUrl, jeronimosUrl, padraoUrl, santaJustaUrl].map(
       (url) => [url, installLandmarks] as const,
     ),
     [gloriaUrl, (root) => (cityModels.gloria = root)],

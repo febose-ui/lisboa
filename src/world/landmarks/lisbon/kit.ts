@@ -142,36 +142,50 @@ export class MeshKit {
     this.quad(e[3]!, e[2]!, e[1]!, e[0]!, color);
   }
 
-  /** Vertical prism over a footprint ring (any winding), walls plus a flat cap. */
+  /**
+   * Vertical prism over a footprint ring (any winding), walls plus a flat cap.
+   * Pass `holes` for footprints with courtyards: the hole edges become inward
+   * walls and the cap is triangulated around them.
+   */
   prism(
     ring: readonly Vec2[],
     y0: number,
     y1: number,
     color: THREE.ColorRepresentation,
     cap: THREE.ColorRepresentation | null = color,
+    holes: readonly (readonly Vec2[])[] = [],
   ) {
-    const points = ring.length > 1 && samePoint(ring[0]!, ring.at(-1)!) ? ring.slice(0, -1) : ring;
+    const open = (source: readonly Vec2[]) =>
+      source.length > 1 && samePoint(source[0]!, source.at(-1)!) ? source.slice(0, -1) : source;
+    const points = open(ring);
     if (points.length < 3) return;
-    const ccw = signedArea(points) < 0; // game Z points south, so flip the usual test
-    for (let i = 0; i < points.length; i++) {
-      const p = points[i]!;
-      const q = points[(i + 1) % points.length]!;
-      const [a, b] = ccw ? [p, q] : [q, p];
-      this.quad(
-        { x: a.x, y: y0, z: a.z },
-        { x: b.x, y: y0, z: b.z },
-        { x: b.x, y: y1, z: b.z },
-        { x: a.x, y: y1, z: a.z },
-        color,
-      );
-    }
+    const openHoles = holes.map(open).filter((hole) => hole.length >= 3);
+    const wall = (source: readonly Vec2[], insideOut: boolean) => {
+      const ccw = signedArea(source) < 0; // game Z points south, so flip the usual test
+      for (let i = 0; i < source.length; i++) {
+        const p = source[i]!;
+        const q = source[(i + 1) % source.length]!;
+        const [a, b] = ccw !== insideOut ? [p, q] : [q, p];
+        this.quad(
+          { x: a.x, y: y0, z: a.z },
+          { x: b.x, y: y0, z: b.z },
+          { x: b.x, y: y1, z: b.z },
+          { x: a.x, y: y1, z: a.z },
+          color,
+        );
+      }
+    };
+    wall(points, false);
+    for (const hole of openHoles) wall(hole, true);
     if (cap !== null) {
       const contour = points.map((p) => new THREE.Vector2(p.x, p.z));
-      const triangles = THREE.ShapeUtils.triangulateShape(contour, []);
+      const holeContours = openHoles.map((hole) => hole.map((p) => new THREE.Vector2(p.x, p.z)));
+      const triangles = THREE.ShapeUtils.triangulateShape(contour, holeContours);
+      const all = [...points, ...openHoles.flat()];
       for (const [i, j, k] of triangles as [number, number, number][]) {
-        const a = points[i]!;
-        const b = points[j]!;
-        const c = points[k]!;
+        const a = all[i]!;
+        const b = all[j]!;
+        const c = all[k]!;
         // Make the cap face up whatever the triangulation winding.
         const up = (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x) < 0;
         if (up) this.tri(a.x, y1, a.z, b.x, y1, b.z, c.x, y1, c.z, cap);

@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import type { GeoArea, TerrainSampler } from "../../../contracts";
 import { createKitMaterials } from "./kit";
+import { sculptSource } from "./sculpts";
 import {
   CASTLE_CENTRE,
   PRACA_CENTRE,
@@ -68,6 +69,65 @@ describe("footprint landmarks", () => {
     const mesh = castle.group.children[0] as THREE.Mesh;
     expect(mesh.geometry.boundingBox!.max.y).toBeGreaterThan(90 + 24);
     expect(castle.walls.getAttribute("position").count).toBeGreaterThan(0);
+    castle.dispose();
+  });
+
+  it("replaces the castle core and towers with sculpts while keeping its collision ring", () => {
+    const materials = createKitMaterials();
+    const names = ["castelo", "castelo-tower", "castelo-belltower"];
+    const parts = Object.fromEntries(
+      names.flatMap((name) =>
+        [name, `${name}-far`].map((part) => {
+          const group = new THREE.Group();
+          group.add(
+            new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial()),
+          );
+          return [part, group];
+        }),
+      ),
+    );
+    const core = square(
+      CASTLE_CENTRE.x,
+      CASTLE_CENTRE.z,
+      30,
+      { wall: "castle_wall" },
+      "relation/19072300",
+    );
+    const keep = square(
+      CASTLE_CENTRE.x - 2,
+      CASTLE_CENTRE.z - 18,
+      4,
+      { historic: "yes", man_made: "tower", name: "Torre de Menagem" },
+      "way/211288191",
+    );
+    const tower = square(
+      CASTLE_CENTRE.x + 12,
+      CASTLE_CENTRE.z + 8,
+      4,
+      { historic: "yes", man_made: "tower", name: "Torre do Castelo" },
+      "way/5555",
+    );
+    const castle = buildCastle(
+      [core, keep, tower],
+      flat(90),
+      materials,
+      sculptSource(parts, materials),
+    );
+    const named = (name: string) =>
+      castle.group.children.filter(
+        (child) => child instanceof THREE.LOD && child.levels[0]?.object.name === name,
+      );
+    const [start] = named("castelo");
+    expect(start).toBeDefined();
+    expect(start!.position.x).toBeCloseTo(CASTLE_CENTRE.x, 2);
+    expect(start!.position.y).toBeCloseTo(90, 2);
+    expect(start!.position.z).toBeCloseTo(CASTLE_CENTRE.z, 2);
+    expect(named("castelo-tower")).toHaveLength(1);
+    const walls = new THREE.Box3().setFromBufferAttribute(
+      castle.walls.getAttribute("position") as THREE.BufferAttribute,
+    );
+    expect(walls.max.y).toBeGreaterThan(100);
+    expect(castle.walls.getAttribute("position").count).toBeGreaterThan(100);
     castle.dispose();
   });
 

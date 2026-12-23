@@ -9,6 +9,8 @@ import type {
   WorldChunk,
 } from "../../../contracts";
 import { buildBridge, isBridgeEdge } from "./bridge";
+import { buildConstructionSite, isConstructionArea, siteCentre } from "./construction";
+import { buildShip, isShipArea, shipCentre, shipName } from "./ships";
 import {
   CASTLE_CENTRE,
   JERONIMOS_CENTRE,
@@ -56,7 +58,15 @@ const BRIDGE_LINE: readonly Vec2[] = [
 const captured = {
   castle: new Map<string, GeoArea>(),
   jeronimos: new Map<string, GeoArea>(),
+  ships: new Map<string, { readonly parts: Map<ChunkId, GeoArea> }>(),
+  construction: new Map<string, { readonly parts: Map<ChunkId, GeoArea> }>(),
 };
+
+function capture(map: typeof captured.ships, area: GeoArea, chunk: ChunkId) {
+  const entry = map.get(area.id) ?? { parts: new Map<ChunkId, GeoArea>() };
+  entry.parts.set(chunk, area);
+  map.set(area.id, entry);
+}
 
 /**
  * Strips what the landmark models replace: the 25 de Abril deck edges (and
@@ -65,6 +75,14 @@ const captured = {
 export function prepareLandmarkChunk(chunk: WorldChunk): WorldChunk {
   const roads = chunk.roads.filter((edge) => !isBridgeEdge(edge.id));
   const buildings = chunk.buildings.filter((area) => {
+    if (isConstructionArea(area)) {
+      capture(captured.construction, area, chunk.id);
+      return false;
+    }
+    if (isShipArea(area)) {
+      capture(captured.ships, area, chunk.id);
+      return false;
+    }
     if (isCastlePart(area)) {
       captured.castle.set(`${area.id}@${chunk.id}`, area);
       return false;
@@ -156,7 +174,7 @@ export function createLisbonLandmarkSet(
       distance: (p) => segmentDistance(p, BRIDGE_LINE),
       buildRadius: 4200,
       build: () => {
-        const bridge = buildBridge(materials);
+        const bridge = buildBridge(materials, { sculpts: sculpts() });
         return { ...bridge, walls: bridge.walls, deck: bridge.deck };
       },
     },
@@ -168,7 +186,7 @@ export function createLisbonLandmarkSet(
       requires: around(CASTLE_CENTRE, 120),
       build: () => {
         const parts = [...captured.castle.values()];
-        return parts.length ? buildCastle(parts, terrain, materials) : undefined;
+        return parts.length ? buildCastle(parts, terrain, materials, sculpts()) : undefined;
       },
     },
     {
@@ -234,7 +252,46 @@ export function createLisbonLandmarkSet(
     })),
   ];
   const live = new Map<string, Built>();
+  const defined = new Set(definitions.map(({ key }) => key));
   let timer = Infinity;
+
+  /** Ships and building sites are only known once their tile streams in. */
+  function drainCaptured() {
+    for (const [id, entry] of captured.ships) {
+      const key = `ship:${id}`;
+      if (defined.has(key)) continue;
+      const parts = [...entry.parts.values()];
+      if (!parts.length) continue;
+      defined.add(key);
+      const centre = shipCentre(parts);
+      definitions.push({
+        key,
+        label: shipName(parts),
+        labelRadius: 70,
+        distance: pointDistance(centre),
+        buildRadius: 1600,
+        build: () => buildShip([...entry.parts.values()], materials, sculpts()),
+      });
+    }
+    for (const [id, entry] of captured.construction) {
+      const key = `construction:${id}`;
+      if (defined.has(key)) continue;
+      const parts = [...entry.parts.values()];
+      if (!parts.length) continue;
+      defined.add(key);
+      const centre = siteCentre(parts);
+      definitions.push({
+        key,
+        label: "Em construção",
+        labelRadius: 0,
+        distance: pointDistance(centre),
+        buildRadius: 760,
+        requires: [chunkOf(centre)],
+        build: () =>
+          buildConstructionSite([...entry.parts.values()], terrain, materials, sculpts()),
+      });
+    }
+  }
 
   function load(definition: LandmarkDefinition) {
     const built = definition.build();
@@ -268,6 +325,7 @@ export function createLisbonLandmarkSet(
       timer += seconds;
       if (timer < 0.5) return;
       timer = 0;
+      drainCaptured();
       for (const definition of definitions) {
         const distance = definition.distance(focus);
         const loaded = live.has(definition.key);
