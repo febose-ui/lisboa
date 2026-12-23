@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { existsSync } from "node:fs";
-import { bootGame, diagnostics, watchErrors } from "./support/game";
+import { bootGame, diagnostics, dismissOnboarding, watchErrors } from "./support/game";
 
 async function walkBearing(page: Page) {
   const from = (await diagnostics(page)).position;
@@ -23,6 +23,7 @@ test("dragging the view turns the direction the player walks", async ({ page }) 
   );
   const errors = watchErrors(page);
   await bootGame(page, "/?world=lisbon&spot=plaza");
+  await dismissOnboarding(page);
   const before = await walkBearing(page);
   await page.mouse.move(400, 300);
   await page.mouse.down();

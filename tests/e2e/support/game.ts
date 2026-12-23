@@ -41,6 +41,17 @@ export async function bootGame(page: Page, path = "/?world=fixture"): Promise<vo
   );
 }
 
+/** Dismiss the first-run onboarding card if it is showing. */
+export async function dismissOnboarding(page: Page): Promise<void> {
+  const onboarding = page.locator(".onboarding");
+  await onboarding.waitFor({ state: "visible", timeout: 1500 }).catch(() => {});
+  if (!(await onboarding.isVisible().catch(() => false))) return;
+  const gotIt = page.getByRole("button", { name: "Got it" });
+  if (await gotIt.isVisible().catch(() => false)) await gotIt.click();
+  else await page.keyboard.press("Escape");
+  await expect(onboarding).toBeHidden();
+}
+
 export async function diagnostics(page: Page): Promise<Diagnostics> {
   return page.evaluate(() => {
     const game = document.querySelector<HTMLElement>("#game");

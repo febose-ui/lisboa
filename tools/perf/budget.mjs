@@ -6,8 +6,9 @@
  * until `#game[data-state=ready]`, and a short drive segment with the W15
  * overlay (fps, draw calls, triangles, JS heap).
  *
- *   node tools/perf/budget.mjs                 # production preview build
+ *   node tools/perf/budget.mjs                 # production preview build (fixture)
  *   node tools/perf/budget.mjs --mode dev      # Vite dev server
+ *   node tools/perf/budget.mjs --world lisbon  # real Lisbon world (needs public/lisbon)
  *   node tools/perf/budget.mjs --strict        # non-zero exit if a scaffold budget fails
  *
  * It writes test-results/perf/budget.json and budget.md (ignored outputs) and
@@ -36,6 +37,8 @@ function parseArgs(argv) {
     strict: false,
     skipBuild: false,
     headed: false,
+    world: "fixture",
+    spot: undefined,
   };
   for (let index = 0; index < argv.length; index++) {
     const arg = argv[index];
@@ -43,18 +46,24 @@ function parseArgs(argv) {
     else if (arg === "--port") options.port = Number(argv[++index] ?? options.port);
     else if (arg === "--seconds") options.seconds = Number(argv[++index] ?? options.seconds);
     else if (arg === "--out") options.out = argv[++index] ?? options.out;
+    else if (arg === "--world") options.world = argv[++index] ?? options.world;
+    else if (arg === "--spot") options.spot = argv[++index] ?? options.spot;
     else if (arg === "--strict") options.strict = true;
     else if (arg === "--skip-build") options.skipBuild = true;
     else if (arg === "--headed") options.headed = true;
     else if (arg === "--help" || arg === "-h") {
       console.log(
         "Usage: node tools/perf/budget.mjs [--mode preview|dev] [--port 4182]\n" +
-          "       [--seconds 20] [--out test-results/perf] [--skip-build] [--strict] [--headed]",
+          "       [--world fixture|lisbon|streamed] [--spot <name>] [--seconds 20]\n" +
+          "       [--out test-results/perf] [--skip-build] [--strict] [--headed]",
       );
       process.exit(0);
     } else throw new Error(`Unknown argument: ${arg}`);
   }
   if (!["preview", "dev"].includes(options.mode)) throw new Error("--mode must be preview or dev");
+  if (!["fixture", "lisbon", "streamed"].includes(options.world)) {
+    throw new Error("--world must be fixture, lisbon or streamed");
+  }
   if (!Number.isFinite(options.port) || options.port <= 0)
     throw new Error("--port must be a number");
   if (!Number.isFinite(options.seconds) || options.seconds < 5)
@@ -285,6 +294,12 @@ function markdown(report) {
   }
   lines.push("");
   lines.push(`Scaffold budget status: **${report.budgets.status.toUpperCase()}**`);
+  if (report.budgets.status === "informational") {
+    lines.push("");
+    lines.push(
+      "The scaffold floors are Phase 0 fixture liveness floors; a real-world run reports them for reference only and does not pass or fail on them.",
+    );
+  }
   lines.push("");
   lines.push("## Hotspots", "");
   if (report.hotspots.length === 0) lines.push("- None detected by the automated rules.");
@@ -329,7 +344,11 @@ async function main() {
     });
 
     const navigationStarted = Date.now();
-    await page.goto(`${origin}/?world=fixture`, { waitUntil: "load", timeout: 60_000 });
+    const worldQuery =
+      options.world === "fixture"
+        ? "?world=fixture"
+        : `?world=${options.world}${options.spot ? `&spot=${options.spot}` : ""}`;
+    await page.goto(`${origin}/${worldQuery}`, { waitUntil: "load", timeout: 120_000 });
     const pageReadyMs = await page
       .waitForFunction(
         () => {
@@ -353,6 +372,8 @@ async function main() {
       resources.reduce((total, resource) => total + (resource.decodedBodySize ?? 0), 0);
     const largest = [...resources].sort((a, b) => b.transferSize - a.transferSize);
 
+    const gotIt = page.getByRole("button", { name: "Got it" });
+    if (await gotIt.isVisible().catch(() => false)) await gotIt.click().catch(() => {});
     await page.addScriptTag({ path: OVERLAY });
     await page.evaluate(() => window.LisboaPerf.start());
     await delay(2000);
@@ -371,7 +392,9 @@ async function main() {
     const routeSamples = [];
     const routeFps = [];
     await page.keyboard.down("KeyW");
-    await page.keyboard.down("KeyD");
+    // The fixture circle steers right; the real city drives straight down the
+    // street so the hatchback does not turn into the kerb at the spawn.
+    if (options.world === "fixture") await page.keyboard.down("KeyD");
     try {
       for (let second = 0; second < options.seconds; second++) {
         await delay(1000);
@@ -384,7 +407,7 @@ async function main() {
         routeFps.push(await page.evaluate(() => window.LisboaPerf.snapshot().fps));
       }
     } finally {
-      await page.keyboard.up("KeyD");
+      if (options.world === "fixture") await page.keyboard.up("KeyD");
       await page.keyboard.up("KeyW");
     }
     const routeElapsedMs = Date.now() - routeStarted;
@@ -472,13 +495,16 @@ async function main() {
         longTasks: perf.longTasks,
       },
       route: {
-        name: "scaffold-circle",
+        name: options.world === "fixture" ? "scaffold-circle" : `${options.world}-drive`,
         requestedSeconds: options.seconds,
         seconds: Math.round(routeElapsedMs / 1000),
         frames: routeFrames,
         pathM,
         fps: { average: routeAverageFps, min: routeMinFps, samples: routeFps },
-        note: "Phase 0 synthetic fixture: W + D circle on a 250 m tile. Not the M1 Alfragide -> Baixa route.",
+        note:
+          options.world === "fixture"
+            ? "Phase 0 synthetic fixture: W + D circle on a 250 m tile. Not the M1 Alfragide -> Baixa route."
+            : `Real world (${options.world}): E to enter the hatchback at the spawn, then W + D for the requested seconds. Not the M1 Alfragide -> Baixa route.`,
       },
       budgets: { scaffold: [], target: BUDGETS.target, status: "fail" },
       hotspots: [],
@@ -492,14 +518,21 @@ async function main() {
           measurement: "Physical GPU model and 2020 laptop GPU benchmark",
           reason: "Headless Chromium uses SwiftShader; M5 requires a hardware run at 1080p.",
         },
-        {
-          measurement: "Real geodata world",
-          reason:
-            "W01/W02 integration is pending; this run measures the Phase 0 synthetic fixture.",
-        },
+        ...(options.world === "fixture"
+          ? [
+              {
+                measurement: "Real geodata world",
+                reason:
+                  "This run measures the Phase 0 synthetic fixture; pass --world lisbon once public/lisbon is built.",
+              },
+            ]
+          : []),
         {
           measurement: "M1 route Alfragide -> A5 -> Monsanto -> Baixa",
-          reason: "Requires the integrated world; this report uses a scaffold drive loop.",
+          reason:
+            options.world === "fixture"
+              ? "Requires the integrated world; this report uses a scaffold drive loop."
+              : "This run drives from the spawn, not the full M1 route; see the mission playthrough report.",
         },
       ],
       notes: [
@@ -512,7 +545,12 @@ async function main() {
     };
 
     report.budgets.scaffold = evaluateBudgets(report);
-    report.budgets.status = report.budgets.scaffold.every((check) => check.pass) ? "pass" : "fail";
+    report.budgets.status =
+      options.world === "fixture"
+        ? report.budgets.scaffold.every((check) => check.pass)
+          ? "pass"
+          : "fail"
+        : "informational";
 
     if (perf.softwareRendering) {
       report.hotspots.push({
@@ -561,7 +599,7 @@ async function main() {
     console.log(`Budget status: ${report.budgets.status.toUpperCase()}`);
     console.log(`Report: ${join(outDir, "budget.md")}`);
     if (errors.length) throw new Error(errors.join("\n"));
-    if (options.strict && report.budgets.status !== "pass") {
+    if (options.strict && report.budgets.status === "fail") {
       process.exitCode = 1;
     }
   } catch (error) {

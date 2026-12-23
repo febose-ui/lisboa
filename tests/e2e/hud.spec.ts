@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { existsSync } from "node:fs";
-import { bootGame, watchErrors } from "./support/game";
+import { bootGame, dismissOnboarding, watchErrors } from "./support/game";
 
 test("scene settings, focus and clean view work at desktop and phone sizes", async ({ page }) => {
   test.skip(
@@ -9,6 +9,7 @@ test("scene settings, focus and clean view work at desktop and phone sizes", asy
   );
   const errors = watchErrors(page);
   await bootGame(page, "/");
+  await dismissOnboarding(page);
   const settings = page.locator("#settings summary");
   const weather = page.getByLabel("Weather");
   await settings.click();
