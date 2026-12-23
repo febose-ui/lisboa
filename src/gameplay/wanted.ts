@@ -61,6 +61,11 @@ function clampHeat(value: number): number {
   return Math.min(1, Math.max(0, value));
 }
 
+/** Fast travel stays locked while any heat, including a foot chase, is active. */
+export function blocksFastTravel(state: Pick<WantedState, "level">): boolean {
+  return state.level > 0;
+}
+
 function derive(save: WantedSave, cooloffSeconds: number): WantedState {
   const heat = clampHeat(save.heat);
   const pursuit = heat > 0;
