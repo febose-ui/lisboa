@@ -3,7 +3,7 @@
   "profiles": {
     "fixture": {
       "scenario": "scaffold-circle",
-      "commit": "8b77b296bba2efbfdac1b9e9dcfe340a0934c3c1",
+      "commit": "a642164cbaf4b4332da1fb955a9a7ee747c3ba62",
       "generatedAt": "2026-12-23T13:42:40.110Z",
       "host": {
         "cpuCount": 4,
@@ -48,7 +48,7 @@
     },
     "lisbon": {
       "scenario": "praca-fixed-v1",
-      "commit": "8b77b296bba2efbfdac1b9e9dcfe340a0934c3c1",
+      "commit": "a642164cbaf4b4332da1fb955a9a7ee747c3ba62",
       "generatedAt": "2026-12-23T13:38:02.794Z",
       "host": {
         "cpuCount": 4,
