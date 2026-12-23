@@ -595,9 +595,8 @@ export function createVehicleVisual(
     },
     setDriver() {},
     setDamage(dents, integrity) {
-      const key = dents
-        .map((d) => `${d.x.toFixed(2)},${d.z.toFixed(2)},${d.depth.toFixed(3)}`)
-        .join(";");
+      const last = dents.at(-1);
+      const key = last ? `${dents.length},${last.x},${last.z},${last.depth}` : "";
       if (key !== dentKey) {
         dentKey = key;
         // Deform in the chassis frame: momentarily drop the world pose.

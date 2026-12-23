@@ -71,6 +71,15 @@ export interface PedestrianSimulation extends PedestrianSystem {
 }
 
 const ZERO_VELOCITY: Vec3 = Object.freeze({ x: 0, y: 0, z: 0 });
+
+/** Mutable backing store for the read-only contract state. */
+interface MutablePedestrianState {
+  id: string;
+  position: { x: number; y: number; z: number };
+  heading: number;
+  activity: PedestrianActivity;
+  velocity: { x: number; y: number; z: number };
+}
 const EPSILON = 1e-6;
 
 function finite(value: number, fallback: number): number {
@@ -79,7 +88,7 @@ function finite(value: number, fallback: number): number {
 
 class LocalPedestrian implements Pedestrian {
   readonly id: string;
-  private current: PedestrianState;
+  private current: MutablePedestrianState;
   private waypoints: Vec3[] = [];
   private reactRemaining = 0;
   private idleRemaining = 0;
@@ -129,11 +138,12 @@ class LocalPedestrian implements Pedestrian {
   }
 
   get state(): PedestrianState {
-    return {
-      ...this.current,
-      velocity: { ...this.current.velocity },
-      position: { ...this.current.position },
-    };
+    return this.current;
+  }
+
+  /** Live position, for the simulation's own hot loops. */
+  get position(): Vec3 {
+    return this.current.position;
   }
 
   get isRiding(): boolean {
@@ -157,7 +167,9 @@ class LocalPedestrian implements Pedestrian {
     if (!destination) {
       this.waypoints = [];
       this.setActivity("idle");
-      this.current = { ...this.current, velocity: { ...ZERO_VELOCITY } };
+      this.current.velocity.x = 0;
+      this.current.velocity.y = 0;
+      this.current.velocity.z = 0;
       this.idleRemaining = this.wanderIdleSeconds;
       return;
     }
@@ -215,11 +227,10 @@ class LocalPedestrian implements Pedestrian {
     this.hazardCooldown = Math.max(0, this.hazardCooldown - dt);
     if (this.riding) {
       if (this.current.activity !== "ride" || this.current.velocity.x !== 0) {
-        this.current = {
-          ...this.current,
-          activity: "ride",
-          velocity: { ...ZERO_VELOCITY },
-        };
+        this.current.activity = "ride";
+        this.current.velocity.x = 0;
+        this.current.velocity.y = 0;
+        this.current.velocity.z = 0;
       }
       return;
     }
@@ -231,11 +242,10 @@ class LocalPedestrian implements Pedestrian {
 
     if (this.waypoints.length === 0) {
       if (this.current.activity !== "idle") {
-        this.current = {
-          ...this.current,
-          activity: "idle",
-          velocity: { ...ZERO_VELOCITY },
-        };
+        this.current.activity = "idle";
+        this.current.velocity.x = 0;
+        this.current.velocity.y = 0;
+        this.current.velocity.z = 0;
       }
       if (!this.wander) return;
       this.idleRemaining -= dt;
@@ -267,41 +277,29 @@ class LocalPedestrian implements Pedestrian {
       }
       lastDx = dx;
       lastDz = dz;
-      this.current = {
-        ...this.current,
-        heading: Math.atan2(-dx, -dz),
-        velocity: {
-          x: (dx / distance) * speed,
-          y: 0,
-          z: (dz / distance) * speed,
-        },
-      };
+      this.current.heading = Math.atan2(-dx, -dz);
+      this.current.velocity.x = (dx / distance) * speed;
+      this.current.velocity.y = 0;
+      this.current.velocity.z = (dz / distance) * speed;
       if (distance <= budget) {
-        this.current = {
-          ...this.current,
-          position: { x: target.x, y: target.y, z: target.z },
-        };
+        this.current.position.x = target.x;
+        this.current.position.y = target.y;
+        this.current.position.z = target.z;
         this.waypoints.shift();
         budget -= distance;
       } else {
         const ratio = budget / distance;
-        this.current = {
-          ...this.current,
-          position: {
-            x: this.current.position.x + dx * ratio,
-            y: this.current.position.y + (target.y - this.current.position.y) * ratio,
-            z: this.current.position.z + dz * ratio,
-          },
-        };
+        this.current.position.x += dx * ratio;
+        this.current.position.y += (target.y - this.current.position.y) * ratio;
+        this.current.position.z += dz * ratio;
         budget = 0;
       }
     }
     if (this.waypoints.length === 0) {
-      this.current = {
-        ...this.current,
-        activity: "idle",
-        velocity: { ...ZERO_VELOCITY },
-      };
+      this.current.activity = "idle";
+      this.current.velocity.x = 0;
+      this.current.velocity.y = 0;
+      this.current.velocity.z = 0;
       this.idleRemaining = this.wanderIdleSeconds * (0.4 + this.random() * 0.8);
     } else if (this.current.activity !== "react" && (lastDx !== 0 || lastDz !== 0)) {
       if (this.current.activity !== "walk") this.setActivity("walk");
@@ -312,11 +310,10 @@ class LocalPedestrian implements Pedestrian {
     this.riding = true;
     this.waypoints = [];
     this.reactRemaining = 0;
-    this.current = {
-      ...this.current,
-      activity: "ride",
-      velocity: { ...ZERO_VELOCITY },
-    };
+    this.current.activity = "ride";
+    this.current.velocity.x = 0;
+    this.current.velocity.y = 0;
+    this.current.velocity.z = 0;
   }
 
   endRide(position?: Vec3): void {
@@ -324,14 +321,15 @@ class LocalPedestrian implements Pedestrian {
     this.waypoints = [];
     this.reactRemaining = 0;
     this.idleRemaining = this.wanderIdleSeconds * (0.4 + this.random() * 0.8);
-    this.current = {
-      ...this.current,
-      position: position
-        ? { x: position.x, y: position.y, z: position.z }
-        : { ...this.current.position },
-      activity: "idle",
-      velocity: { ...ZERO_VELOCITY },
-    };
+    if (position) {
+      this.current.position.x = position.x;
+      this.current.position.y = position.y;
+      this.current.position.z = position.z;
+    }
+    this.current.activity = "idle";
+    this.current.velocity.x = 0;
+    this.current.velocity.y = 0;
+    this.current.velocity.z = 0;
   }
 
   private routeTo(destination: Vec3, reacting: boolean): void {
@@ -370,13 +368,14 @@ class LocalPedestrian implements Pedestrian {
       this.setActivity(waypoints.length > 0 ? "walk" : "idle");
     }
     if (waypoints.length === 0) {
-      this.current = { ...this.current, velocity: { ...ZERO_VELOCITY } };
+      this.current.velocity.x = 0;
+      this.current.velocity.y = 0;
+      this.current.velocity.z = 0;
     }
   }
 
   private setActivity(activity: PedestrianActivity): void {
-    if (this.current.activity === activity) return;
-    this.current = { ...this.current, activity };
+    this.current.activity = activity;
   }
 }
 
@@ -512,12 +511,14 @@ export function createPedestrianSystem(
       const started = performance.now();
       const dt = Math.max(0, finite(deltaSeconds, 0));
       if (dt > 0) {
+        const radiusSq = reactionRadius * reactionRadius;
         for (const agent of agentsById.values()) {
           if (!agent.canAutoReact()) continue;
+          const position = agent.position;
           for (const hazard of hazards) {
-            const state = agent.state;
-            const distance = Math.hypot(state.position.x - hazard.x, state.position.z - hazard.z);
-            if (distance > reactionRadius) continue;
+            const dx = position.x - hazard.x;
+            const dz = position.z - hazard.z;
+            if (dx * dx + dz * dz > radiusSq) continue;
             agent.reactTo(hazard, hazardCooldownSeconds);
             reactions += 1;
             break;
@@ -532,12 +533,13 @@ export function createPedestrianSystem(
     reactTo(position, radius = reactionRadius) {
       let changed = 0;
       const limit = Math.max(0, radius);
+      const limitSq = limit * limit;
       for (const agent of agentsById.values()) {
         if (agent.isRiding) continue;
-        const state = agent.state;
-        if (Math.hypot(state.position.x - position.x, state.position.z - position.z) > limit) {
-          continue;
-        }
+        const at = agent.position;
+        const dx = at.x - position.x;
+        const dz = at.z - position.z;
+        if (dx * dx + dz * dz > limitSq) continue;
         agent.reactTo(position);
         changed += 1;
       }
@@ -566,10 +568,10 @@ export function createPedestrianSystem(
       let riding = 0;
       let pathRequests = 0;
       for (const agent of agentsById.values()) {
-        const state = agent.state;
-        if (state.activity === "ride") riding += 1;
-        else if (state.activity === "react") reacting += 1;
-        else if (state.activity === "idle") idle += 1;
+        const activity = agent.state.activity;
+        if (activity === "ride") riding += 1;
+        else if (activity === "react") reacting += 1;
+        else if (activity === "idle") idle += 1;
         else walking += 1;
         pathRequests += agent.pathRequestCount;
       }
