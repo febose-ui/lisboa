@@ -1,3 +1,4 @@
+import { stairCount } from "./stairs";
 import {
   BufferGeometry,
   Color,
@@ -6,6 +7,7 @@ import {
   Group,
   Mesh,
   MeshStandardMaterial,
+  type Texture,
 } from "three";
 import type {
   BoundsXZ,
@@ -27,6 +29,7 @@ import {
   type RoadProfile,
 } from "./profile";
 import { findRoundaboutRings, type RoundaboutRing } from "./roundabouts";
+import { applyRoadPaint } from "./paint";
 import { createTerrainHeights, type TerrainHeights } from "./terrain";
 
 export interface RoadMeshOptions {
@@ -52,7 +55,38 @@ export interface RoadMeshOptions {
   readonly mappedWidths?: ReadonlyMap<string, number>;
   readonly noLaneMarkings?: ReadonlySet<string>;
   readonly maxJunctionMarkings?: number;
+  readonly materials?: RoadMaterials;
 }
+
+export function createRoadMaterials(surfacePaint = false, detail?: Texture) {
+  const surface = new MeshStandardMaterial({ vertexColors: true, roughness: 0.93 });
+  surface.name = "road-surface";
+  if (surfacePaint) applyRoadPaint(surface, detail);
+  const markings = new MeshStandardMaterial({
+    color: 0xf2efe2,
+    roughness: 0.7,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  markings.name = "road-markings";
+  const kerbs = new MeshStandardMaterial({ color: 0x9c988f, roughness: 0.92, side: DoubleSide });
+  kerbs.name = "road-kerbs";
+  const islands = new MeshStandardMaterial({ color: 0x43583b, roughness: 1 });
+  islands.name = "roundabout-islands";
+  return {
+    surface,
+    surfacePaint,
+    markings,
+    kerbs,
+    islands,
+    dispose() {
+      for (const material of [surface, markings, kerbs, islands]) material.dispose();
+    },
+  };
+}
+
+type RoadMaterials = ReturnType<typeof createRoadMaterials>;
 
 export interface RoadMeshMetrics {
   readonly edges: number;
@@ -238,6 +272,50 @@ function inBounds(point: Vec2, bounds: BoundsXZ): boolean {
     point.z >= bounds.minZ &&
     point.z <= bounds.maxZ
   );
+}
+
+// Use the same sampled ground as the lane and its two landings. Split each
+// section into a vertical riser and a tread, keeping the high edge above
+// the sloping terrain. The existing smooth traversal surface stays intact.
+function addStairRibbon(data: GeometryData, surface: EdgeSurface, count: number) {
+  const half = surface.profile.width / 2;
+  const stone = new Color(0xb7aa96);
+  const shade = new Color(0.62, 0.59, 0.54);
+  function section(distance: number) {
+    const sample = surface.path.at(distance);
+    const side = (sign: number) => {
+      const p = offsetPoint(sample, sample.normalX, sample.normalZ, half * sign);
+      return makeVertex(
+        p.x,
+        surface.yAt(p.x, p.z, distance),
+        p.z,
+        (sign + 1) / 2,
+        distance / 8,
+        tint(stone, sample.x, sample.z),
+      );
+    };
+    return [side(-1), side(1)] as const;
+  }
+  function wall(a: Vertex, b: Vertex, c: Vertex, d: Vertex) {
+    data.addQuad(a, b, c, d, { upward: false, color: shade });
+  }
+  let [a, b] = section(0);
+  for (let i = 1; i <= count; i++) {
+    const [c, d] = section((surface.path.length * i) / count);
+    const l = Math.max(a.y, c.y),
+      r = Math.max(b.y, d.y);
+    const al = { ...a, y: l },
+      br = { ...b, y: r },
+      cl = { ...c, y: l },
+      dr = { ...d, y: r };
+    data.addQuad(al, cl, dr, br);
+    wall(a, b, br, al);
+    wall(d, c, cl, dr);
+    wall(c, a, al, cl);
+    wall(b, d, dr, br);
+    a = c;
+    b = d;
+  }
 }
 
 function addSurfaceRibbon(
@@ -603,7 +681,9 @@ function addIslands(
  */
 export function buildRoadMeshes(chunk: WorldChunk, options: RoadMeshOptions): RoadMeshes {
   const started = performance.now();
-  const terrain = createTerrainHeights(options.terrain);
+  const materials = options.materials ?? createRoadMaterials();
+  const paint: number[] = [];
+  const terrain = createTerrainHeights(options.terrain, chunk.bounds);
   const surfaceData = new GeometryData();
   const elevatedPositions: number[] = [];
   const markingData = new GeometryData();
@@ -632,7 +712,19 @@ export function buildRoadMeshes(chunk: WorldChunk, options: RoadMeshOptions): Ro
     if (edge.bridge) bridgeEdges += 1;
     if (ringEdgeIds.has(edge.id)) roundaboutEdges += 1;
     const firstCoordinate = surfaceData.positions.length;
-    addSurfaceRibbon(surfaceData, surface, options);
+    const steps = stairCount(edge, surface.path);
+    if (steps > 0) addStairRibbon(surfaceData, surface, steps);
+    else addSurfaceRibbon(surfaceData, surface, options);
+    const marked = options.markings !== false && profile.marked;
+    const markedLanes = sourceWay && options.noLaneMarkings?.has(sourceWay) ? 0 : profile.laneCount;
+    if (materials.surfacePaint) {
+      for (let i = firstCoordinate; i < surfaceData.positions.length; i += 3)
+        paint.push(
+          marked ? profile.width : 0,
+          marked ? markedLanes : 0,
+          Number(steps > 0 || profile.surface === "calcada"),
+        );
+    }
     if (
       !edge.tunnel &&
       sourceWay &&
@@ -651,7 +743,7 @@ export function buildRoadMeshes(chunk: WorldChunk, options: RoadMeshOptions): Ro
       }
     }
 
-    if (options.markings !== false && profile.marked) {
+    if (marked && !materials.surfacePaint) {
       const lift = options.markingLift ?? 0.025;
       const half = profile.width / 2;
       const edgeLine = 0.12;
@@ -683,13 +775,10 @@ export function buildRoadMeshes(chunk: WorldChunk, options: RoadMeshOptions): Ro
 
   const group = new Group();
   group.name = `roads:${chunk.id}`;
-  const surfaceMaterial = new MeshStandardMaterial({
-    vertexColors: true,
-    roughness: 0.93,
-    metalness: 0,
-  });
-  surfaceMaterial.name = "road-surface";
-  const surface = new Mesh(surfaceData.toGeometry(true), surfaceMaterial);
+  const roadGeometry = surfaceData.toGeometry(true);
+  if (materials.surfacePaint)
+    roadGeometry.setAttribute("roadPaint", new Float32BufferAttribute(paint, 3));
+  const surface = new Mesh(roadGeometry, materials.surface);
   const elevatedDriveSurface = elevatedPositions.length
     ? new BufferGeometry().setAttribute(
         "position",
@@ -702,30 +791,14 @@ export function buildRoadMeshes(chunk: WorldChunk, options: RoadMeshOptions): Ro
 
   let markings: Mesh | null = null;
   if (!markingData.isEmpty()) {
-    const material = new MeshStandardMaterial({
-      color: 0xf2efe2,
-      roughness: 0.7,
-      metalness: 0,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1,
-    });
-    material.name = "road-markings";
-    markings = new Mesh(markingData.toGeometry(false), material);
+    markings = new Mesh(markingData.toGeometry(false), materials.markings);
     markings.name = "road-markings";
     group.add(markings);
   }
 
   let kerbs: Mesh | null = null;
   if (!kerbData.isEmpty()) {
-    const material = new MeshStandardMaterial({
-      color: 0x9c988f,
-      roughness: 0.92,
-      metalness: 0,
-      side: DoubleSide,
-    });
-    material.name = "road-kerbs";
-    kerbs = new Mesh(kerbData.toGeometry(false), material);
+    kerbs = new Mesh(kerbData.toGeometry(false), materials.kerbs);
     kerbs.name = "road-kerbs";
     kerbs.receiveShadow = true;
     group.add(kerbs);
@@ -733,9 +806,7 @@ export function buildRoadMeshes(chunk: WorldChunk, options: RoadMeshOptions): Ro
 
   let islands: Mesh | null = null;
   if (!islandData.isEmpty()) {
-    const material = new MeshStandardMaterial({ color: 0x43583b, roughness: 1, metalness: 0 });
-    material.name = "roundabout-islands";
-    islands = new Mesh(islandData.toGeometry(false), material);
+    islands = new Mesh(islandData.toGeometry(false), materials.islands);
     islands.name = "roundabout-islands";
     islands.receiveShadow = true;
     group.add(islands);
@@ -782,10 +853,8 @@ export function buildRoadMeshes(chunk: WorldChunk, options: RoadMeshOptions): Ro
       for (const child of group.children) {
         if (!(child instanceof Mesh)) continue;
         child.geometry.dispose();
-        const material = child.material;
-        if (Array.isArray(material)) material.forEach((entry) => entry.dispose());
-        else material.dispose();
       }
+      if (!options.materials) materials.dispose();
       group.clear();
     },
   };

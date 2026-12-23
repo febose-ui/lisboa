@@ -1,6 +1,10 @@
+import { gameplayCode } from "../player/controls";
 import type { GeoSource, RoadEdge, RoadGraph, RoadNode, Vec2, Vec3 } from "../contracts";
-import { parseRoadGraph } from "../world/roads";
+import { parseRoadGraph, createRoadGraph, parseRoadGraphData } from "../world/roads";
 import { mountMapUi, type MapUiHandle, type RouteTurnPolicy } from "../ui";
+import { DISTRICTS } from "../world/districts";
+import type { PhoneAction } from "../ui/ui";
+import type { GameLanguage } from "../ui/game-settings";
 
 export type MappedTurn = readonly [
   node: string,
@@ -82,7 +86,7 @@ function withMotorRouting(graph: RoadGraph, metadata: RoadMetadata): RoadGraph {
   };
 }
 
-async function loadGraph(url: string) {
+async function graphText(url: string) {
   if (typeof DecompressionStream !== "undefined") {
     const response = await fetch(`${url}.gz`);
     if (
@@ -96,13 +100,38 @@ async function loadGraph(url: string) {
       const text = encoded
         ? await response.text()
         : await new Response(response.body.pipeThrough(new DecompressionStream("gzip"))).text();
-      return parseRoadGraph(text);
+      return text;
     }
   }
   const response = await fetch(url);
   if (!response.ok) throw new Error("Road map missing");
-  return parseRoadGraph(await response.text());
+  return response.text();
 }
+
+async function loadGraph(url: string, almada: boolean) {
+  if (!almada) return parseRoadGraph(await graphText(url));
+  const [text, supplement] = await Promise.all([
+    graphText(url),
+    fetch(new URL("almada/map.json", url)).then(async (response) => {
+      if (!response.ok) throw Error("Almada road map missing");
+      return (await response.json()) as { nodes: RoadNode[]; edges: RoadEdge[] };
+    }),
+  ]);
+  const base = parseRoadGraphData(text);
+  return createRoadGraph({
+    ...base,
+    nodes: [...base.nodes, ...supplement.nodes],
+    edges: [...base.edges, ...supplement.edges],
+  });
+}
+
+// The delivery door is on the pedestrian side of the block. Route drivers to
+// the accessible kerb on Largo do Chiado inside the delivery radius.
+const printShop = {
+  id: "printshop",
+  label: { en: "Chiado print shop", "pt-PT": "Tipografia do Chiado" },
+  position: { x: -530, z: -326.2 },
+} as const;
 
 const stops = [
   { id: "alfragide", name: "Alfragide", position: { x: -6928.702, z: -2819.068 } },
@@ -121,15 +150,18 @@ export function createLisbonRoadMap(
   onPauseChange: (paused: boolean) => void,
 ) {
   let ui: MapUiHandle | undefined;
+  let phoneActions: (() => readonly PhoneAction[]) | undefined;
   let busy = false;
+  let delivery = false;
   let position = start;
   let heading = startHeading;
   let speed = 0;
   let hours = 15;
   let safeUiRefreshAt = 0;
+  let language: GameLanguage = "en";
   button.hidden = false;
 
-  const open = async () => {
+  const open = async (phone = false) => {
     if (busy) return;
     if (ui) {
       ui.openMap(ui.element.dataset.map !== "open");
@@ -137,9 +169,21 @@ export function createLisbonRoadMap(
     }
     busy = true;
     button.disabled = true;
-    button.textContent = "Loading map…";
+    button.textContent = language === "pt-PT" ? "A carregar o mapa…" : "Loading map…";
     try {
-      const graph = withMotorRouting(await loadGraph(graphUrl), metadata);
+      const almada = sources.some((s) => s.name === "OpenStreetMap Almada");
+      // Both carriageways have a continuous, manually graded deck on the extended map.
+      const routing = almada
+        ? {
+            ...metadata,
+            gradeCheckedElevatedWays: new Set([
+              ...metadata.gradeCheckedElevatedWays,
+              "way/10073105",
+              "way/22286596",
+            ]),
+          }
+        : metadata;
+      const graph = withMotorRouting(await loadGraph(graphUrl, almada), routing);
       const destination = stops[2];
       const recordA5 = (route: MapUiHandle["route"]) => {
         let a5 = 0;
@@ -158,7 +202,14 @@ export function createLisbonRoadMap(
       ui = mountMapUi({
         roadGraph: graph,
         sources,
-        locale: "en",
+        locale: language,
+        labels: DISTRICTS.map(({ name, centre }) => ({
+          text: name,
+          position: centre,
+          kind: "district",
+        })),
+        missionDestination: () => (delivery ? printShop : undefined),
+        phoneActions: () => phoneActions?.() ?? [],
         className: "lisboa-live-map",
         player: { position, heading },
         clockHours: hours,
@@ -167,22 +218,25 @@ export function createLisbonRoadMap(
           label: { en: name, "pt-PT": name },
           position,
         })),
-        defaultRoute: {
-          start: position,
-          end: destination.position,
-          label: { en: destination.name, "pt-PT": destination.name },
-        },
+        defaultRoute: delivery
+          ? undefined
+          : {
+              start: position,
+              end: destination.position,
+              label: { en: destination.name, "pt-PT": destination.name },
+            },
         maxSnapDistanceM: 120,
         turnPolicy: metadata.turns.length ? turnPolicy(metadata.turns) : undefined,
         onPauseChange,
         onRouteChange: recordA5,
       });
       recordA5(ui.route);
-      ui.openMap(true);
-      button.textContent = "Map";
+      if (phone) ui.openPhone(true);
+      else ui.openMap(true);
+      button.textContent = language === "pt-PT" ? "Mapa" : "Map";
     } catch (error) {
       console.warn("Could not load Lisbon road map", error);
-      button.textContent = "Retry map";
+      button.textContent = language === "pt-PT" ? "Tentar o mapa novamente" : "Retry map";
     } finally {
       busy = false;
       button.disabled = false;
@@ -192,17 +246,37 @@ export function createLisbonRoadMap(
     void open();
   });
   window.addEventListener("keydown", (event) => {
+    const code = gameplayCode(event.code);
     if (
       !ui &&
-      event.code === "KeyM" &&
+      (code === "KeyM" || code === "KeyP") &&
       !event.repeat &&
       !(event.target instanceof HTMLElement && event.target.closest("input, select, textarea"))
     ) {
-      void open();
+      void open(code === "KeyP");
     }
   });
 
   return {
+    toggle: () => open(),
+    setPhoneActions(actions: () => readonly PhoneAction[]) {
+      phoneActions = actions;
+    },
+    navigate(destination: Vec2, label: string) {
+      ui?.planTo(destination, { en: label, "pt-PT": label });
+      ui?.openMap(true);
+    },
+    get phoneOpen() {
+      return Boolean(ui?.element.querySelector(".lisboa-modal:not([hidden]) .lisboa-phone"));
+    },
+    setLanguage(next: GameLanguage) {
+      language = next;
+      button.textContent = language === "pt-PT" ? "Mapa" : "Map";
+      ui?.setLocale(language);
+    },
+    get route() {
+      return ui?.route?.status === "ok" ? ui.route.points : [];
+    },
     get keyboardOwned() {
       return (
         busy ||
@@ -217,6 +291,7 @@ export function createLisbonRoadMap(
       return ui?.element.dataset.map === "open";
     },
     close() {
+      ui?.openPhone(false);
       ui?.openMap(false);
     },
     /** Drops the route once the player has travelled to it. */
@@ -239,7 +314,15 @@ export function createLisbonRoadMap(
           : heading;
       return { position, heading: goalHeading };
     },
-    update(next: Vec3, nextHeading: number, nextSpeed: number, nextHours: number) {
+    update(
+      next: Vec3,
+      nextHeading: number,
+      nextSpeed: number,
+      nextHours: number,
+      delivering = false,
+      missionLabel?: { en: string; "pt-PT": string } | null,
+    ) {
+      delivery = delivering;
       position = next;
       heading = nextHeading;
       speed = nextSpeed;
@@ -250,6 +333,7 @@ export function createLisbonRoadMap(
       safeUiRefreshAt = now + 100;
       ui.setPlayer(position, heading, speed);
       ui.setClock(hours);
+      ui.setMission(missionLabel ?? null);
     },
   };
 }

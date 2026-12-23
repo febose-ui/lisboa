@@ -1,5 +1,12 @@
+import { createTrafficWindow } from "../game/active-tiles";
+import { createTrafficLod } from "../vehicles/traffic-lod";
 import type { Scene } from "three";
-import { createTrafficSystem } from "../ai/traffic";
+import {
+  createTrafficSystem,
+  mapTrafficJunctions,
+  type SignalFace,
+  type TrafficObstacle,
+} from "../ai/traffic";
 import type {
   ChunkStreamer,
   GameClock,
@@ -7,15 +14,20 @@ import type {
   RoadGraph,
   RoadNode,
   TerrainSampler,
+  Vec2,
   Vec3,
+  WorldChunk,
 } from "../contracts";
 import {
   createVehicleVisual,
   syncVehicleVisual,
+  type VehicleHandle,
   type VehicleSystemHandle,
   type VehicleVisual,
 } from "../vehicles";
 import { createRoadGraph } from "../world/roads";
+import { districtAt } from "../world/districts";
+import { lisbonRouteWeight, lisbonTrafficType, onBusRoute, riderFor } from "./lisbon-traffic-mix";
 
 export function createLisbonTraffic(
   scene: Scene,
@@ -25,9 +37,20 @@ export function createLisbonTraffic(
   clock: GameClock,
   restrictedWays: ReadonlySet<string> = new Set(),
   laneDirections: ReadonlyMap<string, { forward: number; reverse: number }> = new Map(),
+  signals: Readonly<Record<string, readonly Vec2[]>> = {},
+  closedRoad = false,
+  streetLight?: (p: Vec3) => number,
+  density = () => 1,
 ) {
+  const lod = createTrafficLod(scene);
+  window.addEventListener("pagehide", (event) => {
+    if (!event.persisted) lod.dispose();
+  });
   const visuals = new Map<string, VehicleVisual>();
+  const released = new Set<string>();
   let dirty = true;
+  let signalFaces = new Map<Vec2, SignalFace>();
+  let crossingNodes: { position: Vec2; ids: readonly string[] }[] = [];
   let index = createRoadGraph({ nodes: [], edges: [], junctions: [], trafficLights: [] });
   streamer.onLoad(() => {
     dirty = true;
@@ -42,26 +65,51 @@ export function createLisbonTraffic(
     get edges() {
       return index.edges;
     },
-    junctions: index.junctions,
-    trafficLights: index.trafficLights,
+    get junctions() {
+      return index.junctions;
+    },
+    get trafficLights() {
+      return index.trafficLights;
+    },
     nearestNode: (point, distance) => index.nearestNode(point, distance),
     outgoing: (id) => index.outgoing(id),
   };
   const traffic = createTrafficSystem({
     graph,
     clock,
+    chooseType: (position, roll, edge) =>
+      lisbonTrafficType(
+        districtAt(position).id,
+        clock.state.timeOfDay,
+        roll,
+        onBusRoute(edge?.name),
+      ),
+    routeWeight: (type, edge) => lisbonRouteWeight(type, edge.name),
     directionalLanes: (edge) => {
       const way = /^(?:ramp:)?(way\/\d+)/u.exec(edge.id)?.[1];
       return way ? laneDirections.get(way) : undefined;
     },
-    config: { maxVehicles: 10, spawnsPerUpdate: 1, spawnClearanceM: 30, spawnRadiusM: 150 },
+    config: {
+      maxVehicles: 18,
+      spawnsPerUpdate: 1,
+      spawnClearanceM: 34,
+      spawnRadiusM: 165,
+      spawnIntervalSeconds: 0.3,
+      signalTiming: { greenSeconds: 12, amberSeconds: 3, allRedSeconds: 4 },
+    },
     vehicles: {
       get: (id) => vehicles.get(id),
       spawn(spawn) {
         const { position } = spawn;
         const y = terrain.getHeightAt(position.x, position.z) ?? position.y;
         const vehicle = vehicles.spawn({ ...spawn, position: { ...position, y } });
-        const visual = createVehicleVisual(spawn.type, { castShadow: false });
+        const visual = createVehicleVisual(spawn.type, {
+          castShadow: false,
+          driver: true,
+          appearanceId: spawn.id,
+          ...riderFor(spawn.id, spawn.type, clock.state.timeOfDay),
+        });
+        lod.add(spawn.type, visual);
         visuals.set(spawn.id, visual);
         scene.add(visual.group);
         return vehicle;
@@ -69,6 +117,7 @@ export function createLisbonTraffic(
       despawn(id) {
         const visual = visuals.get(id);
         if (visual) {
+          lod.remove(visual);
           scene.remove(visual.group);
           visual.dispose();
           visuals.delete(id);
@@ -78,56 +127,173 @@ export function createLisbonTraffic(
     },
   });
 
-  function rebuildGraph() {
+  const activeTiles = createTrafficWindow();
+  function rebuildGraph(chunks: Iterable<WorldChunk>) {
     const nodes = new Map<string, RoadNode>();
     const edges = new Map<string, RoadEdge>();
-    for (const chunk of streamer.loaded.values()) {
+    const markers: Vec2[] = [];
+    for (const chunk of chunks) {
+      markers.push(...(signals[chunk.id] ?? []));
       for (const edge of chunk.roads) {
         const way = /^(?:ramp:)?(way\/\d+)/u.exec(edge.id)?.[1];
+        const policeAccess = edge.class === "pedestrian";
         if (
           edge.bridge ||
           edge.id.startsWith("ramp:") ||
           (way && restrictedWays.has(way)) ||
           edge.tunnel ||
-          !edge.lanes ||
-          edge.class === "path" ||
-          edge.class === "pedestrian"
+          (!edge.lanes && !policeAccess) ||
+          edge.class === "path"
         )
           continue;
         const first = edge.points[0];
         const last = edge.points.at(-1);
         if (!first || !last) continue;
+        const graphEdge = policeAccess
+          ? { ...edge, oneway: "both" as const, speedKph: Math.max(10, edge.speedKph) }
+          : edge;
         nodes.set(edge.from, { id: edge.from, position: first });
         nodes.set(edge.to, { id: edge.to, position: last });
-        edges.set(edge.id, edge);
+        edges.set(edge.id, graphEdge);
       }
     }
+    const mapped = mapTrafficJunctions(nodes, edges.values(), markers);
     index = createRoadGraph({
       nodes: [...nodes.values()],
       edges: [...edges.values()],
-      junctions: [],
-      trafficLights: [],
+      junctions: mapped.junctions,
+      trafficLights: mapped.lights,
     });
-    dirty = false;
+    signalFaces = mapped.faces;
+    crossingNodes = [...mapped.controlled.entries()].map(([nodeId, ids]) => ({
+      position: nodes.get(nodeId)!.position,
+      ids,
+    }));
+    traffic.refreshSignals();
   }
 
   return {
-    step(delta: number, focus: Vec3) {
-      if (dirty) rebuildGraph();
-      traffic.update(delta, focus);
-    },
-    /** `lamps` is 0 by day and 1 after dusk. */
-    draw(lamps = 0) {
-      const hazards = [];
-      for (const [id, visual] of visuals) {
+    graph,
+    dispatchPolice: closedRoad ? () => undefined : traffic.dispatchPolice,
+    setPoliceOrder: traffic.setPoliceOrder,
+    releasePolice: traffic.releasePolice,
+    step(
+      delta: number,
+      focus: Vec3,
+      current?: VehicleHandle,
+      hazards: readonly TrafficObstacle[] = [],
+    ) {
+      const chunks = activeTiles(streamer.loaded, focus, dirty);
+      dirty = false;
+      if (chunks) rebuildGraph(chunks);
+      const district = districtAt(focus).id;
+      traffic.setDensityMultiplier(
+        density() *
+          (closedRoad
+            ? 0
+            : district === "baixa" ||
+                district === "cais-do-sodre" ||
+                district === "avenida" ||
+                district === "marques"
+              ? 1.15
+              : district === "alfama" || district === "monsanto" || district === "mouraria"
+                ? 0.56
+                : 0.86),
+      );
+      const parked: TrafficObstacle[] = [];
+      for (const id of released) {
+        const vehicle = vehicles.get(id);
+        if (!vehicle || vehicle === current) continue;
+        const state = vehicle.state;
+        if (Math.hypot(state.position.x - focus.x, state.position.z - focus.z) > 160) continue;
+        parked.push({
+          position: state.position,
+          velocity: state.velocity,
+          kind: "parked",
+          halfLength: vehicle.spec.halfExtents.z,
+          halfWidth: vehicle.spec.halfExtents.x,
+        });
+      }
+      traffic.update(delta, focus, parked.length ? [...hazards, ...parked] : hazards);
+      for (const id of released) {
         const vehicle = vehicles.get(id);
         if (!vehicle) continue;
-        syncVehicleVisual(visual, vehicle.pose);
-        visual.setLights(lamps);
-        const { position, speedMps } = vehicle.state;
-        if (Math.abs(speedMps) > 2) hazards.push(position);
+        const { position, driverId } = vehicle.state;
+        if (vehicle !== current) vehicle.step(delta);
+        if (driverId || Math.hypot(position.x - focus.x, position.z - focus.z) < 280) continue;
+        const visual = visuals.get(id);
+        if (visual) {
+          lod.remove(visual);
+          scene.remove(visual.group);
+          visual.dispose();
+          visuals.delete(id);
+        }
+        vehicles.despawn(id);
+        released.delete(id);
       }
-      return { population: visuals.size, moving: hazards.length, hazards };
+    },
+    signalFace(marker: Vec2) {
+      const face = signalFaces.get(marker);
+      return face && { yaw: face.yaw, aspect: traffic.aspect(face.id) };
+    },
+    signalStates() {
+      return [...signalFaces].map(([position, { id, yaw }]) => ({
+        position,
+        id,
+        yaw,
+        aspect: traffic.aspect(id),
+      }));
+    },
+    crossingOpen(point: Vec2) {
+      let closest: (typeof crossingNodes)[number] | undefined;
+      let distance = 15;
+      for (const candidate of crossingNodes) {
+        const next = Math.hypot(candidate.position.x - point.x, candidate.position.z - point.z);
+        if (next >= distance) continue;
+        closest = candidate;
+        distance = next;
+      }
+      return !closest || closest.ids.every((id) => traffic.aspect(id) === "red");
+    },
+    claim(vehicle: VehicleHandle) {
+      if (!traffic.release(vehicle.id)) return false;
+      released.add(vehicle.id);
+      const visual = visuals.get(vehicle.id);
+      if (visual) lod.remove(visual);
+      visual?.setBeacon?.(undefined);
+      return true;
+    },
+    visual(id: string) {
+      return visuals.get(id);
+    },
+    get snapshots() {
+      return traffic.state.vehicles;
+    },
+    /** `lamps` is 0 by day and 1 after dusk. */
+    draw(lamps: number, delta: number, focus: Vec3, current?: VehicleHandle) {
+      const hazards = [];
+      const positions = [];
+      const boxes = [];
+      for (const [id, visual] of visuals) {
+        const vehicle = vehicles.get(id);
+        if (!vehicle || vehicle === current) continue;
+        syncVehicleVisual(visual, vehicle.pose);
+        lod.update(visual, visual.group.position.distanceToSquared(focus), lamps);
+        visual.setLights(lamps, false, streetLight?.(vehicle.state.position));
+        visual.setBeacon?.(traffic.hasPoliceOrder(id) ? clock.state.elapsedSeconds : undefined);
+        visual.updateDamage(vehicle, delta);
+        const { position, speedMps } = vehicle.state;
+        if (!released.has(id)) positions.push(position);
+        if (Math.abs(speedMps) > 2) hazards.push(position);
+        boxes.push({
+          position,
+          heading: vehicle.state.heading,
+          speed: Math.abs(speedMps),
+          halfLength: vehicle.spec.halfExtents.z,
+          halfWidth: vehicle.spec.halfExtents.x,
+        });
+      }
+      return { population: visuals.size, moving: hazards.length, hazards, positions, boxes };
     },
   };
 }

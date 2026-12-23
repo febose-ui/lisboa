@@ -1,0 +1,156 @@
+[
+  {
+    "name": "praca-0630",
+    "kind": "scene",
+    "x": -11,
+    "z": 34,
+    "heading": 0.135,
+    "hour": 6.5,
+    "weather": "clear",
+    "eye": [38, 8.5, 108],
+    "look": [-10, 4.2, 5]
+  },
+  {
+    "name": "praca-0900",
+    "kind": "scene",
+    "x": -11,
+    "z": 34,
+    "heading": 0.135,
+    "hour": 9,
+    "weather": "clear",
+    "eye": [38, 8.5, 108],
+    "look": [-10, 4.2, 5]
+  },
+  {
+    "name": "praca-1300",
+    "kind": "scene",
+    "x": -11,
+    "z": 34,
+    "heading": 0.135,
+    "hour": 13,
+    "weather": "clear",
+    "eye": [38, 8.5, 108],
+    "look": [-10, 4.2, 5]
+  },
+  {
+    "name": "praca-1730",
+    "kind": "scene",
+    "x": -11,
+    "z": 34,
+    "heading": 0.135,
+    "hour": 17.5,
+    "weather": "clear",
+    "eye": [38, 8.5, 108],
+    "look": [-10, 4.2, 5]
+  },
+  {
+    "name": "praca-1945",
+    "kind": "scene",
+    "x": -11,
+    "z": 34,
+    "heading": 0.135,
+    "hour": 19.75,
+    "weather": "clear",
+    "eye": [38, 8.5, 108],
+    "look": [-10, 4.2, 5]
+  },
+  {
+    "name": "praca-2130",
+    "kind": "scene",
+    "x": -11,
+    "z": 34,
+    "heading": 0.135,
+    "hour": 21.5,
+    "weather": "clear",
+    "eye": [38, 8.5, 108],
+    "look": [-10, 4.2, 5]
+  },
+  {
+    "name": "praca-0200",
+    "kind": "scene",
+    "x": -11,
+    "z": 34,
+    "heading": 0.135,
+    "hour": 2,
+    "weather": "clear",
+    "eye": [38, 8.5, 108],
+    "look": [-10, 4.2, 5]
+  },
+  {
+    "name": "tagus-0630",
+    "kind": "scene",
+    "x": -760,
+    "z": 300,
+    "heading": 0.2,
+    "hour": 6.5,
+    "weather": "clear",
+    "eye": [-710, 5.5, 315],
+    "look": [-930, 0.2, 520]
+  },
+  {
+    "name": "tagus-0900",
+    "kind": "scene",
+    "x": -760,
+    "z": 300,
+    "heading": 0.2,
+    "hour": 9,
+    "weather": "clear",
+    "eye": [-710, 5.5, 315],
+    "look": [-930, 0.2, 520]
+  },
+  {
+    "name": "tagus-1300",
+    "kind": "scene",
+    "x": -760,
+    "z": 300,
+    "heading": 0.2,
+    "hour": 13,
+    "weather": "clear",
+    "eye": [-710, 5.5, 315],
+    "look": [-930, 0.2, 520]
+  },
+  {
+    "name": "tagus-1730",
+    "kind": "scene",
+    "x": -760,
+    "z": 300,
+    "heading": 0.2,
+    "hour": 17.5,
+    "weather": "clear",
+    "eye": [-710, 5.5, 315],
+    "look": [-930, 0.2, 520]
+  },
+  {
+    "name": "tagus-1945",
+    "kind": "scene",
+    "x": -760,
+    "z": 300,
+    "heading": 0.2,
+    "hour": 19.75,
+    "weather": "clear",
+    "eye": [-710, 5.5, 315],
+    "look": [-930, 0.2, 520]
+  },
+  {
+    "name": "tagus-2130",
+    "kind": "scene",
+    "x": -760,
+    "z": 300,
+    "heading": 0.2,
+    "hour": 21.5,
+    "weather": "clear",
+    "eye": [-710, 5.5, 315],
+    "look": [-930, 0.2, 520]
+  },
+  {
+    "name": "tagus-0200",
+    "kind": "scene",
+    "x": -760,
+    "z": 300,
+    "heading": 0.2,
+    "hour": 2,
+    "weather": "clear",
+    "eye": [-710, 5.5, 315],
+    "look": [-930, 0.2, 520]
+  }
+]

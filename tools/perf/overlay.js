@@ -21,7 +21,7 @@
 
   if (window.LisboaPerf) return;
 
-  const VERSION = 1;
+  const VERSION = 3;
   const PANEL_ID = "lisboa-perf-overlay";
   const DRAW_METHODS = [
     "drawArrays",
@@ -48,16 +48,18 @@
     stoppedAt: 0,
     lastFrameAt: 0,
     frameTimes: [],
+    bufferChanges: [],
     frameDrawCalls: [],
     frameTriangles: [],
     framePoints: [],
     frameLines: [],
-    frameTimesAt: [],
+
     drawCalls: 0,
     triangles: 0,
     points: 0,
     lines: 0,
     frames: 0,
+    submitted: false,
     rafId: 0,
     context: "unknown",
     renderer: null,
@@ -66,6 +68,8 @@
     observer: null,
     longTaskCount: 0,
     longTaskMs: 0,
+    allocationCount: 0,
+    allocationBytes: 0,
     panel: null,
     panelAt: 0,
   };
@@ -183,18 +187,41 @@
 
   function tick(now) {
     if (!state.running) return;
+    // A cap can leave one or more refreshes empty. Once this window has
+    // submitted WebGL work, count time between submissions. Retained DOM
+    // screens have a separate, explicitly labelled refresh-only sample.
+    if (state.drawCalls && !state.submitted) {
+      clearWindow();
+      state.submitted = true;
+    }
     const previous = state.lastFrameAt || now;
     const delta = now - previous;
-    state.lastFrameAt = now;
-    state.frames += 1;
-    if (delta > 0 && delta < 5000) {
-      pushCapped(state.frameTimes, delta, 240);
-      pushCapped(state.frameTimesAt, now, 240);
+    const sampled = !state.submitted || state.drawCalls > 0;
+    if (sampled) {
+      state.lastFrameAt = now;
+      const canvas = state.gl?.canvas;
+      const last = state.bufferChanges.at(-1);
+      const width = Number(canvas?.dataset?.sceneWidth) || canvas?.width;
+      const height = Number(canvas?.dataset?.sceneHeight) || canvas?.height;
+      if (canvas && (width !== last?.width || height !== last.height))
+        pushCapped(
+          state.bufferChanges,
+          {
+            frame: state.frameTimes.length,
+            width,
+            height,
+          },
+          128,
+        );
     }
-    pushCapped(state.frameDrawCalls, state.drawCalls, 240);
-    pushCapped(state.frameTriangles, state.triangles, 240);
-    pushCapped(state.framePoints, state.points, 240);
-    pushCapped(state.frameLines, state.lines, 240);
+    state.frames += 1;
+    if (sampled && delta > 0) {
+      pushCapped(state.frameTimes, delta, 4096);
+      pushCapped(state.frameDrawCalls, state.drawCalls, 4096);
+      pushCapped(state.frameTriangles, state.triangles, 4096);
+      pushCapped(state.framePoints, state.points, 4096);
+      pushCapped(state.frameLines, state.lines, 4096);
+    }
     state.drawCalls = 0;
     state.triangles = 0;
     state.points = 0;
@@ -234,28 +261,29 @@
   }
 
   function snapshot() {
-    const now = performance.now();
-    let framesLastSecond = 0;
-    for (let i = state.frameTimesAt.length - 1; i >= 0; i--) {
-      if (now - state.frameTimesAt[i] <= 1000) framesLastSecond += 1;
-      else break;
-    }
+    const elapsedMs = state.frameTimes.reduce((sum, dt) => sum + dt, 0);
     const memory = heap();
     const software = isSoftware(state.renderer, state.vendor);
     return {
       version: VERSION,
-      frames: state.frames,
-      elapsedMs: state.running || state.stoppedAt ? (state.stoppedAt || now) - state.startedAt : 0,
-      fps: framesLastSecond,
+      bufferChanges: state.bufferChanges.slice(),
+      frameSource: state.submitted ? "webgl" : "refresh",
+      frames: state.frameTimes.length,
+      elapsedMs,
+      fps: elapsedMs ? (state.frameTimes.length * 1000) / elapsedMs : 0,
       frameTimeMs: {
-        average: average(state.frameTimes, 240),
+        p50: percentile(state.frameTimes, 0.5),
+        over33: state.frameTimes.filter((dt) => dt > 33).length,
+        over50: state.frameTimes.filter((dt) => dt > 50).length,
+        average: average(state.frameTimes, 4096),
         p95: percentile(state.frameTimes, 0.95),
+        p99: percentile(state.frameTimes, 0.99),
         max: state.frameTimes.length ? Math.max(...state.frameTimes) : 0,
       },
-      drawCallsPerFrame: average(state.frameDrawCalls, 60),
-      trianglesPerFrame: average(state.frameTriangles, 60),
-      pointsPerFrame: average(state.framePoints, 60),
-      linesPerFrame: average(state.frameLines, 60),
+      drawCallsPerFrame: average(state.frameDrawCalls, 4096),
+      trianglesPerFrame: average(state.frameTriangles, 4096),
+      pointsPerFrame: average(state.framePoints, 4096),
+      linesPerFrame: average(state.frameLines, 4096),
       jsHeapMB: memory.usedMB,
       jsHeapLimitMB: memory.limitMB,
       renderer: state.renderer,
@@ -264,6 +292,12 @@
       hardwareComparable: !software,
       context: state.context,
       longTasks: { count: state.longTaskCount, totalMs: state.longTaskMs },
+      allocations: { count: state.allocationCount, bytes: state.allocationBytes },
+      rendererInfo:
+        typeof window.__lisboaQA?.rendererInfo === "function"
+          ? window.__lisboaQA.rendererInfo()
+          : null,
+      renderScale: document.querySelector("#game")?.dataset.renderScale ?? null,
       running: state.running,
     };
   }
@@ -323,6 +357,17 @@
     row(panel, "draw-calls", "draw calls");
     row(panel, "triangles", "triangles");
     row(panel, "heap", "js heap");
+    row(panel, "memory", "gpu objects");
+    row(panel, "timings", "profile");
+    row(panel, "scale", "render scale");
+    const graph = document.createElement("canvas");
+    graph.width = 150;
+    graph.height = 34;
+    graph.dataset.perf = "graph";
+    graph.style.width = "150px";
+    graph.style.height = "34px";
+    graph.style.marginTop = "3px";
+    panel.append(graph);
     const gpuLine = document.createElement("div");
     gpuLine.dataset.perf = "gpu";
     gpuLine.textContent = "gpu: —";
@@ -341,17 +386,46 @@
     if (node) node.textContent = text;
   }
 
+  function renderGraph(panel) {
+    const canvas = panel.querySelector('canvas[data-perf="graph"]');
+    if (!canvas) return;
+    const context = canvas.getContext("2d");
+    if (!context) return;
+    const width = canvas.width;
+    const height = canvas.height;
+    context.clearRect(0, 0, width, height);
+    context.fillStyle = "rgba(255,255,255,0.055)";
+    context.fillRect(0, 0, width, height);
+    const budgetY = height - (16.8 / 40) * height;
+    context.strokeStyle = "rgba(242,194,48,0.55)";
+    context.beginPath();
+    context.moveTo(0, budgetY);
+    context.lineTo(width, budgetY);
+    context.stroke();
+    const samples = state.frameTimes.slice(-120);
+    if (samples.length < 2) return;
+    context.strokeStyle = "#6fd0bf";
+    context.beginPath();
+    samples.forEach((sample, index) => {
+      const x = (index / (samples.length - 1)) * width;
+      const y = height - Math.min(1, sample / 40) * height;
+      if (index === 0) context.moveTo(x, y);
+      else context.lineTo(x, y);
+    });
+    context.stroke();
+  }
+
   function renderPanel(now) {
     const data = snapshot();
     const panel = state.panel;
     if (!panel) return;
     const age = state.running ? 0 : now - state.stoppedAt;
     setText(panel, "context", `context: ${data.context}${age > 0 ? " (stopped)" : ""}`);
-    setText(panel, "fps", String(data.fps));
+    setText(panel, "fps", data.fps.toFixed(1));
     setText(
       panel,
       "frame-ms",
-      `${data.frameTimeMs.average.toFixed(1)} ms avg · ${data.frameTimeMs.p95.toFixed(1)} ms p95`,
+      `${data.frameTimeMs.average.toFixed(1)} ms avg · ${data.frameTimeMs.p95.toFixed(1)} p95 · ${data.frameTimeMs.p99.toFixed(1)} p99`,
     );
     setText(panel, "draw-calls", data.drawCallsPerFrame.toFixed(0));
     setText(panel, "triangles", Math.round(data.trianglesPerFrame).toLocaleString("en-GB"));
@@ -360,12 +434,50 @@
       "heap",
       data.jsHeapMB === null ? "unavailable" : `${data.jsHeapMB.toFixed(0)} MB`,
     );
+    const profile = data.rendererInfo?.profile;
+    const timings = panel.querySelector('[data-perf="timings"]');
+    if (timings) timings.style.whiteSpace = "pre-line";
+    const format = (values) =>
+      Object.entries(values)
+        .map(([name, ms]) => name + " " + ms.toFixed(2) + " ms")
+        .join("\n");
+    setText(
+      panel,
+      "timings",
+      profile
+        ? [
+            "~" + profile.textureMB.toFixed(1) + " MiB",
+            "CPU",
+            format(profile.cpuMs),
+            "GPU " +
+              (profile.gpu.totalMs === null
+                ? profile.gpu.status
+                : profile.gpu.totalMs.toFixed(2) + " ms"),
+            ...(profile.gpu.exclusive === false ? ["Σ ≠ GPU"] : []),
+            format(profile.gpu.passes),
+          ].join("\n")
+        : "unavailable",
+    );
+    const infoMemory = data.rendererInfo?.memory;
+    setText(
+      panel,
+      "memory",
+      infoMemory
+        ? `${infoMemory.geometries} geom · ${infoMemory.textures} tex · ${data.rendererInfo.programs} prog`
+        : "unavailable",
+    );
+    setText(
+      panel,
+      "scale",
+      data.renderScale ? `${Math.round(Number(data.renderScale) * 100)}%` : "—",
+    );
+    renderGraph(panel);
     setText(panel, "gpu", `gpu: ${data.renderer || "unavailable"}`);
     const badges = [];
     if (data.context === "scaffold-fixture") badges.push("SYNTHETIC FIXTURE");
     if (data.softwareRendering) badges.push("SOFTWARE RASTER — not a GPU benchmark");
     setText(panel, "badge", badges.join("\n"));
-    panel.dataset.fps = String(data.fps);
+    panel.dataset.fps = data.fps.toFixed(1);
     panel.dataset.drawCalls = String(Math.round(data.drawCallsPerFrame));
     panel.dataset.triangles = String(Math.round(data.trianglesPerFrame));
     panel.dataset.heapMb = data.jsHeapMB === null ? "" : data.jsHeapMB.toFixed(1);
@@ -418,20 +530,42 @@
     return snapshot();
   }
 
-  function reset() {
-    state.frames = 0;
-    state.startedAt = performance.now();
-    state.stoppedAt = 0;
+  function clearWindow() {
     state.frameTimes.length = 0;
-    state.frameTimesAt.length = 0;
+    state.bufferChanges.length = 0;
+    state.lastFrameAt = 0;
     state.frameDrawCalls.length = 0;
     state.frameTriangles.length = 0;
     state.framePoints.length = 0;
     state.frameLines.length = 0;
+  }
+
+  function reset() {
+    state.frames = 0;
+    state.startedAt = performance.now();
+    state.stoppedAt = 0;
+    clearWindow();
+    state.submitted = false;
+    state.drawCalls = state.triangles = state.lines = state.points = 0;
     state.longTaskCount = 0;
     state.longTaskMs = 0;
+    state.allocationCount = 0;
+    state.allocationBytes = 0;
     return snapshot();
   }
+
+  function autoStart() {
+    const parameters = new URLSearchParams(window.location.search);
+    const hash = window.location.hash || "";
+    if (parameters.has("perf") || /(?:^|[#&])perf(?:=1|=true)?(?:&|$)/.test(hash)) start();
+  }
+
+  window.addEventListener("keydown", (event) => {
+    if (event.key === "F9" && !event.repeat) {
+      if (state.running) stop();
+      else start();
+    }
+  });
 
   window.LisboaPerf = {
     version: VERSION,
@@ -443,4 +577,5 @@
       return state.panel;
     },
   };
+  autoStart();
 })();

@@ -83,8 +83,16 @@ describe("vehicle quaternion helpers", () => {
 });
 
 describe("original vehicle specifications", () => {
-  it("defines all six contract types", () => {
-    expect(VEHICLE_TYPES).toEqual(["hatchback", "taxi", "van", "motorbike", "bus", "police"]);
+  it("defines all seven contract types", () => {
+    expect(VEHICLE_TYPES).toEqual([
+      "hatchback",
+      "taxi",
+      "van",
+      "motorbike",
+      "tuktuk",
+      "bus",
+      "police",
+    ]);
     for (const type of VEHICLE_TYPES) {
       const spec = vehicleSpec(type);
       expect(spec.type).toBe(type);

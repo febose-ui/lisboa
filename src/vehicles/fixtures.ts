@@ -7,7 +7,7 @@ import type { RotationLike, VehiclePhysicsRuntime, VehicleWorldLike } from "./ph
  * it is OSM or Copernicus data.
  */
 
-export type VehicleFixtureName = "flat" | "slope" | "kerb" | "camber" | "mixed";
+export type VehicleFixtureName = "flat" | "slope" | "kerb" | "camber" | "mixed" | "wall";
 
 export const VEHICLE_FIXTURE_NAMES: readonly VehicleFixtureName[] = [
   "flat",
@@ -15,11 +15,12 @@ export const VEHICLE_FIXTURE_NAMES: readonly VehicleFixtureName[] = [
   "kerb",
   "camber",
   "mixed",
+  "wall",
 ];
 
 export interface VehicleFixtureBox {
   readonly id: string;
-  readonly kind: "ground" | "ramp" | "kerb" | "camber";
+  readonly kind: "ground" | "ramp" | "kerb" | "camber" | "wall";
   readonly position: Vec3;
   readonly rotation: RotationLike;
   readonly halfExtents: { readonly x: number; readonly y: number; readonly z: number };
@@ -156,6 +157,25 @@ export function vehicleFixtureLayout(name: VehicleFixtureName): VehicleFixtureLa
         spawn: { x: 0, y: 0, z: 0 },
         heading: 0,
         boxes: [ground(), kerb("kerb-120", 0.12, -16), ramp(8, -40, 110, 24)],
+      };
+    case "wall":
+      return {
+        name,
+        description: "A 2 m stone wall across the run 60 m ahead, for crash tests",
+        spawn: { x: 0, y: 0, z: 0 },
+        heading: 0,
+        boxes: [
+          ground(),
+          {
+            id: "wall",
+            kind: "wall",
+            position: { x: 0, y: 1, z: -60.75 },
+            rotation: { x: 0, y: 0, z: 0, w: 1 },
+            halfExtents: { x: 15, y: 1, z: 0.75 },
+            color: 0xcfc6af,
+            friction: 0.6,
+          },
+        ],
       };
   }
 }

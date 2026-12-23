@@ -7,6 +7,7 @@ import type {
   VehicleSystem,
   VehicleType,
 } from "../../contracts";
+import type { SignalAspect } from "./signals";
 
 /** Travel direction relative to the serialized edge geometry. */
 export type TrafficDirection = "forward" | "reverse";
@@ -18,7 +19,22 @@ export interface DirectionalLaneCounts {
 }
 
 /** Why a vehicle is not at its cruise speed this tick. */
-export type TrafficWaitReason = "none" | "leader" | "signal" | "roundabout" | "intersection";
+export type TrafficWaitReason =
+  "none" | "leader" | "signal" | "roundabout" | "intersection" | "hazard";
+export type TrafficReaction = "normal" | "yield" | "swerve" | "flee" | "angry";
+
+export interface TrafficObstacle {
+  readonly position: Vec3;
+  readonly velocity: Vec3;
+  readonly kind: "player" | "tram" | "parked" | "pedestrian";
+  readonly halfLength: number;
+  readonly halfWidth: number;
+  /**
+   * Facing of the obstacle's long axis (heading 0 faces −Z). A car parked across a
+   * lane is long across it, not wide; without a heading the box is axis-free.
+   */
+  readonly heading?: number;
+}
 
 export interface SignalTiming {
   /** Green time per phase, in seconds. */
@@ -77,6 +93,8 @@ export interface TrafficConfig {
   /** Brake gain, per m/s of speed error. */
   readonly brakeGain: number;
   readonly signalTiming: SignalTiming;
+  /** Cool-off between additional spawns. Useful with a streamed graph. */
+  readonly spawnIntervalSeconds: number;
 }
 
 export const DEFAULT_TRAFFIC_CONFIG: TrafficConfig = {
@@ -101,6 +119,7 @@ export const DEFAULT_TRAFFIC_CONFIG: TrafficConfig = {
   throttleGain: 0.45,
   brakeGain: 1.2,
   signalTiming: DEFAULT_SIGNAL_TIMING,
+  spawnIntervalSeconds: 0,
 };
 
 export interface TrafficSystemOptions {
@@ -117,6 +136,18 @@ export interface TrafficSystemOptions {
   /** Prefix for generated vehicle ids, to keep them visible in diagnostics. */
   readonly idPrefix?: string;
   readonly config?: Partial<TrafficConfig>;
+  /**
+   * Picks the type of an automatic spawn at `position`, given a uniform `roll`
+   * in [0, 1). Lets a city weight its mix by district and hour. Without it the
+   * round-robin `TRAFFIC_TYPE_MIX` applies.
+   */
+  readonly chooseType?: (position: Vec2, roll: number, edge?: RoadEdge) => VehicleType;
+  /**
+   * Preference for a vehicle of `type` to turn into `edge` at a junction:
+   * 1 is neutral, larger favours it and 0 avoids it unless nothing else is
+   * open. Buses use it to keep to their real routes (R7 C9).
+   */
+  readonly routeWeight?: (type: VehicleType, edge: RoadEdge) => number;
 }
 
 export interface TrafficSpawnRequest {
@@ -125,6 +156,14 @@ export interface TrafficSpawnRequest {
   readonly lane?: number;
   readonly distanceM?: number;
   readonly type?: VehicleType;
+}
+
+export interface PoliceOrder {
+  readonly position: Vec2;
+  readonly mode: "pursuit" | "intercept" | "search" | "blockade";
+  readonly contact?: boolean;
+  /** Suspect speed when last seen; a slow suspect is approached and boxed in rather than rammed. */
+  readonly suspectSpeedMps?: number;
 }
 
 export interface TrafficVehicleSnapshot {
@@ -144,6 +183,8 @@ export interface TrafficVehicleSnapshot {
   readonly position: Vec3;
   readonly heading: number;
   readonly waitReason: TrafficWaitReason;
+  readonly reaction: TrafficReaction;
+  readonly policeMode?: PoliceOrder["mode"];
 }
 
 export interface TrafficState {
@@ -173,11 +214,23 @@ export interface TrafficUpdateReport {
 export interface TrafficSystem {
   readonly state: TrafficState;
   /** Advances signals, planning, control and despawn/respawn. `focus` is the player position. */
-  update(deltaSeconds: number, focus: Vec2): TrafficUpdateReport;
+  update(
+    deltaSeconds: number,
+    focus: Vec2,
+    obstacles?: readonly TrafficObstacle[],
+  ): TrafficUpdateReport;
+  refreshSignals(): void;
+  aspect(lightId: string): SignalAspect;
   /** Places a specific vehicle, for tests, missions or staged gameplay. */
   spawn(request: TrafficSpawnRequest): string | undefined;
+  dispatchPolice(focus: Vec2, blockadeAt?: Vec2): string | undefined;
+  setPoliceOrder(id: string, order: PoliceOrder | undefined): void;
+  releasePolice(id: string): void;
+  hasPoliceOrder(id: string): boolean;
   /** Removes a traffic vehicle by id. Returns false when this system does not own it. */
   remove(id: string): boolean;
+  /** Stops routing a vehicle and leaves its existing body under caller control. */
+  release(id: string): boolean;
   /** Manual demand multiplier applied on top of the time-of-day curve. */
   setDensityMultiplier(multiplier: number): void;
   /** Removes all managed vehicles. Idempotent. */

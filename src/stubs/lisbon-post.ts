@@ -1,146 +1,218 @@
-import { DepthTexture, HalfFloatType, Vector2, WebGLRenderTarget } from "three";
+import { riverReflection } from "../rendering/river-reflection";
+import { GpuTimer } from "../rendering/gpu-timer";
+import { GRAPHICS_PRESETS, SOFTWARE_PIXEL_BUDGET, SOFTWARE_DPR } from "../game/graphics-presets";
+import { renderProfile } from "../rendering/render-profile";
+import { beginRenderFrame } from "../rendering/frame-counts";
+import { motionBlurStrength } from "../rendering/motion-blur-math";
 import type { Camera, Scene, WebGLRenderer } from "three";
-import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
-import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
-import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
-import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
-import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
-import { SMAAPass } from "three/examples/jsm/postprocessing/SMAAPass.js";
-import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
+import type { ColourLookName } from "../game/colour-grade";
+import type { AntiAliasingMode } from "../game/graphics-presets";
+import type { createPostPipeline } from "./lisbon-post-pipeline";
 
-/**
- * `cinematic` adds ambient occlusion, bloom, grading and SMAA. `balanced` drops
- * the depth-based occlusion pass. `fast` renders
- * straight to the canvas with no post-processing.
- */
-export type GraphicsQuality = "cinematic" | "balanced" | "fast";
+export type GraphicsQuality = import("../game/graphics-presets").ResolvedPreset;
 
-export const GRAPHICS_QUALITIES: readonly GraphicsQuality[] = ["cinematic", "balanced", "fast"];
+export { migrateGraphicsQuality as parseGraphicsQuality } from "../game/graphics-presets";
 
-export function parseGraphicsQuality(
-  value: string | null | undefined,
-): GraphicsQuality | undefined {
-  return GRAPHICS_QUALITIES.find((quality) => quality === value);
+/** Limit the 3D framebuffer independently of the page's full-resolution UI. */
+export function renderPixelRatio(
+  quality: GraphicsQuality,
+  width: number,
+  height: number,
+  deviceRatio: number,
+  software: boolean,
+) {
+  const budget = software ? SOFTWARE_PIXEL_BUDGET : GRAPHICS_PRESETS[quality].pixelBudget;
+  const budgetRatio = Math.sqrt(budget / Math.max(1, width * height));
+  return Math.min(
+    deviceRatio,
+    software ? SOFTWARE_DPR : GRAPHICS_PRESETS[quality].maxDevicePixelRatio,
+    budgetRatio,
+  );
 }
 
-/** Display-referred grade: saturation, contrast, a warm Atlantic cast and a soft vignette. */
-export const LisbonGradeShader = {
-  name: "LisbonGradeShader",
-  uniforms: {
-    tDiffuse: { value: null },
-    saturation: { value: 1.075 },
-    contrast: { value: 1.035 },
-    warmth: { value: 0.009 },
-    vignette: { value: 0.15 },
-  },
-  vertexShader: /* glsl */ `
-    varying vec2 vUv;
-    void main() {
-      vUv = uv;
-      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-    }
-  `,
-  fragmentShader: /* glsl */ `
-    uniform sampler2D tDiffuse;
-    uniform float saturation;
-    uniform float contrast;
-    uniform float warmth;
-    uniform float vignette;
-    varying vec2 vUv;
-    void main() {
-      vec4 colour = texture2D(tDiffuse, vUv);
-      float luminance = dot(colour.rgb, vec3(0.2126, 0.7152, 0.0722));
-      vec3 graded = mix(vec3(luminance), colour.rgb, saturation);
-      graded = (graded - 0.5) * contrast + 0.5;
-      graded += vec3(warmth, warmth * 0.35, -warmth) * (1.0 - luminance);
-      vec2 offset = vUv - 0.5;
-      graded *= 1.0 - vignette * dot(offset, offset) * 1.5;
-      gl_FragColor = vec4(clamp(graded, 0.0, 1.0), colour.a);
-    }
-  `,
-};
-
-// Only the occlusion and denoising buffers run at half resolution. The city,
-// final composite, antialiasing and display grade retain the full pixel grid.
-export class LisbonOcclusion extends GTAOPass {
-  override setSize(width: number, height: number) {
-    super.setSize(Math.max(1, Math.ceil(width / 2)), Math.max(1, Math.ceil(height / 2)));
-  }
-}
-
-function createPipeline(renderer: WebGLRenderer, scene: Scene, camera: Camera) {
-  const size = renderer.getSize(new Vector2());
-  const target = new WebGLRenderTarget(Math.max(1, size.x), Math.max(1, size.y), {
-    type: HalfFloatType,
-    depthTexture: new DepthTexture(size.x, size.y),
-  });
-  const composer = new EffectComposer(renderer, target);
-  const ao = new LisbonOcclusion(scene, camera, 1, 1, { depthTexture: target.depthTexture! });
-  ao.updateGtaoMaterial({
-    radius: 0.95,
-    distanceExponent: 1.4,
-    thickness: 0.65,
-    distanceFallOff: 0.6,
-    scale: 1.15,
-    samples: 12,
-  });
-  ao.blendIntensity = 0.68;
-  const bloom = new UnrealBloomPass(new Vector2(size.x, size.y), 0.22, 0.55, 0.88);
-  const grade = new ShaderPass(LisbonGradeShader);
-  composer.addPass(new RenderPass(scene, camera));
-  composer.addPass(ao);
-  composer.addPass(bloom);
-  composer.addPass(new OutputPass());
-  composer.addPass(grade);
-  composer.addPass(new SMAAPass());
-
-  composer.setSize(size.x, size.y);
-  return { composer, ao, grade, bloom };
-}
-
+/** Every hardware preset uses the post pipeline for at least FXAA. Fast keeps
+ * the expensive HDR/GTAO/SMAA features off inside the pipeline instead of
+ * accepting visibly crawling edges. */
 export function createLisbonPost(
   renderer: WebGLRenderer,
   scene: Scene,
   camera: Camera,
   initial: GraphicsQuality,
+  env?: import("../world/env/environment").TagusEnvironment,
+  frozen?: () => boolean,
 ) {
+  const profile = renderProfile(renderer);
+  const river = env
+    ? riverReflection(renderer, scene, camera as import("three").PerspectiveCamera, env, profile)
+    : undefined;
+  const timer = profile
+    ? undefined
+    : new GpuTimer(renderer.getContext() as WebGL2RenderingContext, 16, 8);
+  let frame = 0;
   let quality = initial;
-  let pipeline: ReturnType<typeof createPipeline> | undefined;
-  function dispose() {
-    if (!pipeline) return;
-    for (const pass of pipeline.composer.passes) pass.dispose();
-    pipeline.composer.dispose();
-    pipeline = undefined;
+  let width = 1;
+  let height = 1;
+  let sceneScale = 1;
+  let pipeline: ReturnType<typeof createPostPipeline> | undefined;
+  let loading: Promise<void> | undefined;
+  let disposed = false;
+  let depthOfField = {
+    enabled: false,
+    focus: 18,
+    aperture: 0,
+    maxblur: 0.012,
+  };
+  let exposureOffset = 1;
+  let filmGrain = false,
+    useVignette = true;
+  let colourLook: ColourLookName = "lisboa";
+  let currentRenderScale = 1;
+  let antiAliasing: "auto" | AntiAliasingMode = "auto";
+  let motionBlurOption = { enabled: true, reducedMotion: false };
+  let driving = false;
+  let distantBlur = false;
+  const motionBlur = () =>
+    motionBlurStrength({
+      ...motionBlurOption,
+      driving,
+      presetStrength: GRAPHICS_PRESETS[quality].motionBlur,
+    });
+
+  function configure() {
+    pipeline?.setQuality(quality);
+    pipeline?.setSize(width, height, sceneScale);
+    if (pipeline || disposed) return;
+    loading ??= import("./lisbon-post-pipeline")
+      .then(({ createPostPipeline }) => {
+        if (disposed) return;
+        pipeline = createPostPipeline(renderer, scene, camera);
+        pipeline.setDepthOfField(depthOfField);
+        pipeline.setExposureOffset(exposureOffset);
+        pipeline.setColourLook(colourLook, filmGrain, useVignette);
+        pipeline.setRenderScale(currentRenderScale);
+        pipeline.setAntiAliasing(antiAliasing === "auto" ? undefined : antiAliasing);
+        pipeline.setMotionBlur(motionBlur());
+        pipeline.setDistantBlur(distantBlur);
+        configure();
+      })
+      .catch((error: unknown) => console.warn("Graphics passes could not load", error))
+      .finally(() => {
+        loading = undefined;
+      });
   }
+  configure();
+
   return {
+    async warm() {
+      await loading;
+      if (pipeline) await pipeline.warm();
+      else if (!disposed) await renderer.compileAsync(scene, camera);
+    },
+    get profilingStall() {
+      return profile?.profilingStall ?? false;
+    },
+    get gpuMs() {
+      return (profile?.gpu ?? timer)?.budgetFrameMs() ?? null;
+    },
     get quality() {
       return quality;
     },
     setQuality(next: GraphicsQuality) {
+      if (quality === next) return;
       quality = next;
-      if (next === "fast") dispose();
+      (profile?.gpu ?? timer)?.reset();
+      configure();
+      pipeline?.setMotionBlur(motionBlur());
     },
-    setSize(width: number, height: number) {
-      pipeline?.composer.setSize(width, height);
+    setDepthOfField(next: Partial<typeof depthOfField>) {
+      depthOfField = { ...depthOfField, ...next };
+      pipeline?.setDepthOfField(depthOfField);
     },
-    render(night: number, wetness = 0) {
-      if (quality === "fast") {
-        renderer.render(scene, camera);
-        return;
+    get depthOfField() {
+      return { ...depthOfField };
+    },
+    setExposureLock(value: boolean) {
+      pipeline?.setExposureLock(value);
+    },
+    setExposureOffset(next: number) {
+      exposureOffset = Math.max(0.5, Math.min(1.5, next));
+      pipeline?.setExposureOffset(exposureOffset);
+    },
+    setColourLook(next: ColourLookName, grain = false, vignette = true) {
+      colourLook = next;
+      filmGrain = grain;
+      useVignette = vignette;
+      pipeline?.setColourLook(next, grain, vignette);
+    },
+    setRenderScale(next: number) {
+      currentRenderScale = Math.max(0.5, Math.min(1.5, next));
+      pipeline?.setRenderScale(currentRenderScale);
+    },
+    /** Settings toggle and reduced motion (Settings or the OS preference). */
+    setMotionBlurOption(next: { enabled: boolean; reducedMotion: boolean }) {
+      motionBlurOption = { ...next };
+      pipeline?.setMotionBlur(motionBlur());
+    },
+    /** Settings: subtle far-field depth of field during play. */
+    setDistantBlur(next: boolean) {
+      distantBlur = next;
+      pipeline?.setDistantBlur(next);
+    },
+    /** Motion blur applies only while the player drives. */
+    setDriving(next: boolean) {
+      if (driving === next) return;
+      driving = next;
+      pipeline?.setMotionBlur(motionBlur());
+    },
+    setAntiAliasing(next: "auto" | AntiAliasingMode) {
+      antiAliasing = next;
+      pipeline?.setAntiAliasing(next === "auto" ? undefined : next);
+    },
+    setSize(nextWidth: number, nextHeight: number, scale = 1) {
+      sceneScale = scale;
+      width = nextWidth;
+      height = nextHeight;
+      pipeline?.setSize(width, height, sceneScale);
+    },
+    /** Recreate composer targets after WebGL restores the underlying context. */
+    contextRestored() {
+      if (disposed) return;
+      pipeline?.dispose();
+      pipeline = undefined;
+      loading = undefined;
+      configure();
+    },
+    render(
+      state?: Pick<
+        import("../world/env/environment").EnvironmentState,
+        "night" | "wetness" | "exposure"
+      >,
+      sample = true,
+    ) {
+      const probe = sample && timer?.supported && ++frame % 5 === 0 ? timer : undefined;
+      probe?.beginFrame(true);
+      probe?.switchTo("frame");
+      beginRenderFrame(renderer);
+      profile?.begin();
+      try {
+        const preset = GRAPHICS_PRESETS[quality];
+        river?.render(
+          preset.reflections === "planar",
+          preset.planarReflectionHz,
+          frozen?.() === true,
+        );
+        if (!pipeline) renderer.render(scene, camera);
+        else pipeline.render(state?.night ?? 0, state?.wetness ?? 0, state?.exposure ?? 1);
+      } finally {
+        profile?.end();
+        probe?.endFrame();
       }
-      pipeline ??= createPipeline(renderer, scene, camera);
-      const { composer, ao, grade, bloom } = pipeline;
-      ao.enabled = quality === "cinematic";
-      // EffectComposer swaps targets. Always sample the depth written by this
-      // frame's RenderPass, including the first frame after a quality switch.
-      if (ao.enabled && ao.depthTexture !== composer.readBuffer.depthTexture)
-        ao.setGBuffer(composer.readBuffer.depthTexture!);
-      bloom.enabled = night > 0.02 || wetness > 0.05;
-      bloom.strength = 0.08 + 0.48 * night + 0.1 * wetness;
-      bloom.threshold = 0.96 - 0.25 * night;
-      grade.uniforms.saturation!.value = 1.075 - 0.07 * night - 0.09 * wetness;
-      composer.render();
     },
-    dispose,
+    dispose() {
+      river?.dispose();
+      timer?.dispose();
+      disposed = true;
+      pipeline?.dispose();
+    },
   };
 }

@@ -44,6 +44,7 @@ export function makeChunk(
   extras: {
     roads?: readonly RoadEdge[];
     landuse?: readonly GeoArea[];
+    buildings?: readonly GeoArea[];
     lod?: 0 | 1 | 2;
   } = {},
 ): WorldChunk {
@@ -53,7 +54,7 @@ export function makeChunk(
     lod: extras.lod ?? 0,
     terrain: { mesh: null, heightmap },
     roads: extras.roads ?? [],
-    buildings: [],
+    buildings: extras.buildings ?? [],
     props: [],
     landuse: extras.landuse ?? [],
     water: [],

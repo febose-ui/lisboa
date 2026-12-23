@@ -1,22 +1,100 @@
+import { PerspectiveCamera } from "three";
 import { describe, expect, it } from "vitest";
-import { createPedestrianBatch, createPedestrianGeometry } from "./batch";
+import { Color, SRGBColorSpace } from "three";
+import { PEDESTRIAN_PALETTE, createPedestrianBatch, createPedestrianGeometry } from "./batch";
 import { createPlazaFixture } from "./fixtures";
 import { createPedestrianSystem } from "./system";
 
 const fixture = createPlazaFixture();
 
 describe("pedestrian batch rendering hook", () => {
+  it("keeps red-family tops to a small share of the palette (R7 C6)", () => {
+    const hsl = { h: 0, s: 0, l: 0 };
+    const reds = PEDESTRIAN_PALETTE.filter((hex) => {
+      new Color(hex).getHSL(hsl, SRGBColorSpace);
+      return (hsl.h < 0.05 || hsl.h > 0.95) && hsl.s > 0.3;
+    });
+    expect(PEDESTRIAN_PALETTE.length).toBeGreaterThanOrEqual(12);
+    expect(reds.length / PEDESTRIAN_PALETTE.length).toBeLessThanOrEqual(0.15);
+  });
+
   it("builds an original single-draw geometry", () => {
     const geometry = createPedestrianGeometry();
     const position = geometry.getAttribute("position");
     expect(position.count).toBeGreaterThan(0);
-    expect(geometry.index!.count % 3).toBe(0);
-    expect(geometry.index!.count / 3).toBeLessThan(1000);
-    expect(geometry.boundingBox!.min.y).toBe(0);
-    expect(geometry.boundingBox!.max.y).toBeCloseTo(1.77, 2);
-    expect(geometry.getAttribute("color").count).toBe(position.count);
-    expect(geometry.getAttribute("clothing").count).toBe(position.count);
+    expect(geometry.getIndex()!.count % 3).toBe(0);
+    expect(position.count).toBeLessThan(geometry.getIndex()!.count);
     expect(geometry.getAttribute("normal")).toBeDefined();
+    const parts = geometry.getAttribute("pedPart");
+    expect(Math.max(...Array.from(parts.array))).toBe(14);
+    for (const part of [9, 10, 11]) expect(Array.from(parts.array)).toContain(part);
+    expect(Array.from(parts.array).filter((part) => part === 8).length).toBeGreaterThan(10);
+    geometry.dispose();
+  });
+
+  it("keeps the anatomy anchors the pose shader bends around", () => {
+    const geometry = createPedestrianGeometry();
+    const position = geometry.getAttribute("position");
+    const joints = geometry.getAttribute("pedJoint");
+    // Feet rest on the ground plane and the crown stays inside the instance
+    // bounding sphere the culling logic assumes. Parts 9…11 (the phone handset)
+    // are excluded: they sit near the origin only until the shader re-anchors
+    // them to the palm or collapses them out of view.
+    const parts = geometry.getAttribute("pedPart");
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (let i = 0; i < position.count; i++) {
+      if (parts.getX(i) >= 9 && parts.getX(i) <= 11) continue;
+      minY = Math.min(minY, position.getY(i));
+      maxY = Math.max(maxY, position.getY(i));
+    }
+    expect(minY).toBeGreaterThanOrEqual(-0.001);
+    expect(minY).toBeLessThan(0.03);
+    expect(maxY).toBeLessThan(1.85);
+    // Legs are continuous tubes through the knee band (0.42…0.60, pivot 0.51)
+    // and arms through the elbow band (0.99…1.15, pivot 1.07), so a bend never
+    // tears the silhouette. Spot-check vertices inside each band per joint.
+    let legBand = 0;
+    let armBand = 0;
+    let legPivot = true;
+    let armPivot = true;
+    for (let i = 0; i < position.count; i++) {
+      const joint = joints.getX(i);
+      const pivot = joints.getY(i);
+      const y = position.getY(i);
+      if (joint === 2) {
+        if (Math.abs(pivot - 0.93) > 1e-4) legPivot = false;
+        if (y > 0.42 && y < 0.6) legBand++;
+      }
+      if (joint === 4) {
+        if (Math.abs(pivot - 1.42) > 1e-4) armPivot = false;
+        if (y > 0.99 && y < 1.15) armBand++;
+      }
+    }
+    expect(legPivot).toBe(true);
+    expect(armPivot).toBe(true);
+    expect(legBand).toBeGreaterThan(10);
+    expect(armBand).toBeGreaterThan(10);
+    geometry.dispose();
+  });
+
+  it("keeps the phone handset small and near the origin for the grip anchor", () => {
+    const geometry = createPedestrianGeometry();
+    const position = geometry.getAttribute("position");
+    const parts = geometry.getAttribute("pedPart");
+    // The shader re-anchors parts 9…11 onto the right palm only while the photo
+    // pose is up, so the authored vertices must stay close to the origin or the
+    // handset would drift away from the hands.
+    let count = 0;
+    for (let i = 0; i < position.count; i++) {
+      const part = parts.getX(i);
+      if (part < 9 || part > 11) continue;
+      count++;
+      expect(Math.abs(position.getX(i))).toBeLessThan(0.3);
+      expect(position.getY(i)).toBeLessThan(0.2);
+      expect(Math.abs(position.getZ(i))).toBeLessThan(0.2);
+    }
+    expect(count).toBeGreaterThan(20);
     geometry.dispose();
   });
 
@@ -56,4 +134,63 @@ describe("pedestrian batch rendering hook", () => {
     expect(visible.instances).toBeGreaterThan(0);
     culled.dispose();
   });
+
+  it("keeps visible agents and their simulation when the camera turns", () => {
+    const system = createPedestrianSystem({ navData: fixture.navData });
+    const front = system.spawn({ id: "front", heading: 0, position: { x: 0, y: 0, z: -8 } });
+    const back = system.spawn({ id: "back", heading: 0, position: { x: 0, y: 0, z: 8 } });
+    const camera = new PerspectiveCamera(50, 1, 0.1, 30);
+    camera.position.y = 1;
+    const batch = createPedestrianBatch(system);
+    expect(batch.update(undefined, 1 / 60, camera).instances).toBe(1);
+    expect(batch.object3D.instanceMatrix.array[14]).toBe(front.state.position.z);
+    camera.rotateY(Math.PI);
+    expect(batch.update(undefined, 1 / 60, camera).instances).toBe(1);
+    expect(batch.object3D.instanceMatrix.array[14]).toBe(back.state.position.z);
+    expect(system.population).toBe(2);
+    batch.dispose();
+  });
+
+  it("updates a walking instance's gait while retaining the same clothes", () => {
+    const system = createPedestrianSystem({ navData: fixture.navData });
+    const [walker] = system.spawnCrowd(1, { wander: false });
+    const batch = createPedestrianBatch(system);
+    batch.update();
+    const motion = batch.object3D.geometry.attributes.pedMotion!;
+    const style = batch.object3D.geometry.attributes.pedStyle!;
+    const skin = style.getX(0);
+    expect(motion.getY(0)).toBe(0);
+    const target = fixture.navData.nodes.find(
+      ({ position }) =>
+        Math.hypot(position.x - walker!.state.position.x, position.z - walker!.state.position.z) >
+        10,
+    );
+    expect(target).toBeDefined();
+    walker!.setDestination(target!.position);
+    system.update(0.1);
+    batch.update(undefined, 0.1);
+    expect(motion.getY(0)).toBeGreaterThan(0);
+    expect(style.getX(0)).toBe(skin);
+    batch.dispose();
+  });
+});
+
+it("draws only close walkers into cascades and restores the entire visible batch", () => {
+  const system = createPedestrianSystem({ navData: fixture.navData });
+  system.spawn({ id: "far", heading: 0, position: { x: 0, y: 0, z: -45 } });
+  system.spawn({ id: "close", heading: 0, position: { x: 0, y: 0, z: -10 } });
+  let distance = 40;
+  const batch = createPedestrianBatch(system, { shadowRange: () => distance });
+  const mesh = batch.object3D;
+  batch.update({ x: 0, z: 0 });
+  expect(mesh.castShadow).toBe(true);
+  expect(mesh.count).toBe(2);
+  (mesh.onBeforeShadow as () => void)();
+  expect(mesh.count).toBe(1);
+  (mesh.onAfterShadow as () => void)();
+  expect(mesh.count).toBe(2);
+  distance = 0;
+  batch.update({ x: 0, z: 0 });
+  expect(mesh.castShadow).toBe(false);
+  batch.dispose();
 });

@@ -1,5 +1,9 @@
+import { makeDataTexture } from "../../rendering/texture-factory";
+import { ESTUARY_GLSL, WATER_F0 } from "./estuary";
+import { AERIAL_GLSL } from "./atmosphere";
 import * as THREE from "three";
-import { NOISE_GLSL, SKY_GRADIENT_GLSL } from "./sky-glsl";
+import { CLOUD_GLSL, SKY_GRADIENT_GLSL } from "./sky-glsl";
+import { createWeatherDetailTexture } from "./weather-detail";
 
 /**
  * Tagus water shader: wave-normal ripples, depth-tinted body colour, an
@@ -20,8 +24,8 @@ export interface WaterPalette {
 
 /** Original palette sampled from a clear Tagus morning. */
 export const DEFAULT_WATER_PALETTE: WaterPalette = {
-  deep: "#173f4a",
-  shallow: "#3f7770",
+  deep: "#233e3c",
+  shallow: "#536e5d",
   turbid: "#6f7a5e",
   foam: "#d8ddd4",
 };
@@ -32,15 +36,22 @@ export interface WaterMaterialOptions {
   readonly shoreFalloff?: number;
   /** Total ripple height in metres. */
   readonly waveStrength?: number;
+  readonly detailTexture?: THREE.Texture;
 }
 
 export interface WaterUniforms {
   readonly [name: string]: THREE.IUniform;
+  uRiverMap: { value: THREE.Texture | null };
+  uRiverProjection: { value: THREE.Matrix4 };
+  uRiverMix: { value: number };
   uWaterTime: { value: number };
   uSkyZenith: { value: THREE.Color };
   uSkyHorizon: { value: THREE.Color };
   uSkyTint: { value: THREE.Color };
   uSkyGlow: { value: number };
+  uCloudCover: { value: number };
+  uCloudColor: { value: THREE.Color };
+  uWeatherDetail: { value: THREE.Texture };
   uSunDirection: { value: THREE.Vector3 };
   uSunColor: { value: THREE.Color };
   uSunIntensity: { value: number };
@@ -73,13 +84,11 @@ export interface WaterMaterial {
 }
 
 const WATER_VERTEX = /* glsl */ `
-  varying vec3 vWaterWorld;
   varying vec2 vWaterPlan;
   varying vec3 vWaterView;
 
   void main() {
     vec4 world = modelMatrix * vec4(position, 1.0);
-    vWaterWorld = world.xyz;
     vWaterPlan = world.xz;
     vWaterView = cameraPosition - world.xyz;
     gl_Position = projectionMatrix * viewMatrix * world;
@@ -87,14 +96,22 @@ const WATER_VERTEX = /* glsl */ `
 `;
 
 const WATER_FRAGMENT = /* glsl */ `
+  ${AERIAL_GLSL}
+  ${ESTUARY_GLSL}
   ${SKY_GRADIENT_GLSL}
-  ${NOISE_GLSL}
+  ${CLOUD_GLSL}
 
   uniform float uWaterTime;
+  uniform sampler2D uRiverMap;
+  uniform mat4 uRiverProjection;
+  uniform float uRiverMix;
   uniform vec3 uSkyZenith;
   uniform vec3 uSkyHorizon;
   uniform vec3 uSkyTint;
   uniform float uSkyGlow;
+  uniform float uCloudCover;
+  uniform vec3 uCloudColor;
+  uniform sampler2D uWeatherDetail;
   uniform vec3 uSunDirection;
   uniform vec3 uSunColor;
   uniform float uSunIntensity;
@@ -119,52 +136,33 @@ const WATER_FRAGMENT = /* glsl */ `
   uniform float uSpecularPower;
   uniform float uAerialPerspective;
 
-  varying vec3 vWaterWorld;
   varying vec2 vWaterPlan;
   varying vec3 vWaterView;
 
-  // Sum of directional wave trains, phase-warped by low-frequency noise. The
-  // analytic slope is more stable than sampling a normal map and needs no
-  // texture assets. Crossed directions and isotropic grain stop the surface
-  // from reading as parallel ribbons.
-  vec3 waterNormal(vec2 plan, float time) {
-    vec2 wind = normalize(uWindDirection);
+  // Crossed swells travel at different speeds. Mip filtering removes wave detail
+  // below a pixel, and the distant surface blends toward its mean normal.
+  vec3 waterNormal(vec2 plan, float time, float distanceToCamera, out float mottling) {
+    vec2 wind = uWindDirection;
     vec2 crossWind = vec2(-wind.y, wind.x);
-
-    float warpA = lisboaValueNoise(plan * 0.028 + vec2(time * 0.008, -time * 0.006));
-    float warpB = lisboaValueNoise(plan * 0.11 - vec2(time * 0.014, time * 0.02));
-
-    vec2 d1 = normalize(wind * 0.9 + crossWind * 0.55);
-    vec2 d2 = normalize(crossWind * 0.9 - wind * 0.35);
-    vec2 d3 = normalize(wind * 0.35 + crossWind * 0.9);
-    vec2 d4 = normalize(crossWind - wind * 0.65);
-    vec2 d5 = normalize(wind * 1.4 + crossWind * 0.8);
-
-    vec2 slope = vec2(0.0);
-    slope += d1 * 0.21 * cos(dot(plan, d1) * 0.21 + time * 0.9 + warpA * 6.0) * 0.30;
-    slope += d2 * 0.44 * cos(dot(plan, d2) * 0.37 - time * 1.2 + warpB * 4.0) * 0.24;
-    slope += d3 * 0.72 * cos(dot(plan, d3) * 0.74 + time * 1.9 + warpA * 3.0) * 0.18;
-    slope += d4 * 1.2 * cos(dot(plan, d4) * 1.25 - time * 2.7 + warpB * 2.0) * 0.11;
-    slope += d5 * 2.0 * cos(dot(plan, d5) * 2.1 + time * 3.6) * 0.07 * uChop;
-
-    // Isotropic grain below the wave scale, faded with distance so the fine
-    // chop does not alias into a repeating screen-space weave.
-    float grainFade = 1.0 - smoothstep(70.0, 900.0, length(vWaterView));
-    float n1 = lisboaValueNoise(plan * 0.55 + vec2(time * 0.25, time * 0.1));
-    float n2 = lisboaValueNoise(plan * 0.55 + vec2(13.4, -7.7) - vec2(time * 0.12, time * 0.3));
-    float n3 = lisboaValueNoise(plan * 1.9 + vec2(time * 0.4, -time * 0.2));
-    float n4 = lisboaValueNoise(plan * 1.9 + vec2(31.7, 4.3) - vec2(time * 0.5, 0.0));
-    slope += (vec2(n1, n2) - 0.5) * 0.5;
-    slope += (vec2(n3, n4) - 0.5) * 0.22 * (0.25 + 0.75 * grainFade);
-
-    // Rain adds a fine isotropic chop; a slow noise field breaks repetition.
-    if (uRain > 0.001) {
-      vec2 rainPlan = plan * 1.9 + vec2(time * 0.35, -time * 0.28);
-      float grain = lisboaValueNoise(rainPlan) - 0.5;
-      slope += vec2(grain, lisboaValueNoise(rainPlan.yx + 7.3) - 0.5) * 0.5 * uRain;
-    }
-
-    return normalize(vec3(-slope.x * uWaveStrength, 1.0, -slope.y * uWaveStrength));
+    vec2 across = vec2(dot(plan, wind), dot(plan, crossWind));
+    vec2 angled = vec2(0.73 * across.x - 0.68 * across.y, 0.68 * across.x + 0.73 * across.y);
+    vec4 swell = texture2D(uWeatherDetail, across * vec2(0.010, 0.018) - vec2(time * 0.009, 0.0));
+    vec4 chop = texture2D(uWeatherDetail, angled * vec2(0.032, 0.052) + vec2(0.31, time * 0.025));
+    vec4 ripples = texture2D(uWeatherDetail, across * vec2(0.13, 0.095) - vec2(time * 0.067, -time * 0.032));
+    vec2 coarse = (swell.rg - 0.5) * vec2(0.43, 0.27);
+    vec2 mid = (chop.rg - 0.5) * (0.25 + 0.16 * uChop);
+    vec2 fine = (ripples.rg - 0.5) * (0.10 + 0.21 * uRain);
+    vec2 slope = coarse + vec2(0.73 * mid.x + 0.68 * mid.y, -0.68 * mid.x + 0.73 * mid.y);
+    // Gusts curve the local phase front. Suppress subpixel wave crests
+    // using the projected footprint, especially at the grazing horizon.
+    vec2 warped = across + (swell.ba-0.5)*3.2 + (chop.ba-0.5)*0.72;
+    float resolved = 1.0-smoothstep(0.35,2.4,length(fwidth(across)));
+    vec2 waves = estuarySlope(warped,time,distanceToCamera) * resolved;
+    slope = (0.83*slope + fine + waves*(0.20+0.38*swell.b)) * uWaveStrength
+          * mix(1.0, 0.10, smoothstep(35.0, 900.0, distanceToCamera));
+    vec2 worldSlope = wind * slope.x + crossWind * slope.y;
+    mottling = swell.b * 0.62 + chop.a * 0.38;
+    return normalize(vec3(-worldSlope.x, 1.0, -worldSlope.y));
   }
 
   float waterShoreDistance(vec2 plan) {
@@ -178,52 +176,80 @@ const WATER_FRAGMENT = /* glsl */ `
   }
 
   void main() {
-    vec3 normal = waterNormal(vWaterPlan, uWaterTime);
+    float distanceToCamera = length(vWaterView);
+    float mottling;
+    vec3 normal = waterNormal(vWaterPlan, uWaterTime, distanceToCamera, mottling);
     vec3 view = normalize(vWaterView);
     float shore = waterShoreDistance(vWaterPlan);
     float shoal = 1.0 - smoothstep(0.0, uShoreFalloff, shore);
+    vec3 body = mix(uDeepColor, uShallowColor, shoal * 0.82 + 0.10);
+    body = mix(body, uTurbidColor, shoal * 0.38);
+    body *= mix(0.25, 1.0, uDaylight) * (0.94 + 0.12 * mottling);
 
-    // Body colour: deep channel, shelf, and silt close to the banks. Night
-    // water keeps only a fraction of its daytime body colour.
-    vec3 body = mix(uDeepColor, uShallowColor, clamp(shoal * 0.9 + 0.1, 0.0, 1.0));
-    body = mix(body, uTurbidColor, shoal * 0.3);
-    body *= mix(0.22, 1.0, uDaylight);
-    float broadStain = lisboaFbm(vWaterPlan * 0.012 + vec2(uWaterTime * 0.002), 2);
-    body *= 0.9 + 0.2 * broadStain;
-
-    // Sky reflection approximation: the same gradient as the visible dome.
     vec3 reflected = reflect(-view, normal);
-    vec3 sky = lisboaSkyGradient(
-      reflected,
-      uSunDirection,
-      uSkyZenith,
-      uSkyHorizon,
-      uSkyTint,
-      uSkyGlow
-    );
-    float fresnel = 0.02 + 0.98 * pow(1.0 - max(dot(normal, view), 0.0), 5.0);
-    vec3 colour = mix(body, sky, clamp(fresnel, 0.0, 1.0));
+    vec3 sky = lisboaSkyGradient(reflected, uSunDirection, uSkyZenith, uSkyHorizon, uSkyTint, uSkyGlow);
+    if (uCloudCover > 0.08 && reflected.y > 0.012) {
+      vec2 clouds = lisboaClouds(reflected, uWeatherDetail, uWaterTime, uCloudCover);
+      sky = mix(sky, uCloudColor, clouds.y * 0.52);
+    }
+    float reflectedCoverage = 0.0;
+    if (uRiverMix > 0.0) {
+      vec4 projected = uRiverProjection * vec4(cameraPosition-vWaterView, 1.0);
+      vec2 uv = projected.xy/max(0.001,projected.w)*0.5+0.5;
+      uv += normal.xz * vec2(0.034,0.072);
+      vec2 border = min(uv, 1.0-uv);
+      reflectedCoverage = smoothstep(0.0,0.008,min(border.x,border.y));
+      sky = mix(sky, texture2D(uRiverMap,uv).rgb,reflectedCoverage);
+    }
+    float facing = clamp(dot(normal, view), 0.0, 1.0);
+    const float waterF0 = ${WATER_F0.toFixed(8)};
+    float fresnel = waterF0 + (1.0-waterF0) * pow(1.0 - facing, 5.0);
+    vec3 colour = mix(body, sky, fresnel);
 
-    // Sun glint and a broken glitter path.
+    // Wind and rain widen the glint. Its soft shoulder remains visible as a
+    // continuous sun path when individual wave highlights are subpixel.
     vec3 halfVector = normalize(view + uSunDirection);
     float alignment = max(dot(normal, halfVector), 0.0);
-    float glint = pow(alignment, uSpecularPower);
-    float sparkleNoise = lisboaValueNoise(vWaterPlan * 2.7 + uWaterTime * 0.6);
-    float sparkle = pow(alignment, uSpecularPower * 0.16) * (0.35 + 0.9 * sparkleNoise);
-    colour += uSunColor * (glint * 2.1 + sparkle * 0.1) * uSunIntensity * max(uDaylight, 0.0);
+    float rough = clamp(uChop * 0.32 + uRain * 0.45, 0.0, 0.83);
+    float alpha2 = mix(2.0/uSpecularPower,0.035,rough);
+    float denominator = alignment*alignment*(alpha2-1.0)+1.0;
+    float glint = alpha2 * alpha2 / (denominator*denominator);
+    float shoulder = pow(alignment, mix(28.0, 13.0, rough)) * (0.11 + 0.11 * mottling);
+    // Glitter is a close-range phenomenon. At city and ferry distances the
+    // subpixel sparkle averages into a broad sun path instead of white noise.
+    float sparkleRange = mix(1.0, 0.16, smoothstep(70.0, 620.0, distanceToCamera));
+    colour += uSunColor * (glint * (1.85 - rough) * sparkleRange + shoulder * (0.45 + 0.55 * sparkleRange)) * uSunIntensity * uDaylight;
 
-    // Waterline foam: a quiet, broken line where the field meets land.
-    float foamBand = 1.0 - smoothstep(0.0, uFoamWidth, shore);
-    float foamNoise = lisboaFbm(vWaterPlan * 0.35 + vec2(uWaterTime * 0.05, 0.0), 2);
-    float foam =
-      foamBand * smoothstep(0.35, 0.72, foamNoise) * (0.6 + 0.4 * uDaylight) * (0.25 + 0.75 * uDaylight);
-    colour = mix(colour, uFoamColor * (0.55 + 0.45 * uDaylight), foam * 0.62);
+    // Reflected waterfront mass and lamp windows break into vertical, drifting
+    // streaks near the quays. This is a cheap analytic reflection: it darkens
+    // the sky reflection instead of rendering the scene twice.
+    if(reflectedCoverage<0.999){
+    float streaks = texture2D(uWeatherDetail, vec2(vWaterPlan.x * 0.041 + uWaterTime * 0.006, vWaterPlan.y * 0.006)).b;
+    float shoreReflection = (1.0 - smoothstep(10.0, 95.0, shore)) * smoothstep(0.025, 0.22, fresnel);
+    vec3 cityReflection = mix(vec3(0.055, 0.067, 0.065), vec3(0.34, 0.285, 0.205), streaks);
+    cityReflection += vec3(0.32, 0.19, 0.065) * (1.0 - uDaylight) * smoothstep(0.55, 0.9, mottling);
+    colour = mix(colour, cityReflection, (1.0-reflectedCoverage)*shoreReflection * (0.16 + 0.18 * streaks));
 
-    // Aerial haze over the river. Matches the scene fog colour.
-    float distanceToCamera = length(vWaterView);
-    float fog = 1.0 - exp(-uFogDensity * uFogDensity * distanceToCamera * distanceToCamera);
-    fog = clamp(fog * uAerialPerspective, 0.0, 1.0);
-    colour = mix(colour, uFogColor, fog);
+    // The 25 de Abril crossing throws a long red-steel shadow and, at night,
+    // broken chains of deck lights onto the channel. Approximate its diagonal
+    // centreline in plan space and let the wave field chop the reflection.
+    float bridgeLine = abs(vWaterPlan.x + 3605.0 - 0.0799 * (vWaterPlan.y + 90.0));
+    float bridgeStreak = texture2D(uWeatherDetail, vec2(vWaterPlan.y * 0.028, bridgeLine * 0.11 - uWaterTime * 0.012)).a;
+    float bridgeReflection = (1.0 - smoothstep(18.0, 115.0, bridgeLine)) * smoothstep(0.2, 0.72, bridgeStreak);
+    vec3 bridgeColour = mix(vec3(0.18, 0.052, 0.032), vec3(0.56, 0.18, 0.075), bridgeStreak);
+    bridgeColour += vec3(0.55, 0.34, 0.12) * (1.0 - uDaylight) * smoothstep(0.62, 0.95, mottling);
+    colour = mix(colour, bridgeColour, (1.0-reflectedCoverage)*bridgeReflection * (0.12 + 0.23 * (1.0 - uDaylight)));
+
+    }
+    if (shore < uFoamWidth) {
+      float froth = smoothstep(0.43, 0.78, mottling);
+      float lace = texture2D(uWeatherDetail, vWaterPlan * vec2(0.115, 0.087) + vec2(uWaterTime * 0.018, -uWaterTime * 0.011)).a;
+      float band = 1.0 - smoothstep(0.0, uFoamWidth, shore);
+      float edge = 1.0 - smoothstep(0.0, max(1.2, uFoamWidth * 0.38), shore);
+      float foam = band * (0.12 + 0.38 * froth) + edge * smoothstep(0.48, 0.83, lace) * 0.42;
+      colour = mix(colour, uFoamColor * (0.52 + 0.48 * uDaylight), clamp(foam, 0.0, 0.68));
+    }
+    colour = lisboaAir(colour,-vWaterView,cameraPosition.y,uFogDensity*uAerialPerspective,uFogColor,uSunDirection);
 
     gl_FragColor = vec4(colour, 1.0);
     #include <tonemapping_fragment>
@@ -233,34 +259,36 @@ const WATER_FRAGMENT = /* glsl */ `
 
 /** 1x1 deep-water fallback so the shader always has a valid sampler. */
 function createShoreFallback(): THREE.DataTexture {
-  const texture = new THREE.DataTexture(
+  const texture = makeDataTexture(
+    { name: "tagus-shore-fallback", role: "data", sampling: "linear" },
     new Uint8Array([255]),
     1,
     1,
     THREE.RedFormat,
     THREE.UnsignedByteType,
   );
-  texture.name = "tagus-shore-fallback";
-  texture.magFilter = THREE.LinearFilter;
-  texture.minFilter = THREE.LinearFilter;
-  texture.needsUpdate = true;
   return texture;
 }
 
 /**
- * Create the shared Tagus material. The caller owns the returned fallback
- * texture through `ownsShoreFallback`; disposing the material is handled by
- * `disposeWaterMaterial`.
+ * Create the shared Tagus material. Disposing it releases its private textures.
  */
 export function createWaterMaterial(options: WaterMaterialOptions = {}): WaterMaterial {
   const palette = { ...DEFAULT_WATER_PALETTE, ...options.palette };
   const fallback = createShoreFallback();
+  const detail = options.detailTexture ?? createWeatherDetailTexture();
   const uniforms: WaterUniforms = {
+    uRiverMap: { value: null },
+    uRiverProjection: { value: new THREE.Matrix4() },
+    uRiverMix: { value: 0 },
     uWaterTime: { value: 0 },
     uSkyZenith: { value: new THREE.Color("#3f74b4") },
     uSkyHorizon: { value: new THREE.Color("#c6d7e4") },
     uSkyTint: { value: new THREE.Color("#ffd9a8") },
     uSkyGlow: { value: 1 },
+    uCloudCover: { value: 0 },
+    uCloudColor: { value: new THREE.Color("#cbd7dc") },
+    uWeatherDetail: { value: detail },
     uSunDirection: { value: new THREE.Vector3(0.3, 0.8, 0.5).normalize() },
     uSunColor: { value: new THREE.Color("#fff3e2") },
     uSunIntensity: { value: 2.4 },
@@ -298,13 +326,13 @@ export function createWaterMaterial(options: WaterMaterialOptions = {}): WaterMa
     fog: false,
   });
 
+  material.addEventListener("dispose", () => {
+    fallback.dispose();
+    if (!options.detailTexture) detail.dispose();
+  });
   return { material, uniforms, ownsShoreFallback: true };
 }
 
 export function disposeWaterMaterial(material: THREE.Material): void {
-  const uniforms = (material as THREE.ShaderMaterial).uniforms as
-    Record<string, THREE.IUniform> | undefined;
-  const fallback = material.userData.shoreFallback as THREE.Texture | undefined;
-  if (fallback && uniforms?.uShoreTexture?.value === fallback) fallback.dispose();
   material.dispose();
 }

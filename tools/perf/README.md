@@ -19,6 +19,10 @@ tools/perf/
 Use the npm scripts below from the repository root. The top-down script enables Node's TypeScript
 type stripping to load the geography helpers on the project's supported Node versions.
 
+Set `LISBOA_PORT=5291` or another free port before running browser reports. Tools using
+`localGame` reuse an existing LISBOA server there or start and close their own preview.
+The offline top-down self-test needs no server.
+
 ## Performance overlay
 
 Plain script, no build step:
@@ -87,9 +91,22 @@ honest, but the fps figure is not comparable to a 2020 laptop GPU and says nothi
 
 ## Top-down OSM comparison
 
+Use Metal in the cold-start budget with `npm run perf:budget -- --gpu` on macOS.
+For the live 1080p Lisbon district probe, run `node tools/play/perf-lisbon.mjs balanced`
+against the dev preview. An optional output directory saves the four game-canvas
+captures and the metrics, including the chunk decoder and occluded building tiles.
+
 ```sh
 npm run perf:topdown -- --self-test
 npm run perf:topdown -- --streamed --bounds -300,-500,300,100 --size 1024 --reference ./osm-utm.png --require-capture
+```
+
+For a local road geometry regression check, capture a baseline from Lisbon and
+compare another build at the same bounds and resolution.
+
+```sh
+npm run perf:topdown -- --lisbon-roads --mode preview --bounds '-300,-450,300,120' --out .cache/roads-before
+npm run perf:topdown -- --lisbon-roads --mode preview --bounds '-300,-450,300,120' --reference .cache/roads-before/game-topdown.png --require-capture --out .cache/roads-after
 ```
 
 Use a locally rendered OSM PNG with visible attribution and project it to EPSG:32629, north up. The
@@ -119,3 +136,53 @@ W15 needs these lead-owned changes; it edits none of them:
 3. `window.__lisboaQA.captureTopDown(bounds, { size })` as above.
 
 See `tests/e2e/README.md` for the gated Playwright checks and the exact test expectations.
+
+## Teleport streaming stress
+
+`npm run stress:teleport` expects a game server on the port selected by
+`LISBOA_PORT`/`LISBOA_ORIGIN`, performs repeated cross-city walk and drive
+teleports on the High preset at 1920×1080, and writes
+`.cache/play/teleport-stress/teleport-stress.json`. It reports worst frame,
+p95/p99, one-percent-low fps, time to three consecutive budget frames,
+renderer memory, streaming counts and console errors. The command exits
+non-zero above a 33 ms worst frame after the explicit warm-up jump.
+
+## Rendering profiler
+
+Use `LISBOA_PORT=5291 npm run dev` and open
+`http://127.0.0.1:5291/?world=lisbon&qa=1&profile=overlay&gfx=high`.
+The capture rig uses `profile=1` for the same measurements without the panel.
+No query or allocation tracking is installed in player mode.
+
+The last submitted CPU frame is split into sequential main-thread intervals.
+Streaming measures submission, including the map update, and excludes worker time.
+GPU means cover up to 120 complete frames since reset. Shadow passes include
+only the frames on which they run, with zero cost on skipped frames. A disjoint
+event discards outstanding queries and prior history. The texture estimate
+tracks allocated 2D and cube map texels including explicit mip levels. It
+excludes driver overhead, renderbuffers, allocations before instrumentation
+and automatic mip generation for mutable textures. Unknown formats use four
+bytes per texel.
+
+Every fifth profiled render takes one query around the full frame. The other
+renders measure the individual passes. Use the independent whole-frame mean
+for the GPU total. ANGLE can include overlapping command-buffer time in
+separate elapsed queries, so summing pass means can overstate actual cost.
+Validate reports with `npm run perf:validate-capture -- path/to/capture.json`.
+
+### City soak
+
+Run `LISBOA_PORT=5291 npm run soak:city -- high` and then
+`LISBOA_PORT=5291 npm run soak:city -- low` from a worktree with generated
+packs and a free port. The harness owns a dev server while it uses the
+road graph planner. A second argument in minutes allows a short diagnostic,
+which always fails the full duration check. Inspect
+`.cache/soak/<preset>-<minutes>.json` before publishing a report.
+
+The loop checks walking displacement in Alfama, boarding and travelling on
+28E and the Cacilhas ferry, repeated district transfers and a mapped coastal
+drive in both directions. Resource returns are sampled back on foot in Praça.
+CPU work and actual submitted-frame intervals are separate. The report
+keeps covered travel intervals apart from visible frames. ANGLE Metal
+overlaps queries, so the minute snapshots on Metal are diagnostic and a
+separate serialised sample checks pass budgets after the timed loop.

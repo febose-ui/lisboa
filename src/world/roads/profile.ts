@@ -57,14 +57,14 @@ const MAX_WIDTHS: Readonly<Record<RoadClass, number>> = {
 
 /** Broad surface colours; variation is added per vertex by the mesh builder. */
 export const SURFACE_COLORS: Readonly<Record<RoadClass, number>> = {
-  motorway: 0x34373a,
-  trunk: 0x35383b,
-  primary: 0x373a3d,
-  secondary: 0x3a3d40,
-  tertiary: 0x3d4043,
-  residential: 0x414346,
-  unclassified: 0x44464a,
-  service: 0x484a4d,
+  motorway: 0x3f4245,
+  trunk: 0x404347,
+  primary: 0x43464a,
+  secondary: 0x46494d,
+  tertiary: 0x494c50,
+  residential: 0x4d5054,
+  unclassified: 0x505357,
+  service: 0x53565a,
   living_street: 0x6b665f,
   pedestrian: 0x777068,
   path: 0x6d6355,
@@ -84,7 +84,12 @@ export function roadProfile(edge: RoadEdge, mappedWidth?: number): RoadProfile {
     laneWidth,
     laneCount,
     marked: edge.class !== "path" && edge.class !== "pedestrian" && edge.class !== "living_street",
-    surface: edge.class === "path" ? "path" : edge.class === "pedestrian" ? "calcada" : "asphalt",
+    surface:
+      edge.class === "path"
+        ? "path"
+        : edge.class === "pedestrian" || edge.class === "living_street"
+          ? "calcada"
+          : "asphalt",
     hasKerbs: edge.class !== "path",
   };
 }

@@ -42,11 +42,14 @@ export {
   signalAspect,
 } from "./signals";
 export type { SignalAspect, SignalPlan } from "./signals";
+export { mapTrafficJunctions, type SignalFace } from "./mapped-signals";
 export { DEFAULT_SIGNAL_TIMING, DEFAULT_TRAFFIC_CONFIG } from "./types";
 export type {
+  PoliceOrder,
   SignalTiming,
   TrafficConfig,
   TrafficDirection,
+  TrafficObstacle,
   TrafficSpawnRequest,
   TrafficState,
   TrafficSystem,

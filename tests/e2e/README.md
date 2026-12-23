@@ -1,6 +1,6 @@
 # W15 end-to-end tests
 
-Playwright coverage for the LISBOA scaffold. The suite owns its Vite server, boots the real
+Playwright coverage for the fixture and the local Lisbon city pack. The suite owns its Vite server, boots the real
 `index.html` build and asserts against the diagnostics the lead entry point already publishes on
 `#game`: `data-state`, `data-frame`, `data-mode` and `data-position`.
 
@@ -14,37 +14,30 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-Optional: `LISBOA_E2E_PORT=4190 npm run test:e2e`.
-
-The config starts `npm run dev -- --host 127.0.0.1 --port 4180 --strictPort` from the repository
-root and uses one worker, so a stale server on the QA port fails loudly instead of testing an older
-checkout. Chromium is launched with `--enable-unsafe-swiftshader`, matching `npm run smoke`; this
-makes headless runs reproducible but means fps is a software-rasterizer number, **not** a 2020
-laptop GPU benchmark.
+The suite reads `LISBOA_HOST` and `LISBOA_PORT` (defaults `127.0.0.1:5173`) and probes upward for a free port before starting its own Vite server. Use `LISBOA_PORT=5291 npm run test:e2e` while the owner's live preview occupies 5173; the suite neither reuses nor stops that preview. Set `LISBOA_E2E_ORIGIN` only when intentionally testing an already-running checkout. Chromium launches
+with `--enable-unsafe-swiftshader`, so its frame rates reflect software rendering.
 
 Results:
 
 - `test-results/e2e/results.json` — machine-readable status and per-test annotations (fps, path
   length, frame counts, renderer).
-- `test-results/e2e/` — traces and failure screenshots.
+- `test-results/e2e/` — traces on failure.
 - `test-results/playwright-report/index.html` — HTML report.
 
 ## Specs
 
-| Spec              | What it proves                                                                                                                                                                                     | Duration      |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| `boot.spec.ts`    | Cold boot reaches `data-state=ready`, the canvas has a size, the clock renders, frames advance, `#game` diagnostics parse, the overlay reports fps/draw calls/triangles, zero console/page errors. | ~15 s         |
-| `walk.spec.ts`    | Six `walk 7 s + idle 3 s` cycles (60 s session) move the player, leave idle drift under 5 cm, keep `data-mode=on-foot` and the frame counter advancing.                                            | ~65 s         |
-| `drive.spec.ts`   | Enters the car with `E`, drives `W + D` for exactly 60 s (in-page 250 ms sampler), accumulates path length, checks `data-mode=vehicle` throughout, brakes, exits with `E` and re-checks `on-foot`. | ~65 s         |
-| `map.spec.ts`     | Gated on W13: OSM map ready marker, road route with ≥2 points and positive distance, minimap pixels, full screenshot.                                                                              | skipped today |
-| `topdown.spec.ts` | Gated on the capture hook: returns a valid PNG data URL, saved as an artifact for the OSM comparison.                                                                                              | skipped today |
+| Spec              | What it proves                                                                                                                                                                                     | Duration |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| `boot.spec.ts`    | Cold boot reaches `data-state=ready`, the canvas has a size, the clock renders, frames advance, `#game` diagnostics parse, the overlay reports fps/draw calls/triangles, zero console/page errors. | ~15 s    |
+| `walk.spec.ts`    | Six `walk 7 s + idle 3 s` cycles (60 s session) move the player, leave idle drift under 5 cm, keep `data-mode=on-foot` and the frame counter advancing.                                            | ~65 s    |
+| `drive.spec.ts`   | Enters the car with `E`, drives `W + D` for exactly 60 s (in-page 250 ms sampler), accumulates path length, checks `data-mode=vehicle` throughout, brakes, exits with `E` and re-checks `on-foot`. | ~65 s    |
+| `map.spec.ts`     | Opens the real Lisbon map with M, checks the Rossio route, closes it and captures the radar.                                                                                                       | varies   |
+| `topdown.spec.ts` | Opens the city map and exports a 512 × 512 PNG of central Lisbon.                                                                                                                                  | varies   |
 
-The two gated specs call `test.skip(...)` with the exact missing interface, so they become active
-automatically when integration lands; nothing in the suite needs editing for that.
+The city tests require the local map pack in `public/lisbon`. They fail on a missing
+pack or a broken integration. The fixtures need no external map downloads.
 
-## Exact interfaces requested from the lead
-
-These are the only external changes W15 needs. W15 does not edit these files itself.
+## Integration interfaces
 
 1. **Diagnostics (already present)** — keep `#game` attributes `data-state`, `data-frame`,
    `data-mode`, `data-position`.

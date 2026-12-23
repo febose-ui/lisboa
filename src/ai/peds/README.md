@@ -34,8 +34,8 @@ batch.update(camera.position, 1 / 60); // one InstancedMesh, one draw call
 - Agents follow local shortest paths, idle/wander deterministically, react away
   from a startle point or a hazard and freeze in the `ride` activity while a
   transit follower holds them.
-- `createPedestrianBatch` keeps one `InstancedMesh` (original lofted figures, 704
-  triangles per person), instance colours from a CC0 palette, distance culling and
+- `createPedestrianBatch` keeps one `InstancedMesh` (original contoured figures
+  from `model.ts`, sized by `baseTriangles`), instance colours from a CC0 palette, distance culling and
   a capacity cap. Riding pedestrians are excluded from the batch.
 
 Contract types (`NavData`, `Pedestrian`, `PedestrianSpawn`, `PedestrianState`,

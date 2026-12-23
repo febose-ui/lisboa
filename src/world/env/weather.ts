@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { createWeatherDetailTexture } from "./weather-detail";
 import type { Vec3, WeatherState } from "../../contracts";
 
 /**
@@ -52,7 +53,9 @@ export function resolveWeather(
   previousWetness: number,
   deltaSeconds: number,
 ): ResolvedWeather {
-  const preset = PRESETS[weather.kind] ?? PRESETS.clear;
+  // A moving front supplies absolute channels. Applying a preset minimum at the
+  // midpoint of a blend would abruptly switch rain and fog on or off.
+  const preset = "front" in weather ? PRESETS.clear : (PRESETS[weather.kind] ?? PRESETS.clear);
   const cloudCover = Math.max(preset.cloud, clamp01(weather.cloudCover));
   const precipitation = Math.max(preset.rain, clamp01(weather.precipitation));
   const fog = Math.max(preset.fog, clamp01(weather.fog));
@@ -72,7 +75,8 @@ export function resolveWeather(
     fog,
     wetness,
     rainIntensity: clamp01(precipitation * 1.15),
-    fogDensity: 0.00016 + 0.0031 * Math.pow(fog, 1.6) + 0.0006 * precipitation,
+    fogDensity:
+      0.00016 + 0.0031 * Math.pow(fog, 1.6) + 0.0035 * Math.pow(fog, 6) + 0.0006 * precipitation,
     mist: clamp01(fog * 0.9 + precipitation * 0.35),
   };
 }
@@ -84,9 +88,9 @@ export interface RainFieldOptions {
   readonly seed?: number;
 }
 
-const DEFAULT_RAIN_DROPS = 1500;
-const DEFAULT_RAIN_RADIUS = 75;
-const DEFAULT_RAIN_HEIGHT = 42;
+const DEFAULT_RAIN_DROPS = 3400;
+const DEFAULT_RAIN_RADIUS = 52;
+const DEFAULT_RAIN_HEIGHT = 29;
 
 function mulberry32(seed: number): () => number {
   let state = seed >>> 0;
@@ -109,18 +113,20 @@ const RAIN_VERTEX = /* glsl */ `
   varying float vRainAlpha;
 
   void main() {
-    float speed = 1.4 + aSeed.x * 1.1;
+    float speed = 0.42 + aSeed.x * 0.23;
     float fall = fract(aSeed.y + uRainTime * speed);
     vec3 local = position;
     local.y = (1.0 - fall) * uRainHeight + 0.5;
     local.xz += uRainWind * (1.0 - fall) * 5.0;
-    local.y -= aTip * (0.7 + aSeed.z * 1.5);
-    local.xz += aTip * uRainWind * 0.05;
+    float streak = 0.32 + aSeed.z * 0.62;
+    local.y -= aTip * streak;
+    local.xz -= aTip * uRainWind * streak * 0.68;
 
     vec4 view = modelViewMatrix * vec4(local, 1.0);
     gl_Position = projectionMatrix * view;
     float depth = -view.z;
-    vRainAlpha = uRainIntensity * smoothstep(uRainHeight * 1.9, uRainHeight * 0.25, depth);
+    vRainAlpha = uRainIntensity * smoothstep(0.7, 3.2, depth)
+      * (1.0 - smoothstep(uRainHeight * 0.3, uRainHeight * 1.9, depth));
   }
 `;
 
@@ -224,6 +230,9 @@ export function createRainField(options: RainFieldOptions = {}): RainField {
     },
     update(seconds: number, cameraPosition: Vec3) {
       uniforms.uRainTime.value = seconds;
+      const gust =
+        Math.max(0, uniforms.uRainIntensity.value - 0.88) * (2.1 + 1.4 * Math.sin(seconds * 1.35));
+      uniforms.uRainWind.value.set(0.16 + gust, 0.08 - gust * 0.55);
       object.position.set(cameraPosition.x, cameraPosition.y - 6, cameraPosition.z);
     },
     dispose() {
@@ -251,38 +260,12 @@ const MIST_FRAGMENT = /* glsl */ `
   uniform vec3 uMistSunDirection;
   varying vec3 vMistWorld;
 
-  float hash12(vec2 p) {
-    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-    p3 += dot(p3, p3.yzx + 33.33);
-    return fract((p3.x + p3.y) * p3.z);
-  }
-
-  float noise(vec2 p) {
-    vec2 cell = floor(p);
-    vec2 local = fract(p);
-    vec2 blend = local * local * (3.0 - 2.0 * local);
-    return mix(
-      mix(hash12(cell), hash12(cell + vec2(1.0, 0.0)), blend.x),
-      mix(hash12(cell + vec2(0.0, 1.0)), hash12(cell + vec2(1.0, 1.0)), blend.x),
-      blend.y
-    );
-  }
-
-  float fbm(vec2 p) {
-    float value = 0.0;
-    float amplitude = 0.55;
-    for (int i = 0; i < 4; i++) {
-      value += noise(p) * amplitude;
-      p = p * 2.1 + vec2(7.3, 3.1);
-      amplitude *= 0.5;
-    }
-    return value;
-  }
+  uniform sampler2D uWeatherDetail;
 
   void main() {
     vec2 plan = vMistWorld.xz;
-    float billow = fbm(plan * 0.017 + vec2(uMistTime * 0.012, uMistTime * 0.004));
-    float detail = fbm(plan * 0.061 - vec2(uMistTime * 0.02, 0.0));
+    float billow = texture2D(uWeatherDetail, plan * 0.0035 + vec2(uMistTime * 0.0015, uMistTime * 0.0007)).b;
+    float detail = texture2D(uWeatherDetail, plan * 0.0091 - vec2(uMistTime * 0.002, 0.0)).a;
     float density = smoothstep(0.34, 0.78, billow * 0.7 + detail * 0.3);
     float distanceToCamera = length(cameraPosition - vMistWorld);
     float reach = 1.0 - smoothstep(180.0, 1400.0, distanceToCamera);
@@ -304,7 +287,8 @@ export interface MistBand {
 }
 
 /** Low river mist: one horizontal plane with a drifting noise sheet. */
-export function createMistBand(size = 4200): MistBand {
+export function createMistBand(size = 4200, detailTexture?: THREE.Texture): MistBand {
+  const detail = detailTexture ?? createWeatherDetailTexture();
   const geometry = new THREE.PlaneGeometry(size, size, 1, 1);
   const uniforms = {
     uMist: { value: 0 },
@@ -312,7 +296,7 @@ export function createMistBand(size = 4200): MistBand {
     uMistColor: { value: new THREE.Color("#c3ccd0") },
     uMistSunTint: { value: new THREE.Color("#ffe4c8") },
     uMistSunGlow: { value: 0.25 },
-    uMistSunDirection: { value: new THREE.Vector3(0, 1, 0) },
+    uWeatherDetail: { value: detail },
   };
   const material = new THREE.ShaderMaterial({
     name: "tagus-mist",
@@ -349,6 +333,7 @@ export function createMistBand(size = 4200): MistBand {
     dispose() {
       geometry.dispose();
       material.dispose();
+      if (!detailTexture) detail.dispose();
     },
   };
 }

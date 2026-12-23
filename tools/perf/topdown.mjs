@@ -13,6 +13,9 @@ import { chromium } from "@playwright/test";
 import { ORIGIN_UTM } from "../../src/contracts/coordinates.ts";
 import { gameBoundsToGeoBounds } from "./geo.ts";
 
+import { previewOrigin } from "../local-preview.mjs";
+import { waitForLocalVite } from "../vite-ready.mjs";
+
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const VITE_BIN = join(ROOT, "node_modules/vite/bin/vite.js");
 const OSM_ATTRIBUTION = "© OpenStreetMap contributors, ODbL 1.0";
@@ -23,8 +26,8 @@ function parseArgs(argv) {
     bounds: { minX: -600, minZ: -800, maxX: 600, maxZ: 200 },
     reference: undefined,
     streamed: false,
+    lisbonRoads: false,
     size: 1024,
-    port: 4183,
     out: "test-results/perf/topdown",
     mode: "dev",
     requireCapture: false,
@@ -44,8 +47,8 @@ function parseArgs(argv) {
         throw new Error("--reference needs a local PNG path");
       }
     } else if (arg === "--streamed") options.streamed = true;
+    else if (arg === "--lisbon-roads") options.lisbonRoads = true;
     else if (arg === "--size") options.size = Number(argv[++index]);
-    else if (arg === "--port") options.port = Number(argv[++index]);
     else if (arg === "--out") options.out = argv[++index] ?? options.out;
     else if (arg === "--mode") options.mode = argv[++index] ?? options.mode;
     else if (arg === "--require-capture") options.requireCapture = true;
@@ -53,7 +56,7 @@ function parseArgs(argv) {
     else if (arg === "--help" || arg === "-h") {
       console.log(
         "Usage: node tools/perf/topdown.mjs [--bounds minX,minZ,maxX,maxZ]\n" +
-          "       [--reference <utm-osm.png>] [--size 1024] [--streamed]\n" +
+          "       [--reference <utm-osm.png>] [--size 1024] [--streamed|--lisbon-roads]\n" +
           "       [--mode dev|preview] [--require-capture] [--self-test] [--out <dir>]",
       );
       process.exit(0);
@@ -65,9 +68,6 @@ function parseArgs(argv) {
   if (options.mode !== "dev" && options.mode !== "preview") {
     throw new Error("--mode must be dev or preview");
   }
-  if (!Number.isInteger(options.port) || options.port < 1 || options.port > 65535) {
-    throw new Error("--port must be a valid TCP port");
-  }
   if (!Number.isInteger(options.size) || options.size < 256 || options.size > 2048) {
     throw new Error("--size must be an integer between 256 and 2048");
   }
@@ -75,18 +75,15 @@ function parseArgs(argv) {
 }
 
 const options = parseArgs(process.argv.slice(2));
-const origin = `http://127.0.0.1:${options.port}`;
+const origin = previewOrigin();
 
 function startServer() {
   if (!existsSync(VITE_BIN)) throw new Error("Vite is not installed; run npm ci");
-  const args =
-    options.mode === "preview"
-      ? [VITE_BIN, "preview", "--host", "127.0.0.1", "--port", String(options.port), "--strictPort"]
-      : [VITE_BIN, "--host", "127.0.0.1", "--port", String(options.port), "--strictPort"];
+  const args = options.mode === "preview" ? [VITE_BIN, "preview"] : [VITE_BIN];
   return spawn(process.execPath, args, {
     cwd: ROOT,
     detached: process.platform !== "win32",
-    stdio: ["ignore", "inherit", "inherit"],
+    stdio: ["ignore", "pipe", "inherit"],
   });
 }
 
@@ -94,18 +91,6 @@ async function stopServer(server) {
   if (!server || server.exitCode !== null || server.pid === undefined) return;
   process.kill(process.platform === "win32" ? server.pid : -server.pid, "SIGTERM");
   await Promise.race([once(server, "exit"), delay(5000)]);
-}
-
-async function waitForServer(server) {
-  for (let attempt = 0; attempt < 120 && server.exitCode === null; attempt++) {
-    try {
-      if ((await fetch(origin, { redirect: "manual" })).ok) return;
-    } catch {
-      // still starting
-    }
-    await delay(250);
-  }
-  throw new Error(`The ${options.mode} server did not start at ${origin}`);
 }
 
 async function createSelfTestImages(page, size) {
@@ -202,6 +187,7 @@ function reportMarkdown(report) {
   );
   lines.push(`- Image size: ${report.size}×${report.size} px`);
   if (report.reference.attribution) lines.push(`- Attribution: ${report.reference.attribution}`);
+  if (report.game.kind) lines.push(`- Capture: ${report.game.kind}`);
   lines.push("");
   if (report.reason) {
     lines.push("## Why this run did not compare", "");
@@ -217,12 +203,18 @@ function reportMarkdown(report) {
       `| Mean absolute luma difference | ${report.metrics.lumaMeanAbsDifference.toFixed(1)} / 255 |`,
     );
     lines.push(
-      `| Edge coverage (game / OSM) | ${report.metrics.edgeCoverageFirst.toFixed(3)} / ${report.metrics.edgeCoverageSecond.toFixed(3)} |`,
+      `| Edge coverage (game / reference) | ${report.metrics.edgeCoverageFirst.toFixed(3)} / ${report.metrics.edgeCoverageSecond.toFixed(3)} |`,
     );
     lines.push("");
-    lines.push(
-      `Provisional target: edge IoU ≥ ${PROVISIONAL_EDGE_IOU} (exploratory only; not enforced while the map is stylized and pre-integration).`,
-    );
+    if (report.game.kind === "streamed road surface mask") {
+      lines.push(
+        "A previous road mask can serve as the reference for a road geometry regression check.",
+      );
+    } else {
+      lines.push(
+        `Provisional target: edge IoU ≥ ${PROVISIONAL_EDGE_IOU} (exploratory only; not enforced while the map is stylized and pre-integration).`,
+      );
+    }
     lines.push("");
   }
   lines.push("## Artifacts", "");
@@ -266,8 +258,13 @@ async function main() {
   let browser;
   let server;
   try {
-    if (options.selfTest || options.reference) {
-      browser = await chromium.launch({ args: ["--enable-unsafe-swiftshader"] });
+    if (options.selfTest || options.reference || options.lisbonRoads) {
+      browser = await chromium.launch({
+        args:
+          options.lisbonRoads && process.platform === "darwin"
+            ? ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"]
+            : ["--enable-unsafe-swiftshader"],
+      });
       const page = await browser.newPage({
         viewport: { width: options.size, height: options.size },
       });
@@ -287,14 +284,21 @@ async function main() {
         report.game.status = "self-test";
         report.reason = "Synthetic images exercise the comparison pipeline.";
       } else {
-        const reference = `data:image/png;base64,${readFileSync(resolve(ROOT, options.reference)).toString("base64")}`;
+        const reference = options.reference
+          ? `data:image/png;base64,${readFileSync(resolve(ROOT, options.reference)).toString("base64")}`
+          : undefined;
         report.serverMode = options.mode;
         if (options.mode === "preview" && !existsSync(join(ROOT, "dist/index.html"))) {
           throw new Error("Preview mode needs a production build; run npm run build first.");
         }
         server = startServer();
-        await waitForServer(server);
-        await page.goto(options.streamed ? `${origin}/?world=streamed` : origin, {
+        await waitForLocalVite(server, origin);
+        const world = options.lisbonRoads
+          ? "lisbon&qa=1"
+          : options.streamed
+            ? "streamed"
+            : "fixture";
+        await page.goto(`${origin}/?world=${world}`, {
           waitUntil: "load",
           timeout: 60_000,
         });
@@ -309,38 +313,52 @@ async function main() {
           .then(() => true)
           .catch(() => false);
         const capabilities = ready
-          ? await page.evaluate(() => ({
-              real:
-                document.querySelector("#game")?.dataset.world === "real" ||
-                window.__lisboaQA?.world === "real",
-              capture: typeof window.__lisboaQA?.captureTopDown === "function",
-            }))
+          ? await page.evaluate(
+              (roads) => ({
+                real:
+                  document.querySelector("#game")?.dataset.world === "real" ||
+                  window.__lisboaQA?.world === "real",
+                capture:
+                  typeof (roads
+                    ? window.__lisboaQA?.captureRoadSurface
+                    : window.__lisboaQA?.captureTopDown) === "function",
+              }),
+              options.lisbonRoads,
+            )
           : { real: false, capture: false };
 
         if (!ready) {
           report.reason = "The game did not reach #game[data-state=ready].";
         } else if (!capabilities.real || !capabilities.capture) {
           report.game.status = "integration-pending";
-          report.reason = "Comparison needs the real-world marker and captureTopDown hook.";
+          report.reason = "Comparison needs the real-world marker and the requested capture hook.";
         } else {
           const image = await page.evaluate(
-            ({ bounds, size }) => window.__lisboaQA.captureTopDown(bounds, { size }),
-            { bounds: options.bounds, size: options.size },
+            ({ bounds, size, roads }) =>
+              roads
+                ? window.__lisboaQA.captureRoadSurface(bounds, size)
+                : window.__lisboaQA.captureTopDown(bounds, { size }),
+            { bounds: options.bounds, size: options.size, roads: options.lisbonRoads },
           );
           if (typeof image !== "string" || !image.startsWith("data:image/png;base64,")) {
             throw new Error("captureTopDown did not return a PNG data URL");
           }
-          const compared = await compareImages(page, image, reference, options.size);
-          const osmPath = join(outDir, "osm.png");
           const gamePath = join(outDir, "game-topdown.png");
-          const diffPath = join(outDir, "diff.png");
-          writeDataUrl(osmPath, reference);
           writeDataUrl(gamePath, image);
-          writeDataUrl(diffPath, compared.diffDataUrl);
-          report.artifacts.push(osmPath, gamePath, diffPath);
-          report.metrics = compared.metrics;
-          report.status = "compared";
+          report.artifacts.push(gamePath);
+          report.status = "captured";
           report.game.status = "captured";
+          if (options.lisbonRoads) report.game.kind = "streamed road surface mask";
+          if (reference) {
+            const compared = await compareImages(page, image, reference, options.size);
+            const referencePath = join(outDir, "reference.png");
+            const diffPath = join(outDir, "diff.png");
+            writeDataUrl(referencePath, reference);
+            writeDataUrl(diffPath, compared.diffDataUrl);
+            report.artifacts.push(referencePath, diffPath);
+            report.metrics = compared.metrics;
+            report.status = "compared";
+          }
         }
       }
     } else {

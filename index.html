@@ -5,6 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#e7d6bc" />
     <link rel="icon" href="data:," />
+    <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link
+      rel="preload"
+      href="/fonts/fraunces-latin.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
     <title>LISBOA</title>
   </head>
   <body>
@@ -17,6 +25,7 @@
         </div>
         <button id="view-mode" type="button" aria-pressed="false" hidden>City view</button>
         <button id="road-map" type="button" hidden>Map</button>
+        <button id="game-pause" type="button" hidden>Pause</button>
         <select id="time-mode" aria-label="Time of day" hidden>
           <option value="8">Morning</option>
           <option value="15" selected>Afternoon</option>
@@ -30,26 +39,31 @@
           <option value="fog">Fog</option>
         </select>
         <select id="graphics-mode" aria-label="Graphics" hidden>
-          <option value="cinematic">Cinematic</option>
-          <option value="balanced">Balanced</option>
-          <option value="fast">Fast</option>
+          <option value="ultra">Ultra</option>
+          <option value="high">High</option>
+          <option value="medium">Medium</option>
+          <option value="low">Low</option>
         </select>
       </header>
       <div class="hud-secondary">
         <details id="mission-panel" hidden>
           <summary>Missions</summary>
           <select id="mission-list" aria-label="Mission"></select>
+          <p id="mission-brief"></p>
           <div>
             <button id="mission-start" type="button">Start</button>
             <button id="mission-abandon" type="button" hidden>Abandon</button>
+            <button id="mission-retry" type="button" hidden>Retry checkpoint</button>
             <button id="mission-save" type="button">Save</button>
             <button id="mission-load" type="button">Load</button>
           </div>
           <output id="mission-status"></output>
+          <output id="mission-bank"></output>
         </details>
         <div id="sound-controls" hidden>
           <button id="sound-toggle" type="button" aria-pressed="false" hidden>Enable sound</button>
           <button id="radio-toggle" type="button" aria-pressed="false" hidden>Radio off</button>
+          <button id="radio-next" type="button" hidden>Next station</button>
           <output id="radio-program" hidden></output>
         </div>
         <details id="credits" class="credits" hidden>
@@ -57,8 +71,19 @@
           <div id="credit-sources"></div>
         </details>
       </div>
+      <p id="mission-current" class="mission-current" hidden></p>
       <p id="controls" class="controls">WASD walk · Shift run · E enter car</p>
-      <p id="loading" class="loading" role="status">Loading simulation…</p>
+      <div id="loading-shell" class="loading-shell" role="status">
+        <div class="loading-brand">LISBOA</div>
+        <progress
+          id="loading-progress"
+          aria-label="Loading progress"
+          value="0"
+          max="100"
+        ></progress>
+        <p id="loading">Loading Lisbon…</p>
+        <p id="loading-tip" class="loading-tip"></p>
+      </div>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>

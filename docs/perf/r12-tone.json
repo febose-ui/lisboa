@@ -1,0 +1,302 @@
+{
+  "tool": "node tools/visual/capture.mjs <out> --preset=high --only=<10 views> --query=tone=<aces|agx|neutral>; statistics by .cache PIL script (sRGB 8-bit output)",
+  "base": "373aa27 + uncommitted R12.4/R12.5 tree (production build)",
+  "browser": "Chromium 159.0.8154.6, ANGLE Metal",
+  "hardware": "Apple M4 \u00d7 10",
+  "resolution": "1920x1080 canvas, High preset (render scale 0.85)",
+  "metrics": {
+    "sat": "mean HSV saturation",
+    "p1/p50/p99": "Rec.709 luma percentiles",
+    "clipPct": "pixels with max channel \u2265 0.995",
+    "crushPct": "pixels with max channel \u2264 0.02"
+  },
+  "mean": {
+    "aces": {
+      "sat": 0.35,
+      "p1": 0.143,
+      "p50": 0.387,
+      "p99": 0.722,
+      "clipPct": 0.0,
+      "crushPct": 3.168
+    },
+    "agx": {
+      "sat": 0.289,
+      "p1": 0.184,
+      "p50": 0.395,
+      "p99": 0.656,
+      "clipPct": 0.0,
+      "crushPct": 2.139
+    },
+    "neutral": {
+      "sat": 0.476,
+      "p1": 0.11,
+      "p50": 0.328,
+      "p99": 0.655,
+      "clipPct": 0.0,
+      "crushPct": 2.277
+    }
+  },
+  "views": {
+    "praca-overview": {
+      "aces": {
+        "sat": 0.152,
+        "p1": 0.223,
+        "p50": 0.627,
+        "p99": 0.763,
+        "clipPct": 0.0,
+        "crushPct": 0.0
+      },
+      "agx": {
+        "sat": 0.126,
+        "p1": 0.296,
+        "p50": 0.57,
+        "p99": 0.677,
+        "clipPct": 0.0,
+        "crushPct": 0.0
+      },
+      "neutral": {
+        "sat": 0.225,
+        "p1": 0.173,
+        "p50": 0.53,
+        "p99": 0.689,
+        "clipPct": 0.0,
+        "crushPct": 0.0
+      }
+    },
+    "golden-hour-praca": {
+      "aces": {
+        "sat": 0.346,
+        "p1": 0.124,
+        "p50": 0.324,
+        "p99": 0.805,
+        "clipPct": 0.0,
+        "crushPct": 0.02
+      },
+      "agx": {
+        "sat": 0.267,
+        "p1": 0.199,
+        "p50": 0.372,
+        "p99": 0.709,
+        "clipPct": 0.0,
+        "crushPct": 0.0
+      },
+      "neutral": {
+        "sat": 0.457,
+        "p1": 0.08,
+        "p50": 0.257,
+        "p99": 0.727,
+        "clipPct": 0.0,
+        "crushPct": 0.01
+      }
+    },
+    "rain-night-augusta": {
+      "aces": {
+        "sat": 0.557,
+        "p1": 0.0,
+        "p50": 0.128,
+        "p99": 0.812,
+        "clipPct": 0.0,
+        "crushPct": 11.63
+      },
+      "agx": {
+        "sat": 0.467,
+        "p1": 0.0,
+        "p50": 0.201,
+        "p99": 0.725,
+        "clipPct": 0.0,
+        "crushPct": 7.47
+      },
+      "neutral": {
+        "sat": 0.742,
+        "p1": 0.0,
+        "p50": 0.102,
+        "p99": 0.704,
+        "clipPct": 0.0,
+        "crushPct": 8.0
+      }
+    },
+    "storm-baixa": {
+      "aces": {
+        "sat": 0.308,
+        "p1": 0.007,
+        "p50": 0.236,
+        "p99": 0.536,
+        "clipPct": 0.0,
+        "crushPct": 2.45
+      },
+      "agx": {
+        "sat": 0.239,
+        "p1": 0.031,
+        "p50": 0.304,
+        "p99": 0.518,
+        "clipPct": 0.0,
+        "crushPct": 0.26
+      },
+      "neutral": {
+        "sat": 0.456,
+        "p1": 0.019,
+        "p50": 0.181,
+        "p99": 0.438,
+        "clipPct": 0.0,
+        "crushPct": 0.63
+      }
+    },
+    "fog-dawn-cais": {
+      "aces": {
+        "sat": 0.173,
+        "p1": 0.381,
+        "p50": 0.547,
+        "p99": 0.732,
+        "clipPct": 0.0,
+        "crushPct": 0.0
+      },
+      "agx": {
+        "sat": 0.137,
+        "p1": 0.416,
+        "p50": 0.517,
+        "p99": 0.652,
+        "clipPct": 0.0,
+        "crushPct": 0.0
+      },
+      "neutral": {
+        "sat": 0.207,
+        "p1": 0.306,
+        "p50": 0.451,
+        "p99": 0.645,
+        "clipPct": 0.0,
+        "crushPct": 0.0
+      }
+    },
+    "tagus-glitter": {
+      "aces": {
+        "sat": 0.137,
+        "p1": 0.295,
+        "p50": 0.692,
+        "p99": 0.861,
+        "clipPct": 0.0,
+        "crushPct": 0.0
+      },
+      "agx": {
+        "sat": 0.105,
+        "p1": 0.342,
+        "p50": 0.618,
+        "p99": 0.76,
+        "clipPct": 0.0,
+        "crushPct": 0.0
+      },
+      "neutral": {
+        "sat": 0.25,
+        "p1": 0.235,
+        "p50": 0.613,
+        "p99": 0.86,
+        "clipPct": 0.0,
+        "crushPct": 0.0
+      }
+    },
+    "belem-backlit": {
+      "aces": {
+        "sat": 0.171,
+        "p1": 0.308,
+        "p50": 0.667,
+        "p99": 0.857,
+        "clipPct": 0.0,
+        "crushPct": 0.0
+      },
+      "agx": {
+        "sat": 0.138,
+        "p1": 0.348,
+        "p50": 0.6,
+        "p99": 0.756,
+        "clipPct": 0.0,
+        "crushPct": 0.0
+      },
+      "neutral": {
+        "sat": 0.285,
+        "p1": 0.249,
+        "p50": 0.585,
+        "p99": 0.854,
+        "clipPct": 0.0,
+        "crushPct": 0.0
+      }
+    },
+    "bairro-alto-night": {
+      "aces": {
+        "sat": 0.71,
+        "p1": 0.0,
+        "p50": 0.035,
+        "p99": 0.835,
+        "clipPct": 0.0,
+        "crushPct": 16.96
+      },
+      "agx": {
+        "sat": 0.646,
+        "p1": 0.0,
+        "p50": 0.087,
+        "p99": 0.746,
+        "clipPct": 0.0,
+        "crushPct": 13.27
+      },
+      "neutral": {
+        "sat": 0.845,
+        "p1": 0.0,
+        "p50": 0.051,
+        "p99": 0.73,
+        "clipPct": 0.0,
+        "crushPct": 13.94
+      }
+    },
+    "cais-quay-sunset": {
+      "aces": {
+        "sat": 0.305,
+        "p1": 0.06,
+        "p50": 0.503,
+        "p99": 0.847,
+        "clipPct": 0.0,
+        "crushPct": 0.0
+      },
+      "agx": {
+        "sat": 0.248,
+        "p1": 0.126,
+        "p50": 0.49,
+        "p99": 0.755,
+        "clipPct": 0.0,
+        "crushPct": 0.0
+      },
+      "neutral": {
+        "sat": 0.4,
+        "p1": 0.022,
+        "p50": 0.409,
+        "p99": 0.764,
+        "clipPct": 0.0,
+        "crushPct": 0.02
+      }
+    },
+    "night-river": {
+      "aces": {
+        "sat": 0.643,
+        "p1": 0.032,
+        "p50": 0.107,
+        "p99": 0.171,
+        "clipPct": 0.0,
+        "crushPct": 0.62
+      },
+      "agx": {
+        "sat": 0.515,
+        "p1": 0.081,
+        "p50": 0.186,
+        "p99": 0.263,
+        "clipPct": 0.0,
+        "crushPct": 0.39
+      },
+      "neutral": {
+        "sat": 0.894,
+        "p1": 0.02,
+        "p50": 0.1,
+        "p99": 0.14,
+        "clipPct": 0.0,
+        "crushPct": 0.17
+      }
+    }
+  },
+  "decision": "ACES stays default"
+}

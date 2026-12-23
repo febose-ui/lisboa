@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { EventBus } from "../contracts";
+import { surfaceGrip } from "./grip";
 import { createVehicleSystem, type VehicleSystemHandle } from "./system";
 import { createVehicleFixtureWorld } from "./fixtures";
 import {
@@ -60,7 +61,7 @@ function build(options: { bus?: EventBus; interval?: number } = {}) {
 function spawnCar(
   system: VehicleSystemHandle,
   id = "car-1",
-  type: "hatchback" | "taxi" | "van" | "motorbike" | "bus" | "police" = "hatchback",
+  type: "hatchback" | "taxi" | "van" | "motorbike" | "tuktuk" | "bus" | "police" = "hatchback",
 ) {
   return system.spawn({ id, type, position: { x: 0, y: 0, z: 0 }, heading: 0 });
 }
@@ -315,7 +316,7 @@ describe("VehicleSystem lifecycle and reporting", () => {
 
   it("supports every vehicle type with sensible mass and wheel counts", () => {
     const { system } = build();
-    const types = ["hatchback", "taxi", "van", "motorbike", "bus", "police"] as const;
+    const types = ["hatchback", "taxi", "van", "motorbike", "tuktuk", "bus", "police"] as const;
     for (const [index, type] of types.entries()) {
       const car = system.spawn({
         id: `type-${type}`,
@@ -332,6 +333,15 @@ describe("VehicleSystem lifecycle and reporting", () => {
 });
 
 describe("original vehicle visuals", () => {
+  it("aligns a moving QA reset with the car and defaults to rest", () => {
+    const { vehicle } = rig();
+    const position = { x: 0, y: 0, z: 0 };
+    vehicle.reset(position, 1.3, 80 / 3.6);
+    expect(vehicle.state.speedMps).toBeCloseTo(80 / 3.6, 4);
+    vehicle.reset(position, 1.3);
+    expect(vehicle.state.speedMps).toBe(0);
+  });
+
   it("builds an original low-poly hatchback", () => {
     const visual = visualOf("hatchback");
     const { meshes, triangles } = metrics(visual);
@@ -344,7 +354,15 @@ describe("original vehicle visuals", () => {
   });
 
   it("builds every contract type with the right wheel count", () => {
-    for (const type of ["hatchback", "taxi", "van", "motorbike", "bus", "police"] as const) {
+    for (const type of [
+      "hatchback",
+      "taxi",
+      "van",
+      "motorbike",
+      "tuktuk",
+      "bus",
+      "police",
+    ] as const) {
       const visual = visualOf(type);
       expect(visual.group.name).toBe(`vehicle-${type}`);
       expect(visual.wheels.length).toBeGreaterThanOrEqual(2);
@@ -423,6 +441,141 @@ describe("original vehicle visuals", () => {
 });
 
 describe("hatchback drive fixture", () => {
+  it("stops from 50 km/h in less distance on asphalt than wet calçada", () => {
+    function stop(stone: boolean, wetness: number) {
+      const weights = {
+        asphalt: Number(!stone),
+        calcada: Number(stone),
+        grass: 0,
+        forest: 0,
+        dirt: 0,
+      };
+      let grip = 1;
+      const drive = rig({ gripAt: () => grip });
+      stepRig(drive, 60);
+      for (let i = 0; i < 360 && drive.vehicle.state.speedMps < 50 / 3.6; i++)
+        stepRig(drive, 1, { ...NEUTRAL, throttle: 1 });
+      expect(drive.vehicle.state.speedMps).toBeCloseTo(50 / 3.6, 0);
+      const start = drive.vehicle.state.position.z;
+      grip = surfaceGrip(weights, wetness);
+      stepRig(drive, 540, { ...NEUTRAL, brake: 1 });
+      expect(Math.abs(drive.vehicle.state.speedMps)).toBeLessThan(0.1);
+      return start - drive.vehicle.state.position.z;
+    }
+    const dryAsphalt = stop(false, 0);
+    const wetAsphalt = stop(false, 1);
+    const wetStone = stop(true, 1);
+    expect(dryAsphalt).toBeGreaterThan(12);
+    expect(dryAsphalt).toBeLessThan(35);
+    expect(wetAsphalt).toBeGreaterThan(dryAsphalt + 3);
+    expect(wetStone).toBeGreaterThan(wetAsphalt * 1.35);
+  });
+
+  it("holds the 10° grade while moving from the brake to the throttle", () => {
+    const drive = rig({ fixture: "slope" });
+    const z = -45;
+    drive.vehicle.reset({ x: 0, y: 20 * Math.tan(Math.PI / 18) + 0.1, z }, 0);
+    stepRig(drive, 90, { ...NEUTRAL, brake: 1 });
+    expect(contacts(drive.vehicle)).toBe(4);
+    const heldAt = drive.vehicle.state.position.z;
+    stepRig(drive, 28);
+    expect(Math.abs(drive.vehicle.state.position.z - heldAt)).toBeLessThan(0.12);
+    stepRig(drive, 85, { ...NEUTRAL, throttle: 1 });
+    expect(drive.vehicle.state.position.z).toBeLessThan(heldAt - 2);
+    expect(drive.vehicle.state.speedMps).toBeGreaterThan(3);
+  });
+
+  it("dents on a wall impact and disables the engine once wrecked", () => {
+    const events = createTestBus();
+    const drive = rig({ events });
+    drive.fixture.world.createCollider(
+      physics.ColliderDesc.cuboid(18, 3, 0.4).setTranslation(0, 3, -95),
+    );
+    const hits: number[] = [];
+    events.on("vehicle:impact", ({ severity }) => hits.push(severity));
+    for (let i = 0; i < 4 && drive.vehicle.state.integrity > 0; i++) {
+      drive.vehicle.reset({ x: 0, y: 0, z: 0 }, 0);
+      stepRig(drive, 800, { ...NEUTRAL, throttle: 1 });
+    }
+    expect(hits[0]).toBeGreaterThan(0.45);
+    expect(drive.vehicle.dents.front).toBeGreaterThan(0.9);
+    expect(drive.vehicle.state.integrity).toBe(0);
+    drive.vehicle.reset({ x: 0, y: 0, z: 0 }, 0);
+    stepRig(drive, 110, { ...NEUTRAL, throttle: 1 });
+    expect(Math.abs(drive.vehicle.state.speedMps)).toBeLessThan(0.1);
+    drive.vehicle.repair();
+    expect(drive.vehicle.dents.front).toBe(0);
+    stepRig(drive, 110, { ...NEUTRAL, throttle: 1 });
+    expect(drive.vehicle.state.speedMps).toBeGreaterThan(6);
+  });
+
+  it("balances the two-wheel scooter through a turn", () => {
+    const drive = rig({
+      spawn: { id: "scooter", type: "motorbike", position: { x: 0, y: 0, z: 0 }, heading: 0 },
+    });
+    stepRig(drive, 60);
+    stepRig(drive, 120, { ...NEUTRAL, throttle: 0.7 });
+    stepRig(drive, 75, { ...NEUTRAL, throttle: 0.5, steering: 0.4 });
+    expect(drive.vehicle.state.heading).toBeLessThan(-0.2);
+    expect(drive.vehicle.pose.up.y).toBeGreaterThan(0.85);
+    expect(contacts(drive.vehicle)).toBe(2);
+  });
+
+  it("keeps the three-wheeled tuk-tuk upright through a turn (R7 C9)", () => {
+    const drive = rig({
+      spawn: { id: "tuktuk", type: "tuktuk", position: { x: 0, y: 0, z: 0 }, heading: 0 },
+    });
+    stepRig(drive, 60);
+    expect(contacts(drive.vehicle)).toBe(3);
+    stepRig(drive, 150, { ...NEUTRAL, throttle: 0.8 });
+    expect(drive.vehicle.state.speedMps).toBeGreaterThan(4);
+    stepRig(drive, 90, { ...NEUTRAL, throttle: 0.5, steering: 0.5 });
+    expect(drive.vehicle.state.heading).toBeLessThan(-0.2);
+    expect(drive.vehicle.pose.up.y).toBeGreaterThan(0.9);
+    expect(contacts(drive.vehicle)).toBeGreaterThanOrEqual(2);
+  });
+
+  it("shows occupants in traffic cars and toggles them out of parked cars", () => {
+    const occupied = createVehicleVisual("hatchback", { driver: true });
+    visuals.push(occupied);
+    const cabin = occupied.group.getObjectByName("vehicle:cabin");
+    expect(cabin).toBeDefined();
+    expect(cabin?.visible).toBe(true);
+    occupied.setDriverVisible?.(false);
+    expect(cabin?.visible).toBe(false);
+    const parked = createVehicleVisual("hatchback");
+    visuals.push(parked);
+    expect(parked.group.getObjectByName("vehicle:cabin")?.visible).toBe(false);
+  });
+
+  it.each(["motorbike", "tuktuk"] as const)(
+    "seats and removes the player on a parked %s",
+    (type) => {
+      const model = visualOf(type);
+      expect(model.group.getObjectByName("vehicle:rider")).toBeUndefined();
+      model.setDriverVisible?.(true);
+      const rider = model.group.getObjectByName("vehicle:rider");
+      expect(rider?.visible).toBe(true);
+      model.setDriverVisible?.(false);
+      expect(rider?.visible).toBe(false);
+      model.setDriverVisible?.(true);
+      expect(model.group.getObjectByName("vehicle:rider")).toBe(rider);
+    },
+  );
+
+  it("seats riders on traffic scooters and tuk-tuks", () => {
+    const bare = metrics(visualOf("tuktuk")).triangles;
+    const ridden = createVehicleVisual("tuktuk", { rider: { jacket: 0x3e5872, helmet: 0xe7e3da } });
+    visuals.push(ridden);
+    expect(metrics(ridden).triangles).toBeGreaterThan(bare);
+    const courier = createVehicleVisual("motorbike", {
+      rider: { jacket: 0x2b2d31, helmet: 0xc9a227 },
+      cargo: true,
+    });
+    visuals.push(courier);
+    expect(metrics(courier).triangles).toBeGreaterThan(metrics(visualOf("motorbike")).triangles);
+  });
+
   it("settles on its suspension without sinking or drifting", () => {
     const car = rig().vehicle;
     stepRig(rigs[0]!, 90);

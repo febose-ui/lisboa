@@ -1,4 +1,4 @@
-import type { TerrainSampler, Vec3 } from "../../contracts";
+import type { BoundsXZ, TerrainSampler, Vec3 } from "../../contracts";
 
 /**
  * Small read-through cache around the injected terrain sampler. Road meshes sample
@@ -10,20 +10,36 @@ export interface TerrainHeights {
   at(x: number, z: number, fallback: number): number;
 }
 
-export function createTerrainHeights(sampler: TerrainSampler): TerrainHeights {
+/**
+ * `home` is the chunk being built. A road cross-section near a tile seam reaches a
+ * metre or two into the neighbouring tile, which may not be loaded yet: those
+ * samples read the home tile's edge instead of falling back to the edge's raw
+ * elevation, which can sit metres above the ground and leave a spike at the seam.
+ */
+export function createTerrainHeights(sampler: TerrainSampler, home?: BoundsXZ): TerrainHeights {
   const cache = new Map<string, number>();
+  const sample = (x: number, z: number) => {
+    try {
+      const height = sampler.getHeightAt(x, z);
+      return height !== undefined && Number.isFinite(height) ? height : undefined;
+    } catch {
+      return undefined;
+    }
+  };
   return {
     at(x, z, fallback) {
       const key = `${Math.round(x * 100)}:${Math.round(z * 100)}`;
       const cached = cache.get(key);
       if (cached !== undefined) return cached;
-      let height: number | undefined;
-      try {
-        height = sampler.getHeightAt(x, z);
-      } catch {
-        height = undefined;
+      let height = sample(x, z);
+      if (height === undefined && home) {
+        const inset = 0.01;
+        height = sample(
+          Math.min(home.maxX - inset, Math.max(home.minX + inset, x)),
+          Math.min(home.maxZ - inset, Math.max(home.minZ + inset, z)),
+        );
       }
-      if (height === undefined || !Number.isFinite(height)) return fallback;
+      if (height === undefined) return fallback;
       cache.set(key, height);
       return height;
     },

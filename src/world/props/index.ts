@@ -18,6 +18,7 @@ export {
   TREE_SPECIES,
   buildVegetation,
   createTreeGeometry,
+  createVegetationLibrary,
   disposeVegetation,
   mulberry32,
   scatterTrees,

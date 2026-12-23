@@ -1,6 +1,8 @@
-import { BoxGeometry, Group, Mesh, MeshStandardMaterial, type Scene } from "three";
+import { bicaRails } from "../transit/lisbon/bica-rails";
+import { Mesh, MeshStandardMaterial, type Scene } from "three";
 import type { GeoLine, TerrainSampler, Vec3 } from "../contracts";
 import { createTransitFollower, routeFromGeoLine } from "../transit";
+import { buildBicaGeometry } from "../transit/lisbon/models";
 
 export async function loadBica() {
   const response = await fetch(`${import.meta.env.BASE_URL}lisbon/bica.json`);
@@ -44,26 +46,20 @@ export function createBica(
   const follower = createTransitFollower({ route });
   follower.step(1 / 60);
   let holdAtStart = startNearby;
-  const cabin = new Group();
+  const rails = bicaRails(scene, terrain, line.points);
+  const geometry = buildBicaGeometry();
+  const material = new MeshStandardMaterial({ vertexColors: true, roughness: 0.66 });
+  const cabin = new Mesh(geometry, material);
   cabin.name = "Ascensor da Bica";
-  function part(width: number, height: number, depth: number, y: number, color: number) {
-    const mesh = new Mesh(
-      new BoxGeometry(width, height, depth),
-      new MeshStandardMaterial({ color }),
-    );
-    mesh.position.y = y;
-    cabin.add(mesh);
-    return mesh;
-  }
-  part(2.05, 0.27, 6.05, 0.22, 0x332d25);
-  part(2.08, 1.24, 6.15, 0.93, 0xe7ae32);
-  part(1.94, 0.72, 5.94, 1.9, 0x2a4651);
-  part(2.17, 0.23, 6.24, 2.37, 0xeae0cd);
-  for (const z of [-2, 0, 2]) {
-    part(2.01, 0.72, 0.13, 1.9, 0xe8c876).position.z = z;
-  }
   cabin.visible = false;
+  cabin.receiveShadow = true;
   scene.add(cabin);
+  window.addEventListener("pagehide", (event) => {
+    if (event.persisted) return;
+    rails.dispose();
+    geometry.dispose();
+    material.dispose();
+  });
 
   function platform(position: Vec3, heading: number) {
     return {
@@ -77,14 +73,22 @@ export function createBica(
       return follower.state;
     },
     get start() {
-      return platform(follower.state.position, follower.state.heading);
+      const { position, heading } = follower.state;
+      const kerb = platform(position, heading);
+      // Begin behind the car so the view opens down the tracks, inside boarding range.
+      return {
+        x: kerb.x + Math.sin(heading) * 3.4,
+        y: kerb.y,
+        z: kerb.z + Math.cos(heading) * 3.4,
+      };
     },
     nearby({ x, z }: Vec3) {
       const p = follower.state.position;
       return Math.hypot(x - p.x, z - p.z) < 5;
     },
     step(deltaSeconds: number, focus: Vec3) {
-      if (!holdAtStart) follower.step(deltaSeconds);
+      rails.update(focus);
+      if (!holdAtStart && deltaSeconds > 0) follower.step(deltaSeconds);
       const { position, heading } = follower.state;
       const height = terrain.getHeightAt(position.x, position.z);
       cabin.visible =

@@ -8,17 +8,20 @@ import {
   createNoiseBuffer,
   createPanner,
   noiseSource,
+  setPannerPosition,
 } from "./synth";
 import type { Vec3 } from "../contracts";
 
 interface LayerVoice {
   readonly gain: GainNode;
   readonly panner: PannerNode;
+  readonly swell?: GainNode;
 }
 
 export interface AmbienceOptions {
   readonly seed?: string | number;
   readonly origin?: Vec3;
+  readonly streetBus?: GainNode;
   readonly anchors?: Partial<Record<AmbienceLayerId, Vec3>>;
 }
 
@@ -35,6 +38,7 @@ export class Ambience {
   private readonly sources: AudioScheduledSourceNode[] = [];
   private readonly oscillators: OscillatorNode[] = [];
   private readonly bus: GainNode;
+  private readonly streetBus: GainNode;
   private readonly send: GainNode;
   private readonly convolver: ConvolverNode;
   private readonly wet: GainNode;
@@ -48,6 +52,7 @@ export class Ambience {
     this.bus = context.createGain();
     this.bus.gain.value = 0.9;
     this.bus.connect(destination);
+    this.streetBus = options.streetBus ?? this.bus;
 
     this.send = context.createGain();
     this.send.gain.value = 0.22;
@@ -108,21 +113,25 @@ export class Ambience {
     const gain = this.context.createGain();
     gain.gain.value = 0;
     const panner = createPanner(this.context, position);
-    source.connect(filter).connect(gain).connect(panner).connect(this.bus);
+    const swell = id === "river" || id === "traffic" ? this.context.createGain() : undefined;
+    source.connect(filter);
+    if (swell) filter.connect(swell).connect(gain);
+    else filter.connect(gain);
+    gain.connect(panner).connect(this.bus);
     panner.connect(this.send);
-    this.layers.set(id, { gain, panner });
+    this.layers.set(id, { gain, panner, swell });
     this.sources.push(source);
   }
 
   private addSwell(id: AmbienceLayerId, rate: number, depth: number): void {
-    const voice = this.layers.get(id);
-    if (!voice) return;
+    const swell = this.layers.get(id)?.swell;
+    if (!swell) return;
     const lfo = this.context.createOscillator();
     lfo.type = "sine";
     lfo.frequency.value = rate;
     const amount = this.context.createGain();
     amount.gain.value = depth;
-    lfo.connect(amount).connect(voice.gain.gain);
+    lfo.connect(amount).connect(swell.gain);
     lfo.start(0);
     this.oscillators.push(lfo);
   }
@@ -130,15 +139,19 @@ export class Ambience {
   /** Update layer gains and schedule any one-shot cues that fall in the window. */
   update(now: number, context: AmbienceContext, horizon = 1): void {
     if (this.disposed) return;
+    if (context.shore !== undefined) {
+      for (const [id, voice] of this.layers) {
+        const point = id === "river" ? context.shore : context.listener;
+        if (point) setPannerPosition(voice.panner, point, now, 0.2);
+      }
+    }
     const mixes = ambienceLayerMixes(context);
     for (const mix of mixes) {
       const voice = this.layers.get(mix.id);
       if (!voice) continue;
       voice.gain.gain.setTargetAtTime(clamp01(mix.gain), now, 0.35);
     }
-    for (const cue of this.planner.cues(now, horizon, context)) {
-      this.scheduleCue(cue, now);
-    }
+    for (const cue of this.planner.cues(now, horizon, context)) this.scheduleCue(cue, now);
   }
 
   private scheduleCue(cue: AmbienceCue, now: number): void {
@@ -236,6 +249,28 @@ export class Ambience {
     out.output.connect(this.send);
   }
 
+  /** Double tram-bell strike ("tlim-tlim"), e.g. a 28E held up on its track. */
+  bell(now: number, pan = 0, gain = 0.6): void {
+    if (this.disposed) return;
+    const panner = this.context.createStereoPanner();
+    panner.pan.value = Math.max(-1, Math.min(1, pan));
+    const level = this.context.createGain();
+    level.gain.value = gain;
+    level.connect(panner).connect(this.streetBus);
+    for (const strike of [now, now + 0.28]) {
+      for (const frequency of [1046, 1568, 2093]) {
+        const bell = this.context.createOscillator();
+        bell.type = "sine";
+        bell.frequency.value = frequency;
+        const bellGain = this.context.createGain();
+        applyEnvelope(bellGain.gain, strike, frequency > 2000 ? 0.04 : 0.11, 0.004, 0.9);
+        bell.connect(bellGain).connect(level);
+        bell.start(strike);
+        bell.stop(strike + 1);
+      }
+    }
+  }
+
   /** One-shot horn for the player vehicle (car variant of the ambience horn). */
   honk(now: number, pan = 0, gain = 0.5): void {
     if (this.disposed) return;
@@ -250,11 +285,12 @@ export class Ambience {
         variant: "car",
       },
       now,
+      this.streetBus,
     );
   }
 
-  private horn(cue: AmbienceCue, at: number): void {
-    const out = createCueOutput(this.context, this.bus, cue);
+  private horn(cue: AmbienceCue, at: number, destination = this.bus): void {
+    const out = createCueOutput(this.context, destination, cue);
     if (cue.variant === "ferry") {
       const filter = this.context.createBiquadFilter();
       filter.type = "lowpass";
@@ -285,7 +321,7 @@ export class Ambience {
         oscillator.stop(at + 0.45);
       }
     }
-    out.output.connect(this.send);
+    if (destination === this.bus) out.output.connect(this.send);
   }
 
   private crowd(cue: AmbienceCue, at: number): void {

@@ -61,6 +61,24 @@ describe("Torre de Belém", () => {
     disposeLandmark(built);
   });
 
+  it("founds the tower in the river and follows the surveyed access bridge", () => {
+    const built = buildTorreDeBelem({ survey, foundationDepth: 1.8 });
+    const box = localExtents(built.group, survey);
+    // The deepest waterline footing passes below the Tagus surface, while the
+    // access spans reach well beyond the building footprint towards the shore.
+    expect(box.minY).toBeLessThan(GROUND_Y - 1.8);
+    expect(box.minZ).toBeLessThan(-survey.depth / 2 - 20);
+    const ray = new THREE.Raycaster(
+      new THREE.Vector3(-6881.9, 5.2, 1750.6),
+      new THREE.Vector3(0, -1, 0),
+    );
+    const hits = ray.intersectObject(built.group, true);
+    expect(hits.length).toBeGreaterThan(0);
+    expect(hits[0]!.point.y).toBeGreaterThan(1.25);
+    expect(hits[0]!.point.y).toBeLessThan(1.85);
+    disposeLandmark(built);
+  });
+
   it("has a crenellated bastion and a tower body above it", () => {
     const built = buildTorreDeBelem({ survey });
     built.group.position.set(0, 0, 0);

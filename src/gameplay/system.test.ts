@@ -524,6 +524,29 @@ describe("gameplay save and load", () => {
   });
 });
 
+describe("numeric stats in the save (R7 C10)", () => {
+  it("round-trips stats such as district notoriety and rejects bad values", () => {
+    const system = createSystem();
+    system.setStat("heat:baixa", 0.42);
+    system.setStat("respray:jobs", 2);
+    system.setStat("bad", Number.NaN);
+    expect(system.stat("bad")).toBeUndefined();
+    const text = system.serializeSave();
+    expect(validateSaveSchema(JSON.parse(text))).toBe(true);
+    const loaded = createSystem();
+    expect(loaded.load(text).ok).toBe(true);
+    expect(loaded.stat("heat:baixa")).toBe(0.42);
+    expect(loaded.stat("respray:jobs")).toBe(2);
+    const broken = JSON.parse(text);
+    broken.stats["heat:alfama"] = "hot";
+    const result = parseGameplaySave(broken);
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.value?.stats?.["heat:alfama"]).toBeUndefined();
+    loaded.reset();
+    expect(loaded.stats.size).toBe(0);
+  });
+});
+
 describe("gameplay fixture cost", () => {
   it("measures repeated five-mission playthroughs and the save size", () => {
     const iterations = 100;

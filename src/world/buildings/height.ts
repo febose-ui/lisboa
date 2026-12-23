@@ -175,6 +175,8 @@ export interface ResolvedBuildingHeight {
   readonly roofHeight: number;
   /** Lowest terrain sample under the footprint (0 when no sampler is injected). */
   readonly groundY: number;
+  /** Highest terrain sample under the footprint. */
+  readonly uphillY: number;
   /** `min_height` tag, in metres above ground. */
   readonly elevationAboveGround: number;
 }
@@ -183,14 +185,53 @@ export const DEFAULT_FOUNDATION_DEPTH = 0.25;
 export const DEFAULT_MIN_BUILDING_HEIGHT = 2.5;
 export const DEFAULT_MAX_BUILDING_HEIGHT = 300;
 
-function lowestGround(footprint: PolygonFootprint, sampler: TerrainSampler): number | undefined {
-  let lowest: number | undefined;
+function groundRange(
+  footprint: PolygonFootprint,
+  sampler: TerrainSampler,
+): { low: number; high: number } | undefined {
+  let low: number | undefined;
+  let high: number | undefined;
   for (const point of footprintSamplePoints(footprint)) {
     const height = sampler.getHeightAt(point.x, point.z);
     if (height === undefined || !Number.isFinite(height)) continue;
-    if (lowest === undefined || height < lowest) lowest = height;
+    if (low === undefined || height < low) low = height;
+    if (high === undefined || height > high) high = height;
   }
-  return lowest;
+  return low === undefined || high === undefined ? undefined : { low, high };
+}
+
+/** Untagged civic buildings are taller than a district's houses. A nave or
+ * a market hall with the default four storeys of a Baixa block read as a
+ * squat shed under a large roof. Heights in metres, wall plus roof. */
+export const BUILDING_TYPE_HEIGHTS: Readonly<Record<string, number>> = {
+  cathedral: 26,
+  basilica: 22,
+  church: 18,
+  chapel: 9,
+  monastery: 16,
+  convent: 16,
+  palace: 18,
+  civic: 16,
+  government: 16,
+  public: 14,
+  train_station: 14,
+  hospital: 18,
+};
+
+/** Share of a civic building's height that must stay above the uphill
+ * ground. On Lisbon's slopes a height measured from the lowest corner buried
+ * the uphill frontage of churches and palaces, leaving roofs at street level
+ * (Basílica dos Mártires, Chiado). Houses keep their height from the lowest
+ * corner: the terrain is a smooth elevation model with no retaining walls,
+ * so lifting every sloped house pushed the Alfama rows below Santa Luzia and
+ * Santa Catarina up into the miradouro views. Their eaves are still kept
+ * clear of the uphill street by the roof resolver. */
+export const UPHILL_HEIGHT_SHARE = 0.75;
+
+function typeHeight(tags: Readonly<Record<string, string>>) {
+  const kind = tags["building"];
+  if (tags["basilica"] && kind === "church") return BUILDING_TYPE_HEIGHTS.basilica;
+  return kind ? BUILDING_TYPE_HEIGHTS[kind] : undefined;
 }
 
 /**
@@ -204,7 +245,9 @@ export function resolveBuildingHeight(
 ): ResolvedBuildingHeight {
   const centre = footprintCentroid(input.footprint);
   const district = options.district ?? classifyDistrict(centre);
-  const groundY = options.sampler ? (lowestGround(input.footprint, options.sampler) ?? 0) : 0;
+  const range = options.sampler ? groundRange(input.footprint, options.sampler) : undefined;
+  const groundY = range?.low ?? 0;
+  const uphillY = range?.high ?? groundY;
 
   const groundFloorHeight = district.groundFloorHeight;
   const storeyHeight = district.storeyHeight;
@@ -224,6 +267,11 @@ export function resolveBuildingHeight(
     height = heightTag;
     levels = levelsTag ?? Math.max(1, Math.round(heightTag / Math.max(1, storeyHeight)));
     source = "height";
+    roofHeight = roofHeightTag ?? 0;
+  } else if (levelsTag === undefined && typeHeight(input.tags) !== undefined) {
+    height = typeHeight(input.tags)!;
+    levels = Math.max(1, Math.round(height / Math.max(1, storeyHeight)));
+    source = "district";
     roofHeight = roofHeightTag ?? 0;
   } else {
     levels = levelsTag ?? district.defaultLevels;
@@ -245,13 +293,17 @@ export function resolveBuildingHeight(
   return {
     baseY: groundY + elevationAboveGround - foundationDepth,
     height,
-    topY: groundY + height,
+    topY:
+      typeHeight(input.tags) === undefined
+        ? groundY + height
+        : Math.max(groundY + height, uphillY + height * UPHILL_HEIGHT_SHARE),
     levels,
     district,
     source,
     clamped,
     roofHeight,
     groundY,
+    uphillY,
     elevationAboveGround,
   };
 }

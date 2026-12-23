@@ -20,6 +20,8 @@ type ManifestEntry = ChunkManifest["chunks"][number];
 export interface ChunkStreamerOptions {
   readonly manifest: ChunkManifest;
   readonly loader: ChunkLoader;
+  /** Optional frame slot for the mesh and collider listeners that run during attachment. */
+  readonly beforeInstall?: (signal: AbortSignal) => Promise<void> | undefined;
   /** Tiles whose centre is inside this radius are requested. Default 480 m. */
   readonly viewDistance?: number;
   /** Loaded tiles are kept until their centre exceeds this radius. Default 700 m. */
@@ -28,6 +30,8 @@ export interface ChunkStreamerOptions {
   readonly lod0Distance?: number;
   /** Medium-detail radius. Beyond it the streamer asks for LOD2 and falls back. Default 640 m. */
   readonly lod1Distance?: number;
+  /** Keep a requested detail level within this many metres of its switching radius. */
+  readonly lodHysteresis?: number;
   /** Maximum in-flight tile requests. Default 2. */
   readonly concurrency?: number;
 }
@@ -59,6 +63,11 @@ interface LoadJob {
 
 export interface StreamingChunkStreamer extends ChunkStreamer {
   readonly diagnostics: StreamerDiagnostics;
+  setDistances(next: {
+    viewDistance: number;
+    unloadDistance: number;
+    lod0Distance: number;
+  }): Promise<void>;
   /** Resolves when the current queue has drained. */
   whenIdle(): Promise<void>;
   onRequest(listener: (entry: ManifestEntry, lod: WorldLod) => void): () => void;
@@ -71,6 +80,18 @@ export function distanceToChunkCenter(focus: Vec2, bounds: BoundsXZ): number {
   const centerX = (bounds.minX + bounds.maxX) / 2;
   const centerZ = (bounds.minZ + bounds.maxZ) / 2;
   return Math.hypot(focus.x - centerX, focus.z - centerZ);
+}
+
+/** Anticipate continuous travel by part of one tile. Teleports have no
+ * meaningful approach vector and must start with the actual landing. */
+export function predictedFocus(previous: Vec2 | undefined, current: Vec2): Vec2 {
+  if (!previous) return current;
+  const dx = current.x - previous.x,
+    dz = current.z - previous.z;
+  const moved = Math.hypot(dx, dz);
+  if (moved < 1 || moved > CHUNK_SIZE / 2) return current;
+  const gain = Math.min(1, (CHUNK_SIZE * 0.25) / moved);
+  return { x: current.x + dx * gain, z: current.z + dz * gain };
 }
 
 function candidateChunkIds(x: number, z: number): ChunkId[] {
@@ -105,10 +126,11 @@ function candidateChunkIds(x: number, z: number): ChunkId[] {
 export function createChunkStreamer(options: ChunkStreamerOptions): StreamingChunkStreamer {
   const manifest = options.manifest;
   const loader = options.loader;
-  const viewDistance = Math.max(0, options.viewDistance ?? 480);
-  const unloadDistance = Math.max(viewDistance, options.unloadDistance ?? 700);
-  const lod0Distance = Math.max(0, options.lod0Distance ?? 320);
-  const lod1Distance = Math.max(lod0Distance, options.lod1Distance ?? 640);
+  let viewDistance = Math.max(0, options.viewDistance ?? 480);
+  let unloadDistance = Math.max(viewDistance, options.unloadDistance ?? 700);
+  let lod0Distance = Math.max(0, options.lod0Distance ?? 320);
+  let lod1Distance = Math.max(lod0Distance, options.lod1Distance ?? 640);
+  const lodHysteresis = Math.max(0, options.lodHysteresis ?? 0);
   const concurrency = Math.max(1, Math.floor(options.concurrency ?? 2));
 
   const entriesById = new Map<ChunkId, ManifestEntry>();
@@ -120,7 +142,6 @@ export function createChunkStreamer(options: ChunkStreamerOptions): StreamingChu
   const loaded = new Map<ChunkId, WorldChunk>();
   const jobs = new Map<ChunkId, LoadJob>();
   const queue: ChunkId[] = [];
-  const queued = new Set<ChunkId>();
   const loadListeners = new Set<(chunk: WorldChunk) => void>();
   const unloadListeners = new Set<(chunk: WorldChunk) => void>();
   const requestListeners = new Set<(entry: ManifestEntry, lod: WorldLod) => void>();
@@ -146,7 +167,6 @@ export function createChunkStreamer(options: ChunkStreamerOptions): StreamingChu
     const job = jobs.get(id);
     if (!job) return;
     jobs.delete(id);
-    queued.delete(id);
     job.controller.abort();
     counters.aborted += 1;
   }
@@ -159,16 +179,29 @@ export function createChunkStreamer(options: ChunkStreamerOptions): StreamingChu
   }
 
   function reconcile(nextFocus: Vec2) {
+    const ahead = predictedFocus(focus, nextFocus);
     focus = nextFocus;
     const nextWanted = new Map<ChunkId, WantedChunk>();
     for (const entry of manifest.chunks) {
       const distance = distanceToChunkCenter(nextFocus, entry.bounds);
       if (distance > viewDistance) continue;
-      const desired: WorldLod = distance <= lod0Distance ? 0 : distance <= lod1Distance ? 1 : 2;
+      const previous = wanted.get(entry.id)?.lod;
+      const nearLimit =
+        lod0Distance +
+        (previous === 0 ? lodHysteresis : previous === undefined ? 0 : -lodHysteresis);
+      const midLimit =
+        lod1Distance +
+        (previous === undefined ? 0 : previous <= 1 ? lodHysteresis : -lodHysteresis);
+      const desired: WorldLod = distance <= nearLimit ? 0 : distance <= midLimit ? 1 : 2;
       nextWanted.set(entry.id, {
         entry,
         lod: resolveManifestLod(entry, desired),
-        distance,
+        // Preserve the near ring and all LOD decisions. Only the order
+        // of more distant requests can change with direction of travel.
+        distance:
+          distance <= CHUNK_SIZE
+            ? distance
+            : Math.max(CHUNK_SIZE, distanceToChunkCenter(ahead, entry.bounds)),
       });
     }
     wanted = nextWanted;
@@ -191,13 +224,14 @@ export function createChunkStreamer(options: ChunkStreamerOptions): StreamingChu
       if (!retained || !want || !job || want.lod !== job.lod) abortJob(id);
     }
 
+    // Rebuild pending priorities as the focus moves. In-flight work stays
+    // owned by jobs, but stale queued requests must not block a new landing.
+    queue.length = 0;
     const priorities = [...wanted.values()].sort((a, b) => a.distance - b.distance);
     for (const want of priorities) {
       if (loaded.get(want.entry.id)?.lod === want.lod) continue;
       if (jobs.has(want.entry.id)) continue;
-      if (queued.has(want.entry.id)) continue;
       queue.push(want.entry.id);
-      queued.add(want.entry.id);
     }
   }
 
@@ -219,6 +253,9 @@ export function createChunkStreamer(options: ChunkStreamerOptions): StreamingChu
     const promise = (async () => {
       try {
         const chunk = await Promise.resolve().then(() => loader(entry, lod, controller.signal));
+        if (disposed || controller.signal.aborted) return;
+        const slot = options.beforeInstall?.(controller.signal);
+        if (slot) await slot;
         if (disposed || controller.signal.aborted) return;
         const current = wanted.get(id);
         if (!current || current.lod !== lod) return;
@@ -257,7 +294,6 @@ export function createChunkStreamer(options: ChunkStreamerOptions): StreamingChu
         while (batch.length < concurrency && queue.length > 0) {
           const id = queue.shift();
           if (id === undefined) break;
-          queued.delete(id);
           const promise = startJob(id);
           if (promise) batch.push(promise);
         }
@@ -299,6 +335,14 @@ export function createChunkStreamer(options: ChunkStreamerOptions): StreamingChu
         queued: queue.length,
         loaded: loaded.size,
       };
+    },
+    async setDistances(next) {
+      if (disposed) return;
+      viewDistance = Math.max(0, next.viewDistance);
+      unloadDistance = Math.max(viewDistance, next.unloadDistance);
+      lod0Distance = Math.max(0, next.lod0Distance);
+      lod1Distance = Math.max(lod0Distance, options.lod1Distance ?? 640);
+      if (focus) await streamer.update(focus);
     },
     async update(nextFocus) {
       if (disposed) return;
@@ -400,7 +444,6 @@ export function createChunkStreamer(options: ChunkStreamerOptions): StreamingChu
       disposed = true;
       for (const id of [...jobs.keys()]) abortJob(id);
       queue.length = 0;
-      queued.clear();
       for (const chunk of [...loaded.values()]) emitUnload(chunk);
       loaded.clear();
       wanted.clear();

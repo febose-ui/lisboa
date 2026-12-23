@@ -1,0 +1,33 @@
+{
+  "browser": "159.0.8154.6",
+  "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)",
+  "width": 1920,
+  "height": 1080,
+  "draws": ["empty", "fullscreen", "8x8", "4 fullscreen", "8x8"],
+  "groups": [
+    {
+      "flush": false,
+      "reuse": false,
+      "samples": 24,
+      "medianMs": [0, 2.977249, 2.789374, 17.572208, 18.160749]
+    },
+    {
+      "flush": true,
+      "reuse": false,
+      "samples": 24,
+      "medianMs": [0, 2.168875, 2.163249, 10.511375, 10.6605]
+    },
+    {
+      "flush": false,
+      "reuse": true,
+      "samples": 24,
+      "medianMs": [0, 2.793624, 2.788708, 16.682833, 16.720625]
+    },
+    {
+      "flush": true,
+      "reuse": true,
+      "samples": 24,
+      "medianMs": [0, 3.400999, 3.404291, 18.501291, 18.524874]
+    }
+  ]
+}

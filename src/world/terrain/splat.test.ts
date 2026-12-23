@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { chunkBounds } from "../../contracts";
 import {
+  createGroundProbe,
   createSplatContext,
   distanceToPolyline,
   pointInFootprint,
@@ -26,6 +27,31 @@ function weightsFor(
 }
 
 describe("terrain surface splat", () => {
+  it("retains exact tyre weights across cached cell edges, pavement and open land", () => {
+    const bounds = chunkBounds(-1, -1);
+    const chunk = makeChunk(
+      "-1,-1",
+      { bounds, columns: 2, rows: 2, samples: [0, 0, 0, 0] },
+      {
+        roads: Array.from({ length: 6 }, (_, i) =>
+          makeRoad("road" + i, [
+            { x: -250, z: -247 + i * 44 },
+            { x: 0, z: -230 + i * 44 },
+          ]),
+        ),
+        landuse: [
+          makeArea("city", { landuse: "residential" }, -250, -250, 0, 0),
+          makeArea("park", { leisure: "park" }, -128, -128, -48, -48),
+        ],
+        buildings: [makeArea("gallery", { min_height: "7" }, -62, -132, -12, -90)],
+      },
+    );
+    const ctx = createSplatContext(chunk);
+    const probe = createGroundProbe(ctx, bounds);
+    for (const x of [-251, -250, -155, -125, -62.51, -62.5, -50, -1, 0, 1])
+      for (let z = -250; z <= 0; z += 1.25) expect(probe(x, z)).toEqual(splatWeightsAt(ctx, x, z));
+  });
+
   it("paints carriageways, calçada margins and dirt paths", () => {
     const residential = makeChunk(
       "0,0",
@@ -97,6 +123,45 @@ describe("terrain surface splat", () => {
       },
     );
     expect(weightsFor(trail, 125, 625).dirt).toBeGreaterThan(0.8);
+
+    const pedestrianSquare = makeChunk(
+      "1,0",
+      {
+        bounds: chunkBounds(1, 0),
+        columns: 2,
+        rows: 2,
+        samples: [0, 0, 0, 0],
+      },
+      {
+        landuse: [
+          makeArea(
+            "square",
+            { area: "yes", highway: "pedestrian", surface: "fine_gravel" },
+            250,
+            0,
+            500,
+            250,
+          ),
+        ],
+      },
+    );
+    const square = weightsFor(pedestrianSquare, 375, 125);
+    expect(square.calcada).toBeGreaterThan(0.8);
+    expect(square.dirt).toBeLessThan(0.2);
+  });
+
+  it("keeps unmapped gaps in the close urban core paved rather than lawn", () => {
+    const empty = makeChunk("0,0", {
+      bounds,
+      columns: 2,
+      rows: 2,
+      samples: [0, 0, 0, 0],
+    });
+    const chiado = weightsFor(empty, -485, -310);
+    expect(chiado.calcada + chiado.asphalt).toBeGreaterThan(0.7);
+    expect(chiado.grass).toBeLessThan(0.1);
+    // Open ground outside the close district cores still defaults to grass.
+    expect(weightsFor(empty, 100, 100).grass).toBeGreaterThan(0.75);
   });
 
   it("uses landuse polygons for forest, grass, dirt and urban calçada", () => {
@@ -151,12 +216,71 @@ describe("terrain surface splat", () => {
         samples: [0, 0, 0, 0],
       },
       {
+        roads: [
+          makeRoad("street", [
+            { x: 0, z: 190 },
+            { x: 250, z: 190 },
+          ]),
+        ],
         landuse: [makeArea("city", { landuse: "residential" }, 0, 0, 250, 250)],
       },
     );
     const paved = weightsFor(urban, 30, 200);
     expect(paved.calcada).toBeGreaterThan(0.2);
     expect(paved.calcada + paved.asphalt).toBeGreaterThan(paved.grass);
+  });
+
+  it("greens the open ground deep inside a residential block, away from its streets", () => {
+    const block = makeChunk(
+      "0,0",
+      { bounds, columns: 2, rows: 2, samples: [0, 0, 0, 0] },
+      {
+        roads: [
+          makeRoad("street", [
+            { x: 0, z: 100 },
+            { x: 250, z: 100 },
+          ]),
+        ],
+        landuse: [makeArea("city", { landuse: "residential" }, 0, 0, 250, 250)],
+      },
+    );
+    const kerb = roadHalfWidth("residential") + roadSidewalkWidth("residential");
+    const near = weightsFor(block, 60, 100 + kerb + 4);
+    const deep = weightsFor(block, 60, 100 + kerb + 40);
+    expect(near.calcada).toBeGreaterThan(0.4);
+    expect(deep.grass + deep.forest).toBeGreaterThan(0.6);
+    expect(deep.calcada).toBeLessThan(0.2);
+    // Commercial and port land stays paved however far from a street it is.
+    const depot = makeChunk(
+      "0,0",
+      { bounds, columns: 2, rows: 2, samples: [0, 0, 0, 0] },
+      { landuse: [makeArea("depot", { landuse: "commercial" }, 0, 0, 250, 250)] },
+    );
+    expect(weightsFor(depot, 60, 160).calcada).toBeGreaterThan(0.4);
+  });
+
+  it("paves the ground under a lifted mass such as an arcade gallery (R7 C6)", () => {
+    const wing = makeArea("wing", { building: "yes", min_height: "6.4" }, 40, 130, 120, 160);
+    const block = makeChunk(
+      "0,0",
+      { bounds, columns: 2, rows: 2, samples: [0, 0, 0, 0] },
+      {
+        roads: [
+          makeRoad("street", [
+            { x: 0, z: 100 },
+            { x: 250, z: 100 },
+          ]),
+        ],
+        landuse: [makeArea("city", { landuse: "residential" }, 0, 0, 250, 250)],
+        buildings: [wing],
+      },
+    );
+    const under = weightsFor(block, 60, 150);
+    expect(under.calcada).toBeGreaterThan(0.8);
+    expect(under.grass + under.forest).toBe(0);
+    // The same distance from the street outside the building still greens.
+    const garden = weightsFor(block, 160, 150);
+    expect(garden.grass + garden.forest).toBeGreaterThan(0.6);
   });
 
   it("adds forest floor and dirt on steep ground away from roads", () => {

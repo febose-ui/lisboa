@@ -1,36 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { bootGame, watchErrors } from "./support/game";
+import { openLisbonMap, watchErrors } from "./support/game";
 
-/**
- * Map check, gated on W13 UI integration.
- *
- * The Phase 0 scaffold has no UI map, GPS route or minimap. Until W13 exposes
- * one of the documented markers this test skips with the exact expectation
- * instead of failing the QA suite. See tests/e2e/README.md for the requested
- * interface; W15 never edits src/ui or the entry point.
- */
-test("renders the OSM-derived map and a road route once W13 is integrated", async ({ page }) => {
+test("renders the OSM-derived map and a road route from local Lisbon data", async ({ page }) => {
   test.setTimeout(120_000);
   const errors = watchErrors(page);
-  await bootGame(page);
-
-  const ready = await page
-    .waitForFunction(
-      () => {
-        const game = document.querySelector("#game");
-        if (game?.getAttribute("data-map") === "ready") return true;
-        return window.__lisboaQA?.map?.ready === true;
-      },
-      undefined,
-      { timeout: 5000, polling: 100 },
-    )
-    .then(() => true)
-    .catch(() => false);
-
-  test.skip(
-    !ready,
-    "Pending W13 integration: expected #game[data-map=ready] or window.__lisboaQA.map.ready (see tests/e2e/README.md).",
-  );
+  await openLisbonMap(page);
 
   const mapState = await page.evaluate(() => {
     const game = document.querySelector("#game");
@@ -42,7 +16,7 @@ test("renders the OSM-derived map and a road route once W13 is integrated", asyn
       hookReady: hook?.ready === true,
       roadCount: hook?.roadCount ?? null,
       route,
-      hasMinimap: Boolean(document.querySelector("#minimap, [data-role=minimap]")),
+      hasMinimap: Boolean(document.querySelector(".drive-radar canvas")),
     };
   });
 
@@ -55,15 +29,15 @@ test("renders the OSM-derived map and a road route once W13 is integrated", asyn
   expect(mapState.route.points ?? 0).toBeGreaterThanOrEqual(2);
   expect(mapState.route.distanceM ?? 0).toBeGreaterThan(0);
 
-  if (mapState.hasMinimap) {
-    const minimap = page.locator("#minimap, [data-role=minimap]").first();
-    await expect(minimap).toBeVisible();
-    const shot = await minimap.screenshot();
-    expect(shot.byteLength).toBeGreaterThan(1000);
-    await test.info().attach("minimap.png", { body: shot, contentType: "image/png" });
-  }
-
   const full = await page.screenshot({ fullPage: false });
   await test.info().attach("map.png", { body: full, contentType: "image/png" });
+  await page.keyboard.press("KeyM");
+  await page.locator('[data-map="open"]').waitFor({ state: "hidden" });
+  expect(mapState.hasMinimap).toBe(true);
+  const minimap = page.locator(".drive-radar canvas").first();
+  await expect(minimap).toBeVisible();
+  const shot = await minimap.screenshot();
+  expect(shot.byteLength).toBeGreaterThan(1000);
+  await test.info().attach("minimap.png", { body: shot, contentType: "image/png" });
   expect(errors, errors.join("\n")).toEqual([]);
 });

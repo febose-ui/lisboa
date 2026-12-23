@@ -1,5 +1,7 @@
+import { sunTransmittance } from "./atmosphere";
 import * as THREE from "three";
-import { NOISE_GLSL, SKY_GRADIENT_GLSL } from "./sky-glsl";
+import { CLOUD_GLSL, NOISE_GLSL, SKY_GRADIENT_GLSL } from "./sky-glsl";
+import { createWeatherDetailTexture } from "./weather-detail";
 
 /**
  * Atmospheric sky dome for Lisbon.
@@ -59,8 +61,8 @@ const ZENITH_STOPS: readonly GradientStop[] = [
   { altitude: -8, color: "#071023" },
   { altitude: -2, color: "#152646" },
   { altitude: 4, color: "#2c4f7c" },
-  { altitude: 12, color: "#3f74b4" },
-  { altitude: 90, color: "#2f66a8" },
+  { altitude: 12, color: "#3470ba" },
+  { altitude: 90, color: "#235fa9" },
 ];
 
 const HORIZON_STOPS: readonly GradientStop[] = [
@@ -69,8 +71,8 @@ const HORIZON_STOPS: readonly GradientStop[] = [
   { altitude: -2, color: "#3a3141" },
   { altitude: 3, color: "#9c6247" },
   { altitude: 8, color: "#dfa277" },
-  { altitude: 18, color: "#c9d6df" },
-  { altitude: 90, color: "#bed3e6" },
+  { altitude: 18, color: "#c1d1dc" },
+  { altitude: 90, color: "#b7cde0" },
 ];
 
 const GROUND_STOPS: readonly GradientStop[] = [
@@ -133,13 +135,40 @@ export function skyPalette(sunAltitudeDeg: number, weather: SkyWeather = {}): Sk
 
   // Overcast light is dominated by the cloud deck: desaturate the dome.
   const overcast = Math.min(1, cloudCover * 0.85 + precipitation * 0.35);
-  const grey = new THREE.Color("#9aa7ad");
+  const daylight = smoothstep(-8, 2, sunAltitudeDeg);
+  const transmission = new THREE.Color().fromArray(sunTransmittance(sunAltitudeDeg, fog));
+  sunTint.lerp(transmission, daylight * 0.3);
+  zenith.multiplyScalar(0.84 + 0.16 * transmission.g);
+  const grey = new THREE.Color("#9aa7ad").multiplyScalar(0.025 + 0.975 * daylight);
   zenith.lerp(grey, overcast * 0.55);
   horizon.lerp(grey, overcast * 0.45);
-  const fogColor = horizon.clone().lerp(new THREE.Color("#b3bec4"), fog * 0.65);
-
-  const daylight = smoothstep(-8, 2, sunAltitudeDeg);
+  // Sodium and cool white city light scattered by the lower atmosphere.
+  // Keep the upper sky cooler, with a stronger halo under low cloud.
   const night = 1 - smoothstep(-10, 1, sunAltitudeDeg);
+  horizon.add(new THREE.Color("#283449").multiplyScalar(night * (0.85 + overcast * 0.45)));
+  zenith.add(new THREE.Color("#11213b").multiplyScalar(night * 0.68));
+  const fogColor = horizon
+    .clone()
+    .lerp(new THREE.Color("#b3bec4").multiplyScalar(0.025 + 0.975 * daylight), fog * 0.65);
+
+  // A raining deck is thick: it dims the whole dome, and a storm deck reads
+  // slate blue with near-black bases. Fog colour, sky fill and the dynamic
+  // environment all follow these colours, so the scene darkens with them.
+  const storm = smoothstep(0.55, 1, precipitation) * smoothstep(0.85, 1, cloudCover);
+  const deck = 1 - 0.3 * smoothstep(0.2, 1, precipitation) - 0.28 * storm;
+  zenith.multiplyScalar(deck);
+  horizon.multiplyScalar(deck);
+  fogColor.multiplyScalar(deck);
+  cloud
+    .lerp(new THREE.Color("#66707a").multiplyScalar(0.03 + 0.97 * daylight), storm * 0.55)
+    .multiplyScalar(deck);
+  cloudShadow
+    .lerp(new THREE.Color("#2c3238").multiplyScalar(0.03 + 0.97 * daylight), storm * 0.7)
+    .multiplyScalar(deck);
+
+  const urbanNight = night * Math.min(1, overcast * 1.25);
+  cloud.lerp(new THREE.Color("#2b242c"), urbanNight * 0.28);
+  cloudShadow.lerp(new THREE.Color("#2b242c"), urbanNight * 0.46);
   // Sunset glow is a band around the horizon: it must vanish both at midday
   // and well after the sun has set.
   const sunset = smoothstep(-10, -2, sunAltitudeDeg) * (1 - smoothstep(4, 16, sunAltitudeDeg));
@@ -155,7 +184,7 @@ export function skyPalette(sunAltitudeDeg: number, weather: SkyWeather = {}): Sk
     daylight,
     night,
     sunset,
-    exposure: 1 + 0.42 * night - 0.12 * daylight * overcast,
+    exposure: 1 + 0.24 * night - 0.12 * daylight * overcast,
   };
 }
 
@@ -170,12 +199,14 @@ const SKY_VERTEX = /* glsl */ `
   void main() {
     vSkyDirection = position;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    gl_Position.z = gl_Position.w; // Shade at the far plane, behind the opaque pass.
   }
 `;
 
 const SKY_FRAGMENT = /* glsl */ `
   ${SKY_GRADIENT_GLSL}
   ${NOISE_GLSL}
+  ${CLOUD_GLSL}
 
   uniform vec3 uSkyZenith;
   uniform vec3 uSkyHorizon;
@@ -185,13 +216,16 @@ const SKY_FRAGMENT = /* glsl */ `
   uniform vec3 uSunColor;
   uniform float uSunIntensity;
   uniform float uCloudCover;
+  uniform sampler2D uWeatherDetail;
   uniform vec3 uCloudColor;
   uniform vec3 uCloudShadow;
   uniform float uDaylight;
+  uniform float uMoonPhase;
   uniform float uNight;
   uniform float uSunset;
   uniform float uTime;
   uniform float uFogAmount;
+  uniform float uFlash;
 
   varying vec3 vSkyDirection;
 
@@ -232,28 +266,60 @@ const SKY_FRAGMENT = /* glsl */ `
     colour = mix(colour, uSkyGround, smoothstep(-0.01, -0.13, direction.y));
 
     // Sun disc (about half a degree) plus a soft bloom shoulder.
-    float disc = smoothstep(0.99986, 0.99994, mu);
+    float radius = length(direction-uSunDirection)/0.00465;
+    float disc = (1.0-smoothstep(0.88,1.12,radius)) *
+                 (0.44+0.56*sqrt(max(0.0,1.0-radius*radius)));
     float bloom = pow(mu, 900.0) * 0.35 + pow(mu, 90.0) * 0.08;
     colour += uSunColor * (disc + bloom) * uSunIntensity * 1.15;
 
-    // Stars fade with the sun and with cloud.
-    float starFade = uNight * (1.0 - uCloudCover * 0.85);
-    colour += skyStars(direction, uTime) * starFade;
+    float starFade = uNight * (1.0 - uCloudCover * 0.85) *
+        (1.0-smoothstep(0.004,0.08,dot(colour,vec3(0.2126,0.7152,0.0722))));
+    if (starFade > 0.002 && direction.y > 0.02) colour += skyStars(direction, uTime) * starFade;
 
-    // Two cloud layers. The projected plane stretches towards the horizon,
-    // matching how a low deck converges.
-    if (uCloudCover > 0.002) {
-      float dome = smoothstep(0.012, 0.11, direction.y);
-      vec2 base = direction.xz / max(direction.y + 0.16, 0.12);
-      float layerA = lisboaFbm(base * 0.9 + vec2(uTime * 0.004, uTime * 0.0016), 4);
-      float layerB = lisboaFbm(base * 2.3 - vec2(uTime * 0.007, uTime * 0.0023), 3);
-      float density = layerA * 0.65 + layerB * 0.35;
-      float threshold = mix(0.68, 0.2, uCloudCover);
-      float alpha = smoothstep(threshold, threshold + 0.2, density) * dome;
-      alpha *= mix(0.2, 1.0, uCloudCover);
-      vec3 cloudColour = mix(uCloudShadow, uCloudColor, smoothstep(0.2, 0.9, density));
-      cloudColour += uSunTint * pow(mu, 6.0) * 0.16 * uDaylight;
-      colour = mix(colour, cloudColour, alpha);
+    if (uNight>0.01) {
+      vec3 moon = normalize(-uSunDirection + vec3(0.12,0.04,0.05));
+      vec3 right = normalize(cross(moon,vec3(0.0,1.0,0.0)));
+      vec3 delta = (direction-moon)/0.0052;
+      vec2 uv=vec2(dot(delta,right),dot(delta,cross(right,moon)));
+      float r=length(delta);
+      float lit=dot(vec3(uv,sqrt(max(0.0,1.0-r*r))),vec3(sin(uMoonPhase),0.0,cos(uMoonPhase)));
+      colour += vec3(0.68,0.8,1.0)*uNight*((1.0-smoothstep(0.87,1.13,r))*
+          (0.04+1.4*smoothstep(-0.15,0.15,lit))+0.065*exp(-0.28*r));
+    }
+    if (direction.y > 0.012) {
+      vec2 clouds = lisboaClouds(direction, uWeatherDetail, uTime, uCloudCover);
+      float thickness = smoothstep(0.22, 0.84, clouds.x);
+      vec3 cloudColour = mix(uCloudColor, uCloudShadow, thickness * 0.78);
+      vec3 stepSun = normalize(direction+uSunDirection*0.045);
+      float neighbour = lisboaClouds(stepSun,uWeatherDetail,uTime,uCloudCover).x;
+      float edge = clamp(0.45+(clouds.x-neighbour)*5.5,0.0,1.0);
+      cloudColour *= 0.66 + 0.46*edge;
+      float silverLining = pow(mu, 9.0) * (1.0 - thickness)*edge*2.0;
+      cloudColour += uSunTint * (silverLining * 0.32 + pow(mu, 4.0) * 0.06) * uDaylight;
+      // Lightning lights the cloud deck from inside: thin cloud glows most.
+      cloudColour += vec3(0.62, 0.68, 0.86) * uFlash * (0.16 + 0.22 * (1.0 - thickness));
+      colour = mix(colour, cloudColour, clouds.y);
+    }
+
+    // Even a officially clear Lisbon afternoon usually carries a few ribbons of
+    // cirrus. Stretch an independent noise channel horizontally so the wisps
+    // read as ice cloud rather than another layer of cumulus.
+    if (direction.y > 0.09) {
+      vec2 projected = direction.xz / max(direction.y + 0.16, 0.18);
+      // Domain-warp the streaks and gate them into separate patches. Real Lisbon
+      // cirrus is wind-combed, but it is never a set of parallel global bands.
+      vec2 warpField = texture2D(uWeatherDetail, projected * 0.026 + vec2(0.17, 0.43)).rg - 0.5;
+      vec2 cirrusUV = projected * vec2(0.105, 0.36) + warpField * vec2(0.19, 0.11)
+        + vec2(uTime * 0.00038, uTime * 0.00005);
+      float veil = texture2D(uWeatherDetail, cirrusUV).b;
+      float filaments = texture2D(uWeatherDetail,
+        cirrusUV * vec2(1.35, 4.2) + warpField * 0.23 + 0.31).a;
+      float patches = texture2D(uWeatherDetail, projected * 0.018 + vec2(0.61, 0.09)).b;
+      float cirrus = smoothstep(0.62, 0.88, veil * 0.54 + filaments * 0.46)
+        * smoothstep(0.38, 0.72, patches);
+      cirrus *= smoothstep(0.09, 0.28, direction.y) * (1.0 - smoothstep(0.74, 1.0, uCloudCover));
+      vec3 ice = mix(uSkyHorizon, vec3(0.91, 0.95, 1.0), 0.72) + uSunTint * pow(mu, 6.0) * 0.10;
+      colour = mix(colour, ice, cirrus * 0.075 * uDaylight);
     }
 
     // Horizon haze from fog or river mist.
@@ -276,9 +342,12 @@ export interface SkyUniforms {
   uSunColor: { value: THREE.Color };
   uSunIntensity: { value: number };
   uCloudCover: { value: number };
+  uFlash: { value: number };
+  uWeatherDetail: { value: THREE.Texture };
   uCloudColor: { value: THREE.Color };
   uCloudShadow: { value: THREE.Color };
   uDaylight: { value: number };
+  uMoonPhase: { value: number };
   uNight: { value: number };
   uSunset: { value: number };
   uTime: { value: number };
@@ -289,6 +358,7 @@ export interface SkyDomeOptions {
   readonly radius?: number;
   readonly widthSegments?: number;
   readonly heightSegments?: number;
+  readonly detailTexture?: THREE.Texture;
 }
 
 export interface SkyDome {
@@ -306,6 +376,7 @@ export function createSkyDome(options: SkyDomeOptions = {}): SkyDome {
     options.widthSegments ?? 32,
     options.heightSegments ?? 16,
   );
+  const detail = options.detailTexture ?? createWeatherDetailTexture();
   const uniforms: SkyUniforms = {
     uSkyZenith: { value: new THREE.Color("#3f74b4") },
     uSkyHorizon: { value: new THREE.Color("#c6d7e4") },
@@ -315,9 +386,12 @@ export function createSkyDome(options: SkyDomeOptions = {}): SkyDome {
     uSunColor: { value: new THREE.Color("#fff6ea") },
     uSunIntensity: { value: 2.4 },
     uCloudCover: { value: 0.1 },
+    uFlash: { value: 0 },
+    uWeatherDetail: { value: detail },
     uCloudColor: { value: new THREE.Color("#eef2f4") },
     uCloudShadow: { value: new THREE.Color("#9fb0ba") },
     uDaylight: { value: 1 },
+    uMoonPhase: { value: 0 },
     uNight: { value: 0 },
     uSunset: { value: 0 },
     uTime: { value: 0 },
@@ -330,14 +404,14 @@ export function createSkyDome(options: SkyDomeOptions = {}): SkyDome {
     fragmentShader: SKY_FRAGMENT,
     side: THREE.BackSide,
     depthWrite: false,
-    depthTest: false,
+    depthTest: true,
     fog: false,
     toneMapped: true,
   });
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = "lisboa-sky";
   mesh.frustumCulled = false;
-  mesh.renderOrder = -1000;
+  mesh.renderOrder = 1000;
   mesh.matrixAutoUpdate = false;
   mesh.updateMatrix();
   mesh.userData.sky = true;
@@ -350,6 +424,7 @@ export function createSkyDome(options: SkyDomeOptions = {}): SkyDome {
     dispose() {
       geometry.dispose();
       material.dispose();
+      if (!options.detailTexture) detail.dispose();
     },
   };
 }

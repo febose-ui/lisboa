@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { chunkBounds, type GeoArea, type WorldChunk } from "../contracts";
-import { addPracaPaving, loadPracaPaving } from "./lisbon-plaza";
+import { chunkBounds, type GeoArea, type RoadEdge, type WorldChunk } from "../contracts";
+import { addPracaPaving, loadPracaPaving, pracaRoadMeshes } from "./lisbon-plaza";
 
 const plaza: GeoArea = {
   id: "way/677181958",
@@ -46,6 +46,30 @@ describe("Praça do Comércio paving", () => {
     expect(addPracaPaving(east, undefined)).toBe(east);
     const distant = chunk(1, 0);
     expect(addPracaPaving(distant, plaza)).toBe(distant);
+  });
+
+  it("hides embedded footpath ribbons without removing the mapped paths from the tile", () => {
+    const walk: RoadEdge = {
+      id: "walk",
+      from: "a",
+      to: "b",
+      points: [
+        { x: 2, y: 0, z: 2 },
+        { x: 18, y: 0, z: 18 },
+      ],
+      class: "path",
+      lanes: 0,
+      oneway: "both",
+      speedKph: 5,
+      layer: 0,
+      bridge: false,
+      tunnel: false,
+    };
+    const elevated = { ...walk, id: "bridge", bridge: true };
+    const street = { ...walk, id: "street", class: "tertiary" as const };
+    const source = addPracaPaving({ ...chunk(0, 0), roads: [walk, elevated, street] }, plaza);
+    expect(pracaRoadMeshes(source, plaza).roads).toEqual([elevated, street]);
+    expect(source.roads).toEqual([walk, elevated, street]);
   });
 
   it("loads the generated asset alongside the manifest", async () => {

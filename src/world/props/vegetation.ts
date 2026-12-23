@@ -1,6 +1,14 @@
 import * as THREE from "three";
 import type { GeoArea, TerrainSampler, Vec2 } from "../../contracts";
-import { CarvedStone, disposeObject3D, enableShadows } from "../landmarks/stone";
+import { enableShadows } from "../landmarks/stone";
+import {
+  createFoliageDepthMaterial,
+  createFoliageMaterial,
+  lodFade,
+  type LodFade,
+} from "./foliage-material";
+import { createTreeTexture } from "./tree-atlas";
+import { treeGeometry } from "./tree-model";
 
 /**
  * Original instanced Lisbon trees: jacaranda, stone pine and eucalyptus.
@@ -46,28 +54,39 @@ export interface VegetationStats {
   readonly triangles: number;
   readonly drawCalls: number;
   readonly buildMs: number;
-  readonly lod: 0 | 1;
+  readonly lod: TreeLod;
 }
 
+type TreeLod = 0 | 1 | 2;
+
 export interface VegetationOptions {
-  readonly lod?: 0 | 1;
+  readonly lod?: TreeLod;
+  readonly library?: VegetationLibrary;
+  /** Dithered cross-fade between LODs, in milliseconds; 0 switches at once. */
+  readonly crossFadeMs?: number;
+  /**
+   * Coarsest LOD that still casts shadows (R9.4: LOD1 is the cheap shadow
+   * proxy); -1 casts none. The shadow cross-fades with the mesh.
+   */
+  readonly shadowMaxLod?: TreeLod | -1;
 }
 
 export interface BuiltVegetation {
   readonly group: THREE.Group;
   readonly instances: readonly TreeInstance[];
-  readonly lod: 0 | 1;
+  readonly lod: TreeLod;
   readonly stats: VegetationStats;
-  setLod(lod: 0 | 1): void;
+  /** True while an LOD cross-fade is running; call stepFade every frame. */
+  readonly fading: boolean;
+  setLod(lod: TreeLod, nowMs?: number): void;
+  stepFade(nowMs: number): void;
 }
 
-const JACARANDA = ["#8d7fc4", "#a291d6", "#7d70b4"] as const;
-const JACARANDA_GREEN = ["#5f7a52", "#6d8a5b"] as const;
-const BROADLEAF = ["#4c6945", "#5f7c4c", "#72865a"] as const;
-const PINE = ["#46593a", "#52663f", "#3d4f33"] as const;
-const EUCALYPTUS = ["#7d9a7c", "#8aa78a", "#708d74"] as const;
-const BARK = ["#6b5540", "#7a6248", "#5c4837"] as const;
-const PALE_BARK = ["#a89a86", "#b6a894"] as const;
+/** Fade progress 0..1 for a cross-fade that started at `startMs`. */
+export function crossFadeProgress(startMs: number, nowMs: number, durationMs: number) {
+  if (!(durationMs > 0)) return 1;
+  return Math.min(1, Math.max(0, (nowMs - startMs) / durationMs));
+}
 
 /** Deterministic 32-bit PRNG. */
 export function mulberry32(seed: number): () => number {
@@ -217,179 +236,46 @@ export function scatterTrees(
   return instances;
 }
 
-function jacarandaGeometry(lod: 0 | 1, broadleaf = false): THREE.BufferGeometry {
-  const stone = new CarvedStone(0.05);
-  stone.cylinder(0.26, 0.44, 3.7, lod === 0 ? 7 : 5, { y: 1.85 }, BARK[0]);
-  const branchY = [3.1, 3.5, 3.8, 4.1];
-  const branchCount = lod === 0 ? 4 : 2;
-  for (let index = 0; index < branchCount; index++) {
-    const angle = (index / branchCount) * Math.PI * 2 + 0.4;
-    stone.cylinder(
-      0.09,
-      0.16,
-      2.3,
-      5,
-      {
-        x: Math.cos(angle) * 0.55,
-        y: (branchY[index] ?? 3.4) + 0.85,
-        z: Math.sin(angle) * 0.55,
-        rotationZ: Math.cos(angle) * 0.55,
-        rotationX: -Math.sin(angle) * 0.55,
-      },
-      BARK[1] ?? BARK[0],
-    );
-  }
-  const clusters: readonly (readonly [number, number, number, number])[] =
-    lod === 0
-      ? [
-          [0, 6.6, 0, 2.15],
-          [1.75, 6.9, 0.5, 1.7],
-          [-1.65, 6.7, -0.4, 1.75],
-          [0.3, 7.5, 1.6, 1.5],
-          [-0.4, 7.6, -1.6, 1.55],
-          [0, 8.4, 0, 1.35],
-          [1.1, 5.9, -1.3, 1.2],
-          [-1.2, 6.0, 1.3, 1.15],
-        ]
-      : [
-          [0, 6.8, 0, 2.3],
-          [1.5, 7.0, 0.4, 1.7],
-          [-0.4, 7.6, -1.4, 1.6],
-        ];
-  clusters.forEach(([x, y, z, radius], index) => {
-    const palette = broadleaf ? BROADLEAF : index < 2 ? JACARANDA_GREEN : JACARANDA;
-    stone.sphere(
-      radius,
-      {
-        x,
-        y,
-        z,
-        scaleY: 0.82,
-        rotationY: index * 0.7,
-      },
-      palette[index % palette.length] ?? JACARANDA[0],
-      lod === 0 ? 7 : 5,
-      lod === 0 ? 5 : 4,
-    );
-  });
-  const geometry = stone.build();
-  if (geometry) geometry.name = broadleaf ? "tree-broadleaf" : "tree-jacaranda";
-  return geometry ?? new THREE.BufferGeometry();
+export function createTreeGeometry(species: TreeSpecies, lod: TreeLod = 0): THREE.BufferGeometry {
+  return treeGeometry(species, lod);
 }
 
-function stonePineGeometry(lod: 0 | 1): THREE.BufferGeometry {
-  const stone = new CarvedStone(0.05);
-  stone.cylinder(0.3, 0.62, 7.4, lod === 0 ? 7 : 5, { y: 3.7, rotationZ: 0.05 }, BARK[0]);
-  stone.cylinder(
-    0.14,
-    0.24,
-    2.6,
-    5,
-    {
-      x: 0.6,
-      y: 7.7,
-      z: 0.2,
-      rotationZ: -0.5,
+export function createVegetationLibrary() {
+  const models = new Map<string, THREE.BufferGeometry>();
+  const texture = createTreeTexture();
+  const material = createFoliageMaterial(texture);
+  const depthMaterial = createFoliageDepthMaterial(texture);
+  return {
+    material,
+    depthMaterial,
+    /** A shadow material for one fading mesh; it shares the depth program. */
+    fadeDepthMaterial(fade: LodFade) {
+      return createFoliageDepthMaterial(texture, fade);
     },
-    BARK[2] ?? BARK[0],
-  );
-  const canopy: readonly (readonly [number, number, number, number])[] =
-    lod === 0
-      ? [
-          [0, 9.2, 0, 3.9],
-          [2.4, 8.9, 0.7, 2.9],
-          [-2.5, 9.0, -0.5, 3.0],
-          [0.4, 9.0, 2.6, 2.7],
-          [-0.5, 9.1, -2.7, 2.6],
-          [1.2, 8.7, -1.6, 2.3],
-        ]
-      : [
-          [0, 9.2, 0, 4.1],
-          [2.2, 9.0, 0.4, 2.7],
-          [-2.1, 9.0, -0.6, 2.6],
-        ];
-  canopy.forEach(([x, y, z, radius], index) => {
-    stone.sphere(
-      radius,
-      {
-        x,
-        y,
-        z,
-        scaleY: 0.42,
-        rotationY: index * 0.5,
-      },
-      PINE[index % PINE.length] ?? PINE[0],
-      lod === 0 ? 7 : 5,
-      lod === 0 ? 4 : 3,
-    );
-  });
-  const geometry = stone.build();
-  if (geometry) geometry.name = "tree-stone-pine";
-  return geometry ?? new THREE.BufferGeometry();
+    /** A material for one fading mesh; it shares the foliage program. */
+    fadeMaterial(fade: LodFade) {
+      return createFoliageMaterial(texture, fade);
+    },
+    geometry(species: TreeSpecies, lod: TreeLod) {
+      const key = `${species}:${lod}`;
+      let geometry = models.get(key);
+      if (!geometry) {
+        geometry = createTreeGeometry(species, lod);
+        models.set(key, geometry);
+      }
+      return geometry;
+    },
+    dispose() {
+      for (const geometry of models.values()) geometry.dispose();
+      models.clear();
+      material.dispose();
+      depthMaterial.dispose();
+      texture.dispose();
+    },
+  };
 }
 
-function eucalyptusGeometry(lod: 0 | 1): THREE.BufferGeometry {
-  const stone = new CarvedStone(0.05);
-  stone.cylinder(0.2, 0.38, 8.2, lod === 0 ? 7 : 5, { y: 4.1 }, PALE_BARK[0]);
-  for (const side of [-1, 1]) {
-    stone.cylinder(
-      0.07,
-      0.13,
-      2.2,
-      5,
-      {
-        x: side * 0.4,
-        y: 8.1,
-        z: side * 0.2,
-        rotationZ: side * 0.32,
-      },
-      PALE_BARK[1] ?? PALE_BARK[0],
-    );
-  }
-  const canopy: readonly (readonly [number, number, number, number, number])[] =
-    lod === 0
-      ? [
-          [0, 10.2, 0, 2.5, 1.2],
-          [1.6, 9.6, 0.5, 1.8, 1.5],
-          [-1.7, 9.8, -0.4, 1.9, 1.4],
-          [0.3, 8.6, -1.7, 1.6, 1.6],
-          [-0.3, 11.2, 0.4, 1.5, 1.1],
-        ]
-      : [
-          [0, 10.3, 0, 2.6, 1.25],
-          [1.7, 9.7, 0.4, 1.8, 1.5],
-        ];
-  canopy.forEach(([x, y, z, radius, scaleY], index) => {
-    stone.sphere(
-      radius,
-      {
-        x,
-        y,
-        z,
-        scaleY,
-        scaleX: 0.9,
-        rotationY: index * 0.6,
-      },
-      EUCALYPTUS[index % EUCALYPTUS.length] ?? EUCALYPTUS[0],
-      lod === 0 ? 6 : 4,
-      lod === 0 ? 5 : 3,
-    );
-  });
-  const geometry = stone.build();
-  if (geometry) geometry.name = "tree-eucalyptus";
-  return geometry ?? new THREE.BufferGeometry();
-}
-
-const BUILDERS: Readonly<Record<TreeSpecies, (lod: 0 | 1) => THREE.BufferGeometry>> = {
-  broadleaf: (lod) => jacarandaGeometry(lod, true),
-  jacaranda: jacarandaGeometry,
-  "stone-pine": stonePineGeometry,
-  eucalyptus: eucalyptusGeometry,
-};
-
-export function createTreeGeometry(species: TreeSpecies, lod: 0 | 1 = 0): THREE.BufferGeometry {
-  return BUILDERS[species](lod);
-}
+type VegetationLibrary = ReturnType<typeof createVegetationLibrary>;
 
 function trianglesOf(geometry: THREE.BufferGeometry): number {
   const position = geometry.getAttribute("position");
@@ -402,17 +288,11 @@ export function buildVegetation(
   options: VegetationOptions = {},
 ): BuiltVegetation {
   const started = performance.now();
-  const lod: 0 | 1 = options.lod ?? 0;
-  const material = new THREE.MeshStandardMaterial({
-    vertexColors: true,
-    roughness: 0.92,
-    metalness: 0,
-    flatShading: true,
-  });
+  const lod = options.lod ?? 0;
+  const library = options.library ?? createVegetationLibrary();
   const group = new THREE.Group();
   group.name = "vegetation";
   const meshes = new Map<TreeSpecies, THREE.InstancedMesh>();
-  const geometries = new Map<string, THREE.BufferGeometry>();
   const grouped = new Map<TreeSpecies, TreeInstance[]>();
   for (const instance of instances) {
     const list = grouped.get(instance.species);
@@ -420,21 +300,53 @@ export function buildVegetation(
     else grouped.set(instance.species, [instance]);
   }
   const dummy = new THREE.Object3D();
+  const tint = new THREE.Color();
   for (const species of TREE_SPECIES) {
     const list = grouped.get(species);
     if (!list || list.length === 0) continue;
-    const geometry = createTreeGeometry(species, lod);
-    geometries.set(`${species}:${lod}`, geometry);
-    const mesh = new THREE.InstancedMesh(geometry, material, list.length);
+    const mesh = new THREE.InstancedMesh(
+      library.geometry(species, lod),
+      library.material,
+      list.length,
+    );
     mesh.name = `vegetation:${species}`;
+    mesh.customDepthMaterial = library.depthMaterial;
     list.forEach((tree, index) => {
+      // The shared species geometry is one morph; per-instance variety comes
+      // from the transform. A slight lean, a vertical stretch traded against
+      // the crown width and a free heading make rows of one species read as
+      // individual trees. Variation is a pure hash of the mapped position, so
+      // streams and reloads are stable and the trunk base stays planted.
+      const vary = mulberry32(
+        (Math.imul(Math.round(tree.x * 13), 0x9e3779b1) ^
+          Math.imul(Math.round(tree.z * 17), 0x85ebca77)) >>>
+          0,
+      );
+      const lean = (vary() - 0.5) * 0.07;
+      const leanAzimuth = vary() * Math.PI * 2;
+      const heightStretch = 0.9 + vary() * 0.22;
+      const widthStretch = 0.94 + vary() * 0.12;
       dummy.position.set(tree.x, tree.y, tree.z);
       dummy.rotation.set(0, tree.heading, 0);
-      dummy.scale.setScalar(tree.scale);
+      dummy.rotateOnWorldAxis(
+        new THREE.Vector3(Math.cos(leanAzimuth), 0, Math.sin(leanAzimuth)),
+        lean,
+      );
+      dummy.scale.set(
+        (tree.scale * widthStretch) / Math.sqrt(heightStretch),
+        tree.scale * heightStretch,
+        (tree.scale * widthStretch) / Math.sqrt(heightStretch),
+      );
       dummy.updateMatrix();
       mesh.setMatrixAt(index, dummy.matrix);
+      // Sun exposure and soil vary tree to tree: tint the whole instance a
+      // little greener or more olive without ever reaching the bark browns.
+      const warmth = vary();
+      tint.setRGB(0.82 + vary() * 0.26, 0.88 + vary() * 0.22, 0.78 + warmth * 0.24);
+      mesh.setColorAt(index, tint);
     });
     mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     group.add(mesh);
@@ -442,7 +354,7 @@ export function buildVegetation(
   }
 
   const buildMs = performance.now() - started;
-  const computeStats = (activeLod: 0 | 1): VegetationStats => {
+  const computeStats = (activeLod: TreeLod): VegetationStats => {
     let triangles = 0;
     for (const mesh of meshes.values()) {
       triangles += trianglesOf(mesh.geometry) * mesh.count;
@@ -458,17 +370,74 @@ export function buildVegetation(
   };
 
   let activeLod = lod;
-  const setLod = (next: 0 | 1) => {
-    activeLod = next;
+  const crossFadeMs = Math.max(0, options.crossFadeMs ?? 0);
+  const shadowMaxLod = options.shadowMaxLod ?? 0;
+  const casts = (level: TreeLod) => level <= shadowMaxLod;
+  // During a cross-fade each species draws its previous LOD from a ghost that
+  // shares the instance buffers, dithered out as the new LOD dithers in.
+  const ghosts = new Map<TreeSpecies, THREE.InstancedMesh>();
+  let fade: { start: number; incoming: LodFade; outgoing: LodFade } | undefined;
+  let fadeMaterials: THREE.Material[] = [];
+  const finishFade = () => {
+    if (!fade) return;
     for (const [species, mesh] of meshes) {
-      const key = `${species}:${next}`;
-      let geometry = geometries.get(key);
-      if (!geometry) {
-        geometry = createTreeGeometry(species, next);
-        geometries.set(key, geometry);
-      }
-      mesh.geometry = geometry;
+      mesh.material = library.material;
+      mesh.customDepthMaterial = library.depthMaterial;
+      const ghost = ghosts.get(species);
+      if (ghost) ghost.visible = false;
     }
+    for (const material of fadeMaterials) material.dispose();
+    fadeMaterials = [];
+    fade = undefined;
+  };
+  const setLod = (next: TreeLod, nowMs = performance.now()) => {
+    if (activeLod === next) return;
+    finishFade();
+    const previous = activeLod;
+    activeLod = next;
+    const crossFade = crossFadeMs > 0;
+    if (crossFade) {
+      const incoming = lodFade(0, 0);
+      const outgoing = lodFade(0, 1);
+      const inMaterial = library.fadeMaterial(incoming);
+      const outMaterial = library.fadeMaterial(outgoing);
+      const inDepth = library.fadeDepthMaterial(incoming);
+      const outDepth = library.fadeDepthMaterial(outgoing);
+      fadeMaterials = [inMaterial, outMaterial, inDepth, outDepth];
+      fade = { start: nowMs, incoming, outgoing };
+      for (const [species, mesh] of meshes) {
+        let ghost = ghosts.get(species);
+        if (!ghost) {
+          ghost = new THREE.InstancedMesh(mesh.geometry, outMaterial, mesh.count);
+          ghost.name = `${mesh.name}:fading`;
+          ghost.instanceMatrix = mesh.instanceMatrix;
+          ghost.instanceColor = mesh.instanceColor;
+          ghost.receiveShadow = true;
+          ghosts.set(species, ghost);
+          group.add(ghost);
+        }
+        ghost.geometry = library.geometry(species, previous);
+        ghost.material = outMaterial;
+        ghost.customDepthMaterial = outDepth;
+        ghost.castShadow = casts(previous);
+        ghost.boundingSphere = mesh.boundingSphere;
+        ghost.visible = true;
+        mesh.material = inMaterial;
+        mesh.customDepthMaterial = inDepth;
+      }
+    }
+    for (const [species, mesh] of meshes) {
+      mesh.castShadow = casts(next);
+      mesh.geometry = library.geometry(species, next);
+      mesh.computeBoundingSphere();
+    }
+  };
+  const stepFade = (nowMs: number) => {
+    if (!fade) return;
+    const progress = crossFadeProgress(fade.start, nowMs, crossFadeMs);
+    fade.incoming.fade.value = progress;
+    fade.outgoing.fade.value = progress;
+    if (progress >= 1) finishFade();
   };
 
   const built: BuiltVegetation = {
@@ -480,26 +449,25 @@ export function buildVegetation(
     get stats() {
       return computeStats(activeLod);
     },
+    get fading() {
+      return fade !== undefined;
+    },
     setLod,
+    stepFade,
   };
 
   enableShadows(group);
-  // Keep both LOD geometries referenced until disposal.
-  group.userData.geometryCache = geometries;
+  for (const mesh of meshes.values()) mesh.castShadow = casts(activeLod);
+  if (!options.library) group.userData.ownedLibrary = library;
   return built;
 }
 
 export function disposeVegetation(vegetation: BuiltVegetation): void {
-  const cache = vegetation.group.userData.geometryCache as
-    Map<string, THREE.BufferGeometry> | undefined;
-  const active = new Set<THREE.BufferGeometry>();
+  const library = vegetation.group.userData.ownedLibrary as VegetationLibrary | undefined;
   vegetation.group.traverse((object) => {
-    if (object instanceof THREE.Mesh) active.add(object.geometry);
+    if (object instanceof THREE.InstancedMesh) object.dispose();
   });
-  if (cache) {
-    for (const geometry of cache.values()) {
-      if (!active.has(geometry)) geometry.dispose();
-    }
-  }
-  disposeObject3D(vegetation.group);
+  vegetation.group.removeFromParent();
+  vegetation.group.clear();
+  library?.dispose();
 }

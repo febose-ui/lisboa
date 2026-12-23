@@ -30,7 +30,12 @@ export function watchErrors(page: Page): string[] {
 }
 
 /** Navigate and wait until the game reports ready and has rendered frames. */
-export async function bootGame(page: Page, path = "/"): Promise<void> {
+export async function bootGame(page: Page, path = "/?world=fixture"): Promise<void> {
+  if (process.env.LISBOA_E2E_ORIGIN)
+    await page.routeWebSocket(
+      process.env.LISBOA_E2E_ORIGIN.replace(/^http/, "ws") + "/**",
+      () => {},
+    );
   await page.goto(path);
   const game = page.locator("#game");
   await expect(game).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
@@ -39,6 +44,14 @@ export async function bootGame(page: Page, path = "/"): Promise<void> {
     undefined,
     { timeout: 30_000 },
   );
+}
+
+/** The city loads the graph lazily on the first map or phone request. */
+export async function openLisbonMap(page: Page) {
+  await bootGame(page, "/?world=lisbon&gfx=fast");
+  await page.keyboard.press("KeyM");
+  await page.locator('[data-map="open"]').waitFor({ timeout: 60_000 });
+  await page.waitForFunction(() => window.__lisboaQA?.map?.ready === true);
 }
 
 export async function diagnostics(page: Page): Promise<Diagnostics> {

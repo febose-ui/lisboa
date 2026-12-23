@@ -8,14 +8,24 @@ import type {
   WorldChunk,
   WorldLod,
 } from "../../contracts";
-import { triangulateFootprint, validateFootprint } from "./footprint";
 import {
+  footprintCentroid,
+  pointInRing,
+  ringSelfIntersects,
+  splitClippedRing,
+  triangulateFootprint,
+  validateFootprint,
+} from "./footprint";
+import {
+  classifyDistrict,
   resolveBuildingHeight,
   tintForBuilding,
   type DistrictProfile,
   type ResolvedBuildingHeight,
+  type Tint,
 } from "./height";
 import { planPitchedRoof, type PitchedRoofPlan } from "./roof";
+import { distinguishNeighbours, touchesChunkEdge, touchingNeighbours } from "./facade-identity";
 
 export const CHUNK_SEAM_EPSILON = 1e-4;
 
@@ -42,6 +52,7 @@ export interface BuildingsBuildOptions {
    * always keep the flat roof.
    */
   readonly pitchedRoofs?: boolean;
+  readonly parcelRoofs?: boolean;
   /**
    * Optional surveyed paint for a building, usually from `building:colour` and
    * `roof:colour`. Colours are linear RGB. Painted vertices are flagged in the
@@ -49,6 +60,8 @@ export interface BuildingsBuildOptions {
    * materials can keep the surveyed colour instead of a procedural palette.
    */
   readonly paint?: (area: GeoArea) => BuildingPaint | undefined;
+  /** Optional linear azulejo share and whitewash weight for the facade material. */
+  readonly facadeStyle?: (area: GeoArea) => readonly [tiles: number, whitewash: number];
 }
 
 export interface BuildingPaint {
@@ -356,6 +369,87 @@ function addPitchedRoof(
 }
 
 /**
+ * Replaces footprints that tile clipping left self-overlapping with the simple
+ * rings they are made of, so the building is still extruded (see
+ * `splitClippedRing`). Courtyards go to the piece that contains them.
+ */
+export function repairClippedBuildings(
+  buildings: readonly GeoArea[],
+  bounds: BoundsXZ,
+): readonly GeoArea[] {
+  let result: GeoArea[] | undefined;
+  buildings.forEach((area, index) => {
+    const validation = validateFootprint(area.footprint);
+    if (!validation.ok && validation.reason === "hole-outside") {
+      // Clipping a multipolygon at the tile edge keeps all its courtyards,
+      // including ones that now lie across or beyond the cut. Drop those
+      // (they belong to the neighbouring piece); any other stray hole still
+      // rejects the building.
+      const outer = area.footprint.outer;
+      const beyondCut = (hole: readonly Vec2[]) =>
+        hole.some(
+          (p) =>
+            p.x <= bounds.minX + CHUNK_SEAM_EPSILON ||
+            p.x >= bounds.maxX - CHUNK_SEAM_EPSILON ||
+            p.z <= bounds.minZ + CHUNK_SEAM_EPSILON ||
+            p.z >= bounds.maxZ - CHUNK_SEAM_EPSILON,
+        );
+      const holes = area.footprint.holes.filter((hole) => !beyondCut(hole));
+      const kept = { ...area, footprint: { outer, holes } };
+      result ??= buildings.slice(0, index);
+      result.push(validateFootprint(kept.footprint).ok ? kept : area);
+      return;
+    }
+    if (validation.ok || validation.reason !== "self-intersecting") {
+      result?.push(area);
+      return;
+    }
+    const pieces = splitClippedRing(area.footprint.outer, bounds);
+    if (pieces.length === 0 || pieces.some(ringSelfIntersects)) {
+      result?.push(area);
+      return;
+    }
+    result ??= buildings.slice(0, index);
+    for (const outer of pieces) {
+      const holes = area.footprint.holes.filter(
+        (hole) => hole.length > 0 && pointInRing(hole[0]!, outer),
+      );
+      result.push({ ...area, footprint: { outer, holes } });
+    }
+  });
+  return result ?? buildings;
+}
+
+/**
+ * Wall tints for a chunk's buildings, nudged so no two touching buildings
+ * share a facade palette and bay pattern (R8.1, see facade-identity.ts).
+ */
+export function chunkFacadeWalls(
+  areas: readonly GeoArea[],
+  paints: readonly (BuildingPaint | undefined)[],
+  bounds: BoundsXZ,
+  district?: DistrictProfile,
+): Tint[] {
+  return distinguishNeighbours(
+    areas.map((area, index) => {
+      const painted = !!paints[index]?.wall;
+      return {
+        wall:
+          paints[index]?.wall ??
+          tintForBuilding(
+            area.id,
+            district ?? classifyDistrict(footprintCentroid(area.footprint)),
+            "wall",
+          ),
+        painted,
+        fixed: painted || touchesChunkEdge(area.footprint.outer, bounds, CHUNK_SEAM_EPSILON),
+      };
+    }),
+    touchingNeighbours(areas),
+  );
+}
+
+/**
  * Grey massing for one 250 m chunk: extruded outer walls, courtyard walls and a
  * flat roof, optionally replaced by supported pitched roofs. The mesh is
  * world-space, so its parent can stay at the origin.
@@ -386,11 +480,18 @@ export function buildChunkBuildingGeometry(
   let pitchedRoofCount = 0;
   const gableStarts: number[] = [];
   const paintRanges: [number, number, number][] = [];
+  const bareRanges: [number, number][] = [];
+  const styleRanges: [number, number, number, number][] = [];
   let seamEdgesSkipped = 0;
   let minY = Number.POSITIVE_INFINITY;
   let maxY = Number.NEGATIVE_INFINITY;
 
-  for (const area of chunk.buildings) {
+  const areas = repairClippedBuildings(chunk.buildings, chunk.bounds);
+  const paints = areas.map((area) => options.paint?.(area));
+  const walls = chunkFacadeWalls(areas, paints, chunk.bounds, options.district);
+
+  for (let areaIndex = 0; areaIndex < areas.length; areaIndex++) {
+    const area = areas[areaIndex]!;
     const validation = validateFootprint(area.footprint);
     if (!validation.ok) {
       rejected++;
@@ -416,11 +517,17 @@ export function buildChunkBuildingGeometry(
       lod <= 1 &&
       !footprintTouchesChunkBoundary(validation.footprint, chunk.bounds)
     ) {
-      roofPlan = planPitchedRoof(area.footprint, validation.footprint, area.tags, resolved);
+      roofPlan = planPitchedRoof(
+        area.footprint,
+        validation.footprint,
+        area.tags,
+        resolved,
+        options.parcelRoofs,
+      );
     }
 
-    const paint = options.paint?.(area);
-    const wallColor = paint?.wall ?? tintForBuilding(area.id, resolved.district, "wall");
+    const paint = paints[areaIndex];
+    const wallColor = walls[areaIndex]!;
     const roofColor = paint?.roof ?? tintForBuilding(area.id, resolved.district, "roof");
     const paintFlag = (paint?.wall ? 1 : 0) + (paint?.roof ? 2 : 0);
     const firstVertex = positions.length / 3;
@@ -478,6 +585,17 @@ export function buildChunkBuildingGeometry(
     }
 
     if (paintFlag) paintRanges.push([firstVertex, positions.length / 3, paintFlag]);
+    if (area.tags.amenity === "ferry_terminal")
+      bareRanges.push([firstVertex, positions.length / 3]);
+    if (options.facadeStyle) {
+      const [tiles, whitewash] = options.facadeStyle(area);
+      styleRanges.push([
+        firstVertex,
+        positions.length / 3,
+        Math.round(tiles * 255),
+        Math.round(whitewash * 255),
+      ]);
+    }
     accepted++;
     if (resolved.baseY < minY) minY = resolved.baseY;
     if (resolved.topY > maxY) maxY = resolved.topY;
@@ -497,6 +615,21 @@ export function buildChunkBuildingGeometry(
     const painted = new Uint8Array(vertices);
     for (const [start, end, flag] of paintRanges) painted.fill(flag, start, end);
     geometry.setAttribute("buildingPaint", new THREE.BufferAttribute(painted, 1));
+  }
+  if (bareRanges.length > 0) {
+    const bare = new Uint8Array(vertices);
+    for (const [start, end] of bareRanges) bare.fill(1, start, end);
+    geometry.setAttribute("buildingBare", new THREE.BufferAttribute(bare, 1));
+  }
+  if (styleRanges.length > 0) {
+    const styles = new Uint8Array(vertices * 2);
+    for (const [start, end, tiles, whitewash] of styleRanges) {
+      for (let vertex = start; vertex < end; vertex++) {
+        styles[vertex * 2] = tiles;
+        styles[vertex * 2 + 1] = whitewash;
+      }
+    }
+    geometry.setAttribute("lisbonDistrictStyle", new THREE.BufferAttribute(styles, 2, true));
   }
   const indexArray = vertices > 65535 ? Uint32Array.from(indices) : Uint16Array.from(indices);
   geometry.setIndex(new THREE.BufferAttribute(indexArray, 1));
@@ -528,7 +661,8 @@ export function buildChunkBuildingGeometry(
     estimatedBytes:
       (positions.length + normals.length + colors.length) * 4 +
       indices.length * bytesPerIndex +
-      (gableStarts.length > 0 ? vertices : 0),
+      (gableStarts.length > 0 ? vertices : 0) +
+      (styleRanges.length > 0 ? vertices * 2 : 0),
     minY: Number.isFinite(minY) ? minY : 0,
     maxY: Number.isFinite(maxY) ? maxY : 0,
     buildMs: performance.now() - started,

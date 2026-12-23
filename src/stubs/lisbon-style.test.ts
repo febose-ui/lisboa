@@ -1,5 +1,6 @@
-import { BufferGeometry, Float32BufferAttribute } from "three";
+import { BufferGeometry, Float32BufferAttribute, InstancedMesh, Scene } from "three";
 import { expect, it } from "vitest";
+import { createLisbonStonework, stoneworkFacades } from "./lisbon-stonework";
 import { addLisbonFacadeCoordinates, parseOsmColour, surveyedBuildingPaint } from "./lisbon-style";
 
 it("anchors facade coordinates to the wall base and marks gable fills for plain plaster", () => {
@@ -32,6 +33,29 @@ it("anchors facade coordinates to the wall base and marks gable fills for plain 
     0, 0, 7, 13, 0, 13, 7, 13, 7, 13, 7, 13, 7, 0, 7, 13, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     -1, 0, 0, 0, -1, 0, 0, 0, -1, 0,
   ]);
+  const bounds = { minX: -250, minZ: -250, maxX: 0, maxZ: 0 };
+  expect(stoneworkFacades(geometry, bounds)).toEqual([
+    { x: -200, y: 30, z: -120, nx: 1, nz: 0, width: 7, height: 13 },
+  ]);
+  expect(stoneworkFacades(geometry, { ...bounds, minX: -200 })).toHaveLength(0);
+
+  const scene = new Scene();
+  const stonework = createLisbonStonework(scene);
+  const balconies = scene.getObjectByName("lisbon:balconies") as InstancedMesh;
+  const ledges = scene.getObjectByName("lisbon:stonework") as InstancedMesh;
+  const chimneys = scene.getObjectByName("lisbon:chimneys") as InstancedMesh;
+  stonework.add("-1,-1", bounds, geometry);
+  stonework.update({ x: -194, y: 32, z: -114 });
+  expect(balconies.count).toBe(3);
+  expect(ledges.count).toBe(12);
+  expect(chimneys.count).toBe(1);
+  stonework.update({ x: -240, y: 32, z: -114 });
+  expect(balconies.count + ledges.count + chimneys.count).toBe(0);
+  stonework.remove("-1,-1");
+  stonework.update({ x: -194, y: 32, z: -114 });
+  expect(balconies.count + ledges.count).toBe(0);
+  stonework.dispose();
+  expect(scene.children).toHaveLength(0);
   geometry.dispose();
 });
 

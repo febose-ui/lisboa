@@ -19,6 +19,12 @@ export interface GameplaySaveV1 {
   readonly completedMissionIds: readonly string[];
   readonly failedMissionIds: readonly string[];
   readonly wanted: WantedSave;
+  readonly collectibleIds?: readonly string[];
+  /**
+   * Named numeric progress (R7 C10/C11): district notoriety (`heat:<district>`),
+   * side-activity bests and counts. Keys up to 64 characters.
+   */
+  readonly stats?: Readonly<Record<string, number>>;
 }
 
 export interface SaveParseResult {
@@ -121,7 +127,7 @@ function parseIdList(
   warnings: string[],
 ): string[] | undefined {
   if (!Array.isArray(value)) {
-    errors.push(`${path} expected an array of mission ids`);
+    errors.push(`${path} expected an array of ids`);
     return undefined;
   }
   const ids: string[] = [];
@@ -198,6 +204,26 @@ export function parseGameplaySave(value: unknown): SaveParseResult {
     warnings,
   );
   const wanted = parseWanted(value.wanted, errors);
+  const collectibleIds =
+    value.collectibleIds === undefined
+      ? undefined
+      : parseIdList(value.collectibleIds, "$.collectibleIds", errors, warnings);
+
+  let stats: Record<string, number> | undefined;
+  if (value.stats !== undefined) {
+    if (typeof value.stats !== "object" || value.stats === null || Array.isArray(value.stats)) {
+      errors.push("$.stats expected an object of finite numbers");
+    } else {
+      stats = {};
+      for (const [key, entry] of Object.entries(value.stats as Record<string, unknown>)) {
+        if (!key || key.length > 64 || typeof entry !== "number" || !Number.isFinite(entry)) {
+          warnings.push(`$.stats.${key.slice(0, 64)} ignored: expected a finite number`);
+          continue;
+        }
+        stats[key] = entry;
+      }
+    }
+  }
 
   let objectiveRemainingSeconds: number | null = null;
   const rawRemaining = value.objectiveRemainingSeconds;
@@ -251,6 +277,8 @@ export function parseGameplaySave(value: unknown): SaveParseResult {
       completedMissionIds: Object.freeze([...completedMissionIds]),
       failedMissionIds: Object.freeze([...failedMissionIds]),
       wanted,
+      ...(collectibleIds ? { collectibleIds: Object.freeze(collectibleIds) } : {}),
+      ...(stats && Object.keys(stats).length ? { stats: Object.freeze(stats) } : {}),
     },
     errors,
     warnings,

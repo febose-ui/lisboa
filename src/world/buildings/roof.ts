@@ -1,3 +1,4 @@
+import { parcelRoof } from "./parcel-roof";
 import type { PolygonFootprint, Vec2, Vec3 } from "../../contracts";
 import { footprintCentroid, ringArea, type NormalizedFootprint } from "./footprint";
 import { parseLevelsTag, type ResolvedBuildingHeight } from "./height";
@@ -330,12 +331,22 @@ interface RoofHeights {
   readonly roofHeight: number;
 }
 
+/** Walls must show at least this much above the highest ground under the
+ * footprint before a pitched roof starts; otherwise the roof sits on the
+ * street on the uphill side. */
+export const MIN_UPHILL_WALL = 2.4;
+
 function resolveRoofHeights(
   totalHeight: number,
   requestedRise: number,
   topY: number,
+  minEaveY = -Infinity,
 ): RoofHeights | undefined {
-  const budget = Math.min(totalHeight * MAX_ROOF_HEIGHT_FRACTION, MAX_PITCHED_ROOF_HEIGHT);
+  const budget = Math.min(
+    totalHeight * MAX_ROOF_HEIGHT_FRACTION,
+    MAX_PITCHED_ROOF_HEIGHT,
+    topY - minEaveY,
+  );
   if (budget < MIN_PITCHED_ROOF_HEIGHT) return undefined;
   let roofHeight = Math.min(requestedRise, budget);
   roofHeight = Math.max(roofHeight, Math.min(MIN_PITCHED_ROOF_HEIGHT, budget));
@@ -373,6 +384,7 @@ export function planPitchedRoof(
   normalized: NormalizedFootprint,
   tags: Readonly<Record<string, string>>,
   resolved: ResolvedBuildingHeight,
+  allowParcelRoof = false,
 ): PitchedRoofPlan | undefined {
   if (normalized.holes.length > 0) return undefined;
 
@@ -388,6 +400,26 @@ export function planPitchedRoof(
   const rect = minRect.halfAcross > minRect.halfAlong ? rotateRect(minRect) : minRect;
   const aspect = rect.halfAcross > 0 ? rect.halfAlong / rect.halfAcross : 0;
 
+  if (
+    allowParcelRoof &&
+    !rectangleLike &&
+    taggedShape === undefined &&
+    coverage > 0.52 &&
+    rect.halfAcross <= 14 &&
+    resolved.height >= 6 &&
+    !tags["lisboa:arcade-base"] &&
+    !tags["min_height"] &&
+    !["industrial", "warehouse", "garages", "retail", "commercial"].includes(tags.building ?? "")
+  ) {
+    const rise = taggedRise(tags, resolved, Math.min(3.2, rect.halfAcross * 0.46));
+    const heights = resolveRoofHeights(
+      resolved.topY - resolved.baseY,
+      rise,
+      resolved.topY,
+      resolved.uphillY + MIN_UPHILL_WALL,
+    );
+    if (heights) return parcelRoof(normalized, rect, resolved.topY, heights.roofHeight);
+  }
   let shape: Exclude<RoofShape, "flat">;
   let shapeSource: PitchedRoofPlan["shapeSource"];
   if (taggedShape !== undefined) {
@@ -412,7 +444,12 @@ export function planPitchedRoof(
       Math.min(rect.halfAlong, rect.halfAcross) *
         Math.tan((DEFAULT_ROOF_PITCH_DEGREES * Math.PI) / 180),
     );
-    const heights = resolveRoofHeights(totalHeight, rise, resolved.topY);
+    const heights = resolveRoofHeights(
+      totalHeight,
+      rise,
+      resolved.topY,
+      resolved.uphillY + MIN_UPHILL_WALL,
+    );
     if (!heights) return undefined;
     const apex: Vec3 = { x: centre.x, y: heights.ridgeY, z: centre.z };
     const faces: RoofFace[] = [];
@@ -463,7 +500,12 @@ export function planPitchedRoof(
     resolved,
     slopeRun * Math.tan((DEFAULT_ROOF_PITCH_DEGREES * Math.PI) / 180),
   );
-  const heights = resolveRoofHeights(totalHeight, rise, resolved.topY);
+  const heights = resolveRoofHeights(
+    totalHeight,
+    rise,
+    resolved.topY,
+    resolved.uphillY + MIN_UPHILL_WALL,
+  );
   if (!heights) return undefined;
 
   const point = (along: number, across: number, y: number): Vec3 => ({

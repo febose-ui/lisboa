@@ -1,8 +1,12 @@
-import { Group, MathUtils, type Scene } from "three";
+import { buildingsAcrossRoads } from "../game/road-clearance";
+import { Box3, Group, MathUtils, type Object3D, type Scene } from "three";
+import { lodEvents, reportLodSwitch } from "../rendering/lod-events";
 import {
   chunkIdAt,
+  type BoundsXZ,
   type ChunkId,
   type ChunkStreamer,
+  type GeoArea,
   type RoadEdge,
   type TerrainSampler,
   type Vec2,
@@ -24,6 +28,7 @@ import {
 import {
   buildPracaFurniture,
   buildVegetation,
+  createVegetationLibrary,
   disposePracaFurniture,
   disposeVegetation,
   pracaFurnitureLayout,
@@ -37,6 +42,10 @@ import {
   type StreetInventoryTile,
 } from "./lisbon-street-inventory";
 import { DOM_JOSE_STATUE, buildDomJoseStatue } from "./lisbon-statue";
+import type { Wall } from "../game/wall-visibility";
+import { tileDistanceSquared } from "../game/active-tiles";
+import { buildPiers, isPillar } from "./lisbon-piers";
+import { floodShaded, floodlightLevel } from "../world/landmarks/lisbon/kit";
 
 const arch = surveyDefinition(ARCO_DA_RUA_AUGUSTA);
 const archTile = chunkIdAt(arch.centre);
@@ -52,8 +61,30 @@ const modelIds = new Set<string>([
 const archPavementY = 4.3;
 const belemPlatformY = 1.2;
 
+/** Free-standing arcade columns per tile, built as piers rather than houses. */
+const tilePillars = new Map<ChunkId, GeoArea[]>();
+/** The arch model carries its own piers; OSM's columns inside it are dropped. */
+const ARCH_PIER_RADIUS = 26;
+
+/** Tree LOD cross-fade length on hardware renderers (R8/R9 "no LOD pops"). */
+const TREE_CROSS_FADE_MS = 600;
+/** QA comparison: `?lodFade=0` switches tree LODs at once (R8.4 evidence). */
+const lodFadeOff =
+  typeof location !== "undefined" && new URLSearchParams(location.search).get("lodFade") === "0";
+
 export function prepareLisbonLandmarkChunk(chunk: WorldChunk): WorldChunk {
-  const buildings = chunk.buildings.filter(({ id }) => !modelIds.has(id));
+  const blocking = buildingsAcrossRoads(chunk.buildings, chunk.roads);
+  const pillars: GeoArea[] = [];
+  const buildings = chunk.buildings.filter((area) => {
+    if (modelIds.has(area.id)) return false;
+    if (!isPillar(area)) return !blocking.has(area.id);
+    const p = area.footprint.outer[0];
+    if (p && Math.hypot(p.x - arch.centre.x, p.z - arch.centre.z) > ARCH_PIER_RADIUS)
+      pillars.push(area);
+    return false;
+  });
+  if (pillars.length) tilePillars.set(chunk.id, pillars);
+  else tilePillars.delete(chunk.id);
   const { bounds, rows, columns, samples } = chunk.terrain.heightmap;
   if (bounds.maxX < -70 || bounds.minX > 10 || bounds.maxZ < -160 || bounds.minZ > -37) {
     return buildings.length === chunk.buildings.length ? chunk : { ...chunk, buildings };
@@ -106,8 +137,10 @@ export function createLisbonDetails(
   terrain: TerrainSampler,
   streamer: ChunkStreamer,
   streetInventoryAvailable: boolean,
+  hardware: boolean,
 ) {
   const lampModels = streetInventoryAvailable ? createInventoryLamps() : undefined;
+  const treeLibrary = createVegetationLibrary();
   type LampBatch = NonNullable<ReturnType<NonNullable<typeof lampModels>["build"]>>;
   const tiles = new Map<
     ChunkId,
@@ -115,8 +148,13 @@ export function createLisbonDetails(
       group: Group;
       landmark?: BuiltLandmark;
       statue?: ReturnType<typeof buildDomJoseStatue>;
+      piers?: ReturnType<typeof buildPiers>;
       furniture?: BuiltFurniture;
+      pools?: Vec3[];
       trees?: BuiltVegetation;
+      bounds: BoundsXZ;
+      treeBounds?: BoundsXZ;
+      near: boolean;
       streetTrees: number;
       streetLamps?: LampBatch;
       inventory?: StreetInventoryTile;
@@ -126,16 +164,43 @@ export function createLisbonDetails(
   let streetTreeCount = 0;
   let streetLampCount = 0;
   let lampGlow = 0;
+  let treesDirty = true;
+  let treeFocus: Vec2 = { x: Infinity, z: Infinity };
+  const reportTrees = (kind: string, trees: BuiltVegetation) => {
+    const box = new Box3().setFromObject(trees.group);
+    reportLodSwitch(kind, box.min.x, box.min.y, box.min.z, box.max.x, box.max.y, box.max.z);
+  };
+  /** Tree detail for a tile from the focus distance, with hysteresis on the current level. */
+  const treeLodFor = (focus: Vec2, bounds: BoundsXZ, current: number): 0 | 1 | 2 => {
+    const dx = Math.max(bounds.minX - focus.x, 0, focus.x - bounds.maxX);
+    const dz = Math.max(bounds.minZ - focus.z, 0, focus.z - bounds.maxZ);
+    const distance = Math.hypot(dx, dz);
+    if (hardware && distance < (current === 0 ? 54 : 42)) return 0;
+    return distance < (hardware ? 116 : 62) + (current === 1 ? 12 : 0) ? 1 : 2;
+  };
+  const fadingTrees = new Set<BuiltVegetation>();
+  /** QA: pin every tile's tree LOD (R8.4 cross-fade inspection). */
+  let pinnedTreeLod: 0 | 1 | 2 | undefined;
   return {
-    attach(chunk: WorldChunk, inventory?: StreetInventoryTile) {
+    attach(chunk: WorldChunk, inventory?: StreetInventoryTile, walls?: readonly Wall[]) {
       const group = new Group();
       const landmark =
         chunk.id === archTile
           ? buildArcoDaRuaAugusta({ groundY: archPavementY })
           : chunk.id === belemTile
-            ? buildTorreDeBelem({ groundY: belemPlatformY })
+            ? buildTorreDeBelem({ groundY: belemPlatformY, foundationDepth: 1.8 })
             : undefined;
-      if (landmark) group.add(landmark.group);
+      if (landmark) {
+        group.add(landmark.group);
+        // Floodlit after dark like the real arch and tower: warm light on the
+        // limestone, shaded by face so the orders and attic keep their relief.
+        const { stone, carved } = landmark.materials;
+        stone.emissive.set("#d8b98c");
+        carved.emissive.set("#ffd2a0");
+        floodShaded(stone, false);
+        floodShaded(carved, true);
+        stone.emissiveIntensity = carved.emissiveIntensity = 0;
+      }
       const statue =
         chunk.id === statueTile
           ? buildDomJoseStatue(
@@ -143,6 +208,9 @@ export function createLisbonDetails(
             )
           : undefined;
       if (statue) group.add(statue.group);
+      const pillars = tilePillars.get(chunk.id);
+      const piers = pillars && chunk.lod === 0 ? buildPiers(pillars, terrain) : undefined;
+      if (piers) group.add(piers.group);
       const wooded = chunk.landuse.filter(
         ({ tags }) => tags.natural === "wood" || tags.landuse === "forest",
       );
@@ -160,40 +228,69 @@ export function createLisbonDetails(
               streetTrees.every(({ x, z }) => (x - tree.x) ** 2 + (z - tree.z) ** 2 > 6 ** 2),
           )
         : [];
-      const trees =
-        placements.length || streetTrees.length
-          ? buildVegetation([...streetTrees, ...placements], {
-              lod: chunk.lod === 0 ? 0 : 1,
-            })
-          : undefined;
-      if (trees) {
-        if (chunk.lod !== 0 && streetTrees.length) {
-          trees.group.traverse((part) => {
-            part.castShadow = false;
-          });
+      const stems = [...streetTrees, ...placements];
+      let treeBounds: BoundsXZ | undefined;
+      if (stems.length) {
+        let minX = Infinity,
+          minZ = Infinity,
+          maxX = -Infinity,
+          maxZ = -Infinity;
+        for (const { x, z } of stems) {
+          minX = Math.min(minX, x);
+          minZ = Math.min(minZ, z);
+          maxX = Math.max(maxX, x);
+          maxZ = Math.max(maxZ, z);
         }
+        treeBounds = { minX, minZ, maxX, maxZ };
+      }
+      // A streamed tile swap detaches and re-attaches the same chunk. Build its
+      // trees at the level the camera already sees so they do not vanish and
+      // fade back in from LOD2 (R8.4: the worst pop in the 80 km/h drive).
+      const trees = stems.length
+        ? buildVegetation(stems, {
+            lod:
+              pinnedTreeLod ??
+              (chunk.lod === 0 && treeBounds && Number.isFinite(treeFocus.x)
+                ? treeLodFor(treeFocus, treeBounds, 2)
+                : 2),
+            library: treeLibrary,
+            // R8/R9: dither between detail levels instead of popping.
+            crossFadeMs: hardware && !lodFadeOff ? TREE_CROSS_FADE_MS : 0,
+            // Software rendering skips tree shadows; hardware casts from LOD0
+            // and from the cheaper LOD1 proxy, so shadows outlive the 50 m swap.
+            shadowMaxLod: hardware ? 1 : -1,
+          })
+        : undefined;
+      if (trees) {
         group.add(trees.group);
+        if (lodEvents.enabled) reportTrees(`tree-attach:${trees.lod}`, trees);
         treeCount += trees.stats.instances;
         streetTreeCount += streetTrees.length;
+        treesDirty = true;
       }
-      const streetLamps = inventory && lampModels?.build(inventory.lamps, chunk, terrain);
+      const streetLamps = inventory && lampModels?.build(inventory.lamps, chunk, terrain, walls);
       if (streetLamps) {
         group.add(streetLamps.group);
         streetLampCount += streetLamps.count;
       }
       if (group.children.length) {
+        treesDirty = true;
         scene.add(group);
         tiles.set(chunk.id, {
           group,
           landmark,
           statue,
+          piers,
           trees,
+          bounds: chunk.bounds,
+          treeBounds,
+          near: chunk.lod === 0,
           streetTrees: streetTrees.length,
           streetLamps,
           inventory,
         });
       }
-      return landmark?.group ?? statue?.group;
+      return [landmark?.group, statue?.group, piers?.group].filter((part) => part !== undefined);
     },
     detach(id: ChunkId) {
       const tile = tiles.get(id);
@@ -201,8 +298,10 @@ export function createLisbonDetails(
       scene.remove(tile.group);
       if (tile.landmark) disposeLandmark(tile.landmark);
       tile.statue?.dispose();
+      tile.piers?.dispose();
       if (tile.furniture) disposePracaFurniture(tile.furniture);
       if (tile.trees) {
+        if (lodEvents.enabled) reportTrees(`tree-detach:${tile.trees.lod}`, tile.trees);
         treeCount -= tile.trees.stats.instances;
         streetTreeCount -= tile.streetTrees;
         disposeVegetation(tile.trees);
@@ -212,6 +311,53 @@ export function createLisbonDetails(
         tile.streetLamps.dispose();
       }
       tiles.delete(id);
+    },
+    dispose() {
+      treeLibrary.dispose();
+      lampModels?.dispose();
+    },
+    visitStreetProps(focus: Vec2, reach: number, visit: (object: Object3D) => void) {
+      // The Praça batch spans four chunks, owned by the arch tile.
+      tiles.get(archTile)?.furniture?.group.children.forEach(visit);
+      for (const { bounds, trees, streetLamps } of tiles.values()) {
+        if (tileDistanceSquared(focus, bounds) > reach ** 2) continue;
+        if (streetLamps?.group.visible) streetLamps.group.children.forEach(visit);
+        if (trees?.group.visible) trees.group.children.forEach(visit);
+      }
+    },
+    visitLights(add: (lamp: Vec3) => void) {
+      for (const tile of tiles.values()) {
+        tile.pools?.forEach(add);
+        if (tile.near) tile.streetLamps?.lights.forEach(add);
+      }
+    },
+    pinTreeLod(lod?: 0 | 1 | 2) {
+      pinnedTreeLod = lod;
+      treesDirty = true;
+    },
+    updateVegetation(focus: Vec2) {
+      const now = performance.now();
+      for (const trees of fadingTrees) {
+        trees.stepFade(now);
+        if (!trees.fading) fadingTrees.delete(trees);
+      }
+      if (!treesDirty && Math.hypot(focus.x - treeFocus.x, focus.z - treeFocus.z) < 10) return;
+      treesDirty = false;
+      treeFocus = { x: focus.x, z: focus.z };
+      for (const { trees, treeBounds, near, streetLamps, bounds } of tiles.values()) {
+        // At this range the pole width projects to less than one pixel.
+        // Keep the entire batch while any part of its tile is close.
+        if (streetLamps)
+          streetLamps.group.visible =
+            tileDistanceSquared(focus, bounds) < (streetLamps.group.visible ? 265 : 240) ** 2;
+        if (!near || !trees || !treeBounds) continue;
+        const lod = pinnedTreeLod ?? treeLodFor(focus, treeBounds, trees.lod);
+        if (lod === trees.lod) continue;
+        const from = trees.lod;
+        trees.setLod(lod, now);
+        if (trees.fading) fadingTrees.add(trees);
+        if (lodEvents.enabled) reportTrees(`tree:${from}>${lod}`, trees);
+      }
     },
     update(daylight: number) {
       lampGlow = 1 - daylight;
@@ -231,8 +377,21 @@ export function createLisbonDetails(
           },
         );
         praca.group.add(praca.furniture.group);
+        praca.pools = (lamps ?? []).map(({ x, z }) => ({
+          x,
+          y: terrain.getHeightAt(x, z) ?? 4,
+          z,
+        }));
       }
       praca?.furniture?.setLampGlow(lampGlow);
+      tiles.get(statueTile)?.statue?.setNight(floodlightLevel(daylight));
+      const flood = floodlightLevel(daylight);
+      for (const id of [archTile, belemTile]) {
+        const materials = tiles.get(id)?.landmark?.materials;
+        if (!materials) continue;
+        materials.stone.emissiveIntensity = flood * 0.26;
+        materials.carved.emissiveIntensity = flood * 0.3;
+      }
       return {
         arch: praca?.landmark?.group.position.y,
         belem: tiles.get(belemTile)?.landmark?.group.position.y,

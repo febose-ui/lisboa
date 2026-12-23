@@ -19,7 +19,7 @@ export const UI_STYLES = `
   z-index: 40;
   pointer-events: none;
   color: var(--ink);
-  font: 14px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  font: 0.875rem/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 .lisboa-ui *, .lisboa-ui *::before, .lisboa-ui *::after { box-sizing: border-box; }
@@ -27,14 +27,14 @@ export const UI_STYLES = `
 .lisboa-ui button { font: inherit; }
 .lisboa-ui p, .lisboa-ui h1, .lisboa-ui h2, .lisboa-ui h3 { margin: 0; }
 .lisboa-kicker {
-  font-size: 10px;
+  font-size: 0.875rem;
   font-weight: 700;
   letter-spacing: 0.18em;
   text-transform: uppercase;
   color: var(--accent);
 }
 .lisboa-muted { color: var(--muted); }
-.lisboa-small { font-size: 11px; color: var(--muted); }
+.lisboa-small { font-size: 0.875rem; color: var(--muted); }
 
 .lisboa-minimap-frame {
   position: absolute;
@@ -61,7 +61,7 @@ export const UI_STYLES = `
   justify-content: space-between;
   gap: 8px;
   padding: 6px 4px 2px;
-  font-size: 10px;
+  font-size: 0.875rem;
   letter-spacing: 0.04em;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
@@ -97,20 +97,16 @@ export const UI_STYLES = `
 }
 .lisboa-gps-copy { min-width: 0; }
 .lisboa-gps-title {
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 650;
   letter-spacing: 0.01em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 .lisboa-gps-detail {
   margin-top: 2px;
-  font-size: 11px;
+  font-size: max(.875rem,14px);
   color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 .lisboa-gps[data-status="failed"] { border-left-color: var(--danger); }
 .lisboa-gps[data-status="failed"] .lisboa-gps-mark { background: var(--danger); }
@@ -137,17 +133,17 @@ export const UI_STYLES = `
   font-variant-numeric: tabular-nums;
 }
 .lisboa-speed-value {
-  font: 600 34px/1 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  font: 600 2.125rem/1 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
   letter-spacing: -0.01em;
 }
-.lisboa-speed-unit { font-size: 11px; color: var(--muted); letter-spacing: 0.08em; }
+.lisboa-speed-unit { font-size: 0.875rem; color: var(--muted); letter-spacing: 0.08em; }
 .lisboa-status-row { display: flex; gap: 6px; flex-wrap: wrap; }
 .lisboa-pill {
   padding: 5px 10px;
   border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--panel);
-  font-size: 12px;
+  font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
   backdrop-filter: blur(10px);
 }
@@ -182,7 +178,7 @@ export const UI_STYLES = `
   box-shadow: var(--shadow);
   backdrop-filter: blur(10px);
 }
-.lisboa-mission-text { margin-top: 3px; font-size: 12px; color: var(--ink); }
+.lisboa-mission-text { margin-top: 3px; font-size: 0.875rem; color: var(--ink); }
 .lisboa-mission-card[data-empty="true"] .lisboa-mission-text { color: var(--muted); }
 
 .lisboa-hint {
@@ -192,7 +188,7 @@ export const UI_STYLES = `
   padding: 5px 10px;
   border-radius: 8px;
   background: rgba(10, 20, 19, 0.7);
-  font-size: 11px;
+  font-size: 0.875rem;
   color: var(--muted);
   letter-spacing: 0.02em;
 }
@@ -208,7 +204,7 @@ export const UI_STYLES = `
   border-radius: 999px;
   background: var(--panel);
   color: var(--accent);
-  font-size: 10px;
+  font-size: 0.875rem;
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -251,7 +247,7 @@ export const UI_STYLES = `
   border-radius: 9px;
   background: rgba(255, 255, 255, 0.05);
   color: var(--ink);
-  font-size: 18px;
+  font-size: 1.125rem;
   line-height: 1;
   cursor: pointer;
 }
@@ -289,11 +285,33 @@ export const UI_STYLES = `
 }
 .lisboa-map-head h2 {
   margin-top: 2px;
-  font: 500 24px/1.1 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  font: 550 1.5rem/1.35 var(--lb-font-display, Georgia, serif);
   letter-spacing: 0.02em;
 }
 .lisboa-map-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.lisboa-map-stage { position: relative; flex: 1; min-height: 0; }
+.lisboa-mission-pin {
+  position: absolute;
+  transform: translate(-50%, calc(-100% - 8px));
+  border: 1px solid #392e1b;
+  border-radius: 6px;
+  padding: 7px 11px;
+  background: #ffda84;
+  color: #242311;
+  font: 700 0.875rem/1.2 system-ui, sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.lisboa-mission-pin::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  transform: translateX(-50%);
+  border: 8px solid transparent;
+  border-top-color: #ffda84;
+}
+.lisboa-mission-pin:hover, .lisboa-mission-pin:focus-visible { outline: 3px solid #164745; }
+.lisboa-map-stage { overflow: hidden; position: relative; flex: 1; min-height: 0; }
 .lisboa-map-canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
 .lisboa-map-canvas[data-dragging="true"] { cursor: grabbing; }
 .lisboa-scale-bar {
@@ -307,7 +325,7 @@ export const UI_STYLES = `
   border-radius: 8px;
   background: rgba(10, 20, 19, 0.78);
   color: var(--ink);
-  font-size: 10px;
+  font-size: max(.875rem,14px);
   font-variant-numeric: tabular-nums;
 }
 .lisboa-scale-line { display: block; height: 5px; border: 1px solid rgba(247, 236, 214, 0.7); border-top: 0; }
@@ -320,7 +338,7 @@ export const UI_STYLES = `
   padding: 6px 12px;
   border-radius: 999px;
   background: rgba(10, 20, 19, 0.8);
-  font-size: 12px;
+  font-size: 0.875rem;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -335,9 +353,9 @@ export const UI_STYLES = `
   flex-wrap: wrap;
 }
 .lisboa-legend { display: flex; gap: 12px; flex-wrap: wrap; }
-.lisboa-legend-item { display: inline-flex; align-items: center; gap: 5px; font-size: 10px; color: var(--muted); }
+.lisboa-legend-item { display: inline-flex; align-items: center; gap: 5px; font-size: max(.875rem,14px); color: var(--muted); }
 .lisboa-legend-swatch { width: 16px; height: 4px; border-radius: 2px; }
-.lisboa-map-hint { font-size: 11px; color: var(--muted); }
+.lisboa-map-hint { font-size: max(.875rem,14px); color: var(--muted); }
 
 .lisboa-modal {
   position: fixed;
@@ -361,7 +379,7 @@ export const UI_STYLES = `
 .lisboa-pause { padding: 24px; }
 .lisboa-pause h2 {
   margin-top: 4px;
-  font: 500 34px/1 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  font: 500 2.125rem/1 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
 }
 .lisboa-pause .lisboa-muted { margin-top: 6px; }
 .lisboa-menu { display: flex; flex-direction: column; gap: 8px; margin: 20px 0 16px; }
@@ -384,7 +402,7 @@ export const UI_STYLES = `
   align-items: center;
   justify-content: space-between;
   padding: 2px 10px 8px;
-  font-size: 10px;
+  font-size: 0.875rem;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -396,7 +414,7 @@ export const UI_STYLES = `
   padding: 4px 8px 10px;
 }
 .lisboa-phone-head h2 {
-  font: 500 22px/1.1 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  font: 500 1.375rem/1.1 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
 }
 .lisboa-phone-head button {
   appearance: none;
@@ -416,7 +434,7 @@ export const UI_STYLES = `
   border-radius: 9px;
   background: transparent;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 0.875rem;
   cursor: pointer;
 }
 .lisboa-phone-tab[aria-selected="true"] {
@@ -444,7 +462,7 @@ export const UI_STYLES = `
 .lisboa-phone-sec { margin-bottom: 16px; }
 .lisboa-phone-sec h3 {
   margin-bottom: 6px;
-  font-size: 10px;
+  font-size: 0.875rem;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--muted);
@@ -465,8 +483,8 @@ export const UI_STYLES = `
   text-align: left;
 }
 .lisboa-dest:hover { background: rgba(255, 255, 255, 0.09); }
-.lisboa-dest strong { display: block; font-size: 13px; font-weight: 600; }
-.lisboa-dest span { font-size: 10px; color: var(--muted); }
+.lisboa-dest strong { display: block; font-size: 0.875rem; font-weight: 600; }
+.lisboa-dest span { font-size: 0.875rem; color: var(--muted); }
 .lisboa-dest-distance { font-variant-numeric: tabular-nums; color: var(--accent) !important; }
 .lisboa-message {
   padding: 10px 11px;
@@ -476,9 +494,9 @@ export const UI_STYLES = `
   background: rgba(255, 255, 255, 0.04);
 }
 .lisboa-message header { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 3px; }
-.lisboa-message strong { font-size: 12px; }
-.lisboa-message time { font-size: 10px; color: var(--muted); }
-.lisboa-message p { font-size: 12px; color: var(--muted); }
+.lisboa-message strong { font-size: 0.875rem; }
+.lisboa-message time { font-size: 0.875rem; color: var(--muted); }
+.lisboa-message p { font-size: 0.875rem; color: var(--muted); }
 
 .lisboa-sheet { width: min(520px, 100%); max-height: min(84dvh, 720px); display: flex; flex-direction: column; }
 .lisboa-sheet-head {
@@ -490,7 +508,7 @@ export const UI_STYLES = `
   border-bottom: 1px solid var(--line);
 }
 .lisboa-sheet-head h2 {
-  font: 500 24px/1.1 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  font: 550 1.5rem/1.35 var(--lb-font-display, Georgia, serif);
 }
 .lisboa-sheet-head button {
   appearance: none;
@@ -505,10 +523,10 @@ export const UI_STYLES = `
 .lisboa-sheet-body { padding: 16px 20px 22px; overflow: auto; }
 .lisboa-field { display: flex; flex-direction: column; gap: 7px; padding: 12px 0; border-bottom: 1px solid rgba(240, 224, 190, 0.1); }
 .lisboa-field:last-child { border-bottom: 0; }
-.lisboa-field-label { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.lisboa-field-label { font-size: 0.875rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 .lisboa-seg { display: flex; gap: 6px; flex-wrap: wrap; }
-.lisboa-seg .lisboa-btn { min-height: 34px; padding: 6px 12px; font-size: 12px; }
-.lisboa-credits h3 { margin: 16px 0 6px; font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); }
+.lisboa-seg .lisboa-btn { min-height: 34px; padding: 6px 12px; font-size: 0.875rem; }
+.lisboa-credits h3 { margin: 16px 0 6px; font-size: 0.875rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); }
 .lisboa-credits h3:first-child { margin-top: 0; }
 .lisboa-credits ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .lisboa-credits li {
@@ -519,14 +537,14 @@ export const UI_STYLES = `
 }
 .lisboa-credits a { color: var(--teal); text-decoration: none; font-weight: 600; }
 .lisboa-credits a:hover { text-decoration: underline; }
-.lisboa-credit-line { font-size: 12px; color: var(--muted); margin-top: 3px; }
+.lisboa-credit-line { font-size: 0.875rem; color: var(--muted); margin-top: 3px; }
 .lisboa-fixture-notice {
   margin-top: 16px;
   padding: 10px 12px;
   border: 1px dashed rgba(232, 160, 108, 0.5);
   border-radius: 10px;
   color: var(--accent);
-  font-size: 12px;
+  font-size: 0.875rem;
 }
 
 @media (max-width: 860px) {
@@ -542,11 +560,11 @@ export const UI_STYLES = `
 }
 @media (max-width: 520px) {
   .lisboa-minimap-frame { width: 118px; }
-  .lisboa-speed-value { font-size: 26px; }
+  .lisboa-speed-value { font-size: 1.625rem; }
   .lisboa-speed-card { padding: 4px 10px 6px; }
   .lisboa-gps { bottom: 84px; }
   .lisboa-health { width: 72px; height: 25px; }
-  .lisboa-pill { padding: 4px 8px; font-size: 11px; }
+  .lisboa-pill { padding: 4px 8px; font-size: 0.875rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .lisboa-ui *, .lisboa-ui *::before, .lisboa-ui *::after {

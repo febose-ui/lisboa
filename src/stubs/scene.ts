@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { requestedToneMapping, toneMappingConstant } from "../rendering/tone-mapping";
 
 export function createStubScene(real = false) {
   const scene = new THREE.Scene();
@@ -8,20 +9,24 @@ export function createStubScene(real = false) {
   scene.fog = new THREE.FogExp2(real ? "#c4d4d7" : "#e7d6bc", real ? 0.00155 : 0.008);
 
   const renderer = new THREE.WebGLRenderer({
-    antialias: true,
+    // Lisbon resolves geometry AA in the post pipeline. Multisampling its
+    // full-screen output only adds canvas storage and a second resolve.
+    // The test scene still draws geometry straight to the canvas.
+    antialias: !real,
     powerPreference: real ? "high-performance" : "default",
   });
   const gl = renderer.getContext();
   const debug = real ? gl.getExtension("WEBGL_debug_renderer_info") : null;
   const gpu = debug ? String(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL)) : "";
   const software = /swiftshader|llvmpipe|software renderer|software rasterizer/i.test(gpu);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, software ? 0.75 : 1.5));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, software ? 0.75 : 2));
   renderer.domElement.setAttribute("aria-label", real ? "Lisbon in 3D" : "LISBOA test scene");
   if (real) {
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.1;
+    const toneMapping = requestedToneMapping(new URLSearchParams(window.location.search));
+    renderer.toneMapping = toneMappingConstant(toneMapping);
     renderer.shadowMap.enabled = !software;
     renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
   }
 
   const camera = new THREE.PerspectiveCamera(54, 1, 0.1, real ? 1600 : 750);

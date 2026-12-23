@@ -587,12 +587,13 @@ export class MapPainter {
     projection: Projection,
   ): void {
     if (frame.mode === "minimap") return;
-    context.font = "11px ui-sans-serif, system-ui, sans-serif";
+    context.font = "14px ui-sans-serif, system-ui, sans-serif";
     context.textAlign = "center";
     context.textBaseline = "middle";
     context.lineJoin = "round";
 
     let drawn = 0;
+    const occupied: { x: number; y: number; halfWidth: number }[] = [];
     for (const label of this.#labels) {
       if (drawn >= 24) break;
       const screen = projection.toScreen(label.position);
@@ -605,6 +606,16 @@ export class MapPainter {
         continue;
       }
       const text = labelText(label)[frame.locale === "en" ? "en" : "pt-PT"];
+      const halfWidth = context.measureText(text).width / 2 + 5;
+      if (
+        occupied.some(
+          (other) =>
+            Math.abs(other.y - screen.y) < 15 &&
+            Math.abs(other.x - screen.x) < other.halfWidth + halfWidth,
+        )
+      )
+        continue;
+      occupied.push({ ...screen, halfWidth });
       context.lineWidth = 3;
       context.strokeStyle = frame.theme.labelHalo;
       context.strokeText(text, screen.x, screen.y);
@@ -669,15 +680,15 @@ export class MapPainter {
   }
 
   private drawNorth(context: CanvasRenderingContext2D, frame: MapFrame): void {
-    const radius = Math.min(frame.width, frame.height) / 2 - 13;
+    const radius = Math.min(frame.width, frame.height) / 2 - 15;
     const x = frame.width / 2 + Math.sin(frame.rotation) * radius;
     const y = frame.height / 2 - Math.cos(frame.rotation) * radius;
     context.beginPath();
-    context.arc(x, y, 8, 0, Math.PI * 2);
+    context.arc(x, y, 10, 0, Math.PI * 2);
     context.fillStyle = frame.theme.labelHalo;
     context.fill();
     context.fillStyle = frame.theme.text;
-    context.font = "600 10px ui-sans-serif, system-ui, sans-serif";
+    context.font = "700 13px ui-sans-serif, system-ui, sans-serif";
     context.textAlign = "center";
     context.textBaseline = "middle";
     context.fillText("N", x, y + 0.5);

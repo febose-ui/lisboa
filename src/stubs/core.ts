@@ -68,6 +68,11 @@ export function createGameClock(events: EventBus, hoursPerSecond = 1 / 120): Gam
       state = { ...state, timeOfDay: ((hour % 24) + 24) % 24 };
       events.emit("clock:tick", state);
     },
+    setElapsedSeconds(seconds) {
+      if (!Number.isFinite(seconds)) return;
+      state = { ...state, elapsedSeconds: Math.max(0, seconds) };
+      events.emit("clock:tick", state);
+    },
     setWeather(weather) {
       state = { ...state, weather };
       events.emit("weather:change", weather);

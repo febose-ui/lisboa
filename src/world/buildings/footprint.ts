@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { PolygonFootprint, Vec2 } from "../../contracts";
+import type { BoundsXZ, PolygonFootprint, Vec2 } from "../../contracts";
 
 /** Coordinates closer than this are treated as the same point. */
 export const FOOTPRINT_EPSILON = 1e-6;
@@ -252,6 +252,124 @@ export function validateFootprint(
       holeArea,
     },
   };
+}
+
+/**
+ * Splits a ring that was clipped to a tile rectangle with Sutherland–Hodgman
+ * into simple rings. Clipping a concave footprint leaves zero-width edges that
+ * run back and forth along the tile edge, so the ring overlaps itself and would
+ * be rejected; the building then vanished while its footprint stayed in the
+ * placement data. The edges that lie on the tile boundary are dropped and the
+ * remaining chains are reconnected along the rectangle in the ring's winding
+ * direction. Rings with no edge on the boundary are returned unchanged.
+ */
+export function splitClippedRing(
+  ring: readonly Vec2[],
+  bounds: BoundsXZ,
+  epsilon = 0.02,
+): Vec2[][] {
+  const points = openRing(ring);
+  const count = points.length;
+  if (count < 3) return [points];
+  const width = bounds.maxX - bounds.minX;
+  const height = bounds.maxZ - bounds.minZ;
+  const perimeter = 2 * (width + height);
+  const side = (p: Vec2) => {
+    if (Math.abs(p.z - bounds.minZ) <= epsilon) return 0;
+    if (Math.abs(p.x - bounds.maxX) <= epsilon) return 1;
+    if (Math.abs(p.z - bounds.maxZ) <= epsilon) return 2;
+    if (Math.abs(p.x - bounds.minX) <= epsilon) return 3;
+    return -1;
+  };
+  const onLine = (a: Vec2, b: Vec2) =>
+    (Math.abs(a.z - bounds.minZ) <= epsilon && Math.abs(b.z - bounds.minZ) <= epsilon) ||
+    (Math.abs(a.z - bounds.maxZ) <= epsilon && Math.abs(b.z - bounds.maxZ) <= epsilon) ||
+    (Math.abs(a.x - bounds.minX) <= epsilon && Math.abs(b.x - bounds.minX) <= epsilon) ||
+    (Math.abs(a.x - bounds.maxX) <= epsilon && Math.abs(b.x - bounds.maxX) <= epsilon);
+  /** Distance along the rectangle: south edge west→east, east edge, north edge, west edge. */
+  const along = (p: Vec2) => {
+    const s = side(p);
+    if (s === 0) return p.x - bounds.minX;
+    if (s === 1) return width + (p.z - bounds.minZ);
+    if (s === 2) return width + height + (bounds.maxX - p.x);
+    return 2 * width + height + (bounds.maxZ - p.z);
+  };
+  const seam = points.map((p, i) => onLine(p, points[(i + 1) % count] as Vec2));
+  if (!seam.some(Boolean)) return [points];
+  if (seam.every(Boolean)) return [];
+
+  // Chains run between seam edges: from the end of one to the start of the next.
+  const chains: Vec2[][] = [];
+  for (let i = 0; i < count; i++) {
+    if (!seam[(i - 1 + count) % count] || seam[i]) continue;
+    const chain: Vec2[] = [points[i] as Vec2];
+    let j = i;
+    while (!seam[j]) {
+      j = (j + 1) % count;
+      chain.push(points[j] as Vec2);
+      if (j === i) break;
+    }
+    chains.push(chain);
+  }
+  if (chains.length === 0) return [points];
+  for (const chain of chains) {
+    if (side(chain[0] as Vec2) < 0 || side(chain[chain.length - 1] as Vec2) < 0) return [points];
+  }
+  const rectangleArea = signedArea([
+    { x: bounds.minX, z: bounds.minZ },
+    { x: bounds.maxX, z: bounds.minZ },
+    { x: bounds.maxX, z: bounds.maxZ },
+    { x: bounds.minX, z: bounds.maxZ },
+  ]);
+  const direction = Math.sign(signedArea(points)) === Math.sign(rectangleArea) ? 1 : -1;
+  const corners = [0, width, width + height, 2 * width + height];
+  const cornerPoint = (t: number): Vec2 =>
+    t === 0
+      ? { x: bounds.minX, z: bounds.minZ }
+      : t === width
+        ? { x: bounds.maxX, z: bounds.minZ }
+        : t === width + height
+          ? { x: bounds.maxX, z: bounds.maxZ }
+          : { x: bounds.minX, z: bounds.maxZ };
+  const forward = (from: number, to: number) => {
+    const d = ((to - from) * direction) % perimeter;
+    return d < 0 ? d + perimeter : d;
+  };
+  const next = chains.map((chain) => {
+    const end = along(chain[chain.length - 1] as Vec2);
+    let best = -1;
+    let bestDistance = Infinity;
+    chains.forEach((candidate, index) => {
+      const d = forward(end, along(candidate[0] as Vec2));
+      if (d < bestDistance) {
+        bestDistance = d;
+        best = index;
+      }
+    });
+    const passed = corners
+      .filter((t) => {
+        const d = forward(end, t);
+        return d > epsilon && d < bestDistance - epsilon;
+      })
+      .sort((a, b) => forward(end, a) - forward(end, b))
+      .map(cornerPoint);
+    return { index: best, corners: passed };
+  });
+  const used = new Set<number>();
+  const result: Vec2[][] = [];
+  for (let first = 0; first < chains.length; first++) {
+    if (used.has(first)) continue;
+    const loop: Vec2[] = [];
+    let current = first;
+    while (!used.has(current)) {
+      used.add(current);
+      loop.push(...(chains[current] as Vec2[]), ...next[current]!.corners);
+      current = next[current]!.index;
+    }
+    const cleaned = openRing(loop, 1e-4);
+    if (cleaned.length >= 3 && ringArea(cleaned) > 0.5) result.push(cleaned);
+  }
+  return result;
 }
 
 /** Area-weighted centroid of the outer ring, with an average fallback. */

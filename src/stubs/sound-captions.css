@@ -1,0 +1,28 @@
+#game[data-screen="play"] .sound-caption:not([hidden]) {
+  position: absolute;
+  pointer-events: none;
+  z-index: 6;
+  bottom: 8%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(78%, 40rem);
+  padding: 0.48em 0.94em;
+  background: rgb(8 24 29 / 92%);
+  border-left: 3px solid #a6ddd8;
+  color: #fdfaf2;
+  text-align: center;
+  font:
+    600 1rem/1.35 system-ui,
+    sans-serif;
+  box-shadow: 0 1px 5px #0005;
+}
+#game .sound-caption[data-dispatch="true"] {
+  border-left-color: #efb87a;
+}
+#game:not([data-screen="play"]) .sound-caption {
+  display: none;
+}
+#game:has(.chapter-banner[data-kind="intro"]:not([hidden])) .sound-caption:not([hidden]) {
+  bottom: 2%;
+}

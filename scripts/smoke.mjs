@@ -3,39 +3,50 @@ import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "@playwright/test";
 
+import { previewOrigin } from "../tools/local-preview.mjs";
+import { waitForLocalVite } from "../tools/vite-ready.mjs";
+
 const existingOrigin = process.env.LISBOA_SMOKE_ORIGIN;
-const origin = existingOrigin ?? "http://127.0.0.1:4173";
+const origin = existingOrigin ?? previewOrigin();
 const bica = process.argv.includes("--bica");
 const lisbon = bica || process.argv.includes("--lisbon");
 const streamed = lisbon || process.argv.includes("--streamed");
+const metal = process.platform === "darwin" && process.argv.includes("--gpu");
 const server = existingOrigin
   ? undefined
-  : spawn("npm", ["run", "dev", "--", "--host", "127.0.0.1", "--port", "4173", "--strictPort"], {
+  : spawn("npm", ["run", "dev"], {
       detached: process.platform !== "win32",
-      stdio: ["ignore", "inherit", "inherit"],
+      stdio: ["ignore", "pipe", "inherit"],
       shell: process.platform === "win32",
     });
 const stopped = server && once(server, "exit");
 let browser;
 
-async function waitForServer() {
-  for (let attempt = 0; attempt < 60 && (!server || server.exitCode === null); attempt++) {
+async function waitForExistingPreview() {
+  for (let attempt = 0; attempt < 60; attempt++) {
     try {
-      if ((await fetch(origin)).ok && (!server || server.exitCode === null)) return;
+      if ((await fetch(origin)).ok) return;
     } catch {
       // Vite is starting.
     }
     await delay(250);
   }
-  throw new Error("The Vite dev server did not start.");
+  throw new Error(`The requested preview did not respond at ${origin}.`);
 }
 
 try {
-  await waitForServer();
-  browser = await chromium.launch({ args: ["--enable-unsafe-swiftshader"] });
+  if (server) await waitForLocalVite(server, origin);
+  else await waitForExistingPreview();
+  browser = await chromium.launch({
+    args: metal
+      ? ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"]
+      : ["--enable-unsafe-swiftshader"],
+  });
   const page = await browser.newPage({
     viewport: bica ? { width: 800, height: 450 } : { width: 1280, height: 720 },
   });
+  // A shared development server may reload while a timed drive is in progress.
+  if (existingOrigin) await page.routeWebSocket(origin.replace(/^http/, "ws") + "/**", () => {});
   page.setDefaultTimeout(30_000);
   const errors = [];
   if (lisbon && !bica)
@@ -53,7 +64,11 @@ try {
     if (message.type() === "error") errors.push(message.text());
   });
   const world = lisbon ? "lisbon" : "streamed";
-  await page.goto(streamed ? `${origin}/?world=${world}${bica ? "&spot=bica" : ""}` : origin);
+  await page.goto(
+    streamed
+      ? `${origin}/?world=${world}&qa=1${bica ? "&spot=bica" : ""}`
+      : `${origin}/?world=fixture`,
+  );
   const game = page.locator("#game[data-state=ready]");
   await game.waitFor({ timeout: 60_000 });
   await page.waitForFunction(() => Number(document.querySelector("#game")?.dataset.frame) >= 5);
@@ -116,22 +131,31 @@ try {
   } else {
     const start = await game.getAttribute("data-position");
     await page.keyboard.down("KeyW");
-    await delay(250);
-    await page.keyboard.up("KeyW");
-    if ((await game.getAttribute("data-position")) === start)
-      throw new Error("Walking did not move the player.");
+    try {
+      await page.waitForFunction(
+        (position) => document.querySelector("#game")?.dataset.position !== position,
+        start,
+      );
+    } finally {
+      await page.keyboard.up("KeyW");
+    }
 
     await page.keyboard.press("KeyE");
     await page.waitForFunction(() => document.querySelector("#game")?.dataset.mode === "vehicle");
     const parked = await game.getAttribute("data-position");
     await page.keyboard.down("KeyW");
-    await delay(500);
-    await page.keyboard.up("KeyW");
-    if ((await game.getAttribute("data-position")) === parked)
-      throw new Error("Driving did not move the car.");
+    try {
+      await page.waitForFunction(
+        ({ position, checkSpeed }) => {
+          const state = document.querySelector("#game")?.dataset;
+          return state?.position !== position && (!checkSpeed || Number(state.vehicleSpeed) > 0.5);
+        },
+        { position: parked, checkSpeed: lisbon },
+      );
+    } finally {
+      await page.keyboard.up("KeyW");
+    }
     if (lisbon) {
-      if (Number(await game.getAttribute("data-vehicle-speed")) <= 0.5)
-        throw new Error("The Rapier car did not accelerate.");
       await page.keyboard.down("Space");
       await page.waitForFunction(
         () => Math.abs(Number(document.querySelector("#game")?.dataset.vehicleSpeed)) < 0.4,
@@ -163,7 +187,7 @@ try {
     const missions = page.locator("#mission-panel");
     await missions.getByText("Missions", { exact: true }).click();
     const mission = missions.getByLabel("Mission", { exact: true });
-    if ((await mission.locator("option").count()) !== 5)
+    if ((await mission.locator("optgroup[label='Story missions'] option").count()) < 8)
       throw new Error("Mission list is incomplete.");
     await mission.selectOption("taxi-cais-chiado");
     await missions.getByRole("button", { name: "Start" }).click();

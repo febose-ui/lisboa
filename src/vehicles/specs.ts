@@ -64,8 +64,8 @@ export interface VehicleSpec {
 const hatchbackSuspension: VehicleSuspensionSpec = {
   restLength: 0.18,
   stiffness: 30,
-  compression: 0.9,
-  relaxation: 0.9,
+  compression: 2.4,
+  relaxation: 3.0,
   maxForce: 14000,
   maxTravel: 0.2,
   frictionSlip: 2,
@@ -100,13 +100,13 @@ const hatchback: VehicleSpec = {
   maxReverseForce: 4000,
   maxSpeed: 31,
   maxSteerLowSpeed: 0.52,
-  maxSteerHighSpeed: 0.14,
-  brakeImpulse: 80,
+  maxSteerHighSpeed: 0.08,
+  brakeImpulse: 130,
   handbrakeImpulse: 150,
   suspension: hatchbackSuspension,
   wheels: fourWheels(0.72, -0.14, -1.2, 1.22, 0.32, "front"),
-  bodyColor: 0x2e6f68,
-  roofColor: 0x235049,
+  bodyColor: 0x275a55,
+  roofColor: 0x1e4441,
   trimColor: 0x1b2a2a,
   glassColor: 0x2c3b3e,
   accentColor: 0xe8d8ac,
@@ -154,7 +154,7 @@ const van: VehicleSpec = {
 
 const motorbike: VehicleSpec = {
   type: "motorbike",
-  label: "Motorbike",
+  label: "City scooter",
   halfExtents: { x: 0.32, y: 0.35, z: 1 },
   mass: 220,
   rideHeight: 0.58,
@@ -175,6 +175,36 @@ const motorbike: VehicleSpec = {
   trimColor: 0x1f2223,
   glassColor: 0x2a3336,
   accentColor: 0xd8d0ba,
+};
+
+/**
+ * An original open three-wheeler for sightseeing fares in Alfama and Belém:
+ * one steered front wheel, two driven rear wheels, a canopy on posts.
+ */
+const tuktuk: VehicleSpec = {
+  type: "tuktuk",
+  label: "Sightseeing three-wheeler",
+  halfExtents: { x: 0.68, y: 0.42, z: 1.38 },
+  mass: 420,
+  rideHeight: 0.56,
+  maxEngineForce: 2300,
+  maxReverseForce: 1100,
+  maxSpeed: 15,
+  maxSteerLowSpeed: 0.5,
+  maxSteerHighSpeed: 0.18,
+  brakeImpulse: 34,
+  handbrakeImpulse: 60,
+  suspension: { ...hatchbackSuspension, restLength: 0.16, maxForce: 8000 },
+  wheels: [
+    { x: 0, y: -0.16, z: -0.98, radius: 0.27, steer: true, drive: 0, brake: 1 },
+    { x: -0.58, y: -0.16, z: 0.86, radius: 0.27, steer: false, drive: 1, brake: 1 },
+    { x: 0.58, y: -0.16, z: 0.86, radius: 0.27, steer: false, drive: 1, brake: 1 },
+  ],
+  bodyColor: 0x2f7f78,
+  roofColor: 0xe9dfc8,
+  trimColor: 0x23272a,
+  glassColor: 0x2a3336,
+  accentColor: 0xc9a227,
 };
 
 const bus: VehicleSpec = {
@@ -230,6 +260,7 @@ export const vehicleSpecs: Readonly<Record<VehicleType, VehicleSpec>> = {
   taxi,
   van,
   motorbike,
+  tuktuk,
   bus,
   police,
 };
@@ -239,6 +270,7 @@ export const VEHICLE_TYPES: readonly VehicleType[] = [
   "taxi",
   "van",
   "motorbike",
+  "tuktuk",
   "bus",
   "police",
 ];

@@ -452,6 +452,9 @@ export function createFixtureClock(options: FixtureClockOptions = {}): GameClock
     setTimeOfDay(hour) {
       state = { ...state, timeOfDay: ((hour % 24) + 24) % 24 };
     },
+    setElapsedSeconds(seconds) {
+      if (Number.isFinite(seconds)) state = { ...state, elapsedSeconds: Math.max(0, seconds) };
+    },
     setWeather(weather) {
       state = { ...state, weather };
     },

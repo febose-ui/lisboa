@@ -1,0 +1,305 @@
+[
+  {
+    "commit": "b3071d1",
+    "preset": "high",
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "stops": 17,
+    "failed": 10,
+    "timeouts": 0,
+    "lateFrames": 18,
+    "over50": 5,
+    "visibleResizes": 1,
+    "stalls": [
+      {
+        "stop": "alfama",
+        "ms": 100,
+        "framesSinceResize": null,
+        "sceneWidth": 1550,
+        "outputWidth": 1550,
+        "previousCpu": {
+          "simulation": 0.6,
+          "streaming": 0.1,
+          "animation": 106.7,
+          "submit": 4.3,
+          "telemetry": 0.1
+        },
+        "programs": 103
+      },
+      {
+        "stop": "baixa",
+        "ms": 83.3,
+        "framesSinceResize": null,
+        "sceneWidth": 1550,
+        "outputWidth": 1550,
+        "previousCpu": {
+          "simulation": 0.3,
+          "streaming": 0.1,
+          "animation": 94.5,
+          "submit": 2.4,
+          "telemetry": 0.1
+        },
+        "programs": 101
+      },
+      {
+        "stop": "chiado",
+        "ms": 100.1,
+        "framesSinceResize": null,
+        "sceneWidth": 1550,
+        "outputWidth": 1550,
+        "previousCpu": {
+          "simulation": 0.4,
+          "streaming": 0,
+          "animation": 94.1,
+          "submit": 7.1,
+          "telemetry": 0.2
+        },
+        "programs": 101
+      },
+      {
+        "stop": "praca-drive",
+        "ms": 66.7,
+        "framesSinceResize": null,
+        "sceneWidth": 1632,
+        "outputWidth": 1632,
+        "previousCpu": {
+          "simulation": 0.6,
+          "streaming": 0.1,
+          "animation": 59.3,
+          "submit": 5.8,
+          "telemetry": 0.1
+        },
+        "programs": 102
+      },
+      {
+        "stop": "alfama-drive",
+        "ms": 66.6,
+        "framesSinceResize": null,
+        "sceneWidth": 1632,
+        "outputWidth": 1632,
+        "previousCpu": {
+          "simulation": 0.4,
+          "streaming": 0.1,
+          "animation": 67.9,
+          "submit": 3.8,
+          "telemetry": 0.1
+        },
+        "programs": 102
+      }
+    ]
+  },
+  {
+    "commit": "20f76d2",
+    "preset": "high",
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "stops": 17,
+    "failed": 13,
+    "timeouts": 0,
+    "lateFrames": 259,
+    "over50": 9,
+    "visibleResizes": 7,
+    "stalls": [
+      {
+        "stop": "alcantara",
+        "ms": 66.6,
+        "framesSinceResize": null,
+        "sceneWidth": 1632,
+        "outputWidth": 1632,
+        "previousCpu": {
+          "simulation": 0.9,
+          "streaming": 0.1,
+          "animation": 2.4,
+          "submit": 16.1,
+          "telemetry": 0.2
+        },
+        "programs": 99
+      },
+      {
+        "stop": "alcantara",
+        "ms": 66.7,
+        "framesSinceResize": null,
+        "sceneWidth": 1632,
+        "outputWidth": 1632,
+        "previousCpu": {
+          "simulation": 1.3,
+          "streaming": 0.1,
+          "animation": 3.4,
+          "submit": 19.4,
+          "telemetry": 0.1
+        },
+        "programs": 99
+      },
+      {
+        "stop": "alcantara",
+        "ms": 100,
+        "framesSinceResize": 1,
+        "sceneWidth": 1550,
+        "outputWidth": 1550,
+        "previousCpu": {
+          "simulation": 71.6,
+          "streaming": 0.1,
+          "animation": 1.8,
+          "submit": 13.8,
+          "telemetry": 0.2
+        },
+        "programs": 99
+      },
+      {
+        "stop": "estrela",
+        "ms": 83.3,
+        "framesSinceResize": 1,
+        "sceneWidth": 1550,
+        "outputWidth": 1550,
+        "previousCpu": {
+          "simulation": 79.5,
+          "streaming": 0,
+          "animation": 2.1,
+          "submit": 12.6,
+          "telemetry": 0.2
+        },
+        "programs": 99
+      },
+      {
+        "stop": "restelo",
+        "ms": 83.3,
+        "framesSinceResize": 1,
+        "sceneWidth": 1550,
+        "outputWidth": 1550,
+        "previousCpu": {
+          "simulation": 73.7,
+          "streaming": 0.2,
+          "animation": 2,
+          "submit": 13.7,
+          "telemetry": 0.1
+        },
+        "programs": 99
+      },
+      {
+        "stop": "santos",
+        "ms": 83.3,
+        "framesSinceResize": 1,
+        "sceneWidth": 1550,
+        "outputWidth": 1550,
+        "previousCpu": {
+          "simulation": 70.9,
+          "streaming": 0.1,
+          "animation": 1.8,
+          "submit": 8.6,
+          "telemetry": 0.2
+        },
+        "programs": 99
+      },
+      {
+        "stop": "praca-drive",
+        "ms": 66.8,
+        "framesSinceResize": 1,
+        "sceneWidth": 1550,
+        "outputWidth": 1550,
+        "previousCpu": {
+          "simulation": 66.9,
+          "streaming": 0,
+          "animation": 2.2,
+          "submit": 11.1,
+          "telemetry": 0.1
+        },
+        "programs": 102
+      },
+      {
+        "stop": "alfama-drive",
+        "ms": 66.6,
+        "framesSinceResize": 1,
+        "sceneWidth": 1468,
+        "outputWidth": 1468,
+        "previousCpu": {
+          "simulation": 62.1,
+          "streaming": 0.1,
+          "animation": 3.1,
+          "submit": 10.8,
+          "telemetry": 0.1
+        },
+        "programs": 102
+      },
+      {
+        "stop": "belem-drive",
+        "ms": 83.3,
+        "framesSinceResize": null,
+        "sceneWidth": 1468,
+        "outputWidth": 1468,
+        "previousCpu": {
+          "simulation": 1.1,
+          "streaming": 0,
+          "animation": 13.7,
+          "submit": 70.8,
+          "telemetry": 0
+        },
+        "programs": 100
+      }
+    ]
+  },
+  {
+    "commit": "e96ecaa",
+    "preset": "high",
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "stops": 17,
+    "failed": 16,
+    "timeouts": 0,
+    "lateFrames": 271,
+    "over50": 3,
+    "visibleResizes": 3,
+    "stalls": [
+      {
+        "stop": "chiado",
+        "ms": 66.7,
+        "framesSinceResize": null,
+        "sceneWidth": 1224,
+        "outputWidth": 1632,
+        "previousCpu": {
+          "simulation": 0.5,
+          "streaming": 0,
+          "animation": 2.3,
+          "submit": 8.9,
+          "telemetry": 0.2
+        },
+        "programs": 101
+      },
+      {
+        "stop": "belem",
+        "ms": 66.6,
+        "framesSinceResize": 47,
+        "sceneWidth": 1305,
+        "outputWidth": 1632,
+        "previousCpu": {
+          "simulation": 0.8,
+          "streaming": 0,
+          "animation": 8.5,
+          "submit": 70.8,
+          "telemetry": 0.2
+        },
+        "programs": 100
+      },
+      {
+        "stop": "belem-drive",
+        "ms": 100,
+        "framesSinceResize": 15,
+        "sceneWidth": 1468,
+        "outputWidth": 1632,
+        "previousCpu": {
+          "simulation": 1.2,
+          "streaming": 0.2,
+          "animation": 15,
+          "submit": 92.9,
+          "telemetry": 0.2
+        },
+        "programs": 100
+      }
+    ]
+  }
+]

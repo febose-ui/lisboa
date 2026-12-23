@@ -1,0 +1,48 @@
+{
+  "tool": "tools/play/foot-slide.mjs",
+  "commit": "c1428c7",
+  "worktreeClean": false,
+  "browser": "Chromium 159.0.8154.6 (ANGLE Metal)",
+  "hardware": "Apple M4 × 10",
+  "viewport": "1280x720",
+  "gfx": "high",
+  "limitCm": 2,
+  "date": "2026-12-14T01:23:39.082Z",
+  "runs": [
+    {
+      "clip": "walk",
+      "frames": 600,
+      "seconds": 10,
+      "metres": 25.93,
+      "left": {
+        "stances": 16,
+        "driftCmP50": 0,
+        "driftCmMax": 0
+      },
+      "right": {
+        "stances": 16,
+        "driftCmP50": 0,
+        "driftCmMax": 0
+      },
+      "maxDriftCm": 0
+    },
+    {
+      "clip": "run",
+      "frames": 480,
+      "seconds": 8,
+      "metres": 25.38,
+      "left": {
+        "stances": 9,
+        "driftCmP50": 0,
+        "driftCmMax": 0
+      },
+      "right": {
+        "stances": 8,
+        "driftCmP50": 0,
+        "driftCmMax": 0
+      },
+      "maxDriftCm": 0
+    }
+  ],
+  "errors": []
+}

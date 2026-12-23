@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   AmbiencePlanner,
   ambienceLayerMixes,
+  buskerLevel,
   dayFactor,
   layerMix,
   nightFactor,
@@ -64,6 +65,22 @@ describe("ambience layer mix", () => {
     const inside = layerMix(ambienceLayerMixes(context(18, clear, true)), "crowd");
     expect(inside).toBeLessThan(outside);
   });
+
+  it("keeps river wash and gull cues near water and follows street demand", () => {
+    const inland = { ...context(13), shore: null, crowdDensity: 0.3 };
+    const quays = { ...context(13), shore: { x: 25, y: 1, z: 0 }, crowdDensity: 1.4 };
+    const inlandMix = ambienceLayerMixes(inland);
+    const quaysMix = ambienceLayerMixes(quays);
+    expect(layerMix(inlandMix, "river")).toBe(0);
+    expect(layerMix(quaysMix, "river")).toBeGreaterThan(0.3);
+    expect(layerMix(quaysMix, "crowd")).toBeGreaterThan(layerMix(inlandMix, "crowd"));
+    expect(collect(new AmbiencePlanner("shore"), inland).some(({ kind }) => kind === "gull")).toBe(
+      false,
+    );
+    expect(collect(new AmbiencePlanner("shore"), quays).some(({ kind }) => kind === "gull")).toBe(
+      true,
+    );
+  });
 });
 
 describe("ambience cue scheduler", () => {
@@ -112,5 +129,22 @@ describe("ambience cue scheduler", () => {
     collect(planner, context(12), 0, 2);
     const cues = planner.cues(600, 1, context(12));
     for (const cue of cues) expect(cue.at).toBeGreaterThan(599);
+  });
+});
+
+describe("street musicians in the ambience (R7 C9)", () => {
+  it("plays the guitar by day only near a musician, louder when closer", () => {
+    const noon = context(13);
+    expect(layerMix(ambienceLayerMixes(noon), "fado")).toBe(0);
+    const near = layerMix(ambienceLayerMixes({ ...noon, buskerDistance: 6 }), "fado");
+    const far = layerMix(ambienceLayerMixes({ ...noon, buskerDistance: 30 }), "fado");
+    expect(near).toBeGreaterThan(0.6);
+    expect(far).toBeGreaterThan(0.03);
+    expect(far).toBeLessThan(near);
+    expect(buskerLevel(80)).toBe(0);
+    const cues = collect(new AmbiencePlanner(4), { ...noon, buskerDistance: 8 }, 0, 20);
+    const notes = cues.filter((cue) => cue.kind === "fado-note" && cue.variant === "melody");
+    expect(notes.length).toBeGreaterThan(4);
+    expect(notes.some((cue) => cue.distance === 8)).toBe(true);
   });
 });

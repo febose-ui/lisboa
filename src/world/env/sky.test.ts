@@ -22,6 +22,18 @@ describe("sky palette", () => {
     expect(skyPalette(-24).sunset).toBe(0);
   });
 
+  it("keeps overcast night clouds dimly lit by the city instead of black", () => {
+    const clearNight = skyPalette(-24, { cloudCover: 0.05 });
+    const rainyNight = skyPalette(-24, { cloudCover: 0.93, precipitation: 0.78 });
+    const luminance = (colour: { r: number; g: number; b: number }) =>
+      colour.r * 0.2126 + colour.g * 0.7152 + colour.b * 0.0722;
+    expect(luminance(rainyNight.cloudShadow)).toBeGreaterThan(
+      luminance(clearNight.cloudShadow) * 1.5,
+    );
+    expect(luminance(rainyNight.cloudShadow)).toBeLessThan(0.025);
+    expect(rainyNight.cloudShadow.r).toBeGreaterThan(rainyNight.cloudShadow.b * 0.55);
+  });
+
   it("desaturates the dome under overcast weather", () => {
     const spread = (colour: { r: number; g: number; b: number }) =>
       Math.max(colour.r, colour.g, colour.b) - Math.min(colour.r, colour.g, colour.b);
@@ -31,4 +43,13 @@ describe("sky palette", () => {
     expect(spread(overcast.fog)).toBeLessThan(spread(clear.fog));
     expect(overcast.fog.getHex()).not.toBe(clear.fog.getHex());
   });
+});
+
+it("scatters city lights into a cooler night horizon and the river fog", () => {
+  const clear = skyPalette(-22),
+    cloud = skyPalette(-22, { cloudCover: 1 });
+  expect(clear.horizon.b).toBeGreaterThan(clear.horizon.r);
+  expect(clear.horizon.g).toBeGreaterThan(clear.zenith.g);
+  expect(clear.fog.g).toBeCloseTo(clear.horizon.g);
+  expect(cloud.horizon.g).toBeGreaterThan(clear.horizon.g);
 });

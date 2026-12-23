@@ -165,7 +165,7 @@ export function buildTerrainGeometry(
   const normals: number[] = [];
   const splat: number[] = [];
   const indices: number[] = [];
-  const vertexIndex = new Map<string, number>();
+  const rowLength = columns.length;
 
   for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) {
     const row = rows[rowIndex] as number;
@@ -187,17 +187,16 @@ export function buildTerrainGeometry(
       const weights = context
         ? packSplatWeights(splatWeightsAt(context, position.x, position.z, normal))
         : ([0, 0, 0, 0] as const);
-      const index = pushVertex(positions, normals, splat, position, normal, weights);
-      vertexIndex.set(`${columnIndex},${rowIndex}`, index);
+      pushVertex(positions, normals, splat, position, normal, weights);
     }
   }
 
   for (let rowIndex = 0; rowIndex + 1 < rows.length; rowIndex++) {
     for (let columnIndex = 0; columnIndex + 1 < columns.length; columnIndex++) {
-      const a = vertexIndex.get(`${columnIndex},${rowIndex}`) as number;
-      const b = vertexIndex.get(`${columnIndex + 1},${rowIndex}`) as number;
-      const c = vertexIndex.get(`${columnIndex},${rowIndex + 1}`) as number;
-      const d = vertexIndex.get(`${columnIndex + 1},${rowIndex + 1}`) as number;
+      const a = rowIndex * rowLength + columnIndex;
+      const b = a + 1;
+      const c = a + rowLength;
+      const d = c + 1;
       // Two triangles split by the north-west to south-east diagonal. Winding
       // is counter-clockwise seen from above (+Y).
       indices.push(a, d, b, a, c, d);
@@ -209,7 +208,7 @@ export function buildTerrainGeometry(
       const tops: number[] = [];
       const bottoms: number[] = [];
       for (const [columnIndex, rowIndex] of sequence) {
-        const top = vertexIndex.get(`${columnIndex},${rowIndex}`) as number;
+        const top = rowIndex * rowLength + columnIndex;
         const x = positions[top * 3] as number;
         const y = positions[top * 3 + 1] as number;
         const z = positions[top * 3 + 2] as number;

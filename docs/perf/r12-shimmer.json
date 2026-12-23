@@ -1,0 +1,102 @@
+{
+  "command": "/Users/ops/.t3/worktrees/2026-12-10-role-you-are-the-lead-dd1d9757/overnight-gta-lisbon-de-27a1c58b7bce7c7e/tools/visual/shimmer.mjs docs/perf/r12-shimmer.json --preset=high --aa=smaa,taa --frames=300",
+  "commit": "43e1bcf",
+  "worktreeClean": false,
+  "hardware": "Apple M4, 10 cores, darwin",
+  "preset": "high",
+  "viewport": [1920, 1080],
+  "view": "tram-wires-chiado",
+  "frames": 300,
+  "panDegrees": 4,
+  "warmup": 120,
+  "taaTuning": {},
+  "browser": "159.0.8154.6",
+  "rows": [
+    {
+      "mode": "smaa",
+      "graphics": "high",
+      "sceneBuffer": [1632, 918],
+      "still": {
+        "frames": 300,
+        "edgePixels": 112002,
+        "edgeFraction": 0.30108226388313913,
+        "edgeShimmer": 0.008823289815628637,
+        "edgeStdDev": 0.1122599988999309,
+        "allShimmer": 0.008648567546442833,
+        "taaStillFrames": 0
+      },
+      "stillLive": {
+        "frames": 300,
+        "edgePixels": 111968,
+        "edgeFraction": 0.3009908655422879,
+        "edgeShimmer": 0.0676529587961508,
+        "edgeStdDev": 0.32067108300770725,
+        "allShimmer": 0.026336885052078658,
+        "taaStillFrames": 0
+      },
+      "pan": {
+        "frames": 300,
+        "edgePixels": 41248,
+        "edgeFraction": 0.11088231657159447,
+        "edgeShimmer": 2.1304484945973816,
+        "edgeStdDev": 31.808455180935713,
+        "allShimmer": 1.0849199449274083,
+        "taaStillFrames": 0
+      },
+      "errors": [],
+      "hostLoad": {
+        "loadavg1": 7.19,
+        "cpus": 10
+      }
+    },
+    {
+      "mode": "taa",
+      "graphics": "high",
+      "sceneBuffer": [1632, 918],
+      "still": {
+        "frames": 300,
+        "edgePixels": 112010,
+        "edgeFraction": 0.3011037693751042,
+        "edgeShimmer": 0.09583498883312068,
+        "edgeStdDev": 0.16636934377973048,
+        "allShimmer": 0.04939457155043828,
+        "taaStillFrames": 659
+      },
+      "stillLive": {
+        "frames": 300,
+        "edgePixels": 111962,
+        "edgeFraction": 0.3009747364233141,
+        "edgeShimmer": 0.09949095488600869,
+        "edgeStdDev": 0.24255900437072336,
+        "allShimmer": 0.04964761545078505,
+        "taaStillFrames": 1080
+      },
+      "pan": {
+        "frames": 300,
+        "edgePixels": 41521,
+        "edgeFraction": 0.11161619148490046,
+        "edgeShimmer": 0.6612071660283926,
+        "edgeStdDev": 31.06514198100534,
+        "allShimmer": 0.3744141784357564,
+        "taaStillFrames": 0
+      },
+      "errors": [],
+      "hostLoad": {
+        "loadavg1": 17.81,
+        "cpus": 10
+      }
+    }
+  ],
+  "reductions": [
+    {
+      "mode": "taa",
+      "against": "smaa",
+      "stillReduction": -9.861593672619568,
+      "liveReduction": -0.47060759287396237,
+      "panReduction": 0.6896394502354071,
+      "stillStdDevReduction": -0.48200022634984085,
+      "liveStdDevReduction": 0.24358940601796164,
+      "panStdDevReduction": 0.02336841558957181
+    }
+  ]
+}

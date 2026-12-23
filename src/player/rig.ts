@@ -1,25 +1,28 @@
+import { sampleGait } from "../game/gait";
 import * as THREE from "three";
-import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { createPlayerAppearance } from "./appearance";
+import { markMoving } from "../rendering/motion-vectors";
 import type { AnimationState, PlayerAnimationClip } from "./animation";
 
 export interface PlayerRigParts {
-  readonly hips: THREE.Group;
-  readonly torso: THREE.Group;
-  readonly head: THREE.Group;
-  readonly leftArm: THREE.Group;
-  readonly rightArm: THREE.Group;
-  readonly leftLeg: THREE.Group;
-  readonly rightLeg: THREE.Group;
-  readonly leftFoot: THREE.Mesh;
-  readonly rightFoot: THREE.Mesh;
+  readonly hips: THREE.Bone;
+  readonly torso: THREE.Bone;
+  readonly head: THREE.Bone;
+  readonly leftArm: THREE.Bone;
+  readonly rightArm: THREE.Bone;
+  readonly leftLeg: THREE.Bone;
+  readonly rightLeg: THREE.Bone;
+  readonly leftFoot: THREE.Bone;
+  readonly rightFoot: THREE.Bone;
   /** Elbow and knee joints. Optional so simpler rigs can omit them. */
-  readonly leftForearm?: THREE.Group;
-  readonly rightForearm?: THREE.Group;
-  readonly leftShin?: THREE.Group;
-  readonly rightShin?: THREE.Group;
+  readonly leftForearm?: THREE.Bone;
+  readonly rightForearm?: THREE.Bone;
+  readonly leftShin?: THREE.Bone;
+  readonly rightShin?: THREE.Bone;
 }
 
 export interface PlayerRig {
+  setJacket?(colour: string): void;
   readonly group: THREE.Group;
   readonly parts: PlayerRigParts;
   readonly height: number;
@@ -29,6 +32,7 @@ export interface PlayerRig {
 interface Pose {
   bob: number;
   lean: number;
+  roll: number;
   crouch: number;
   armLeftX: number;
   armRightX: number;
@@ -41,6 +45,7 @@ interface Pose {
   headX: number;
   headY: number;
   torsoY: number;
+  strikeElbow: number | null;
 }
 
 const TWO_PI = Math.PI * 2;
@@ -50,6 +55,7 @@ function emptyPose(): Pose {
   return {
     bob: 0,
     lean: 0,
+    roll: 0,
     crouch: 0,
     armLeftX: 0,
     armRightX: 0,
@@ -62,6 +68,7 @@ function emptyPose(): Pose {
     headX: 0,
     headY: 0,
     torsoY: 0,
+    strikeElbow: null,
   };
 }
 
@@ -77,37 +84,25 @@ function poseForClip(state: AnimationState): Pose {
 
   switch (state.clip) {
     case "idle": {
-      const breath = Math.sin(phase * TWO_PI);
-      pose.bob = breath * 0.008;
+      const breath = Math.sin(phase);
+      pose.headY = breath * 0.07;
+      pose.torsoY = -breath * 0.032;
       pose.lean = 0.01;
-      pose.armLeftZ = 0.12 + breath * 0.01;
-      pose.armRightZ = -0.12 - breath * 0.01;
+      pose.armLeftZ = 0.055 + breath * 0.01;
+      pose.armRightZ = -0.055 - breath * 0.01;
       break;
     }
-    case "walk": {
-      const amount = clamp(state.speedScale, 0.55, 1.35);
-      pose.legLeftX = swing * 0.52 * amount;
-      pose.legRightX = swingBack * 0.52 * amount;
-      pose.armLeftX = swingBack * 0.4 * amount;
-      pose.armRightX = swing * 0.4 * amount;
-      pose.bob = Math.abs(Math.cos(phase)) * 0.035;
-      pose.lean = 0.04 + state.lean;
-      pose.torsoY = swing * 0.07;
-      pose.headY = -swing * 0.035;
-      break;
-    }
+    case "walk":
     case "run": {
-      const amount = clamp(state.speedScale, 0.7, 1.2);
-      pose.legLeftX = swing * 0.98 * amount;
-      pose.legRightX = swingBack * 0.98 * amount;
-      pose.armLeftX = swingBack * 0.85 * amount;
-      pose.armRightX = swing * 0.85 * amount;
-      pose.armLeftZ = 0.18;
-      pose.armRightZ = -0.18;
-      pose.bob = Math.abs(Math.cos(phase)) * 0.07;
-      pose.lean = 0.1 + state.lean;
-      pose.torsoY = swing * 0.14;
-      pose.headY = -swing * 0.06;
+      const running = state.clip === "run";
+      const amplitude = running ? 0.74 : 0.35;
+      const swing = Math.cos(phase) * clamp(state.speedScale, 0.65, 1.1);
+      pose.armLeftX = -swing * amplitude - (running ? 0.4 : 0.09);
+      pose.armRightX = swing * amplitude - (running ? 0.4 : 0.09);
+      // The rig faces -Z, so forward lean is negative around X.
+      pose.lean = -0.02 - 0.72 * state.lean;
+      pose.torsoY = swing * (running ? 0.16 : 0.1);
+      pose.headY = -pose.torsoY * 0.7;
       break;
     }
     case "jump": {
@@ -174,6 +169,49 @@ function poseForClip(state: AnimationState): Pose {
       pose.crouch = 0.1;
       break;
     }
+    case "punch": {
+      const progress = state.elapsed;
+      const reach =
+        clamp((progress - 0.09) / 0.1, 0, 1) * (1 - clamp((progress - 0.25) / 0.22, 0, 1));
+      pose.armRightX = 0.55 + reach * 1.03;
+      pose.armLeftX = 0.48;
+      pose.armRightZ = -0.22 + reach * 0.15;
+      pose.strikeElbow = 1.35 - reach * 1.3;
+      pose.torsoY = 0.32 - reach * 0.82;
+      pose.lean = 0.03 - reach * 0.23;
+      pose.crouch = 0.08;
+      pose.legLeftX = 0.15;
+      pose.legRightX = -0.3;
+      break;
+    }
+    case "cover": {
+      pose.crouch = 0.34;
+      pose.lean = -0.08;
+      pose.armLeftX = 0.52;
+      pose.armRightX = 0.48;
+      pose.legLeftX = 0.18 + swing * 0.26;
+      pose.legRightX = 0.18 + swingBack * 0.26;
+      pose.headY = 0.32;
+      break;
+    }
+    case "knockdown": {
+      const tumble = clamp(state.elapsed / 0.36, 0, 1);
+      const recover = 1 - clamp((state.elapsed - 1.07) / 0.56, 0, 1);
+      const sprawl = tumble * recover;
+      const side = state.impactSide ?? 1;
+      pose.roll = -side * sprawl * 1.5;
+      pose.lean = sprawl * 0.42;
+      pose.crouch = sprawl * 0.66;
+      pose.armLeftX = -0.4 * sprawl;
+      pose.armRightX = 0.83 * sprawl;
+      pose.armLeftZ = 0.1 + sprawl * 0.92;
+      pose.armRightZ = -0.1 - sprawl * 0.79;
+      pose.legLeftX = 0.51 * sprawl;
+      pose.legRightX = -0.3 * sprawl;
+      pose.legLeftZ = 0.36 * sprawl;
+      pose.legRightZ = -0.27 * sprawl;
+      break;
+    }
   }
   return pose;
 }
@@ -183,6 +221,7 @@ function blendPose(from: Pose, to: Pose, t: number): Pose {
   return {
     bob: lerp(from.bob, to.bob),
     lean: lerp(from.lean, to.lean),
+    roll: lerp(from.roll, to.roll),
     crouch: lerp(from.crouch, to.crouch),
     armLeftX: lerp(from.armLeftX, to.armLeftX),
     armRightX: lerp(from.armRightX, to.armRightX),
@@ -195,344 +234,64 @@ function blendPose(from: Pose, to: Pose, t: number): Pose {
     headX: lerp(from.headX, to.headX),
     headY: lerp(from.headY, to.headY),
     torsoY: lerp(from.torsoY, to.torsoY),
+    strikeElbow: to.strikeElbow,
   };
 }
 
-/**
- * Builds an original low-poly Lisbon local out of primitives: olive bomber
- * jacket over a white shirt, jeans, white trainers and a leather satchel.
- * Arms and legs have elbow and knee joints. No external assets.
- */
+/** One skinned mesh driven by the existing third-person animation poses. */
 export function createPlayerRig(): PlayerRig {
   const group = new THREE.Group();
   group.name = "lisboa-player";
-
-  const materials = {
-    jacket: new THREE.MeshStandardMaterial({ color: "#56603f", roughness: 0.78 }),
-    jacketDark: new THREE.MeshStandardMaterial({ color: "#3f4730", roughness: 0.82 }),
-    shirt: new THREE.MeshStandardMaterial({ color: "#e6e1d6", roughness: 0.85 }),
-    trousers: new THREE.MeshStandardMaterial({ color: "#34465f", roughness: 0.88 }),
-    skin: new THREE.MeshStandardMaterial({ color: "#c88d62", roughness: 0.7 }),
-    hair: new THREE.MeshStandardMaterial({ color: "#2b2019", roughness: 0.9 }),
-    shoes: new THREE.MeshStandardMaterial({ color: "#ece9e2", roughness: 0.55 }),
-    sole: new THREE.MeshStandardMaterial({ color: "#9f9a91", roughness: 0.8 }),
-    satchel: new THREE.MeshStandardMaterial({ color: "#6e4a2c", roughness: 0.7 }),
-    eye: new THREE.MeshStandardMaterial({ color: "#1c1612", roughness: 0.4 }),
-  };
-
-  const geometries: THREE.BufferGeometry[] = [];
-  function geometry<T extends THREE.BufferGeometry>(value: T): T {
-    geometries.push(value);
-    return value;
+  function bone(parent: THREE.Object3D, x: number, y: number, z = 0) {
+    const joint = new THREE.Bone();
+    joint.position.set(x, y, z);
+    parent.add(joint);
+    return joint;
   }
-
-  function mesh(
-    geo: THREE.BufferGeometry,
-    material: THREE.Material,
-    x: number,
-    y: number,
-    z: number,
-  ): THREE.Mesh {
-    const value = new THREE.Mesh(geo, material);
-    value.position.set(x, y, z);
-    value.castShadow = true;
-    value.receiveShadow = true;
-    return value;
-  }
-
-  // Overlap the garment sections at joints so the knees and elbows stay
-  // covered through the swing. Each pair is a radius and local height.
-  function garment(...rings: [number, number][]) {
-    return geometry(
-      new THREE.LatheGeometry(
-        rings.map(([r, y]) => new THREE.Vector2(r, y)),
-        16,
-      ),
-    );
-  }
-  const hips = new THREE.Group();
-  hips.position.y = HIPS_HEIGHT;
-  group.add(hips);
-  const pelvis = mesh(
-    geometry(new THREE.CapsuleGeometry(0.15, 0.12, 4, 10)),
-    materials.trousers,
-    0,
-    0.02,
-    0,
-  );
-  pelvis.rotation.z = Math.PI / 2;
-  pelvis.scale.set(1, 1, 0.75);
-  hips.add(pelvis);
-
-  const torso = new THREE.Group();
-  torso.position.y = 0.08;
-  hips.add(torso);
-
-  // Tapered jacket over the chest, open at the front over the shirt.
-  const chest = mesh(
-    garment(
-      [0, -0.26],
-      [0.18, -0.25],
-      [0.195, -0.2],
-      [0.188, -0.16],
-      [0.197, -0.14],
-      [0.183, -0.09],
-      [0.206, 0.09],
-      [0.222, 0.19],
-      [0.217, 0.24],
-      [0.14, 0.287],
-      [0.07, 0.3],
-    ),
-    materials.jacket,
-    0,
-    0.27,
-    0,
-  );
-  chest.scale.z = 0.72;
-  torso.add(chest);
-  const shoulders = mesh(
-    geometry(new THREE.CapsuleGeometry(0.09, 0.3, 4, 10)),
-    materials.jacket,
-    0,
-    0.5,
-    0,
-  );
-  shoulders.rotation.z = Math.PI / 2;
-  shoulders.scale.z = 0.95;
-  torso.add(shoulders);
-  torso.add(
-    mesh(geometry(new THREE.BoxGeometry(0.1, 0.44, 0.02)), materials.shirt, 0, 0.3, -0.132),
-  );
-  const hem = mesh(
-    geometry(new THREE.CylinderGeometry(0.18, 0.18, 0.06, 12)),
-    materials.jacketDark,
-    0,
-    0.03,
-    0,
-  );
-  hem.scale.z = 0.68;
-  torso.add(hem);
-  const collar = mesh(
-    geometry(new THREE.TorusGeometry(0.085, 0.025, 6, 14)),
-    materials.jacketDark,
-    0,
-    0.585,
-    0.005,
-  );
-  collar.rotation.x = Math.PI / 2;
-  torso.add(collar);
-  torso.add(
-    mesh(geometry(new THREE.CylinderGeometry(0.05, 0.055, 0.1, 10)), materials.skin, 0, 0.61, 0),
-  );
-
-  const head = new THREE.Group();
-  head.position.y = 0.7;
-  torso.add(head);
-  const skull = mesh(geometry(new THREE.SphereGeometry(0.105, 16, 12)), materials.skin, 0, 0.04, 0);
-  skull.scale.set(0.95, 1.15, 1.02);
-  head.add(skull);
-  head.add(
-    mesh(geometry(new THREE.BoxGeometry(0.11, 0.06, 0.08)), materials.skin, 0, -0.04, -0.035),
-  );
-  const hair = mesh(
-    geometry(new THREE.SphereGeometry(0.113, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55)),
-    materials.hair,
-    0,
-    0.06,
-    0.012,
-  );
-  hair.scale.set(0.98, 1.08, 1.06);
-  head.add(hair);
-  head.add(
-    mesh(geometry(new THREE.BoxGeometry(0.02, 0.035, 0.03)), materials.skin, 0, 0.025, -0.108),
-  );
-  for (const side of [-1, 1]) {
-    head.add(
-      mesh(
-        geometry(new THREE.SphereGeometry(0.012, 6, 5)),
-        materials.eye,
-        side * 0.037,
-        0.055,
-        -0.093,
-      ),
-    );
-    head.add(
-      mesh(
-        geometry(new THREE.SphereGeometry(0.022, 6, 5)),
-        materials.skin,
-        side * 0.1,
-        0.04,
-        0.005,
-      ),
-    );
-  }
-
+  const hips = bone(group, 0, HIPS_HEIGHT);
+  const torso = bone(hips, 0, 0.08);
+  const head = bone(torso, 0, 0.665);
   function arm(side: number) {
-    const shoulder = new THREE.Group();
-    shoulder.position.set(side * 0.235, 0.5, 0);
-    torso.add(shoulder);
-    shoulder.add(
-      mesh(geometry(new THREE.CapsuleGeometry(0.076, 0.22, 5, 12)), materials.jacket, 0, -0.14, 0),
-    );
-    const forearm = new THREE.Group();
-    forearm.position.y = -0.29;
-    shoulder.add(forearm);
-    forearm.add(
-      mesh(geometry(new THREE.CapsuleGeometry(0.063, 0.19, 5, 12)), materials.jacket, 0, -0.12, 0),
-    );
-    forearm.add(
-      mesh(
-        geometry(new THREE.CylinderGeometry(0.061, 0.06, 0.04, 8)),
-        materials.jacketDark,
-        0,
-        -0.235,
-        0,
-      ),
-    );
-    const hand = mesh(
-      geometry(new RoundedBoxGeometry(0.072, 0.12, 0.054, 2, 0.025)),
-      materials.skin,
-      0,
-      -0.3,
-      0,
-    );
-    forearm.add(hand);
-    return { shoulder, forearm };
+    const shoulder = bone(torso, side * 0.192, 0.454);
+    return { shoulder, forearm: bone(shoulder, 0, -0.274) };
+  }
+  function leg(side: number) {
+    const thigh = bone(hips, side * 0.091, 0);
+    const shin = bone(thigh, 0, -0.42);
+    return { thigh, shin, foot: bone(shin, 0, -0.41) };
   }
   const left = arm(1);
   const right = arm(-1);
-
-  const satchel = mesh(
-    geometry(new RoundedBoxGeometry(0.24, 0.2, 0.098, 2, 0.022)),
-    materials.satchel,
-    -0.22,
-    0.0,
-    0.06,
-  );
-  satchel.rotation.z = 0.08;
-  satchel.add(
-    mesh(
-      geometry(new RoundedBoxGeometry(0.234, 0.105, 0.024, 2, 0.011)),
-      materials.satchel,
-      0,
-      0.038,
-      0.05,
-    ),
-    mesh(
-      geometry(new RoundedBoxGeometry(0.037, 0.042, 0.012, 1, 0.005)),
-      materials.sole,
-      0,
-      -0.008,
-      0.066,
-    ),
-  );
-  torso.add(satchel);
-  const strap = mesh(
-    geometry(new THREE.BoxGeometry(0.04, 0.62, 0.02)),
-    materials.satchel,
-    0.0,
-    0.27,
-    -0.005,
-  );
-  strap.rotation.z = -0.62;
-  strap.scale.z = 1;
-  torso.add(strap);
-  const strapBack = strap.clone();
-  strapBack.position.z = 0.15;
-  torso.add(strapBack);
-
-  function leg(side: number) {
-    const thigh = new THREE.Group();
-    thigh.position.set(side * 0.1, 0, 0);
-    hips.add(thigh);
-    thigh.add(
-      mesh(
-        garment(
-          [0, -0.27],
-          [0.07, -0.24],
-          [0.084, -0.2],
-          [0.08, -0.16],
-          [0.096, 0.07],
-          [0.102, 0.2],
-          [0, 0.24],
-        ),
-        materials.trousers,
-        0,
-        -0.21,
-        0,
-      ),
-    );
-    const shin = new THREE.Group();
-    shin.position.y = -0.42;
-    thigh.add(shin);
-    shin.add(
-      mesh(
-        garment(
-          [0, -0.19],
-          [0.064, -0.18],
-          [0.072, -0.146],
-          [0.063, -0.12],
-          [0.08, 0.055],
-          [0.074, 0.12],
-          [0.082, 0.175],
-          [0.071, 0.21],
-          [0, 0.244],
-        ),
-        materials.trousers,
-        0,
-        -0.2,
-        0,
-      ),
-    );
-    const foot = mesh(
-      geometry(new RoundedBoxGeometry(0.122, 0.102, 0.26, 2, 0.04)),
-      materials.shoes,
-      0,
-      -0.41,
-      -0.045,
-    );
-    foot.add(
-      mesh(
-        geometry(new RoundedBoxGeometry(0.123, 0.025, 0.27, 1, 0.012)),
-        materials.sole,
-        0,
-        -0.045,
-        0,
-      ),
-    );
-    shin.add(foot);
-    return { thigh, shin, foot };
-  }
-  const leftLegParts = leg(1);
-  const rightLegParts = leg(-1);
-
-  // The model faces -Z so it can use the contract heading directly.
-  group.rotation.y = 0;
-
-  const parts: PlayerRigParts = {
+  const leftLeg = leg(1);
+  const rightLeg = leg(-1);
+  const appearance = createPlayerAppearance(group, {
     hips,
     torso,
     head,
-    leftArm: left.shoulder,
-    rightArm: right.shoulder,
-    leftForearm: left.forearm,
-    rightForearm: right.forearm,
-    leftLeg: leftLegParts.thigh,
-    rightLeg: rightLegParts.thigh,
-    leftShin: leftLegParts.shin,
-    rightShin: rightLegParts.shin,
-    leftFoot: leftLegParts.foot,
-    rightFoot: rightLegParts.foot,
-  };
-
+    arms: [left, right],
+    legs: [leftLeg, rightLeg],
+  });
+  markMoving(group);
   return {
     group,
-    parts,
     height: 1.8,
-    dispose() {
-      for (const geo of geometries) geo.dispose();
-      for (const material of Object.values(materials)) material.dispose();
+    parts: {
+      hips,
+      torso,
+      head,
+      leftArm: left.shoulder,
+      rightArm: right.shoulder,
+      leftForearm: left.forearm,
+      rightForearm: right.forearm,
+      leftLeg: leftLeg.thigh,
+      rightLeg: rightLeg.thigh,
+      leftShin: leftLeg.shin,
+      rightShin: rightLeg.shin,
+      leftFoot: leftLeg.foot,
+      rightFoot: rightLeg.foot,
     },
+    setJacket: appearance.setJacket,
+    dispose: appearance.dispose,
   };
 }
 
@@ -549,9 +308,25 @@ export function applyPlayerPose(rig: PlayerRig, state: AnimationState): void {
   const pose = blendPose(previous, current, clamp(state.blend, 0, 1));
 
   const { parts } = rig;
+  const locomotion = (clip: string) => clip === "walk" || clip === "run";
+  const walking = locomotion(state.clip);
+  const weight = (walking ? state.blend : 0) + (locomotion(state.previous) ? 1 - state.blend : 0);
+  const run =
+    (state.clip === "run" ? state.blend : 0) + (state.previous === "run" ? 1 - state.blend : 0);
+  const stride = state.stride ?? (state.clip === "run" ? 2.35 : 1.45);
+  const gait = sampleGait(state.phase, stride, run);
+  const mix = (a: number, b: number) => a + (b - a) * weight;
+  // Lean from the waist so the hips cannot rotate the planted foot off the ground.
+  parts.torso.rotation.z = -gait.weight * 0.05 * weight;
+  pose.bob = mix(pose.bob, gait.bob);
+  pose.legLeftX = mix(pose.legLeftX, gait.left.hip);
+  pose.legRightX = mix(pose.legRightX, gait.right.hip);
+  pose.legLeftZ *= 1 - weight;
+  pose.legRightZ *= 1 - weight;
   parts.hips.position.y = HIPS_HEIGHT - pose.crouch + pose.bob;
-  parts.hips.rotation.x = pose.lean * 0.35;
-  parts.torso.rotation.x = pose.lean * 0.65;
+  parts.hips.rotation.x = pose.lean * 0.35 * (1 - weight);
+  parts.hips.rotation.z = pose.roll;
+  parts.torso.rotation.x = pose.lean - parts.hips.rotation.x;
   parts.torso.rotation.y = pose.torsoY;
   parts.head.rotation.x = pose.headX - pose.lean * 0.45;
   parts.head.rotation.y = pose.headY;
@@ -573,7 +348,8 @@ export function applyPlayerPose(rig: PlayerRig, state: AnimationState): void {
   if (parts.leftShin) parts.leftShin.rotation.x = -kneeLeft;
   if (parts.rightShin) parts.rightShin.rotation.x = -kneeRight;
   if (parts.leftForearm) parts.leftForearm.rotation.x = 0.22 + Math.max(0, pose.armLeftX) * 0.7;
-  if (parts.rightForearm) parts.rightForearm.rotation.x = 0.22 + Math.max(0, pose.armRightX) * 0.7;
+  if (parts.rightForearm)
+    parts.rightForearm.rotation.x = pose.strikeElbow ?? 0.22 + Math.max(0, pose.armRightX) * 0.7;
 
   const ankleLeft = parts.leftShin ? kneeLeft - pose.legLeftX : 0;
   const ankleRight = parts.rightShin ? kneeRight - pose.legRightX : 0;
@@ -585,4 +361,13 @@ export function applyPlayerPose(rig: PlayerRig, state: AnimationState): void {
     1.2,
     -pose.legRightX * 0.55 + pose.crouch * 1.4 + ankleRight * 0.6,
   );
+
+  if (weight > 0) {
+    if (parts.leftShin) parts.leftShin.rotation.x = mix(-kneeLeft, gait.left.knee);
+    if (parts.rightShin) parts.rightShin.rotation.x = mix(-kneeRight, gait.right.knee);
+    parts.leftFoot.rotation.x = mix(parts.leftFoot.rotation.x, -gait.left.hip - gait.left.knee);
+    parts.rightFoot.rotation.x = mix(parts.rightFoot.rotation.x, -gait.right.hip - gait.right.knee);
+    if (parts.leftForearm) parts.leftForearm.rotation.x += run * 0.81;
+    if (parts.rightForearm) parts.rightForearm.rotation.x += run * 0.81;
+  }
 }

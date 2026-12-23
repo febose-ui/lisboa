@@ -1,111 +1,287 @@
-import type { Scene } from "three";
+import { crowdContacts } from "./lisbon-contact-shadows";
+import { createBelemLife } from "./lisbon-belem-life";
+import { weatherFootfall } from "../game/forecast";
+import { createUmbrellas } from "./lisbon-umbrellas";
+import type { Camera, Scene } from "three";
+import { walkNetwork } from "./lisbon-walk-network";
+import { createTramPassengers } from "./lisbon-passengers";
+import { loadPracaPaving } from "./lisbon-plaza";
+import { createPracaHost, type PracaLifeHost } from "./lisbon-praca";
+import type { PracaHazard } from "./lisbon-praca-life";
+import { createFlock, createFlockMesh, type BirdThreat } from "./lisbon-birds";
+import { createPracaProps, type ParkedCar, type StaticColliderHost } from "./lisbon-praca-props";
+import { vehicleSpec } from "../vehicles/specs";
+import { districtAt } from "../world/districts";
+import { pedestrianDemand } from "./lisbon-rhythm";
+import { createBuskers } from "./lisbon-buskers";
+import { vehicleHitSpeed } from "../game/vehicle-hit";
+import type { VehicleHandle } from "../vehicles";
 import {
   createPedestrianBatch,
   createPedestrianSystem,
   type PedestrianSimulation,
 } from "../ai/peds";
-import type {
-  ChunkId,
-  ChunkStreamer,
-  NavData,
-  TerrainSampler,
-  Vec2,
-  Vec3,
-  WorldChunk,
-} from "../contracts";
+import type { PedestrianObstacle } from "../ai/peds/system";
+import type { ChunkId, ChunkStreamer, GameClock, TerrainSampler, Vec2, Vec3 } from "../contracts";
 
-function inside({ x, z }: Vec2, ring: readonly Vec2[]) {
-  let contained = false;
-  let b = ring.at(-1);
-  if (!b) return false;
-  for (const a of ring) {
-    if (a.z > z !== b.z > z && x < a.x + ((z - a.z) * (b.x - a.x)) / (b.z - a.z)) {
-      contained = !contained;
-    }
-    b = a;
-  }
-  return contained;
-}
-
-function walkNetwork(chunk: WorldChunk, terrain: TerrainSampler): NavData {
-  const points = new Map<string, Vec3>();
-  const links: { from: string; to: string }[] = [];
-  const add = (point: Vec2) => {
-    const { x, z } = point;
-    const id = `${x.toFixed(2)},${z.toFixed(2)}`;
-    if (!points.has(id)) points.set(id, { x, z, y: terrain.getHeightAt(x, z) ?? 0 });
-    return id;
-  };
-  function link(a: Vec2, b: Vec2) {
-    const from = add(a);
-    const to = add(b);
-    if (from !== to) links.push({ from, to });
-  }
-
-  for (const road of chunk.roads) {
-    if (road.layer !== 0 || road.bridge || road.tunnel) continue;
-    if (road.class !== "pedestrian" && road.class !== "path") continue;
-    let previous: Vec2 | undefined;
-    for (const point of road.points) {
-      if (previous) link(previous, point);
-      previous = point;
-    }
-  }
-  const spacing = 8;
-  for (const { footprint, tags } of chunk.landuse) {
-    if (tags.highway !== "pedestrian") continue;
-    const { outer, holes } = footprint;
-    const contains = (point: Vec2) =>
-      inside(point, outer) && !holes.some((ring) => inside(point, ring));
-    const minX = Math.min(...outer.map(({ x }) => x));
-    const maxX = Math.max(...outer.map(({ x }) => x));
-    const minZ = Math.min(...outer.map(({ z }) => z));
-    const maxZ = Math.max(...outer.map(({ z }) => z));
-    for (let x = Math.ceil(minX / spacing) * spacing; x < maxX; x += spacing) {
-      for (let z = Math.ceil(minZ / spacing) * spacing; z < maxZ; z += spacing) {
-        const start = { x, z };
-        if (!contains(start)) continue;
-        for (const [dx, dz] of [
-          [spacing, 0],
-          [0, spacing],
-        ] as const) {
-          const end = { x: x + dx, z: z + dz };
-          if (contains({ x: x + dx / 2, z: z + dz / 2 }) && contains(end)) link(start, end);
-        }
-      }
-    }
-  }
-  return { nodes: Array.from(points, ([id, position]) => ({ id, position })), links };
-}
-
-export function createLisbonCrowd(scene: Scene, streamer: ChunkStreamer, terrain: TerrainSampler) {
+export function createLisbonCrowd(
+  scene: Scene,
+  streamer: ChunkStreamer,
+  terrain: TerrainSampler,
+  clock: GameClock,
+  widths: ReadonlyMap<string, number> = new Map(),
+  square: {
+    physics?: StaticColliderHost;
+    water?: (x: number, z: number) => boolean | undefined;
+    waterLevel?: () => number;
+    /** Fraction of the Praça crowd to simulate. */
+    crowdScale?: number;
+    shadowRange?: () => number;
+  } = {},
+) {
   const crowds = new Map<ChunkId, PedestrianSimulation>();
-  const peoplePerTile = 12;
+  const promenadeExtra = 22;
+  const capacityPerTile = 56;
   const maxTiles = 6;
+  const passengers = createTramPassengers();
+  const reserved = new Map<PedestrianSimulation, number>();
+  let nextPedestrianId = 0;
+  let canCross: ((point: Vec3) => boolean) | undefined;
+  let movingHazards: readonly Vec3[] = [];
+
+  function demand(point: Vec2) {
+    return Math.round(
+      pedestrianDemand(districtAt(point).id, clock.state.timeOfDay) *
+        weatherFootfall(clock.state.weather) *
+        (square.crowdScale ?? 1),
+    );
+  }
+  const buskers = createBuskers(scene, streamer, terrain, clock);
+  const belem = createBelemLife(scene, streamer, terrain, clock, widths, square);
+  // Gulls that follow the player along the whole river front, not only the
+  // Praça: they circle over water near the focus and are recalled when left
+  // behind (R7 C9).
+  let gullFocus: Vec2 = { x: 0, z: 0 };
+  const riverGulls = createFlock({
+    count: 12,
+    soar: 13,
+    seed: 0x7a90,
+    height: (x, z) => Math.max(square.waterLevel?.() ?? 0, terrain.getHeightAt(x, z) ?? 0),
+    spot: (random) => {
+      for (let tries = 0; tries < 14; tries++) {
+        const angle = random() * Math.PI * 2;
+        const reach = 50 + random() * 230;
+        const x = gullFocus.x + Math.sin(angle) * reach;
+        const z = gullFocus.z + Math.cos(angle) * reach;
+        if (square.water?.(x, z)) return { x, z };
+      }
+      return undefined;
+    },
+  });
+  const riverGullMesh = createFlockMesh(scene, "gull", 12);
+  let nextGullRecall = 0;
+  let praca: PracaLifeHost | undefined;
+  let parkedSource: readonly ParkedCar[] = [];
+  let parkedBoxes: PedestrianObstacle[] = [];
+  void loadPracaPaving(new URL(`${import.meta.env.BASE_URL}lisbon/manifest.json`, location.href))
+    .then((plaza) => {
+      if (!plaza) return;
+      const props = createPracaProps(scene, streamer, terrain, { plaza: () => plaza, ...square });
+      praca = createPracaHost(scene, streamer, terrain, plaza, props, () => square.crowdScale ?? 1);
+    })
+    .catch(() => undefined);
+  const capacity = capacityPerTile * maxTiles + 150;
+  const umbrellas = createUmbrellas(capacity);
+  scene.add(umbrellas.object);
   const batch = createPedestrianBatch(
     {
       *agents() {
         for (const crowd of crowds.values()) yield* crowd.agents();
+        if (praca?.life) yield* praca.life.agents();
+        yield* belem.agents();
       },
     },
     {
-      capacity: peoplePerTile * maxTiles,
+      capacity,
       cullDistance: 205,
-      castShadow: true,
       receiveShadow: true,
+      shadowRange: square.shadowRange,
+      holdUmbrella: umbrellas.hold,
     },
   );
   batch.object3D.name = "Lisbon pedestrians";
   scene.add(batch.object3D);
+  const contacts = crowdContacts(batch.object3D);
   let nextRefresh = 0;
+  let nextDemand = 0;
   const empty = new Set<ChunkId>();
   streamer.onUnload(({ id }) => {
+    const crowd = crowds.get(id);
+    if (crowd) reserved.delete(crowd);
     crowds.delete(id);
     empty.delete(id);
   });
   return {
-    update(deltaSeconds: number, focus: Vec3, hazards: readonly Vec3[]) {
+    /** Rebuild pedestrian routes on the first frame at the destination.
+     * Waiting for the regular timer can defer this past the travel fade. */
+    refreshAtLanding() {
+      nextRefresh = 0;
+      nextDemand = 0;
+    },
+    get umbrellaCount() {
+      return umbrellas.object.count;
+    },
+    streetDemand(point: Vec2) {
+      return demand(point) / 20;
+    },
+    *agents() {
+      for (const crowd of crowds.values()) yield* crowd.agents();
+      if (praca?.life) yield* praca.life.agents();
+      yield* belem.agents();
+    },
+    /** River gulls following the player along the Tagus, for QA. */
+    get riverGulls() {
+      return riverGulls.birds.length;
+    },
+    /** Street musicians in Alfama, Baixa, Chiado and Bairro Alto (R7 C9). */
+    buskers,
+    belem,
+    /** The Praça do Comércio square life and birds, for QA. */
+    get praca() {
+      return praca;
+    },
+    *crossers() {
+      for (const crowd of crowds.values()) yield* crowd.crossers();
+    },
+    get passengers() {
+      return passengers.state;
+    },
+    /** Crowd tiles, their population and tiles without a walk network, for QA. */
+    get tiles() {
+      return {
+        active: [...crowds].map(([id, crowd]) => ({ id, population: crowd.population })),
+        empty: [...empty],
+      };
+    },
+    checkVehicleHit(vehicle: VehicleHandle) {
+      const state = vehicle.state;
+      if (Math.abs(state.speedMps) < 4.5) return undefined;
+      for (const crowd of crowds.values()) {
+        for (const { state: person } of crowd.agents()) {
+          if (person.activity === "ride" || person.activity === "stumble") continue;
+          if (
+            vehicleHitSpeed(
+              person.position,
+              state,
+              vehicle.spec.halfExtents,
+              vehicle.spec.rideHeight,
+            ) &&
+            crowd.strike(person.id, state.position)
+          )
+            return { pedestrianId: person.id, position: person.position };
+        }
+      }
+      for (const person of praca?.life?.agents() ?? []) {
+        const { state: walker } = person;
+        if (walker.activity === "stumble") continue;
+        if (
+          vehicleHitSpeed(
+            walker.position,
+            state,
+            vehicle.spec.halfExtents,
+            vehicle.spec.rideHeight,
+          ) &&
+          praca?.life?.strike(walker.id, state.position)
+        )
+          return { pedestrianId: walker.id, position: walker.position };
+      }
+      return undefined;
+    },
+    /** A horn: people near the car get out of its way, the square's crowd too. */
+    honk(position: Vec3) {
+      let startled = 0;
+      for (const crowd of crowds.values()) startled += crowd.reactTo(position, 11);
+      startled += praca?.life?.reactTo(position, 13) ?? 0;
+      return startled;
+    },
+    strike(position: Vec3, heading: number) {
+      let victim: { crowd: PedestrianSimulation; id: string; position: Vec3 } | undefined;
+      let nearest = 1.65;
+      const forwardX = -Math.sin(heading);
+      const forwardZ = -Math.cos(heading);
+      for (const crowd of crowds.values()) {
+        for (const agent of crowd.agents()) {
+          const state = agent.state;
+          if (state.activity === "ride" || state.activity === "stumble") continue;
+          const x = state.position.x - position.x;
+          const z = state.position.z - position.z;
+          const distance = Math.hypot(x, z);
+          if (
+            distance > nearest ||
+            Math.abs(state.position.y - position.y) > 1 ||
+            forwardX * x + forwardZ * z < distance * 0.55
+          )
+            continue;
+          nearest = distance;
+          victim = { crowd, id: state.id, position: state.position };
+        }
+      }
+      let square: { id: string; position: Vec3 } | undefined;
+      for (const { state } of praca?.life?.agents() ?? []) {
+        if (state.activity === "stumble") continue;
+        const x = state.position.x - position.x;
+        const z = state.position.z - position.z;
+        const distance = Math.hypot(x, z);
+        if (
+          distance > nearest ||
+          Math.abs(state.position.y - position.y) > 1 ||
+          forwardX * x + forwardZ * z < distance * 0.55
+        )
+          continue;
+        nearest = distance;
+        square = { id: state.id, position: state.position };
+      }
+      if (square && praca?.life?.strike(square.id, position)) {
+        praca.life.reactTo(square.position, 9);
+        for (const crowd of crowds.values()) crowd.reactTo(square.position, 4.8);
+        return { pedestrianId: square.id, position: square.position };
+      }
+      if (!victim?.crowd.strike(victim.id, position)) return undefined;
+      for (const crowd of crowds.values()) crowd.reactTo(victim.position, 4.8);
+      praca?.life?.reactTo(victim.position, 9);
+      return { pedestrianId: victim.id, position: victim.position };
+    },
+    update(
+      deltaSeconds: number,
+      focus: Vec3,
+      hazards: readonly Vec3[],
+      crossingOpen?: (point: Vec3) => boolean,
+      trams: Parameters<typeof passengers.update>[0] = [],
+      platforms: readonly Vec2[] = [],
+      vehicles: readonly PracaHazard[] = [],
+      walkers: readonly BirdThreat[] = [],
+    ) {
+      praca?.update(
+        deltaSeconds,
+        clock.state.timeOfDay,
+        focus,
+        vehicles,
+        walkers,
+        weatherFootfall(clock.state.weather),
+      );
+      buskers.update(deltaSeconds, focus);
+      belem.update(deltaSeconds, focus, vehicles);
+      gullFocus = focus;
+      riverGulls.update(deltaSeconds);
+      nextGullRecall -= deltaSeconds;
+      if (nextGullRecall <= 0) {
+        nextGullRecall = 1.5;
+        riverGulls.recall(focus, 380);
+      }
+      movingHazards = hazards;
+      canCross = crossingOpen;
       nextRefresh -= deltaSeconds;
+      nextDemand -= deltaSeconds;
       if (nextRefresh <= 0) {
         nextRefresh = 0.6;
         const nearby = Array.from(streamer.loaded.values(), (chunk) => {
@@ -119,29 +295,153 @@ export function createLisbonCrowd(scene: Scene, streamer: ChunkStreamer, terrain
         const keep = new Set<ChunkId>();
         for (const { chunk } of nearby) {
           if (!crowds.has(chunk.id)) {
-            const navData = walkNetwork(chunk, terrain);
+            const { navData, promenade } = walkNetwork(chunk, terrain, widths, square.water);
             if (navData.links.length === 0) {
               empty.add(chunk.id);
               continue;
             }
+            const tag = `${chunk.id}-${nextPedestrianId++}`;
             const crowd = createPedestrianSystem({
               navData,
-              maxPedestrians: peoplePerTile,
-              spawnIdPrefix: chunk.id,
+              maxPedestrians: capacityPerTile,
+              spawnIdPrefix: tag,
+              canCross: (point) =>
+                (canCross?.(point) ?? true) &&
+                !movingHazards.some(
+                  (hazard) =>
+                    Math.abs(hazard.y - point.y) < 1.8 &&
+                    Math.hypot(hazard.x - point.x, hazard.z - point.z) < 8,
+                ),
             });
-            crowd.spawnCrowd(Math.min(peoplePerTile, Math.ceil(navData.nodes.length / 5)));
+            const count = demand({
+              x: (chunk.bounds.minX + chunk.bounds.maxX) / 2,
+              z: (chunk.bounds.minZ + chunk.bounds.maxZ) / 2,
+            });
+            crowd.spawnCrowd(Math.min(count, Math.ceil(navData.nodes.length / 5)));
+            const extra = Math.min(
+              promenadeExtra,
+              Math.floor(promenade.length / 2),
+              Math.round(count * 0.8),
+              capacityPerTile - crowd.population,
+            );
+            for (let i = 0; i < extra; i++) {
+              const index = Math.floor((i * (promenade.length - 1)) / extra);
+              const position = promenade[index]!;
+              const next = Math.max(
+                0,
+                Math.min(promenade.length - 1, index + (i % 2 === 0 ? 4 : -4)),
+              );
+              const target = promenade[next]!;
+              const person = crowd.spawn({
+                id: `${tag}-augusta-${i}`,
+                position,
+                heading: Math.atan2(position.x - target.x, position.z - target.z),
+              });
+              person.setDestination(target);
+            }
+            const { minX, maxX, minZ, maxZ } = chunk.bounds;
+            const staged = new Set<string>();
+            let waiting = 0;
+            for (const platform of platforms) {
+              if (
+                platform.x < minX ||
+                platform.x >= maxX ||
+                platform.z < minZ ||
+                platform.z >= maxZ ||
+                crowd.population >= capacityPerTile
+              )
+                continue;
+              const node = crowd.nav.nearest(platform, 6);
+              if (!node || staged.has(node.id)) continue;
+              staged.add(node.id);
+              crowd.spawnQueue(node.position, 1, {
+                idPrefix: `${tag}-platform-${waiting++}`,
+                radius: 0.3,
+              });
+            }
             crowds.set(chunk.id, crowd);
+            reserved.set(crowd, extra + waiting);
           }
           keep.add(chunk.id);
           if (keep.size === maxTiles) break;
         }
-        for (const id of crowds.keys()) if (!keep.has(id)) crowds.delete(id);
+        for (const [id, crowd] of crowds) {
+          if (keep.has(id)) continue;
+          reserved.delete(crowd);
+          crowds.delete(id);
+        }
+        passengers.update(trams, [...crowds.values()]);
       }
+      if (nextDemand <= 0) {
+        nextDemand = 2.8;
+        for (const [id, crowd] of crowds) {
+          const tile = streamer.loaded.get(id);
+          if (!tile) continue;
+          const { minX, maxX, minZ, maxZ } = tile.bounds;
+          const target = Math.min(
+            capacityPerTile,
+            Math.min(
+              Math.ceil(crowd.nav.nodeCount / 5),
+              demand({ x: (minX + maxX) / 2, z: (minZ + maxZ) / 2 }),
+            ) + (reserved.get(crowd) ?? 0),
+          );
+          if (crowd.population < target) {
+            const nodes = [...crowd.nav.nodes.values()];
+            const serial = nextPedestrianId++;
+            for (let i = 0; i < Math.min(nodes.length, 20); i++) {
+              const { position } = nodes[(serial * 11 + i * 7) % nodes.length]!;
+              if (Math.hypot(position.x - focus.x, position.z - focus.z) < 32) continue;
+              crowd.spawn({ id: `walk-${serial}`, position, heading: serial * 1.38 });
+              break;
+            }
+          } else if (crowd.population > target) {
+            for (const agent of crowd.agents()) {
+              const { id: agentId, activity, position } = agent.state;
+              if (
+                activity !== "idle" ||
+                Math.hypot(position.x - focus.x, position.z - focus.z) < 38
+              )
+                continue;
+              crowd.despawn(agentId);
+              break;
+            }
+          }
+        }
+      }
+      // Every car near the crowd, moving or parked, is a footprint to walk round.
+      const parkedCars = praca?.props?.parked ?? [];
+      if (parkedCars !== parkedSource) {
+        parkedSource = parkedCars;
+        parkedBoxes = parkedCars.map((car) => {
+          const { halfExtents } = vehicleSpec(car.type);
+          return {
+            position: { x: car.x, y: terrain.getHeightAt(car.x, car.z) ?? 0, z: car.z },
+            heading: car.heading,
+            halfLength: halfExtents.z,
+            halfWidth: halfExtents.x,
+          };
+        });
+      }
+      const musicians = [...buskers.obstacles(), ...belem.obstacles];
+      const obstacles =
+        parkedBoxes.length || musicians.length
+          ? [...vehicles, ...parkedBoxes, ...musicians]
+          : vehicles;
       for (const crowd of crowds.values()) {
         crowd.setHazards(hazards);
+        crowd.setObstacles(obstacles);
         crowd.update(deltaSeconds);
       }
-      return batch.update(focus, deltaSeconds);
+    },
+    render(focus: Vec3, deltaSeconds: number, camera: Camera) {
+      praca?.render(focus);
+      riverGullMesh.sync(riverGulls, focus, 380);
+      umbrellas.begin(clock.state.weather.precipitation);
+      const metrics = batch.update(focus, deltaSeconds, camera);
+      contacts.count = metrics.instances;
+      contacts.visible = contacts.count > 0;
+      umbrellas.end();
+      return metrics;
     },
   };
 }

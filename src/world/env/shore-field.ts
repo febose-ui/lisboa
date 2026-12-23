@@ -1,3 +1,4 @@
+import { makeDataTexture, releaseForResize } from "../../rendering/texture-factory";
 import * as THREE from "three";
 import type { BoundsXZ, WorldChunk, Vec2 } from "../../contracts";
 
@@ -73,16 +74,14 @@ export class WaterShoreField {
       maxCells: options.maxCells ?? DEFAULT_MAX_CELLS,
     };
     const data = new Uint8Array(1);
-    this.texture = new THREE.DataTexture(data, 1, 1, THREE.RedFormat, THREE.UnsignedByteType);
-    this.texture.name = "tagus-shore-distance";
-    this.texture.magFilter = THREE.LinearFilter;
-    this.texture.minFilter = THREE.LinearFilter;
-    this.texture.wrapS = THREE.ClampToEdgeWrapping;
-    this.texture.wrapT = THREE.ClampToEdgeWrapping;
-    this.texture.colorSpace = THREE.NoColorSpace;
-    this.texture.flipY = false;
-    this.texture.generateMipmaps = false;
-    this.texture.needsUpdate = true;
+    this.texture = makeDataTexture(
+      { name: "tagus-shore-distance", role: "data", sampling: "linear" },
+      data,
+      1,
+      1,
+      THREE.RedFormat,
+      THREE.UnsignedByteType,
+    );
   }
 
   get stats(): ShoreFieldStats {
@@ -325,10 +324,22 @@ export class WaterShoreField {
     }
   }
 
+  /**
+   * WebGL2 textures use immutable storage, so a resized image must release the
+   * old allocation first; otherwise the upload overflows the previous size.
+   */
+  private setImage(data: Uint8Array, width: number, height: number): void {
+    const previous = this.texture.image as { width?: number; height?: number } | undefined;
+    if (previous && (previous.width !== width || previous.height !== height)) {
+      releaseForResize(this.texture);
+    }
+    this.texture.image = { data, width, height };
+    this.texture.needsUpdate = true;
+  }
+
   private uploadTexture(): void {
     if (this.columns < 1 || this.rows < 1) {
-      this.texture.image = { data: new Uint8Array(1), width: 1, height: 1 };
-      this.texture.needsUpdate = true;
+      this.setImage(new Uint8Array(1), 1, 1);
       return;
     }
     const data = new Uint8Array(this.columns * this.rows);
@@ -339,7 +350,6 @@ export class WaterShoreField {
         Math.min(255, Math.round((this.distances[index] as number) * scale)),
       );
     }
-    this.texture.image = { data, width: this.columns, height: this.rows };
-    this.texture.needsUpdate = true;
+    this.setImage(data, this.columns, this.rows);
   }
 }

@@ -22,6 +22,9 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
 
+import { previewOrigin } from "../local-preview.mjs";
+import { waitForLocalVite } from "../vite-ready.mjs";
+
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const OVERLAY = join(ROOT, "tools/perf/overlay.js");
 const BUDGETS = JSON.parse(readFileSync(join(ROOT, "tools/perf/budgets.json"), "utf8"));
@@ -30,40 +33,38 @@ const VITE_BIN = join(ROOT, "node_modules/vite/bin/vite.js");
 function parseArgs(argv) {
   const options = {
     mode: "preview",
-    port: 4182,
     seconds: 20,
     out: "test-results/perf",
     strict: false,
     skipBuild: false,
     headed: false,
+    gpu: false,
   };
   for (let index = 0; index < argv.length; index++) {
     const arg = argv[index];
     if (arg === "--mode") options.mode = argv[++index] ?? options.mode;
-    else if (arg === "--port") options.port = Number(argv[++index] ?? options.port);
     else if (arg === "--seconds") options.seconds = Number(argv[++index] ?? options.seconds);
     else if (arg === "--out") options.out = argv[++index] ?? options.out;
     else if (arg === "--strict") options.strict = true;
     else if (arg === "--skip-build") options.skipBuild = true;
     else if (arg === "--headed") options.headed = true;
+    else if (arg === "--gpu") options.gpu = true;
     else if (arg === "--help" || arg === "-h") {
       console.log(
-        "Usage: node tools/perf/budget.mjs [--mode preview|dev] [--port 4182]\n" +
-          "       [--seconds 20] [--out test-results/perf] [--skip-build] [--strict] [--headed]",
+        "Usage: node tools/perf/budget.mjs [--mode preview|dev]\n" +
+          "       [--seconds 20] [--out test-results/perf] [--skip-build] [--strict] [--headed] [--gpu]",
       );
       process.exit(0);
     } else throw new Error(`Unknown argument: ${arg}`);
   }
   if (!["preview", "dev"].includes(options.mode)) throw new Error("--mode must be preview or dev");
-  if (!Number.isFinite(options.port) || options.port <= 0)
-    throw new Error("--port must be a number");
   if (!Number.isFinite(options.seconds) || options.seconds < 5)
     throw new Error("--seconds must be at least 5");
   return options;
 }
 
 const options = parseArgs(process.argv.slice(2));
-const origin = `http://127.0.0.1:${options.port}`;
+const origin = previewOrigin();
 
 function run(command, args, spawnOptions = {}) {
   return spawn(command, args, {
@@ -83,13 +84,10 @@ async function build() {
 
 function startServer() {
   if (!existsSync(VITE_BIN)) throw new Error("Vite is not installed; run npm ci");
-  const args =
-    options.mode === "preview"
-      ? [VITE_BIN, "preview", "--host", "127.0.0.1", "--port", String(options.port), "--strictPort"]
-      : [VITE_BIN, "--host", "127.0.0.1", "--port", String(options.port), "--strictPort"];
+  const args = options.mode === "preview" ? [VITE_BIN, "preview"] : [VITE_BIN];
   const child = run(process.execPath, args, {
     detached: platform() !== "win32",
-    stdio: ["ignore", "inherit", "inherit"],
+    stdio: ["ignore", "pipe", "inherit"],
   });
   return child;
 }
@@ -98,19 +96,6 @@ async function stopServer(server) {
   if (!server || server.exitCode !== null || server.pid === undefined) return;
   process.kill(platform() === "win32" ? server.pid : -server.pid, "SIGTERM");
   await Promise.race([once(server, "exit"), delay(5000)]);
-}
-
-async function waitForServer(server) {
-  for (let attempt = 0; attempt < 120 && server.exitCode === null; attempt++) {
-    try {
-      const response = await fetch(origin, { redirect: "manual" });
-      if (response.ok || response.status === 304) return;
-    } catch {
-      // Server is still starting.
-    }
-    await delay(250);
-  }
-  throw new Error(`The ${options.mode} server did not start at ${origin}`);
 }
 
 function git(command) {
@@ -306,10 +291,13 @@ async function main() {
   let browser;
   let failure = null;
   try {
-    await waitForServer(server);
+    await waitForLocalVite(server, origin);
     browser = await chromium.launch({
       headless: !options.headed,
-      args: ["--enable-unsafe-swiftshader"],
+      args:
+        options.gpu && platform() === "darwin"
+          ? ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"]
+          : ["--enable-unsafe-swiftshader"],
     });
     const context = await browser.newContext({
       viewport: { width: 1280, height: 720 },
@@ -329,7 +317,7 @@ async function main() {
     });
 
     const navigationStarted = Date.now();
-    await page.goto(origin, { waitUntil: "load", timeout: 60_000 });
+    await page.goto(`${origin}/?world=fixture`, { waitUntil: "load", timeout: 60_000 });
     const pageReadyMs = await page
       .waitForFunction(
         () => {

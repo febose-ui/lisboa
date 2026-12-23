@@ -1,3 +1,4 @@
+import { makeCanvasTexture } from "../../../rendering/texture-factory";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { GeoArea, TerrainSampler } from "../../../contracts";
@@ -139,12 +140,8 @@ function calcadaTexture(): THREE.CanvasTexture {
     context.fillStyle = random() > 0.5 ? "rgba(255,255,255,0.13)" : "rgba(20,20,20,0.10)";
     context.fillRect(x, y, 1.6, 1.6);
   }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.wrapT = THREE.RepeatWrapping;
+  const texture = makeCanvasTexture({ name: "world-demo-0", role: "color", repeat: true }, canvas);
   texture.repeat.set(34, 17);
-  texture.anisotropy = 8;
   return texture;
 }
 
@@ -170,10 +167,7 @@ function waterTexture(): THREE.CanvasTexture {
     context.quadraticCurveTo(x + width / 2, y + (random() - 0.5) * 4, x + width, y);
     context.stroke();
   }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.wrapT = THREE.RepeatWrapping;
+  const texture = makeCanvasTexture({ name: "world-demo-1", role: "color", repeat: true }, canvas);
   texture.repeat.set(90, 90);
   return texture;
 }

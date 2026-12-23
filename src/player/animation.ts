@@ -1,7 +1,7 @@
-import type { PlayerMotion } from "./controller";
+import type { PlayerAction, PlayerMotion } from "./controller";
 
 export type PlayerAnimationClip =
-  "idle" | "walk" | "run" | "jump" | "fall" | "land" | "climb" | "slide";
+  "idle" | "walk" | "run" | "jump" | "fall" | "land" | "climb" | "slide" | PlayerAction;
 
 export interface AnimationState {
   readonly clip: PlayerAnimationClip;
@@ -10,12 +10,15 @@ export interface AnimationState {
   readonly blend: number;
   /** Normalized locomotion cycle in [0, 1). */
   readonly phase: number;
+  /** Ground covered per full cycle in metres. */
+  readonly stride?: number;
   /** Multiplier for the clip playback rate. */
   readonly speedScale: number;
   /** Forward body lean in radians, positive leans into the movement. */
   readonly lean: number;
   /** Seconds spent in the current clip. */
   readonly elapsed: number;
+  readonly impactSide?: number;
 }
 
 export interface AnimationSnapshot {
@@ -26,6 +29,8 @@ export interface AnimationSnapshot {
   readonly sliding: boolean;
   readonly climbing: boolean;
   readonly landed: boolean;
+  readonly action?: PlayerAction | null;
+  readonly impactSide?: number;
 }
 
 export interface LocomotionAnimatorOptions {
@@ -48,9 +53,12 @@ const CLIP_BLEND: Readonly<Record<PlayerAnimationClip, number>> = {
   land: 0.1,
   climb: 0.14,
   slide: 0.18,
+  punch: 0.07,
+  cover: 0.13,
+  knockdown: 0.035,
 };
 
-const LOOPING = new Set<PlayerAnimationClip>(["idle", "walk", "run", "climb", "slide"]);
+const LOOPING = new Set<PlayerAnimationClip>(["idle", "walk", "run", "climb", "slide", "cover"]);
 
 function clamp(value: number, min: number, max: number): number {
   return value < min ? min : value > max ? max : value;
@@ -81,6 +89,7 @@ export class LocomotionAnimator {
   private elapsedValue = 0;
   private landTimer = 0;
   private smoothingSpeed = 0;
+  private impactSide = 1;
 
   constructor(options: LocomotionAnimatorOptions = {}) {
     this.walkSpeed = options.walkSpeed ?? 2.4;
@@ -97,9 +106,11 @@ export class LocomotionAnimator {
       previous: this.previousValue,
       blend: this.blendValue,
       phase: this.phaseValue,
+      stride: this.clipValue === "run" ? this.runStride : this.walkStride,
       speedScale: this.speedScale(),
       lean: this.leanValue,
       elapsed: this.elapsedValue,
+      impactSide: this.impactSide,
     };
   }
 
@@ -112,11 +123,13 @@ export class LocomotionAnimator {
     this.elapsedValue = 0;
     this.landTimer = 0;
     this.smoothingSpeed = 0;
+    this.impactSide = 1;
   }
 
   update(deltaSeconds: number, motion: AnimationSnapshot): void {
     if (!(deltaSeconds > 0) || !Number.isFinite(deltaSeconds)) return;
     const dt = Math.min(deltaSeconds, 0.1);
+    this.impactSide = motion.impactSide ?? 1;
     this.elapsedValue += dt;
 
     if (motion.landed) this.landTimer = this.landHold;
@@ -140,6 +153,7 @@ export class LocomotionAnimator {
   }
 
   private selectClip(motion: AnimationSnapshot): PlayerAnimationClip {
+    if (motion.action) return motion.action;
     if (motion.climbing) return "climb";
     if (motion.sliding) return "slide";
     if (!motion.grounded) {
@@ -178,6 +192,12 @@ export class LocomotionAnimator {
       case "slide":
         this.phaseValue = wrapPhase(this.phaseValue + dt * (0.8 + speed * 0.18));
         break;
+      case "cover":
+        this.phaseValue = wrapPhase(this.phaseValue + speed * dt * 1.15);
+        break;
+      case "punch":
+      case "knockdown":
+        break;
     }
   }
 
@@ -206,5 +226,7 @@ export function animationSnapshotFromMotion(motion: PlayerMotion): AnimationSnap
     sliding: motion.sliding,
     climbing: motion.climbing,
     landed: motion.landedThisStep,
+    action: motion.action,
+    impactSide: motion.impactSide,
   };
 }

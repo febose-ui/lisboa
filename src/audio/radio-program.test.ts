@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RADIO_STATION, RadioProgram, audibleNote } from "./radio-program";
+import { RADIO_FORMATS, RADIO_STATION, RadioProgram, audibleNote } from "./radio-program";
 
 describe("Rádio Vaga program", () => {
   it("rotates songs, ads and DJ links contiguously", () => {
@@ -59,5 +59,18 @@ describe("Rádio Vaga program", () => {
     expect(clamped.at).toBe(10);
     expect(clamped.duration).toBe(8);
     expect(clamped.gain).toBe(1);
+  });
+
+  it("plays separate synth, acoustic and club arrangements", () => {
+    const [vaga, mirante, linha] = RADIO_FORMATS.map(
+      (format) => new RadioProgram({ format }).segmentsUntil(0, 1)[0]!,
+    );
+    expect(vaga!.notes.some((note) => note.voice === "pad")).toBe(true);
+    expect(mirante!.title).toBe("Janela na Mouraria");
+    expect(mirante!.notes.every((note) => note.voice === "pluck")).toBe(true);
+    const kickInterval = (segment: typeof vaga) =>
+      segment!.notes.filter(({ voice }) => voice === "kick")[1]!.at;
+    expect(kickInterval(linha)).toBeCloseTo(60 / 126);
+    expect(kickInterval(linha)).toBeLessThan(kickInterval(vaga));
   });
 });

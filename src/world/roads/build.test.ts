@@ -1,7 +1,7 @@
 import type { BufferGeometry, Mesh } from "three";
 import { describe, expect, it } from "vitest";
 import { createRoadGraph } from "./graph";
-import { buildRoadMeshes } from "./build";
+import { buildRoadMeshes, createRoadMaterials } from "./build";
 import { createLayerCrossingFixture, createRoadsFixture, roadsFixtureHeight } from "./fixtures";
 import { createFixtureTerrainSampler, createTerrainHeights } from "./terrain";
 import { roadProfile } from "./profile";
@@ -39,6 +39,31 @@ describe("road meshes", () => {
       unchecked.dispose();
     }
   });
+  it("encodes near-road markings on the road ribbon and keeps unmarked lane dividers clear", () => {
+    const { chunk, terrain } = createLayerCrossingFixture();
+    const edge = { ...chunk.roads[0]!, id: "way/8472:0", class: "primary" as const, lanes: 2 };
+    const road = { ...chunk, roads: [edge] };
+    const materials = createRoadMaterials(true);
+    const near = buildRoadMeshes(road, {
+      terrain,
+      materials,
+      noLaneMarkings: new Set(["way/8472"]),
+    });
+    const far = buildRoadMeshes(road, { terrain, materials, markings: false });
+    try {
+      const paint = near.surface.geometry.getAttribute("roadPaint");
+      expect(paint.count).toBe(near.surface.geometry.getAttribute("position").count);
+      expect(paint.getX(0)).toBeCloseTo(roadProfile(edge).width);
+      expect(paint.getY(0)).toBe(0);
+      expect(near.markings).toBeNull();
+      expect(far.surface.geometry.getAttribute("roadPaint").getX(0)).toBe(0);
+    } finally {
+      near.dispose();
+      far.dispose();
+      materials.dispose();
+    }
+  });
+
   it("builds surface, markings, kerbs and the roundabout island", () => {
     const fixture = createRoadsFixture();
     const graph = createRoadGraph(fixture.graphData);
@@ -163,6 +188,23 @@ describe("road meshes", () => {
     expect(heights.at(125, 125, 16)).toBe(16);
   });
 
+  it("reads the home tile's edge, not the raw elevation, past an unloaded seam (R7 C3)", () => {
+    // Only the home tile (z ≥ 0) is loaded; its ground is at 3.6 m. The edge's own
+    // elevation at the seam is 6.8 m, which used to raise a spike in the road.
+    const { terrain } = createLayerCrossingFixture();
+    const heights = createTerrainHeights(
+      { ...terrain, getHeightAt: (_x, z) => (z >= 0 ? 3.6 : undefined) },
+      { minX: -250, maxX: 0, minZ: 0, maxZ: 250 },
+    );
+    expect(heights.at(-75, -1.4, 6.8)).toBe(3.6);
+    expect(heights.at(-75, 2, 6.8)).toBe(3.6);
+    const unbounded = createTerrainHeights({
+      ...terrain,
+      getHeightAt: (_x, z) => (z >= 0 ? 3.6 : undefined),
+    });
+    expect(unbounded.at(-75, -1.4, 6.8)).toBe(6.8);
+  });
+
   it("still infers junctions when only chunk roads are supplied", () => {
     const fixture = createRoadsFixture();
     const result = buildRoadMeshes(fixture.chunk, { terrain: fixture.terrain });
@@ -175,4 +217,41 @@ describe("road meshes", () => {
       result.dispose();
     }
   });
+});
+
+it.each([1, -1])("faces the stone risers downhill for travel direction %i", (direction) => {
+  const { chunk } = createRoadsFixture();
+  const edge = {
+    ...chunk.roads[0]!,
+    class: "path" as const,
+    bridge: false,
+    tunnel: false,
+    layer: 0,
+    name: "Escadinhas de São Miguel",
+    points: [0, 6].map((x) => ({ x, y: (x * direction) / 4, z: 0 })),
+  };
+  const roads = buildRoadMeshes(
+    { ...chunk, roads: [edge] },
+    {
+      terrain: createFixtureTerrainSampler((x) => (x * direction) / 4),
+      markings: false,
+    },
+  );
+  try {
+    const normals = roads.surface.geometry.getAttribute("normal");
+    let risers = 0,
+      treads = 0;
+    for (let i = 0; i < normals.count; i += 3) {
+      if (Math.abs(normals.getX(i)) > 0.99) {
+        expect(normals.getX(i)).toBeCloseTo(-direction);
+        risers++;
+      }
+      if (normals.getY(i) > 0.99) treads++;
+    }
+    expect(risers).toBe(20);
+    expect(treads).toBe(20);
+    expect(roads.metrics.drawCalls).toBe(1);
+  } finally {
+    roads.dispose();
+  }
 });

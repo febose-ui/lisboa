@@ -1,0 +1,1056 @@
+{
+  "version": 3,
+  "browser": "159.0.8154.6",
+  "origin": "http://127.0.0.1:5291",
+  "preset": "high",
+  "size": {
+    "width": 1920,
+    "height": 1080
+  },
+  "metricMs": 5000,
+  "settleMs": 3000,
+  "views": [
+    {
+      "name": "praca-overview",
+      "kind": "scene",
+      "x": -11,
+      "z": 34,
+      "heading": 0.135,
+      "hour": 15,
+      "weather": "clear",
+      "eye": [38, 8.5, 108],
+      "look": [-10, 4.2, 5]
+    },
+    {
+      "name": "rua-augusta-day",
+      "kind": "scene",
+      "x": -107,
+      "z": -352,
+      "heading": -0.6,
+      "hour": 15,
+      "weather": "clear",
+      "eye": [-107, 1.85, -352],
+      "look": [-100, 2.45, -341]
+    },
+    {
+      "name": "alfama-lane",
+      "kind": "scene",
+      "x": 446,
+      "z": -403,
+      "heading": 1.27,
+      "hour": 15,
+      "weather": "clear",
+      "eye": [446, 1.8, -403],
+      "look": [457, 2.45, -414]
+    },
+    {
+      "name": "alfama-trees",
+      "kind": "scene",
+      "x": 465.4,
+      "z": -410,
+      "heading": 1.3,
+      "hour": 15,
+      "weather": "clear",
+      "eye": [465.4, 1.75, -410],
+      "look": [465.4, 3.3, -420.3]
+    },
+    {
+      "name": "graca-skyline",
+      "kind": "scene",
+      "x": 600,
+      "z": -610,
+      "heading": -2.4,
+      "hour": 17.5,
+      "weather": "clear",
+      "eye": [610, 24, -640],
+      "look": [180, 18, -300]
+    },
+    {
+      "name": "tagus-sunset",
+      "kind": "scene",
+      "x": -760,
+      "z": 300,
+      "heading": 0.2,
+      "hour": 19.75,
+      "weather": "clear",
+      "eye": [-710, 5.5, 315],
+      "look": [-930, 0.2, 520]
+    },
+    {
+      "name": "night-river",
+      "kind": "scene",
+      "x": -760,
+      "z": 300,
+      "heading": 0.2,
+      "hour": 23,
+      "weather": "clear",
+      "eye": [-710, 5.5, 315],
+      "look": [-930, 0.2, 520]
+    },
+    {
+      "name": "bridge-sunset",
+      "kind": "scene",
+      "x": -3070,
+      "z": 940,
+      "heading": -0.5,
+      "hour": 19.75,
+      "weather": "clear",
+      "eye": [-3070, 4, 1260],
+      "look": [-3850, 55, 1470]
+    },
+    {
+      "name": "tree-close",
+      "kind": "scene",
+      "x": 466.6,
+      "z": -425.1,
+      "heading": 1.3,
+      "hour": 14,
+      "weather": "clear",
+      "eye": [466.6, 1.65, -425.1],
+      "look": [466.6, 3.8, -428.1]
+    }
+  ],
+  "rows": [
+    {
+      "name": "praca-overview",
+      "target": "canvas",
+      "camera": {
+        "from": [38, 9.742000031471253, 108],
+        "to": [-10, 6.999999952316284, 5]
+      },
+      "fps": 60.0023530334523,
+      "frames": 306,
+      "elapsedMs": 5099.799999999999,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 355,
+      "triangles": 1483367,
+      "jsHeapMB": 149.73,
+      "rendererMemory": {
+        "geometries": 217,
+        "textures": 64
+      },
+      "rendererPrograms": 151,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 12105,
+        "calls": 326,
+        "triangles": 1313964,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 304,
+          "triangles": 1313942
+        },
+        "post": {
+          "calls": 22,
+          "triangles": 22
+        }
+      },
+      "profile": {
+        "textureMB": 117.69763946533203,
+        "cpuMs": {
+          "simulation": 0.09999999403953552,
+          "streaming": 0,
+          "animation": 1.5,
+          "submit": 8.599999994039536
+        },
+        "gpu": {
+          "status": "ready",
+          "frames": 96,
+          "totalFrames": 24,
+          "passes": {
+            "opaque": 6.779332645833333,
+            "reflection": 1.443763802083333,
+            "shadow0": 1.563493385416667,
+            "shadow1": 0.49835745833333345,
+            "transparent": 3.8329391458333344,
+            "ao": 4.809042885416665,
+            "bloom": 5.229753885416665,
+            "aa": 5.426396291666667,
+            "grade": 5.328926197916668,
+            "sharpen": 5.444627604166668,
+            "shadow3": 0.11798996875000001,
+            "shadow2": 0.29189090625
+          },
+          "totalMs": 16.611845083333332
+        }
+      },
+      "wetness": 0,
+      "quality": "high",
+      "expectedQuality": "high",
+      "renderScale": "0.60",
+      "buffer": [1152, 648],
+      "chunks": 74,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15,
+      "mode": "on-foot",
+      "position": {
+        "x": -11,
+        "y": 2.769999980926514,
+        "z": 34
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "rua-augusta-day",
+      "target": "canvas",
+      "camera": {
+        "from": [-107, 11.647999572753905, -352],
+        "to": [-100, 11.951999855041503, -341]
+      },
+      "fps": 60.00158944607808,
+      "frames": 302,
+      "elapsedMs": 5033.199999999997,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 276,
+      "triangles": 845118,
+      "jsHeapMB": 149.73,
+      "rendererMemory": {
+        "geometries": 317,
+        "textures": 65
+      },
+      "rendererPrograms": 155,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 29219,
+        "calls": 313,
+        "triangles": 992124,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 291,
+          "triangles": 992102
+        },
+        "post": {
+          "calls": 22,
+          "triangles": 22
+        }
+      },
+      "profile": {
+        "textureMB": 139.0309715270996,
+        "cpuMs": {
+          "simulation": 0.10000002384185791,
+          "streaming": 0.09999999403953552,
+          "animation": 1.2999999821186066,
+          "submit": 6.9000000059604645
+        },
+        "gpu": {
+          "status": "ready",
+          "frames": 96,
+          "totalFrames": 24,
+          "passes": {
+            "opaque": 5.579670093750003,
+            "reflection": 1.1774161770833331,
+            "shadow0": 1.7117187708333332,
+            "shadow1": 0.8052749166666668,
+            "transparent": 2.987761583333333,
+            "ao": 5.293481666666666,
+            "bloom": 5.622535114583335,
+            "aa": 5.632350156249999,
+            "grade": 5.419997729166667,
+            "sharpen": 5.559572000000002,
+            "shadow2": 0.41957625000000004,
+            "shadow3": 0.19779419791666664
+          },
+          "totalMs": 16.374824125
+        }
+      },
+      "wetness": 0,
+      "quality": "high",
+      "expectedQuality": "high",
+      "renderScale": "0.60",
+      "buffer": [1152, 648],
+      "chunks": 83,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15,
+      "mode": "on-foot",
+      "position": {
+        "x": -107,
+        "y": 9.797999572753906,
+        "z": -352
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "alfama-lane",
+      "target": "canvas",
+      "camera": {
+        "from": [446, 62.529998779296875, -403],
+        "to": [457, 62.92999877929688, -414]
+      },
+      "fps": 60.00117649365672,
+      "frames": 306,
+      "elapsedMs": 5099.9000000000015,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 246,
+      "triangles": 717782,
+      "jsHeapMB": 149.73,
+      "rendererMemory": {
+        "geometries": 358,
+        "textures": 66
+      },
+      "rendererPrograms": 151,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 44633,
+        "calls": 245,
+        "triangles": 723605,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 223,
+          "triangles": 723583
+        },
+        "post": {
+          "calls": 22,
+          "triangles": 22
+        }
+      },
+      "profile": {
+        "textureMB": 139.3643035888672,
+        "cpuMs": {
+          "simulation": 0,
+          "streaming": 0.09999999403953552,
+          "animation": 0.9000000059604645,
+          "submit": 4.0999999940395355
+        },
+        "gpu": {
+          "status": "ready",
+          "frames": 96,
+          "totalFrames": 24,
+          "passes": {
+            "opaque": 6.173949625,
+            "reflection": 1.3031215208333333,
+            "shadow0": 1.7746527187499999,
+            "shadow1": 0.8228234999999998,
+            "ao": 5.072354947916666,
+            "bloom": 5.3951019791666655,
+            "aa": 6.202517739583329,
+            "grade": 5.863264760416666,
+            "sharpen": 5.902082854166667,
+            "shadow3": 0.15412579166666668,
+            "shadow2": 0.4276695729166667
+          },
+          "totalMs": 13.681351875000002
+        }
+      },
+      "wetness": 0,
+      "quality": "high",
+      "expectedQuality": "high",
+      "renderScale": "0.60",
+      "buffer": [1152, 648],
+      "chunks": 84,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15,
+      "mode": "on-foot",
+      "position": {
+        "x": 446,
+        "y": 60.72999877929688,
+        "z": -403
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "alfama-trees",
+      "target": "canvas",
+      "camera": {
+        "from": [465.4, 60.26800003051758, -410],
+        "to": [465.4, 63.18699829101563, -420.3]
+      },
+      "fps": 60.00352961938941,
+      "frames": 306,
+      "elapsedMs": 5099.699999999997,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 244,
+      "triangles": 763895,
+      "jsHeapMB": 149.73,
+      "rendererMemory": {
+        "geometries": 364,
+        "textures": 66
+      },
+      "rendererPrograms": 151,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 58408,
+        "calls": 227,
+        "triangles": 697835,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 205,
+          "triangles": 697813
+        },
+        "post": {
+          "calls": 22,
+          "triangles": 22
+        }
+      },
+      "profile": {
+        "textureMB": 139.3643035888672,
+        "cpuMs": {
+          "simulation": 0.19999998807907104,
+          "streaming": 0.09999999403953552,
+          "animation": 0.9000000059604645,
+          "submit": 5.5999999940395355
+        },
+        "gpu": {
+          "status": "ready",
+          "frames": 96,
+          "totalFrames": 24,
+          "passes": {
+            "opaque": 5.104483802083333,
+            "reflection": 1.1108185208333334,
+            "shadow0": 1.4749912291666663,
+            "shadow1": 0.6240262916666666,
+            "transparent": 3.215849718750001,
+            "ao": 5.260567604166666,
+            "bloom": 5.554018666666668,
+            "aa": 5.665569322916667,
+            "grade": 5.426767750000003,
+            "sharpen": 5.630933093750001,
+            "shadow2": 0.3449226041666666,
+            "shadow3": 0.13231632291666665
+          },
+          "totalMs": 15.585456125
+        }
+      },
+      "wetness": 0,
+      "quality": "high",
+      "expectedQuality": "high",
+      "renderScale": "0.60",
+      "buffer": [1152, 648],
+      "chunks": 84,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 15,
+      "mode": "on-foot",
+      "position": {
+        "x": 462.10056424878024,
+        "y": 59.6996217216409,
+        "z": -414.53469190740884
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "graca-skyline",
+      "target": "canvas",
+      "camera": {
+        "from": [610, 76.81999969482422, -640],
+        "to": [180, 42.1200008392334, -300]
+      },
+      "fps": 60.00312719881165,
+      "frames": 307,
+      "elapsedMs": 5116.4000000000015,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 345,
+      "triangles": 852799,
+      "jsHeapMB": 149.73,
+      "rendererMemory": {
+        "geometries": 369,
+        "textures": 67
+      },
+      "rendererPrograms": 151,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 73063,
+        "calls": 340,
+        "triangles": 846485,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 318,
+          "triangles": 846463
+        },
+        "post": {
+          "calls": 22,
+          "triangles": 22
+        }
+      },
+      "profile": {
+        "textureMB": 139.65592575073242,
+        "cpuMs": {
+          "simulation": 0.09999999403953552,
+          "streaming": 0,
+          "animation": 0.7000000178813934,
+          "submit": 9.5
+        },
+        "gpu": {
+          "status": "ready",
+          "frames": 96,
+          "totalFrames": 24,
+          "passes": {
+            "opaque": 6.025302854166669,
+            "reflection": 1.4564348125000002,
+            "shadow0": 1.6644413541666667,
+            "shadow1": 0.7172267395833335,
+            "transparent": 3.588165729166667,
+            "ao": 4.3497794375000005,
+            "bloom": 4.6344630625,
+            "aa": 4.734081999999999,
+            "grade": 4.58607065625,
+            "sharpen": 4.6202798750000005,
+            "shadow2": 0.33254459375,
+            "shadow3": 0.11816271875000002
+          },
+          "totalMs": 15.467535833333335
+        }
+      },
+      "wetness": 0,
+      "quality": "high",
+      "expectedQuality": "high",
+      "renderScale": "0.60",
+      "buffer": [1152, 648],
+      "chunks": 77,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 17.5,
+      "mode": "on-foot",
+      "position": {
+        "x": 600,
+        "y": 47.369998931884766,
+        "z": -610
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "tagus-sunset",
+      "target": "canvas",
+      "camera": {
+        "from": [-710, 4.649999976158142, 315],
+        "to": [-930, 0.2, 520]
+      },
+      "fps": 60.00157381177215,
+      "frames": 305,
+      "elapsedMs": 5083.199999999997,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 153,
+      "triangles": 178837,
+      "jsHeapMB": 149.73,
+      "rendererMemory": {
+        "geometries": 337,
+        "textures": 70
+      },
+      "rendererPrograms": 153,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 89728,
+        "calls": 153,
+        "triangles": 180258,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 131,
+          "triangles": 180236
+        },
+        "post": {
+          "calls": 22,
+          "triangles": 22
+        }
+      },
+      "profile": {
+        "textureMB": 141.6973991394043,
+        "cpuMs": {
+          "simulation": 0.19999998807907104,
+          "streaming": 0,
+          "animation": 0.6000000238418579,
+          "submit": 2.899999976158142
+        },
+        "gpu": {
+          "status": "ready",
+          "frames": 96,
+          "totalFrames": 24,
+          "passes": {
+            "opaque": 4.096360177083331,
+            "reflection": 0.7284569166666666,
+            "shadow0": 1.0268498749999997,
+            "shadow1": 0.4326134895833333,
+            "ao": 4.9286449166666655,
+            "bloom": 6.917734749999998,
+            "aa": 7.179884979166666,
+            "grade": 6.926827562500002,
+            "sharpen": 7.072331031250001,
+            "shadow2": 0.19679371874999996,
+            "shadow3": 0.09459543749999999
+          },
+          "totalMs": 18.766211125
+        }
+      },
+      "wetness": 0,
+      "quality": "high",
+      "expectedQuality": "high",
+      "renderScale": "0.60",
+      "buffer": [1152, 648],
+      "chunks": 82,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 19.75,
+      "mode": "on-foot",
+      "position": {
+        "x": -767.0446112024988,
+        "y": 1,
+        "z": 261.9692955338607
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "night-river",
+      "target": "canvas",
+      "camera": {
+        "from": [-710, 4.649999976158142, 315],
+        "to": [-930, 0.2, 520]
+      },
+      "fps": 60.00275422478402,
+      "frames": 305,
+      "elapsedMs": 5083.100000000006,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 153,
+      "triangles": 179739,
+      "jsHeapMB": 149.73,
+      "rendererMemory": {
+        "geometries": 337,
+        "textures": 70
+      },
+      "rendererPrograms": 153,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 103102,
+        "calls": 156,
+        "triangles": 185863,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 134,
+          "triangles": 185841
+        },
+        "post": {
+          "calls": 22,
+          "triangles": 22
+        }
+      },
+      "profile": {
+        "textureMB": 141.6973991394043,
+        "cpuMs": {
+          "simulation": 0,
+          "streaming": 0,
+          "animation": 0.30000001192092896,
+          "submit": 1.699999988079071
+        },
+        "gpu": {
+          "status": "ready",
+          "frames": 96,
+          "totalFrames": 24,
+          "passes": {
+            "opaque": 4.379772427083332,
+            "reflection": 0.959718270833333,
+            "shadow0": 1.307762041666667,
+            "shadow2": 0.24763964583333334,
+            "ao": 5.020415343750001,
+            "bloom": 7.172893625000001,
+            "aa": 8.787729885416667,
+            "grade": 8.516453041666663,
+            "sharpen": 8.746413114583335,
+            "shadow1": 0.5179633020833334,
+            "shadow3": 0.12194177083333334
+          },
+          "totalMs": 17.31773558333333
+        }
+      },
+      "wetness": 0,
+      "quality": "high",
+      "expectedQuality": "high",
+      "renderScale": "0.60",
+      "buffer": [1152, 648],
+      "chunks": 82,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 23,
+      "mode": "on-foot",
+      "position": {
+        "x": -767.0446112024988,
+        "y": 1,
+        "z": 261.9692955338607
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "bridge-sunset",
+      "target": "canvas",
+      "camera": {
+        "from": [-3070, 4, 1260],
+        "to": [-3850, 55, 1470]
+      },
+      "fps": 60.00197374913648,
+      "frames": 304,
+      "elapsedMs": 5066.5,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 147,
+      "triangles": 421459,
+      "jsHeapMB": 149.73,
+      "rendererMemory": {
+        "geometries": 201,
+        "textures": 67
+      },
+      "rendererPrograms": 149,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 119265,
+        "calls": 147,
+        "triangles": 430866,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 125,
+          "triangles": 430844
+        },
+        "post": {
+          "calls": 22,
+          "triangles": 22
+        }
+      },
+      "profile": {
+        "textureMB": 139.44759368896484,
+        "cpuMs": {
+          "simulation": 0.10000002384185791,
+          "streaming": 0,
+          "animation": 0.3999999761581421,
+          "submit": 1.600000023841858
+        },
+        "gpu": {
+          "status": "ready",
+          "frames": 96,
+          "totalFrames": 24,
+          "passes": {
+            "opaque": 5.21734834375,
+            "reflection": 1.388923052083333,
+            "shadow0": 1.7620971250000002,
+            "shadow2": 0.21984191666666666,
+            "ao": 5.024025958333334,
+            "bloom": 6.4809939375,
+            "aa": 6.767493875,
+            "grade": 6.419290718750002,
+            "sharpen": 6.532777260416668,
+            "shadow1": 0.4424216041666666,
+            "shadow3": 0.11399560416666665
+          },
+          "totalMs": 19.395287625
+        }
+      },
+      "wetness": 0,
+      "quality": "high",
+      "expectedQuality": "high",
+      "renderScale": "0.60",
+      "buffer": [1152, 648],
+      "chunks": 81,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 19.75,
+      "mode": "on-foot",
+      "position": {
+        "x": -3070,
+        "y": 4.28000020980835,
+        "z": 940
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    },
+    {
+      "name": "tree-close",
+      "target": "canvas",
+      "camera": {
+        "from": [466.6, 61.92279876708984, -425.1],
+        "to": [466.6, 64.42079986572266, -428.1]
+      },
+      "fps": 60.00197374913648,
+      "frames": 304,
+      "elapsedMs": 5066.5,
+      "frameTimeMs": {
+        "p50": 16.7,
+        "over33": 0,
+        "over50": 0,
+        "average": 16.67,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8
+      },
+      "draws": 112,
+      "triangles": 478832,
+      "jsHeapMB": 149.73,
+      "rendererMemory": {
+        "geometries": 128,
+        "textures": 67
+      },
+      "rendererPrograms": 151,
+      "texturePolicyIssues": [],
+      "rendererFrame": {
+        "frame": 134248,
+        "calls": 115,
+        "triangles": 492530,
+        "points": 0,
+        "lines": 0
+      },
+      "passes": {
+        "scene": {
+          "calls": 93,
+          "triangles": 492508
+        },
+        "post": {
+          "calls": 22,
+          "triangles": 22
+        }
+      },
+      "profile": {
+        "textureMB": 139.44759368896484,
+        "cpuMs": {
+          "simulation": 0.09999999403953552,
+          "streaming": 0,
+          "animation": 0.4000000059604645,
+          "submit": 1.199999988079071
+        },
+        "gpu": {
+          "status": "ready",
+          "frames": 96,
+          "totalFrames": 24,
+          "passes": {
+            "opaque": 4.1080744791666675,
+            "shadow0": 1.0258115312499998,
+            "shadow2": 0.1919755520833333,
+            "ao": 5.522849812499999,
+            "bloom": 6.989150510416664,
+            "aa": 7.5096761874999975,
+            "grade": 7.428568906249996,
+            "sharpen": 7.636152208333333,
+            "shadow1": 0.3850818125,
+            "shadow3": 0.09248085416666667
+          },
+          "totalMs": 19.25898041666667
+        }
+      },
+      "wetness": 0,
+      "quality": "high",
+      "expectedQuality": "high",
+      "renderScale": "0.60",
+      "buffer": [1152, 648],
+      "chunks": 68,
+      "weather": "clear",
+      "front": "clear",
+      "hour": 14,
+      "mode": "on-foot",
+      "position": {
+        "x": 466.6,
+        "y": 60.27279876708984,
+        "z": -425.1
+      },
+      "car": {
+        "id": "prototype-car",
+        "type": "hatchback",
+        "integrity": 1,
+        "x": -8.3,
+        "y": 3.3,
+        "z": 33.02,
+        "speed": 0.01,
+        "contacts": 4,
+        "colour": 2579029,
+        "sedan": false,
+        "onDeck": 0
+      },
+      "softwareRendering": false,
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
+    }
+  ],
+  "errors": [],
+  "warnings": []
+}

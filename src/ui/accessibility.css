@@ -1,0 +1,62 @@
+/* R16.1 accessibility presentation. Settings write data attributes and
+   custom properties on :root (src/game/display.ts). */
+:root {
+  --caption-scale: 1;
+  --caption-backdrop: 0.92;
+}
+
+:root #game[data-screen="play"] .sound-caption:not([hidden]) {
+  font-size: calc(1rem * var(--caption-scale));
+  background: rgb(8 24 29 / calc(var(--caption-backdrop) * 100%));
+}
+
+/* Wanted indicator colour per colour-vision palette (src/ui/colour-vision.ts). */
+:root[data-colour-vision="deuteranopia"],
+:root[data-colour-vision="protanopia"] {
+  --wanted-colour: #56b4e9;
+}
+:root[data-colour-vision="tritanopia"] {
+  --wanted-colour: #ee3377;
+}
+:root .pursuit-stars {
+  color: var(--wanted-colour, #badeff);
+}
+
+/* High-contrast HUD: opaque black plates, white text and a white rule.
+   Also applied when the platform asks for more contrast. */
+:root[data-high-contrast="true"]
+  #game
+  :is(
+    .hud,
+    .location,
+    .hud-secondary,
+    .controls,
+    .mission-current,
+    .pursuit-stars,
+    .drive-speed,
+    .drive-notice,
+    .sound-caption,
+    .outcome-card
+  ) {
+  background: #000 !important;
+  color: #fff !important;
+  border: 2px solid #fff !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+  backdrop-filter: none !important;
+}
+:root[data-high-contrast="true"] #game .drive-radar {
+  border: 3px solid #fff;
+  box-shadow: 0 0 0 3px #000;
+}
+:root[data-high-contrast="true"] #game :is(button, input, select):focus-visible {
+  outline: 3px solid #fff !important;
+  outline-offset: 2px;
+}
+
+@media (forced-colors: active) {
+  #game :is(.hud, .location, .pursuit-stars, .drive-speed, .drive-notice, .sound-caption) {
+    border: 2px solid CanvasText;
+    forced-color-adjust: auto;
+  }
+}

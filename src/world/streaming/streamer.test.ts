@@ -63,6 +63,15 @@ function streamerWith(
 }
 
 describe("ChunkStreamer", () => {
+  it("reconciles quality distances without requiring a moving focus", async () => {
+    const streamer = streamerWith(instrumented().loader);
+    await streamer.update({ x: 625, z: 625 });
+    await streamer.setDistances({ viewDistance: 100, unloadDistance: 180, lod0Distance: 70 });
+    expect(streamer.loaded.size).toBe(1);
+    await streamer.setDistances({ viewDistance: 450, unloadDistance: 700, lod0Distance: 300 });
+    expect(streamer.loaded.size).toBe(9);
+    streamer.dispose();
+  });
   it("loads only nearby tiles, nearest first, within the concurrency cap", async () => {
     const probe = instrumented();
     const streamer = streamerWith(probe.loader);
@@ -115,6 +124,46 @@ describe("ChunkStreamer", () => {
     expect(streamer.loaded.get("2,2")!.lod).toBe(1);
     expect(unloaded).toContain("2,2");
     expect(probe.requests.filter((request) => request.id === "2,2")).toHaveLength(2);
+  });
+
+  it("keeps the existing mesh when focus moves back and forth along a LOD boundary", async () => {
+    const probe = instrumented();
+    const streamer = streamerWith(probe.loader, { lod0Distance: 100, lodHysteresis: 20 });
+    for (const x of [710, 738, 722, 740]) await streamer.update({ x, z: 625 });
+    expect(streamer.loaded.get("2,2")?.lod).toBe(0);
+    await streamer.update({ x: 750, z: 625 });
+    expect(streamer.loaded.get("2,2")?.lod).toBe(1);
+    await streamer.update({ x: 716, z: 625 });
+    expect(streamer.loaded.get("2,2")?.lod).toBe(1);
+    await streamer.update({ x: 700, z: 625 });
+    expect(streamer.loaded.get("2,2")?.lod).toBe(0);
+    expect(probe.requests.filter(({ id }) => id === "2,2").map(({ lod }) => lod)).toEqual([
+      0, 1, 0,
+    ]);
+  });
+
+  it("publishes a tile only when its installation slot completes", async () => {
+    let release!: () => void;
+    let reached!: () => void;
+    const arrived = new Promise<void>((resolve) => {
+      reached = resolve;
+    });
+    const slot = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const streamer = streamerWith(baseLoader, {
+      viewDistance: 100,
+      beforeInstall() {
+        reached();
+        return slot;
+      },
+    });
+    const updating = streamer.update({ x: 625, z: 625 });
+    await arrived;
+    expect(streamer.loaded.size).toBe(0);
+    release();
+    await updating;
+    expect(streamer.loaded.get("2,2")?.lod).toBe(0);
   });
 
   it("caps concurrent requests at the configured value", async () => {
