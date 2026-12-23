@@ -245,6 +245,7 @@ export class TagusEnvironment {
     mesh.matrixAutoUpdate = false;
     mesh.updateMatrix();
     mesh.userData.water = built.stats;
+    if (this.options.software) mesh.renderOrder = 3;
     this.waterGroup.add(mesh);
     this.waterMeshes.set(chunk.id, mesh);
     return built.stats;
@@ -336,7 +337,8 @@ export class TagusEnvironment {
     this.updateWeatherSystems(resolved, palette, clock.elapsedSeconds, camera.position);
 
     if (this.options.renderer) {
-      this.options.renderer.toneMappingExposure = palette.exposure;
+      this.options.renderer.toneMappingExposure =
+        palette.exposure * (this.options.software ? 1.04 : 1);
     }
 
     let triangles = 0;

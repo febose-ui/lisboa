@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { NOISE_GLSL, SKY_GRADIENT_GLSL } from "./sky-glsl";
+import { NOISE_GLSL, SKY_GRADIENT_GLSL, SKY_GRADIENT_SOFTWARE_GLSL } from "./sky-glsl";
 
 /**
  * Atmospheric sky dome for Lisbon.
@@ -173,6 +173,16 @@ const SKY_VERTEX = /* glsl */ `
   }
 `;
 
+const SKY_VERTEX_SOFTWARE = /* glsl */ `
+  varying vec3 vSkyDirection;
+  void main() {
+    vSkyDirection = position;
+    vec4 clip = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    clip.z = clip.w;
+    gl_Position = clip;
+  }
+`;
+
 const SKY_FRAGMENT = /* glsl */ `
   ${SKY_GRADIENT_GLSL}
   ${NOISE_GLSL}
@@ -268,7 +278,7 @@ const SKY_FRAGMENT = /* glsl */ `
 `;
 
 const SKY_FRAGMENT_SOFTWARE = /* glsl */ `
-  ${SKY_GRADIENT_GLSL}
+  ${SKY_GRADIENT_SOFTWARE_GLSL}
 
   uniform vec3 uSkyZenith;
   uniform vec3 uSkyHorizon;
@@ -297,9 +307,9 @@ const SKY_FRAGMENT_SOFTWARE = /* glsl */ `
     colour = mix(colour, uSkyGround, 1.0 - smoothstep(-0.13, -0.01, direction.y));
     colour *= mix(vec3(1.0), vec3(0.56, 0.85, 1.14), uDaylight * smoothstep(0.0, 0.29, direction.y) * (1.0 - uFogAmount));
     float disc = smoothstep(0.99986, 0.99994, mu);
-    float bloom = pow(mu, 900.0) * 0.35 + pow(mu, 90.0) * 0.08;
+    float bloom = smoothstep(0.96, 0.99998, mu) * 0.16;
     colour += uSunColor * (disc + bloom) * uSunIntensity * 1.15;
-    float haze = exp(-max(direction.y, 0.0) * 11.0);
+    float haze = 1.0 - smoothstep(0.0, 0.25, max(direction.y, 0.0));
     colour = mix(colour, uSkyHorizon, haze * (0.2 + uFogAmount * 0.55));
     gl_FragColor = vec4(colour, 1.0);
     #include <tonemapping_fragment>
@@ -370,11 +380,11 @@ export function createSkyDome(options: SkyDomeOptions = {}): SkyDome {
   const material = new THREE.ShaderMaterial({
     name: "lisboa-sky",
     uniforms,
-    vertexShader: SKY_VERTEX,
+    vertexShader: software ? SKY_VERTEX_SOFTWARE : SKY_VERTEX,
     fragmentShader: software ? SKY_FRAGMENT_SOFTWARE : SKY_FRAGMENT,
     side: THREE.BackSide,
     depthWrite: false,
-    depthTest: false,
+    depthTest: software,
     fog: false,
     toneMapped: true,
   });
@@ -382,7 +392,7 @@ export function createSkyDome(options: SkyDomeOptions = {}): SkyDome {
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = "lisboa-sky";
   mesh.frustumCulled = false;
-  mesh.renderOrder = -1000;
+  mesh.renderOrder = software ? 1000 : -1000;
   mesh.matrixAutoUpdate = false;
   mesh.updateMatrix();
   mesh.userData.sky = true;

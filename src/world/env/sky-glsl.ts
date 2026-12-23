@@ -22,6 +22,25 @@ vec3 lisboaSkyGradient(
 }
 `;
 
+/** Software fragment path: the same gradient bands and warm sun without transcendental powers. */
+export const SKY_GRADIENT_SOFTWARE_GLSL = /* glsl */ `
+vec3 lisboaSkyGradient(
+  vec3 direction,
+  vec3 sunDirection,
+  vec3 zenith,
+  vec3 horizon,
+  vec3 sunTint,
+  float glow
+) {
+  float height = clamp(direction.y, 0.0, 1.0);
+  vec3 colour = mix(horizon, zenith, sqrt(height));
+  colour = mix(colour, horizon, (1.0 - min(height * 4.5, 1.0)) * 0.38);
+  float mu = max(dot(direction, sunDirection), 0.0);
+  colour += sunTint * (smoothstep(0.65, 1.0, mu) * 0.2 + smoothstep(0.96, 1.0, mu) * 0.42) * glow;
+  return colour;
+}
+`;
+
 /** Small deterministic value noise used by clouds and water chop. */
 export const NOISE_GLSL = /* glsl */ `
 float lisboaHash12(vec2 point) {

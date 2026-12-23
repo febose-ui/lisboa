@@ -2,6 +2,7 @@ import { createSignalControl } from "./lisbon-signal-control";
 import { createBuildingMassingMaterial } from "../world/buildings";
 import { createFrontages, type Front } from "./lisbon-frontages";
 import {
+  Color,
   DoubleSide,
   Group,
   HemisphereLight,
@@ -38,32 +39,39 @@ import type { TileGeometry } from "./tile-build";
 import { loadCutStreets } from "./lisbon-cut-streets";
 import { createTileBuilder } from "./tile-builder";
 import { createTileTurns } from "./tile-turns";
+import { enableSoftwareVertexLighting } from "../world/env/software-lighting";
+import {
+  createSoftwareSurfaceMaterial,
+  installSoftwareShaderChunks,
+  setSoftwareSurfaceLight,
+  setSoftwareVerticalLight,
+  softenSoftwareMaterials,
+} from "./software-materials";
 
 function createSoftwareBuildingMaterial() {
   const material = new MeshLambertMaterial({ vertexColors: true });
   material.name = "lisbon:painted-masonry-software";
-  return material;
+  return enableSoftwareVertexLighting(material);
 }
 
-/** Swaps the road street shader for flat vertex-coloured Lambert on software renderers. */
+/** Road surfaces are flat: software multiplies their vertex colours by the up-facing irradiance. */
 function softenRoadMaterials(roads: RoadMeshes) {
   for (const child of roads.group.children) {
     if (!(child instanceof Mesh) || Array.isArray(child.material)) continue;
     const source = child.material;
     const name = source.name;
-    let replacement: MeshLambertMaterial | undefined;
-    if (name === "road-surface") replacement = new MeshLambertMaterial({ vertexColors: true });
+    let replacement: ReturnType<typeof createSoftwareSurfaceMaterial> | undefined;
+    if (name === "road-surface")
+      replacement = createSoftwareSurfaceMaterial({ vertexColors: true }, new Color(0xffffff));
     else if (name === "road-markings")
-      replacement = new MeshLambertMaterial({
-        color: 0xf2efe2,
-        polygonOffset: true,
-        polygonOffsetFactor: -1,
-        polygonOffsetUnits: -1,
-      });
+      replacement = createSoftwareSurfaceMaterial(
+        { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 },
+        new Color(0xf2efe2),
+      );
     else if (name === "road-kerbs")
-      replacement = new MeshLambertMaterial({ color: 0x9c988f, side: DoubleSide });
+      replacement = createSoftwareSurfaceMaterial({ side: DoubleSide }, new Color(0x9c988f));
     else if (name === "roundabout-islands")
-      replacement = new MeshLambertMaterial({ color: 0x43583b });
+      replacement = createSoftwareSurfaceMaterial({}, new Color(0x43583b));
     if (!replacement) continue;
     replacement.name = `${name}-software`;
     child.material = replacement;
@@ -158,6 +166,21 @@ export async function createStreamedScene(
   }
   // Software rasterizers never pay for a shadow map, even if something enabled it earlier.
   if (software) renderer.shadowMap.enabled = false;
+  if (software && real) {
+    const beforeSceneRender = scene.onBeforeRender;
+    scene.onBeforeRender = (activeRenderer, activeScene, activeCamera) => {
+      beforeSceneRender.call(
+        scene,
+        activeRenderer,
+        activeScene,
+        activeCamera,
+        undefined as never,
+        undefined as never,
+        undefined as never,
+      );
+      softenSoftwareMaterials(scene);
+    };
+  }
   const hardwareShadows = !software && renderer.shadowMap.enabled;
   const streamer = createChunkStreamer({
     manifest,
@@ -181,6 +204,7 @@ export async function createStreamedScene(
     ...(streamingBudget(real, hardwareShadows) ?? {}),
   });
   if (real) installStreamHaze(hardwareShadows ? HARDWARE_HAZE : SOFTWARE_HAZE);
+  if (software) installSoftwareShaderChunks();
   const terrain = createTerrainSampler(streamer.loaded);
   const details = real
     ? createLisbonDetails(scene, terrain, streamer, !!streetInventory)
@@ -203,7 +227,13 @@ export async function createStreamedScene(
   const buildingStyle = real && !software ? createLisbonBuildingMaterial() : undefined;
   const night = buildingStyle?.night ?? { value: 0 };
   // Night fill: moonlit sky above, warm sodium bounce from lamps and windows below.
-  const streetGlow = real ? new HemisphereLight("#4a5c86", "#d98a4c", 0) : undefined;
+  const streetSky = new Color("#4a5c86");
+  const streetGround = new Color("#d98a4c");
+  const glowTint = new Color();
+  const softwareRoadLight = new Color();
+  const softwareVerticalLight = new Color();
+  const streetGlow =
+    real && !software ? new HemisphereLight(streetSky, streetGround, 0) : undefined;
   if (streetGlow) {
     streetGlow.name = "lisbon-street-glow";
     scene.add(streetGlow);
@@ -293,7 +323,12 @@ export async function createStreamedScene(
       sampleStep: near ? 5 : 10,
       beyond: cutStreets?.(chunk.id),
     });
-    if (software) softenRoadMaterials(roads);
+    if (software) {
+      softenRoadMaterials(roads);
+      roads.group.traverse((part) => {
+        if (part instanceof Mesh) part.renderOrder = -1;
+      });
+    }
     return roads;
   }
 
@@ -334,6 +369,7 @@ export async function createStreamedScene(
       groundMaterial,
       !real,
     );
+    if (software) ground.renderOrder = 4;
 
     const roads = chunk.roads.length ? buildRoads(chunk) : undefined;
     const group = new Group();
@@ -361,6 +397,7 @@ export async function createStreamedScene(
         true,
       );
       mesh.visible = buildings.stats.triangles > 0;
+      if (software) mesh.renderOrder = -2;
       group.add(mesh);
       buildingCount += buildings.stats.accepted;
       pitchedRoofCount += buildings.stats.pitchedRoofs;
@@ -509,8 +546,52 @@ export async function createStreamedScene(
       if (id) settleRoads(id);
       if (buildingStyle) updateFronts?.(focus, revision, tiles);
       night.value = Math.max(0, 1 - daylight) ** 2;
-      if (streetGlow) {
-        streetGlow.intensity = 1.1 * Math.max(0, 1 - daylight) ** 0.85 + 0.75 * sunset;
+      const glow = 1.1 * Math.max(0, 1 - daylight) ** 0.85 + 0.75 * sunset;
+      if (streetGlow) streetGlow.intensity = glow;
+      if (software && environment && glow > 0.001) {
+        const hemi = environment.hemisphere;
+        const base = Math.max(0, hemi.intensity);
+        const total = base + glow;
+        const mix = glow / total;
+        const keep = base / total;
+        hemi.color.multiplyScalar(keep).add(glowTint.copy(streetSky).multiplyScalar(mix));
+        hemi.groundColor.multiplyScalar(keep).add(glowTint.copy(streetGround).multiplyScalar(mix));
+        hemi.intensity = total;
+      }
+      if (software && environment) {
+        const sunUp =
+          Math.max(0, environment.state.sunDirection.y) * environment.sunLight.intensity;
+        softwareRoadLight
+          .copy(environment.sunLight.color)
+          .multiplyScalar(sunUp)
+          .add(
+            glowTint
+              .copy(environment.hemisphere.color)
+              .multiplyScalar(environment.hemisphere.intensity),
+          )
+          .add(
+            glowTint.copy(environment.ambient.color).multiplyScalar(environment.ambient.intensity),
+          )
+          .multiplyScalar(1 / Math.PI);
+        setSoftwareSurfaceLight(softwareRoadLight);
+        const direction = environment.state.sunDirection;
+        const sunDotVertical = Math.hypot(direction.x, direction.z) / Math.PI;
+        softwareVerticalLight
+          .copy(environment.ambient.color)
+          .multiplyScalar(environment.ambient.intensity)
+          .add(
+            glowTint
+              .copy(environment.hemisphere.color)
+              .add(environment.hemisphere.groundColor)
+              .multiplyScalar(environment.hemisphere.intensity * 0.5),
+          )
+          .add(
+            glowTint
+              .copy(environment.sunLight.color)
+              .multiplyScalar(environment.sunLight.intensity * sunDotVertical),
+          )
+          .multiplyScalar(1 / Math.PI);
+        setSoftwareVerticalLight(softwareVerticalLight);
       }
       return night.value;
     },

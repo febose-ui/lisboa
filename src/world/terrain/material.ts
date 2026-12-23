@@ -1,4 +1,5 @@
 import { streetUniforms, STREET_SURFACES } from "../street-surfaces";
+import { enableSoftwareVertexLighting } from "../env/software-lighting";
 import * as THREE from "three";
 
 export interface TerrainSplatPalette {
@@ -227,19 +228,19 @@ const SPLAT_ROUGHNESS = `
   float roughnessFactor = clamp(terrainRoughness + uTerrainGrain * 0.04, 0.0, 1.0);
 `;
 
-const SOFTWARE_SPLAT_FRAGMENT_HEAD = `
-varying vec4 vTerrainSplat;
-varying vec3 vTerrainWorld;
-uniform sampler2D uTerrainDetail;
+const SOFTWARE_SPLAT_VERTEX_HEAD = `
+attribute vec4 aSplat;
 uniform vec3 uTerrainAsphalt;
 uniform vec3 uTerrainCalcada;
 uniform vec3 uTerrainGrass;
 uniform vec3 uTerrainForest;
 uniform vec3 uTerrainDirt;
+varying vec3 terrainAlbedo;
+varying vec3 vTerrainWorld;
 `;
 
-const SOFTWARE_SPLAT_ALBEDO = `
-  vec4 terrainWeights = max(vTerrainSplat, vec4(0.0));
+const SOFTWARE_SPLAT_VERTEX_MAIN = `
+  vec4 terrainWeights = max(aSplat, vec4(0.0));
   float terrainDirt = clamp(1.0 - dot(terrainWeights, vec4(1.0)), 0.0, 1.0);
   float terrainTotal = max(
     terrainWeights.x + terrainWeights.y + terrainWeights.z + terrainWeights.w + terrainDirt,
@@ -247,13 +248,23 @@ const SOFTWARE_SPLAT_ALBEDO = `
   );
   terrainWeights /= terrainTotal;
   terrainDirt /= terrainTotal;
-  float terrainDetail = texture2D(uTerrainDetail, vTerrainWorld.xz * 0.19).r;
-  vec3 terrainAlbedo =
+  terrainAlbedo =
     uTerrainAsphalt * terrainWeights.x +
     uTerrainCalcada * terrainWeights.y +
     uTerrainGrass * terrainWeights.z +
     uTerrainForest * terrainWeights.w +
     uTerrainDirt * terrainDirt;
+  vTerrainWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
+`;
+
+const SOFTWARE_SPLAT_FRAGMENT_HEAD = `
+varying vec3 terrainAlbedo;
+varying vec3 vTerrainWorld;
+uniform sampler2D uTerrainDetail;
+`;
+
+const SOFTWARE_SPLAT_ALBEDO = `
+  float terrainDetail = texture2D(uTerrainDetail, vTerrainWorld.xz * 0.19).r;
   diffuseColor.rgb = terrainAlbedo * (0.82 + 0.36 * terrainDetail);
 `;
 
@@ -310,16 +321,19 @@ export function createTerrainSplatMaterial(
     shader.uniforms.uTerrainForest = { value: colors.forest };
     shader.uniforms.uTerrainDirt = { value: colors.dirt };
 
-    shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", `#include <common>${SPLAT_VERTEX_HEAD}`)
-      .replace("#include <begin_vertex>", `#include <begin_vertex>${SPLAT_VERTEX_MAIN}`);
-
     if (software) {
+      shader.vertexShader = shader.vertexShader
+        .replace("#include <common>", `#include <common>${SOFTWARE_SPLAT_VERTEX_HEAD}`)
+        .replace("#include <begin_vertex>", `#include <begin_vertex>${SOFTWARE_SPLAT_VERTEX_MAIN}`);
       shader.fragmentShader = shader.fragmentShader
         .replace("#include <common>", `#include <common>${SOFTWARE_SPLAT_FRAGMENT_HEAD}`)
         .replace("#include <color_fragment>", `#include <color_fragment>${SOFTWARE_SPLAT_ALBEDO}`);
       return;
     }
+
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", `#include <common>${SPLAT_VERTEX_HEAD}`)
+      .replace("#include <begin_vertex>", `#include <begin_vertex>${SPLAT_VERTEX_MAIN}`);
 
     Object.assign(shader.uniforms, streetUniforms());
     shader.uniforms.uPraca = { value: options.pracaPaving ? 1 : 0 };
@@ -338,6 +352,7 @@ export function createTerrainSplatMaterial(
   material.customProgramCacheKey = () =>
     software ? "lisboa-terrain-splat-software-v1" : "lisboa-terrain-splat-v4";
   material.userData.terrainSplat = { detailTexture, ownsTexture };
+  if (software) enableSoftwareVertexLighting(material);
   return material;
 }
 
