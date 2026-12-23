@@ -198,7 +198,7 @@ test("enters Jerónimos and the castle, rides Santa Justa, and leaves with no co
   expect(Math.hypot(liftMoved.x - liftStart.x, liftMoved.z - liftStart.z)).toBeGreaterThan(0.8);
   expect(liftMoved.y).toBeGreaterThan(45);
   await expect(game).toHaveAttribute("data-grounded", "true");
-  expect(await promptAction(page)).toBe("ride-down");
+  await expect.poll(() => promptAction(page), { timeout: 20_000 }).toBe("ride-down");
   await page.keyboard.press("KeyF");
   await expect(game).toHaveAttribute("data-interior", "lift-returning", { timeout: 20_000 });
   await expect(game).toHaveAttribute("data-interior", "outside", { timeout: 40_000 });

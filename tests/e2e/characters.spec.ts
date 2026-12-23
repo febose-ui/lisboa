@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { bootGame, watchErrors } from "./support/game";
+import { bootGame, settleAttribute, watchErrors } from "./support/game";
 
 const hasCity = existsSync(new URL("../../public/lisbon/manifest.json", import.meta.url));
 
@@ -25,7 +25,33 @@ async function dismissOnboarding(page: Page): Promise<void> {
   }
 }
 
+async function tapTab(page: Page): Promise<void> {
+  // Sending down and up in one task keeps the tap under the wheel-hold
+  // threshold even when slow frames delay separate Playwright key events.
+  await page.evaluate(() => {
+    const down = new KeyboardEvent("keydown", {
+      code: "Tab",
+      key: "Tab",
+      bubbles: true,
+      cancelable: true,
+    });
+    const up = new KeyboardEvent("keyup", {
+      code: "Tab",
+      key: "Tab",
+      bubbles: true,
+      cancelable: true,
+    });
+    window.dispatchEvent(down);
+    window.dispatchEvent(up);
+  });
+}
+
+async function blur(page: Page): Promise<void> {
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+}
+
 async function snapshot(page: Page): Promise<CharacterSnapshot> {
+  await settleAttribute(page, "characterStates", { frames: 2, ms: 300 });
   return page.evaluate(() => {
     const raw = document.querySelector<HTMLElement>("#game")?.dataset.characterStates;
     return JSON.parse(raw ?? "{}") as CharacterSnapshot;
@@ -58,7 +84,7 @@ test("switches characters with Tab, keeps each position and resumes the car", as
   expect(Math.hypot(ruiStart.x - ameliaStart.x, ruiStart.z - ameliaStart.z)).toBeGreaterThan(1);
 
   // A quick Tab tap cycles to the next character.
-  await page.keyboard.press("Tab");
+  await tapTab(page);
   await expect(page.locator("#game")).toHaveAttribute("data-character", "amelia");
   await expect(hud).toContainText("Amélia");
   await expect(page.locator("#game")).toHaveAttribute("data-mode", "on-foot");
@@ -83,7 +109,7 @@ test("switches characters with Tab, keeps each position and resumes the car", as
   await expect(hud).toContainText("Inês");
 
   // Tapping Tab from Inês wraps back to Rui at his own position.
-  await page.keyboard.press("Tab");
+  await tapTab(page);
   await expect(page.locator("#game")).toHaveAttribute("data-character", "rui");
   const back = await snapshot(page);
   expect(stateOf(back, "rui").x).toBeCloseTo(ruiStart.x, 1);
@@ -95,8 +121,14 @@ test("switches characters with Tab, keeps each position and resumes the car", as
   await page.keyboard.down("KeyW");
   await page.waitForTimeout(500);
   await page.keyboard.up("KeyW");
+  await blur(page);
+  const beforeBrake = Number(await page.locator("#game").getAttribute("data-frame"));
   await page.keyboard.down("Space");
-  await page.waitForTimeout(400);
+  await page.waitForFunction(
+    (frame) => Number(document.querySelector<HTMLElement>("#game")?.dataset.frame ?? 0) > frame + 2,
+    beforeBrake,
+    { timeout: 10_000 },
+  );
   await page.keyboard.up("Space");
   await page.waitForTimeout(150);
   const driving = await snapshot(page);
@@ -104,7 +136,7 @@ test("switches characters with Tab, keeps each position and resumes the car", as
   expect(ruiDriving.inVehicle).toBe(true);
   expect(ruiDriving.vehicleId).toBe("prototype-car");
 
-  await page.keyboard.press("Tab");
+  await tapTab(page);
   await expect(page.locator("#game")).toHaveAttribute("data-character", "amelia");
   await expect(page.locator("#game")).toHaveAttribute("data-mode", "on-foot");
   const parked = await snapshot(page);
@@ -113,9 +145,9 @@ test("switches characters with Tab, keeps each position and resumes the car", as
   expect(stateOf(parked, "rui").z).toBeCloseTo(ruiDriving.z, 1);
 
   // Amélia -> Inês -> Rui; Rui is back behind the wheel.
-  await page.keyboard.press("Tab");
+  await tapTab(page);
   await expect(page.locator("#game")).toHaveAttribute("data-character", "ines");
-  await page.keyboard.press("Tab");
+  await tapTab(page);
   await expect(page.locator("#game")).toHaveAttribute("data-character", "rui");
   await expect(page.locator("#game")).toHaveAttribute("data-mode", "vehicle");
   const resumed = await snapshot(page);
@@ -144,7 +176,7 @@ test("real Lisbon: switches characters, keeps the car and saves/loads them", asy
   const start = await snapshot(page);
   const ruiStart = stateOf(start, "rui");
 
-  await page.keyboard.press("Tab");
+  await tapTab(page);
   await expect(page.locator("#game")).toHaveAttribute("data-character", "amelia");
   await expect(page.locator("#character-hud")).toContainText("Amélia");
   const switched = await snapshot(page);
@@ -167,7 +199,7 @@ test("real Lisbon: switches characters, keeps the car and saves/loads them", asy
   expect(savedCharacters.characters).toHaveLength(3);
 
   // Switch away and load: Amélia is active again at her saved spot.
-  await page.keyboard.press("Tab");
+  await tapTab(page);
   await expect(page.locator("#game")).toHaveAttribute("data-character", "ines");
   await page.locator("#mission-load").click();
   await expect(page.locator("#game")).toHaveAttribute("data-character", "amelia");
@@ -179,9 +211,9 @@ test("real Lisbon: switches characters, keeps the car and saves/loads them", asy
   await page.locator("#mission-panel summary").click();
 
   // Switch back to Rui, take the car, drive and switch away while driving.
-  await page.keyboard.press("Tab");
+  await tapTab(page);
   await expect(page.locator("#game")).toHaveAttribute("data-character", "ines");
-  await page.keyboard.press("Tab");
+  await tapTab(page);
   await expect(page.locator("#game")).toHaveAttribute("data-character", "rui");
   await page.keyboard.press("KeyE");
   await expect(page.locator("#game")).toHaveAttribute("data-mode", "vehicle", { timeout: 15_000 });
@@ -192,6 +224,7 @@ test("real Lisbon: switches characters, keeps the car and saves/loads them", asy
     { timeout: 20_000 },
   );
   await page.keyboard.up("KeyW");
+  await blur(page);
   await page.keyboard.down("Space");
   await page.waitForFunction(
     () =>
@@ -204,7 +237,7 @@ test("real Lisbon: switches characters, keeps the car and saves/loads them", asy
   expect(driving.inVehicle).toBe(true);
   expect(driving.vehicleId).toBe("prototype-car");
 
-  await page.keyboard.press("Tab");
+  await tapTab(page);
   await expect(page.locator("#game")).toHaveAttribute("data-character", "amelia");
   await expect(page.locator("#game")).toHaveAttribute("data-mode", "on-foot");
   const parked = stateOf(await snapshot(page), "rui");
@@ -212,9 +245,9 @@ test("real Lisbon: switches characters, keeps the car and saves/loads them", asy
   expect(parked.x).toBeCloseTo(driving.x, 1);
   expect(parked.z).toBeCloseTo(driving.z, 1);
 
-  await page.keyboard.press("Tab");
+  await tapTab(page);
   await expect(page.locator("#game")).toHaveAttribute("data-character", "ines");
-  await page.keyboard.press("Tab");
+  await tapTab(page);
   await expect(page.locator("#game")).toHaveAttribute("data-character", "rui");
   await expect(page.locator("#game")).toHaveAttribute("data-mode", "vehicle", { timeout: 15_000 });
   const resumed = stateOf(await snapshot(page), "rui");

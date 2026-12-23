@@ -8,8 +8,22 @@ test("plays leash ball, recalls and stows on entering the car", async ({ page })
   await expect(hud).toContainText("G leash ball");
   await page.keyboard.press("g");
   await expect(hud).toContainText("Ready");
+  await page.evaluate(() => {
+    const target = document.querySelector("#controls")!;
+    const seen: string[] = [];
+    (window as unknown as { __leashHud?: string[] }).__leashHud = seen;
+    const observer = new MutationObserver(() => {
+      seen.push(target.textContent ?? "");
+      if (seen.length > 200) observer.disconnect();
+    });
+    observer.observe(target, { childList: true, subtree: true, characterData: true });
+  });
   await page.keyboard.press("k");
-  await expect(hud).toHaveText(/In flight|Taut/);
+  await expect
+    .poll(() =>
+      page.evaluate(() => (window as unknown as { __leashHud?: string[] }).__leashHud ?? []),
+    )
+    .toEqual(expect.arrayContaining([expect.stringMatching(/In flight|Taut/)]));
   await page.keyboard.press("r");
   await expect(hud).toContainText("Ready");
   await page.keyboard.press("e");

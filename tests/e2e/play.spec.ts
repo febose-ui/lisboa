@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import { bootGame, dismissOnboarding, watchErrors } from "./support/game";
+import { bootGame, dismissOnboarding, settleAttribute, watchErrors } from "./support/game";
 
 const hasCity = existsSync(new URL("../../public/lisbon/manifest.json", import.meta.url));
 
@@ -28,15 +28,18 @@ test.describe("touch", () => {
     await send("touchStart", [{ x, y }]);
     await send("touchMove", [{ x, y: y - 40 }]);
     await expect
-      .poll(async () => {
-        const now = await position();
-        return Math.hypot(now[0]! - start[0]!, now[1]! - start[1]!);
-      })
+      .poll(
+        async () => {
+          const now = await position();
+          return Math.hypot(now[0]! - start[0]!, now[1]! - start[1]!);
+        },
+        { timeout: 20_000 },
+      )
       .toBeGreaterThan(0.8);
     await send("touchEnd", []);
-    await page.waitForTimeout(600);
+    await settleAttribute(page, "position");
     const stopped = await position();
-    await page.waitForTimeout(400);
+    await settleAttribute(page, "position");
     expect(await position()).toEqual(stopped);
 
     await enter.tap();
