@@ -120,6 +120,39 @@ handle and graph for inspection.
 Tests: `npx vitest run src/ui` covers routing, one-way handling, curved shape
 preservation, determinism, localization parity/formatting and fixture integrity.
 
+## Shell UI: onboarding, pause menu, loading and localization
+
+The game shell (`index.html`, `src/style.css`, `src/ui/hud.ts` and one wiring block in
+`src/main.ts`) mounts the first-run and pause UI around the W13 overlay:
+
+- `src/ui/preferences.ts` persists the locale, graphics quality, time of day, weather,
+  onboarding dismissal and map settings under `lisboa:*` keys. `SAVE_KEYS` lists the
+  progress keys cleared by **Reset save** (`lisboa-gameplay-v1`, `lisboa:miradouros`).
+  The default locale follows the browser (`pt*` → `pt-PT`, otherwise `en`); an explicit
+  choice in Settings is remembered.
+- `src/ui/i18n.ts` applies the static `data-i18n` / `data-i18n-aria` / `data-i18n-title`
+  attributes and localizes dynamic text written by the game loop and the audio, mission
+  and road-map stubs. Leaf elements whose `textContent` is compared every frame keep
+  their raw English `textContent` for that comparison while the rendered DOM shows the
+  translated text; `innerText` is the displayed locale.
+- `src/ui/onboarding.ts` shows the skippable first-run card (walking, driving, missions,
+  map/travel, radio, leash ball, pause). It dismisses on **Got it**, **Skip**, Escape or
+  the first key/pointer input outside the card, remembers the dismissal, and can be
+  reopened from the pause menu's **How to play**.
+- `src/ui/menu.ts` is the keyboard-accessible pause menu: resume, settings (language,
+  graphics quality, time of day, weather, sound/radio, map settings), controls reference,
+  credits (OSM ODbL, Copernicus GLO-30, original assets plus manifest sources), how to
+  play and a two-step reset save. Escape backs out of a subview or closes the menu; Tab
+  is trapped inside the dialog; focus returns to the previous element on close.
+- `src/ui/loading.ts` drives the loading screen: status text, tile progress from the
+  streamer diagnostics, an indeterminate bar before the first tile, and an error state
+  with **Try again** and a **Play the fixture world** fallback link when city data or a
+  module is missing.
+- `src/ui/hud.ts` initializes localization, keeps toolbar tooltips in sync, and toggles
+  the clean view with a localized label. The HUD adds a pause button, a labelled wanted
+  pill, an objective label, a styled radio now-playing pill, a next-station icon, focus
+  rings, 44 px touch targets and reduced-motion rules.
+
 ## Performance notes
 
 The UI is Canvas 2D and draws only when something changes (dirty-flag rAF), not on a

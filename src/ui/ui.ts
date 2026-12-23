@@ -12,6 +12,12 @@ import {
 import { createDiagnosticsPublisher } from "./diagnostics";
 import { MAP_THEMES, MapPainter, type MapTheme } from "./map-painter";
 import {
+  getPreferences,
+  setPreferences,
+  storedPreferences,
+  subscribePreferences,
+} from "./preferences";
+import {
   emptyRoutePlan,
   planRoute,
   planarDistance,
@@ -214,14 +220,16 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
     pois: options.pois,
   });
 
-  let locale: Locale = options.locale ?? "pt-PT";
+  const stored = storedPreferences();
+  const defaults = getPreferences();
+  let locale: Locale = stored.locale ?? options.locale ?? "pt-PT";
   let settings: MapSettings = {
     locale,
-    minimap: options.minimapOrientation ?? "heading",
-    oneWayArrows: options.oneWayArrows ?? true,
-    labels: options.showLabels ?? true,
-    units: options.units ?? "metric",
-    theme: options.theme ?? "light",
+    minimap: stored.minimap ?? options.minimapOrientation ?? defaults.minimap,
+    oneWayArrows: stored.oneWayArrows ?? options.oneWayArrows ?? defaults.oneWayArrows,
+    labels: stored.showLabels ?? options.showLabels ?? defaults.showLabels,
+    units: stored.units ?? options.units ?? defaults.units,
+    theme: stored.mapTheme ?? options.theme ?? defaults.mapTheme,
   };
   let player: PlayerPose | null = options.player
     ? {
@@ -709,9 +717,50 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
     wrapper.append(el("p", "lisboa-small", t("creditsIntro")));
     wrapper.append(el("h3", undefined, t("dataSources")));
 
-    if (sources.length === 0) {
-      wrapper.append(el("p", "lisboa-small", t("attributionFallback")));
-    } else {
+    const staticList = el("ul");
+    const staticEntries: readonly {
+      readonly name: string;
+      readonly value: string;
+      readonly licence: string;
+      readonly url?: string;
+    }[] = [
+      {
+        name: t("creditsOsm"),
+        value: t("creditsOsmValue"),
+        licence: t("creditsOsmLicence"),
+        url: "https://www.openstreetmap.org/copyright",
+      },
+      {
+        name: t("creditsCopernicus"),
+        value: t("creditsCopernicusValue"),
+        licence: t("creditsCopernicusLicence"),
+        url: "https://www.copernicus.eu/en/access-data/copernicus-services/catalogue/copernicus-dem",
+      },
+      {
+        name: t("creditsOriginal"),
+        value: t("creditsOriginalValue"),
+        licence: t("creditsOriginalLicence"),
+      },
+    ];
+    for (const entry of staticEntries) {
+      const item = el("li");
+      if (entry.url) {
+        const link = el("a", undefined, entry.name);
+        link.href = entry.url;
+        link.target = "_blank";
+        link.rel = "noreferrer noopener";
+        item.append(link);
+      } else {
+        item.append(el("strong", undefined, entry.name));
+      }
+      item.append(el("p", "lisboa-credit-line", entry.value));
+      item.append(el("p", "lisboa-credit-line", t("sourceLicence", { licence: entry.licence })));
+      staticList.append(item);
+    }
+    wrapper.append(staticList);
+
+    if (sources.length > 0) {
+      wrapper.append(el("h3", undefined, t("creditsManifestSources")));
       const list = el("ul");
       for (const source of sources) {
         const item = el("li");
@@ -734,6 +783,8 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
         list.append(item);
       }
       wrapper.append(list);
+    } else if (!options.fixture) {
+      wrapper.append(el("p", "lisboa-small", t("attributionFallback")));
     }
 
     wrapper.append(el("h3", undefined, t("gameAssets")));
@@ -1156,31 +1207,43 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
       }
       case "locale": {
         const value = target.dataset.locale;
-        if (value === "pt-PT" || value === "en") setLocale(value);
+        if (value === "pt-PT" || value === "en") {
+          setLocale(value);
+          setPreferences({ locale: value });
+        }
         break;
       }
       case "minimap-rotation": {
         const value = target.dataset.value;
         if (value === "north" || value === "heading") {
           setSettings({ minimap: value });
+          setPreferences({ minimap: value });
         }
         break;
       }
       case "theme": {
         const value = target.dataset.value;
-        if (value === "light" || value === "dark") setSettings({ theme: value });
+        if (value === "light" || value === "dark") {
+          setSettings({ theme: value });
+          setPreferences({ mapTheme: value });
+        }
         break;
       }
       case "units": {
         const value = target.dataset.value;
-        if (value === "metric" || value === "imperial") setSettings({ units: value });
+        if (value === "metric" || value === "imperial") {
+          setSettings({ units: value });
+          setPreferences({ units: value });
+        }
         break;
       }
       case "toggle-arrows":
         setSettings({ oneWayArrows: !settings.oneWayArrows });
+        setPreferences({ oneWayArrows: settings.oneWayArrows });
         break;
       case "toggle-labels":
         setSettings({ labels: !settings.labels });
+        setPreferences({ showLabels: settings.labels });
         break;
       default:
         break;
@@ -1311,6 +1374,19 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
     }
   };
   window.addEventListener("keydown", onKeyDown);
+
+  const unsubscribePreferences = subscribePreferences((preferences) => {
+    if (preferences.locale !== locale) setLocale(preferences.locale);
+    const next: { -readonly [K in keyof MapSettings]?: MapSettings[K] } = {};
+    if (preferences.minimap !== settings.minimap) next.minimap = preferences.minimap;
+    if (preferences.mapTheme !== settings.theme) next.theme = preferences.mapTheme;
+    if (preferences.units !== settings.units) next.units = preferences.units;
+    if (preferences.oneWayArrows !== settings.oneWayArrows) {
+      next.oneWayArrows = preferences.oneWayArrows;
+    }
+    if (preferences.showLabels !== settings.labels) next.labels = preferences.showLabels;
+    if (Object.keys(next).length > 0) setSettings(next);
+  });
 
   const onResize = (): void => scheduleDraw();
   window.addEventListener("resize", onResize);
@@ -1454,6 +1530,7 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
       if (frameHandle !== 0) cancelAnimationFrame(frameHandle);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("resize", onResize);
+      unsubscribePreferences();
       root.removeEventListener("click", onClick);
       mapOverlay.removeEventListener("click", onMapOverlayClick);
       phoneOverlay.removeEventListener("click", onPhoneOverlayClick);

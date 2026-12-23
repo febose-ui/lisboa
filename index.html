@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#102633" />
     <meta
       name="description"
@@ -16,7 +16,7 @@
     <title>LISBOA</title>
   </head>
   <body>
-    <main id="game" aria-label="LISBOA game">
+    <main id="game" aria-label="LISBOA game" data-i18n-aria="hudGameLabel">
       <header class="hud">
         <div class="city-title">
           <svg width="35" height="35" viewBox="0 0 40 40" aria-hidden="true">
@@ -34,81 +34,157 @@
               <span>Training ground</span>
             </div>
           </div>
-          <output id="time">15:00</output>
+          <output id="time" aria-label="Time" data-i18n-aria="hudTime">15:00</output>
         </div>
       </header>
-      <nav class="hud-secondary" aria-label="Game tools">
+      <nav class="hud-secondary" aria-label="Game tools" data-i18n-aria="hudGameTools">
         <button id="view-mode" type="button" aria-pressed="false" hidden>City view</button>
         <button id="road-map" type="button" hidden>Map</button>
         <details name="tools" id="mission-panel" hidden>
-          <summary>Missions</summary>
+          <summary data-i18n="hudMissions">Missions</summary>
           <div class="tray">
-            <h2>Choose a mission</h2>
-            <select id="mission-list" aria-label="Mission"></select>
+            <h2 data-i18n="hudChooseMission">Choose a mission</h2>
+            <select
+              id="mission-list"
+              aria-label="Mission"
+              data-i18n-aria="hudMissionListLabel"
+            ></select>
             <p id="mission-brief"></p>
-            <div class="mission-actions">
-              <button id="mission-start" type="button">Start</button>
-              <button id="mission-abandon" type="button" hidden>Abandon</button>
-              <button id="mission-save" type="button">Save</button>
-              <button id="mission-load" type="button">Load</button>
+            <div
+              class="mission-actions"
+              role="group"
+              aria-label="Mission actions"
+              data-i18n-aria="hudMissionActions"
+            >
+              <button id="mission-start" type="button" data-i18n="hudStart">Start</button>
+              <button id="mission-abandon" type="button" hidden data-i18n="hudAbandon">
+                Abandon
+              </button>
+              <button id="mission-save" type="button" data-i18n="hudSave">Save</button>
+              <button id="mission-load" type="button" data-i18n="hudLoad">Load</button>
             </div>
-            <output id="mission-status"></output>
+            <output
+              id="mission-status"
+              aria-live="polite"
+              aria-label="Mission status"
+              data-i18n-aria="hudMissionStatus"
+            ></output>
           </div>
         </details>
-        <div id="sound-controls" hidden>
+        <div
+          id="sound-controls"
+          role="group"
+          aria-label="Sound and radio"
+          data-i18n-aria="hudSoundControls"
+          hidden
+        >
           <button id="sound-toggle" type="button" aria-pressed="false" hidden>Enable sound</button>
           <button id="radio-toggle" type="button" aria-pressed="false" hidden>Radio off</button>
-          <output id="radio-program" hidden></output>
+          <output
+            id="radio-program"
+            hidden
+            aria-live="polite"
+            aria-label="Now playing"
+            data-i18n-aria="hudRadioProgram"
+          ></output>
         </div>
-
+        <button id="pause-toggle" type="button" data-i18n="hudPause">Pause</button>
         <details id="settings" name="tools">
-          <summary>Settings</summary>
+          <summary data-i18n="settings">Settings</summary>
           <div class="tray">
-            <h2>Scene settings</h2>
-            <label
-              >Time of day<select id="time-mode" aria-label="Time of day" hidden>
-                <option value="8">Morning</option>
-                <option value="15" selected>Afternoon</option>
-                <option value="20.5">Sunset</option>
-                <option value="23">Night</option>
-              </select></label
-            >
-            <label
-              >Weather<select id="weather-mode" aria-label="Weather" hidden>
-                <option value="clear" selected>Clear</option>
-                <option value="cloudy">Cloudy</option>
-                <option value="rain">Rain</option>
-                <option value="fog">Fog</option>
-              </select></label
-            >
-            <label
-              >Graphics<select id="graphics-mode" aria-label="Graphics" hidden>
-                <option value="cinematic">Cinematic</option>
-                <option value="balanced">Balanced</option>
-                <option value="fast">Fast</option>
-              </select></label
-            >
+            <h2 data-i18n="hudSceneSettings">Scene settings</h2>
+            <label>
+              <span data-i18n="settingsTime">Time of day</span>
+              <select id="time-mode" aria-label="Time of day" data-i18n-aria="settingsTime" hidden>
+                <option value="8" data-i18n="timeMorning">Morning</option>
+                <option value="15" selected data-i18n="timeAfternoon">Afternoon</option>
+                <option value="20.5" data-i18n="timeSunset">Sunset</option>
+                <option value="23" data-i18n="timeNight">Night</option>
+              </select>
+            </label>
+            <label>
+              <span data-i18n="settingsWeather">Weather</span>
+              <select
+                id="weather-mode"
+                aria-label="Weather"
+                data-i18n-aria="settingsWeather"
+                hidden
+              >
+                <option value="clear" selected data-i18n="weatherClear">Clear</option>
+                <option value="cloudy" data-i18n="weatherCloudy">Cloudy</option>
+                <option value="rain" data-i18n="weatherRain">Rain</option>
+                <option value="fog" data-i18n="weatherFog">Fog</option>
+              </select>
+            </label>
+            <label>
+              <span data-i18n="settingsGraphics">Graphics quality</span>
+              <select
+                id="graphics-mode"
+                aria-label="Graphics quality"
+                data-i18n-aria="settingsGraphics"
+                hidden
+              >
+                <option value="cinematic" data-i18n="graphicsCinematic">Cinematic</option>
+                <option value="balanced" data-i18n="graphicsBalanced">Balanced</option>
+                <option value="fast" data-i18n="graphicsFast">Fast</option>
+              </select>
+            </label>
 
-            <button id="clean-view" type="button">Hide HUD <kbd>F2</kbd></button>
+            <button id="clean-view" type="button" aria-pressed="false">
+              <span data-i18n="hudCleanView">Hide HUD</span> <kbd>F2</kbd>
+            </button>
           </div>
         </details>
       </nav>
       <details id="credits" class="credits" hidden>
-        <summary>Map © OpenStreetMap contributors</summary>
+        <summary data-i18n="hudCreditsSummary">Map © OpenStreetMap contributors</summary>
+        <div id="credit-static">
+          <p data-i18n="creditsOsmValue"></p>
+          <p data-i18n="creditsCopernicusValue"></p>
+          <p data-i18n="creditsOriginalValue"></p>
+        </div>
         <div id="credit-sources"></div>
       </details>
 
-      <aside id="objective" hidden></aside>
+      <aside id="objective" hidden aria-label="Objective" data-i18n-aria="hudObjective"></aside>
       <output id="wanted" hidden></output>
-      <output id="speed" hidden></output>
-      <p id="controls" class="controls">WASD walk · Shift run · E enter car</p>
-      <p id="loading" class="loading" role="status">Loading Lisboa…</p>
+      <output id="speed" hidden aria-label="Speed" data-i18n-aria="hudSpeed"></output>
+      <div
+        id="controls"
+        class="controls"
+        role="group"
+        aria-label="Controls"
+        data-i18n-aria="controls"
+      >
+        WASD walk · Shift run · E enter car
+      </div>
+      <div id="loading-screen" class="loading-screen">
+        <p id="loading" class="loading" role="status" aria-live="polite">Loading Lisboa…</p>
+        <div
+          class="loading-progress"
+          role="progressbar"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-label="Loading progress"
+          data-i18n-aria="loadingProgress"
+        >
+          <i></i>
+        </div>
+        <p id="loading-detail" class="loading-detail"></p>
+        <div class="loading-fallback" hidden>
+          <p data-i18n="loadingFallback"></p>
+          <p class="loading-fallback-hint" data-i18n="loadingFallbackHint"></p>
+          <a href="?world=fixture" data-i18n="loadingFallbackAction">Play the fixture world</a>
+        </div>
+      </div>
     </main>
     <button
       id="street-map"
       type="button"
       aria-label="Open street map"
+      data-i18n-aria="hudOpenMap"
       title="Open street map (M)"
+      data-i18n-title="hudOpenMapTitle"
       hidden
     >
       <canvas width="320" height="320" data-role="minimap"></canvas>
