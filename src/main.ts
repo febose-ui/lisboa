@@ -1,4 +1,8 @@
 import { createStreetMap } from "./ui/street-map";
+import { installI18n } from "./ui/i18n";
+import { createLoadingScreen } from "./ui/loading";
+import { createGameMenu } from "./ui/menu";
+import { createOnboarding } from "./ui/onboarding";
 import { contactShadows } from "./stubs/contact-shadows";
 import { fixtureSweep } from "./gameplay/leash-fixture";
 import { Leash, radius, reach } from "./gameplay/leash";
@@ -68,6 +72,66 @@ async function boot() {
         )
         .catch(() => false)));
   const streamed = real || worldMode === "streamed";
+  installI18n();
+  createLoadingScreen({
+    element: loading,
+    getProgress: () => {
+      try {
+        const loaded = streamer.loaded.size;
+        const diagnostics =
+          "diagnostics" in streamer
+            ? (streamer as { diagnostics?: { inFlight?: number; queued?: number } }).diagnostics
+            : undefined;
+        const pending = diagnostics ? (diagnostics.inFlight ?? 0) + (diagnostics.queued ?? 0) : 0;
+        return { loaded, pending };
+      } catch {
+        return null;
+      }
+    },
+  });
+  let openControls: () => void = () => {};
+  const onboarding = createOnboarding({ onOpenControls: () => openControls() });
+  const menu = createGameMenu({
+    onPauseChange: (paused) => setGamePaused(paused),
+    onOpenOnboarding: () => onboarding.show(true),
+    onTimeChange: (hours) => clock.setTimeOfDay(hours),
+    onWeatherChange: (kind) => clock.setWeather({ kind, cloudCover: 0, precipitation: 0, fog: 0 }),
+    getSources: () => world?.sources ?? [],
+    isFixture: () => !real,
+  });
+  openControls = () => menu.openControls();
+  document.querySelector<HTMLButtonElement>("#pause-toggle")?.addEventListener("click", () => {
+    menu.openPause();
+  });
+  window.addEventListener(
+    "keydown",
+    (event) => {
+      if (event.code !== "Escape" || event.repeat) return;
+      if (game.dataset.state !== "ready") return;
+      if (onboarding.isOpen() || menu.isOpen()) return;
+      if (roadMap?.open || roadMap?.keyboardOwned) return;
+      if (document.querySelector(".lisboa-ui [role=dialog]:not([hidden])")) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      menu.openPause();
+    },
+    true,
+  );
+  const readyObserver = new MutationObserver(() => {
+    if (game.dataset.state !== "ready" || !loading.hidden) return;
+    readyObserver.disconnect();
+    loadingObserver.disconnect();
+    onboarding.show();
+  });
+  const loadingObserver = new MutationObserver(() => {
+    if (game.dataset.state !== "ready" || !loading.hidden) return;
+    readyObserver.disconnect();
+    loadingObserver.disconnect();
+    onboarding.show();
+  });
+  readyObserver.observe(game, { attributes: true, attributeFilter: ["data-state"] });
+  loadingObserver.observe(loading, { attributes: true, attributeFilter: ["hidden"] });
+  if (game.dataset.state === "ready" && loading.hidden) onboarding.show();
   const [rapier, motion, walkers, motors] = await Promise.all([
     import("@dimforge/rapier3d"),
     real ? import("./stubs/lisbon-motion") : undefined,

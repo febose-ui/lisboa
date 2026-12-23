@@ -1,18 +1,35 @@
+import { currentLocale, installI18n, t, translateDynamic } from "./i18n";
+import { subscribePreferences } from "./preferences";
+
+installI18n();
+
 const tools = document.querySelector<HTMLElement>(".hud-secondary")!;
 const credits = document.querySelector<HTMLDetailsElement>("#credits")!;
+const cleanView = document.querySelector<HTMLButtonElement>("#clean-view")!;
+const cleanViewLabel = cleanView.querySelector<HTMLElement>("[data-i18n]");
 
 function closePanels() {
   credits.open = false;
   tools.querySelectorAll("details").forEach((panel) => (panel.open = false));
 }
 
+function syncCleanViewLabel() {
+  const clean = document.body.classList.contains("clean-view");
+  cleanView.setAttribute("aria-pressed", String(clean));
+  if (cleanViewLabel) {
+    cleanViewLabel.dataset.i18n = clean ? "hudShowHud" : "hudCleanView";
+    cleanViewLabel.textContent = t(clean ? "hudShowHud" : "hudCleanView");
+  }
+}
+
 function toggleHud() {
   closePanels();
   document.body.classList.toggle("clean-view");
+  syncCleanViewLabel();
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
 }
 
-document.querySelector("#clean-view")!.addEventListener("click", toggleHud);
+cleanView.addEventListener("click", toggleHud);
 document.addEventListener("pointerdown", (event) => {
   if (!(event.target instanceof Element)) return;
   if (!event.target.closest(".hud-secondary details, #credits")) closePanels();
@@ -35,13 +52,40 @@ window.addEventListener(
 );
 
 // The game updates the action labels as the camera and audio state change.
-for (const action of tools.querySelectorAll<HTMLElement>("button:not(.tray button), summary")) {
-  const updateTitle = () => {
-    action.title = action.textContent?.trim() ?? "";
-  };
-  updateTitle();
-  new MutationObserver(updateTitle).observe(action, { childList: true });
+const titleTargets = (): HTMLElement[] => [
+  ...tools.querySelectorAll<HTMLElement>(
+    ":scope > button, :scope > details > summary, #sound-controls > button",
+  ),
+];
+const observedTitles = new WeakSet<HTMLElement>();
+function updateTitle(action: HTMLElement) {
+  const title = translateDynamic(action.textContent ?? "", currentLocale()).trim();
+  if (action.title !== title) action.title = title;
 }
+function updateTitles() {
+  for (const action of titleTargets()) updateTitle(action);
+}
+function observeTitle(action: HTMLElement) {
+  if (observedTitles.has(action)) return;
+  observedTitles.add(action);
+  new MutationObserver(() => updateTitle(action)).observe(action, {
+    childList: true,
+    subtree: true,
+    characterData: true,
+  });
+}
+for (const action of titleTargets()) observeTitle(action);
+new MutationObserver(() => {
+  for (const action of titleTargets()) {
+    observeTitle(action);
+    updateTitle(action);
+  }
+}).observe(tools.querySelector("#sound-controls") ?? tools, { childList: true });
+updateTitles();
+subscribePreferences(() => {
+  updateTitles();
+  syncCleanViewLabel();
+});
 
 // A pointer click on a toolbar control should not capture the next jump or
 // brake. Preserve normal focus behaviour for keyboard navigation.

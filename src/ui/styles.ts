@@ -27,7 +27,7 @@ export const UI_STYLES = `
 .lisboa-ui button { font: inherit; }
 .lisboa-ui p, .lisboa-ui h1, .lisboa-ui h2, .lisboa-ui h3 { margin: 0; }
 .lisboa-kicker {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.18em;
   text-transform: uppercase;
@@ -61,7 +61,7 @@ export const UI_STYLES = `
   justify-content: space-between;
   gap: 8px;
   padding: 6px 4px 2px;
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.04em;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
@@ -208,7 +208,7 @@ export const UI_STYLES = `
   border-radius: 999px;
   background: var(--panel);
   color: var(--accent);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -307,7 +307,7 @@ export const UI_STYLES = `
   border-radius: 8px;
   background: rgba(10, 20, 19, 0.78);
   color: var(--ink);
-  font-size: 10px;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
 .lisboa-scale-line { display: block; height: 5px; border: 1px solid rgba(247, 236, 214, 0.7); border-top: 0; }
@@ -335,7 +335,7 @@ export const UI_STYLES = `
   flex-wrap: wrap;
 }
 .lisboa-legend { display: flex; gap: 12px; flex-wrap: wrap; }
-.lisboa-legend-item { display: inline-flex; align-items: center; gap: 5px; font-size: 10px; color: var(--muted); }
+.lisboa-legend-item { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--muted); }
 .lisboa-legend-swatch { width: 16px; height: 4px; border-radius: 2px; }
 .lisboa-map-hint { font-size: 11px; color: var(--muted); }
 
@@ -384,7 +384,7 @@ export const UI_STYLES = `
   align-items: center;
   justify-content: space-between;
   padding: 2px 10px 8px;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -444,7 +444,7 @@ export const UI_STYLES = `
 .lisboa-phone-sec { margin-bottom: 16px; }
 .lisboa-phone-sec h3 {
   margin-bottom: 6px;
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--muted);
@@ -466,7 +466,7 @@ export const UI_STYLES = `
 }
 .lisboa-dest:hover { background: rgba(255, 255, 255, 0.09); }
 .lisboa-dest strong { display: block; font-size: 13px; font-weight: 600; }
-.lisboa-dest span { font-size: 10px; color: var(--muted); }
+.lisboa-dest span { font-size: 11px; color: var(--muted); }
 .lisboa-dest-distance { font-variant-numeric: tabular-nums; color: var(--accent) !important; }
 .lisboa-message {
   padding: 10px 11px;
@@ -477,7 +477,7 @@ export const UI_STYLES = `
 }
 .lisboa-message header { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 3px; }
 .lisboa-message strong { font-size: 12px; }
-.lisboa-message time { font-size: 10px; color: var(--muted); }
+.lisboa-message time { font-size: 11px; color: var(--muted); }
 .lisboa-message p { font-size: 12px; color: var(--muted); }
 
 .lisboa-sheet { width: min(520px, 100%); max-height: min(84dvh, 720px); display: flex; flex-direction: column; }
