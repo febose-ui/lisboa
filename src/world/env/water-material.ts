@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { NOISE_GLSL, SKY_GRADIENT_GLSL } from "./sky-glsl";
+import { NOISE_GLSL, SKY_GRADIENT_GLSL, SKY_GRADIENT_SOFTWARE_GLSL } from "./sky-glsl";
 
 /**
  * Tagus water shader: wave-normal ripples, depth-tinted body colour, an
@@ -240,7 +240,7 @@ const WATER_FRAGMENT = /* glsl */ `
 `;
 
 const WATER_FRAGMENT_SOFTWARE = /* glsl */ `
-  ${SKY_GRADIENT_GLSL}
+  ${SKY_GRADIENT_SOFTWARE_GLSL}
 
   uniform vec3 uSkyZenith;
   uniform vec3 uSkyHorizon;
@@ -275,13 +275,17 @@ const WATER_FRAGMENT_SOFTWARE = /* glsl */ `
       uSkyTint,
       uSkyGlow
     );
-    float fresnel = 0.02 + 0.98 * pow(1.0 - max(dot(normal, view), 0.0), 5.0);
+    float facing = 1.0 - max(dot(normal, view), 0.0);
+    float facing2 = facing * facing;
+    float fresnel = 0.02 + 0.98 * facing2 * facing2 * facing;
     vec3 colour = mix(body, sky, clamp(fresnel, 0.0, 0.66));
     vec3 halfVector = normalize(view + uSunDirection);
-    float glint = pow(max(dot(normal, halfVector), 0.0), uSpecularPower);
-    colour += uSunColor * glint * 2.1 * uSunIntensity * max(uDaylight, 0.0);
+    float glint = smoothstep(0.995, 1.0, max(dot(normal, halfVector), 0.0));
+    colour += uSunColor * glint * 0.12 * uSunIntensity * max(uDaylight, 0.0);
     float distanceToCamera = length(vWaterView);
-    float fog = 1.0 - exp(-uFogDensity * uFogDensity * distanceToCamera * distanceToCamera);
+    float fogDepth = uFogDensity * distanceToCamera;
+    fogDepth *= fogDepth;
+    float fog = clamp(fogDepth * (1.0 - 0.32 * fogDepth), 0.0, 1.0);
     fog = clamp(fog * uAerialPerspective, 0.0, 1.0);
     fog = max(fog, smoothstep(uStreamHaze.x, uStreamHaze.y, distanceToCamera));
     colour = mix(colour, uFogColor, fog);
