@@ -65,7 +65,7 @@ recorded for the measured segment as CPU cross-checks.
 
 After the route segment it presses **M** and times the first map open to `#game[data-map=ready]`
 (lazy road-graph fetch, worker parse and main-thread unpack) as `map.unpackMs`; the fixture map has
-no lazy graph. `--drive` refuses non-default spots for the reference; use `--spot` only with `--drive`.
+no lazy graph. The fixed reference accepts only `praca` (its default); other `--spot` values require `--drive`.
 
 Measured fields:
 
