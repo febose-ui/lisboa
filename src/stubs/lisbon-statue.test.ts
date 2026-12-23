@@ -1,6 +1,11 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { DOM_JOSE_STATUE, domJoseKind } from "./lisbon-statue";
+import {
+  DOM_JOSE_STATUE,
+  domJoseFallbackCollision,
+  domJoseFallbackKind,
+  domJoseKind,
+} from "./lisbon-statue";
 
 interface Gltf {
   nodes: { name: string; mesh: number }[];
@@ -29,4 +34,20 @@ it("models the D. José I monument at its surveyed footprint and height", () => 
 
 it("has nothing to draw until the model has loaded", () => {
   expect(domJoseKind((material) => material)).toBeUndefined();
+});
+
+it("provides a complete procedural monument when the sculpt is unavailable", () => {
+  const kind = domJoseFallbackKind((material) => material);
+  expect(kind.name).toBe("dom-jose-i");
+  expect(kind.levels).toHaveLength(3);
+  let top = 0;
+  for (const { geometry } of kind.levels[0]!.parts) {
+    geometry.computeBoundingBox();
+    top = Math.max(top, geometry.boundingBox!.max.y);
+  }
+  expect(top).toBeGreaterThan(DOM_JOSE_STATUE.heightM - 1.2);
+  expect(top).toBeLessThan(DOM_JOSE_STATUE.heightM + 1.2);
+  const collision = domJoseFallbackCollision(4.3);
+  expect(collision.position.y).toBeCloseTo(4.3);
+  expect(collision.children.length).toBe(1);
 });

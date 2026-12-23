@@ -88,6 +88,27 @@ describe("street network", () => {
     expect(inferRoundaboutRings(ring)).toHaveLength(1);
     expect(inferRoundaboutRings(ring.slice(1))).toHaveLength(0);
   });
+
+  it("recognises a reverse one-way ring and keeps its travel order", () => {
+    const count = 12;
+    const point = (i: number) => {
+      const a = (-i / count) * Math.PI * 2;
+      return at(100 + Math.cos(a) * 14, 100 + Math.sin(a) * 14);
+    };
+    const ring = Array.from({ length: count }, (_, i) =>
+      edge(`way/7#${i}`, `n${i}`, `n${(i + 1) % count}`, [point(i), point(i + 1)], {
+        oneway: "reverse",
+      }),
+    );
+    const rings = inferRoundaboutRings(ring);
+    expect(rings).toHaveLength(1);
+    const inferred = rings[0]!;
+    expect(inferred.edgeIds).toHaveLength(count);
+    expect(inferred.nodeIds[0]).toBe("n1");
+    expect(inferred.nodeIds[1]).toBe("n0");
+    expect(inferred.edgeIds[0]).toBe("way/7#0");
+    expect(inferred.edgeIds[1]).toBe("way/7#11");
+  });
 });
 
 describe("a street that changes width", () => {

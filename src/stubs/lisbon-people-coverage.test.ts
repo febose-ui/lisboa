@@ -157,6 +157,37 @@ describe("walk network coverage", () => {
     expect(network.links).toEqual([{ from: "25.00,20.00", to: "35.00,20.00" }]);
   });
 
+  it("blocks a walk that leaves a concave courtyard through the building between its arms", () => {
+    const courtyard = [
+      { x: 10, z: 10 },
+      { x: 40, z: 10 },
+      { x: 40, z: 20 },
+      { x: 20, z: 20 },
+      { x: 20, z: 30 },
+      { x: 40, z: 30 },
+      { x: 40, z: 40 },
+      { x: 10, z: 40 },
+    ];
+    const chunk: WorldChunk = {
+      ...makeChunk(
+        "-2,1" as never,
+        flatGrid({ minX: -500, minZ: 250, maxX: -250, maxZ: 500 }, 2, 2),
+      ),
+      roads: [
+        makeRoad(
+          "across",
+          [
+            { x: 35, z: 12 },
+            { x: 35, z: 38 },
+          ],
+          "pedestrian",
+        ),
+      ],
+      buildings: [building("ring", 0, 0, 50, 50, [courtyard])],
+    };
+    expect(walkNetwork(chunk, terrain).links).toEqual([]);
+  });
+
   it("adds Augusta boulevard paths on tile -1,-1", () => {
     const chunk = makeChunk("-1,-1", flatGrid({ minX: -250, minZ: -250, maxX: 0, maxZ: 0 }, 2, 2));
     const network = walkNetwork(chunk, terrain);

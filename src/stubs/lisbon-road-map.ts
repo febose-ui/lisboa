@@ -23,7 +23,7 @@ function sourcedWay(edge: RoadEdge) {
   return /^(?:ramp:)?(way\/\d+)/u.exec(edge.id)?.[1];
 }
 
-function turnPolicy(turns: readonly MappedTurn[]): RouteTurnPolicy {
+export function turnPolicy(turns: readonly MappedTurn[]): RouteTurnPolicy {
   const junctions = new Map<string, MappedTurn[]>();
   for (const rule of turns) {
     const rules = junctions.get(rule[0]) ?? [];
@@ -48,7 +48,7 @@ function turnPolicy(turns: readonly MappedTurn[]): RouteTurnPolicy {
   };
 }
 
-function withMotorRouting(graph: RoadGraph, metadata: RoadMetadata): RoadGraph {
+export function withMotorRouting(graph: RoadGraph, metadata: RoadMetadata): RoadGraph {
   function motorRoad(edge: RoadEdge) {
     if (edge.lanes < 1 || edge.tunnel || edge.class === "path" || edge.class === "pedestrian")
       return false;

@@ -77,6 +77,7 @@ export const BRIDGE_STATIONS = {
 /** The streamed world stops at 38.68° N (z = 3090); the deck ends just inside it. */
 export const BRIDGE_SOUTH_LIMIT_Z = 3078;
 export const DECK_HALF_WIDTH = 12;
+const ANCHORAGE_SINK = 7.2;
 export const TOWER_TOP_Y = 190;
 const SAMPLE_STEP = 8;
 
@@ -377,7 +378,6 @@ export function buildBridge(
       (s1 - s0) / 2 + 0.05,
       Math.atan2(at(s1, 0).x - at(s0, 0).x, at(s1, 0).z - at(s0, 0).z),
       "#b9b5aa",
-      0.6,
     );
     walls.quad(at(s0, -0.2, 0), at(s1, -0.2, 0), at(s1, -0.2, 0.85), at(s0, -0.2, 0.85), CONCRETE);
     walls.quad(at(s1, 0.2, 0), at(s0, 0.2, 0), at(s0, 0.2, 0.85), at(s1, 0.2, 0.85), CONCRETE);
@@ -505,12 +505,27 @@ export function buildBridge(
     const p = at(s, 0);
     if (anchorageSculpt && sculpts) {
       const model = sculpts.model("ponte-anchorage", 900);
-      model.position.set(p.x, p.y, p.z);
+      // The sculpt's deck-level platform and rails reach 6.75 m above its origin.
+      // Sink it far enough that the roadway remains unobstructed.
+      model.position.set(p.x, p.y - ANCHORAGE_SINK, p.z);
       model.rotation.y = turn(yaw);
       sculpted.push(model);
-      continue;
+    } else {
+      stone.box(p.x, p.y - 16.5, p.z, 19, 16, 14, yaw, CONCRETE, 0.92);
     }
-    stone.box(p.x, p.y - 14, p.z, 19, 16, 14, yaw, CONCRETE, 0.92);
+    // Cable sockets stand outside the carriageway, above the lowered anchorage.
+    for (const lateral of [-13.8, 13.8]) {
+      const socket = at(s, lateral);
+      stone.box(socket.x, p.y + 0.65, socket.z, 1.55, 2.15, 2.4, yaw, CONCRETE, 0.78);
+      steel.box(socket.x, p.y + 3.05, socket.z, 1.7, 0.24, 2.6, yaw, RED_DARK, 0.92);
+      steel.beam(
+        { x: socket.x, y: p.y + 3.25, z: socket.z },
+        { x: socket.x, y: cableHeight(alignment, s), z: socket.z },
+        0.8,
+        0.9,
+        RED,
+      );
+    }
   }
 
   // Towers: two tapered legs, four portal beams, caisson pier.

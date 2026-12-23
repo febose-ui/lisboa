@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { GeoArea, TerrainSampler, Vec2, WorldChunk } from "../../contracts";
 import { buildChunkBuildingGeometry, type BuildingPainter } from "./builder";
+import type { ShopPlace } from "./places";
 import { cellAt, CELLS, FACADE_CELL_GLSL, FLAG_BLIND, FLAG_SHOPS, layoutWall } from "./cells";
 import {
   classifyBuilding,
@@ -120,6 +121,7 @@ describe("heights", () => {
 
   it("uses levels when height and levels were swapped", () => {
     expect(mappedStoreys({ "building:levels": "15", height: "5" }, "pombaline")).toBe(5);
+    expect(mappedStoreys({ "building:levels": "12", height: "9" }, "pombaline")).toBe(9);
   });
 });
 
@@ -145,6 +147,13 @@ describe("facade cells", () => {
     expect(names(0)).not.toContain("old_shop");
     expect(names(FLAG_SHOPS)).toContain("old_shop");
     expect(names(FLAG_BLIND).every((name) => name === undefined)).toBe(true);
+  });
+
+  it("has no cell above the top storey", () => {
+    const wall = layoutWall(code, 3, 27, 8.7);
+    expect(cellAt(wall, 0, -1, 0, 3, 0)).toBeUndefined();
+    expect(cellAt(wall, 0, wall.storeys, 0, 3, 0)).toBeUndefined();
+    expect(cellAt(wall, 0, wall.storeys - 1, 0, 3, 0)).toBeDefined();
   });
 
   it("writes the same tables into the shader", () => {
@@ -288,5 +297,55 @@ describe("styled tile", () => {
     expect(soft.stats.triangles).toBeLessThan(full.stats.triangles);
     expect((soft.geometry.userData.dressing as BuildingDressing).fronts).toHaveLength(0);
     expect((soft.geometry.userData.dressing as BuildingDressing).items).toHaveLength(0);
+  });
+});
+
+describe("Praça do Comércio corner towers", () => {
+  it("closes a software tower core with a hipped roof", () => {
+    const tower = area("way/96313047", box(40, -400, 14, 14), { building: "yes" });
+    const built = build({ ...chunk([tower]), software: true } as WorldChunk);
+    expect(built.stats.roofTriangles).toBeGreaterThanOrEqual(4);
+    const normal = built.geometry.getAttribute("normal");
+    let upward = 0;
+    for (let i = 0; i < normal.count; i++) if (normal.getY(i) > 0.6) upward++;
+    expect(upward).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe("lightweight canopy roofs", () => {
+  it("keeps a downward underside and supports in software mode", () => {
+    const canopy = area("way/574247346", box(40, -400, 12, 8), { building: "roof" });
+    const built = build({ ...chunk([canopy]), software: true } as WorldChunk);
+    const normal = built.geometry.getAttribute("normal");
+    let downward = 0;
+    for (let i = 0; i < normal.count; i++) if (normal.getY(i) < -0.9) downward++;
+    expect(downward).toBeGreaterThanOrEqual(3);
+    expect(built.stats.wallQuads).toBeGreaterThanOrEqual(12);
+  });
+});
+
+describe("fuel brand totems", () => {
+  it("seats the sign board above the top of its post", () => {
+    const place: ShopPlace = {
+      id: "node/1",
+      name: "Posto",
+      at: { x: 100, z: -400 },
+      trade: 0,
+      paint: 0x204640,
+      ink: 0xf3e3ba,
+      front: 6,
+      anchor: false,
+      fuel: true,
+    };
+    const built = buildChunkBuildingGeometry(chunk([]), {
+      paint: styled,
+      pitchedRoofs: true,
+      skipSeamWalls: false,
+      places: [place],
+    });
+    const dressing = built.geometry.userData.dressing as BuildingDressing;
+    expect(dressing.boards).toHaveLength(2);
+    expect(dressing.items.some(({ part }) => part === "post")).toBe(true);
+    expect(dressing.boards[0]!.y - dressing.boards[0]!.height / 2).toBeGreaterThanOrEqual(3.1);
   });
 });

@@ -676,24 +676,61 @@ export function clipRoofFaces(faces: readonly RoofFace[], bounds: BoundsXZ): Roo
     }
     for (const inside of planes) {
       const next: Vec3[] = [];
+      const keep = (point: Vec3) => {
+        const previous = next.at(-1);
+        if (
+          previous &&
+          Math.abs(previous.x - point.x) <= 1e-9 &&
+          Math.abs(previous.y - point.y) <= 1e-9 &&
+          Math.abs(previous.z - point.z) <= 1e-9
+        )
+          return;
+        next.push(point);
+      };
       ring.forEach((a, index) => {
         const b = ring[(index + 1) % ring.length]!;
         const from = inside(a);
         const to = inside(b);
-        if (from >= 0) next.push(a);
+        if (from >= 0) keep(a);
         if (from >= 0 !== to >= 0) {
           const t = from / (from - to);
-          next.push({
+          keep({
             x: a.x + (b.x - a.x) * t,
             y: a.y + (b.y - a.y) * t,
             z: a.z + (b.z - a.z) * t,
           });
         }
       });
+      if (next.length > 1) {
+        const first = next[0]!;
+        const last = next.at(-1)!;
+        if (
+          Math.abs(first.x - last.x) <= 1e-9 &&
+          Math.abs(first.y - last.y) <= 1e-9 &&
+          Math.abs(first.z - last.z) <= 1e-9
+        )
+          next.pop();
+      }
       ring = next;
     }
-    for (let index = 2; index < ring.length; index++)
-      result.push({ a: ring[0]!, b: ring[index - 1]!, c: ring[index]!, kind: face.kind });
+    const distinct = (a: Vec3, b: Vec3, c: Vec3) => {
+      const ux = b.x - a.x;
+      const uy = b.y - a.y;
+      const uz = b.z - a.z;
+      const vx = c.x - a.x;
+      const vy = c.y - a.y;
+      const vz = c.z - a.z;
+      const crossX = uy * vz - uz * vy;
+      const crossY = uz * vx - ux * vz;
+      const crossZ = ux * vy - uy * vx;
+      return crossX * crossX + crossY * crossY + crossZ * crossZ > 1e-18;
+    };
+    for (let index = 2; index < ring.length; index++) {
+      const a = ring[0]!;
+      const b = ring[index - 1]!;
+      const c = ring[index]!;
+      if (distinct(a, b, c)) result.push({ a, b, c, kind: face.kind });
+    }
   }
   return result;
 }

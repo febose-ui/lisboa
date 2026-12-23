@@ -45,6 +45,16 @@ function crosses(a: Vec2, b: Vec2, rings: readonly (readonly Vec2[])[]): boolean
   return false;
 }
 
+/** True when every step of a straight walk stays inside the ring. */
+function staysInside(a: Vec2, b: Vec2, ring: readonly Vec2[]): boolean {
+  const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.75));
+  for (let i = 0; i <= steps; i++) {
+    const point = { x: a.x + ((b.x - a.x) * i) / steps, z: a.z + ((b.z - a.z) * i) / steps };
+    if (!inside(point, ring)) return false;
+  }
+  return true;
+}
+
 /** Where people may walk in one tile. Paths through buildings and the river are left out. */
 export function walkNetwork(chunk: WorldChunk, terrain: TerrainSampler): NavData {
   const solid = [...chunk.buildings, ...chunk.water].map(({ footprint }) => {
@@ -68,7 +78,8 @@ export function walkNetwork(chunk: WorldChunk, terrain: TerrainSampler): NavData
         continue;
       if (!crosses(a, b, [footprint.outer])) continue;
       // Courtyards are open ground, as long as the whole walk stays in one.
-      if (footprint.holes.some((hole) => inside(a, hole) && inside(b, hole))) continue;
+      const courtyard = footprint.holes.find((hole) => inside(a, hole) && inside(b, hole));
+      if (courtyard && staysInside(a, b, courtyard)) continue;
       return true;
     }
     return false;

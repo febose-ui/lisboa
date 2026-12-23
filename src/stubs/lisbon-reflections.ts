@@ -26,7 +26,7 @@ export function skyGradientPixels(width = 128, height = 64): Uint8Array {
   const data = new Uint8Array(width * height * 4);
   for (let row = 0; row < height; row++) {
     // Row 0 is the bottom of the equirectangular image (looking down).
-    const v = row / (height - 1);
+    const v = height > 1 ? row / (height - 1) : 0.5;
     const colour =
       v < 0.5
         ? mix(ground, horizon, Math.pow(v / 0.5, 6))
@@ -90,21 +90,35 @@ export function carProbe(renderer: WebGLRenderer, scene: Scene, first: Object3D)
   const probe = new CubeCamera(0.22, 1600, target);
   probe.coordinateSystem = renderer.coordinateSystem;
   probe.updateCoordinateSystem();
-  /** What each borrowed material reflected before. */
-  const borrowed = new Map<MeshStandardMaterial, Texture | null>();
+  /** Cloned materials and meshes for the player's car; shared glass is never changed. */
+  let borrowed: { mesh: Mesh; original: Mesh["material"] }[] = [];
+  let clones: MeshStandardMaterial[] = [];
   function follow(subject: Object3D) {
-    for (const [material, before] of borrowed) material.envMap = before;
-    borrowed.clear();
+    for (const { mesh, original } of borrowed) mesh.material = original;
+    for (const clone of clones) clone.dispose();
+    borrowed = [];
+    clones = [];
     car = subject;
+    const byOriginal = new Map<MeshStandardMaterial, MeshStandardMaterial>();
     car.traverse((object) => {
       if (
         object instanceof Mesh &&
         object.material instanceof MeshStandardMaterial &&
-        object.material.envMap &&
-        !borrowed.has(object.material)
+        object.material.envMap
       ) {
-        borrowed.set(object.material, object.material.envMap);
-        object.material.envMap = target.texture;
+        const original = object.material;
+        let clone = byOriginal.get(original);
+        if (!clone) {
+          clone = original.clone();
+          clone.onBeforeCompile = original.onBeforeCompile;
+          clone.customProgramCacheKey = () => `${original.customProgramCacheKey()}:probe`;
+          clone.envMap = target.texture;
+          clone.needsUpdate = true;
+          byOriginal.set(original, clone);
+          clones.push(clone);
+        }
+        borrowed.push({ mesh: object, original: object.material });
+        object.material = clone;
       }
     });
     hour = -1;

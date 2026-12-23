@@ -52,8 +52,8 @@ export function buildArcadeRow(options: ArcadeRowOptions = {}): BuiltArcadeRow {
   const pierWidth = Math.min(1.05, bayWidth * 0.24);
   const opening = bayWidth - pierWidth;
   const groundHeight = height * 0.43;
-  const springY = groundHeight * 0.63;
   const radius = opening / 2;
+  const springY = Math.min(groundHeight * 0.63, groundHeight - radius - 0.35);
   const upperHeight = height - groundHeight;
   const floorHeight = upperHeight / floors;
 

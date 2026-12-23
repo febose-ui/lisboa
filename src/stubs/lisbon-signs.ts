@@ -112,7 +112,8 @@ export function createSignBoards(scene: Scene, night: { value: number }) {
         .replace(
           "#include <emissivemap_fragment>",
           `#include <emissivemap_fragment>
-          totalEmissiveRadiance += diffuseColor.rgb * (.05 + .85 * streetNight);`,
+          // Keep the night glow below the bloom threshold so painted lettering stays legible.
+          totalEmissiveRadiance += diffuseColor.rgb * (.04 + .28 * streetNight);`,
         );
   };
   const mesh = new InstancedMesh(new PlaneGeometry(), material, SIGN_LAYERS);

@@ -23,11 +23,19 @@ describe("Bica shortenLine coverage", () => {
     expect(result.id).toBe(line.id);
   });
 
-  it("consumes whole segments before stopping at the two-point minimum", () => {
+  it("consumes whole segments and trims the remaining two-point line", () => {
     const result = shortenLine(line, 14);
     expect(result.points).toEqual([
       { x: 0, z: 0 },
-      { x: 10, z: 0 },
+      { x: 6, z: 0 },
+    ]);
+  });
+
+  it("shortens a line that only has two points", () => {
+    const result = shortenLine({ ...line, points: [line.points[0]!, line.points[1]!] }, 4);
+    expect(result.points).toEqual([
+      { x: 0, z: 0 },
+      { x: 6, z: 0 },
     ]);
   });
 

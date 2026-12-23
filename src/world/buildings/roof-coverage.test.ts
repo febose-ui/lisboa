@@ -196,4 +196,27 @@ describe("roof faces coverage", () => {
     );
     expect(clipped).toEqual([]);
   });
+
+  it("does not emit duplicate-vertex or zero-area triangles when a vertex lies on the clip line", () => {
+    const onLine: Vec3[] = [
+      { x: 5, y: 4, z: 0 },
+      { x: 0, y: 2, z: 0 },
+      { x: 10, y: 0, z: 10 },
+    ];
+    const clipped = clipRoofFaces([{ a: onLine[0]!, b: onLine[1]!, c: onLine[2]!, kind: "roof" }], {
+      minX: 5,
+      minZ: -10,
+      maxX: 20,
+      maxZ: 20,
+    });
+    expect(clipped).toHaveLength(1);
+    for (const face of clipped) {
+      const points = [face.a, face.b, face.c];
+      for (let i = 0; i < 3; i += 1)
+        for (let j = i + 1; j < 3; j += 1) {
+          const [p, q] = [points[i]!, points[j]!];
+          expect(Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z)).toBeGreaterThan(1e-9);
+        }
+    }
+  });
 });

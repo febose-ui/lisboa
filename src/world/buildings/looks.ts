@@ -283,8 +283,8 @@ export function mappedStoreys(tags: GeoArea["tags"], kind: BuildingKind): number
   const height = parseLengthTag(tags["height"]);
   if (levels && !(height && swapped(levels, height))) return Math.max(1, Math.round(levels));
   if (!height || height <= 0) return undefined;
+  if (levels && swapped(levels, height)) return Math.max(1, Math.round(height));
   if (typedFromStoreys(tags, kind, height)) return Math.max(1, height / 3);
-  if (levels && swapped(levels, height)) return Math.round(height);
   const { ground, storey } = KINDS[kind];
   return Math.max(1, Math.round((height * 0.88 - ground) / storey) + 1);
 }

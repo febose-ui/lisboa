@@ -120,6 +120,16 @@ describe("Ponte 25 de Abril", () => {
     );
     expect(Math.min(...distances)).toBeLessThan(1);
     expect(tower.position.y).toBeCloseTo(mapped.y, 1);
+    for (const anchorage of named("ponte-anchorage") as THREE.LOD[]) {
+      const mapped = alignment.frame(alignment.northAnchorage).position;
+      const south = alignment.frame(alignment.southAnchorage).position;
+      const expected =
+        Math.hypot(anchorage.position.x - mapped.x, anchorage.position.z - mapped.z) <
+        Math.hypot(anchorage.position.x - south.x, anchorage.position.z - south.z)
+          ? mapped
+          : south;
+      expect(anchorage.position.y).toBeCloseTo(expected.y - 7.2, 2);
+    }
     built.dispose();
 
     const plain = buildBridge(createKitMaterials(), { detail: "reduced" });

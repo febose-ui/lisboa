@@ -441,6 +441,45 @@ export function buildStyledGeometry(
           wallQuads++;
         });
         if (lod === 0 && owns(bounds, tower)) items.push(tower);
+        // Software tiles and distant LODs do not draw the modelled corners.
+        // Close their core with a low hipped roof so the towers never read as open shells.
+        const eave = ground[0] + 22;
+        const apexY = eave + 3.3;
+        let accentX = 0;
+        let accentZ = 0;
+        for (const point of core) {
+          accentX += point.x;
+          accentZ += point.z;
+        }
+        accentX /= core.length;
+        accentZ /= core.length;
+        writer.wear(code, 4, seed, cover, roofTint);
+        const apex = writer.vertex(accentX, apexY, accentZ, 0, 1, 0);
+        core.forEach((a, index) => {
+          const b = core[(index + 1) % core.length]!;
+          const abx = b.x - a.x;
+          const abz = b.z - a.z;
+          const acx = accentX - a.x;
+          const acz = accentZ - a.z;
+          const h = apexY - eave;
+          let nx = -h * abz;
+          let ny = abz * acx - abx * acz;
+          let nz = h * abx;
+          let first = a;
+          let second = b;
+          if (ny < 0) {
+            nx = -nx;
+            ny = -ny;
+            nz = -nz;
+            first = b;
+            second = a;
+          }
+          const size = Math.hypot(nx, ny, nz) || 1;
+          const p0 = writer.vertex(first.x, eave, first.z, nx / size, ny / size, nz / size);
+          const p1 = writer.vertex(second.x, eave, second.z, nx / size, ny / size, nz / size);
+          writer.triangle(p0, p1, apex);
+          roofTriangles++;
+        });
       }
       minY = Math.min(minY, ground[0]);
       maxY = Math.max(maxY, ground[0] + 27);
@@ -652,13 +691,46 @@ export function buildStyledGeometry(
             writer.vertex(c.x, eaveY, c.z, 0, 1, 0),
           );
           roofTriangles++;
-          if (canopy && !light)
+          if (canopy)
             writer.triangle(
               writer.vertex(a.x, bottomY, a.z, 0, -1, 0, 0, 0, -1),
               writer.vertex(c.x, bottomY, c.z, 0, -1, 0, 0, 0, -1),
               writer.vertex(b.x, bottomY, b.z, 0, -1, 0, 0, 0, -1),
             );
         }
+      if (canopy && light) {
+        // The lighter path has no instanced posts; give its roof supports of its own.
+        writer.wear(code, storeys, seed, FLAG_BLIND, wallTint);
+        const size = 0.36;
+        const base = baseLine - 0.25;
+        const lift = bottomY - baseLine;
+        for (const piece of entry.pieces) {
+          const outer = piece.outer;
+          const centre = centreOf(outer);
+          const step = Math.max(1, Math.ceil(outer.length / 10));
+          for (let index = 0; index < outer.length; index += step) {
+            const spot = along(outer[index]!, centre, 0.12);
+            if (!inside(piece, spot)) continue;
+            const x = spot.x;
+            const z = spot.z;
+            const h = size / 2;
+            const corners = [
+              { x: x - h, z: z - h },
+              { x: x + h, z: z - h },
+              { x: x + h, z: z + h },
+              { x: x - h, z: z + h },
+            ];
+            for (let edge = 0; edge < 4; edge++) {
+              const a = corners[edge]!;
+              const b = corners[(edge + 1) % 4]!;
+              const nx = edge === 0 ? 0 : edge === 1 ? 1 : edge === 2 ? 0 : -1;
+              const nz = edge === 0 ? -1 : edge === 1 ? 0 : edge === 2 ? 1 : 0;
+              wallQuad(a, b, nx, nz, base, bottomY, 0, size, size, lift + 0.35, baseLine);
+            }
+            wallQuads += 4;
+          }
+        }
+      }
     }
     if (lod === 0 && !software) {
       const outline = whole?.footprint ?? entry.pieces[0]!;
@@ -1073,7 +1145,8 @@ function fuelTotems(
     const base = ground !== undefined && Number.isFinite(ground) ? ground : 0;
     const height = 0.9;
     const width = 3.2;
-    const y = base + 3.2;
+    // The post rises 3.1 m; seat the board above it rather than through it.
+    const y = base + 3.1 + height / 2 + 0.06;
     for (const side of [1, -1] as const)
       boards.push({
         x: spot.x + nx * 0.03 * side,

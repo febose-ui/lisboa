@@ -1,5 +1,11 @@
 import * as THREE from "three";
-import type { GeoArea, TerrainSampler, Vec2 } from "../../../contracts";
+import {
+  chunkIdAt,
+  type ChunkId,
+  type GeoArea,
+  type TerrainSampler,
+  type Vec2,
+} from "../../../contracts";
 import { MeshKit, kitMesh, samePoint, type KitMaterials } from "./kit";
 import type { SculptSource } from "./sculpts";
 
@@ -123,6 +129,27 @@ export function shipPose(areas: readonly GeoArea[]): ShipPose | undefined {
     length: span,
     width: maxV - minV,
   };
+}
+
+/** Tiles covering a ship's basin, so its waterline is sampled from loaded terrain. */
+export function shipRequires(areas: readonly GeoArea[]): ChunkId[] {
+  const pose = shipPose(areas);
+  if (!pose) return [];
+  const ids = new Set<ChunkId>();
+  const perp = { x: pose.axis.z, z: -pose.axis.x };
+  const padding = BASIN_MARGIN + 20;
+  for (const along of [-1, 0, 1])
+    for (const across of [-1, 0, 1]) {
+      const a = along * (pose.length / 2 + padding);
+      const b = across * (pose.width / 2 + padding);
+      ids.add(
+        chunkIdAt({
+          x: pose.centre.x + pose.axis.x * a + perp.x * b,
+          z: pose.centre.z + pose.axis.z * a + perp.z * b,
+        }),
+      );
+    }
+  return [...ids];
 }
 
 export interface BuiltShip {

@@ -77,7 +77,7 @@ function buildRing(graph: RoadGraph, component: RoadEdge[]): RoundaboutRing | un
   const start = candidates[0];
   if (!start) return undefined;
   const unused = new Set(candidates.map((edge) => edge.id));
-  const startNodeId = start.from;
+  const startNodeId = start.oneway === "reverse" ? start.to : start.from;
   const edgeIds: string[] = [];
   const nodeIds: string[] = [];
   let currentEdge: RoadEdge | undefined = start;
@@ -201,16 +201,27 @@ export function inferRoundaboutRings(edges: readonly RoadEdge[]): RoundaboutRing
   const rings: RoundaboutRing[] = [];
   for (const [id, pieces] of ways) {
     if (pieces.length < 5) continue;
-    const after = new Map(pieces.map((edge) => [edge.from, edge]));
-    if (after.size !== pieces.length) continue;
-    const ordered: RoadEdge[] = [];
-    for (let edge: RoadEdge | undefined = pieces[0]; edge && ordered.length < pieces.length;) {
-      ordered.push(edge);
-      edge = after.get(edge.to);
+    const after = new Map<string, RoadEdge>();
+    for (const edge of pieces) {
+      const start = edge.oneway === "reverse" ? edge.to : edge.from;
+      if (after.has(start)) break;
+      after.set(start, edge);
     }
-    if (ordered.length !== pieces.length || ordered[ordered.length - 1]!.to !== ordered[0]!.from)
-      continue;
-    const points = ordered.map((edge) => edge.points[0]!);
+    if (after.size !== pieces.length) continue;
+    const first = pieces[0]!;
+    const startNodeId = first.oneway === "reverse" ? first.to : first.from;
+    const ordered: RoadEdge[] = [];
+    let cursor = startNodeId;
+    for (let count = 0; count < pieces.length; count += 1) {
+      const edge = after.get(cursor);
+      if (!edge) break;
+      ordered.push(edge);
+      cursor = edge.oneway === "reverse" ? edge.from : edge.to;
+    }
+    if (ordered.length !== pieces.length || cursor !== startNodeId) continue;
+    const points = ordered.map((edge) =>
+      edge.oneway === "reverse" ? edge.points.at(-1)! : edge.points[0]!,
+    );
     let area = 0;
     let length = 0;
     points.forEach((a, index) => {
@@ -228,7 +239,7 @@ export function inferRoundaboutRings(edges: readonly RoadEdge[]): RoundaboutRing
     rings.push({
       id,
       edgeIds: ordered.map((edge) => edge.id),
-      nodeIds: ordered.map((edge) => edge.from),
+      nodeIds: ordered.map((edge) => (edge.oneway === "reverse" ? edge.to : edge.from)),
       center,
       y: mean((p) => p.y),
       radius: Math.min(...reach),

@@ -1,5 +1,11 @@
 import type { GeoArea, WorldChunk } from "../contracts";
-import { applyRoadworks, parseRoadworks, type Roadworks } from "../world/terrain/roadworks";
+import {
+  applyRoadworks,
+  isGraded,
+  keepGraded,
+  parseRoadworks,
+  type Roadworks,
+} from "../world/terrain/roadworks";
 
 let roadworks: Roadworks | undefined;
 
@@ -50,8 +56,14 @@ async function loadPlaza(manifestUrl: URL): Promise<GeoArea | undefined> {
   }
 }
 
+/** Grades roads before landmark filtering drops bridge edges, keeping deck indices aligned. */
+export function applyRoadworksBeforeLandmarks(chunk: WorldChunk): WorldChunk {
+  if (!roadworks || isGraded(chunk)) return chunk;
+  return applyRoadworks(chunk, roadworks);
+}
+
 export function addPracaPaving(source: WorldChunk, plaza: GeoArea | undefined): WorldChunk {
-  const chunk = roadworks ? applyRoadworks(source, roadworks) : source;
+  const chunk = roadworks && !isGraded(source) ? applyRoadworks(source, roadworks) : source;
   if (!plaza) return chunk;
   const { bounds } = chunk;
   const { outer } = plaza.footprint;
@@ -64,5 +76,5 @@ export function addPracaPaving(source: WorldChunk, plaza: GeoArea | undefined): 
   ) {
     return chunk;
   }
-  return { ...chunk, landuse: [plaza, ...chunk.landuse] };
+  return keepGraded(chunk, { ...chunk, landuse: [plaza, ...chunk.landuse] });
 }

@@ -54,6 +54,20 @@ describe("Praça do Comércio arcades", () => {
     disposePracaArcades(built);
   });
 
+  it("keeps wide reduced-detail arches below the upper windows", () => {
+    const row = buildArcadeRow({ length: 45, bays: 5, height: 16.6, detail: "reduced" });
+    row.group.updateMatrixWorld(true);
+    const bayCentre = -22.5 + 4.5;
+    const ray = new THREE.Raycaster(
+      new THREE.Vector3(bayCentre, 7.5, 2),
+      new THREE.Vector3(0, 0, -1),
+      0.01,
+      10,
+    );
+    expect(ray.intersectObject(row.group, true)[0]?.distance).toBeGreaterThan(1.9);
+    disposeObject3D(row.group);
+  });
+
   it("honours a reduced detail level", () => {
     const full = buildPracaArcades({
       centre: PRACA_PLAZA.centre,
