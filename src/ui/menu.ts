@@ -38,6 +38,11 @@ export const CONTROL_GROUPS: readonly ControlGroup[] = [
       { keys: "Space", labelKey: "controlJump" },
       { keys: "Drag", labelKey: "controlLook" },
       { keys: "E", labelKey: "controlEnterCar" },
+      { keys: "Q", labelKey: "controlWeapon" },
+      { keys: "Click", labelKey: "controlFire" },
+      { keys: "RMB", labelKey: "controlAim" },
+      { keys: "R", labelKey: "controlReload" },
+      { keys: "1/2", labelKey: "controlSwitchWeapon" },
     ],
   },
   {

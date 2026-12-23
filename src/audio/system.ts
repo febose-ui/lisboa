@@ -1,3 +1,4 @@
+import { playGunshot, type GunshotKind } from "./gunshot";
 import { Siren } from "./siren";
 import type {
   ClockState,
@@ -323,6 +324,20 @@ export class AudioSystem {
       pan,
       0.9 / (1 + distance / 15),
     );
+  }
+
+  /** A stylized gunshot at a world position, panned and attenuated from the listener. */
+  gunshot(position: Vec3, kind: GunshotKind = "brisa"): void {
+    const graph = this.graph;
+    if (!graph) return;
+    const listener = this.listener;
+    const dx = position.x - listener.x;
+    const dz = position.z - listener.z;
+    const distance = Math.hypot(dx, dz);
+    const rightX = Math.cos(this.listenerHeading);
+    const rightZ = -Math.sin(this.listenerHeading);
+    const pan = distance > 0.1 ? (dx * rightX + dz * rightZ) / distance : 0;
+    playGunshot(graph.context, graph.master, { kind, pan, distance, gain: 1 });
   }
 
   nextRadioStation(): string | null {
