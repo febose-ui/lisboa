@@ -1,5 +1,28 @@
 # LISBOA status
 
+## Current state (2026-12-23)
+
+`main` is `e7be9aa` (PR #14 merged). All 14 swarm PRs are merged: #1 audio, #2 traffic yield, #3 roofs/seams, #4 real-Lisbon pipeline, #5 landmarks/ships/sites/fuel, #6 UI/UX polish, #7 police on foot + pedestrian-hit crime, #8 software-mode perf, #9 weapons, #10 QA report/top-down/perf/e2e fixes, #11 interiors, #12 character switching, #13 QA follow-ups, #14 missions live playthroughs.
+
+Verification on `main` at `e7be9aa` with real Lisbon data built locally (`npm run build:lisbon`, gitignored):
+
+- `npm run lint` — pass (0 errors).
+- `npm run format:check` — pass.
+- `npm run build` — pass (`tsc --noEmit && vite build`).
+- `npm test` — 139 test files passed, 1017 passed (1017); the cached-DEM test runs once `.cache` exists (1016 passed + 1 skipped before the build).
+- `npm run test:e2e` — 28 passed, 0 failed, 0 skipped (14.0 min).
+- `npm run smoke` — pass, 426 frames over 30 s, zero console/page errors.
+- `npm run smoke -- --lisbon` — pass, 131 frames over 30 s, zero console/page errors.
+- `npm run smoke -- --bica` — pass, 220 frames over 30 s, zero console/page errors.
+- Real Lisbon build — `npm run build:lisbon` exit 0 in 18 min 46 s: 2,116 chunks, `public/lisbon` 379.7 MiB, `.cache` 431.5 MiB, 578 map-water areas (tracked `src/assets/map-water.json` unchanged).
+- Preview — **Lisboa real world preview**: https://5173-cst8kssnd6h4hyy0wjohfghb14e9k5nr.capysandbox.net (open `/?world=lisbon`; expires 2026-12-24T05:16:18Z). `/?world=lisbon` loaded `data-state=ready`, `data-world=real`, 7 traffic vehicles, zero console/page errors (only the SwiftShader `KHR_parallel_shader_compile` warning).
+
+Done: sculpted 25 de Abril bridge and São Jorge castle; Cacilhas ships and 62 construction sites; fuel brand signs (76/79 matched, 79/79 named); courtyard/tile-cut pitched roofs, Alfragide mall single-sheet roof and street-width taper; traffic yielding to trams and braking for pedestrians; on-foot officers and pedestrian-hit crime; three radio stations and Alfama night fado; weapons with wanted heat; enterable Jerónimos, São Jorge and Santa Justa interiors; three playable characters with per-character saves; all five missions driven live without teleports; full-bbox top-down OSM comparison (edge IoU 0.428 full / 0.515 roads); QA report, README, ASSETS and in-game credits current.
+
+Open: hardware GPU 1080p 60 fps benchmark (no GPU on cloud; software renders ~10 fps at 1280x720 on SwiftShader); 3 unsigned fuel POIs (only apartments mapped nearby); Cacilhas ships waterline shelf (~1.0–1.3 m vs `y=0.02 m`); interior lighting is `MeshBasicMaterial` without dynamic lights; M1 height-step edge near Avenida Engenheiro Duarte Pacheco; 0.06 m seam step at (-391,-2) and 23 steep road triangles in tiles -2,-1; siren and music not auditioned by ear; delivery result card has DOM proof only; `roadworks.bin` still 2.19 MB; `chase.spec` still boots at Rua Augusta (Praça now spawns traffic).
+
+## Worker history
+
 The playable real-data preview is served at `http://localhost:5173/?world=lisbon`. It opens at Praça do Comércio with street and city views. All 15 DeepSeek V4.1 Flash worker roles have been dispatched. M1 through M5 remain open.
 
 | Worker          | Branch            | Round 1 state                      | Merged / blocker                                                                                                                                                                              |
