@@ -17,4 +17,5 @@ export * from "./water-material";
 export * from "./shore-field";
 export * from "./weather";
 export * from "./environment";
+export * from "./software-occlusion";
 export * from "./fixtures";

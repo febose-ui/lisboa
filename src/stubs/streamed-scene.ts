@@ -16,7 +16,7 @@ import {
 } from "three";
 import type { BoundsXZ, ChunkId, Vec2, WorldChunk } from "../contracts";
 import type { ChunkBuildingsStats, NameBoard, RoofItem } from "../world/buildings";
-import { TagusEnvironment } from "../world/env";
+import { TagusEnvironment, createSoftwareOcclusionCuller } from "../world/env";
 import { installStreamHaze } from "../world/env/stream-haze";
 import { buildRoadMeshes, type RoadMeshes } from "../world/roads";
 import {
@@ -166,6 +166,7 @@ export async function createStreamedScene(
   }
   // Software rasterizers never pay for a shadow map, even if something enabled it earlier.
   if (software) renderer.shadowMap.enabled = false;
+  const occlusion = software && real ? createSoftwareOcclusionCuller(renderer) : undefined;
   if (software && real) {
     const beforeSceneRender = scene.onBeforeRender;
     scene.onBeforeRender = (activeRenderer, activeScene, activeCamera) => {
@@ -179,6 +180,7 @@ export async function createStreamedScene(
         undefined as never,
       );
       softenSoftwareMaterials(scene);
+      occlusion?.onBeforeRender(activeCamera);
     };
   }
   const hardwareShadows = !software && renderer.shadowMap.enabled;
@@ -457,6 +459,7 @@ export async function createStreamedScene(
     scene.remove(tile.group);
     physics?.remove(id);
     details?.detach(id);
+    occlusion?.releaseDetached(scene);
     signalControl.removeTile(id);
     tile.ground.geometry.dispose();
     environment?.detachChunk(id);
@@ -529,8 +532,13 @@ export async function createStreamedScene(
     roadMetadata,
     captureRoadSurface,
     environment,
+    occlusion,
     setAerial,
     tileTurns,
+    /** Releases software renderer resources such as occlusion queries. */
+    dispose() {
+      occlusion?.dispose();
+    },
     /** Has shaders of arriving tiles built before the tiles are shown. */
     compileWith(compiler: (root: Object3D) => Promise<unknown> | undefined) {
       compile = compiler;
@@ -544,6 +552,7 @@ export async function createStreamedScene(
     updateBuildingLight(focus: Vec2, daylight: number, sunset = 0) {
       const id = resettle.shift();
       if (id) settleRoads(id);
+      occlusion?.update(scene);
       if (buildingStyle) updateFronts?.(focus, revision, tiles);
       night.value = Math.max(0, 1 - daylight) ** 2;
       const glow = 1.1 * Math.max(0, 1 - daylight) ** 0.85 + 0.75 * sunset;
