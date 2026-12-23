@@ -1466,7 +1466,31 @@ async function boot() {
     const focus = cameraOverride ? { x: cameraOverride.eye[0], y: 0, z: cameraOverride.eye[2] } : p;
     landmarks?.update(focus, frameSeconds);
     roadMap?.update(p, actor.heading, driving ? vehicle.state.speedMps : 0, clock.state.timeOfDay);
-    audio?.update(frameSeconds, p, actor.heading, driving ? Math.abs(forward) : null);
+    audio?.update(
+      frameSeconds,
+      p,
+      actor.heading,
+      driving
+        ? carRescue.wading
+          ? 0
+          : forward * vehicle.state.speedMps < -0.05 && Math.abs(vehicle.state.speedMps) > 0.5
+            ? 0
+            : Math.abs(forward)
+        : null,
+      {
+        walking,
+        grounded: walker?.state.grounded ?? true,
+        gait: animator?.state,
+        interior: interiors?.snapshot.state ?? "outside",
+        roads: streamer.loaded.values(),
+        surfaces,
+        ride,
+        bica: bica?.state,
+        ridingBica,
+        notice,
+        noticeUntil,
+      },
+    );
     // While a teleport awaits its destination tiles, re-streaming the old spot
     // would unload them again; travel owns the streamer until it lands.
     if (!travelling && Math.hypot(focus.x - lastStreamFocus.x, focus.z - lastStreamFocus.z) >= 5) {

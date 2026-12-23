@@ -25,6 +25,8 @@ export interface AmbienceContext {
   readonly district?: string;
   /** Absolute speed, used for the wind layer. */
   readonly speedMps?: number;
+  /** Listener heading in radians about +Y (zero facing -Z), for panning cues. */
+  readonly heading?: number;
 }
 
 export type AmbienceCueKind = "gull" | "tram-pass" | "horn" | "crowd-voice" | "fado-note";
@@ -58,6 +60,13 @@ const LAYER_ORDER: readonly AmbienceLayerId[] = [
 export function dayFactor(hour: number): number {
   const wrapped = ((hour % 24) + 24) % 24;
   return smoothstep(6, 8, wrapped) * (1 - smoothstep(18, 20.5, wrapped));
+}
+
+/** Weather presets such as `kind: "rain"` arrive with precipitation 0; keep them wet. */
+export function precipitationOf(weather: WeatherState): number {
+  const precipitation = clamp01(weather.precipitation);
+  // Match the environment's rain preset so audio and visuals agree.
+  return weather.kind === "rain" ? Math.max(0.78, precipitation) : precipitation;
 }
 
 /** Alfama night curve, fully on between 22:00 and 04:00. */
@@ -98,7 +107,7 @@ function layerGain(
     fado: number;
   },
 ): number {
-  const rain = clamp01(context.weather.precipitation);
+  const rain = precipitationOf(context.weather);
   const fog = clamp01(context.weather.fog);
   const inside = context.inVehicle ? 0.42 : 1;
   switch (id) {
@@ -113,9 +122,9 @@ function layerGain(
     case "gulls":
       return clamp01(values.gulls * (1 - fog * 0.6) * inside);
     case "rain":
-      return clamp01(rain * 0.7);
+      return clamp01(rain * 0.7 * inside);
     case "wind":
-      return clamp01(0.06 + ((context.speedMps ?? 0) / 45) * 0.34 + rain * 0.1);
+      return clamp01((0.06 + ((context.speedMps ?? 0) / 45) * 0.34 + rain * 0.1) * inside);
     case "fado":
       return clamp01(values.fado * 0.85 * (context.inVehicle ? 0.5 : 1));
   }
@@ -131,7 +140,7 @@ export function ambienceLayerMixes(context: AmbienceContext): readonly AmbienceL
   const day = dayFactor(hour);
   const night = nightFactor(hour);
   const traffic = clamp01(
-    0.22 + day * 0.4 + rushFactor(hour) * 0.32 - context.weather.precipitation * 0.12,
+    0.22 + day * 0.4 + rushFactor(hour) * 0.32 - precipitationOf(context.weather) * 0.12,
   );
   const crowd = clamp01(0.12 + day * 0.3 + night * 0.5);
   const gulls = clamp01(day * 0.92);
@@ -192,21 +201,14 @@ export class AmbiencePlanner {
   }
 
   private advance(now: number): void {
-    if (this.nextGull === null || this.nextGull < now - 30) {
-      this.nextGull = now + this.gull.between(0.5, 4);
-    }
-    if (this.nextTram === null || this.nextTram < now - 30) {
-      this.nextTram = now + this.tram.between(4, 14);
-    }
-    if (this.nextHorn === null || this.nextHorn < now - 30) {
-      this.nextHorn = now + this.horn.between(2, 8);
-    }
-    if (this.nextCrowd === null || this.nextCrowd < now - 30) {
-      this.nextCrowd = now + this.crowd.between(0.5, 2);
-    }
-    if (this.nextFado === null || this.nextFado < now - 30) {
-      this.nextFado = now + this.fado.between(0.1, 1);
-    }
+    // A gap longer than the lookahead (a stalled frame, or a suspended context)
+    // must not replay a burst of overdue cues when the schedule resumes.
+    const late = (at: number | null): boolean => at === null || at < now - 0.5;
+    if (late(this.nextGull)) this.nextGull = now + this.gull.between(0.5, 4);
+    if (late(this.nextTram)) this.nextTram = now + this.tram.between(4, 14);
+    if (late(this.nextHorn)) this.nextHorn = now + this.horn.between(2, 8);
+    if (late(this.nextCrowd)) this.nextCrowd = now + this.crowd.between(0.5, 2);
+    if (late(this.nextFado)) this.nextFado = now + this.fado.between(0.1, 1);
   }
 
   /**
@@ -273,7 +275,7 @@ export class AmbiencePlanner {
         kind: "horn",
         at,
         duration: ferry ? 2.2 : 0.4,
-        gain: trafficGain * (ferry ? 0.55 : 0.35),
+        gain: trafficGain * (ferry ? 0.9 : 0.8),
         pan: this.horn.between(-0.8, 0.8),
         distance: ferry ? this.horn.between(160, 280) : this.horn.between(35, 90),
         variant: ferry ? "ferry" : "car",
@@ -291,7 +293,7 @@ export class AmbiencePlanner {
           kind: "crowd-voice",
           at,
           duration: this.crowd.between(0.18, 0.55),
-          gain: crowdGain * this.crowd.between(0.2, 0.45),
+          gain: crowdGain * this.crowd.between(0.35, 0.75),
           pan: this.crowd.between(-0.9, 0.9),
           distance: this.crowd.between(15, 55),
         });
@@ -312,7 +314,7 @@ export class AmbiencePlanner {
           kind: "fado-note",
           at,
           duration: this.fado.between(0.9, 1.5),
-          gain: fadoGain * this.fado.between(0.24, 0.42),
+          gain: fadoGain * this.fado.between(0.32, 0.55),
           pan: 0.3 + this.fado.between(-0.12, 0.12),
           distance: this.fado.between(18, 42),
           midi,
@@ -324,7 +326,7 @@ export class AmbiencePlanner {
             kind: "fado-note",
             at: at + 0.2,
             duration: this.fado.between(0.4, 0.7),
-            gain: fadoGain * this.fado.between(0.1, 0.18),
+            gain: fadoGain * this.fado.between(0.2, 0.32),
             pan: 0.42,
             distance: this.fado.between(16, 30),
             midi: arp,
@@ -336,7 +338,7 @@ export class AmbiencePlanner {
             kind: "fado-note",
             at,
             duration: 1.6,
-            gain: fadoGain * 0.28,
+            gain: fadoGain * 0.4,
             pan: 0.28,
             distance: 24,
             midi: chord.bass,
@@ -347,7 +349,7 @@ export class AmbiencePlanner {
               kind: "fado-note",
               at: at + 0.02 + index * 0.09,
               duration: 1.1,
-              gain: fadoGain * 0.13,
+              gain: fadoGain * 0.22,
               pan: 0.34,
               distance: 24,
               midi: chord.arpeggio[index] ?? 69,

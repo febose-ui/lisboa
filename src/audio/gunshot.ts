@@ -33,7 +33,7 @@ export function playGunshot(
   const cue = createCueOutput(context, destination, {
     pan: options.pan ?? 0,
     distance: options.distance ?? 0,
-    gain: (options.gain ?? 1) * (heavy ? 0.9 : 0.7),
+    gain: (options.gain ?? 1) * (heavy ? 0.9 : 0.7) * 5.2,
     air: 1,
   });
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  precipitationOf,
   AmbiencePlanner,
   ambienceLayerMixes,
   dayFactor,
@@ -149,6 +150,21 @@ describe("ambience cue scheduler", () => {
     }
     // The second planner starts at the same seed and same call, so it matches.
     expect(collect(planner, context(23, rain), 0, 60)).toEqual(cues);
+  });
+
+  it("treats the Rain preset with zero precipitation as wet", () => {
+    const preset: WeatherState = { kind: "rain", cloudCover: 0.93, precipitation: 0, fog: 0.3 };
+    expect(precipitationOf(preset)).toBeCloseTo(0.78);
+    expect(layerMix(ambienceLayerMixes(context(12, preset)), "rain")).toBeGreaterThan(0.4);
+    expect(precipitationOf({ ...preset, kind: "fog", precipitation: 0 })).toBe(0);
+  });
+
+  it("does not burst overdue cues after a 10 second stall", () => {
+    const planner = new AmbiencePlanner("stall");
+    collect(planner, context(23, clear, false, "alfama"), 0, 2);
+    const cues = planner.cues(10, 1, context(23, clear, false, "alfama"));
+    expect(cues.length).toBeLessThan(6);
+    for (const cue of cues) expect(cue.at).toBeGreaterThan(10);
   });
 
   it("recovers after a long frame gap instead of replaying old cues", () => {

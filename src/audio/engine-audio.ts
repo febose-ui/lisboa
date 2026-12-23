@@ -185,7 +185,7 @@ export class EngineAudio {
       this.exhaustPop(now);
     }
     const shiftDip = now < this.shiftUntil ? 0.58 : 1;
-    const targetGain = this.active ? (0.42 + load * 0.4) * shiftDip : 0;
+    const targetGain = this.active ? (0.12 + load * 0.3) * shiftDip : 0;
     this.master.gain.setTargetAtTime(targetGain, now, this.active ? 0.08 : 0.3);
     this.intakeGain.gain.setTargetAtTime(this.active ? 0.035 + load * 0.12 : 0, now, 0.08);
     this.exhaustGain.gain.setTargetAtTime(this.active ? 0.05 + load * 0.12 : 0, now, 0.08);

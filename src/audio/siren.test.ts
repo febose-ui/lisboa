@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Siren, pursuitSirenLevel } from "./siren";
+import { Siren, pursuitSirenLevel, sirenPan } from "./siren";
 import { FakeAudioContext } from "./test-helpers";
 
 const listener = { x: 0, y: 0, z: 0 };
@@ -57,5 +57,28 @@ describe("police siren", () => {
     expect(near).toBeGreaterThan(
       pursuitSirenLevel(listener, 2, [{ position: { x: 80, y: 0, z: 0 } }]),
     );
+  });
+
+  it("pans toward the nearest patrol and releases its oscillators when the chase ends", () => {
+    const context = new FakeAudioContext();
+    const destination = context.createGain();
+    const siren = new Siren(
+      context as unknown as AudioContext,
+      destination as unknown as AudioNode,
+    );
+    siren.set(1, 0.75);
+    expect(context.panners[0]?.pan.value).toBeCloseTo(0.75);
+    siren.release();
+    expect(context.gains[1]?.gain.targets.at(-1)).toBe(0);
+    expect(context.oscillators.every((oscillator) => oscillator.stoppedAt !== null)).toBe(true);
+    siren.set(1);
+    expect(context.gains[1]?.gain.targets.at(-1)).toBe(0);
+    siren.dispose();
+    siren.dispose();
+
+    expect(sirenPan(listener, 0, [{ position: { x: 10, y: 0, z: 0 } }])).toBeCloseTo(1);
+    expect(sirenPan(listener, 0, [{ position: { x: -10, y: 0, z: 0 } }])).toBeCloseTo(-1);
+    expect(sirenPan(listener, Math.PI / 2, [{ position: { x: -10, y: 0, z: 0 } }])).toBeCloseTo(0);
+    expect(sirenPan(listener, 0, [])).toBe(0);
   });
 });

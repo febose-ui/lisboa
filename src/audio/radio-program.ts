@@ -62,12 +62,31 @@ export interface RadioStationConfig {
   readonly djNames: readonly string[];
 }
 
+export interface RadioProgramRotation {
+  readonly cycleIndex: number;
+  readonly songIndex: number;
+}
+
 export interface RadioProgramOptions {
   readonly startAt?: number;
   readonly seed?: string | number;
   readonly station?: RadioStationConfig;
   readonly stationId?: string;
+  /** Continue a station's rotation after a retune instead of replaying song one. */
+  readonly rotation?: RadioProgramRotation;
 }
+
+/** Ad and DJ links were 4 to 18 dB below the songs; these trims even them out. */
+const AD_TRIM: Readonly<Record<RadioMusicStyle, number>> = {
+  synthpop: 2.9,
+  fado: 1.2,
+  festa: 1.7,
+};
+const DJ_TRIM: Readonly<Record<RadioMusicStyle, number>> = {
+  synthpop: 3.4,
+  fado: 5.5,
+  festa: 2.2,
+};
 
 const VAGA_CONFIG: RadioStationConfig = {
   meta: {
@@ -281,6 +300,22 @@ export function radioStationConfig(id: string): RadioStationConfig {
 }
 
 /** A-minor-with-raised-sixth pad progression, four bars. */
+function finalizeNotes(
+  notes: readonly RadioNote[],
+  startsAt: number,
+  endsAt: number,
+  trim = 1,
+): readonly RadioNote[] {
+  const latest = Math.max(startsAt, endsAt - 0.01);
+  return notes
+    .map((note) => ({
+      ...note,
+      at: clamp(note.at, startsAt, latest),
+      gain: clamp01(note.gain * trim),
+    }))
+    .sort((a, b) => a.at - b.at);
+}
+
 const SYNTHPOP_PROGRESSIONS: readonly (readonly number[])[] = [
   [57, 60, 64, 67],
   [53, 57, 60, 64],
@@ -299,11 +334,12 @@ function buildSynthpopNotes(
   const duration = endsAt - startsAt;
   const beat = 60 / clamp(bpm + random.between(-4, 4), 74, 112);
   const bar = beat * 4;
-  const bars = Math.max(1, Math.floor(duration / bar));
+  const bars = Math.max(1, Math.ceil(duration / bar - 1e-6));
   const notes: RadioNote[] = [];
 
   for (let barIndex = 0; barIndex < bars; barIndex += 1) {
     const barStart = startsAt + barIndex * bar;
+    if (barStart >= endsAt - 0.05) break;
     const chord =
       SYNTHPOP_PROGRESSIONS[barIndex % SYNTHPOP_PROGRESSIONS.length] ?? SYNTHPOP_PROGRESSIONS[0]!;
     for (const midi of chord) {
@@ -373,7 +409,7 @@ function buildSynthpopNotes(
     }
   }
 
-  return notes.sort((a, b) => a.at - b.at);
+  return finalizeNotes(notes, startsAt, endsAt);
 }
 
 /** Slow minor fado changes: Am, F, Dm, E, with a Portuguese-guitar arpeggio. */
@@ -395,12 +431,13 @@ function buildFadoNotes(
   const duration = endsAt - startsAt;
   const beat = 60 / clamp(bpm + random.between(-3, 3), 58, 80);
   const bar = beat * 4;
-  const bars = Math.max(1, Math.floor(duration / bar));
+  const bars = Math.max(1, Math.ceil(duration / bar - 1e-6));
   const notes: RadioNote[] = [];
   const arpeggioOrder = [0, 1, 2, 3, 2, 1, 2, 1] as const;
 
   for (let barIndex = 0; barIndex < bars; barIndex += 1) {
     const barStart = startsAt + barIndex * bar;
+    if (barStart >= endsAt - 0.05) break;
     const chord = FADO_PROGRESSIONS[barIndex % FADO_PROGRESSIONS.length] ?? FADO_PROGRESSIONS[0]!;
     for (const midi of chord) {
       notes.push({
@@ -466,7 +503,7 @@ function buildFadoNotes(
     }
   }
 
-  return notes.sort((a, b) => a.at - b.at);
+  return finalizeNotes(notes, startsAt, endsAt);
 }
 
 /** Bright major festival changes: C, G, Am, F with brass, kick, snare and hats. */
@@ -492,11 +529,12 @@ function buildFestaNotes(
   const duration = endsAt - startsAt;
   const beat = 60 / clamp(bpm + random.between(-4, 4), 112, 140);
   const bar = beat * 4;
-  const bars = Math.max(1, Math.floor(duration / bar));
+  const bars = Math.max(1, Math.ceil(duration / bar - 1e-6));
   const notes: RadioNote[] = [];
 
   for (let barIndex = 0; barIndex < bars; barIndex += 1) {
     const barStart = startsAt + barIndex * bar;
+    if (barStart >= endsAt - 0.05) break;
     const chord =
       FESTA_PROGRESSIONS[barIndex % FESTA_PROGRESSIONS.length] ?? FESTA_PROGRESSIONS[0]!;
     const root = chord[0] ?? 60;
@@ -587,7 +625,7 @@ function buildFestaNotes(
     }
   }
 
-  return notes.sort((a, b) => a.at - b.at);
+  return finalizeNotes(notes, startsAt, endsAt);
 }
 
 function buildSongNotes(
@@ -625,7 +663,7 @@ function buildAdNotes(
       notes.push({ at, midi: 45, duration: 2.4, voice: "pad", gain: 0.024 });
       notes.push({ at, midi: 45, duration: 1.8, voice: "bass", gain: 0.06 });
     }
-    return notes;
+    return finalizeNotes(notes, startsAt, endsAt, AD_TRIM[style]);
   }
   if (style === "festa") {
     const motif = random.chance(0.5) ? [72, 76, 79, 76] : [67, 72, 76, 79];
@@ -648,7 +686,11 @@ function buildAdNotes(
       });
       notes.push({ at, midi: 67, duration: 0.08, voice: "hat", gain: 0.025 });
     }
-    return notes;
+    for (let at = startsAt; at < endsAt - 0.2; at += beat * 2) {
+      notes.push({ at, midi: 60, duration: 1.3, voice: "pad", gain: 0.024 });
+      notes.push({ at, midi: 48, duration: 1.2, voice: "bass", gain: 0.055 });
+    }
+    return finalizeNotes(notes, startsAt, endsAt, AD_TRIM[style]);
   }
   const motif = random.chance(0.5) ? [72, 76, 79] : [69, 72, 76];
   motif.forEach((midi, index) => {
@@ -661,9 +703,10 @@ function buildAdNotes(
     });
   });
   for (let at = startsAt; at < endsAt - 0.2; at += beat * 2) {
-    notes.push({ at, midi: 45, duration: 1.4, voice: "pad", gain: 0.022 });
+    notes.push({ at, midi: 45, duration: 1.6, voice: "pad", gain: 0.024 });
+    notes.push({ at, midi: 57, duration: 1.2, voice: "lead", gain: 0.035 });
   }
-  return notes;
+  return finalizeNotes(notes, startsAt, endsAt, AD_TRIM[style]);
 }
 
 function buildDjNotes(
@@ -685,9 +728,9 @@ function buildDjNotes(
       });
     });
     for (let at = startsAt; at < endsAt - 0.1; at += 2.2) {
-      notes.push({ at, midi: 50, duration: 2.4, voice: "pad", gain: 0.02 });
+      notes.push({ at, midi: 50, duration: 2.6, voice: "pad", gain: 0.022 });
     }
-    return notes;
+    return finalizeNotes(notes, startsAt, endsAt, DJ_TRIM[style]);
   }
   if (style === "festa") {
     const motif = random.chance(0.5) ? [67, 72, 76, 79] : [72, 76, 79, 84];
@@ -702,8 +745,10 @@ function buildDjNotes(
     });
     for (let at = startsAt; at < endsAt - 0.1; at += 0.9) {
       notes.push({ at, midi: 36, duration: 0.15, voice: "kick", gain: 0.11 });
+      notes.push({ at, midi: 60, duration: 0.85, voice: "pad", gain: 0.02 });
+      notes.push({ at, midi: 48, duration: 0.8, voice: "bass", gain: 0.05 });
     }
-    return notes;
+    return finalizeNotes(notes, startsAt, endsAt, DJ_TRIM[style]);
   }
   const motif = random.chance(0.5) ? [69, 72, 76, 81] : [74, 72, 69, 64];
   motif.forEach((midi, index) => {
@@ -715,10 +760,11 @@ function buildDjNotes(
       gain: 0.075,
     });
   });
-  for (let at = startsAt; at < endsAt - 0.1; at += 1.6) {
-    notes.push({ at, midi: 52, duration: 2.2, voice: "pad", gain: 0.02 });
+  for (let at = startsAt; at < endsAt - 0.1; at += 1.0) {
+    notes.push({ at, midi: 52, duration: 1.6, voice: "pad", gain: 0.022 });
+    notes.push({ at, midi: 57, duration: 0.9, voice: "lead", gain: 0.035 });
   }
-  return notes;
+  return finalizeNotes(notes, startsAt, endsAt, DJ_TRIM[style]);
 }
 
 /**
@@ -733,20 +779,29 @@ export class RadioProgram {
   private cursor: number;
   private cycleIndex = 0;
   private songIndex = 0;
+  private adOrder: number[] = [];
 
   constructor(options: RadioProgramOptions = {}) {
     this.station = options.station ?? radioStationConfig(options.stationId ?? RADIO_STATION.id);
     this.seed = options.seed ?? this.station.meta.id;
     this.random = createRandom(this.seed);
     this.cursor = options.startAt ?? 0;
+    this.cycleIndex = options.rotation?.cycleIndex ?? 0;
+    this.songIndex = options.rotation?.songIndex ?? 0;
+  }
+
+  /** Current rotation position, saved across station switches. */
+  get rotation(): RadioProgramRotation {
+    return { cycleIndex: this.cycleIndex, songIndex: this.songIndex };
   }
 
   /** Restart the rotation at a new context time (used when a station starts). */
-  reset(startAt: number): void {
+  reset(startAt: number, rotation?: RadioProgramRotation): void {
     this.random = createRandom(this.seed);
     this.cursor = startAt;
-    this.cycleIndex = 0;
-    this.songIndex = 0;
+    this.cycleIndex = rotation?.cycleIndex ?? 0;
+    this.songIndex = rotation?.songIndex ?? 0;
+    this.adOrder = [];
   }
 
   get nextStart(): number {
@@ -803,8 +858,14 @@ export class RadioProgram {
     }
 
     if (kind === "ad") {
-      const ad =
-        station.ads[Math.floor(this.random.next() * station.ads.length)] ?? station.ads[0]!;
+      if (this.adOrder.length === 0) {
+        this.adOrder = station.ads.map((_, index) => index);
+        for (let index = this.adOrder.length - 1; index > 0; index -= 1) {
+          const other = Math.floor(this.random.next() * (index + 1));
+          [this.adOrder[index], this.adOrder[other]] = [this.adOrder[other]!, this.adOrder[index]!];
+        }
+      }
+      const ad = station.ads[this.adOrder.pop() ?? 0] ?? station.ads[0]!;
       const endsAt = startsAt + this.random.between(13, 18);
       this.cursor = endsAt;
       return {
