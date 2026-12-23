@@ -461,6 +461,9 @@ export function createCharacterSystem(options: CharacterSystemOptions): Characte
         teleport(position, heading) {
           handles.get(roster.activeId)!.teleport(position, heading);
         },
+        place(position, heading) {
+          handles.get(roster.activeId)!.place(position, heading);
+        },
         step(deltaSeconds) {
           handles.get(roster.activeId)!.step(deltaSeconds);
         },

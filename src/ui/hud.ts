@@ -1,3 +1,4 @@
+import { CREDIT_ENTRIES } from "./credits";
 import { currentLocale, installI18n, t, translateDynamic } from "./i18n";
 import { subscribePreferences } from "./preferences";
 
@@ -7,6 +8,92 @@ const tools = document.querySelector<HTMLElement>(".hud-secondary")!;
 const credits = document.querySelector<HTMLDetailsElement>("#credits")!;
 const cleanView = document.querySelector<HTMLButtonElement>("#clean-view")!;
 const cleanViewLabel = cleanView.querySelector<HTMLElement>("[data-i18n]");
+
+function renderStaticCredits() {
+  const host = document.querySelector<HTMLElement>("#credit-static");
+  if (!host) return;
+  host.replaceChildren();
+  for (const entry of CREDIT_ENTRIES) {
+    const line = document.createElement("p");
+    line.textContent = `${t(entry.nameKey)} — ${t(entry.valueKey)} (${t(entry.licenceKey)})`;
+    host.append(line);
+  }
+}
+renderStaticCredits();
+
+const wanted = document.querySelector<HTMLElement>("#wanted");
+function syncWantedLabel() {
+  wanted?.setAttribute("aria-label", t("hudWantedLabel"));
+}
+syncWantedLabel();
+
+const touchStyles = document.createElement("style");
+touchStyles.textContent = `
+.controls > button.hint-cap {
+  appearance: none;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.touch .controls > button.hint-cap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  background: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 14px;
+  font-size: 13px;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.touch .controls > button.hint-cap:active {
+  background: #2b4c5c;
+}
+.touch .controls > button.hint-cap::first-letter {
+  text-transform: uppercase;
+}
+.touch .controls > button.hint-cap:is([data-key="WASD"], [data-key="Shift"], [data-key="Drag"], [data-key="M"]) {
+  display: none;
+}
+.touch-move {
+  position: absolute;
+  z-index: 3;
+  left: calc(20px + env(safe-area-inset-left));
+  bottom: calc(180px + env(safe-area-inset-bottom));
+  display: grid;
+  grid-template-columns: repeat(3, 44px);
+  grid-template-rows: repeat(2, 44px);
+  gap: 4px;
+  opacity: 0;
+  pointer-events: none;
+}
+.touch-move:focus-within {
+  opacity: 1;
+  pointer-events: auto;
+}
+.touch-move button {
+  appearance: none;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--ink);
+  color: var(--paper);
+  font: 600 16px/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+.touch-move button:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+`;
+document.head.append(touchStyles);
 
 function closePanels() {
   credits.open = false;
@@ -85,6 +172,8 @@ updateTitles();
 subscribePreferences(() => {
   updateTitles();
   syncCleanViewLabel();
+  renderStaticCredits();
+  syncWantedLabel();
 });
 
 // A pointer click on a toolbar control should not capture the next jump or

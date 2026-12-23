@@ -160,3 +160,12 @@ npm run perf:topdown -- --world lisbon --bounds -9900,-8070,1470,3090 --size 102
 ```
 
 Artifacts: `renders/LISB-11/` (OSM references, game top-down, diffs, Lisbon street/city/map/credits/pause/mobile/perf-overlay captures), `handoffs/LISB-11/` (budget and top-down reports, e2e results), `logs/` (build, smoke, e2e, road-fidelity capture logs).
+
+## 10. Follow-up status (LISB-17)
+
+- **In-game credits**: the pause-menu Credits sheet and HUD `#credits` now list OpenStreetMap, Copernicus GLO-30, Poly Haven textures, Arvoredo, Candeeiros de Iluminação Pública, Mapzen Terrain Tiles and original assets in EN and pt-PT, matching ASSETS.md. Manifest sources already covered by those cards are no longer repeated under “Additional sources”.
+- **Software shadows**: LISB-13 had already removed the re-enable in `src/stubs/streamed-scene.ts`; LISB-17 added a defensive `renderer.shadowMap.enabled = false` on software and verified at runtime that `shadowMap.enabled`, `sun.castShadow` and the shadow map are all off. Software fps did not regress (9.0 baseline / 9.3 route average on this run).
+- **Praça do Comércio traffic**: not pedestrian-only by design. The drivable loop around the plaza was pruned as dead ends because its exits cross loaded-tile boundaries; `src/stubs/lisbon-traffic.ts` now treats roads leaving the loaded tiles as exits. `?world=lisbon&spot=plaza` spawns 7 moving vehicles (`data-traffic=7`, `data-traffic-reason=ok`). The QA hook exposes `data-traffic-reason` and `qa.traffic.diagnostics`.
+- **Touch accessibility**: hint caps are real `<button>` elements with keyboard press/release; `#touch-move` is an accessible movement group with forward/back/left/right buttons; the onboarding is a `role="dialog"` with `aria-modal="true"` and a Tab focus trap; `#wanted` has a localized label.
+- **Initial transfer**: `roadworks.bin` now uses a Paeth predictor (2,191,752 bytes, down from 2,252,877) with backward-compatible parsing. Real Lisbon initial transfer is **5,960,283 bytes (5.68 MB)**, under the 6,000,000-byte (5.72 MB) floor.
+- **`src/assets/map-water.json`**: the 119-area output came from LISB-11's Geofabrik extraction, which missed the Tagus water relation and its member ways. A full Overpass build reproduces the committed **578 areas / 7,892 points** byte-for-byte; `tools/chunks/map-water.mjs` now throws if the largest water body is under 1 km² so a missing Tagus relation cannot silently overwrite the asset.

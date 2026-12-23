@@ -17,10 +17,10 @@ import type { SignalControl } from "./lisbon-signal-control";
 import {
   CLEAR_METRES,
   arcKey,
+  canTurn,
   createPursuit,
   createTrafficSystem,
   createWallIndex,
-  findDeadEnds,
   type PursuitTarget,
   type TrafficObstacle,
   type WallIndex,
@@ -137,6 +137,72 @@ export function carObstacles(vehicle: VehicleHandle): TrafficObstacle[] {
 const KEEP_LEFT = 4;
 const FORGET_LEFT_M = 240;
 
+function bearing(from: Vec3, to: Vec3): number {
+  return Math.atan2(-(to.x - from.x), -(to.z - from.z));
+}
+
+/**
+ * Dead-end pruning that treats a road leaving the loaded tiles as an exit.
+ * Without this, a loop whose only exits cross a tile boundary is pruned whole
+ * and no traffic can spawn there.
+ */
+function findDeadEndsWithExits(
+  edges: Iterable<RoadEdge>,
+  exits: ReadonlySet<string>,
+): ReadonlySet<string> {
+  const arcs: {
+    key: string;
+    entry: string;
+    exit: string;
+    bearingIn: number;
+    bearingOut: number;
+    onward: number;
+    feeders: typeof arcs;
+  }[] = [];
+  const byEntry = new Map<string, typeof arcs>();
+  for (const edge of edges) {
+    const { points } = edge;
+    const first = points[0];
+    const last = points.at(-1);
+    if (!first || !last || points.length < 2) continue;
+    const add = (direction: "forward" | "reverse") => {
+      const forward = direction === "forward";
+      const arc = {
+        key: arcKey(edge, direction),
+        entry: forward ? edge.from : edge.to,
+        exit: forward ? edge.to : edge.from,
+        bearingIn: forward ? bearing(first, points[1]!) : bearing(last, points.at(-2)!),
+        bearingOut: forward ? bearing(points.at(-2)!, last) : bearing(points[1]!, first),
+        onward: exits.has(forward ? edge.to : edge.from) ? 1 : 0,
+        feeders: [] as typeof arcs,
+      };
+      arcs.push(arc);
+      const leaving = byEntry.get(arc.entry);
+      if (leaving) leaving.push(arc);
+      else byEntry.set(arc.entry, [arc]);
+    };
+    if (edge.oneway !== "reverse") add("forward");
+    if (edge.oneway !== "forward") add("reverse");
+  }
+  for (const arc of arcs) {
+    for (const next of byEntry.get(arc.exit) ?? []) {
+      if (!canTurn(arc.bearingOut, next.bearingIn)) continue;
+      arc.onward += 1;
+      next.feeders.push(arc);
+    }
+  }
+  const dead = new Set<string>();
+  const queue = arcs.filter(({ onward }) => onward === 0);
+  for (let arc = queue.pop(); arc; arc = queue.pop()) {
+    dead.add(arc.key);
+    for (const feeder of arc.feeders) {
+      feeder.onward -= 1;
+      if (feeder.onward === 0) queue.push(feeder);
+    }
+  }
+  return dead;
+}
+
 export function createLisbonTraffic(
   scene: Scene,
   streamer: ChunkStreamer,
@@ -202,6 +268,24 @@ export function createLisbonTraffic(
     outgoing: (id) => index.outgoing(id),
   };
   let deadEnds: ReadonlySet<string> = new Set();
+  let lastFocus: Vec3 | undefined;
+  let lastReport: { spawned: number; despawned: number; activeCount: number; targetCount: number } =
+    { spawned: 0, despawned: 0, activeCount: 0, targetCount: 0 };
+  const distanceToEdge = (edge: RoadEdge, point: Vec3) => {
+    let best = Infinity;
+    for (let index = 0; index < edge.points.length - 1; index += 1) {
+      const a = edge.points[index]!;
+      const b = edge.points[index + 1]!;
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const lengthSq = dx * dx + dz * dz;
+      const t = lengthSq
+        ? Math.min(1, Math.max(0, ((point.x - a.x) * dx + (point.z - a.z) * dz) / lengthSq))
+        : 0;
+      best = Math.min(best, Math.hypot(point.x - a.x - dx * t, point.z - a.z - dz * t));
+    }
+    return best;
+  };
   /** Puts cars on the street and draws them, for traffic and police alike. */
   const street = {
     get: (id: string) => vehicles.get(id),
@@ -321,7 +405,22 @@ export function createLisbonTraffic(
       junctions: [],
       trafficLights: [],
     });
-    deadEnds = findDeadEnds(edges.values());
+    const loaded = new Set(streamer.loaded.keys());
+    const exits = new Set<string>();
+    for (const [id, node] of nodes) {
+      const { x, z } = node.position;
+      const column = Math.floor(x / 250);
+      const row = Math.floor(z / 250);
+      if (Math.abs(x - Math.round(x / 250) * 250) < 0.01) {
+        const edge = Math.round(x / 250);
+        if (!loaded.has(`${edge - 1},${row}`) || !loaded.has(`${edge},${row}`)) exits.add(id);
+      }
+      if (Math.abs(z - Math.round(z / 250) * 250) < 0.01) {
+        const edge = Math.round(z / 250);
+        if (!loaded.has(`${column},${edge - 1}`) || !loaded.has(`${column},${edge}`)) exits.add(id);
+      }
+    }
+    deadEnds = findDeadEndsWithExits(edges.values(), exits);
     dirty = false;
   }
 
@@ -333,6 +432,62 @@ export function createLisbonTraffic(
     /** Patrol cars after the player, and how the chase stands. */
     get pursuit() {
       return pursuit.state;
+    },
+    /** Why traffic is or is not spawning near the last focus, for the browser checks. */
+    get diagnostics() {
+      let nearest = Infinity;
+      let within150 = 0;
+      let deadEndArcs = 0;
+      const nearby: {
+        id: string;
+        cls: string;
+        name?: string;
+        distance: number;
+        forwardDead: boolean;
+        reverseDead: boolean;
+        visible: boolean;
+      }[] = [];
+      if (lastFocus) {
+        for (const edge of index.edges.values()) {
+          const distance = distanceToEdge(edge, lastFocus);
+          if (distance < nearest) nearest = distance;
+          if (distance <= 150) {
+            within150 += 1;
+            const middle = edge.points[Math.floor(edge.points.length / 2)] ?? edge.points[0]!;
+            nearby.push({
+              id: edge.id,
+              cls: edge.class,
+              ...(edge.name ? { name: edge.name } : {}),
+              distance: +distance.toFixed(1),
+              forwardDead: deadEnds.has(`${edge.id}|forward`),
+              reverseDead: deadEnds.has(`${edge.id}|reverse`),
+              visible: sees?.(middle) ?? false,
+            });
+          }
+          if (deadEnds.has(`${edge.id}|forward`)) deadEndArcs += 1;
+          if (deadEnds.has(`${edge.id}|reverse`)) deadEndArcs += 1;
+        }
+      }
+      nearby.sort((a, b) => a.distance - b.distance);
+      const reason =
+        index.edges.size === 0
+          ? "no-eligible-edges"
+          : lastFocus && within150 === 0
+            ? "no-eligible-edges-nearby"
+            : lastReport.activeCount === 0 && lastReport.spawned === 0
+              ? "all-candidates-visible"
+              : "ok";
+      return {
+        reason,
+        edges: index.edges.size,
+        nodes: index.nodes.size,
+        deadEndArcs,
+        eligibleWithin150: within150,
+        nearby: nearby.slice(0, 20),
+        nearestEligibleM: Number.isFinite(nearest) ? +nearest.toFixed(1) : null,
+        focus: lastFocus ? { x: +lastFocus.x.toFixed(1), z: +lastFocus.z.toFixed(1) } : null,
+        lastReport,
+      };
     },
     /** The closest car whose side is within reach of a spot. */
     near(point: Vec3, reach: number) {
@@ -384,7 +539,14 @@ export function createLisbonTraffic(
           : blocking;
       if (dirty) rebuildGraph();
       signals?.setTime(clock.state.elapsedSeconds);
-      traffic.update(delta, focus);
+      lastFocus = focus;
+      const report = traffic.update(delta, focus);
+      lastReport = {
+        spawned: report.spawned,
+        despawned: report.despawned,
+        activeCount: report.activeCount,
+        targetCount: report.targetCount,
+      };
       if (chase || police.length) {
         // On foot the player's own car is in the way too; at the wheel it is the target.
         const around = blocking.filter(

@@ -1,6 +1,7 @@
 import { createStreetMap } from "./ui/street-map";
 import { installI18n } from "./ui/i18n";
 import { createLoadingScreen } from "./ui/loading";
+import { uncreditedSources } from "./ui/credits";
 import { createGameMenu } from "./ui/menu";
 import { createOnboarding } from "./ui/onboarding";
 import { contactShadows } from "./stubs/contact-shadows";
@@ -272,6 +273,8 @@ async function boot() {
         panorama ||
         cameraOverride ||
         autopilot ||
+        interiors?.active ||
+        interiors?.busy ||
         roadMap?.open ||
         roadMap?.keyboardOwned,
       ),
@@ -710,15 +713,21 @@ async function boot() {
     controls!.dataset.hint = label;
     controls!.replaceChildren();
     for (const hint of label.split(" · ")) {
-      const item = document.createElement("span");
       const key = hint.split(" ")[0]!;
       if (/^(?:[A-Z]|WASD|Space|Shift|Drag|Esc)$/.test(key)) {
+        const item = document.createElement("button");
+        item.type = "button";
+        item.className = "hint-cap";
         const cap = document.createElement("kbd");
         cap.textContent = key;
         item.dataset.key = key;
         item.append(cap, hint.slice(key.length));
-      } else item.textContent = hint;
-      controls!.append(item);
+        controls!.append(item);
+      } else {
+        const item = document.createElement("span");
+        item.textContent = hint;
+        controls!.append(item);
+      }
     }
   }
   let playing = false;
@@ -1208,7 +1217,12 @@ async function boot() {
     if (event.code === "KeyT" && roadMap) void travelToWaypoint();
     if (event.code === "KeyB" && motor) flipCar();
   });
-  window.addEventListener("keyup", (event) => keys.delete(event.code));
+  window.addEventListener("keyup", (event) => {
+    keys.delete(event.code);
+    // Keep the QA position fresh for checks that sample right after releasing a key.
+    const p = player.state.position;
+    game!.dataset.position = `${p.x.toFixed(2)},${p.z.toFixed(2)}`;
+  });
   window.addEventListener("blur", () => keys.clear());
 
   const enableTouch = async () => {
@@ -1796,6 +1810,8 @@ async function boot() {
     if (roadTraffic) {
       publish("traffic", String(roadTraffic.population));
       publish("trafficMoving", String(roadTraffic.moving));
+      if (traffic)
+        publish("trafficReason", roadTraffic.population === 0 ? traffic.diagnostics.reason : "ok");
     }
     if (crowdMetrics) publish("pedestrians", String(crowdMetrics.instances));
     if (bicaState) {
@@ -2076,7 +2092,7 @@ async function boot() {
       qaHost.__lisboaQA ?? {},
       Object.getOwnPropertyDescriptors(qaHooks),
     );
-    for (const source of world.sources) {
+    for (const source of uncreditedSources(world.sources)) {
       const link = document.createElement("a");
       link.href = source.url;
       link.textContent = source.attribution;

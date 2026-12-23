@@ -1,3 +1,6 @@
+import { applyStaticLocale, currentLocale, t } from "./i18n";
+import { subscribePreferences } from "./preferences";
+
 /**
  * On-screen controls for touch devices. They press the same keys the keyboard
  * does, so walking, driving, the leash ball and missions need no second input
@@ -33,6 +36,13 @@ export function codeForCap(cap: string): string | undefined {
   return /^[A-Z]$/.test(cap) ? `Key${cap}` : undefined;
 }
 
+const MOVE_BUTTONS = [
+  { code: "KeyW", labelKey: "touchMoveForward", glyph: "↑" },
+  { code: "KeyA", labelKey: "touchMoveLeft", glyph: "←" },
+  { code: "KeyS", labelKey: "touchMoveBack", glyph: "↓" },
+  { code: "KeyD", labelKey: "touchMoveRight", glyph: "→" },
+] as const;
+
 function press(code: string, down: boolean) {
   window.dispatchEvent(
     new KeyboardEvent(down ? "keydown" : "keyup", { code, bubbles: true, cancelable: true }),
@@ -51,6 +61,56 @@ export function createTouchControls({
   stick.append(knob);
   host.append(stick);
   document.body.classList.add("touch");
+
+  // Screen-reader and switch users get real buttons for movement; the visual
+  // stick above stays a pointer-only surface.
+  const move = document.createElement("div");
+  move.id = "touch-move";
+  move.className = "touch-move";
+  move.setAttribute("role", "group");
+  move.dataset.i18nAria = "touchMove";
+  const heldMove = new Map<string, number>();
+  for (const entry of MOVE_BUTTONS) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.code = entry.code;
+    button.dataset.i18nAria = entry.labelKey;
+    button.textContent = entry.glyph;
+    const release = () => {
+      if (!heldMove.has(entry.code)) return;
+      heldMove.delete(entry.code);
+      press(entry.code, false);
+    };
+    button.addEventListener("pointerdown", (event) => {
+      event.preventDefault();
+      button.setPointerCapture(event.pointerId);
+      heldMove.set(entry.code, event.pointerId);
+      press(entry.code, true);
+    });
+    for (const type of ["pointerup", "pointercancel", "lostpointercapture"] as const)
+      button.addEventListener(type, release);
+    button.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      if (event.repeat || heldMove.has(entry.code)) return;
+      heldMove.set(entry.code, -1);
+      press(entry.code, true);
+    });
+    button.addEventListener("keyup", (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      release();
+    });
+    button.addEventListener("blur", release);
+    move.append(button);
+  }
+  host.append(move);
+  const localizeMove = () => {
+    move.setAttribute("aria-label", t("touchMove"));
+    applyStaticLocale(move, currentLocale());
+  };
+  localizeMove();
+  const unsubscribe = subscribePreferences(localizeMove);
 
   let held: readonly string[] = [];
   const hold = (next: readonly string[]) => {
@@ -109,10 +169,13 @@ export function createTouchControls({
   // Hint key caps double as buttons, so the actions always fit the moment.
   const controls = document.querySelector<HTMLElement>("#controls");
   const pressedCaps = new Map<number, string>();
+  const capCode = (target: EventTarget | null): string | undefined => {
+    if (!(target instanceof Element)) return undefined;
+    const cap = target.closest("button.hint-cap, span")?.querySelector("kbd")?.textContent;
+    return cap ? codeForCap(cap) : undefined;
+  };
   controls?.addEventListener("pointerdown", (event) => {
-    if (!(event.target instanceof Element)) return;
-    const cap = event.target.closest("span")?.querySelector("kbd")?.textContent;
-    const code = cap && codeForCap(cap);
+    const code = capCode(event.target);
     if (!code) return;
     event.preventDefault();
     pressedCaps.set(event.pointerId, code);
@@ -125,9 +188,44 @@ export function createTouchControls({
       pressedCaps.delete(event.pointerId);
       press(code, false);
     });
+  const heldKeys = new Map<Element, string>();
+  controls?.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    const target = event.target instanceof Element ? event.target.closest("button.hint-cap") : null;
+    if (!target) return;
+    const code = capCode(target);
+    if (!code) return;
+    event.preventDefault();
+    if (event.repeat || heldKeys.has(target)) return;
+    heldKeys.set(target, code);
+    press(code, true);
+  });
+  controls?.addEventListener("keyup", (event) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    const target = event.target instanceof Element ? event.target.closest("button.hint-cap") : null;
+    if (!target) return;
+    const code = heldKeys.get(target);
+    if (!code) return;
+    event.preventDefault();
+    heldKeys.delete(target);
+    press(code, false);
+  });
+  controls?.addEventListener("focusout", (event) => {
+    const target = event.target instanceof Element ? event.target.closest("button.hint-cap") : null;
+    if (!target) return;
+    const code = heldKeys.get(target);
+    if (!code) return;
+    heldKeys.delete(target);
+    press(code, false);
+  });
   window.addEventListener("blur", () => {
     hold([]);
     for (const code of pressedCaps.values()) press(code, false);
     pressedCaps.clear();
+    for (const code of heldKeys.values()) press(code, false);
+    heldKeys.clear();
+    for (const code of heldMove.keys()) press(code, false);
+    heldMove.clear();
   });
+  window.addEventListener("pagehide", unsubscribe, { once: true });
 }
