@@ -1,0 +1,29 @@
+# Blender art
+
+Original models authored as Python and exported to `src/art/*.json`. The JSON is
+committed, so the game builds without Blender. Rebuild after changing a script:
+
+```sh
+node tools/blender/build.mjs                       # every asset
+node tools/blender/build.mjs hatchback --preview   # one asset, with Cycles previews in .cache/art
+```
+
+Built with Blender 5.3.1. Set `BLENDER` if the executable is not on `PATH`.
+
+| Script         | Output                       | Used by                                                         |
+| -------------- | ---------------------------- | --------------------------------------------------------------- |
+| `hatchback.py` | `hatchback.json`             | The player's private car (`src/vehicles/compact.ts`)            |
+| `traffic.py`   | `traffic-*.json`             | Traffic, taxi and police shells (`src/vehicles/body.ts`)        |
+| `player.py`    | `player.json`                | Head, eyes, hair and hands (`src/player/appearance.ts`)         |
+| `terrace.py`   | `terrace.json`               | Café tables in the streets and the Praça                        |
+| `torreao.py`   | `torreao.json`               | Both river pavilions (`src/world/landmarks/lisbon/torreoes.ts`) |
+| `coachwork.py` | shared car cage and glazing  | `hatchback.py`, `traffic.py`                                    |
+| `kit.py`       | shared mesh, export, preview | every script                                                    |
+
+Conventions:
+
+- Model in game space: X right, Y up, forward −Z, metres.
+- Material names are the part keys that the TypeScript maps to live materials.
+- Meshes must face outwards. Cycles previews are double-sided, the game is not.
+  Cars also need a downward face, because shadows are cast from back faces.
+- Positions are quantised to 0.1 mm, or 1 mm for models over 3.2 m.

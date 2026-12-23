@@ -762,5 +762,27 @@
     "eye": [-11.4, 1.25, 28.9],
     "look": [-8.3, 0.78, 33],
     "vehicle": "motorbike"
+  },
+  {
+    "name": "praca-torreoes",
+    "kind": "scene",
+    "x": 10,
+    "z": 20,
+    "heading": 2.6,
+    "hour": 16,
+    "weather": "clear",
+    "eye": [18, 2.1, 6],
+    "look": [-66, 11, 84]
+  },
+  {
+    "name": "torreao-close",
+    "kind": "scene",
+    "x": -40,
+    "z": 70,
+    "heading": 2.2,
+    "hour": 16,
+    "weather": "clear",
+    "eye": [-42, 2.2, 66],
+    "look": [-72, 12.5, 90]
   }
 ]

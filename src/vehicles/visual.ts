@@ -427,7 +427,8 @@ function makeWheel(
   spin.add(hubCap);
   if (spec.type !== "motorbike" && spec.type !== "tuktuk")
     // The sculpted shell wraps its arches around the tyre, so tuck it inside.
-    spin.position.x = outer * (detailed ? -0.022 : 0.02);
+    spin.position.x =
+      outer * (detailed || (spec.type !== "van" && spec.type !== "bus") ? -0.022 : 0.02);
   for (let spoke = 0; spoke < 8; spoke++) {
     const angle = (spoke / 8) * Math.PI * 2;
     const bar = new THREE.Mesh(new THREE.BoxGeometry(0.028, wheel.radius * 0.49, 0.038), paint.hub);

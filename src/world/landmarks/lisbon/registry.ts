@@ -24,6 +24,7 @@ import {
   pracaFacades,
 } from "./footprint-models";
 import { createKitMaterials } from "./kit";
+import { TORREAO_IDS, TORREAO_SITES, buildTorreao } from "./torreoes";
 import { buildMiradouro, terraceRoof } from "./miradouros";
 import lines from "../../../transit/lisbon/lines.json";
 import {
@@ -100,7 +101,7 @@ export function prepareLandmarkChunk(chunk: WorldChunk): WorldChunk {
       captured.jeronimos.set(`${area.id}@${chunk.id}`, area);
       return false;
     }
-    return !MONUMENT_IDS.has(area.id);
+    return !MONUMENT_IDS.has(area.id) && !TORREAO_IDS.has(area.id);
   });
   if (
     roads.length === chunk.roads.length &&
@@ -272,6 +273,15 @@ export function createLisbonLandmarkSet(
         return facades.length ? buildPracaArcadeSkins(facades, terrain, materials) : undefined;
       },
     },
+    ...TORREAO_SITES.map((site): LandmarkDefinition => ({
+      key: `torreao:${site.id}`,
+      label: site.name,
+      distance: pointDistance(site),
+      buildRadius: 1300,
+      labelRadius: 40,
+      requires: around(site, 18),
+      build: () => buildTorreao(site, terrain, materials),
+    })),
     ...lines.miradouros.map((site): LandmarkDefinition => ({
       key: `miradouro:${site.id}`,
       label: site.name,

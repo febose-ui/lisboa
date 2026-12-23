@@ -41,6 +41,46 @@ describe("sculpted car bodies", () => {
     ["hatchback", "hatchback"],
     ["hatchback", "classic"],
     ["taxi", "sedan"],
+  ] as const) {
+    it(`leaves every ${style} lamp visible on the rounded skin`, () => {
+      const { group, headlights, taillights } = buildSculptedBody(
+        vehicleSpec(type),
+        style,
+        paint(),
+      );
+      group.updateMatrixWorld(true);
+      expect(headlights.length).toBeGreaterThan(0);
+      expect(taillights.length).toBeGreaterThan(0);
+      for (const [lamps, end] of [
+        [headlights, -1],
+        [taillights, 1],
+      ] as const) {
+        const position = lamps[0]!.geometry.getAttribute("position");
+        let shown = 0,
+          left = 0,
+          right = 0;
+        for (let i = 0; i < position.count; i += 3) {
+          const centre = new THREE.Vector3();
+          const corner = new THREE.Vector3();
+          for (let k = 0; k < 3; k++)
+            centre.addScaledVector(corner.fromBufferAttribute(position, i + k), 1 / 3);
+          // Lamps wrap the corners, so look at each from diagonally outside.
+          const view = new THREE.Vector3(Math.sign(centre.x) * 0.6, 0.05, end).normalize();
+          const hit = new THREE.Raycaster(
+            centre.clone().addScaledVector(view, 3),
+            view.clone().negate(),
+          ).intersectObject(group)[0];
+          if (hit && lamps.includes(hit.object as THREE.Mesh)) shown++;
+          left = Math.min(left, centre.x);
+          right = Math.max(right, centre.x);
+        }
+        expect(shown / (position.count / 3)).toBeGreaterThan(0.95);
+        expect(right - left).toBeGreaterThan(1);
+      }
+    });
+  }
+
+  for (const [type, style] of [
     ["van", "van"],
     ["bus", "bus"],
   ] as const) {
@@ -60,7 +100,7 @@ describe("sculpted car bodies", () => {
     const spec = vehicleSpec("hatchback");
     const { group, roofY } = buildSculptedBody(spec, "hatchback", paint());
     const { x, z } = spec.halfExtents;
-    const ground = roofY - 1.47;
+    const ground = spec.wheels[0]!.y - spec.suspension.restLength - spec.wheels[0]!.radius;
     let top = 0,
       bottom = 0,
       bumper = 0;
@@ -71,17 +111,32 @@ describe("sculpted car bodies", () => {
         const width = Math.abs(pos.getX(i)),
           y = pos.getY(i);
         if (mesh.material.name === "glass") {
-          if (y > roofY - 0.1) top = Math.max(top, width);
+          if (y > roofY - 0.2) top = Math.max(top, width);
           if (y < roofY - 0.45) bottom = Math.max(bottom, width);
         }
-        if (mesh.material.name === "trim" && Math.abs(pos.getZ(i)) > z - 0.16 && y < ground + 0.42)
+        if (mesh.material.name === "trim" && Math.abs(pos.getZ(i)) > z - 0.3 && y < ground + 0.42)
           bumper = Math.max(bumper, width);
       }
     }
     expect(top).toBeGreaterThan(x * 0.65);
     expect(top).toBeLessThan(bottom * 0.91);
     expect(bumper).toBeGreaterThan(x * 0.75);
-    expect(bumper).toBeLessThan(x * 0.9);
+    // The caps round off in plan, so the lower valance stays within the wings.
+    expect(bumper).toBeLessThan(x * 0.96);
+  });
+
+  it("rests roof fittings on the skin and closes the underside for shadows", () => {
+    for (const [type, style] of [
+      ["hatchback", "hatchback"],
+      ["taxi", "sedan"],
+    ] as const) {
+      const { group, roofY } = buildSculptedBody(vehicleSpec(type), style, paint());
+      group.updateMatrixWorld(true);
+      const down = new THREE.Raycaster(new THREE.Vector3(0, 3, 0.05), new THREE.Vector3(0, -1, 0));
+      expect(Math.abs(down.intersectObject(group)[0]!.point.y - roofY)).toBeLessThan(0.04);
+      const up = new THREE.Raycaster(new THREE.Vector3(0.3, -2, 0.4), new THREE.Vector3(0, 1, 0));
+      expect(up.intersectObject(group)[0]!.point.y).toBeLessThan(-0.35);
+    }
   });
 
   it("brings commercial glazing out beyond the bevelled shell", () => {

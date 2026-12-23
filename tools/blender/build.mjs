@@ -10,7 +10,7 @@ const root = fileURLToPath(new URL("../..", import.meta.url));
 const preview = process.argv.includes("--preview");
 const wanted = process.argv.slice(2).filter((arg) => !arg.startsWith("--"));
 const assets = readdirSync(here)
-  .filter((name) => name.endsWith(".py") && name !== "kit.py")
+  .filter((name) => name.endsWith(".py") && !["kit.py", "coachwork.py"].includes(name))
   .map((name) => name.slice(0, -3))
   .filter((name) => !wanted.length || wanted.includes(name));
 if (!assets.length) throw new Error(`No Blender asset matches ${wanted.join(", ")}`);

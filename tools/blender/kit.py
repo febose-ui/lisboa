@@ -183,7 +183,7 @@ def ellipsoid(name, key, centre, radii, segments=16, rings=10, rotation=None):
 
 
 def lathe(name, key, profile, segments=24, centre=(0, 0, 0)):
-    """Revolve (radius, y) pairs around Y."""
+    """Revolve (radius, y) pairs around Y. Rising rows face out, inward rows face up."""
     vertices, faces = [], []
     for r, y in profile:
         for k in range(segments):
@@ -200,7 +200,6 @@ def lathe(name, key, profile, segments=24, centre=(0, 0, 0)):
     mesh.from_pydata(vertices, [], faces)
     bm.from_mesh(mesh)
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
-    face_outward(bm)
     return shade(make_object(name, bm, [key]))
 
 
@@ -214,7 +213,7 @@ def mirror_x(obj, name=None):
     return twin
 
 
-def collect(objects):
+def collect(objects, unit):
     """Triangulate and index every object per material, keeping split normals."""
     buckets = {}
     for obj in objects:
@@ -234,7 +233,7 @@ def collect(objects):
                 t = uv.data[loop].uv if uv else (0.5, 0.5)
                 c = colours.data[vertex].color if colours else (1, 1, 1, 1)
                 record = (
-                    *(round(v * 1e4) for v in p),
+                    *(round(v / unit) for v in p),
                     *(round(v * 127) for v in n),
                     *(round(max(0, min(1, v)) * 255) for v in t),
                     *(round(max(0, min(1, v)) * 255) for v in c[:3]),
@@ -254,12 +253,14 @@ def collect(objects):
 
 
 def export(path, objects, colours=False):
-    """Quantise to 0.1 mm positions and byte normals, base64 in JSON.
+    """Quantise positions (0.1 mm, or 1 mm for buildings) and byte normals to JSON.
 
     A JSON module keeps the vehicle and rig constructors synchronous."""
     parts, total = {}, 0
     pack = lambda code, values: base64.b64encode(struct.pack(f"<{len(values)}{code}", *values)).decode()
-    for key, b in sorted(collect(objects).items()):
+    reach = max(abs(c) for o in objects for v in o.data.vertices for c in v.co)
+    unit = next(u for u in (1e-4, 1e-3) if reach / u < 32767)
+    for key, b in sorted(collect(objects, unit).items()):
         count = len(b["seen"])
         assert count < 65536, f"{key} needs 32-bit indices"
         parts[key] = {
@@ -273,7 +274,7 @@ def export(path, objects, colours=False):
         total += len(b["i"]) // 3
         print(f"  {key}: {count} vertices, {len(b['i']) // 3} triangles")
     with open(path, "w") as handle:
-        json.dump({"unit": 1e-4, "parts": parts}, handle, indent=2)
+        json.dump({"unit": unit, "parts": parts}, handle, indent=2)
         handle.write("\n")
     print(f"EXPORT {path}: {total} triangles")
 

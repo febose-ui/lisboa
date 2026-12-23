@@ -1,11 +1,14 @@
 import * as THREE from "three";
+import { artGeometry } from "../art/mesh";
+import hatchback from "../art/traffic-hatchback.json";
+import saloon from "../art/traffic-saloon.json";
 import type { VehicleSpec } from "./specs";
 
 /**
- * Original sculpted vehicle bodies. Each body is a side profile extruded
- * across the car's width with bevelled edges and wheel arches cut into the
- * sill, plus a glass greenhouse, pillars, bumpers and lamps. All shapes are
- * authored for LISBOA; none trace a real manufacturer's design.
+ * Original sculpted vehicle bodies. Cars use Blender-authored shells from
+ * tools/blender/traffic.py. Vans and buses are side profiles extruded across
+ * the width, with bevelled edges and wheel arches cut into the sill. All
+ * shapes are authored for LISBOA; none trace a real manufacturer's design.
  *
  * Coordinates follow the chassis: +X right, +Y up, forward is -Z. The ground
  * sits at `wheel.y - restLength - radius` below the chassis centre.
@@ -94,21 +97,6 @@ function box(
   return mesh;
 }
 
-function slopedPanel(
-  group: THREE.Group,
-  material: THREE.Material,
-  width: number,
-  height: number,
-  position: [number, number, number],
-  rotationX: number,
-) {
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, height), material);
-  mesh.position.set(...position);
-  mesh.rotation.x = rotationX;
-  group.add(mesh);
-  return mesh;
-}
-
 function profileMesh(
   group: THREE.Group,
   material: THREE.Material,
@@ -121,93 +109,6 @@ function profileMesh(
   const mesh = new THREE.Mesh(extrudeSideProfile(top, sillY, arches, width, bevel), material);
   group.add(mesh);
   return mesh;
-}
-
-function taperPlanWidth(
-  geometry: THREE.BufferGeometry,
-  halfLength: number,
-  frontAmount: number,
-  rearAmount: number,
-): THREE.BufferGeometry {
-  const position = geometry.getAttribute("position");
-  if (!(position instanceof THREE.BufferAttribute)) return geometry;
-  for (let i = 0; i < position.count; i++) {
-    const z = position.getZ(i);
-    const front = THREE.MathUtils.smoothstep(-z, halfLength * 0.52, halfLength * 0.98);
-    const rear = THREE.MathUtils.smoothstep(z, halfLength * 0.58, halfLength * 0.98);
-    position.setX(i, position.getX(i) * (1 - frontAmount * front - rearAmount * rear));
-  }
-  position.needsUpdate = true;
-  geometry.computeVertexNormals();
-  geometry.computeBoundingBox();
-  geometry.computeBoundingSphere();
-  return geometry;
-}
-
-/**
- * Give the extruded lower shell a rounded shoulder. The profile extrusion is
- * otherwise a flat metal slab: real body sides tuck in at the sill and belt,
- * with the widest point around the wheel-centre/lower-door area. Scaling the
- * cap vertices vertically turns the large side cap into a subtly curved press
- * without changing collision extents or adding a dense lattice.
- */
-function sculptLowerBodySides(
-  geometry: THREE.BufferGeometry,
-  sillY: number,
-  beltY: number,
-): THREE.BufferGeometry {
-  const position = geometry.getAttribute("position");
-  if (!(position instanceof THREE.BufferAttribute)) return geometry;
-  for (let i = 0; i < position.count; i++) {
-    const y = position.getY(i);
-    const rise = THREE.MathUtils.clamp((y - sillY) / Math.max(0.01, beltY - sillY), 0, 1);
-    const shoulder = Math.sin(rise * Math.PI);
-    const scale = 0.945 + shoulder * 0.055;
-    position.setX(i, position.getX(i) * scale);
-  }
-  position.needsUpdate = true;
-  geometry.computeVertexNormals();
-  geometry.computeBoundingBox();
-  geometry.computeBoundingSphere();
-  return geometry;
-}
-
-function addWheelArchLips(
-  group: THREE.Group,
-  material: THREE.Material,
-  arches: readonly Arch[],
-  sillY: number,
-  halfWidth: number,
-  halfLength: number,
-  frontAmount: number,
-  rearAmount: number,
-) {
-  for (const arch of arches) {
-    const radius = arch.radius + 0.018;
-    const front = THREE.MathUtils.smoothstep(-arch.z, halfLength * 0.52, halfLength * 0.98);
-    const rear = THREE.MathUtils.smoothstep(arch.z, halfLength * 0.58, halfLength * 0.98);
-    const shellWidth = halfWidth * (1 - frontAmount * front - rearAmount * rear);
-    for (const side of [-1, 1]) {
-      const x = side * (shellWidth + 0.006);
-      const points = [new THREE.Vector3(x, sillY + 0.012, arch.z + radius)];
-      points.push(new THREE.Vector3(x, arch.y, arch.z + radius));
-      for (let step = 1; step < 10; step++) {
-        const angle = (step / 10) * Math.PI;
-        points.push(
-          new THREE.Vector3(
-            x,
-            arch.y + Math.sin(angle) * radius,
-            arch.z + Math.cos(angle) * radius,
-          ),
-        );
-      }
-      points.push(new THREE.Vector3(x, arch.y, arch.z - radius));
-      points.push(new THREE.Vector3(x, sillY + 0.012, arch.z - radius));
-      const curve = new THREE.CatmullRomCurve3(points, false, "catmullrom", 0.02);
-      const lip = new THREE.Mesh(new THREE.TubeGeometry(curve, 10, 0.013, 3, false), material);
-      group.add(lip);
-    }
-  }
 }
 
 export interface SculptedBody {
@@ -239,7 +140,7 @@ export function buildSculptedBody(
 ): SculptedBody {
   if (style === "van") return buildVan(spec, paint);
   if (style === "bus") return buildBus(spec, paint);
-  return buildCar(spec, paint, style !== "hatchback", style === "classic");
+  return buildCar(spec, paint, style !== "hatchback");
 }
 
 /** Dashboard, seats, a left-hand driver and passenger visible through the glazing. */
@@ -305,341 +206,52 @@ function buildCarCabin(spec: VehicleSpec, paint: SculptedPaint, sedan: boolean):
   return cabin;
 }
 
-function buildCar(
-  spec: VehicleSpec,
-  paint: SculptedPaint,
-  sedan: boolean,
-  classic: boolean,
-): SculptedBody {
+/** Length and half width the traffic shells were authored at. */
+const SHELL = { halfWidth: 0.84, halfLength: 1.86 };
+
+/** A Blender-authored saloon or hatchback fitted to this chassis. */
+function buildCar(spec: VehicleSpec, paint: SculptedPaint, sedan: boolean): SculptedBody {
   const group = new THREE.Group();
   const { x: hx, z: hz } = spec.halfExtents;
-  const { groundY, arches } = frame(spec);
-  const sill = groundY + 0.17;
-  const belt = groundY + 0.9;
-  const roof = groundY + (sedan && !classic ? 1.44 : 1.47);
-  const width = hx * 2;
-
-  // Lower body: nose, bonnet, waist and tail.
-  const lower: Point[] = [
-    [-hz, sill + 0.06],
-    [-hz - 0.02, groundY + 0.5],
-    [classic ? -hz : -hz + 0.08, groundY + (classic ? 0.795 : 0.68)],
-    [-hz + 0.42, groundY + (classic ? 0.84 : 0.78)],
-    [-hz * 0.42, belt - 0.03],
-    [hz * 0.2, belt],
-    sedan ? [hz * 0.62, belt + 0.02] : [hz * 0.8, belt + 0.03],
-    classic ? [hz, belt + 0.015] : sedan ? [hz * 0.96, belt - 0.02] : [hz * 0.99, belt - 0.08],
-    [hz + 0.02, groundY + 0.5],
-    [hz, sill + 0.06],
-  ];
-  // Short, square boot and slim pillars. Keep the existing windscreen plane
-  // so the compact's rain blades and the saloon glass line up.
-  const shell = profileMesh(group, paint.body, lower, sill, arches, width, classic ? 0.032 : 0.07);
-  const frontTaper = classic ? 0.1 : 0.16;
-  const rearTaper = classic ? 0.07 : 0.11;
-  taperPlanWidth(shell.geometry, hz, frontTaper, rearTaper);
-  sculptLowerBodySides(shell.geometry, sill, belt);
-  addWheelArchLips(group, paint.trim, arches, sill, hx, hz, frontTaper, rearTaper);
-
-  // Greenhouse: glass band from the windscreen to the rear screen.
-  const screenFoot = -hz * 0.42;
-  const roofRear = classic ? hz * 0.4 : sedan ? hz * 0.36 : hz * 0.7;
-  const screenRear = classic ? hz * 0.563 : sedan ? hz * 0.62 : hz * 0.82;
-  const greenhouse: Point[] = sedan
-    ? [
-        [screenFoot, belt - 0.02],
-        [-hz * 0.05, roof - 0.03],
-        [roofRear, roof - 0.04],
-        [screenRear, belt + 0.02],
-      ]
-    : [
-        [screenFoot, belt - 0.02],
-        [-hz * 0.05, roof - 0.03],
-        [hz * 0.7, roof - 0.05],
-        [hz * 0.9, belt + 0.02],
-      ];
-  profileMesh(group, paint.glass, greenhouse, belt - 0.04, [], width * 0.86, 0.04);
-
-  // Roof skin and pillars in body colour.
-  const roofFront = -hz * 0.03;
-
-  box(
-    group,
-    paint.roof,
-    [width * 0.84, 0.05, roofRear - roofFront],
-    [0, roof, (roofFront + roofRear) / 2],
-    0,
-    6,
-  );
-
-  const rearGlassTopZ = roofRear + 0.035;
-  const rearGlassBottomZ = screenRear - 0.06;
-  const rearGlassTopY = roof - 0.06;
-  const rearGlassBottomY = belt + (sedan ? 0.1 : 0.18);
-  const rearGlassRise = rearGlassTopY - rearGlassBottomY;
-  const rearGlassRun = rearGlassBottomZ - rearGlassTopZ;
-  const rearGlassPitch = -Math.atan2(rearGlassRun, rearGlassRise);
-  const rearGlassY = (rearGlassTopY + rearGlassBottomY) / 2 + 0.008;
-  const rearGlassZ = (rearGlassTopZ + rearGlassBottomZ) / 2 + 0.012;
-  const rearGlassNormalY = -Math.sin(rearGlassPitch);
-  const rearGlassNormalZ = Math.cos(rearGlassPitch);
-  slopedPanel(
-    group,
-    paint.trim,
-    width * 0.74,
-    Math.hypot(rearGlassRise, rearGlassRun),
-    [0, rearGlassY - rearGlassNormalY * 0.006, rearGlassZ - rearGlassNormalZ * 0.006],
-    rearGlassPitch,
-  );
-  slopedPanel(
-    group,
-    paint.glass,
-    width * 0.68,
-    Math.hypot(rearGlassRise, rearGlassRun) * 0.92,
-    [0, rearGlassY, rearGlassZ],
-    rearGlassPitch,
-  );
-  box(
-    group,
-    paint.trim,
-    [0.32, 0.018, 0.014],
-    [hx * 0.12, rearGlassBottomY + 0.025, rearGlassBottomZ + 0.04],
-    rearGlassPitch,
-  );
-
-  // Heated-screen filaments and a rear wiper break up the large hatch glass.
-  for (const offset of [-0.12, 0, 0.12])
-    box(
-      group,
-      paint.trim,
-      [width * 0.52, 0.006, 0.006],
-      [0, rearGlassY + offset, rearGlassZ - offset * 0.32],
-      rearGlassPitch,
-    );
-  box(
-    group,
-    paint.trim,
-    [0.018, 0.018, 0.28],
-    [-hx * 0.18, rearGlassBottomY + 0.055, rearGlassBottomZ + 0.07],
-    rearGlassPitch - 0.45,
-  );
-
-  for (const side of [-1, 1]) {
-    const x = side * width * 0.43;
-    box(group, paint.trim, [0.042, roof - belt, 0.128], [x, (roof + belt) / 2, hz * 0.18]);
-    const aLength = Math.hypot(roofFront - screenFoot, roof - belt);
-    const aPitch = Math.atan2(roofFront - screenFoot, roof - belt);
-    box(
-      group,
-      paint.body,
-      [0.044, aLength, 0.052],
-      [x, (roof + belt) / 2, (roofFront + screenFoot) / 2],
-      aPitch,
-    );
-    const cPitch = -Math.atan2(screenRear - roofRear, roof - belt);
-    const cLength = Math.hypot(screenRear - roofRear, roof - belt);
-    box(
-      group,
-      paint.body,
-      [0.052, cLength, sedan ? 0.082 : 0.072],
-      [x, (roof + belt) / 2, (roofRear + screenRear) / 2],
-      cPitch,
-    );
-    box(
-      group,
-      paint.body,
-      [0.018, 0.045, hz * 1.25],
-      [side * (hx + 0.006), belt - 0.13, hz * 0.04],
-    );
-    box(
-      group,
-      paint.trim,
-      [0.008, 0.016, hz * 1.16],
-      [side * (hx + 0.014), belt - 0.168, hz * 0.04],
-    );
-    // Seat the mirror on a short black stalk above the shoulder.
-    box(
-      group,
-      paint.trim,
-      [0.16, 0.036, 0.055],
-      [side * hx * 0.95, belt + 0.075, screenFoot + 0.22],
-    );
-    box(
-      group,
-      paint.body,
-      [0.16, 0.09, 0.12],
-      [side * (hx + 0.05), belt + 0.105, screenFoot + 0.22],
-    );
-    // Door shut line and handle.
-    box(
-      group,
-      paint.trim,
-      [0.018, belt - sill - 0.12, 0.018],
-      [side * (hx + 0.008), (belt + sill) / 2 + 0.02, hz * 0.16],
-    );
-    box(group, paint.chrome, [0.02, 0.025, 0.12], [side * (hx + 0.01), belt - 0.12, -hz * 0.02]);
-    box(group, paint.chrome, [0.02, 0.025, 0.12], [side * (hx + 0.01), belt - 0.12, hz * 0.42]);
-    if (classic) {
-      box(group, paint.chrome, [0.014, 0.032, hz * 1.78], [side * (hx + 0.005), belt - 0.06, 0]);
-      box(group, paint.trim, [0.045, 0.47, 0.035], [x, belt + 0.245, hz * 0.34]);
-    }
-    // Side skirt.
-    box(group, paint.trim, [0.04, 0.08, hz * 1.1], [side * (hx - 0.005), sill + 0.06, 0]);
+  const { groundY } = frame(spec);
+  const art = sedan ? saloon : hatchback;
+  const paints: Readonly<Record<string, THREE.Material>> = {
+    body: paint.body,
+    roof: paint.roof,
+    trim: paint.trim,
+    glass: paint.glass,
+    chrome: paint.chrome,
+    accent: paint.accent,
+    headlight: paint.headlight,
+    taillight: paint.taillight,
+  };
+  for (const key of Object.keys(art.parts)) {
+    const material = paints[key];
+    if (!material) throw new Error(`No paint for car part ${key}`);
+    const mesh = new THREE.Mesh(artGeometry(art, key), material);
+    mesh.scale.set(hx / SHELL.halfWidth, 1, hz / SHELL.halfLength);
+    mesh.position.y = groundY;
+    group.add(mesh);
   }
-
-  // Bumpers, grille, plates and lamps. The bevelled profile bulges ~0.09 m past
-  // the nominal nose and tail, so fittings sit on that skin rather than inside it.
-  const nose = -hz - (classic ? 0.052 : 0.09);
-  const tail = hz + (classic ? 0.052 : 0.09);
-  // Keep the plate area straight and return the corners into the tapered wings.
-  for (const end of [-1, 1]) {
-    const span = hx * (1 - (end < 0 ? frontTaper : rearTaper) - 0.026);
-    const face = end < 0 ? nose : tail;
-    const bumper = box(
-      group,
-      paint.trim,
-      [span * 2, 0.135, 0.16],
-      [0, groundY + 0.31, face - end * 0.048],
-      0,
-      8,
-    );
-    const pos = bumper.geometry.getAttribute("position");
-    for (let i = 0; i < pos.count; i++) {
-      const t = Math.max(0, Math.abs(pos.getX(i)) / span - 0.5) * 2;
-      pos.setZ(i, pos.getZ(i) - end * 0.072 * t * t);
-      pos.setY(i, pos.getY(i) + 0.025 * t);
-    }
-    bumper.geometry.computeVertexNormals();
-  }
-  box(group, paint.trim, [width * 0.335, 0.132, 0.036], [0, groundY + 0.56, nose + 0.004]);
-  for (const y of [0.53, 0.565, 0.6])
-    box(group, paint.chrome, [width * 0.31, 0.009, 0.012], [0, groundY + y, nose - 0.017]);
-  box(group, paint.accent, [0.42, 0.1, 0.02], [0, groundY + 0.31, nose - 0.039]);
-  box(group, paint.accent, [0.42, 0.1, 0.02], [0, groundY + 0.5, tail + 0.01]);
-  // Rear spoiler lip over the screen, and a tailgate handle.
-  if (!sedan) {
-    box(group, paint.roof, [width * 0.8, 0.05, 0.2], [0, roof - 0.01, roofRear + 0.06], -0.18);
-  }
-  box(group, paint.chrome, [0.3, 0.03, 0.02], [0, belt - 0.24, tail + 0.0]);
-  // High brake lamp at the roof edge, tailgate seams and exhaust: small
-  // rear-end cues that keep the chase-view car from reading as one flat box.
-  const brakeZ = classic ? hz * 0.45 : sedan ? hz * 0.56 : roofRear + 0.03;
-  box(group, paint.taillight, [width * 0.34, 0.035, 0.025], [0, roof - 0.1, brakeZ]);
-  for (const side of [-1, 1])
-    box(
-      group,
-      paint.trim,
-      [0.012, belt - groundY - 0.28, 0.018],
-      [side * hx * 0.48, (belt + groundY) / 2, tail + 0.014],
-    );
-  const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.16, 12), paint.chrome);
-  exhaust.position.set(-hx * 0.58, groundY + 0.19, tail + 0.06);
-  exhaust.rotation.x = Math.PI / 2;
-  group.add(exhaust);
-  const headlights: THREE.Mesh[] = [];
-  const taillights: THREE.Mesh[] = [];
-  for (const side of [-1, 1]) {
-    const headX = side * hx * 0.594;
-    // Dark bezels make the lenses read as inset fittings rather than glowing
-    // rectangles stuck onto the body. Forward is −Z, so smaller z is outward.
-    box(group, paint.trim, [0.405, 0.156, 0.074], [headX, groundY + 0.62, nose + 0.028]);
-    if (classic) {
-      headlights.push(
-        box(group, paint.headlight, [0.383, 0.127, 0.022], [headX, groundY + 0.62, nose - 0.012]),
-      );
-    } else
-      headlights.push(
-        box(
-          group,
-          paint.headlight,
-          [0.2, 0.1, 0.022],
-          [headX + side * 0.065, groundY + 0.62, nose - 0.012],
-        ),
-        box(
-          group,
-          paint.headlight,
-          [0.1, 0.1, 0.022],
-          [headX - side * 0.105, groundY + 0.62, nose - 0.012],
-        ),
-      );
-    // Round projector barrels and bright rings inside the rectangular lens.
-    // Even at chase distance these break the painted-sticker read of the nose.
-    for (const barrel of [-0.07, 0.075]) {
-      const lampX = headX + side * barrel;
-      // Revolve only the visible, convex face of the inset chrome bezel.
-      const ring = new THREE.Mesh(
-        new THREE.LatheGeometry(
-          [
-            new THREE.Vector2(0.0535, 0),
-            new THREE.Vector2(0.047, 0.0065),
-            new THREE.Vector2(0.0405, 0),
-          ],
-          18,
-        ),
-        paint.chrome,
-      );
-      ring.rotation.x = -Math.PI / 2;
-      ring.position.set(lampX, groundY + 0.62, nose - 0.027);
-      group.add(ring);
-      const projector = new THREE.Mesh(new THREE.CircleGeometry(0.038, 14), paint.headlight);
-      projector.rotation.x = Math.PI;
-      projector.position.set(lampX, groundY + 0.62, nose - 0.044);
-      group.add(projector);
-    }
-    // Indicator below each headlamp.
-    box(
-      group,
-      paint.accent,
-      [0.13, 0.036, 0.03],
-      [side * hx * 0.72, groundY + 0.482, nose - 0.006],
-    );
-    const tailX = side * hx * 0.674;
-    const tailY = sedan ? belt - 0.12 : belt - 0.2;
-    box(group, paint.trim, [0.35, 0.18, 0.03], [tailX, tailY, tail - 0.002]);
-    taillights.push(
-      box(group, paint.taillight, [0.21, 0.105, 0.02], [tailX + side * 0.025, tailY, tail + 0.018]),
-    );
-    // Original cluster layout: amber at the outer edge, a pale reversing strip
-    // towards the centre and a dark trim gap around the red lens.
-    box(group, paint.accent, [0.045, 0.105, 0.019], [tailX + side * 0.14, tailY, tail + 0.018]);
-    box(group, paint.chrome, [0.055, 0.105, 0.019], [tailX - side * 0.105, tailY, tail + 0.018]);
-    // Reflector strip in the bumper.
-    box(
-      group,
-      paint.taillight,
-      [0.16, 0.04, 0.02],
-      [side * hx * 0.55, groundY + 0.33, tail + 0.033],
-    );
-  }
+  const crown = artGeometry(art, "roof");
+  crown.computeBoundingBox();
+  // Roof fittings sit a little below the crown, on the falling roof skin.
+  const roofY = groundY + crown.boundingBox!.max.y - 0.025;
+  crown.dispose();
   const cabin = buildCarCabin(spec, paint, sedan);
   group.add(cabin);
   mergeByMaterial(group, new Set([cabin]));
-  // Work in chassis coordinates after batching, so glass, trim and all three
-  // pillars share the same inward rake. Leave the wiper plane and cabin intact.
-  for (const mesh of group.children) {
-    if (!(mesh instanceof THREE.Mesh)) continue;
-    const geometry: THREE.BufferGeometry = mesh.geometry;
-    const pos = geometry.getAttribute("position");
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i),
-        y = pos.getY(i),
-        z = pos.getZ(i);
-      const rise = THREE.MathUtils.clamp((y - belt) / (roof - belt), 0, 1);
-      const edge = Math.abs(x) / hx;
-      pos.setX(i, x * (1 - (classic ? 0.06 : 0.14) * rise));
-      if (mesh.material === paint.roof && y > roof - 0.04)
-        pos.setY(i, y + 0.034 * (1 - (edge / 0.84) ** 2));
-      if (z < -hz && y > groundY + 0.51 && mesh.material !== paint.body) {
-        // Sweep the outer edge of each lens and its surround up the wing.
-        const sweep = Math.max(0, edge - 0.35);
-        pos.setY(i, y + sweep * 0.105);
-        pos.setZ(i, z + sweep * (classic ? 0.04 : 0.115));
-      }
-    }
-    geometry.computeVertexNormals();
-    geometry.computeBoundingSphere();
-  }
-  return { group, cabin, headlights, taillights, roofY: roof };
+  const lamps = (material: THREE.Material) =>
+    group.children.filter(
+      (child): child is THREE.Mesh => child instanceof THREE.Mesh && child.material === material,
+    );
+  return {
+    group,
+    cabin,
+    headlights: lamps(paint.headlight),
+    taillights: lamps(paint.taillight),
+    roofY,
+  };
 }
 
 function buildVan(spec: VehicleSpec, paint: SculptedPaint): SculptedBody {
