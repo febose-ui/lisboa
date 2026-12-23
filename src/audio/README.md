@@ -28,8 +28,9 @@ await audio.dispose();
 
 The system subscribes to `vehicle:state`, `vehicle:enter`, `vehicle:exit`,
 `player:move`, `clock:tick`, `weather:change` and `ui:pause` and unsubscribes on
-dispose. It is safe to construct before the first gesture: no `AudioContext`
-exists until `unlock()`.
+dispose. Only the player's own enter/exit moves the listener into the car; other
+characters parking or driving the same car are ignored. It is safe to construct
+before the first gesture: no `AudioContext` exists until `unlock()`.
 
 Useful extras for the lead / W09 / W13:
 
@@ -42,6 +43,13 @@ Useful extras for the lead / W09 / W13:
   current song, ad or DJ link with its text.
 - `audio.setRadioStation("vaga")`, `audio.nextRadioStation()`,
   `audio.setRadioVolume(0..1)`, `audio.setMasterVolume(0..1)`.
+- `audio.cue(name)` for short feedback sounds (`mission-start`, `mission-complete`,
+  `mission-failed`, `objective`, `busted`, `door`, `lift-doors`, `lift-ding`,
+  `tram-door`, `ui-click`, `ui-confirm`, `photo`, `reload`, `empty`,
+  `rain-start`, `rain-stop`, `wind-gust`), `audio.footstep(surface, options)` for
+  material footsteps (`calcada`, `asphalt`, `grass`, `interior`) and
+  `audio.setRideHum(kind | null, level)` for the lift/funicular/tram/ferry hum.
+  Cues are ignored while paused or locked so nothing fires on resume.
 
 ## Layers
 
@@ -56,6 +64,28 @@ deterministic cue cadence.
 hysteresis; `engine-audio.ts` turns rpm into firing frequency, two detuned saws,
 a sub, intake, exhaust, tyre and wind noise. Load, gear changes and shift dips
 are audible.
+
+## Cues, footsteps and gating
+
+`cues.ts` holds the original one-shots and the ride hum. `FootstepPlanner` is a
+pure heel-strike detector over the animation cycle (no phantom first step, no
+burst after a teleport) and `resolveFootstepSurface` picks interior stone,
+mapped grass, calçada setts or asphalt from the loaded chunks, surface grid and
+interior state. `src/stubs/lisbon-audio.ts` wires all of it to the existing
+observables (mission events, interior and weapon data attributes, notices,
+buttons and the single audio block in `main.ts`), and pauses audio for the
+character wheel, fast travel, the full map and a hidden tab in addition to the
+pause menu. `AudioLifecycle` treats any non-running context (including iOS
+`interrupted`) as resumable on the next gesture and serialises pause/resume so a
+rapid toggle cannot leave sound playing while paused.
+
+## Measurement
+
+`node scripts/verify-audio.mjs [out.json]` renders every sound offline through
+the real master gain, compressor and limiter in headless Chromium and prints
+RMS, peak, clipping, spectral centroid and band energy, station segment
+balance, crossfade continuity, ambience mixes, cue levels and footsteps as
+JSON. No ear audition is involved.
 
 ## Three original radio stations
 
@@ -94,6 +124,8 @@ Web Audio graph itself and one analyser read for the demo.
 
 `npm test` covers the gearbox mapping and hysteresis, day/night/weather layer
 mix, Alfama night fado gating and cues, deterministic cue scheduling, all three
-station lineups and note bounds, station/deck lifecycle, the siren tone and
-gain, plus the gesture gate, pause/resume and disposal lifecycle. The audible
+station lineups and note bounds, station/deck lifecycle and retune resume, the siren tone, pan and
+release, all cue and footstep envelopes, footstep heel-strike detection and
+surface probes, ride hum, plus the gesture gate, pause/resume race, interrupted
+context recovery and disposal lifecycle. The audible
 check is `demo/audio.html` in `npm run dev`.

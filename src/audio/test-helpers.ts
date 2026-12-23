@@ -192,6 +192,7 @@ export class FakeAudioContext {
   readonly stopped: FakeSource[] = [];
   readonly filters: FakeBiquad[] = [];
   readonly buffers: FakeBuffer[] = [];
+  readonly panners: FakeStereoPanner[] = [];
 
   createGain(): FakeGain {
     const node = new FakeGain();
@@ -241,7 +242,9 @@ export class FakeAudioContext {
   }
 
   createStereoPanner(): FakeStereoPanner {
-    return new FakeStereoPanner();
+    const panner = new FakeStereoPanner();
+    this.panners.push(panner);
+    return panner;
   }
 
   createAnalyser(): FakeAnalyser {

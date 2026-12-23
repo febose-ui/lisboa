@@ -88,4 +88,39 @@ describe("procedural radio stations", () => {
     unsubscribe();
     deck.dispose();
   });
+
+  it("pins the outgoing station gain before fading and returns it to the station later", () => {
+    const context = new FakeAudioContext();
+    const deck = new RadioDeck(
+      context as unknown as BaseAudioContext,
+      context.destination as unknown as AudioNode,
+      { fadeSeconds: 0.8 },
+    );
+    for (const factory of RADIO_STATION_FACTORIES) deck.register(factory);
+    deck.play("vaga");
+    context.currentTime = 2;
+    deck.update(2);
+    const firstTitle = deck.nowPlaying?.title;
+    expect(firstTitle).toBe("Maré de Sete");
+    deck.play("fanal");
+    const fanalTitle = deck.nowPlaying?.title;
+    expect(fanalTitle).toBe("Saudade do Cais");
+    // The outgoing slot is disposed after its 0.8 s fade, and later retuning
+    // Rádio Vaga continues its rotation instead of replaying song one.
+    context.currentTime = 3.2;
+    deck.update(3.2);
+    deck.play("vaga");
+    const resumed = deck.nowPlaying?.title;
+    expect(resumed).toBeTruthy();
+    expect(resumed).not.toBe(firstTitle);
+    expect(
+      (deck.currentStation as unknown as { rotation: { songIndex: number } }).rotation.songIndex,
+    ).toBeGreaterThanOrEqual(1);
+    const slots = (deck as unknown as { slots: unknown[] }).slots;
+    expect(slots).toHaveLength(2);
+    context.currentTime = 4.5;
+    deck.update(4.5);
+    expect((deck as unknown as { slots: unknown[] }).slots).toHaveLength(1);
+    deck.dispose();
+  });
 });

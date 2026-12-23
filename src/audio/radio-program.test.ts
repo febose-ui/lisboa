@@ -163,3 +163,41 @@ describe("three-station radio lineup", () => {
     }
   });
 });
+
+describe("radio program polish", () => {
+  it("sorts every segment's notes so no opening notes are skipped", () => {
+    for (const station of RADIO_STATIONS) {
+      const program = new RadioProgram({ station, startAt: 0, seed: `sort-${station.meta.id}` });
+      for (const segment of program.segmentsUntil(0, 420)) {
+        for (let index = 1; index < segment.notes.length; index += 1) {
+          expect(segment.notes[index]!.at).toBeGreaterThanOrEqual(segment.notes[index - 1]!.at);
+        }
+      }
+    }
+  });
+
+  it("draws ads without replacement until the station's list is exhausted", () => {
+    for (const station of RADIO_STATIONS) {
+      const program = new RadioProgram({ station, startAt: 0, seed: `ads-${station.meta.id}` });
+      const segments = program.segmentsUntil(0, 1200);
+      const ads = segments
+        .filter((segment) => segment.kind === "ad")
+        .map((segment) => segment.title);
+      expect(ads.length).toBeGreaterThanOrEqual(station.ads.length);
+      expect(new Set(ads.slice(0, station.ads.length)).size).toBe(station.ads.length);
+    }
+  });
+
+  it("resumes from a saved rotation", () => {
+    const station = RADIO_STATIONS[0]!;
+    const first = new RadioProgram({ station, startAt: 0, seed: "resume" });
+    const head = [...first.segmentsUntil(0, 120)];
+    const rotation = first.rotation;
+    const second = new RadioProgram({ station, startAt: 120, seed: "resume", rotation });
+    const next = [...second.segmentsUntil(120, 60)];
+    expect(rotation.songIndex).toBeGreaterThan(0);
+    expect(next[0]?.kind).toBe(head.at(-1)?.kind === "dj" ? "song" : next[0]?.kind);
+    expect(next[0]?.startsAt).toBeCloseTo(120, 6);
+    expect(next[0]?.notes.every((note) => note.at >= 120 - 1e-6)).toBe(true);
+  });
+});

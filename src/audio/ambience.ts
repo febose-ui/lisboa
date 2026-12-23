@@ -1,6 +1,6 @@
 import type { AmbienceContext, AmbienceCue, AmbienceLayerId } from "./ambience-plan";
 import { AmbiencePlanner, ambienceLayerMixes } from "./ambience-plan";
-import { clamp01, midiToFrequency } from "./random";
+import { clamp, clamp01, midiToFrequency } from "./random";
 import {
   applyEnvelope,
   createCueOutput,
@@ -8,12 +8,14 @@ import {
   createNoiseBuffer,
   createPanner,
   noiseSource,
+  setPannerPosition,
 } from "./synth";
 import type { Vec3 } from "../contracts";
 
 interface LayerVoice {
   readonly gain: GainNode;
   readonly panner: PannerNode;
+  readonly offset: Vec3;
 }
 
 export interface AmbienceOptions {
@@ -25,6 +27,22 @@ export interface AmbienceOptions {
 const REVERB_SECONDS = 2.4;
 
 /**
+ * Output calibration from the normalised mixer gain to the measured bed level.
+ * Rain was +15 dB over the whole clear bed before this trim; it is now a
+ * background wash that can be raised by the mixer without overwhelming it.
+ */
+const LAYER_TRIM: Readonly<Record<AmbienceLayerId, number>> = {
+  river: 1,
+  street: 1,
+  traffic: 1,
+  crowd: 1,
+  gulls: 1,
+  rain: 0.24,
+  wind: 0.7,
+  fado: 0.68,
+};
+
+/**
  * The continuous Lisbon bed: river wash, street hiss, traffic rumble, crowd,
  * gulls, rain, wind and a night fado guitar. All sources are procedural.
  */
@@ -32,6 +50,7 @@ export class Ambience {
   private readonly context: AudioContext;
   private readonly planner: AmbiencePlanner;
   private readonly layers = new Map<AmbienceLayerId, LayerVoice>();
+  private readonly offsets = new Map<AmbienceLayerId, Vec3>();
   private readonly sources: AudioScheduledSourceNode[] = [];
   private readonly oscillators: OscillatorNode[] = [];
   private readonly bus: GainNode;
@@ -76,12 +95,22 @@ export class Ambience {
       fado: options.anchors?.fado ?? anchor({ x: 82, y: 2, z: -38 }),
     };
 
-    this.addNoiseLayer("river", anchors.river, "brown", "lowpass", 420, 0.6, "river");
-    this.addNoiseLayer("street", anchors.street, "pink", "bandpass", 760, 0.7, "street");
-    this.addNoiseLayer("traffic", anchors.traffic, "brown", "lowpass", 260, 0.5, "traffic");
-    this.addNoiseLayer("crowd", anchors.crowd, "pink", "bandpass", 640, 1.1, "crowd");
-    this.addNoiseLayer("rain", anchors.rain, "white", "highpass", 1400, 0.4, "rain");
-    this.addNoiseLayer("wind", anchors.wind, "white", "bandpass", 1100, 0.5, "wind");
+    this.addNoiseLayer("river", origin, anchors.river, "brown", "lowpass", 420, 0.6, "river");
+    this.addNoiseLayer("street", origin, anchors.street, "pink", "bandpass", 760, 0.7, "street");
+    this.addNoiseLayer("traffic", origin, anchors.traffic, "brown", "lowpass", 260, 0.5, "traffic");
+    this.addNoiseLayer("crowd", origin, anchors.crowd, "pink", "bandpass", 640, 1.1, "crowd");
+    this.addNoiseLayer("rain", origin, anchors.rain, "white", "highpass", 1400, 0.4, "rain");
+    this.addNoiseLayer("wind", origin, anchors.wind, "white", "bandpass", 1100, 0.5, "wind");
+    this.offsets.set("gulls", {
+      x: anchors.gulls.x - origin.x,
+      y: anchors.gulls.y - origin.y,
+      z: anchors.gulls.z - origin.z,
+    });
+    this.offsets.set("fado", {
+      x: anchors.fado.x - origin.x,
+      y: anchors.fado.y - origin.y,
+      z: anchors.fado.z - origin.z,
+    });
 
     this.addSwell("river", 0.055, 0.12);
     this.addSwell("traffic", 0.031, 0.08);
@@ -89,6 +118,7 @@ export class Ambience {
 
   private addNoiseLayer(
     id: AmbienceLayerId,
+    origin: Vec3,
     position: Vec3,
     color: "white" | "pink" | "brown",
     filterType: BiquadFilterType,
@@ -110,7 +140,13 @@ export class Ambience {
     const panner = createPanner(this.context, position);
     source.connect(filter).connect(gain).connect(panner).connect(this.bus);
     panner.connect(this.send);
-    this.layers.set(id, { gain, panner });
+    const offset = {
+      x: position.x - origin.x,
+      y: position.y - origin.y,
+      z: position.z - origin.z,
+    };
+    this.layers.set(id, { gain, panner, offset });
+    this.offsets.set(id, offset);
     this.sources.push(source);
   }
 
@@ -131,12 +167,42 @@ export class Ambience {
   update(now: number, context: AmbienceContext, horizon = 1): void {
     if (this.disposed) return;
     const mixes = ambienceLayerMixes(context);
+    const listener = context.listener;
     for (const mix of mixes) {
       const voice = this.layers.get(mix.id);
       if (!voice) continue;
-      voice.gain.gain.setTargetAtTime(clamp01(mix.gain), now, 0.35);
+      // The bed is a local soundscape: its anchors follow the listener instead
+      // of sitting at the world origin where distance roll-off silenced them.
+      setPannerPosition(
+        voice.panner,
+        {
+          x: listener.x + voice.offset.x,
+          y: listener.y + voice.offset.y,
+          z: listener.z + voice.offset.z,
+        },
+        now,
+        0.4,
+      );
+      voice.gain.gain.setTargetAtTime(clamp01(mix.gain * LAYER_TRIM[mix.id]), now, 0.35);
     }
-    for (const cue of this.planner.cues(now, horizon, context)) {
+    const heading = context.heading ?? 0;
+    const rightX = Math.cos(heading);
+    const rightZ = -Math.sin(heading);
+    const panForLayer = (id: AmbienceLayerId, variation: number): number => {
+      const offset = this.offsets.get(id);
+      if (!offset) return clamp(variation * 0.3, -1, 1);
+      const length = Math.hypot(offset.x, offset.z);
+      if (length < 0.01) return 0;
+      const base = (offset.x * rightX + offset.z * rightZ) / length;
+      return clamp(base * 0.9 + variation * 0.12, -1, 1);
+    };
+    for (const original of this.planner.cues(now, horizon, context)) {
+      let cue = original;
+      if (cue.kind === "gull") {
+        cue = { ...cue, pan: panForLayer("gulls", cue.pan) };
+      } else if (cue.kind === "fado-note") {
+        cue = { ...cue, pan: panForLayer("fado", cue.pan - 0.3) };
+      }
       this.scheduleCue(cue, now);
     }
   }
@@ -171,7 +237,7 @@ export class Ambience {
     oscillator.frequency.exponentialRampToValueAtTime(base * 1.9, at + cue.duration * 0.35);
     oscillator.frequency.exponentialRampToValueAtTime(base * 0.72, at + cue.duration);
     const envelope = this.context.createGain();
-    applyEnvelope(envelope.gain, at, 0.16, 0.02, cue.duration);
+    applyEnvelope(envelope.gain, at, 0.9, 0.02, cue.duration);
     oscillator.connect(envelope).connect(out.input);
     oscillator.start(at);
     oscillator.stop(at + cue.duration + 0.08);
@@ -183,18 +249,19 @@ export class Ambience {
     raspFilter.frequency.value = 2600;
     raspFilter.Q.value = 3;
     const raspGain = this.context.createGain();
-    applyEnvelope(raspGain.gain, at, 0.035, 0.01, cue.duration * 0.8);
+    applyEnvelope(raspGain.gain, at, 0.18, 0.01, cue.duration * 0.8);
     rasp.connect(raspFilter).connect(raspGain).connect(out.input);
     rasp.start(at, 0, cue.duration + 0.1);
   }
 
   private tram(cue: AmbienceCue, at: number): void {
     const out = createCueOutput(this.context, this.bus, cue);
+    const distanceGain = clamp(1 / (1 + cue.distance / 55), 0.12, 1);
     out.output.pan.setValueAtTime(cue.pan - 0.45, at);
     out.output.pan.linearRampToValueAtTime(cue.pan + 0.45, at + cue.duration);
     out.gain.gain.setValueAtTime(0.0001, at);
-    out.gain.gain.linearRampToValueAtTime(cue.gain * 0.4, at + cue.duration * 0.3);
-    out.gain.gain.linearRampToValueAtTime(cue.gain * 0.34, at + cue.duration * 0.7);
+    out.gain.gain.linearRampToValueAtTime(cue.gain * distanceGain * 0.55, at + cue.duration * 0.3);
+    out.gain.gain.linearRampToValueAtTime(cue.gain * distanceGain * 0.47, at + cue.duration * 0.7);
     out.gain.gain.linearRampToValueAtTime(0.0001, at + cue.duration);
 
     const rumble = this.context.createBufferSource();
@@ -227,7 +294,7 @@ export class Ambience {
         bell.type = "sine";
         bell.frequency.value = frequency;
         const bellGain = this.context.createGain();
-        applyEnvelope(bellGain.gain, bellAt, 0.09, 0.005, 1.1);
+        applyEnvelope(bellGain.gain, bellAt, 0.18, 0.005, 1.1);
         bell.connect(bellGain).connect(out.input);
         bell.start(bellAt);
         bell.stop(bellAt + 1.3);
@@ -268,7 +335,7 @@ export class Ambience {
     const panner = this.context.createStereoPanner();
     panner.pan.value = Math.max(-1, Math.min(1, pan));
     const level = this.context.createGain();
-    level.gain.value = gain * (0.35 + 0.65 * s);
+    level.gain.value = gain * (0.35 + 0.65 * s) * 0.45;
     level.connect(panner).connect(this.bus);
     const thump = this.context.createBufferSource();
     thump.buffer = this.rumbleNoise;
@@ -332,7 +399,7 @@ export class Ambience {
         oscillator.type = "sawtooth";
         oscillator.frequency.value = frequency;
         const gain = this.context.createGain();
-        applyEnvelope(gain.gain, at, 0.11, 0.5, 1.6);
+        applyEnvelope(gain.gain, at, 0.55, 0.5, 1.6);
         oscillator.connect(gain).connect(filter);
         oscillator.start(at);
         oscillator.stop(at + 2.2);
@@ -346,7 +413,7 @@ export class Ambience {
         filter.type = "lowpass";
         filter.frequency.value = 1400;
         const gain = this.context.createGain();
-        applyEnvelope(gain.gain, at, 0.07, 0.01, 0.3);
+        applyEnvelope(gain.gain, at, 0.4, 0.01, 0.3);
         oscillator.connect(filter).connect(gain).connect(out.input);
         oscillator.start(at);
         oscillator.stop(at + 0.45);
@@ -362,13 +429,13 @@ export class Ambience {
     const formantA = this.context.createBiquadFilter();
     formantA.type = "bandpass";
     formantA.frequency.value = 520 + (cue.pan + 1) * 90;
-    formantA.Q.value = 4;
+    formantA.Q.value = 1.6;
     const formantB = this.context.createBiquadFilter();
     formantB.type = "bandpass";
     formantB.frequency.value = 1180 + (1 - cue.pan) * 180;
-    formantB.Q.value = 6;
+    formantB.Q.value = 2.2;
     const envelope = this.context.createGain();
-    applyEnvelope(envelope.gain, at, 0.2, 0.04, cue.duration);
+    applyEnvelope(envelope.gain, at, 1.5, 0.04, cue.duration);
     source.connect(formantA).connect(envelope);
     source.connect(formantB).connect(envelope);
     envelope.connect(out.input);
@@ -387,7 +454,7 @@ export class Ambience {
       filter.Q.value = 1.2;
       const gain = this.context.createGain();
       gain.gain.setValueAtTime(0, at);
-      gain.gain.linearRampToValueAtTime(0.24, at + 0.005);
+      gain.gain.linearRampToValueAtTime(0.85, at + 0.005);
       gain.gain.exponentialRampToValueAtTime(0.0001, at + duration);
       gain.gain.setValueAtTime(0, at + duration + 0.02);
       filter.connect(gain).connect(out.input);
@@ -417,7 +484,7 @@ export class Ambience {
     filter.frequency.value = isBass ? 500 : 1900;
     filter.Q.value = 1.4;
     const gain = this.context.createGain();
-    applyEnvelope(gain.gain, at, isBass ? 0.3 : 0.22, 0.006, duration);
+    applyEnvelope(gain.gain, at, isBass ? 0.85 : 0.85, 0.006, duration);
     oscillator.connect(filter).connect(gain).connect(out.input);
     oscillator.start(at);
     oscillator.stop(at + duration + 0.1);
@@ -427,7 +494,7 @@ export class Ambience {
       overtone.type = "sawtooth";
       overtone.frequency.value = frequency * 2.005;
       const overtoneGain = this.context.createGain();
-      applyEnvelope(overtoneGain.gain, at, 0.05, 0.004, duration * 0.6);
+      applyEnvelope(overtoneGain.gain, at, 0.14, 0.004, duration * 0.6);
       overtone.connect(overtoneGain).connect(out.input);
       overtone.start(at);
       overtone.stop(at + duration);
