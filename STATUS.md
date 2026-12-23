@@ -359,3 +359,24 @@ for measured failures. No R phase has passed its full acceptance gate.
 The local r27 branch includes frame and travel traces, a GPU profile,
 presentation scaling, bloom, HUD and settings changes, and responsive
 layout coverage. The remaining performance failures are tracked in HANDOFF.md.
+
+## 23 December · Merge and Blender art
+
+`main` now contains every `overnight/*` branch. They formed one linear history ending
+at `r27-anmol-gh`, merged in `09b4221` with the outstanding main work (`60a3713`).
+Conflicting rendering, crowd, rig, vehicle and terrain files keep the later overnight
+versions. The river-facing Alfama start came from main. The local world pack was
+extended to 2,132 tiles with `npm run world:almada`.
+
+`tools/blender` adds a scripted art pipeline (see its README). It supplies the private
+hatchback, the traffic, taxi and police shells, the player's head, hair and hands, the
+café tables, and both river pavilions of Praça do Comércio. The pavilions replace two
+28 m OSM footprints that the facade generator had cut into nine floors of flats.
+
+Two older defects were fixed on the way. Photo mode inherited the chase camera's wall
+fade, which could hide the player. Cached DEM tiles stored an absolute path that broke
+when the checkout moved.
+
+Checks: lint, formatting, build, 1,392 unit tests and 11 Chromium E2E tests passed. The
+fixture smoke rendered 1,676 frames in 30 s. The Lisbon and Bica smokes on Metal each
+rendered 1,800, with no console or page errors.

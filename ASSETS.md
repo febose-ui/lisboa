@@ -208,3 +208,10 @@ F9.6 realigns the original Cais do Sodré gangway and railings with the existing
 F9.7 uses an original CSS map pin and bilingual prompts. No external assets.
 
 The F9.9 calçada sound filters the original synthesized tyre noise according to the existing OpenStreetMap paving grid. It uses no new recordings.
+
+The December 23 Blender models (`tools/blender`, exported to `src/art`) are original scripted
+geometry: the private hatchback, traffic shells, the player's head, hair and hands, café
+tables and the Praça do Comércio pavilions. No scans, base meshes, manufacturer drawings,
+photographs or downloaded models were used. The number plate is set in Blender's bundled
+default font and baked to triangles. The pavilions stand on OpenStreetMap ways 96315907 and
+96313047, under the existing map attribution.

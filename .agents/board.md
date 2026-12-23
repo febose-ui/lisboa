@@ -180,3 +180,5 @@
 - R20 F9.8 lifted the chase camera near walls. Verified 1,246 bumper frames, 4,429 clearance frames, 1,035 tests and three smokes. Next align mapped stone audio.
 
 - R20 F9.9 verified tyre rumble on Rua Augusta and Avenida 24 de Julho, 1,035 tests and three smokes. Next tune pursuit escalation and custody feedback.
+
+- Sol (2026-12-23) merged the full overnight line into main as 09b4221, then added the Blender pipeline and models (03cd7ba, aabc748). 1,392 unit tests, 11 E2E tests and three smokes passed. Open: crowd figures, van and bus bodies, the Belém Tower model and the R-phase items in HANDOFF.md.

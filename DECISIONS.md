@@ -519,3 +519,11 @@ R12.1 asks for a ≥ 50 % cut in edge-pixel flicker, versus the R0 SMAA image, i
 - **Decision.**
   - Keep the shipped TAA settings. Wider clipping (γ 4–5) and dropping the 0.05 post-TAA sharpen buy about 20 % less live flicker. The cost is a softer image and a higher ghosting risk on the hero car. The chase-strip check (`docs/perf/r12-chase-car.jpg`) was done with the shipped settings.
   - The R12 shimmer acceptance is recorded as met for motion and not met for a still camera, for the reasons above.
+
+## 2026-12-23 · Blender models ship as quantised JSON modules
+
+- **Decision.** Hero assets are authored as Blender Python in `tools/blender` and exported to `src/art/*.json`: 16-bit positions, byte normals and UVs, and optional vertex colours in base64.
+- **Why not glTF.** Vehicle, rig and street constructors are synchronous and unit-tested in Node. A JSON import keeps them so, needs no loader and maps parts onto the live paint materials by name.
+- **Cost.** The files are committed so a build does not need Blender. `torreao.json` is the largest at about 1 MB before compression. Vite splits them into the chunks that use them.
+- **Limits kept.** Traffic cars stay under 5,000 triangles, the player under 20,000 and each street piece under 400.
+- **Pavilions.** The Torreões are an interpretation on the mapped squares and mapped height, not a survey.

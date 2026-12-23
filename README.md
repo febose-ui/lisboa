@@ -96,6 +96,12 @@ Run the capture command with `--offline --json` to verify the cached snapshot an
 
 Run `node scripts/check-lisbon-roads.mjs` against the running preview to verify routing and a physical A5 crossing. `node scripts/audit-lisbon-road-centre-lines.mjs --normalized path/to/normalized-world.json` checks the generated graph against the raw OSM cache and your matching normalized dataset.
 
+## Blender models
+
+Cars, the player's head and hands, café tables and the Praça pavilions are authored in
+Blender and committed as mesh data. `node tools/blender/build.mjs --preview` rebuilds them.
+See [tools/blender/README.md](tools/blender/README.md).
+
 ## Project checks
 
 ```sh
