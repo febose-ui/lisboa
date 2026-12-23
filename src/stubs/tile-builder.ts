@@ -24,9 +24,18 @@ export function tilesAround(
   );
 }
 
+function workerChunk(tile: WorldChunk): WorldChunk {
+  return {
+    ...tile,
+    terrain: { ...tile.terrain, mesh: null },
+    navData: { nodes: [], links: [] },
+    water: [],
+  };
+}
+
 /** Only the ground of a neighbour matters, so leave the rest on this thread. */
 function groundOnly(tile: WorldChunk): WorldChunk {
-  return { ...tile, roads: [], buildings: [], props: [], landuse: [], water: [] };
+  return { ...workerChunk(tile), roads: [], buildings: [], props: [], landuse: [] };
 }
 
 /**
@@ -89,7 +98,11 @@ export function createTileBuilder(
           settle: resolve,
           retry: () => buildHere(chunk, around).then(resolve, reject),
         });
-        target.postMessage({ job, chunk, around: around.map(groundOnly) } satisfies TileRequest);
+        target.postMessage({
+          job,
+          chunk: workerChunk(chunk),
+          around: chunk.buildings.length ? around.map(groundOnly) : [],
+        } satisfies TileRequest);
       });
     },
     dispose() {

@@ -250,15 +250,15 @@ function readArea(reader: ByteReader): GeoArea {
   const id = reader.string();
   const tags = reader.tags();
   const outerCount = reader.count("outer ring", 1_000_000);
-  const outer: Vec2[] = [];
-  for (let index = 0; index < outerCount; index += 1) outer.push(reader.vec2());
+  const outer = new Array<Vec2>(outerCount);
+  for (let index = 0; index < outerCount; index += 1) outer[index] = reader.vec2();
   const holeCount = reader.count("hole");
-  const holes: Vec2[][] = [];
+  const holes = new Array<Vec2[]>(holeCount);
   for (let hole = 0; hole < holeCount; hole += 1) {
     const count = reader.count("hole point", 1_000_000);
-    const ring: Vec2[] = [];
-    for (let index = 0; index < count; index += 1) ring.push(reader.vec2());
-    holes.push(ring);
+    const ring = new Array<Vec2>(count);
+    for (let index = 0; index < count; index += 1) ring[index] = reader.vec2();
+    holes[hole] = ring;
   }
   return { id, tags, footprint: { outer, holes } };
 }
@@ -270,8 +270,8 @@ function writeAreaList(writer: ByteWriter, areas: readonly GeoArea[]) {
 
 function readAreaList(reader: ByteReader): GeoArea[] {
   const count = reader.count("area");
-  const areas: GeoArea[] = [];
-  for (let index = 0; index < count; index += 1) areas.push(readArea(reader));
+  const areas = new Array<GeoArea>(count);
+  for (let index = 0; index < count; index += 1) areas[index] = readArea(reader);
   return areas;
 }
 
@@ -288,10 +288,10 @@ function readHeightGrid(reader: ByteReader, bounds: BoundsXZ): HeightGrid {
   const columns = reader.count("height column", 4096);
   const rows = reader.count("height row", 4096);
   if (columns < 2 || rows < 2) throw new TileDecodeError("Height grid too small");
-  const samples: (number | null)[] = [];
-  for (let index = 0; index < columns * rows; index += 1) {
+  const samples = new Array<number | null>(columns * rows);
+  for (let index = 0; index < samples.length; index += 1) {
     const value = reader.f32();
-    samples.push(Number.isNaN(value) ? null : value);
+    samples[index] = Number.isNaN(value) ? null : value;
   }
   return { bounds, columns, rows, samples };
 }
@@ -317,8 +317,8 @@ function readRoad(reader: ByteReader): RoadEdge {
   const from = reader.string();
   const to = reader.string();
   const pointCount = reader.count("road point");
-  const points: Vec3[] = [];
-  for (let index = 0; index < pointCount; index += 1) points.push(reader.vec3());
+  const points = new Array<Vec3>(pointCount);
+  for (let index = 0; index < pointCount; index += 1) points[index] = reader.vec3();
   const classIndex = reader.u8();
   const lanes = reader.u16();
   const directionIndex = reader.u8();
@@ -358,14 +358,14 @@ function writeNav(writer: ByteWriter, nav: NavData) {
 
 function readNav(reader: ByteReader): NavData {
   const nodeCount = reader.count("nav node");
-  const nodes: { id: string; position: Vec3 }[] = [];
+  const nodes = new Array<{ id: string; position: Vec3 }>(nodeCount);
   for (let index = 0; index < nodeCount; index += 1) {
-    nodes.push({ id: reader.string(), position: reader.vec3() });
+    nodes[index] = { id: reader.string(), position: reader.vec3() };
   }
   const linkCount = reader.count("nav link");
-  const links: { from: string; to: string }[] = [];
+  const links = new Array<{ from: string; to: string }>(linkCount);
   for (let index = 0; index < linkCount; index += 1) {
-    links.push({ from: reader.string(), to: reader.string() });
+    links[index] = { from: reader.string(), to: reader.string() };
   }
   return { nodes, links };
 }

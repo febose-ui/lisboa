@@ -2,25 +2,26 @@
   "version": 1,
   "profiles": {
     "fixture": {
-      "commit": "f0e99dbb36d0ab532328746f4148fb115f1999cc",
-      "generatedAt": "2026-12-23T11:27:19.291Z",
+      "scenario": "scaffold-circle",
+      "commit": "8b77b296bba2efbfdac1b9e9dcfe340a0934c3c1",
+      "generatedAt": "2026-12-23T13:42:40.110Z",
       "host": {
-        "cpuCount": 2,
-        "totalMemGB": 7.8,
+        "cpuCount": 4,
+        "totalMemGB": 15.6,
         "gpuRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
         "softwareRendering": true
       },
       "metrics": {
-        "routeAverageFps": 27.418447694038246,
-        "baselineFps": 20,
-        "routeMinFps": 24,
-        "drawCallsPerFrame": 47.15,
-        "trianglesPerFrame": 3597.4333333333334,
-        "jsHeapMB": 12.111663818359375,
-        "longTasksCount": 9,
-        "longTasksMs": 520,
-        "coldStartMs": 448.9000000000233,
-        "transferBytes": 1478223,
+        "routeAverageFps": 35.921801385912055,
+        "baselineFps": 28,
+        "routeMinFps": 27.002700270026963,
+        "drawCallsPerFrame": 103.31666666666666,
+        "trianglesPerFrame": 7642.666666666667,
+        "jsHeapMB": 11.348724365234375,
+        "longTasksCount": 2,
+        "longTasksMs": 136,
+        "coldStartMs": 473.10000000009313,
+        "transferBytes": 1478731,
         "mapUnpackMs": null
       },
       "limits": {
@@ -46,26 +47,27 @@
       }
     },
     "lisbon": {
-      "commit": "89374a69f6ee8a8ca96e175b99e4c068c9d48ae9",
-      "generatedAt": "2026-12-23T11:38:35.869Z",
+      "scenario": "praca-fixed-v1",
+      "commit": "8b77b296bba2efbfdac1b9e9dcfe340a0934c3c1",
+      "generatedAt": "2026-12-23T13:38:02.794Z",
       "host": {
-        "cpuCount": 2,
-        "totalMemGB": 7.8,
+        "cpuCount": 4,
+        "totalMemGB": 15.6,
         "gpuRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
         "softwareRendering": true
       },
       "metrics": {
-        "routeAverageFps": 6.053935057787562,
-        "baselineFps": 5,
-        "routeMinFps": 4,
-        "drawCallsPerFrame": 63,
-        "trianglesPerFrame": 185446.1,
-        "jsHeapMB": 141.143798828125,
-        "longTasksCount": 171,
-        "longTasksMs": 28431,
-        "coldStartMs": 3311.8000000000466,
-        "transferBytes": 5978507,
-        "mapUnpackMs": 4920
+        "routeAverageFps": 16.595318425787035,
+        "baselineFps": 16,
+        "routeMinFps": 13.770040326546685,
+        "drawCallsPerFrame": 57,
+        "trianglesPerFrame": 142570,
+        "jsHeapMB": 82.3974609375,
+        "longTasksCount": 306,
+        "longTasksMs": 18603,
+        "coldStartMs": 1129.2000000001863,
+        "transferBytes": 5290057,
+        "mapUnpackMs": 1919
       },
       "limits": {
         "minFpsRatio": 0.85,
@@ -90,5 +92,5 @@
       }
     }
   },
-  "description": "Recorded perf baselines for tools/perf/check.mjs on the reference cloud SwiftShader host."
+  "description": "Recorded perf baselines for tools/perf/check.mjs on the 4-vCPU cloud SwiftShader host (1280x720, Chromium 159). Lisbon uses the fixed-route scenario praca-fixed-v1."
 }

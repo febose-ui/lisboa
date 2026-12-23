@@ -55,6 +55,9 @@ export function stepAroundCar(point: { x: number; y: number; z: number }, car: S
   const dx = point.x - car.position.x;
   const dz = point.z - car.position.z;
   if (Math.abs(point.y - car.position.y) > 2) return;
+  const reachX = car.halfExtents.x + CAR_ROOM;
+  const reachZ = car.halfExtents.z + CAR_ROOM;
+  if (dx * dx + dz * dz > reachX * reachX + reachZ * reachZ) return;
   const sin = Math.sin(car.heading);
   const cos = Math.cos(car.heading);
   const side = dx * cos - dz * sin;
@@ -181,8 +184,9 @@ export function createWalkers(options: WalkerOptions = {}) {
       if (options.groundAt) {
         // Ground is smooth and people walk slowly: read it every fourth frame,
         // staggered by seed so the work is spread across frames.
+        if (walker.groundFrame < 0) walker.groundFrame = frame - 4 + (seed % 4);
         if (frame - walker.groundFrame >= 4) {
-          walker.groundFrame = frame - (walker.seed % 4);
+          walker.groundFrame = frame;
           const reach = 0.4;
           const here = options.groundAt(position.x, position.z);
           const ahead = options.groundAt(position.x - sin * reach, position.z - cos * reach);

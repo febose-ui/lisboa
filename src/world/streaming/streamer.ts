@@ -112,10 +112,19 @@ export function createChunkStreamer(options: ChunkStreamerOptions): StreamingChu
   const concurrency = Math.max(1, Math.floor(options.concurrency ?? 2));
 
   const entriesById = new Map<ChunkId, ManifestEntry>();
-  for (const entry of manifest.chunks) {
+  const centers = new Float64Array(manifest.chunks.length * 2);
+  for (let index = 0; index < manifest.chunks.length; index += 1) {
+    const entry = manifest.chunks[index]!;
     if (entriesById.has(entry.id)) throw new Error(`Duplicate manifest chunk ${entry.id}`);
     entriesById.set(entry.id, entry);
+    centers[index * 2] = (entry.bounds.minX + entry.bounds.maxX) / 2;
+    centers[index * 2 + 1] = (entry.bounds.minZ + entry.bounds.maxZ) / 2;
   }
+  const entryIndex = new Map<ChunkId, number>();
+  for (let index = 0; index < manifest.chunks.length; index += 1)
+    entryIndex.set(manifest.chunks[index]!.id, index);
+  const distanceAt = (index: number, focusPoint: Vec2) =>
+    Math.hypot(focusPoint.x - centers[index * 2]!, focusPoint.z - centers[index * 2 + 1]!);
 
   const loaded = new Map<ChunkId, WorldChunk>();
   const jobs = new Map<ChunkId, LoadJob>();
@@ -131,6 +140,7 @@ export function createChunkStreamer(options: ChunkStreamerOptions): StreamingChu
   let disposed = false;
   let activeRequests = 0;
   let peakConcurrent = 0;
+  let draining = false;
   let drainPromise: Promise<void> | undefined;
   const counters = { updates: 0, requests: 0, completed: 0, failed: 0, aborted: 0 };
 
@@ -161,8 +171,13 @@ export function createChunkStreamer(options: ChunkStreamerOptions): StreamingChu
   function reconcile(nextFocus: Vec2) {
     focus = nextFocus;
     const nextWanted = new Map<ChunkId, WantedChunk>();
-    for (const entry of manifest.chunks) {
-      const distance = distanceToChunkCenter(nextFocus, entry.bounds);
+    const views = viewDistance * viewDistance;
+    for (let index = 0; index < manifest.chunks.length; index += 1) {
+      const dx = nextFocus.x - centers[index * 2]!;
+      const dz = nextFocus.z - centers[index * 2 + 1]!;
+      if (dx * dx + dz * dz > views) continue;
+      const entry = manifest.chunks[index]!;
+      const distance = Math.hypot(dx, dz);
       if (distance > viewDistance) continue;
       const desired: WorldLod = distance <= lod0Distance ? 0 : distance <= lod1Distance ? 1 : 2;
       nextWanted.set(entry.id, {
@@ -174,28 +189,23 @@ export function createChunkStreamer(options: ChunkStreamerOptions): StreamingChu
     wanted = nextWanted;
 
     for (const id of [...loaded.keys()]) {
-      const entry = entriesById.get(id);
-      if (!entry) {
-        unloadChunk(id);
-        continue;
-      }
-      if (distanceToChunkCenter(nextFocus, entry.bounds) > unloadDistance) unloadChunk(id);
+      const index = entryIndex.get(id);
+      if (index === undefined) unloadChunk(id);
+      else if (distanceAt(index, nextFocus) > unloadDistance) unloadChunk(id);
     }
 
     for (const id of [...jobs.keys()]) {
-      const entry = entriesById.get(id);
-      const want = wanted.get(id);
-      const retained =
-        entry !== undefined && distanceToChunkCenter(nextFocus, entry.bounds) <= unloadDistance;
       const job = jobs.get(id);
-      if (!retained || !want || !job || want.lod !== job.lod) abortJob(id);
+      const want = wanted.get(id);
+      if (!want || !job || want.lod !== job.lod) abortJob(id);
     }
 
     const priorities = [...wanted.values()].sort((a, b) => a.distance - b.distance);
+    queue.length = 0;
+    queued.clear();
     for (const want of priorities) {
       if (loaded.get(want.entry.id)?.lod === want.lod) continue;
       if (jobs.has(want.entry.id)) continue;
-      if (queued.has(want.entry.id)) continue;
       queue.push(want.entry.id);
       queued.add(want.entry.id);
     }
@@ -250,25 +260,35 @@ export function createChunkStreamer(options: ChunkStreamerOptions): StreamingChu
   }
 
   function drain(): Promise<void> {
-    if (drainPromise) return drainPromise;
+    if (draining) return drainPromise!;
+    draining = true;
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    drainPromise = pending;
     const run = async () => {
-      while (!disposed) {
-        const batch: Promise<void>[] = [];
-        while (batch.length < concurrency && queue.length > 0) {
-          const id = queue.shift();
-          if (id === undefined) break;
-          queued.delete(id);
-          const promise = startJob(id);
-          if (promise) batch.push(promise);
+      try {
+        while (!disposed) {
+          const batch: Promise<void>[] = [];
+          while (batch.length < concurrency && queue.length > 0) {
+            const id = queue.shift();
+            if (id === undefined) break;
+            queued.delete(id);
+            const promise = startJob(id);
+            if (promise) batch.push(promise);
+          }
+          if (batch.length === 0) break;
+          await Promise.all(batch);
         }
-        if (batch.length === 0) break;
-        await Promise.all(batch);
+      } finally {
+        draining = false;
+        drainPromise = undefined;
+        finish();
       }
     };
-    drainPromise = run().finally(() => {
-      drainPromise = undefined;
-    });
-    return drainPromise;
+    void run();
+    return pending;
   }
 
   function chunkAt(x: number, z: number): WorldChunk | undefined {
