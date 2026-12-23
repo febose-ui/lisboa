@@ -41,7 +41,7 @@ for (const asset of assets) {
   console.log(
     log
       .split("\n")
-      .filter((line) => /^( {2}\w+:|EXPORT)/.test(line))
+      .filter((line) => /^( {2}[\w-]+:|EXPORT)/.test(line))
       .join("\n"),
   );
 }

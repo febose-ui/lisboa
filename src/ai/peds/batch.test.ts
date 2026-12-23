@@ -26,7 +26,12 @@ describe("pedestrian batch rendering hook", () => {
     expect(position.count).toBeLessThan(geometry.getIndex()!.count);
     expect(geometry.getAttribute("normal")).toBeDefined();
     const parts = geometry.getAttribute("pedPart");
-    expect(Math.max(...Array.from(parts.array))).toBe(14);
+    // Parts 0…22: every garment, hairstyle and accessory the shader selects.
+    expect(new Set(parts.array)).toEqual(new Set(Array.from({ length: 23 }, (_, i) => i)));
+    expect(geometry.getAttribute("pedTone").count).toBe(position.count);
+    expect(geometry.hasAttribute("color")).toBe(false);
+    // A full crowd is drawn at one level of detail.
+    expect(geometry.getIndex()!.count / 3).toBeLessThan(5000);
     for (const part of [9, 10, 11]) expect(Array.from(parts.array)).toContain(part);
     expect(Array.from(parts.array).filter((part) => part === 8).length).toBeGreaterThan(10);
     geometry.dispose();

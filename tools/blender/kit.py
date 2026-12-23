@@ -337,7 +337,9 @@ def preview(path, objects, eyes, target, size=(960, 600), lens=50, tints=None):
     scene.collection.objects.link(camera)
     scene.camera = camera
     for index, eye in enumerate(eyes):
-        at = TO_BLENDER @ Vector(target)
+        # One target for every shot, or one per eye.
+        aim = target[index] if isinstance(target, list) else target
+        at = TO_BLENDER @ Vector(aim)
         camera.location = TO_BLENDER @ Vector(eye)
         camera.rotation_euler = (at - camera.location).to_track_quat("-Z", "Y").to_euler()
         scene.render.filepath = f"{path}-{index}.png"

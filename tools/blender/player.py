@@ -302,7 +302,7 @@ def hair():
             yield paint(stroke, [[.75] * 3 for _ in stroke.data.vertices])
 
 
-def hand():
+def hand(ratio=.045):
     pieces = []
     pieces.append(kit.rounded_box("palm", "hand", (0, -.309, .001), (.030, .092, .080), .0135, 4))
     for v in pieces[0].data.vertices:  # Narrow towards the wrist.
@@ -334,7 +334,7 @@ def hand():
     ease = obj.modifiers.new("ease", "SMOOTH")
     ease.factor, ease.iterations = .5, 3
     thin = obj.modifiers.new("thin", "DECIMATE")
-    thin.ratio = .045
+    thin.ratio = ratio
     kit.apply_modifiers(obj)
     if not obj.data.materials:
         obj.data.materials.append(kit.material("hand"))
