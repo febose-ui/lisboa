@@ -142,6 +142,31 @@ describe("shops on buildings", () => {
     );
     expect(dressing.boards.map(({ name }) => name)).toEqual(["Galp"]);
   });
+
+  it("puts a fuel brand on a station building that is not mapped as a canopy", () => {
+    const { dressing } = build(
+      [area("way/3", box(40, -400, 20, 10), { building: "yes", amenity: "fuel" })],
+      [point("way/3", 50, -385, { amenity: "fuel", brand: "Repsol" })],
+    );
+    expect(dressing.boards.map(({ name }) => name)).toEqual(["Repsol"]);
+    expect(dressing.fronts.some(({ shops }) => shops?.length)).toBe(false);
+  });
+
+  it("signs a fuel station whose building is mapped as a plain building", () => {
+    const { dressing } = build(
+      [area("way/4", box(40, -400, 20, 10), { building: "yes" })],
+      [point("node/4", 50, -385, { amenity: "fuel", brand: "BP" })],
+    );
+    expect(dressing.boards.map(({ name }) => name)).toEqual(["BP"]);
+  });
+
+  it("does not hang a fuel brand on a neighbouring apartment block", () => {
+    const { dressing } = build(
+      [area("way/5", box(40, -400, 20, 10), { building: "apartments" })],
+      [point("node/5", 50, -385, { amenity: "fuel", brand: "Cepsa" })],
+    );
+    expect(dressing.boards).toHaveLength(0);
+  });
 });
 
 describe("what is not a house", () => {

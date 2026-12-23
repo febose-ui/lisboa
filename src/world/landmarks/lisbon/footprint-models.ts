@@ -70,23 +70,81 @@ export function buildCastle(
   parts: readonly GeoArea[],
   sampler: TerrainSampler,
   materials: KitMaterials,
+  sculpts?: SculptSource,
 ): BuiltFootprintLandmark {
   const kit = new MeshKit();
   const walls = new MeshKit();
+  const sculptedCore = sculpts?.has("castelo") ? sculpts.model("castelo", 900) : undefined;
+  const pieces: THREE.Object3D[] = [];
+  const isCore = (id: string) =>
+    id === "relation/19072300" || id.startsWith("relation/19072300#") || id === "way/27022973";
+  const towerParts = parts.filter((part) => part.tags.man_made === "tower");
+  const keepPart = parts.find((part) => /menagem/i.test(part.tags.name ?? "")) ?? towerParts[0];
+  const keepWorld = { x: CASTLE_CENTRE.x - 2, z: CASTLE_CENTRE.z - 18.3 };
+  const samples: number[] = [];
+  for (const point of [CASTLE_CENTRE, ...parts.flatMap((part) => part.footprint.outer)]) {
+    const height = sampler.getHeightAt(point.x, point.z);
+    if (height !== undefined && Number.isFinite(height)) samples.push(height);
+  }
+  samples.sort((a, b) => a - b);
+  const baseY = samples.length ? samples[Math.floor(samples.length / 2)]! : 90;
   let keep: { x: number; z: number; top: number } | undefined;
+  if (sculptedCore) {
+    sculptedCore.position.set(CASTLE_CENTRE.x, baseY, CASTLE_CENTRE.z);
+    pieces.push(sculptedCore);
+    keep = { x: keepWorld.x, z: keepWorld.z, top: baseY + 23.4 };
+  }
   parts.forEach((part, index) => {
     const ring = ringOf(part);
     if (ring.length < 3) return;
     const ground = groundRange(ring, sampler, 90);
     const tower = part.tags.man_made === "tower";
-    const isKeep = /menagem/i.test(part.tags.name ?? "");
-    const height = isKeep ? 24 : tower ? 17 : 11;
+    const keepHere = part === keepPart;
+    const height = keepHere ? 24 : tower ? 17 : 11;
     const top = ground.max + height;
     const colour = CASTLE_STONE[index % CASTLE_STONE.length]!;
-    kit.prism(ring, ground.min - 4, top, colour, "#8f8574");
-    walls.prism(ring, ground.min - 4, top, colour, null);
+    walls.prism(ring, ground.min - 4, top, colour, null, part.footprint.holes);
+    if (sculptedCore && (isCore(part.id) || keepHere)) {
+      if (keepHere) walls.box(keepWorld.x, baseY + 10, keepWorld.z, 5.5, 12, 5.5, 0, colour);
+      return;
+    }
+    if (tower && sculpts) {
+      const bell = part.tags["tower:type"] === "bell_tower";
+      const name = bell ? "castelo-belltower" : "castelo-tower";
+      if (sculpts.has(name)) {
+        const c = centroid(ring);
+        const xs = ring.map((p) => p.x);
+        const zs = ring.map((p) => p.z);
+        const extent = Math.max(
+          Math.max(...xs) - Math.min(...xs),
+          Math.max(...zs) - Math.min(...zs),
+        );
+        const scale = Math.min(1.8, Math.max(0.55, extent / (bell ? 6.2 : 10.2)));
+        let longest = 0;
+        let yaw = 0;
+        for (let i = 0; i < ring.length; i++) {
+          const a = ring[i]!;
+          const b = ring[(i + 1) % ring.length]!;
+          const len = Math.hypot(b.x - a.x, b.z - a.z);
+          if (len > longest) {
+            longest = len;
+            yaw = Math.atan2(b.x - a.x, b.z - a.z) - Math.PI / 2;
+          }
+        }
+        const model = sculpts.model(name, 800);
+        model.position.set(c.x, ground.max - 0.2, c.z);
+        model.rotation.y = yaw;
+        model.scale.setScalar(scale);
+        pieces.push(model);
+        if (!keep) keep = { x: c.x, z: c.z, top: ground.max + (bell ? 17.4 : 14.5) * scale };
+        return;
+      }
+    }
+    kit.prism(ring, ground.min - 4, top, colour, "#8f8574", part.footprint.holes);
     // Parapet lip, then merlons around the whole top.
     kit.merlons(ring, top, "#c9bea8", tower ? 2.2 : 2.6, 1, 1.3);
+    for (const hole of part.footprint.holes)
+      kit.merlons(hole, top, "#c9bea8", tower ? 2.2 : 2.6, 1, 1.3);
     // Arrow slits on towers.
     if (tower) {
       const area = signedArea(ring);
@@ -112,14 +170,14 @@ export function buildCastle(
         }
       }
     }
-    if (isKeep || (!keep && tower)) {
+    if (keepHere || (!keep && tower)) {
       const c = centroid(ring);
       keep = { x: c.x, z: c.z, top: top + 1.3 };
     }
   });
-  // Flag on the keep: an original two-field banner on a pole.
+  // Flag on the keep: an original two-field banner on a pole (the sculpt carries its own).
   const flag = new MeshKit();
-  if (keep) {
+  if (keep && !sculptedCore) {
     flag.box(keep.x, keep.top + 5, keep.z, 0.08, 5, 0.08, 0, "#d8d3c6");
     flag.box(keep.x + 1.25, keep.top + 8.6, keep.z, 1.25, 1.2, 0.04, 0, "#1f6b3a");
     flag.box(keep.x + 3.6, keep.top + 8.6, keep.z, 1.1, 1.2, 0.04, 0, "#c22c2c");
@@ -130,6 +188,7 @@ export function buildCastle(
   const flagGeometry = flag.build();
   group.add(
     kitMesh(geometry, materials.matte, "castelo:stone"),
+    ...pieces,
     kitMesh(flagGeometry, materials.matte, "castelo:flag", false),
   );
   const wallGeometry = walls.build();
@@ -138,6 +197,7 @@ export function buildCastle(
     walls: wallGeometry,
     parts: parts.length,
     dispose() {
+      sculpts?.dispose();
       geometry.dispose();
       flagGeometry.dispose();
       wallGeometry.dispose();

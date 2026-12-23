@@ -559,6 +559,596 @@ def bell_tower():
     return items
 
 
+# --- Ponte 25 de Abril ------------------------------------------------------------
+# Tower, stiffening-truss panels, anchorages and approach piers. Origin on the deck
+# centreline: +X to the right facing along the bridge, +Y along the bridge, +Z up
+# from the deck surface. The road deck, cables and hangers are swept in the game.
+
+BRIDGE_RED = "#c43d2d"
+BRIDGE_RED_DARK = "#a33326"
+BRIDGE_RED_DEEP = "#852e1f"
+BRIDGE_GREY = "#a9a59b"
+BRIDGE_GREY_DARK = "#86827a"
+BRIDGE_GREY_PALE = "#bcb8ad"
+BRIDGE_STEEL = "#6c6962"
+BRIDGE_PAINT = "#d8d2c4"
+
+
+def bar_between(a, b, width, depth, color, bevel=0.05):
+    """A rectangular member from a to b."""
+    a, b = Vector(a), Vector(b)
+    along = b - a
+    if along.length < 1e-4:
+        return None
+    turn = along.to_track_quat("Z", "Y").to_matrix().to_4x4()
+    item = box("bar", (width, depth, along.length), (0, 0, 0), stone(), bevel)
+    kit.transform(item, Matrix.Translation((a + b) / 2) @ turn)
+    return tinted(item, color)
+
+
+def chamfer_ring(hx, hy, cut, z):
+    """Rectangle with clipped corners, anticlockwise seen from above."""
+    c = min(cut, hx * 0.48, hy * 0.48)
+    return [
+        (-hx + c, -hy, z),
+        (hx - c, -hy, z),
+        (hx, -hy + c, z),
+        (hx, hy - c, z),
+        (hx - c, hy, z),
+        (-hx + c, hy, z),
+        (-hx, hy - c, z),
+        (-hx, -hy + c, z),
+    ]
+
+
+def bridge_tower():
+    """One main tower: battered legs, portal floors, X bracing, saddles and caisson."""
+    items = []
+    leg_x = 13.8
+    # Legs taper from the pier top up to the cable saddles.
+    levels = [
+        (-55.0, 2.85, 3.85, 0.55),
+        (-42.0, 2.75, 3.75, 0.55),
+        (-26.0, 2.6, 3.65, 0.52),
+        (-13.0, 2.5, 3.55, 0.5),
+        (0.0, 2.4, 3.45, 0.48),
+        (18.0, 2.3, 3.3, 0.46),
+        (39.0, 2.15, 3.1, 0.44),
+        (62.0, 2.0, 2.95, 0.42),
+        (84.0, 1.9, 2.75, 0.4),
+        (104.0, 1.8, 2.55, 0.38),
+        (121.0, 1.65, 2.35, 0.34),
+        (126.0, 1.55, 2.2, 0.32),
+    ]
+    for side in (-1, 1):
+        rings = []
+        for z, hx, hy, cut in levels:
+            ring = chamfer_ring(hx, hy, cut, z)
+            rings.append([(side * leg_x + x, y, zz) for x, y, zz in ring])
+        items.append(tinted(loft(rings, stone(), True, 26), BRIDGE_RED))
+        # Lift bands and cover plates make the steelwork read as riveted plates.
+        for index, (z, hx, hy, cut) in enumerate(levels[1:-1]):
+            band = chamfer_ring(hx + 0.11, hy + 0.11, cut, 0)
+            rings = [
+                [(side * leg_x + x, y, z - 0.22) for x, y, _ in band],
+                [(side * leg_x + x, y, z + 0.22) for x, y, _ in band],
+            ]
+            items.append(tinted(loft(rings, stone(), True, 26), BRIDGE_RED_DARK))
+        # Outer vertical cover strip from the pier to the saddle.
+        for y in (-2.4, 2.4):
+            items.append(bar_between((side * (leg_x + 2.72), y, -54.0), (side * (leg_x + 1.48), y * 0.7, 125.0), 0.3, 0.55, BRIDGE_RED_DEEP, 0.05))
+        # Riveted foot on the pier.
+        items.append(block((7.4, 9.4, 2.4), (side * leg_x, 0, -53.8), BRIDGE_GREY_DARK, 0.18))
+
+    # Portal beams, stepped art-deco profiles with recessed panels.
+    for z in (-13.0, 39.0, 84.0, 123.0):
+        items.append(block((27.6, 5.0, 3.4), (0, 0, z), BRIDGE_RED, 0.16))
+        items.append(block((28.8, 5.6, 0.5), (0, 0, z + 1.85), BRIDGE_RED_DARK, 0.12))
+        items.append(block((28.8, 5.6, 0.5), (0, 0, z - 1.85), BRIDGE_RED_DARK, 0.12))
+        for face in (-1, 1):
+            items.append(block((19.5, 0.22, 1.55), (0, face * 2.52, z), BRIDGE_RED_DEEP, 0.05))
+            for x in (-7.4, -2.5, 2.5, 7.4):
+                items.append(block((0.42, 0.3, 2.2), (x, face * 2.56, z), BRIDGE_RED_DARK, 0.04))
+            items.append(block((4.6, 0.34, 2.2), (0, face * 2.62, z), BRIDGE_RED_DARK, 0.08))
+        # Haunches under and over the beam at each leg.
+        for side in (-1, 1):
+            items.append(bar_between((side * (leg_x - 4.4), 0, z - 2.2), (side * leg_x, 0, z - 0.4), 1.1, 3.6, BRIDGE_RED, 0.08))
+            items.append(bar_between((side * (leg_x - 3.4), 0, z + 2.2), (side * leg_x, 0, z + 0.4), 1.0, 3.2, BRIDGE_RED, 0.08))
+
+    # X bracing in three bays above the deck and one below it.
+    for low, high in ((-50.0, -17.0), (8.0, 37.0), (41.0, 82.0), (86.0, 121.0)):
+        inner = 12.1
+        for lift in (0.0,):
+            items.append(bar_between((-inner, 0, low + lift), (inner, 0, high), 1.05, 1.5, BRIDGE_RED_DARK, 0.09))
+            items.append(bar_between((inner, 0, low + lift), (-inner, 0, high), 1.05, 1.5, BRIDGE_RED_DARK, 0.09))
+        middle = (low + high) / 2
+        items.append(block((2.6, 2.2, 2.6), (0, 0, middle), BRIDGE_RED_DEEP, 0.18))
+        for side in (-1, 1):
+            for z in (low, high):
+                items.append(block((2.4, 4.6, 2.0), (side * (leg_x - 1.3), 0, z), BRIDGE_RED_DEEP, 0.14))
+
+    # Cable saddles and their maintenance walkways on top of each leg.
+    for side in (-1, 1):
+        items.append(block((3.5, 5.4, 2.5), (side * leg_x, 0, 126.75), BRIDGE_RED_DARK, 0.22))
+        items.append(block((4.1, 6.2, 0.42), (side * leg_x, 0, 128.15), BRIDGE_RED, 0.12))
+        for y in (-2.3, 2.3):
+            items.append(lathe("sheave", [(0.3, 0), (1.05, 0), (1.05, 0.26), (0.3, 0.26)], stone(), 16, "Y", (side * leg_x, y, 129.0)))
+        # Rim walkway with railing.
+        ring = chamfer_ring(3.1, 4.3, 0.8, 0)
+        for x, y, _ in ring:
+            items.append(block((0.09, 0.09, 1.35), (side * leg_x + x, y, 128.8), BRIDGE_RED_DARK, 0.02))
+        for level in (128.55, 129.4):
+            points = [(side * leg_x + x, y, level) for x, y, _ in ring]
+            items.append(rod(points + [points[0]], 0.045, BRIDGE_RED_DARK, 5))
+
+    # Concrete caisson and pier top below the deck.
+    sections = [
+        (-78.0, 21.5, 12.8, 4.4),
+        (-74.0, 20.6, 12.2, 4.2),
+        (-64.0, 19.8, 11.5, 4.0),
+        (-56.5, 19.2, 11.0, 3.8),
+    ]
+    rings = [chamfer_ring(hx, hy, cut, z) for z, hx, hy, cut in sections]
+    items.append(tinted(loft(rings, stone(), True, 20), BRIDGE_GREY))
+    items.append(block((40.4, 25.4, 1.3), (0, 0, -55.0), BRIDGE_GREY_PALE, 0.2))
+    # Formwork bands and buttress ribs.
+    for z in (-73.0, -67.0, -61.0):
+        items.append(block((39.4, 24.4, 0.42), (0, 0, z), BRIDGE_GREY_DARK, 0.08))
+    for face in (-1, 1):
+        for x in (-15.5, -9.2, -3.1, 3.1, 9.2, 15.5):
+            items.append(block((1.5, 0.75, 20.5), (x, face * 10.6, -67.0), BRIDGE_GREY_DARK, 0.1))
+        items.append(block((22.0, 0.5, 1.6), (0, face * 11.8, -57.2), BRIDGE_GREY_PALE, 0.1))
+    for side in (-1, 1):
+        for y in (-3.2, 3.2):
+            items.append(block((1.3, 0.9, 20.5), (side * 19.5, y, -67.0), BRIDGE_GREY_DARK, 0.1))
+    return items
+
+
+def bridge_truss(diagonal_from_top=True):
+    """One 11.2 m stiffening-truss panel, centred on its span, with the lower rail deck."""
+    items = []
+    half = 5.6
+    chord_x = 12.6
+    top_z, bottom_z = -0.6, -11.1
+    for side in (-1, 1):
+        x = side * chord_x
+        # Built-up chords with flange plates.
+        for z in (top_z, bottom_z):
+            items.append(block((0.74, 2 * half, 0.86), (x, 0, z), BRIDGE_RED, 0.1))
+            for dz in (-0.47, 0.47):
+                items.append(block((0.98, 2 * half, 0.14), (x, 0, z + dz), BRIDGE_RED_DARK))
+        # Vertical at the back edge of the panel.
+        items.append(block((0.68, 0.56, 10.5), (x, -half + 0.28, (top_z + bottom_z) / 2), BRIDGE_RED_DARK, 0.07))
+        for z in (top_z, bottom_z):
+            items.append(block((1.3, 0.18, 1.5), (x, -half + 0.65, z + (0.75 if z == top_z else -0.75)), BRIDGE_RED_DEEP, 0.06))
+        # Alternating diagonals with gusset plates at both ends.
+        top_y, bottom_y = (-half + 0.5, half - 0.4) if diagonal_from_top else (half - 0.5, -half + 0.4)
+        high_z = top_z - 0.5 if diagonal_from_top else bottom_z + 0.5
+        low_z = bottom_z + 0.5 if diagonal_from_top else top_z - 0.5
+        items.append(bar_between((x, top_y, high_z), (x, bottom_y, low_z), 0.42, 0.56, BRIDGE_RED, 0.06))
+        items.append(block((0.16, 1.5, 1.5), (x, top_y + (0.35 if diagonal_from_top else -0.35), top_z + (0.9 if diagonal_from_top else -0.9)), BRIDGE_RED_DEEP, 0.05))
+        items.append(block((0.16, 1.5, 1.5), (x, bottom_y + (-0.35 if diagonal_from_top else 0.35), bottom_z + (-0.9 if diagonal_from_top else 0.9)), BRIDGE_RED_DEEP, 0.05))
+    # Floor beam at the panel joint.
+    items.append(block((2 * chord_x + 0.9, 0.62, 0.86), (0, -half + 0.28, bottom_z), BRIDGE_RED_DARK, 0.08))
+    for side in (-1, 1):
+        items.append(bar_between((side * (chord_x - 0.4), -half + 0.28, bottom_z), (side * 12.0, -half + 2.0, bottom_z + 0.5), 0.4, 0.5, BRIDGE_RED_DARK, 0.05))
+    # Lower rail deck on its stringers, with rails and sleepers.
+    items.append(block((18.0, 2 * half, 0.34), (0, 0, -10.45), BRIDGE_GREY_DARK))
+    for x in (-6.6, -3.3, 0.0, 3.3, 6.6):
+        items.append(block((0.34, 2 * half, 0.52), (x, 0, -10.89), BRIDGE_GREY))
+    for track in (-3.2, 3.2):
+        for dx in (-0.835, 0.835):
+            items.append(block((0.09, 2 * half, 0.16), (track + dx, 0, -10.16), BRIDGE_STEEL))
+        for k in range(8):
+            y = -half + 0.7 + k * 1.4
+            items.append(block((2.0, 0.24, 0.08), (track, y, -10.25), "#5f574d"))
+    # Bottom lateral cross bracing under the deck.
+    items.append(bar_between((-chord_x, -half + 0.28, bottom_z), (chord_x, half - 0.28, bottom_z), 0.24, 0.32, BRIDGE_RED_DARK, 0.04))
+    if diagonal_from_top:
+        items.append(bar_between((chord_x, -half + 0.28, bottom_z), (-chord_x, half - 0.28, bottom_z), 0.24, 0.32, BRIDGE_RED_DARK, 0.04))
+    return items
+
+
+def bridge_anchorage():
+    """Concrete cable anchorage under the deck at each end of the suspension span."""
+    items = []
+    sections = [
+        (-30.0, 21.0, 14.0, 3.6),
+        (-18.0, 20.4, 13.6, 3.5),
+        (-6.0, 19.6, 12.8, 3.3),
+        (-1.4, 19.0, 12.0, 3.1),
+        (1.8, 17.6, 10.8, 2.8),
+    ]
+    rings = [chamfer_ring(hx, hy, cut, z) for z, hx, hy, cut in sections]
+    items.append(tinted(loft(rings, stone(), True, 20), BRIDGE_GREY))
+    items.append(block((36.4, 22.8, 1.0), (0, 0, 2.3), BRIDGE_GREY_PALE, 0.18))
+    for z in (-25.0, -19.0, -13.0, -7.0):
+        items.append(block((41.2, 27.2, 0.42), (0, 0, z), BRIDGE_GREY_DARK, 0.08))
+    # Stepped buttresses on the two long faces.
+    for face in (-1, 1):
+        for x in (-14.0, -7.0, 0.0, 7.0, 14.0):
+            for step, (w, h, y) in enumerate(((2.4, 8.6, 12.4), (1.9, 7.0, 13.0), (1.4, 5.2, 13.5))):
+                items.append(block((w, 1.1, h), (x, face * y, -24.0 + h / 2 + step * 0), BRIDGE_GREY_DARK, 0.12))
+        items.append(block((34.0, 0.7, 2.4), (0, face * 12.2, 1.0), BRIDGE_GREY_DARK, 0.12))
+    # Cable sockets and steel anchor frames on top, where the main cables tie down.
+    for side in (-1, 1):
+        items.append(block((3.6, 5.0, 2.4), (side * 13.8, 0, 3.6), BRIDGE_RED_DARK, 0.2))
+        items.append(block((4.4, 5.8, 0.45), (side * 13.8, 0, 5.0), BRIDGE_RED, 0.12))
+        for y in (-1.7, 0, 1.7):
+            items.append(lathe("socket", [(0.45, 0), (1.15, 0), (1.15, 0.4), (0.45, 0.4)], stone(), 16, "Y", (side * 13.8, y, 5.6)))
+        items.append(bar_between((side * 13.8, 2.6, 4.4), (side * 13.8, 9.0, 2.6), 0.5, 0.6, BRIDGE_RED, 0.06))
+    # Parapet posts and rails around the deck-level platform.
+    outline = chamfer_ring(17.2, 10.4, 2.6, 0)
+    for x, y, _ in outline:
+        items.append(block((0.12, 0.12, 1.25), (x, y, 3.4), BRIDGE_PAINT, 0.02))
+    for level in (3.25, 4.0):
+        points = [(x, y, level) for x, y, _ in outline]
+        items.append(rod(points + [points[0]], 0.055, BRIDGE_PAINT, 5))
+    return items
+
+
+def bridge_pier():
+    """Twin-column approach viaduct pier, origin on the deck at its centre."""
+    items = []
+    # Hammerhead crosshead with haunches.
+    rings = [
+        chamfer_ring(7.6, 2.5, 0.6, -0.9),
+        chamfer_ring(7.4, 2.4, 0.6, -1.8),
+        chamfer_ring(5.6, 2.2, 0.5, -3.4),
+        chamfer_ring(4.9, 2.1, 0.5, -5.1),
+    ]
+    items.append(tinted(loft(rings, stone(), True, 20), BRIDGE_GREY))
+    items.append(block((15.6, 5.4, 0.5), (0, 0, -1.0), BRIDGE_GREY_PALE, 0.12))
+    for side in (-1, 1):
+        # Battered column from the crosshead down into the ground.
+        levels = [(-5.1, 1.6, 2.3, 0.35), (-18.0, 1.65, 2.35, 0.35), (-38.0, 1.75, 2.45, 0.38), (-58.0, 1.85, 2.55, 0.4), (-62.0, 1.95, 2.7, 0.42)]
+        rings = [[(side * 4.2 + x, y, z) for x, y, z in chamfer_ring(hx, hy, cut, z)] for z, hx, hy, cut in levels]
+        items.append(tinted(loft(rings, stone(), True, 20), BRIDGE_GREY))
+        for z in (-14.0, -30.0, -46.0):
+            items.append(block((3.8, 5.3, 0.5), (side * 4.2, 0, z), BRIDGE_GREY_DARK, 0.1))
+        items.append(block((4.6, 6.0, 1.2), (side * 4.2, 0, -61.4), BRIDGE_GREY_DARK, 0.16))
+    # Tie beam between the columns.
+    items.append(block((11.4, 2.6, 1.4), (0, 0, -24.0), BRIDGE_GREY_DARK, 0.16))
+    return items
+
+
+# --- Castelo de São Jorge ---------------------------------------------------------
+# The curtain wall follows the mapped OSM outline (relation/19072300 and the outer
+# wall way/27022973, © OpenStreetMap contributors, ODbL 1.0), in Blender axes
+# relative to CASTLE_CENTRE: +X east, +Y north, +Z up.
+
+CASTLE_STONE = "#bcae93"
+CASTLE_PALE = "#d0c3a8"
+CASTLE_SHADE = "#9d9078"
+CASTLE_DEEP = "#877b66"
+CASTLE_DARK = "#2e2a24"
+CASTLE_CLAY = "#a8573a"
+CASTLE_GRAVEL = "#b9ad94"
+CASTLE_GREEN = "#1f6b3a"
+CASTLE_RED = "#c22c2c"
+
+CASTLE_OUTER = [
+    (0.49, 37.58), (-0.0, 38.87), (-0.4, 39.94), (-7.98, 40.81), (-14.18, 41.51),
+    (-16.87, 41.24), (-19.78, 39.94), (-24.14, 35.05), (-26.09, 33.05), (-27.73, 31.34),
+    (-29.93, 28.78), (-31.24, 24.65), (-34.26, 10.26), (-34.83, 5.96), (-35.46, -3.37),
+    (-35.93, -8.41), (-37.57, -19.07), (-32.75, -19.96), (-17.36, -21.71), (-9.11, -21.68),
+    (-3.6, -21.59), (0.79, -21.5), (2.15, -21.36), (23.02, -18.98), (25.29, -18.74),
+    (25.12, -17.14), (24.92, -15.4), (27.59, -15.11), (27.64, -4.01), (27.67, 4.77),
+    (25.21, 4.73), (25.08, 13.75), (27.28, 13.78), (26.9, 29.38), (26.95, 33.28),
+    (13.16, 37.54), (6.08, 39.08), (5.86, 38.14), (5.58, 36.94),
+]
+
+CASTLE_KEEP_AT = (-2.0, 18.3)
+
+
+def castle_area(ring):
+    return sum(ring[i - 1][0] * ring[i][1] - ring[i][0] * ring[i - 1][1] for i in range(len(ring))) / 2
+
+
+def inward_of(a, b, ccw):
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    length = math.hypot(dx, dy) or 1.0
+    return (dy / length, -dx / length) if ccw else (-dy / length, dx / length)
+
+
+def wall_segment(a, b, thickness, z0, z1, color, ccw=True, bevel=0.1):
+    """One straight stretch of wall whose outer face runs a→b."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    length = math.hypot(dx, dy)
+    if length < 0.2:
+        return None
+    nx, ny = inward_of(a, b, ccw)
+    cx = (a[0] + b[0]) / 2 + nx * thickness / 2
+    cy = (a[1] + b[1]) / 2 + ny * thickness / 2
+    yaw = math.atan2(dy, dx)
+    return block((length + 0.55, thickness, z1 - z0), (cx, cy, (z0 + z1) / 2), color, bevel, Matrix.Rotation(yaw, 4, "Z"))
+
+
+def merlons_edge(a, b, z, inward, color, spacing=2.3, height=1.15, depth=0.52, width=0.68):
+    """Crenellation blocks along the outer face of a wall edge at height z."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    length = math.hypot(dx, dy)
+    if length < 1.0:
+        return []
+    yaw = math.atan2(dy, dx)
+    turn = Matrix.Rotation(yaw, 4, "Z")
+    count = max(1, int(round(length / spacing)))
+    items = []
+    for k in range(count):
+        t = (k + 0.5) / count
+        px = a[0] + dx * t + inward[0] * (depth / 2 + 0.02)
+        py = a[1] + dy * t + inward[1] * (depth / 2 + 0.02)
+        items.append(block((width, depth, height), (px, py, z + height / 2), color, 0.0, turn))
+    return items
+
+
+def slits_edge(a, b, z, inward, spacing=5.2, height=1.15):
+    """Arrow loops cut dark into the outer wall face."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    length = math.hypot(dx, dy)
+    if length < 2.0:
+        return []
+    yaw = math.atan2(dy, dx)
+    turn = Matrix.Rotation(yaw, 4, "Z")
+    count = max(1, int(length / spacing))
+    items = []
+    for k in range(count):
+        t = (k + 0.5) / count
+        px = a[0] + dx * t + inward[0] * 0.03
+        py = a[1] + dy * t + inward[1] * 0.03
+        items.append(block((0.22, 0.09, height), (px, py, z), CASTLE_DARK, 0.0, turn))
+        items.append(block((0.42, 0.14, 0.17), (px + inward[0] * 0.02, py + inward[1] * 0.02, z + height / 2 + 0.08), CASTLE_PALE, 0.0, turn))
+    return items
+
+
+def corbels_edge(a, b, z, inward, spacing=1.7):
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    length = math.hypot(dx, dy)
+    if length < 1.2:
+        return []
+    yaw = math.atan2(dy, dx)
+    turn = Matrix.Rotation(yaw, 4, "Z")
+    count = max(1, int(length / spacing))
+    items = []
+    for k in range(count):
+        t = (k + 0.5) / count
+        px = a[0] + dx * t + inward[0] * 0.16
+        py = a[1] + dy * t + inward[1] * 0.16
+        items.append(block((0.3, 0.42, 0.42), (px, py, z), CASTLE_PALE, 0.0, turn))
+    return items
+
+
+def castle_tower_items(cx, cy, half, top_z, yaw=0.0, base_z=-8.0, color=CASTLE_STONE, keep=False):
+    """A square stone tower with a battered body and crenellated parapet."""
+    items = []
+    turn = Matrix.Rotation(yaw, 4, "Z")
+
+    def local(lx, ly):
+        return (
+            cx + lx * math.cos(yaw) - ly * math.sin(yaw),
+            cy + lx * math.sin(yaw) + ly * math.cos(yaw),
+        )
+
+    def lb(sx, sy, sz, lx, ly, z, tone, bevel=0.06, spin=0.0):
+        x, y = local(lx, ly)
+        return block((sx, sy, sz), (x, y, z), tone, bevel, turn @ Matrix.Rotation(spin, 4, "Z"))
+
+    def spin_xy(u, v, spin):
+        return (u * math.cos(spin) - v * math.sin(spin), u * math.sin(spin) + v * math.cos(spin))
+
+    # Battered body lofted between chamfered square rings.
+    rings = []
+    for z, grow, cut in ((base_z, 0.45, 0.85), (top_z - 4.0, 0.12, 0.7), (top_z, 0.0, 0.6)):
+        ring = chamfer_ring(half + grow, half + grow, cut, z)
+        rings.append([(*local(x, y), zz) for x, y, zz in ring])
+    items.append(tinted(loft(rings, stone(), True, 20), color))
+    # Plinth, string course and corbelled parapet ledge.
+    items.append(lb(2 * half + 1.0, 2 * half + 1.0, 1.5, 0, 0, base_z + 0.75, CASTLE_SHADE, 0.14))
+    items.append(lb(2 * half + 0.45, 2 * half + 0.45, 0.38, 0, 0, top_z - 3.8, CASTLE_PALE, 0.06))
+    items.append(lb(2 * half + 0.75, 2 * half + 0.75, 0.42, 0, 0, top_z - 0.88, CASTLE_PALE, 0.08))
+    # Four parapet walls with merlons and corbels.
+    for k in range(4):
+        spin = k * math.pi / 2
+        ux, uy = spin_xy(0, half - 0.32, spin)
+        items.append(lb(2 * half + 0.5, 0.62, 0.86, ux, uy, top_z + 0.43, CASTLE_PALE, 0.06, spin))
+        count = max(2, int(round((2 * half) / 2.2)))
+        for m in range(count):
+            u = -half + (m + 0.5) * (2 * half / count)
+            mx, my = spin_xy(u, half - 0.34, spin)
+            items.append(lb(0.68, 0.5, 0.86, mx, my, top_z + 1.29, CASTLE_PALE, 0.0, spin))
+        # Corbels under the parapet on the outside face.
+        for m in range(max(2, int(2 * half / 1.6))):
+            u = -half + (m + 0.5) * (2 * half / max(2, int(2 * half / 1.6)))
+            mx, my = spin_xy(u, half - 0.04, spin)
+            items.append(lb(0.28, 0.34, 0.4, mx, my, top_z - 1.18, CASTLE_SHADE, 0.0, spin))
+        # Arrow loops on each face.
+        rows = (-3.5, 4.6) if keep else (2.4,)
+        for z in rows:
+            if z > top_z - 4.5:
+                continue
+            for u in ((0.0,) if keep else (0.0,)):
+                mx, my = spin_xy(u, half - 0.02, spin)
+                items.append(lb(0.24, 0.1, 1.25, mx, my, z, CASTLE_DARK, 0.0, spin))
+                items.append(lb(0.44, 0.16, 0.16, mx, my, z + 0.7, CASTLE_PALE, 0.0, spin))
+    if keep:
+        # Tall arched windows over the south face and a doorway at the foot.
+        for u in (-half * 0.42, half * 0.42):
+            x, y = local(u, -half + 0.03)
+            items.append(block((1.05, 0.16, 2.5), (x, y, top_z - 6.2), CASTLE_DARK, 0.02, turn))
+            items.append(block((1.45, 0.24, 0.3), (x, y - 0.03, top_z - 4.82), CASTLE_PALE, 0.04, turn))
+            items.append(block((1.25, 0.22, 0.26), (x, y - 0.03, top_z - 7.52), CASTLE_PALE, 0.04, turn))
+        x, y = local(0, -half - 0.02)
+        door = [(u, v) for u, v in arch(2.5, 3.2, 1.15, 8, base=-7.0)]
+        items.append(prism([(x + u, z) for u, z in door], y - 0.16, y + 0.04, CASTLE_DARK))
+        items.append(band([(x + u, z) for u, z in arch(2.95, 3.3, 1.4, 8, base=-7.0)], 0.3, y - 0.2, y + 0.02, CASTLE_PALE))
+        # Corner bartizans on corbels, each with a stone cone.
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                bx, by = local(sx * (half - 0.25), sy * (half - 0.25))
+                items.append(tinted(lathe("bartizan", [(0.12, 0), (0.62, 0.75), (1.02, 1.15), (1.0, 3.6), (1.12, 3.72), (1.12, 4.05), (0.12, 4.25)], stone(), 12, "Z", (bx, by, top_z - 4.3)), CASTLE_PALE))
+                items.append(tinted(lathe("cone", [(1.24, 0), (0.12, 2.5), (0.01, 2.8)], stone(), 12, "Z", (bx, by, top_z - 0.25)), CASTLE_CLAY))
+                items.append(block((0.16, 0.16, 0.9), (bx, by, top_z + 2.85), CASTLE_DEEP, 0.0))
+        # Original two-field banner on a staff at the keep top.
+        x, y = local(0, 0)
+        items.append(block((0.13, 0.13, 7.4), (x, y, top_z + 5.3), CASTLE_PALE, 0.02))
+        items.append(block((2.1, 0.07, 1.5), (x + 1.15, y, top_z + 8.1), CASTLE_GREEN, 0.02))
+        items.append(block((2.0, 0.07, 1.5), (x + 3.22, y, top_z + 8.1), CASTLE_RED, 0.02))
+        items.append(block((0.34, 0.14, 0.34), (x, y, top_z + 9.1), CASTLE_PALE, 0.04))
+    return items
+
+
+def castelo():
+    """Castelo de São Jorge: mapped curtain wall, barbican, towers, gate and keep."""
+    items = []
+    ccw = castle_area(CASTLE_OUTER) > 0
+    top = 10.8
+    base_z = -9.0
+    thickness = 4.6
+    # Ground of the bailey so the courtyard is walkable and paved.
+    from mathutils.geometry import tessellate_polygon
+
+    ground = [Vector((x, y, 0.12)) for x, y in CASTLE_OUTER]
+    for tri in tessellate_polygon([ground]):
+        pts = [CASTLE_OUTER[i] for i in tri]
+        cross = (pts[1][0] - pts[0][0]) * (pts[2][1] - pts[0][1]) - (pts[1][1] - pts[0][1]) * (pts[2][0] - pts[0][0])
+        ring = pts if cross > 0 else pts[::-1]
+        top_verts = [(p[0], p[1], 0.12) for p in ring]
+        items.append(tinted(kit.from_data("bailey", top_verts, [(0, 1, 2)], stone(), False), CASTLE_GRAVEL))
+    # Curtain wall segments with crenellations, arrow loops and corbel bands.
+    for i in range(len(CASTLE_OUTER)):
+        a = CASTLE_OUTER[i]
+        b = CASTLE_OUTER[(i + 1) % len(CASTLE_OUTER)]
+        inward = inward_of(a, b, ccw)
+        items.append(wall_segment(a, b, thickness, base_z, top, CASTLE_STONE, ccw))
+        items.append(wall_segment(a, b, 0.36, top, top + 0.42, CASTLE_PALE, ccw, 0.0))
+        # Battered plinth, string course and a buttress at each bend.
+        length = math.hypot(b[0] - a[0], b[1] - a[1])
+        yaw = math.atan2(b[1] - a[1], b[0] - a[0])
+        out = (-inward[0], -inward[1])
+        mx = (a[0] + b[0]) / 2 + out[0] * 0.28 + inward[0] * 0.3
+        my = (a[1] + b[1]) / 2 + out[1] * 0.28 + inward[1] * 0.3
+        items.append(block((length + 0.5, 0.7, 1.9), (mx, my, 1.15), CASTLE_SHADE, 0.1, Matrix.Rotation(yaw, 4, "Z")))
+        sx = (a[0] + b[0]) / 2 + out[0] * 0.2 + inward[0] * 0.14
+        sy = (a[1] + b[1]) / 2 + out[1] * 0.2 + inward[1] * 0.14
+        items.append(block((length, 0.34, 0.36), (sx, sy, 6.35), CASTLE_PALE, 0.05, Matrix.Rotation(yaw, 4, "Z")))
+        items.append(block((1.3, 1.25, top - base_z + 0.4), (a[0] + inward[0] * 0.55, a[1] + inward[1] * 0.55, (top + base_z) / 2), CASTLE_SHADE, 0.12, Matrix.Rotation(yaw, 4, "Z")))
+        items += merlons_edge(a, b, top + 0.42, inward, CASTLE_PALE)
+        items += slits_edge(a, b, 5.2, inward)
+        items += corbels_edge(a, b, top - 0.55, inward)
+    # Towers set into the wall at the main bends.
+    for (vx, vy), half, height in (
+        ((-34.6, 9.6), 4.1, 13.6),
+        ((-36.1, -18.4), 4.2, 14.6),
+        ((24.2, -17.6), 4.1, 15.0),
+        ((26.4, -4.2), 3.7, 14.0),
+        ((25.9, 28.6), 4.0, 14.4),
+        ((-18.6, 39.0), 3.8, 13.2),
+        ((-8.2, -21.3), 3.6, 13.0),
+    ):
+        cx = vx + (CASTLE_KEEP_AT[0] - vx) * 0.035
+        cy = vy + (CASTLE_KEEP_AT[1] - vy) * 0.035
+        items += castle_tower_items(cx, cy, half, height, base_z=base_z - 1.0)
+    # Keep (Torre de Menagem) on the mapped tower footprint inside the bailey.
+    items += castle_tower_items(*CASTLE_KEEP_AT, 5.5, 21.5, base_z=base_z - 1.0, color="#c4b69a", keep=True)
+    # South gatehouse facing the city, with flanking towers and a stair down the hill.
+    gx = 5.6
+    for tx in (1.4, 9.8):
+        items += castle_tower_items(tx, -21.4, 2.8, 12.7, base_z=base_z - 1.0, color="#b6a98f")
+    items.append(block((7.6, 3.6, 19.5), (gx, -22.0, 0.75), CASTLE_STONE, 0.16))
+    items.append(block((8.4, 4.1, 0.5), (gx, -22.0, 6.35), CASTLE_PALE, 0.1))
+    items.append(block((8.0, 3.8, 0.86), (gx, -22.1, 10.93), CASTLE_PALE, 0.08))
+    for k in range(3):
+        items.append(block((0.75, 0.6, 0.86), (gx - 2.2 + k * 2.2, -23.75, 11.79), CASTLE_PALE, 0.0))
+    gate = arch(4.3, 3.3, 1.55, 10, base=-6.6)
+    items.append(prism([(gx + u, z) for u, z in gate], -23.92, -23.74, CASTLE_DARK))
+    items.append(band([(gx + u, z) for u, z in arch(4.8, 3.4, 1.8, 10, base=-6.6)], 0.36, -24.02, -23.7, CASTLE_PALE))
+    for k in range(5):
+        bx = gx - 1.7 + k * 0.85
+        items.append(block((0.11, 0.12, 4.6), (bx, -23.86, -2.1), CASTLE_DEEP, 0.0))
+    for z in (-0.6, -2.2, -3.8):
+        items.append(block((3.8, 0.12, 0.12), (gx, -23.86, z), CASTLE_DEEP, 0.0))
+    # Stair down the slope through the barbican gate.
+    for k in range(10):
+        step_top = -0.38 * k
+        sy = -24.4 - 1.08 * k
+        items.append(block((5.0, 1.22, step_top + 10.0), (gx, sy, (step_top - 10.0) / 2), CASTLE_SHADE if k % 2 else CASTLE_PALE, 0.08))
+    for side in (-1, 1):
+        items.append(block((0.55, 11.0, 1.15), (gx + side * 2.75, -29.5, -1.9), CASTLE_STONE, 0.08))
+    # Outer barbican wall along the south face and the lower east return.
+    def ribbon(points, thick, wall_top, color=CASTLE_STONE, both=True):
+        made = []
+        for a, b in zip(points, points[1:]):
+            dx, dy = b[0] - a[0], b[1] - a[1]
+            length = math.hypot(dx, dy)
+            if length < 0.5:
+                continue
+            yaw = math.atan2(dy, dx)
+            turn = Matrix.Rotation(yaw, 4, "Z")
+            nx, ny = dy / length, -dx / length
+            cx, cy = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+            made.append(block((length + 0.6, thick, wall_top - base_z), (cx, cy, (wall_top + base_z) / 2), color, 0.12, turn))
+            inward = (nx, ny) if nx * (0 - cx) + ny * (0 - cy) > 0 else (-nx, -ny)
+            made.append(block((length + 0.4, thick + 0.2, 0.42), (cx + inward[0] * 0.04, cy + inward[1] * 0.04, wall_top + 0.21), CASTLE_PALE, 0.05, turn))
+            made += merlons_edge(a, b, wall_top + 0.42, inward, CASTLE_PALE)
+            if both:
+                made += slits_edge(a, b, wall_top - 5.4, inward, spacing=6.4)
+            px, py = a
+            made.append(block((thick + 0.5, thick + 0.5, wall_top - base_z + 0.9), (px, py, (wall_top + base_z) / 2 + 0.45), CASTLE_SHADE, 0.1))
+        return made
+
+    items += ribbon([(-33.6, -26.4), (-21.0, -28.6), (-9.6, -30.4), (-0.6, -30.6)], 3.2, 6.6)
+    items += ribbon([(11.8, -29.0), (21.9, -26.7), (36.6, -25.8)], 3.2, 6.6)
+    items += ribbon([(36.6, -25.8), (35.7, -16.0), (34.3, -7.8), (33.9, 12.0), (33.9, 29.2)], 3.1, 6.6)
+    # Inner bailey details: stone cistern, a low ruin wall and a garden terrace.
+    items.append(tinted(lathe("cistern", [(2.3, 0.05), (2.3, 0.75), (2.0, 0.95), (1.72, 0.95), (1.72, 0.05)], stone(), 20, "Z", (-9.5, 2.5, 0)), CASTLE_PALE))
+    items.append(tinted(lathe("water", [(1.66, 0.35), (1.66, 0.62), (0.0, 0.62)], stone(), 20, "Z", (-9.5, 2.5, 0)), "#35565c"))
+    items.append(block((16.5, 0.9, 1.9), (-16.0, 12.4, 1.15), CASTLE_SHADE, 0.1))
+    items.append(block((0.9, 11.0, 1.6), (-24.0, 17.4, 1.0), CASTLE_SHADE, 0.1))
+    items.append(block((9.0, 6.4, 0.12), (13.6, 6.0, 0.16), "#7a8654", 0.04))
+    items.append(block((9.6, 7.0, 0.1), (13.6, 6.0, 0.1), CASTLE_GRAVEL, 0.04))
+    items.append(block((4.2, 25.0, 0.1), (2.0, 2.0, 0.19), CASTLE_PALE, 0.04))
+    return items
+
+
+def castelo_tower():
+    """A standalone defensive tower, origin at the centre of its footprint."""
+    return castle_tower_items(0, 0, 4.8, 12.8, base_z=-4.0, color=CASTLE_STONE)
+
+
+def castelo_belltower():
+    """Whitewashed bell tower with a terracotta pyramid roof, origin at its foot."""
+    items = []
+    half = 2.8
+    height = 12.4
+    body_rings = [
+        [(x, y, 0.0) for x, y, _ in chamfer_ring(half + 0.25, half + 0.25, 0.3, 0)],
+        [(x, y, height) for x, y, _ in chamfer_ring(half, half, 0.25, 0)],
+    ]
+    items.append(tinted(loft(body_rings, stone(), True, 20), "#ece3d0"))
+    items.append(block((2 * half + 0.5, 2 * half + 0.5, 0.6), (0, 0, height - 0.5), CASTLE_PALE, 0.1))
+    for k in range(4):
+        spin = k * math.pi / 2
+        for u in (-1.15, 1.15):
+            lx = u * math.cos(spin) - (half - 0.02) * math.sin(spin)
+            ly = u * math.sin(spin) + (half - 0.02) * math.cos(spin)
+            items.append(block((0.95, 0.14, 2.1), (lx, ly, height - 2.6), CASTLE_DARK, 0.02, Matrix.Rotation(spin, 4, "Z")))
+            items.append(block((1.25, 0.2, 0.24), (lx, ly, height - 1.44), CASTLE_PALE, 0.03, Matrix.Rotation(spin, 4, "Z")))
+    # Corner pilasters.
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            items.append(block((0.42, 0.42, height - 0.6), (sx * half, sy * half, (height - 0.6) / 2), CASTLE_PALE, 0.04))
+    # Terracotta pyramid roof and a finial cross.
+    apex = 3.8
+    roof_rings = [
+        [(x, y, height + 0.1) for x, y, _ in chamfer_ring(half + 0.55, half + 0.55, 0.35, 0)],
+        [(x, y, height + 0.1 + apex) for x, y, _ in chamfer_ring(0.16, 0.16, 0.05, 0)],
+    ]
+    items.append(tinted(loft(roof_rings, stone(), True, 30), CASTLE_CLAY))
+    items.append(block((0.12, 0.12, 1.5), (0, 0, height + 0.1 + apex + 0.6), CASTLE_PALE, 0.02))
+    items.append(block((0.62, 0.12, 0.12), (0, 0, height + 0.1 + apex + 0.95), CASTLE_PALE, 0.02))
+    return items
+
+
 # --------------------------------------------------------------------------------
 
 # name: (parts, reach of the shade, longest edge, far triangles, smallest far piece)
@@ -571,6 +1161,18 @@ MODELS = {
         "jeronimos-church": (church_bay, 1.6, 3.0, 420, 1.0),
         "jeronimos-portal": (portal, 1.4, 2.5, 3000, 0.9),
         "jeronimos-tower": (bell_tower, 2.0, 3.0, 3000, 0.9),
+    },
+    "bridge": {
+        "ponte-tower": (bridge_tower, 16.0, 14.0, 2200, 1.2),
+        "ponte-truss-a": (lambda: bridge_truss(True), 6.0, 4.8, 150, 0.55),
+        "ponte-truss-b": (lambda: bridge_truss(False), 6.0, 4.8, 150, 0.55),
+        "ponte-anchorage": (bridge_anchorage, 10.0, 10.0, 900, 1.0),
+        "ponte-pier": (bridge_pier, 10.0, 8.0, 420, 1.0),
+    },
+    "castle": {
+        "castelo": (castelo, 9.0, 9.0, 3200, 0.95),
+        "castelo-tower": (castelo_tower, 6.0, 5.0, 500, 0.8),
+        "castelo-belltower": (castelo_belltower, 5.0, 4.0, 500, 0.7),
     },
 }
 
@@ -594,7 +1196,9 @@ def build(name, out, preview=None):
                 kit.set_tint(item, srgb(STONE))
         weathered(items, *((0.06, 0.05) if "santa" in part else (0.13, 0.11)))
         whole = kit.join(items, part)
-        kit.bake_ao([whole], reach, 40, 0.72 if "portal" in part else 0.38, None if "bay" in part or "church" in part else 0.0, 1.0)
+        floor = 0.72 if "portal" in part else 0.38
+        ground = None if "bay" in part or "church" in part or name == "bridge" else 0.0
+        kit.bake_ao([whole], reach, 40, floor, ground, 1.0)
         if preview:
             low = [min(v.co[i] for v in whole.data.vertices) for i in range(3)]
             high = [max(v.co[i] for v in whole.data.vertices) for i in range(3)]
@@ -605,7 +1209,16 @@ def build(name, out, preview=None):
             kit.preview(f"{preview}/{part}.png", middle, eye, 42, (720, 900), 12, (48, 0, 150 if south > 0 else 20))
         models.append(whole)
         if far:
-            models.append(simplify(whole, f"{part}-far", far, smallest, spare=pane if name == "jeronimos" else None))
+            models.append(
+                simplify(
+                    whole,
+                    f"{part}-far",
+                    far,
+                    smallest,
+                    spare=pane if name == "jeronimos" else None,
+                    relight_longest=0 if name in ("bridge", "castle") else 2.6,
+                )
+            )
     kit.export(f"{out}/{name}.glb", models)
 
 

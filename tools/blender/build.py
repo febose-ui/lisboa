@@ -16,6 +16,7 @@ import belem  # noqa: E402
 import cars  # noqa: E402
 import columns  # noqa: E402
 import funicular  # noqa: E402
+import harbour  # noqa: E402
 import monuments  # noqa: E402
 import people  # noqa: E402
 import pombaline  # noqa: E402
@@ -43,6 +44,7 @@ builders.update(arch.ARCH)
 builders.update(belem.BELEM)
 builders.update(transit.TRANSIT)
 builders.update(skyline.SKYLINE)
+builders.update(harbour.HARBOUR)
 builders["street"] = street.build
 builders["trees"] = trees.build
 for name in arguments or builders:
