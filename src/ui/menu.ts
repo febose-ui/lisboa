@@ -756,6 +756,7 @@ export function createGameMenu(options: GameMenuOptions = {}): GameMenuHandle {
   const onKeyDown = (event: KeyboardEvent): void => {
     if (!open) return;
     if (event.key === "Escape") {
+      if (event.repeat) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       if (confirmReset) {

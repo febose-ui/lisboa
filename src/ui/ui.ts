@@ -467,6 +467,7 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
   const pauseOverlay = el("div", "lisboa-modal");
   pauseOverlay.hidden = true;
   const pauseDialog = el("section", "lisboa-dialog lisboa-pause");
+  pauseDialog.tabIndex = -1;
   pauseDialog.setAttribute("role", "dialog");
   pauseDialog.setAttribute("aria-modal", "true");
   pauseDialog.setAttribute("aria-labelledby", "lisboa-pause-title");
@@ -1059,8 +1060,24 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
 
   function setPaused(value: boolean): void {
     if (paused === value) return;
+    if (value) rememberFocus();
     paused = value;
     syncPanels();
+    if (value) {
+      requestAnimationFrame(() => {
+        if (
+          paused &&
+          !mapOpen &&
+          !phoneOpen &&
+          sheet === null &&
+          !pauseDialog.contains(document.activeElement)
+        ) {
+          pauseDialog.focus({ preventScroll: true });
+        }
+      });
+    } else {
+      restoreFocus();
+    }
     options.onPauseChange?.(paused);
   }
 
@@ -1471,6 +1488,7 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
       }
     }
     if (event.code === "Escape") {
+      if (event.repeat) return;
       event.preventDefault();
       if (sheet) setSheetOpen(null);
       else if (phoneOpen) setPhoneOpen(false);
