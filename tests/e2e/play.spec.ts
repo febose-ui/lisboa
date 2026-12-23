@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import { bootGame, watchErrors } from "./support/game";
+import { bootGame, dismissOnboarding, watchErrors } from "./support/game";
 
 const hasCity = existsSync(new URL("../../public/lisbon/manifest.json", import.meta.url));
 
@@ -10,6 +10,7 @@ test.describe("touch", () => {
   test("walks with the stick, stops on release and taps into the car", async ({ page }) => {
     const errors = watchErrors(page);
     await bootGame(page, "/?world=fixture");
+    await dismissOnboarding(page);
     const game = page.locator("#game");
     const position = async () =>
       ((await game.getAttribute("data-position")) ?? "").split(",").map(Number);
@@ -48,6 +49,7 @@ test("a mission shows its brief, closes the panel and names the objective", asyn
   test.skip(!hasCity, "Requires local city tiles");
   const errors = watchErrors(page);
   await bootGame(page, "/?world=lisbon&spot=plaza");
+  await dismissOnboarding(page);
   await page.locator("#mission-panel summary").click();
   await expect(page.locator("#mission-brief")).toContainText("€14");
   await page.locator("#mission-list").selectOption("photo-tour-belem");

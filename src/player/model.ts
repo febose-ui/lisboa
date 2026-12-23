@@ -10,6 +10,7 @@ import {
 } from "three";
 import { bakeSurfaces, type Surface } from "../assets/surfaces";
 import type { PlayerRig } from "./rig";
+import { DEFAULT_CHARACTER, type CharacterDefinition } from "./roster";
 
 type PlayerSurface = "cloth" | "gloss";
 
@@ -50,7 +51,9 @@ export function registerPlayerModel(root: Object3D | undefined): void {
 }
 
 /** One smooth skinned body on the same joints as the primitive rig. */
-export function createSculptedRig(): PlayerRig | undefined {
+export function createSculptedRig(
+  character: CharacterDefinition = DEFAULT_CHARACTER,
+): PlayerRig | undefined {
   if (!model) return undefined;
   const group = new Group();
   group.name = "lisboa-player";
@@ -98,6 +101,7 @@ export function createSculptedRig(): PlayerRig | undefined {
   for (const [slot, { geometry }] of model) {
     const material = new MeshStandardMaterial({
       vertexColors: true,
+      color: slot === "cloth" ? character.sculptTint : "#ffffff",
       roughness: slot === "gloss" ? 0.38 : 0.84,
     });
     materials.push(material);

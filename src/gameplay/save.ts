@@ -1,4 +1,5 @@
-import type { MissionState } from "../contracts";
+import type { MissionState, Vec3 } from "../contracts";
+import { CHARACTER_IDS, isCharacterId } from "../player/roster";
 import type { WantedSave } from "./wanted";
 
 /**
@@ -8,6 +9,21 @@ import type { WantedSave } from "./wanted";
  */
 
 export const GAMEPLAY_SAVE_VERSION = 1;
+
+/** One playable character's position and last vehicle. */
+export interface CharacterSaveState {
+  readonly id: string;
+  readonly position: Vec3;
+  readonly heading: number;
+  readonly vehicleId: string | null;
+  readonly inVehicle: boolean;
+}
+
+/** Per-character state stored alongside the mission save. */
+export interface CharactersSave {
+  readonly activeId: string;
+  readonly characters: readonly CharacterSaveState[];
+}
 
 export interface GameplaySaveV1 {
   readonly schemaVersion: 1;
@@ -19,6 +35,7 @@ export interface GameplaySaveV1 {
   readonly completedMissionIds: readonly string[];
   readonly failedMissionIds: readonly string[];
   readonly wanted: WantedSave;
+  readonly characters?: CharactersSave;
 }
 
 export interface SaveParseResult {
@@ -164,6 +181,118 @@ function parseWanted(value: unknown, errors: string[]): WantedSave | undefined {
   return { heat, secondsSinceCrime, incidents };
 }
 
+function parseVec3(value: unknown, path: string, errors: string[]): Vec3 | undefined {
+  if (!isRecord(value)) {
+    errors.push(`${path} expected an object`);
+    return undefined;
+  }
+  const x = readNumber(value, "x", `${path}.x`, errors);
+  const y = readNumber(value, "y", `${path}.y`, errors);
+  const z = readNumber(value, "z", `${path}.z`, errors);
+  if (x === undefined || y === undefined || z === undefined) return undefined;
+  return { x, y, z };
+}
+
+export interface CharactersParseResult {
+  readonly ok: boolean;
+  readonly value?: CharactersSave;
+  readonly errors: readonly string[];
+  readonly warnings: readonly string[];
+}
+
+export function parseCharactersSave(value: unknown): CharactersParseResult {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+  if (!isRecord(value)) {
+    return { ok: false, errors: ["$ expected an object"], warnings };
+  }
+  const activeId = value.activeId;
+  if (!isCharacterId(activeId)) {
+    errors.push(`$.activeId expected one of ${CHARACTER_IDS.join(", ")}`);
+  }
+  if (!Array.isArray(value.characters)) {
+    errors.push("$.characters expected an array");
+    return { ok: false, errors, warnings };
+  }
+  const characters: CharacterSaveState[] = [];
+  const seen = new Set<string>();
+  value.characters.forEach((entry, index) => {
+    const path = `$.characters[${index}]`;
+    if (!isRecord(entry)) {
+      errors.push(`${path} expected an object`);
+      return;
+    }
+    const id = entry.id;
+    if (!isCharacterId(id)) {
+      warnings.push(`${path}.id unknown character ignored`);
+      return;
+    }
+    if (seen.has(id)) {
+      warnings.push(`${path}.id duplicate "${id}" ignored`);
+      return;
+    }
+    seen.add(id);
+    const position = parseVec3(entry.position, `${path}.position`, errors);
+    const heading = readNumber(entry, "heading", `${path}.heading`, errors);
+    let vehicleId: string | null = null;
+    if (entry.vehicleId !== null && entry.vehicleId !== undefined) {
+      if (typeof entry.vehicleId !== "string" || entry.vehicleId.length === 0) {
+        errors.push(`${path}.vehicleId expected a non-empty string or null`);
+      } else vehicleId = entry.vehicleId;
+    }
+    if (typeof entry.inVehicle !== "boolean") {
+      errors.push(`${path}.inVehicle expected a boolean`);
+    }
+    if (position === undefined || heading === undefined || typeof entry.inVehicle !== "boolean") {
+      return;
+    }
+    characters.push({ id, position, heading, vehicleId, inVehicle: entry.inVehicle });
+  });
+  if (isCharacterId(activeId) && !seen.has(activeId)) {
+    errors.push(`$.activeId "${activeId}" is missing from $.characters`);
+  }
+  for (const id of CHARACTER_IDS) {
+    if (!seen.has(id)) warnings.push(`$.characters is missing "${id}"`);
+  }
+  if (errors.length > 0 || !isCharacterId(activeId)) {
+    return { ok: false, errors, warnings };
+  }
+  return {
+    ok: true,
+    value: { activeId, characters: Object.freeze(characters) },
+    errors,
+    warnings,
+  };
+}
+
+/** Adds or replaces the character block in a serialized gameplay save. */
+export function mergeCharactersIntoGameplaySave(
+  text: string,
+  characters: CharactersSave,
+): string | undefined {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  if (!isRecord(parsed)) return undefined;
+  return JSON.stringify({ ...parsed, characters }, null, 2);
+}
+
+/** Reads the character block from a serialized gameplay save, if it has one. */
+export function readCharactersFromGameplaySave(text: string): CharactersSave | undefined {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  if (!isRecord(parsed) || parsed.characters === undefined) return undefined;
+  const result = parseCharactersSave(parsed.characters);
+  return result.ok ? result.value : undefined;
+}
+
 export function parseGameplaySave(value: unknown): SaveParseResult {
   const errors: string[] = [];
   const warnings: string[] = [];
@@ -198,6 +327,17 @@ export function parseGameplaySave(value: unknown): SaveParseResult {
     warnings,
   );
   const wanted = parseWanted(value.wanted, errors);
+  let characters: CharactersSave | undefined;
+  if (value.characters !== undefined) {
+    const parsedCharacters = parseCharactersSave(value.characters);
+    if (!parsedCharacters.ok) {
+      for (const error of parsedCharacters.errors) errors.push(`$.characters${error.slice(1)}`);
+    } else {
+      characters = parsedCharacters.value;
+      for (const warning of parsedCharacters.warnings)
+        warnings.push(`$.characters${warning.slice(1)}`);
+    }
+  }
 
   let objectiveRemainingSeconds: number | null = null;
   const rawRemaining = value.objectiveRemainingSeconds;
@@ -251,6 +391,7 @@ export function parseGameplaySave(value: unknown): SaveParseResult {
       completedMissionIds: Object.freeze([...completedMissionIds]),
       failedMissionIds: Object.freeze([...failedMissionIds]),
       wanted,
+      ...(characters ? { characters } : {}),
     },
     errors,
     warnings,

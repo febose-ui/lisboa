@@ -9,6 +9,7 @@ import {
   type Vec2,
   type Vec3,
 } from "../contracts";
+import { CREDIT_ENTRIES, uncreditedSources } from "./credits";
 import { createDiagnosticsPublisher } from "./diagnostics";
 import { MAP_THEMES, MapPainter, type MapTheme } from "./map-painter";
 import {
@@ -718,30 +719,12 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
     wrapper.append(el("h3", undefined, t("dataSources")));
 
     const staticList = el("ul");
-    const staticEntries: readonly {
-      readonly name: string;
-      readonly value: string;
-      readonly licence: string;
-      readonly url?: string;
-    }[] = [
-      {
-        name: t("creditsOsm"),
-        value: t("creditsOsmValue"),
-        licence: t("creditsOsmLicence"),
-        url: "https://www.openstreetmap.org/copyright",
-      },
-      {
-        name: t("creditsCopernicus"),
-        value: t("creditsCopernicusValue"),
-        licence: t("creditsCopernicusLicence"),
-        url: "https://www.copernicus.eu/en/access-data/copernicus-services/catalogue/copernicus-dem",
-      },
-      {
-        name: t("creditsOriginal"),
-        value: t("creditsOriginalValue"),
-        licence: t("creditsOriginalLicence"),
-      },
-    ];
+    const staticEntries = CREDIT_ENTRIES.map((entry) => ({
+      name: t(entry.nameKey),
+      value: t(entry.valueKey),
+      licence: t(entry.licenceKey),
+      ...(entry.url ? { url: entry.url } : {}),
+    }));
     for (const entry of staticEntries) {
       const item = el("li");
       if (entry.url) {
@@ -759,10 +742,11 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
     }
     wrapper.append(staticList);
 
-    if (sources.length > 0) {
+    const extraSources = uncreditedSources(sources);
+    if (extraSources.length > 0) {
       wrapper.append(el("h3", undefined, t("creditsManifestSources")));
       const list = el("ul");
-      for (const source of sources) {
+      for (const source of extraSources) {
         const item = el("li");
         if (source.url) {
           const link = el("a", undefined, source.name);
@@ -783,7 +767,7 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
         list.append(item);
       }
       wrapper.append(list);
-    } else if (!options.fixture) {
+    } else if (sources.length === 0 && !options.fixture) {
       wrapper.append(el("p", "lisboa-small", t("attributionFallback")));
     }
 

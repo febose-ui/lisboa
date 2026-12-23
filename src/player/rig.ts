@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { HIP_HEIGHT, createGaitPose, gaitPose } from "../animation/gait";
 import type { AnimationState, PlayerAnimationClip } from "./animation";
 import { createSculptedRig } from "./model";
+import { DEFAULT_CHARACTER, type CharacterDefinition } from "./roster";
 
 export interface PlayerRigParts {
   readonly hips: THREE.Object3D;
@@ -246,24 +247,30 @@ function blendPose(from: Pose, to: Pose, t: number): Pose {
  * Arms and legs have elbow and knee joints. No external assets. When a
  * sculpted model has been registered, that is returned on the same joints.
  */
-export function createPlayerRig(): PlayerRig {
-  const sculpted = createSculptedRig();
+export function createPlayerRig(character: CharacterDefinition = DEFAULT_CHARACTER): PlayerRig {
+  const sculpted = createSculptedRig(character);
   if (sculpted) return sculpted;
   const group = new THREE.Group();
   group.name = "lisboa-player";
+  group.userData.characterId = character.id;
+  const palette = character.palette;
 
   const materials = {
-    jacket: new THREE.MeshStandardMaterial({ color: "#b24226", roughness: 0.78 }),
-    jacketDark: new THREE.MeshStandardMaterial({ color: "#712d24", roughness: 0.82 }),
-    shirt: new THREE.MeshStandardMaterial({ color: "#e6e1d6", roughness: 0.85 }),
-    trousers: new THREE.MeshStandardMaterial({ color: "#2a4357", roughness: 0.88 }),
-    skin: new THREE.MeshStandardMaterial({ color: "#c88d62", roughness: 0.7 }),
-    hair: new THREE.MeshStandardMaterial({ color: "#2b2019", roughness: 0.9 }),
-    shoes: new THREE.MeshStandardMaterial({ color: "#ece9e2", roughness: 0.55 }),
-    sole: new THREE.MeshStandardMaterial({ color: "#9f9a91", roughness: 0.8 }),
-    satchel: new THREE.MeshStandardMaterial({ color: "#96532d", roughness: 0.7 }),
-    buckle: new THREE.MeshStandardMaterial({ color: 0xe9b86c, roughness: 0.36, metalness: 0.3 }),
-    eye: new THREE.MeshStandardMaterial({ color: "#1c1612", roughness: 0.4 }),
+    jacket: new THREE.MeshStandardMaterial({ color: palette.jacket, roughness: 0.78 }),
+    jacketDark: new THREE.MeshStandardMaterial({ color: palette.jacketDark, roughness: 0.82 }),
+    shirt: new THREE.MeshStandardMaterial({ color: palette.shirt, roughness: 0.85 }),
+    trousers: new THREE.MeshStandardMaterial({ color: palette.trousers, roughness: 0.88 }),
+    skin: new THREE.MeshStandardMaterial({ color: palette.skin, roughness: 0.7 }),
+    hair: new THREE.MeshStandardMaterial({ color: palette.hair, roughness: 0.9 }),
+    shoes: new THREE.MeshStandardMaterial({ color: palette.shoes, roughness: 0.55 }),
+    sole: new THREE.MeshStandardMaterial({ color: palette.sole, roughness: 0.8 }),
+    satchel: new THREE.MeshStandardMaterial({ color: palette.satchel, roughness: 0.7 }),
+    buckle: new THREE.MeshStandardMaterial({
+      color: palette.buckle,
+      roughness: 0.36,
+      metalness: 0.3,
+    }),
+    eye: new THREE.MeshStandardMaterial({ color: palette.eye, roughness: 0.4 }),
   };
 
   const geometries: THREE.BufferGeometry[] = [];
@@ -458,34 +465,42 @@ export function createPlayerRig(): PlayerRig {
   const left = arm(1);
   const right = arm(-1);
 
-  const satchel = mesh(
-    geometry(new THREE.BoxGeometry(0.24, 0.2, 0.08)),
-    materials.satchel,
-    -0.22,
-    0.0,
-    0.06,
-  );
-  satchel.rotation.z = 0.08;
-  torso.add(satchel);
-  satchel.add(
-    mesh(geometry(new THREE.BoxGeometry(0.245, 0.085, 0.025)), materials.satchel, 0, 0.047, 0.048),
-  );
-  satchel.add(
-    mesh(geometry(new THREE.BoxGeometry(0.039, 0.042, 0.016)), materials.buckle, 0, 0.006, 0.066),
-  );
-  const strap = mesh(
-    geometry(new THREE.BoxGeometry(0.04, 0.62, 0.02)),
-    materials.satchel,
-    0.0,
-    0.27,
-    -0.005,
-  );
-  strap.rotation.z = -0.62;
-  strap.scale.z = 1;
-  torso.add(strap);
-  const strapBack = strap.clone();
-  strapBack.position.z = 0.135;
-  torso.add(strapBack);
+  if (character.accessory === "satchel") {
+    const satchel = mesh(
+      geometry(new THREE.BoxGeometry(0.24, 0.2, 0.08)),
+      materials.satchel,
+      -0.22,
+      0.0,
+      0.06,
+    );
+    satchel.rotation.z = 0.08;
+    torso.add(satchel);
+    satchel.add(
+      mesh(
+        geometry(new THREE.BoxGeometry(0.245, 0.085, 0.025)),
+        materials.satchel,
+        0,
+        0.047,
+        0.048,
+      ),
+    );
+    satchel.add(
+      mesh(geometry(new THREE.BoxGeometry(0.039, 0.042, 0.016)), materials.buckle, 0, 0.006, 0.066),
+    );
+    const strap = mesh(
+      geometry(new THREE.BoxGeometry(0.04, 0.62, 0.02)),
+      materials.satchel,
+      0.0,
+      0.27,
+      -0.005,
+    );
+    strap.rotation.z = -0.62;
+    strap.scale.z = 1;
+    torso.add(strap);
+    const strapBack = strap.clone();
+    strapBack.position.z = 0.135;
+    torso.add(strapBack);
+  }
 
   function leg(side: number) {
     const thigh = new THREE.Group();

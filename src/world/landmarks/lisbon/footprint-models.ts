@@ -55,11 +55,24 @@ export function outwardNormal(a: Vec2, b: Vec2, area: number): Vec2 {
   return area > 0 ? { x: dz / l, z: -dx / l } : { x: -dz / l, z: dx / l };
 }
 
+export interface JeronimosPortal {
+  readonly x: number;
+  readonly z: number;
+  readonly nx: number;
+  readonly nz: number;
+  readonly yaw: number;
+}
+
 export interface BuiltFootprintLandmark {
   readonly group: THREE.Group;
   /** World-space collision surfaces (walls). */
   readonly walls: THREE.BufferGeometry;
   readonly parts: number;
+  /** Jerónimos: the mapped south portal, for the enterable interior. */
+  readonly portal?: JeronimosPortal;
+  /** Castle: the keep tower and the courtyard entrance beside it. */
+  readonly keep?: { readonly x: number; readonly z: number; readonly top: number };
+  readonly entrance?: { readonly x: number; readonly z: number; readonly heading: number };
   dispose(): void;
 }
 
@@ -175,6 +188,20 @@ export function buildCastle(
       keep = { x: c.x, z: c.z, top: top + 1.3 };
     }
   });
+  let entrance: { x: number; z: number; heading: number } | undefined;
+  if (keep) {
+    const ring = keepPart ? ringOf(keepPart) : [];
+    const dx = CASTLE_CENTRE.x - keep.x;
+    const dz = CASTLE_CENTRE.z - keep.z;
+    const length = Math.hypot(dx, dz) || 1;
+    const dir = { x: dx / length, z: dz / length };
+    let reach = 0;
+    for (const p of ring) reach = Math.max(reach, (p.x - keep.x) * dir.x + (p.z - keep.z) * dir.z);
+    const distance = Math.max(reach, 3.5) + 2.5;
+    const x = keep.x + dir.x * distance;
+    const z = keep.z + dir.z * distance;
+    entrance = { x, z, heading: Math.atan2(dir.x, dir.z) };
+  }
   // Flag on the keep: an original two-field banner on a pole (the sculpt carries its own).
   const flag = new MeshKit();
   if (keep && !sculptedCore) {
@@ -196,6 +223,8 @@ export function buildCastle(
     group,
     walls: wallGeometry,
     parts: parts.length,
+    keep,
+    entrance,
     dispose() {
       sculpts?.dispose();
       geometry.dispose();
@@ -225,6 +254,7 @@ export function buildJeronimos(
   const sculpted = sculpts?.has("jeronimos-bay") ? sculpts : undefined;
   const bays: { ring: readonly Vec2[]; church: boolean; ground: number }[] = [];
   let church: { ring: readonly Vec2[]; top: number; ground: number } | undefined;
+  let portal: JeronimosPortal | undefined;
   for (const part of parts) {
     const ring = ringOf(part);
     if (ring.length < 3) continue;
@@ -316,9 +346,10 @@ export function buildJeronimos(
     }
     if (best) {
       const { a, b, n } = best;
+      const yaw = Math.atan2(b.x - a.x, b.z - a.z) - Math.PI / 2;
+      portal = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, nx: n.x, nz: n.z, yaw };
       const x = (a.x + b.x) / 2 + n.x * 0.8;
       const z = (a.z + b.z) / 2 + n.z * 0.8;
-      const yaw = Math.atan2(b.x - a.x, b.z - a.z) - Math.PI / 2;
       kit.box(x, base + 12, z, 4.2, 12, 0.8, yaw, "#efe6d0");
       kit.box(x + n.x * 0.5, base + 3.6, z + n.z * 0.5, 1.7, 3.6, 0.4, yaw, OPENING);
       for (let k = 0; k < 7; k++) {
@@ -340,12 +371,17 @@ export function buildJeronimos(
   group.name = "mosteiro-dos-jeronimos";
   const geometry = kit.build();
   group.add(kitMesh(geometry, materials.matte, "jeronimos:stone"));
-  if (sculpted) group.add(...dressJeronimos(bays, sampler, sculpted, walls));
+  if (sculpted) {
+    const dressed = dressJeronimos(bays, sampler, sculpted, walls);
+    group.add(...dressed.parts);
+    portal = dressed.portal;
+  }
   const wallGeometry = walls.build();
   return {
     group,
     walls: wallGeometry,
     parts: parts.length,
+    portal,
     dispose() {
       sculpts?.dispose();
       geometry.dispose();
@@ -395,7 +431,7 @@ function dressJeronimos(
   sampler: TerrainSampler,
   sculpts: SculptSource,
   walls: MeshKit,
-): THREE.Object3D[] {
+): { parts: THREE.Object3D[]; portal?: JeronimosPortal } {
   const parts: THREE.Object3D[] = [];
   const up = new THREE.Vector3(0, 1, 0);
   const pieces = outlines.map(({ ring, church, ground }) => {
@@ -448,7 +484,13 @@ function dressJeronimos(
     walls.box(x, ground + 18, z, 5.6, 18, 5.6, yaw, LIMESTONE);
     parts.push(portal, tower);
   }
-  return parts;
+  return {
+    parts,
+    portal:
+      south && door
+        ? { x: door.x, z: door.z, nx: south.n.x, nz: south.n.z, yaw: south.yaw }
+        : undefined,
+  };
 }
 
 /**

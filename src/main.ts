@@ -1,6 +1,7 @@
 import { createStreetMap } from "./ui/street-map";
 import { installI18n } from "./ui/i18n";
 import { createLoadingScreen } from "./ui/loading";
+import { uncreditedSources } from "./ui/credits";
 import { createGameMenu } from "./ui/menu";
 import { createOnboarding } from "./ui/onboarding";
 import { contactShadows } from "./stubs/contact-shadows";
@@ -11,9 +12,11 @@ import { createLeashView } from "./gameplay/leash-view";
 import { blocksFastTravel } from "./gameplay/wanted";
 import { createPedestrianHitDetector } from "./ai/police";
 import { Group, SpotLight, Vector3 } from "three";
-import type { PlayerInput, Vec3, Vehicle, VehicleType } from "./contracts";
+import type { PlayerController, PlayerInput, Vec3, Vehicle, VehicleType } from "./contracts";
 import { createShaderWarmup } from "./stubs/shader-warmup";
-import { createPlayer, createVehicleSystem as createFixtureVehicles } from "./stubs/actors";
+import { createVehicleSystem as createFixtureVehicles } from "./stubs/actors";
+import { createCharacterSystem } from "./stubs/lisbon-characters";
+import { mergeCharactersIntoGameplaySave, readCharactersFromGameplaySave } from "./gameplay/save";
 import { createEventBus, createGameClock } from "./stubs/core";
 import { insideBuilding, nearestRoad, safeGroundPoint } from "./game/placement";
 import { districtAt } from "./world/districts";
@@ -39,7 +42,14 @@ const DOOR_REACH = 2.4;
 /** Nobody climbs into a car going faster than this. */
 const BOARDING_MPS = 4;
 /** Added to the wanted level; 0.2 is one star. */
-const CRIME = { theft: 0.2, policeTheft: 0.4, ram: 0.07, policeRam: 0.2, pedestrian: 0.45 };
+const CRIME = {
+  theft: 0.2,
+  policeTheft: 0.4,
+  ram: 0.07,
+  policeRam: 0.2,
+  pedestrian: 0.45,
+  weapon: 0.12,
+};
 /** A change of speed this sudden, in m/s, is a crash and not the brakes. */
 const CRASH_MPS = 2.2;
 const CAR_NAMES: Readonly<Record<VehicleType, string>> = {
@@ -224,22 +234,146 @@ async function boot() {
   const footRescue = createRiverRescue(shoreline.isWater);
   let carRescue = createRiverRescue(shoreline.isWater);
   const onFoot = contacts?.character(terrain);
-  /** The ground, or the bridge someone is standing on. */
+  let interiors: import("./stubs/lisbon-interiors").LisbonInteriors | undefined;
+  /** The ground, the bridge someone is standing on, or an interior floor. */
   function underfoot(position: Vec3) {
     return (
-      onFoot?.sampleGround(position.x, position.z, position.y)?.height ?? groundHeight(position)
+      interiors?.groundHeight(position.x, position.z) ??
+      onFoot?.sampleGround(position.x, position.z, position.y)?.height ??
+      groundHeight(position)
     );
   }
-  const walker = walkers?.createPlayerController({
-    position: spawn,
-    heading,
+  const playerRef: { current?: PlayerController } = {};
+  let characterPaused = false;
+  const characters = createCharacterSystem({
+    scene,
+    game,
+    controls,
+    events,
     terrain,
     physics: onFoot && shoreline.guard(onFoot),
+    walkers,
+    spawn,
+    heading,
+    castShadow: !software,
+    place: (x, z, h) => {
+      const safe = safeGroundPoint(streamer.loaded.values(), { x, z }, h);
+      return {
+        position: { x: safe.x, y: groundHeight({ x: safe.x, y: 0, z: safe.z }), z: safe.z },
+        heading: safe.heading,
+      };
+    },
     movementYaw: () => chase?.yaw ?? heading,
-    events,
+    getWantedLevel: () => missions?.wanted.level ?? 0,
+    isBusy: () =>
+      Boolean(
+        ridingBica ||
+        ride ||
+        travelling ||
+        panorama ||
+        cameraOverride ||
+        autopilot ||
+        interiors?.active ||
+        interiors?.busy ||
+        roadMap?.open ||
+        roadMap?.keyboardOwned,
+      ),
+    isUiOpen: () =>
+      Boolean(
+        menu.isOpen() ||
+        onboarding.isOpen() ||
+        document.querySelector(".lisboa-ui [role=dialog]:not([hidden])"),
+      ),
+    activePose: () =>
+      vehicle.state.driverId === "player"
+        ? {
+            position: vehicle.state.position,
+            heading: vehicle.state.heading,
+            driving: true,
+            vehicleId: vehicle.state.id,
+          }
+        : {
+            position: playerRef.current!.state.position,
+            heading: playerRef.current!.state.heading,
+            driving: false,
+            vehicleId: null,
+          },
+    leaveVehicle: (characterId) => {
+      if (vehicle.state.driverId !== "player") {
+        return {
+          inVehicle: false,
+          position: playerRef.current!.state.position,
+          heading: playerRef.current!.state.heading,
+        };
+      }
+      const exit = vehicle.exit("player");
+      if (!exit) {
+        return {
+          inVehicle: false,
+          position: playerRef.current!.state.position,
+          heading: playerRef.current!.state.heading,
+        };
+      }
+      if (vehicle.enter(characterId)) {
+        return {
+          inVehicle: true,
+          position: vehicle.state.position,
+          heading: vehicle.state.heading,
+        };
+      }
+      return { inVehicle: false, position: exit, heading: vehicle.state.heading };
+    },
+    takeVehicle: (characterId, vehicleId) => {
+      if (!vehicleId) return false;
+      if (vehicle.state.id !== vehicleId) {
+        const taken = traffic?.take(vehicleId);
+        if (!taken) return false;
+        if (motor && motorVisual) traffic?.leave(motor, motorVisual);
+        motor = taken.vehicle;
+        vehicle = taken.vehicle;
+        motorVisual = taken.visual;
+        lastImpactCount = taken.vehicle.impactCount;
+        carRescue = createRiverRescue(shoreline.isWater);
+        headlampMode = "auto";
+        probe?.follow(motorVisual.group);
+        fitCar();
+      }
+      if (vehicle.state.driverId === characterId) vehicle.exit(characterId);
+      if (vehicle.state.driverId === "player") vehicle.exit("player");
+      if (vehicle.state.driverId !== null) return false;
+      return vehicle.enter("player");
+    },
+    parkVehicle: (characterId, vehicleId) => {
+      if (vehicle.state.id !== vehicleId) return false;
+      if (vehicle.state.driverId === "player") vehicle.exit("player");
+      if (vehicle.state.driverId === null) return vehicle.enter(characterId);
+      return vehicle.state.driverId === characterId;
+    },
+    releaseActiveVehicle: () => {
+      if (vehicle.state.driverId === "player") vehicle.exit("player");
+    },
+    onSwitched: ({ driving, position, heading }) => {
+      playing = false;
+      toy.group.visible = false;
+      leash.reset(position, heading);
+      weapons?.stow();
+      snapCamera = true;
+      if (chase) chase.yaw = heading;
+      if (carChase && driving) carChase.yaw = heading;
+      autopilot = undefined;
+      panorama = undefined;
+    },
+    setPaused: (paused) => {
+      characterPaused = paused;
+      inputSource?.setPaused(paused);
+    },
+    isPaused: () => characterPaused || Boolean(inputSource?.paused),
+    flash: (text) => flash(text),
   });
-  const player = walker ?? createPlayer(events, spawn, heading);
-  const rig = walkers?.createPlayerRig();
+  const player = characters.player;
+  playerRef.current = player;
+  const walker = characters.walker;
+  const rig = characters.rig;
   const shadows = real ? contactShadows(scene, 4) : undefined;
   const animator = walkers && new walkers.LocomotionAnimator();
   const audio = real
@@ -417,6 +551,46 @@ async function boot() {
       })
     : undefined;
   const pedestrianHits = createPedestrianHitDetector();
+  characters.setWeaponAttach(true);
+  const weapons = await (
+    await import("./stubs/lisbon-weapons")
+  ).createLisbonWeapons(scene, {
+    camera,
+    player,
+    terrain,
+    rig,
+    chase,
+    obstacleProbe: contacts?.obstacleProbe,
+    audio,
+    onCrime: () => missions?.crime(CRIME.weapon),
+    game,
+  });
+  characters.setWeaponAttach(false);
+
+  // Character switching rides on the mission save/load buttons. The mission
+  // listeners were registered first, so the character block is merged after
+  // the mission save is written and read back after it is loaded.
+  const characterSaveKey = "lisboa-gameplay-v1";
+  document.querySelector<HTMLButtonElement>("#mission-save")?.addEventListener("click", () => {
+    try {
+      const raw = localStorage.getItem(characterSaveKey);
+      if (!raw) return;
+      const merged = mergeCharactersIntoGameplaySave(raw, characters.save());
+      if (merged) localStorage.setItem(characterSaveKey, merged);
+    } catch {
+      // Private windows can refuse storage; the mission save reports its own status.
+    }
+  });
+  document.querySelector<HTMLButtonElement>("#mission-load")?.addEventListener("click", () => {
+    try {
+      const raw = localStorage.getItem(characterSaveKey);
+      if (!raw) return;
+      const saved = readCharactersFromGameplaySave(raw);
+      if (saved) characters.load(saved);
+    } catch {
+      // Ignore storage failures; the mission load reports its own status.
+    }
+  });
 
   game.prepend(renderer.domElement);
   const postModule = real ? await import("./stubs/lisbon-post") : undefined;
@@ -456,7 +630,7 @@ async function boot() {
     renderer.setSize(game.clientWidth, game.clientHeight, false);
     post?.setSize(game.clientWidth, game.clientHeight);
     // Resizing clears the canvas, and nothing else draws while the game is paused.
-    if (frames > 0 && (inputSource?.paused || roadMap?.keyboardOwned)) {
+    if (frames > 0 && (inputSource?.paused || characterPaused || roadMap?.keyboardOwned)) {
       if (post)
         post.render(world?.environment?.state.night ?? 0, world?.environment?.state.wetness ?? 0);
       else renderer.render(scene, camera);
@@ -496,10 +670,32 @@ async function boot() {
       if (kind) clock.setWeather({ kind, cloudCover: 0, precipitation: 0, fog: 0 });
     });
   }
+  if (real && landmarks) {
+    const { createLisbonInteriors } = await import("./stubs/lisbon-interiors");
+    interiors = createLisbonInteriors({
+      scene,
+      terrain,
+      physics: contacts,
+      anchors: () => landmarks.interiorAnchors(),
+      place: (position, heading) => {
+        if (walker) walker.place(position, heading);
+        else player.teleport(position, heading);
+      },
+      teleport: (position, heading) => {
+        player.teleport(position, heading);
+        if (chase) chase.yaw = heading;
+        snapCamera = true;
+      },
+      flash,
+      onLiftRide: (active) => landmarks.setLiftRide(active),
+    });
+  }
   const keys = new Set<string>();
   const pressed = (code: string) => Number(keys.has(code));
   const leash = new Leash(
-    (x, z) => (!streamed && Math.abs(z - 110) < 4 ? 0.036 : terrain.getHeightAt(x, z)),
+    (x, z) =>
+      interiors?.groundHeight(x, z) ??
+      (!streamed && Math.abs(z - 110) < 4 ? 0.036 : terrain.getHeightAt(x, z)),
     contacts?.ballSweep(radius) ?? fixtureSweep(fixture, vehicle),
   );
   const toy = createLeashView(leash);
@@ -517,15 +713,21 @@ async function boot() {
     controls!.dataset.hint = label;
     controls!.replaceChildren();
     for (const hint of label.split(" · ")) {
-      const item = document.createElement("span");
       const key = hint.split(" ")[0]!;
       if (/^(?:[A-Z]|WASD|Space|Shift|Drag|Esc)$/.test(key)) {
+        const item = document.createElement("button");
+        item.type = "button";
+        item.className = "hint-cap";
         const cap = document.createElement("kbd");
         cap.textContent = key;
         item.dataset.key = key;
         item.append(cap, hint.slice(key.length));
-      } else item.textContent = hint;
-      controls!.append(item);
+        controls!.append(item);
+      } else {
+        const item = document.createElement("span");
+        item.textContent = hint;
+        controls!.append(item);
+      }
     }
   }
   let playing = false;
@@ -559,6 +761,14 @@ async function boot() {
   /** Tram 28E, Glória or a ferry the player is riding. */
   let ride: import("./transit/lisbon").TransitRide | undefined;
   function interactWithCar() {
+    if (
+      !vehicle.state.driverId &&
+      !ridingBica &&
+      !ride &&
+      interiors?.interact(player.state.position, player.state.heading)
+    )
+      return;
+    if (interiors?.active) return;
     if (ridingBica || ride) return;
     if (vehicle.state.driverId) {
       const exit = vehicle.exit("player");
@@ -633,6 +843,7 @@ async function boot() {
   }
   /** The police have the player: out of the car, a fine, and the chase is over. */
   function arrest() {
+    if (interiors?.active) interiors.leave();
     const exit = vehicle.exit("player");
     if (exit) player.teleport(exit, vehicle.state.heading);
     if (exit && chase) chase.yaw = player.state.heading;
@@ -655,6 +866,11 @@ async function boot() {
       flash(`Get off ${ride ? "at the next stop" : "Bica"} before travelling`);
       return;
     }
+    if (interiors?.busy) {
+      flash("Wait for the lift");
+      return;
+    }
+    if (interiors?.active) interiors.leave();
     if (missions && blocksFastTravel(missions.wanted)) {
       flash("Lose the police before travelling");
       return;
@@ -731,6 +947,7 @@ async function boot() {
     flash(message);
   }
   function recoverPlayer(message: string) {
+    if (interiors?.active) interiors.leave();
     const p = player.state.position;
     const spot = nearestRoad(streamer.loaded.values(), p, { groundOnly: true, maxDistance: 300 });
     const place = spot ? { x: spot.x, y: 0, z: spot.z } : { x: p.x, y: 0, z: p.z };
@@ -936,9 +1153,10 @@ async function boot() {
     // Leave Cmd and Ctrl shortcuts to the browser; macOS never reports their release.
     if (event.metaKey || event.ctrlKey) return;
     keys.add(event.code);
-    if (event.code === "KeyV" && !event.repeat && !inputSource?.paused) toggleCamera();
+    if (event.code === "KeyV" && !event.repeat && !inputSource?.paused && !characterPaused)
+      toggleCamera();
     if (event.repeat) return;
-    if (inputSource?.paused) return;
+    if (inputSource?.paused || characterPaused) return;
     if (!ridingBica && !vehicle.state.driverId && !travelling) {
       if (event.code === "KeyG") {
         playing = !playing;
@@ -956,6 +1174,10 @@ async function boot() {
     if (event.code === "KeyF" && panorama) {
       panorama = undefined;
       return;
+    }
+    if (event.code === "KeyF" && interiors && !vehicle.state.driverId && !ride && !ridingBica) {
+      if (interiors.interact(player.state.position, player.state.heading)) return;
+      if (interiors.active) return;
     }
     if (event.code === "KeyF" && transit && !vehicle.state.driverId && !ridingBica) {
       if (ride) {
@@ -1014,7 +1236,12 @@ async function boot() {
     if (event.code === "KeyT" && roadMap) void travelToWaypoint();
     if (event.code === "KeyB" && motor) flipCar();
   });
-  window.addEventListener("keyup", (event) => keys.delete(event.code));
+  window.addEventListener("keyup", (event) => {
+    keys.delete(event.code);
+    // Keep the QA position fresh for checks that sample right after releasing a key.
+    const p = player.state.position;
+    game!.dataset.position = `${p.x.toFixed(2)},${p.z.toFixed(2)}`;
+  });
   window.addEventListener("blur", () => keys.clear());
 
   const enableTouch = async () => {
@@ -1070,7 +1297,8 @@ async function boot() {
 
   function frame(now: number) {
     world?.tileTurns.next();
-    const frameSeconds = Math.max(0, Math.min((now - elapsed) / 1000, 0.1));
+    const rawSeconds = Math.max(0, (now - elapsed) / 1000);
+    const frameSeconds = Math.min(rawSeconds, 0.1);
     elapsed = now;
     if (roadMap?.keyboardOwned || travelling) {
       keys.clear();
@@ -1078,7 +1306,7 @@ async function boot() {
       return;
     }
     const input = inputSource?.read(frameSeconds);
-    if (inputSource?.paused) {
+    if (inputSource?.paused || characterPaused) {
       showHints("Paused · Esc resume");
       return;
     }
@@ -1093,7 +1321,7 @@ async function boot() {
       motor.setGroundLoaded(terrain.getHeightAt(parked.x, parked.z) !== undefined);
     }
     if (ride) ride = transit?.ride();
-    const walking = !driving && !ridingBica && !ride;
+    const walking = !driving && !ridingBica && !ride && !interiors?.busy;
     if (speedometer.hidden === driving) speedometer.hidden = !driving;
     if (driving) {
       const speed = String(Math.round(Math.abs(vehicleState.speedMps) * 3.6));
@@ -1113,7 +1341,7 @@ async function boot() {
       throttle: driving && !carRescue.wading ? forward : 0,
       steering: steer,
       // S brakes, and reverses once stopped; Space is the handbrake.
-      brake: motor && (!driving || carRescue.wading) ? 1 : 0,
+      brake: !driving || carRescue.wading ? 1 : 0,
       handbrake: braking,
       horn: false,
     });
@@ -1210,6 +1438,7 @@ async function boot() {
       accumulator -= step;
     }
 
+    interiors?.update(Math.min(rawSeconds, 0.5), player.state);
     watchdog(frameSeconds, driving);
     const actor = ride
       ? ride
@@ -1261,6 +1490,10 @@ async function boot() {
       animator.update(frameSeconds, walkers.animationSnapshotFromMotion(walker.motion));
       walkers.applyPlayerPose(rig, animator.state);
     }
+    characters.update(frameSeconds, {
+      walking,
+      activeAnimatedExternally: Boolean(rig && walker && animator && walkers),
+    });
     if (playing) toy.draw(rig);
     else toy.group.visible = false;
     const v = vehicle.state;
@@ -1386,12 +1619,24 @@ async function boot() {
     );
     bica?.step(frameSeconds, p);
     const bicaState = bica?.state;
+    weapons?.update(
+      frameSeconds,
+      walking &&
+        !inputSource?.paused &&
+        !characterPaused &&
+        !travelling &&
+        !roadMap?.keyboardOwned &&
+        !onboarding.isOpen() &&
+        !menu.isOpen(),
+    );
     const crowdMetrics = crowd?.update(
       frameSeconds,
       p,
-      Math.abs(v.speedMps) > 2
-        ? [v.position, ...(roadTraffic?.hazards ?? [])]
-        : (roadTraffic?.hazards ?? []),
+      [
+        ...(Math.abs(v.speedMps) > 2 ? [v.position] : []),
+        ...(roadTraffic?.hazards ?? []),
+        ...(weapons?.hazards ?? []),
+      ],
       v,
       walking,
       roadTraffic?.cars,
@@ -1411,8 +1656,12 @@ async function boot() {
       controlText += roadMap.waypoint ? " · M map · T travel" : " · M map";
     }
     if (missions && missions.canPhotograph && !ridingBica) controlText = `C photo · ${controlText}`;
-    const canBoard = walking && bica?.nearby(p) && bicaState?.doorOpen;
-    const offer = walking && transit && !bica?.nearby(p) ? transit.boardable(p) : undefined;
+    const canBoard = walking && !interiors?.active && bica?.nearby(p) && bicaState?.doorOpen;
+    const offer =
+      walking && !interiors?.active && transit && !bica?.nearby(p)
+        ? transit.boardable(p)
+        : undefined;
+    const interiorPrompt = walking && interiors ? interiors.prompt(p) : undefined;
     if (ride?.cab?.driving)
       controlText = `Driving the ${ride.label} · W power · S brake · H bell · G hand back${ride.canAlight ? " · F get off" : ""}`;
     else if (ride)
@@ -1420,6 +1669,12 @@ async function boot() {
         ? `${ride.label} · F get off${ride.nextStop ? ` at ${ride.nextStop}` : ""}`
         : `${ride.label} · Next stop: ${ride.nextStop ?? "terminus"}`;
     if (ride?.cab && !ride.cab.driving) controlText += " · G drive";
+    else if (interiorPrompt)
+      controlText = `${interiorPrompt.key} ${interiorPrompt.text}${
+        interiors?.snapshot.state === "inside" || interiors?.snapshot.state === "lift-top"
+          ? " · WASD walk"
+          : ""
+      }`;
     else if (offer) controlText = `F board ${offer.label} · WASD walk`;
     else if (panorama) controlText = `${panorama.name} · F or W to look away`;
     else if (walking && landmarks?.viewpoint(p))
@@ -1574,6 +1829,8 @@ async function boot() {
     if (roadTraffic) {
       publish("traffic", String(roadTraffic.population));
       publish("trafficMoving", String(roadTraffic.moving));
+      if (traffic)
+        publish("trafficReason", roadTraffic.population === 0 ? traffic.diagnostics.reason : "ok");
     }
     if (crowdMetrics) publish("pedestrians", String(crowdMetrics.instances));
     if (bicaState) {
@@ -1587,6 +1844,10 @@ async function boot() {
       publish("windowGlow", (windowGlow ?? 0).toFixed(2));
     }
     if (landmarks) game!.dataset.landmarks = landmarks.loaded.join(",");
+    if (interiors) {
+      publish("interior", interiors.snapshot.state);
+      publish("interiorId", interiors.snapshot.id ?? "");
+    }
     if (details) {
       publish("arch", details.arch?.toFixed(2) ?? "");
       publish("belem", details.belem?.toFixed(2) ?? "");
@@ -1625,6 +1886,9 @@ async function boot() {
       police,
       player,
       missions,
+      interiors,
+      weapons,
+      characters,
       /** Streams the destination, then places the player (and car when driving). */
       async teleport(x: number, z: number, heading = 0, drive = false) {
         travelling = true;
@@ -1848,7 +2112,7 @@ async function boot() {
       qaHost.__lisboaQA ?? {},
       Object.getOwnPropertyDescriptors(qaHooks),
     );
-    for (const source of world.sources) {
+    for (const source of uncreditedSources(world.sources)) {
       const link = document.createElement("a");
       link.href = source.url;
       link.textContent = source.attribution;

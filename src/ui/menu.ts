@@ -1,4 +1,5 @@
 import { CONTRACT_VERSION, type GeoSource } from "../contracts";
+import { CREDIT_ENTRIES, uncreditedSources, type CreditEntry } from "./credits";
 import { currentLocale, t, translateDynamic } from "./i18n";
 import {
   getPreferences,
@@ -38,6 +39,11 @@ export const CONTROL_GROUPS: readonly ControlGroup[] = [
       { keys: "Space", labelKey: "controlJump" },
       { keys: "Drag", labelKey: "controlLook" },
       { keys: "E", labelKey: "controlEnterCar" },
+      { keys: "Q", labelKey: "controlWeapon" },
+      { keys: "Click", labelKey: "controlFire" },
+      { keys: "RMB", labelKey: "controlAim" },
+      { keys: "R", labelKey: "controlReload" },
+      { keys: "1/2", labelKey: "controlSwitchWeapon" },
     ],
   },
   {
@@ -94,36 +100,7 @@ export const CONTROL_GROUPS: readonly ControlGroup[] = [
   },
 ];
 
-export interface CreditEntry {
-  readonly id: string;
-  readonly nameKey: UiStringKey;
-  readonly valueKey: UiStringKey;
-  readonly licenceKey: UiStringKey;
-  readonly url?: string;
-}
-
-export const CREDIT_ENTRIES: readonly CreditEntry[] = [
-  {
-    id: "osm",
-    nameKey: "creditsOsm",
-    valueKey: "creditsOsmValue",
-    licenceKey: "creditsOsmLicence",
-    url: "https://www.openstreetmap.org/copyright",
-  },
-  {
-    id: "copernicus",
-    nameKey: "creditsCopernicus",
-    valueKey: "creditsCopernicusValue",
-    licenceKey: "creditsCopernicusLicence",
-    url: "https://www.copernicus.eu/en/access-data/copernicus-services/catalogue/copernicus-dem",
-  },
-  {
-    id: "original",
-    nameKey: "creditsOriginal",
-    valueKey: "creditsOriginalValue",
-    licenceKey: "creditsOriginalLicence",
-  },
-];
+export { CREDIT_ENTRIES, type CreditEntry };
 
 export function trapFocusIndex(current: number, total: number, backwards: boolean): number {
   if (total <= 0) return -1;
@@ -561,7 +538,7 @@ export function createGameMenu(options: GameMenuOptions = {}): GameMenuHandle {
       list.append(card);
     }
     body.append(list);
-    const sources = options.getSources?.() ?? [];
+    const sources = uncreditedSources(options.getSources?.() ?? []);
     if (sources.length > 0) {
       body.append(el("h3", "menu-field-label", t("creditsManifestSources")));
       const sourceList = el("ul", "menu-source-list");

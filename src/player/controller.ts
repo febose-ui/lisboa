@@ -107,6 +107,8 @@ export interface PlayerControllerHandle extends PlayerController {
   readonly config: Readonly<PlayerConfig>;
   setMovementYaw(getYaw: (() => number) | null): void;
   reset(position: Vec3, heading: number): void;
+  /** Places the character exactly, without sampling ground (lifts, scripted rides). */
+  place(position: Vec3, heading: number): void;
 }
 
 interface ClimbState {
@@ -237,6 +239,23 @@ class ThirdPersonPlayer implements PlayerControllerHandle {
 
   reset(position: Vec3, heading: number): void {
     this.teleport(position, heading);
+  }
+
+  place(position: Vec3, heading: number): void {
+    const ground: GroundSample = { height: position.y, normal: { x: 0, y: 1, z: 0 } };
+    this.stateValue = {
+      position: { ...position },
+      heading,
+      velocity: ZERO,
+      grounded: true,
+      mode: "on-foot",
+    };
+    this.climb = null;
+    this.accumulator = 0;
+    this.jumpBuffer = 0;
+    this.coyote = 0;
+    this.refreshMotion(ground, 0, false, 0, false, false);
+    this.emitMove();
   }
 
   step(deltaSeconds: number): void {

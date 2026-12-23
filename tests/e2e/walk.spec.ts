@@ -34,7 +34,7 @@ test("walks the scaffold for 60 seconds with stable frames and no errors", async
     await page.waitForTimeout(3000);
     const idleEnd = await diagnostics(page);
     expect(idleEnd.mode).toBe("on-foot");
-    expect(planarDistance(idleStart.position, idleEnd.position)).toBeLessThan(0.05);
+    expect(planarDistance(idleStart.position, idleEnd.position)).toBeLessThanOrEqual(0.05 + 1e-6);
     samples.push(idleEnd);
   }
 

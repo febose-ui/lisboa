@@ -23,3 +23,4 @@ export * from "./ambience-plan";
 export * from "./radio-program";
 export * from "./radio";
 export * from "./random";
+export * from "./gunshot";
