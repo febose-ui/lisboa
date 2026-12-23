@@ -19,7 +19,10 @@ import {
   buildCastle,
   buildJeronimos,
   isCastlePart,
+  type JeronimosPortal,
 } from "./footprint-models";
+import { insideBuilding } from "../../../game/placement";
+import type { InteriorAnchor } from "./interiors";
 import { createKitMaterials } from "./kit";
 import { buildMiradouro } from "./miradouros";
 import lines from "../../../transit/lisbon/lines.json";
@@ -31,6 +34,7 @@ import {
   buildCristoRei,
   buildPadrao,
   buildSantaJusta,
+  type BuiltMonument,
 } from "./monuments";
 
 export interface StaticColliderPart {
@@ -109,6 +113,11 @@ interface Built {
   readonly walls?: THREE.BufferGeometry;
   readonly deck?: THREE.BufferGeometry;
   readonly ground?: THREE.BufferGeometry;
+  readonly portal?: JeronimosPortal;
+  readonly keep?: { readonly x: number; readonly z: number; readonly top: number };
+  readonly entrance?: { readonly x: number; readonly z: number; readonly heading: number };
+  readonly lift?: BuiltMonument["lift"];
+  setRide?(active: boolean): void;
   update?(seconds: number): void;
   /** Miradouros: where the panorama camera stands and which way it looks. */
   readonly eye?: { x: number; y: number; z: number };
@@ -252,8 +261,79 @@ export function createLisbonLandmarkSet(
     })),
   ];
   const live = new Map<string, Built>();
+  const anchors = new Map<string, InteriorAnchor>();
   const defined = new Set(definitions.map(({ key }) => key));
   let timer = Infinity;
+
+  /** Street-side entrance and interior placement for the enterable landmarks. */
+  function interiorAnchorFor(key: string, built: Built): InteriorAnchor | undefined {
+    if (key === "jeronimos" && built.portal) {
+      const { x, z, nx, nz } = built.portal;
+      const length = Math.hypot(nx, nz) || 1;
+      const ux = nx / length;
+      const uz = nz / length;
+      const ex = x + ux * 4.5;
+      const ez = z + uz * 4.5;
+      const groundY = terrain.getHeightAt(ex, ez) ?? terrain.getHeightAt(x, z) ?? 8;
+      const entranceHeading = Math.atan2(ux, uz);
+      return {
+        id: "jeronimos",
+        name: "Mosteiro dos Jerónimos",
+        entrance: { x: ex, y: groundY, z: ez },
+        entranceHeading,
+        exit: { x: ex, y: groundY, z: ez },
+        exitHeading: entranceHeading + Math.PI,
+        groundY,
+      };
+    }
+    if (key === "castelo" && built.entrance) {
+      const { x, z, heading } = built.entrance;
+      const groundY = terrain.getHeightAt(x, z) ?? 90;
+      return {
+        id: "castelo",
+        name: "Castelo de São Jorge",
+        entrance: { x, y: groundY, z },
+        entranceHeading: heading,
+        exit: { x, y: groundY, z },
+        exitHeading: heading + Math.PI,
+        groundY,
+      };
+    }
+    if (key === "santa-justa" && built.lift) {
+      const lift = built.lift;
+      const candidates = [
+        { x: lift.x, z: lift.z + 6.5 },
+        { x: lift.x + 6.5, z: lift.z },
+        { x: lift.x - 6.5, z: lift.z },
+        { x: lift.x, z: lift.z - 6.5 },
+      ];
+      let best = candidates[0]!;
+      let bestScore = Infinity;
+      for (const candidate of candidates) {
+        const height = terrain.getHeightAt(candidate.x, candidate.z);
+        if (height === undefined) continue;
+        if (insideBuilding(streamer.loaded.values(), candidate, 2)) continue;
+        const score = Math.abs(height - lift.baseY) + (height < lift.baseY - 4 ? 100 : 0);
+        if (score < bestScore) {
+          bestScore = score;
+          best = candidate;
+        }
+      }
+      const groundY = terrain.getHeightAt(best.x, best.z) ?? lift.baseY;
+      const heading = Math.atan2(-(lift.x - best.x), -(lift.z - best.z));
+      return {
+        id: "santa-justa",
+        name: "Elevador de Santa Justa",
+        entrance: { x: best.x, y: groundY, z: best.z },
+        entranceHeading: heading,
+        exit: { x: best.x, y: groundY, z: best.z },
+        exitHeading: heading + Math.PI,
+        groundY,
+        lift,
+      };
+    }
+    return undefined;
+  }
 
   /** Ships and building sites are only known once their tile streams in. */
   function drainCaptured() {
@@ -307,6 +387,8 @@ export function createLisbonLandmarkSet(
     if (built.ground) parts.push({ geometry: built.ground, kind: "ground" });
     if (parts.length) physics?.addStatic(definition.key, parts);
     live.set(definition.key, built);
+    const anchor = interiorAnchorFor(definition.key, built);
+    if (anchor) anchors.set(definition.key, anchor);
   }
 
   function unload(key: string) {
@@ -316,6 +398,7 @@ export function createLisbonLandmarkSet(
     physics?.removeStatic(key);
     built.dispose();
     live.delete(key);
+    anchors.delete(key);
   }
 
   return {
@@ -349,6 +432,14 @@ export function createLisbonLandmarkSet(
     get loaded() {
       return [...live.keys()];
     },
+    /** Street entrances for the enterable landmarks that are currently loaded. */
+    interiorAnchors() {
+      return [...anchors.values()];
+    },
+    /** Hides the ambient Santa Justa cabins while the ride cabin is in use. */
+    setLiftRide(active: boolean) {
+      live.get("santa-justa")?.setRide?.(active);
+    },
     /** A loaded miradouro within `radius` of `p`, with its panorama pose. */
     viewpoint(p: Vec2, radius = 22) {
       for (const site of lines.miradouros) {
@@ -364,6 +455,7 @@ export function createLisbonLandmarkSet(
     },
     dispose() {
       for (const key of [...live.keys()]) unload(key);
+      anchors.clear();
       materials.matte.dispose();
       materials.metal.dispose();
       materials.glow.dispose();
