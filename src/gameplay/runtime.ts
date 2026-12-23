@@ -20,6 +20,8 @@ import {
 } from "./save";
 
 export const MAX_HEALTH = 100;
+/** Money is capped so a corrupt or edited save cannot overflow arithmetic or JSON. */
+export const MAX_MONEY_EUR = 1_000_000_000;
 
 export type FailureReason = "manual" | "timeout" | "health";
 
@@ -150,7 +152,7 @@ export function createGameplaySystem(options: GameplaySystemOptions = {}): Gamep
   let health = clampHealth(options.health ?? MAX_HEALTH);
   let moneyEur =
     options.moneyEur !== undefined && Number.isFinite(options.moneyEur)
-      ? Math.max(0, options.moneyEur)
+      ? Math.min(MAX_MONEY_EUR, Math.max(0, options.moneyEur))
       : 0;
   const completed = new Set<string>();
   const failed = new Set<string>();
@@ -254,7 +256,8 @@ export function createGameplaySystem(options: GameplaySystemOptions = {}): Gamep
   function failMission(reason: FailureReason): MissionTransition | undefined {
     if (!active || state.status !== "active") return undefined;
     const mission = active;
-    failed.add(mission.id);
+    // A mission already completed keeps its reward history if a replay is abandoned.
+    if (!completed.has(mission.id)) failed.add(mission.id);
     active = undefined;
     remainingSeconds = null;
     lastPosition = undefined;
@@ -296,12 +299,17 @@ export function createGameplaySystem(options: GameplaySystemOptions = {}): Gamep
     return failMission("health") ?? { kind: "none" };
   }
 
-  function step(deltaSeconds: number) {
-    if (!Number.isFinite(deltaSeconds) || deltaSeconds < 0) return;
+  function advanceClock(deltaSeconds: number): MissionTransition {
+    if (!Number.isFinite(deltaSeconds) || deltaSeconds < 0) return { kind: "none" };
     wanted.step(deltaSeconds);
-    if (state.status !== "active" || remainingSeconds === null) return;
+    if (state.status !== "active" || remainingSeconds === null) return { kind: "none" };
     remainingSeconds = Math.max(0, remainingSeconds - deltaSeconds);
-    if (remainingSeconds === 0) failMission("timeout");
+    if (remainingSeconds === 0) return failMission("timeout") ?? { kind: "none" };
+    return { kind: "none" };
+  }
+
+  function step(deltaSeconds: number) {
+    advanceClock(deltaSeconds);
   }
 
   function applyEvent(event: GameplayEvent): GameplayEventResult {
@@ -314,7 +322,7 @@ export function createGameplaySystem(options: GameplaySystemOptions = {}): Gamep
         transition = takePhoto(event.targetId);
         break;
       case "wait":
-        step(event.seconds);
+        transition = advanceClock(event.seconds);
         break;
       case "crime":
         wanted.report(event.severity);
@@ -389,8 +397,15 @@ export function createGameplaySystem(options: GameplaySystemOptions = {}): Gamep
       }
     }
 
+    if (nextState.status === "active" && value.health <= 0) {
+      warnings.push("active mission cleared because the saved character has no health");
+      nextState = { status: "inactive" };
+      nextActive = undefined;
+      nextRemaining = null;
+    }
+
     // Commit only after every check passed.
-    moneyEur = value.moneyEur;
+    moneyEur = Math.min(MAX_MONEY_EUR, value.moneyEur);
     health = value.health;
     completed.clear();
     for (const id of value.completedMissionIds) completed.add(id);
@@ -452,7 +467,10 @@ export function createGameplaySystem(options: GameplaySystemOptions = {}): Gamep
     },
     addMoney(amountEur) {
       if (Number.isFinite(amountEur)) {
-        moneyEur = Math.max(0, Math.round((moneyEur + amountEur) * 100) / 100);
+        const next = (moneyEur + amountEur) * 100;
+        if (Number.isFinite(next)) {
+          moneyEur = Math.min(MAX_MONEY_EUR, Math.max(0, Math.round(next) / 100));
+        }
       }
       return moneyEur;
     },

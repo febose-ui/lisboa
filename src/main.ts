@@ -16,7 +16,11 @@ import type { PlayerController, PlayerInput, Vec3, Vehicle, VehicleType } from "
 import { createShaderWarmup } from "./stubs/shader-warmup";
 import { createVehicleSystem as createFixtureVehicles } from "./stubs/actors";
 import { createCharacterSystem } from "./stubs/lisbon-characters";
-import { mergeCharactersIntoGameplaySave, readCharactersFromGameplaySave } from "./gameplay/save";
+import {
+  mergeCharactersIntoGameplaySave,
+  parseGameplaySaveFile,
+  readCharactersFromGameplaySave,
+} from "./gameplay/save";
 import { createEventBus, createGameClock } from "./stubs/core";
 import { insideBuilding, nearestRoad, safeGroundPoint } from "./game/placement";
 import { districtAt } from "./world/districts";
@@ -123,10 +127,53 @@ async function boot() {
       if (game.dataset.state !== "ready") return;
       if (onboarding.isOpen() || menu.isOpen()) return;
       if (roadMap?.open || roadMap?.keyboardOwned) return;
-      if (document.querySelector(".lisboa-ui [role=dialog]:not([hidden])")) return;
+      if (document.querySelector(".lisboa-ui [role=dialog]:not([hidden], [hidden] *)")) return;
       event.preventDefault();
       event.stopImmediatePropagation();
+      // A pause started by the gamepad has no menu open: Esc resumes it.
+      if (inputSource?.paused && !gamePaused) {
+        setGamePaused(false);
+        return;
+      }
       menu.openPause();
+    },
+    true,
+  );
+  // The pause menu owns the keyboard while it is open, so hotkeys do not fire
+  // behind the dialog (a dismissing key on the onboarding card is left alone).
+  window.addEventListener(
+    "keydown",
+    (event) => {
+      if (menu.isOpen()) {
+        // Typing inside a select or field belongs to the menu; other game keys do not.
+        if (event.target instanceof Element && event.target.closest("select, input, textarea")) {
+          return;
+        }
+        const key = event.key;
+        if (
+          key === "Tab" ||
+          key === "Escape" ||
+          key === "Enter" ||
+          key === " " ||
+          key.startsWith("Arrow")
+        ) {
+          return;
+        }
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+    },
+    true,
+  );
+  window.addEventListener(
+    "pointerdown",
+    (event) => {
+      if (!onboarding.isOpen()) return;
+      const card = document.querySelector(".onboarding-card");
+      if (event.target instanceof Node && card?.contains(event.target)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      onboarding.dismiss();
     },
     true,
   );
@@ -247,6 +294,8 @@ async function boot() {
   }
   const playerRef: { current?: PlayerController } = {};
   let characterPaused = false;
+  /** The pause menu, map or menu settings own the simulation. */
+  let gamePaused = false;
   const characters = createCharacterSystem({
     scene,
     game,
@@ -284,7 +333,7 @@ async function boot() {
       Boolean(
         menu.isOpen() ||
         onboarding.isOpen() ||
-        document.querySelector(".lisboa-ui [role=dialog]:not([hidden])"),
+        document.querySelector(".lisboa-ui [role=dialog]:not([hidden], [hidden] *)"),
       ),
     activePose: () =>
       vehicle.state.driverId === "player"
@@ -316,14 +365,11 @@ async function boot() {
           heading: playerRef.current!.state.heading,
         };
       }
-      if (vehicle.enter(characterId)) {
-        return {
-          inVehicle: true,
-          position: vehicle.state.position,
-          heading: vehicle.state.heading,
-        };
-      }
-      return { inVehicle: false, position: exit, heading: vehicle.state.heading };
+      // The character keeps the car in the roster, but the seat stays empty so
+      // the other characters can still use their keys and the parked car suspends
+      // when its tiles unload.
+      void characterId;
+      return { inVehicle: true, position: vehicle.state.position, heading: vehicle.state.heading };
     },
     takeVehicle: (characterId, vehicleId) => {
       if (!vehicleId) return false;
@@ -340,23 +386,23 @@ async function boot() {
         probe?.follow(motorVisual.group);
         fitCar();
       }
-      if (vehicle.state.driverId === characterId) vehicle.exit(characterId);
-      if (vehicle.state.driverId === "player") vehicle.exit("player");
-      if (vehicle.state.driverId !== null) return false;
+      const holder = vehicle.state.driverId;
+      if (holder !== null) vehicle.exit(holder);
+      motor?.setGroundLoaded(true);
       return vehicle.enter("player");
     },
-    parkVehicle: (characterId, vehicleId) => {
-      if (vehicle.state.id !== vehicleId) return false;
-      if (vehicle.state.driverId === "player") vehicle.exit("player");
-      if (vehicle.state.driverId === null) return vehicle.enter(characterId);
-      return vehicle.state.driverId === characterId;
+    parkVehicle: (_characterId, vehicleId) => vehicle.state.id === vehicleId,
+    resetVehicle: (position, heading) => {
+      motor?.reset(position, heading);
     },
     releaseActiveVehicle: () => {
-      if (vehicle.state.driverId === "player") vehicle.exit("player");
+      const holder = vehicle.state.driverId;
+      if (holder !== null) vehicle.exit(holder);
     },
     onSwitched: ({ driving, position, heading }) => {
       playing = false;
       toy.group.visible = false;
+      footRescue.reset();
       leash.reset(position, heading);
       weapons?.stow();
       snapCamera = true;
@@ -368,8 +414,9 @@ async function boot() {
     setPaused: (paused) => {
       characterPaused = paused;
       inputSource?.setPaused(paused);
+      audio?.setPaused(paused);
     },
-    isPaused: () => characterPaused || Boolean(inputSource?.paused),
+    isPaused: () => characterPaused || gamePaused || Boolean(inputSource?.paused),
     flash: (text) => flash(text),
   });
   const player = characters.player;
@@ -401,10 +448,16 @@ async function boot() {
     new walkers.PlayerInputSource({
       element: renderer.domElement,
       pointerLock: false,
-      managesPause: () => !roadMap?.ready,
-      onPauseToggle: (paused) => audio?.setPaused(paused),
+      // The pause menu, map and onboarding own Escape; the input source never
+      // toggles pause on its own (only the gamepad start button does).
+      managesPause: () => false,
+      onPauseToggle: (paused) => {
+        audio?.setPaused(paused);
+        if (paused) weapons?.update(0, false);
+      },
     });
   function setGamePaused(paused: boolean) {
+    gamePaused = paused;
     inputSource?.setPaused(paused);
     audio?.setPaused(paused);
   }
@@ -520,9 +573,44 @@ async function boot() {
     const ray = { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z };
     const length = Math.hypot(ray.x, ray.y, ray.z);
     if (length < 0.1) return true;
+    // A pocket 160 m above the street, a bridge deck and a hillside do not see each other.
+    if (Math.abs(ray.y) > Math.max(3, length * 0.6)) return false;
     const direction = { x: ray.x / length, y: ray.y / length, z: ray.z / length };
-    return contacts?.obstacleProbe(from, direction, length) === undefined;
+    if (contacts?.obstacleProbe(from, direction, length) !== undefined) return false;
+    const samples = Math.min(24, Math.ceil(Math.hypot(ray.x, ray.z) / 2.5));
+    for (let index = 1; index < samples; index += 1) {
+      const t = index / samples;
+      const ground = terrain.getHeightAt(from.x + ray.x * t, from.z + ray.z * t);
+      if (ground !== undefined && ground > from.y + ray.y * t + 0.35) return false;
+    }
+    return true;
   };
+  /** Serialized road elevation at the closest point of a snapped edge. */
+  function roadSurfaceY(
+    snap: { readonly edge: { readonly points: readonly Vec3[] } },
+    point: { readonly x: number; readonly z: number },
+  ): number | undefined {
+    let bestY: number | undefined;
+    let best = Infinity;
+    const points = snap.edge.points;
+    for (let i = 1; i < points.length; i += 1) {
+      const a = points[i - 1]!;
+      const b = points[i]!;
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const lengthSquared = dx * dx + dz * dz;
+      const t =
+        lengthSquared > 0
+          ? Math.min(1, Math.max(0, ((point.x - a.x) * dx + (point.z - a.z) * dz) / lengthSquared))
+          : 0;
+      const distance = Math.hypot(point.x - (a.x + dx * t), point.z - (a.z + dz * t));
+      if (distance < best) {
+        best = distance;
+        bestY = a.y + (b.y - a.y) * t;
+      }
+    }
+    return bestY;
+  }
   const [traffic, missions] = await Promise.all([
     motorPool &&
       streetCars?.createLisbonTraffic(
@@ -541,7 +629,9 @@ async function boot() {
       ),
     real
       ? import("./stubs/lisbon-missions").then(({ createLisbonMissions }) =>
-          createLisbonMissions(scene, events, terrain),
+          createLisbonMissions(scene, events, terrain, {
+            loadBlocked: () => Boolean(ride || ridingBica || travelling),
+          }),
         )
       : undefined,
   ]);
@@ -577,7 +667,27 @@ async function boot() {
     try {
       const raw = localStorage.getItem(characterSaveKey);
       if (!raw) return;
-      const merged = mergeCharactersIntoGameplaySave(raw, characters.save());
+      let block = characters.save();
+      const interiorId = interiors?.active ? interiors.snapshot.id : null;
+      const anchor = interiorId ? interiors?.anchor(interiorId) : undefined;
+      if (anchor) {
+        // A pocket position is 160 m above the street: save the landmark door instead.
+        block = {
+          ...block,
+          characters: block.characters.map((state) =>
+            state.id === block.activeId
+              ? {
+                  ...state,
+                  position: { ...anchor.exit },
+                  heading: anchor.exitHeading,
+                  vehicleId: null,
+                  inVehicle: false,
+                }
+              : state,
+          ),
+        };
+      }
+      const merged = mergeCharactersIntoGameplaySave(raw, block);
       if (merged) localStorage.setItem(characterSaveKey, merged);
     } catch {
       // Private windows can refuse storage; the mission save reports its own status.
@@ -587,8 +697,14 @@ async function boot() {
     try {
       const raw = localStorage.getItem(characterSaveKey);
       if (!raw) return;
-      const saved = readCharactersFromGameplaySave(raw);
-      if (saved) characters.load(saved);
+      // The mission listener ran first: only apply characters when it accepted the same save.
+      if (ride || ridingBica || travelling) return;
+      const parsed = parseGameplaySaveFile(raw);
+      if (!parsed.ok || !parsed.value) return;
+      const saved = parsed.value.characters ?? readCharactersFromGameplaySave(raw);
+      if (!saved) return;
+      if (interiors?.active) interiors.leave();
+      characters.load(saved);
     } catch {
       // Ignore storage failures; the mission load reports its own status.
     }
@@ -697,6 +813,7 @@ async function boot() {
   const leash = new Leash(
     (x, z) =>
       interiors?.groundHeight(x, z) ??
+      (interiors?.active ? interiors.snapshot.floorY : undefined) ??
       (!streamed && Math.abs(z - 110) < 4 ? 0.036 : terrain.getHeightAt(x, z)),
     contacts?.ballSweep(radius) ?? fixtureSweep(fixture, vehicle),
   );
@@ -763,20 +880,26 @@ async function boot() {
   /** Tram 28E, Glória or a ferry the player is riding. */
   let ride: import("./transit/lisbon").TransitRide | undefined;
   function interactWithCar() {
-    if (
-      !vehicle.state.driverId &&
-      !ridingBica &&
-      !ride &&
-      interiors?.interact(player.state.position, player.state.heading)
-    )
-      return;
     if (interiors?.active) return;
     if (ridingBica || ride) return;
     if (vehicle.state.driverId) {
+      if (vehicle.state.driverId !== "player") {
+        // Only a stale holder from an older save can still be seated here.
+        vehicle.exit(vehicle.state.driverId);
+        if (!ownCarNear()) return;
+        motor?.setGroundLoaded(true);
+        if (vehicle.enter("player")) {
+          footRescue.reset();
+          snapCamera = true;
+          if (carChase) carChase.yaw = vehicle.state.heading;
+        }
+        return;
+      }
       const exit = vehicle.exit("player");
       if (exit) {
         player.teleport(exit, vehicle.state.heading);
         snapCamera = true;
+        footRescue.reset();
       }
       if (chase) chase.yaw = player.state.heading;
       return;
@@ -792,7 +915,9 @@ async function boot() {
       if (real) flash("No car within reach · Yours is on the minimap");
       return;
     }
+    motor?.setGroundLoaded(true);
     if (!vehicle.enter("player")) return;
+    footRescue.reset();
     snapCamera = true;
     if (carChase) carChase.yaw = vehicle.state.heading;
   }
@@ -800,7 +925,7 @@ async function boot() {
     const p = player.state.position;
     const v = vehicle.state.position;
     const reach = motor ? Math.max(4, motor.spec.halfExtents.z + DOOR_REACH) : 4;
-    return Math.hypot(p.x - v.x, p.z - v.z) <= reach;
+    return Math.abs(p.y - v.y) <= 2.5 && Math.hypot(p.x - v.x, p.z - v.z) <= reach;
   }
   /** Someone else's car, when it is the closest one within reach. */
   function otherCar() {
@@ -826,6 +951,7 @@ async function boot() {
     lastImpactCount = taken.vehicle.impactCount;
     carRescue = createRiverRescue(shoreline.isWater);
     headlampMode = "auto";
+    motor.setGroundLoaded(true);
     probe?.follow(motorVisual.group);
     fitCar();
     if (taken.occupied) {
@@ -869,10 +995,14 @@ async function boot() {
       return;
     }
     if (interiors?.busy) {
-      flash("Wait for the lift");
+      const state = interiors.snapshot.state;
+      flash(
+        state === "lift-riding" || state === "lift-returning"
+          ? "Wait for the lift"
+          : "Wait a moment",
+      );
       return;
     }
-    if (interiors?.active) interiors.leave();
     if (missions && blocksFastTravel(missions.wanted)) {
       flash("Lose the police before travelling");
       return;
@@ -881,7 +1011,10 @@ async function boot() {
       flash("Set a waypoint on the map first (M, then click a street)");
       return;
     }
+    if (interiors?.active) interiors.leave();
     playing = false;
+    toy.group.visible = false;
+    panorama = undefined;
     travelling = true;
     if (world) world.tileTurns.open = true;
     showHints("Travelling…");
@@ -889,8 +1022,13 @@ async function boot() {
       const goal = { x: waypoint.position.x, y: 0, z: waypoint.position.z };
       await streamer.update(goal);
       lastStreamFocus = goal;
-      const y = terrain.getHeightAt(goal.x, goal.z);
-      if (y === undefined) throw new Error("Missing terrain at the destination");
+      const terrainY = terrain.getHeightAt(goal.x, goal.z);
+      if (terrainY === undefined) throw new Error("Missing terrain at the destination");
+      // A waypoint on a bridge or viaduct belongs on its deck, not the ground below it.
+      const roadSnap = nearestRoad(streamer.loaded.values(), goal, { maxDistance: 30 });
+      const roadY = roadSnap ? roadSurfaceY(roadSnap, goal) : undefined;
+      const onDeck = roadY !== undefined && roadY > terrainY + 1;
+      const y = onDeck ? roadY! : terrainY;
       const ground = { ...goal, y };
       const side = { x: Math.cos(waypoint.heading) * 2.6, z: -Math.sin(waypoint.heading) * 2.6 };
       if (vehicle.state.driverId === "player") {
@@ -905,14 +1043,19 @@ async function boot() {
           { x: goal.x + side.x, z: goal.z + side.z },
           waypoint.heading,
         );
-        motor?.reset({ ...parked, y: groundHeight({ ...parked, y: 0 }) }, parked.heading);
+        motor?.reset(
+          { ...parked, y: onDeck ? y : groundHeight({ ...parked, y: 0 }) },
+          parked.heading,
+        );
       }
+      footRescue.reset();
       game!.dataset.travel = `${goal.x.toFixed(0)},${goal.z.toFixed(0)}`;
       roadMap?.clearWaypoint();
       snapCamera = true;
       flash("Arrived at the waypoint");
     } catch {
-      const current = vehicle.state.driverId ? vehicle.state.position : player.state.position;
+      const current =
+        vehicle.state.driverId === "player" ? vehicle.state.position : player.state.position;
       await streamer.update(current).catch(() => undefined);
       lastStreamFocus = current;
       flash("Destination unavailable · Try another street");
@@ -927,9 +1070,38 @@ async function boot() {
    */
   function recoverVehicle(message: string) {
     const v = vehicle.state;
+    const pose = motor?.pose;
+    const contactY = (pose?.wheels ?? [])
+      .filter((wheel) => wheel.contact && wheel.contactPoint)
+      .map((wheel) => wheel.contactPoint!.y);
+    const onDeck =
+      pose?.wheels.some(
+        (wheel) =>
+          wheel.contact &&
+          wheel.contactColliderHandle !== undefined &&
+          contacts?.isDeck(wheel.contactColliderHandle),
+      ) ?? false;
     // Up on a bridge the nearest street is far below the deck the car is on.
-    if (v.position.y - groundHeight(v.position) > 2.5) {
-      motor?.reset(v.position, v.heading);
+    if (onDeck || v.position.y - groundHeight(v.position) > 2.5) {
+      const surfaceY = contactY.length
+        ? Math.max(...contactY)
+        : Math.max(v.position.y, groundHeight(v.position));
+      motor?.reset({ x: v.position.x, y: surfaceY, z: v.position.z }, v.heading);
+      recoveries++;
+      flash(message);
+      return;
+    }
+    // In a tunnel, stay on its line instead of snapping to the surface road above.
+    const tunnel = nearestRoad(streamer.loaded.values(), v.position, {
+      maxDistance: 12,
+      filter: (edge) => edge.tunnel,
+    });
+    const tunnelY = tunnel ? roadSurfaceY(tunnel, v.position) : undefined;
+    if (tunnel && tunnelY !== undefined && Math.abs(v.position.y - tunnelY) < 6) {
+      const heading =
+        Math.cos(tunnel.heading - v.heading) < 0 ? tunnel.heading + Math.PI : tunnel.heading;
+      motor?.reset({ x: tunnel.x, y: tunnelY, z: tunnel.z }, heading);
+      recoveries++;
       flash(message);
       return;
     }
@@ -1103,10 +1275,15 @@ async function boot() {
     if (pose) {
       const ground = terrain.getHeightAt(pose.position.x, pose.position.z);
       const fell = ground !== undefined && pose.position.y < ground - 5;
-      const tunnel = nearestRoad(streamer.loaded.values(), pose.position, {
+      const tunnelSnap = nearestRoad(streamer.loaded.values(), pose.position, {
         maxDistance: 12,
         filter: (edge) => edge.tunnel,
       });
+      const tunnelY = tunnelSnap ? roadSurfaceY(tunnelSnap, pose.position) : undefined;
+      const tunnel =
+        tunnelSnap && tunnelY !== undefined && Math.abs(pose.position.y - tunnelY) < 6
+          ? tunnelSnap
+          : undefined;
       // Only a car near street level can be stuck inside a footprint: a bridge
       // deck or viaduct legitimately passes over warehouses and houses.
       const onDeck = pose.wheels.some(
@@ -1132,13 +1309,18 @@ async function boot() {
   }
   /** Rights the car in place, as when it has rolled onto its roof or side. */
   function flipCar() {
+    if (interiors?.active || ridingBica || ride) return;
     const v = vehicle.state;
     const p = player.state.position;
-    const near = v.driverId === "player" || Math.hypot(p.x - v.position.x, p.z - v.position.z) <= 6;
+    const near =
+      v.driverId === "player" ||
+      (Math.abs(p.y - v.position.y) <= 2.5 &&
+        Math.hypot(p.x - v.position.x, p.z - v.position.z) <= 6);
     if (!near) return;
     recoverVehicle("Car reset");
   }
   window.addEventListener("keydown", (event) => {
+    if (travelling || characterPaused) return;
     // T on the open map travels to the waypoint that was just clicked.
     if (event.code === "KeyT" && !event.repeat && roadMap?.open && roadMap.waypoint) {
       roadMap.close();
@@ -1158,8 +1340,8 @@ async function boot() {
     if (event.code === "KeyV" && !event.repeat && !inputSource?.paused && !characterPaused)
       toggleCamera();
     if (event.repeat) return;
-    if (inputSource?.paused || characterPaused) return;
-    if (!ridingBica && !vehicle.state.driverId && !travelling) {
+    if (gamePaused || inputSource?.paused || characterPaused) return;
+    if (!ridingBica && vehicle.state.driverId !== "player" && !travelling) {
       if (event.code === "KeyG") {
         playing = !playing;
         if (playing) leash.reset(player.state.position, player.state.heading);
@@ -1177,11 +1359,17 @@ async function boot() {
       panorama = undefined;
       return;
     }
-    if (event.code === "KeyF" && interiors && !vehicle.state.driverId && !ride && !ridingBica) {
+    if (
+      event.code === "KeyF" &&
+      interiors &&
+      vehicle.state.driverId !== "player" &&
+      !ride &&
+      !ridingBica
+    ) {
       if (interiors.interact(player.state.position, player.state.heading)) return;
       if (interiors.active) return;
     }
-    if (event.code === "KeyF" && transit && !vehicle.state.driverId && !ridingBica) {
+    if (event.code === "KeyF" && transit && vehicle.state.driverId !== "player" && !ridingBica) {
       if (ride) {
         const exit = ride.alight();
         if (exit) {
@@ -1214,14 +1402,20 @@ async function boot() {
       audio?.bell(ride.position);
       return;
     }
-    if (event.code === "KeyF" && landmarks && !vehicle.state.driverId && !ride && !ridingBica) {
+    if (
+      event.code === "KeyF" &&
+      landmarks &&
+      vehicle.state.driverId !== "player" &&
+      !ride &&
+      !ridingBica
+    ) {
       const view = landmarks.viewpoint(player.state.position);
       if (view) {
         startPanorama(view);
         return;
       }
     }
-    if (event.code === "KeyF" && bica && !vehicle.state.driverId) {
+    if (event.code === "KeyF" && bica && vehicle.state.driverId !== "player") {
       snapCamera = true;
       if (ridingBica) {
         const exit = bica.alight();
@@ -1289,6 +1483,7 @@ async function boot() {
   const blocking: { position: Vec3; radiusM: number; person?: boolean }[] = [];
   /** What the page last showed. Writing an attribute costs a style check. */
   let nextReadout = 0;
+  let pausedRenderKey = "";
   const published = new Map<string, string>();
   function publish(key: string, value: string) {
     if (published.get(key) === value) return;
@@ -1305,13 +1500,32 @@ async function boot() {
     if (roadMap?.keyboardOwned || travelling) {
       keys.clear();
       inputSource?.mapper.clearHeld();
+      weapons?.update(0, false);
+      toy.group.visible = false;
+      if (frames === 0) loading!.hidden = true;
       return;
     }
     const input = inputSource?.read(frameSeconds);
-    if (inputSource?.paused || characterPaused) {
-      showHints("Paused · Esc resume");
+    if (gamePaused || inputSource?.paused || characterPaused) {
+      weapons?.update(0, false);
+      // Plain text, not an Esc key cap: the pause menu already has a Resume button.
+      showHints("Paused · Escape to resume");
+      // The loading screen must not stay over a game paused on its first frame.
+      if (frames === 0) loading!.hidden = true;
+      // Settings changed from the pause menu (time, weather) must be visible, but
+      // drawing every paused frame would burn the renderer for nothing.
+      const pausedKey = `${clock.state.timeOfDay}|${clock.state.weather.kind}|${camera.aspect}`;
+      if (pausedKey !== pausedRenderKey) {
+        pausedRenderKey = pausedKey;
+        const pausedEnvironment = world?.environment?.update(clock.state, camera);
+        if (post) post.render(pausedEnvironment?.night ?? 0, pausedEnvironment?.wetness ?? 0);
+        else renderer.render(scene, camera);
+      }
+      const pausedMinutes = Math.floor(clock.state.timeOfDay * 60);
+      time!.textContent = `${String(Math.floor(pausedMinutes / 60)).padStart(2, "0")}:${String(pausedMinutes % 60).padStart(2, "0")}`;
       return;
     }
+    pausedRenderKey = "";
     accumulator += frameSeconds;
     if (input?.interact && !wasInteracting && !keys.has("KeyE")) interactWithCar();
     wasInteracting = input?.interact ?? false;
@@ -1341,10 +1555,10 @@ async function boot() {
     }
     vehicle.setInputs({
       throttle: driving && !carRescue.wading ? forward : 0,
-      steering: steer,
+      steering: driving ? steer : 0,
       // S brakes, and reverses once stopped; Space is the handbrake.
       brake: !driving || carRescue.wading ? 1 : 0,
-      handbrake: braking,
+      handbrake: driving && braking,
       horn: false,
     });
     if (ride?.cab?.driving) ride.cab.throttle(forward);
@@ -1385,12 +1599,21 @@ async function boot() {
         if (motor && streetCars) blocking.push(...streetCars.carObstacles(motor));
         if (walking) blocking.push({ position: player.state.position, radiusM: 0.4 });
         for (const person of people) blocking.push(person);
+        const rideState = ride ?? (ridingBica && bica ? bica.state : undefined);
         const chaseTarget = wantedLevel
           ? {
               units: Math.min(4, wantedLevel),
               target: {
-                position: driving ? vehicle.state.position : player.state.position,
-                velocity: driving ? vehicle.state.velocity : player.state.velocity,
+                position: rideState
+                  ? rideState.position
+                  : driving
+                    ? vehicle.state.position
+                    : player.state.position,
+                velocity: rideState
+                  ? { x: 0, y: 0, z: 0 }
+                  : driving
+                    ? vehicle.state.velocity
+                    : player.state.velocity,
                 onFoot: !driving,
               },
             }
@@ -1452,12 +1675,32 @@ async function boot() {
     const p = actor.position;
     if (real) {
       // The river gives back whoever ends up in it, and the car with or without them.
-      const carBack = carRescue.update(frameSeconds, vehicle.state.position, vehicle.state.heading);
-      const foot =
-        walking && footRescue.update(frameSeconds, player.state.position, player.state.heading);
+      const carPose = motor?.pose;
+      const carSupported = carPose ? carPose.wheels.some((wheel) => wheel.contact) : true;
+      const carBack = carRescue.update(
+        frameSeconds,
+        vehicle.state.position,
+        vehicle.state.heading,
+        carSupported,
+      );
+      // Walking, the player leaves dry marks; driving, the car's wheels do, so a
+      // crossing never strands the marks at a distant place they last walked.
+      const footActor = walking
+        ? { position: player.state.position, heading: player.state.heading }
+        : driving
+          ? { position: vehicle.state.position, heading: vehicle.state.heading }
+          : undefined;
+      const foot = footActor
+        ? footRescue.update(
+            frameSeconds,
+            footActor.position,
+            footActor.heading,
+            walking ? !interiors?.active && (walker ? walker.state.grounded : true) : carSupported,
+          )
+        : undefined;
       if (carBack) motor?.reset(carBack.position, carBack.heading);
-      if (foot) player.teleport(foot.position, foot.heading);
-      if (foot || (carBack && driving)) {
+      if (foot && walking) player.teleport(foot.position, foot.heading);
+      if ((foot && walking) || (carBack && driving)) {
         snapCamera = true;
         flash("Back on dry land");
       }
@@ -1618,7 +1861,9 @@ async function boot() {
       );
     }
     world?.updateSignals(clock.state.elapsedSeconds);
-    const objective = missions ? missions.step(frameSeconds, p) : undefined;
+    const objective = missions
+      ? missions.step(frameSeconds, p, Boolean(interiors?.active))
+      : undefined;
     const pursuit = traffic?.pursuit;
     const policeState = police?.state;
     if (missions && wantedLevel && (pursuit || policeState)) {
@@ -1626,7 +1871,7 @@ async function boot() {
       const arrestProgress = policeState?.officers.length
         ? policeState.arrest
         : (pursuit?.arrest ?? 0);
-      if (arrestProgress >= 1 && !ridingBica) arrest();
+      if (arrestProgress >= 1 && !ridingBica && !ride) arrest();
     }
     const sirenUnits = [...(pursuit?.units ?? []), ...(policeState?.officers ?? [])];
     const sirenLevel = pursuitSirenLevel(p, wantedLevel, sirenUnits);
@@ -1648,6 +1893,7 @@ async function boot() {
     weapons?.update(
       frameSeconds,
       walking &&
+        !interiors?.active &&
         !inputSource?.paused &&
         !characterPaused &&
         !travelling &&
@@ -1927,7 +2173,7 @@ async function boot() {
         const goal = { x: safe.x, y: 0, z: safe.z };
         lastStreamFocus = goal;
         const ground = { ...goal, y: groundHeight(goal) };
-        if (drive && !vehicle.state.driverId) vehicle.enter("player");
+        if (drive && vehicle.state.driverId !== "player") vehicle.enter("player");
         if (vehicle.state.driverId === "player") motor?.reset(ground, safe.heading);
         else player.teleport(ground, safe.heading);
         if (chase) chase.yaw = safe.heading;

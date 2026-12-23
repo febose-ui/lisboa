@@ -221,7 +221,7 @@ export function createStreetPhysics(
     ballSweep(radius: number) {
       const shape = new rapier.Ball(radius);
       const blocksBall = (collider: import("@dimforge/rapier3d").Collider) =>
-        isSolid(collider) || !!collider.parent()?.isDynamic();
+        isSolid(collider) || isDeck(collider) || !!collider.parent()?.isDynamic();
       return (from: Vec3, delta: Vec3) =>
         world.castShape(
           from,
@@ -240,7 +240,10 @@ export function createStreetPhysics(
     },
     obstacleProbe(origin: Vec3, direction: Vec3, distance: number) {
       const ray = new rapier.Ray(origin, direction);
-      return world.castRay(ray, distance, true, undefined, undefined, undefined, undefined, isWall)
+      // Bridge decks and interior floors are solid to sight, shots and the camera too.
+      const blocks = (collider: import("@dimforge/rapier3d").Collider) =>
+        isWall(collider) || isDeck(collider);
+      return world.castRay(ray, distance, true, undefined, undefined, undefined, undefined, blocks)
         ?.timeOfImpact;
     },
     /** The terrain with the streets graded just above it, for people crossing them. */

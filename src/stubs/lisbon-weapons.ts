@@ -553,6 +553,10 @@ export function createLisbonWeapons(scene: Scene, options: LisbonWeaponsOptions)
     }
     endPoint.copy(cameraPosition).addScaledVector(direction, hitDistance ?? spec.rangeM);
     const activeModel = models[shot.weapon];
+    if (activeFlash && activeFlash !== activeModel) {
+      activeFlash.flash.visible = false;
+      activeFlash.flashMaterial.opacity = 0;
+    }
     activeModel.muzzle.getWorldPosition(muzzleWorld);
     spawnTracer(muzzleWorld, endPoint, spec.tracerColor);
     if (hitDistance !== undefined) {
@@ -601,8 +605,17 @@ export function createLisbonWeapons(scene: Scene, options: LisbonWeaponsOptions)
     system.setAiming(false);
   }
 
+  function uiBlocked(): boolean {
+    if (options.game.dataset.wheel === "open") return true;
+    return Boolean(
+      document.querySelector(
+        ".game-menu:not([hidden]), .onboarding:not([hidden]), .lisboa-ui [role=dialog]:not([hidden], [hidden] *)",
+      ),
+    );
+  }
+
   function onKeyDown(event: KeyboardEvent): void {
-    if (!active || disposed || event.repeat) return;
+    if (!active || disposed || event.repeat || uiBlocked()) return;
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     if (
       event.target instanceof Element &&
@@ -617,9 +630,10 @@ export function createLisbonWeapons(scene: Scene, options: LisbonWeaponsOptions)
       renderHud(true);
     } else if (event.code === "KeyR") {
       if (!system.state.drawn) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      system.reload();
+      if (system.reload()) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
       renderHud(true);
     } else if (event.code === "Digit1") {
       event.preventDefault();
@@ -635,7 +649,7 @@ export function createLisbonWeapons(scene: Scene, options: LisbonWeaponsOptions)
   }
 
   function onMouseDown(event: MouseEvent): void {
-    if (!active || disposed) return;
+    if (!active || disposed || uiBlocked()) return;
     if (!(event.target instanceof HTMLCanvasElement) || !event.target.closest("#game")) return;
     if (event.button === 0) {
       if (!system.state.drawn) return;
@@ -680,7 +694,7 @@ export function createLisbonWeapons(scene: Scene, options: LisbonWeaponsOptions)
     renderHud(true);
   });
   aimButton.addEventListener("click", () => {
-    if (!active) return;
+    if (!active || !system.state.drawn) return;
     touchAim = !touchAim;
     system.setAiming(touchAim);
     renderHud(true);
@@ -914,7 +928,7 @@ export function createLisbonWeapons(scene: Scene, options: LisbonWeaponsOptions)
     },
     stow() {
       const changed = system.stow();
-      if (changed) clearHeld();
+      clearHeld();
       renderHud(true);
       return changed;
     },

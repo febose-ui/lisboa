@@ -571,4 +571,72 @@ describe("losing the police", () => {
     system.reportCrime("major");
     expect(system.clearWanted().level).toBe(0);
   });
+
+  it("treats floating-point heat residue as no pursuit", () => {
+    const wanted = createWantedSystem();
+    expect(wanted.report(1e-12)).toMatchObject({ heat: 0, level: 0, pursuit: false });
+    wanted.restore({ heat: 1e-12, secondsSinceCrime: 5, incidents: 2 });
+    expect(wanted.state).toMatchObject({ heat: 0, level: 0, pursuit: false, incidents: 2 });
+    expect(wantedLevelForHeat(wanted.state.heat)).toBe(0);
+    expect(Object.is(wanted.state.level, -0)).toBe(false);
+  });
+});
+
+describe("mission history and clock edges", () => {
+  it("keeps completed and failed histories mutually exclusive on a replay", () => {
+    const system = createGameplaySystem();
+    system.start(taxi);
+    for (const event of createPlaythroughEvents(taxi)) system.applyEvent(event);
+    expect(system.snapshot.completedMissionIds).toEqual([taxi.id]);
+    expect(system.start(taxi)).toBe(true);
+    expect(system.fail()).toBe(true);
+    expect(system.state).toEqual({ status: "failed", missionId: taxi.id });
+    expect(system.snapshot.completedMissionIds).toEqual([taxi.id]);
+    expect(system.snapshot.failedMissionIds).toEqual([]);
+    const reloaded = createGameplaySystem({ missions, now: fixedNow });
+    expect(reloaded.load(system.save()).ok).toBe(true);
+    expect(reloaded.snapshot.completedMissionIds).toEqual([taxi.id]);
+    expect(reloaded.snapshot.failedMissionIds).toEqual([]);
+  });
+
+  it("reports a timeout through the wait event", () => {
+    const system = createGameplaySystem();
+    system.start(taxi);
+    system.completeObjective("pickup-cais-sodre");
+    const result = system.applyEvent({ kind: "wait", seconds: 300 });
+    expect(result.transition).toEqual({
+      kind: "mission-failed",
+      missionId: taxi.id,
+      reason: "timeout",
+    });
+    expect(result.snapshot.mission).toEqual({ status: "failed", missionId: taxi.id });
+  });
+
+  it("caps money so a huge save cannot overflow later arithmetic", () => {
+    const capped = createGameplaySystem({ moneyEur: 1e307 });
+    expect(capped.snapshot.moneyEur).toBe(1_000_000_000);
+    expect(capped.addMoney(1e9)).toBe(1_000_000_000);
+    expect(capped.addMoney(-50)).toBe(999_999_950);
+    expect(Number.isFinite(capped.snapshot.moneyEur)).toBe(true);
+    const base = createSystem().save();
+    const loaded = createSystem();
+    expect(loaded.load({ ...base, moneyEur: 1e307 }).ok).toBe(true);
+    expect(loaded.snapshot.moneyEur).toBe(1_000_000_000);
+  });
+
+  it("clears an active mission loaded with zero health", () => {
+    const base = createSystem().save();
+    const save: GameplaySaveV1 = {
+      ...base,
+      health: 0,
+      mission: { status: "active", missionId: taxi.id, objectiveIndex: 0 },
+      objectiveRemainingSeconds: null,
+    };
+    const system = createSystem();
+    const result = system.load(save);
+    expect(result.ok).toBe(true);
+    expect(result.warnings.join(" ")).toContain("no health");
+    expect(system.state).toEqual({ status: "inactive" });
+    expect(system.snapshot.health).toBe(0);
+  });
 });

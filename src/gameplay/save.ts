@@ -246,6 +246,10 @@ export function parseCharactersSave(value: unknown): CharactersParseResult {
     if (position === undefined || heading === undefined || typeof entry.inVehicle !== "boolean") {
       return;
     }
+    if (entry.inVehicle && vehicleId === null) {
+      errors.push(`${path}.vehicleId expected a non-empty string when inVehicle is true`);
+      return;
+    }
     characters.push({ id, position, heading, vehicleId, inVehicle: entry.inVehicle });
   });
   if (isCharacterId(activeId) && !seen.has(activeId)) {
@@ -332,6 +336,8 @@ export function parseGameplaySave(value: unknown): SaveParseResult {
     const parsedCharacters = parseCharactersSave(value.characters);
     if (!parsedCharacters.ok) {
       for (const error of parsedCharacters.errors) errors.push(`$.characters${error.slice(1)}`);
+      for (const warning of parsedCharacters.warnings)
+        warnings.push(`$.characters${warning.slice(1)}`);
     } else {
       characters = parsedCharacters.value;
       for (const warning of parsedCharacters.warnings)

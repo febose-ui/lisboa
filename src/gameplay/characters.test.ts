@@ -196,6 +196,31 @@ describe("character save block", () => {
     expect(parseGameplaySave(withCharacters).ok).toBe(true);
   });
 
+  it("rejects a character marked in a vehicle without a vehicle id", () => {
+    const parsed = parseCharactersSave({
+      activeId: "rui",
+      characters: [
+        {
+          id: "rui",
+          position: { x: 0, y: 0, z: 0 },
+          heading: 0,
+          vehicleId: null,
+          inVehicle: true,
+        },
+      ],
+    });
+    expect(parsed.ok).toBe(false);
+    expect(parsed.errors.some((error) => error.includes("vehicleId"))).toBe(true);
+    const roster = createCharacterRoster(spawns);
+    const before = roster.save();
+    const bad = {
+      activeId: "rui",
+      characters: [{ ...before.characters[0]!, vehicleId: null, inVehicle: true }],
+    };
+    expect(roster.load(bad).ok).toBe(false);
+    expect(roster.save()).toEqual(before);
+  });
+
   it("rejects a malformed character block inside a gameplay save", () => {
     const bad: CharactersSave = {
       activeId: "rui",

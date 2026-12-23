@@ -67,6 +67,8 @@ export interface CharacterSystemOptions {
   };
   readonly takeVehicle: (characterId: string, vehicleId: string | null) => boolean;
   readonly parkVehicle: (characterId: string, vehicleId: string) => boolean;
+  /** Moves the player's current car to a restored pose (the saved vehicle position). */
+  readonly resetVehicle?: (position: Vec3, heading: number) => void;
   readonly releaseActiveVehicle: () => void;
   readonly onSwitched: (info: {
     readonly from: CharacterId;
@@ -645,6 +647,7 @@ export function createCharacterSystem(options: CharacterSystemOptions): Characte
 
   function openWheel(): boolean {
     if (wheelOpen) return true;
+    if (game.dataset.state !== "ready") return false;
     if (options.isPaused() || options.isUiOpen()) return false;
     const wanted = options.getWantedLevel();
     if (wanted > 0) {
@@ -782,12 +785,25 @@ export function createCharacterSystem(options: CharacterSystemOptions): Characte
     const active = roster.active;
     let driving = false;
     if (active.inVehicle && active.vehicleId) {
-      if (options.takeVehicle(active.id, active.vehicleId)) driving = true;
-      else roster.set(active.id, { ...active, inVehicle: false });
+      if (options.takeVehicle(active.id, active.vehicleId)) {
+        driving = true;
+        options.resetVehicle?.(active.position, active.heading);
+      } else roster.set(active.id, { ...active, inVehicle: false });
+    } else if (active.inVehicle) {
+      roster.set(active.id, { ...active, inVehicle: false });
     }
     for (const state of roster.states) {
       if (state.id === active.id) continue;
-      if (state.inVehicle && state.vehicleId) options.parkVehicle(state.id, state.vehicleId);
+      if (state.inVehicle && state.vehicleId) {
+        if (options.parkVehicle(state.id, state.vehicleId)) {
+          // The active driver's saved pose wins for the shared car.
+          if (!driving) options.resetVehicle?.(state.position, state.heading);
+        } else {
+          roster.set(state.id, { ...state, inVehicle: false });
+        }
+      } else if (state.inVehicle) {
+        roster.set(state.id, { ...state, inVehicle: false });
+      }
     }
     for (const id of CHARACTER_IDS) {
       const rig = rigs.get(id)!;
@@ -797,6 +813,7 @@ export function createCharacterSystem(options: CharacterSystemOptions): Characte
         rigContainer.add(rig.group);
         rig.group.position.set(0, 0, 0);
         rig.group.rotation.set(0, 0, 0);
+        rig.group.visible = true;
       } else {
         rigContainer.remove(rig.group);
         scene.add(rig.group);
@@ -871,6 +888,7 @@ export function createCharacterSystem(options: CharacterSystemOptions): Characte
   }
 
   function onKeyDown(event: KeyboardEvent) {
+    if (game.dataset.state !== "ready") return;
     if (event.target instanceof Element && event.target.closest("input, select, textarea")) return;
     if (event.code === "Tab") {
       event.preventDefault();
@@ -885,7 +903,7 @@ export function createCharacterSystem(options: CharacterSystemOptions): Characte
     if (!wheelOpen) return;
     if (event.code === "Escape") {
       event.preventDefault();
-      event.stopPropagation();
+      event.stopImmediatePropagation();
       closeWheel(false);
       return;
     }
@@ -925,8 +943,18 @@ export function createCharacterSystem(options: CharacterSystemOptions): Characte
     if (target !== roster.activeId) switchTo(target);
   }
 
+  const onBlur = () => {
+    tabHeld = false;
+    tabDownAt = 0;
+    if (wheelOpen) closeWheel(false);
+  };
+  const onVisibility = () => {
+    if (document.visibilityState === "hidden") onBlur();
+  };
   window.addEventListener("keydown", onKeyDown);
   window.addEventListener("keyup", onKeyUp);
+  window.addEventListener("blur", onBlur);
+  document.addEventListener("visibilitychange", onVisibility);
   const unsubscribe = subscribePreferences(() => {
     updateHud();
     renderWheel();
@@ -963,6 +991,8 @@ export function createCharacterSystem(options: CharacterSystemOptions): Characte
     dispose() {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onBlur);
+      document.removeEventListener("visibilitychange", onVisibility);
       unsubscribe();
       for (const rig of rigs.values()) {
         rigContainer.remove(rig.group);

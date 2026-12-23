@@ -195,7 +195,6 @@ export function createWeaponSystem(initial: WeaponId = "brisa"): WeaponSystem {
     drawn = true;
     aiming = false;
     aim = 0;
-    cooldown = 0;
     cancelReload();
     return true;
   }

@@ -90,26 +90,44 @@ export function createRiverRescue(isWater: Shoreline["isWater"]) {
     get wading() {
       return wet > 0;
     },
-    update(seconds: number, position: Vec3, heading: number): Standing | undefined {
+    /** Forgets dry spots, for a teleport, a character switch or a route change. */
+    reset() {
+      marks = [];
+      sinceMark = 0;
+      wet = 0;
+    },
+    /**
+     * `supported` is false while the actor is airborne (a jump or a car flying
+     * off a ramp): only ground the body actually rested on is a rescue spot.
+     */
+    update(
+      seconds: number,
+      position: Vec3,
+      heading: number,
+      supported = true,
+    ): Standing | undefined {
       if (position.y > BRIDGE_HEIGHT || !isWater(position)) {
         wet = 0;
         sinceMark += seconds;
-        const last = marks.at(-1);
-        if (
-          !last ||
-          (sinceMark >= MARK_SECONDS &&
-            Math.hypot(last.position.x - position.x, last.position.z - position.z) > 1)
-        ) {
-          sinceMark = 0;
-          marks = [...marks.slice(-2), { position: { ...position }, heading }];
+        if (supported) {
+          const last = marks.at(-1);
+          if (
+            !last ||
+            (sinceMark >= MARK_SECONDS &&
+              Math.hypot(last.position.x - position.x, last.position.z - position.z) > 1)
+          ) {
+            sinceMark = 0;
+            marks = [...marks.slice(-2), { position: { ...position }, heading }];
+          }
         }
         return undefined;
       }
       wet += seconds;
       if (wet < WADE_SECONDS) return undefined;
-      const [back] = marks;
-      if (!back) return undefined;
+      // The most recent dry ground is the bank the actor slipped from.
+      const back = marks.at(-1);
       wet = 0;
+      if (!back) return undefined;
       marks = [back];
       return back;
     },

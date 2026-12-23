@@ -186,10 +186,12 @@ export function createLisbonPolice(scene: Scene, options: LisbonPoliceOptions = 
         ? Math.min(
             Infinity,
             ...footState.officers.map((officer) =>
-              Math.hypot(
-                officer.position.x - target.position.x,
-                officer.position.z - target.position.z,
-              ),
+              Math.abs(officer.position.y - target.position.y) > 3
+                ? Infinity
+                : Math.hypot(
+                    officer.position.x - target.position.x,
+                    officer.position.z - target.position.z,
+                  ),
             ),
           )
         : Infinity;

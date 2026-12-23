@@ -58,8 +58,12 @@ export function wantedLevelForHeat(heat: number): number {
   return Math.min(MAX_WANTED_LEVEL, Math.ceil(Math.min(heat, 1) * MAX_WANTED_LEVEL - 1e-9));
 }
 
+/** Heat below this is a floating-point residue, not a pursuit. */
+const HEAT_EPSILON = 1e-9;
+
 function clampHeat(value: number): number {
-  return Math.min(1, Math.max(0, value));
+  const clamped = Math.min(1, Math.max(0, value));
+  return clamped < HEAT_EPSILON ? 0 : clamped;
 }
 
 /** Fast travel stays locked while any heat, including a foot chase, is active. */

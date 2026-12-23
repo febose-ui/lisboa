@@ -230,6 +230,9 @@ export class ThirdPersonCamera {
     state: Pick<PlayerState, "position" | "heading" | "velocity">,
   ): void {
     if (this.paused || !(deltaSeconds > 0) || !Number.isFinite(deltaSeconds)) return;
+    if (!Number.isFinite(state.position.x + state.position.y + state.position.z + state.heading)) {
+      return;
+    }
     const dt = Math.min(deltaSeconds, 0.1);
     this.sinceLook += dt;
 
@@ -270,7 +273,7 @@ export class ThirdPersonCamera {
         offset,
         this.desiredDistance,
       );
-      if (hit !== undefined) {
+      if (hit !== undefined && Number.isFinite(hit)) {
         allowed = clamp(hit - this.collisionPadding, this.minDistance, this.desiredDistance);
       }
     }
