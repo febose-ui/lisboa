@@ -169,3 +169,33 @@ Artifacts: `renders/LISB-11/` (OSM references, game top-down, diffs, Lisbon stre
 - **Touch accessibility**: hint caps are real `<button>` elements with keyboard press/release; `#touch-move` is an accessible movement group with forward/back/left/right buttons; the onboarding is a `role="dialog"` with `aria-modal="true"` and a Tab focus trap; `#wanted` has a localized label.
 - **Initial transfer**: `roadworks.bin` now uses a Paeth predictor (2,191,752 bytes, down from 2,252,877) with backward-compatible parsing. Real Lisbon initial transfer is **5,960,283 bytes (5.68 MB)**, under the 6,000,000-byte (5.72 MB) floor.
 - **`src/assets/map-water.json`**: the 119-area output came from LISB-11's Geofabrik extraction, which missed the Tagus water relation and its member ways. A full Overpass build reproduces the committed **578 areas / 7,892 points** byte-for-byte; `tools/chunks/map-water.mjs` now throws if the largest water body is under 1 km² so a missing Tagus relation cannot silently overwrite the asset.
+
+## 11. Final integration verification (LISB-18)
+
+Verified on `main` at `e7be9aa` (all 14 swarm PRs merged) on a fresh cloud machine with real Lisbon data built locally by `npm run build:lisbon` (exit 0, 18 min 46 s, 2,116 chunks, `public/lisbon` 379.7 MiB, `.cache` 431.5 MiB, 578 map-water areas; tracked `src/assets/map-water.json` unchanged; generated data gitignored and not committed).
+
+| Check                          | Result                                                                                                                                       |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run lint`                 | pass, 0 errors                                                                                                                               |
+| `npm run format:check`         | pass                                                                                                                                         |
+| `npm run build`                | pass (`tsc --noEmit && vite build`)                                                                                                          |
+| `npm test`                     | 139 test files passed, 1017 passed (1017); the cached-DEM test runs once `.cache` exists (1016 passed + 1 skipped before the build)          |
+| `npm run test:e2e`             | 28 passed, 0 failed, 0 skipped (14.0 min)                                                                                                    |
+| `npm run smoke`                | pass, 426 frames / 30 s, zero console/page errors                                                                                            |
+| `npm run smoke -- --lisbon`    | pass, 131 frames / 30 s, zero console/page errors                                                                                            |
+| `npm run smoke -- --bica`      | pass, 220 frames / 30 s, zero console/page errors                                                                                            |
+| `/?world=lisbon` browser check | `data-state=ready`, `data-world=real`, 7 traffic vehicles, zero console/page errors (SwiftShader `KHR_parallel_shader_compile` warning only) |
+
+Published preview: **Lisboa real world preview** — https://5173-cst8kssnd6h4hyy0wjohfghb14e9k5nr.capysandbox.net (open `/?world=lisbon`; expires 2026-12-24T05:16:18Z). Renders in `renders/LISB-18/`: `lisbon-preview.png` (first-run onboarding over Rua Augusta) and `lisbon-preview-world.png` (Rua Augusta, Arco, Rui and Inês, hatchback, weapon HUD, minimap).
+
+Remaining gaps against the goal bar:
+
+- **Hardware GPU 1080p 60 fps benchmark (M5)** cannot be measured on this cloud host (no GPU; SwiftShader only). Software rendering runs real Lisbon at ~10 fps at 1280x720; hardware quality is unchanged by the software budget.
+- **3 unsigned fuel POIs** (`node/11880049916`, `node/1828521236`, `way/1436150694`) have only apartments mapped nearby.
+- **Cacilhas ships waterline shelf**: hulls sit at `y=0.02 m` while the coarse GLO-30/coastline shelf is ~1.0–1.3 m, so lower hulls can read against land in oblique views.
+- **Interior lighting**: Jerónimos, São Jorge and Santa Justa interiors use `MeshBasicMaterial` without dynamic lights; hardware rendering of interiors is unbenchmarked.
+- **M1 road edges**: height-step edge near Avenida Engenheiro Duarte Pacheco (bypass works), 0.06 m seam step at (-391,-2), 23 steep road triangles in tiles -2,-1, 55 ground-above-road samples.
+- **Audio**: siren and music were verified by analyser/unit tests, not auditioned by ear.
+- **Missions**: delivery result card has DOM proof only; the five-mission live driver evidence predates the final merge (final branch verified by unit/smoke/e2e).
+- **`roadworks.bin`** is still 2.19 MB (initial transfer 5.69 MB, under the 6 MB floor).
+- **`chase.spec.ts`** still boots at Rua Augusta; Praça do Comércio now spawns 7 moving vehicles, so that workaround can be revisited.
