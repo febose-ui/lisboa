@@ -1,7 +1,14 @@
-import { BoxGeometry, Group, Mesh } from "three";
+import { BoxGeometry, Group, Mesh, Scene } from "three";
 import { describe, expect, it } from "vitest";
-import type { VehicleHandle } from "../vehicles";
-import { carObstacles, createBeacons, distanceToCar } from "./lisbon-traffic";
+import type { ChunkStreamer, TerrainSampler, Vec3 } from "../contracts";
+import { createTrafficFixture } from "../ai/traffic/fixtures";
+import {
+  createVehicleVisual,
+  vehicleSpec,
+  type VehicleHandle,
+  type VehicleSystemHandle,
+} from "../vehicles";
+import { carObstacles, createBeacons, createLisbonTraffic, distanceToCar } from "./lisbon-traffic";
 
 const car = {
   position: { x: 10, y: 0, z: 0 },
@@ -37,6 +44,73 @@ describe("what other drivers must stop for", () => {
 
   it("needs a single spot for a motorbike", () => {
     expect(carObstacles(vehicle(0.32, 1))).toHaveLength(1);
+  });
+});
+
+describe("parked cars left by the player", () => {
+  function fakeVehicle(id: string, position: Vec3, driverId: string | null): VehicleHandle {
+    const state = {
+      id,
+      type: "hatchback" as const,
+      position: { ...position },
+      heading: 0,
+      speedMps: 0,
+      integrity: 1,
+      velocity: { x: 0, y: 0, z: 0 },
+      driverId,
+    };
+    return {
+      id,
+      type: "hatchback",
+      spec: vehicleSpec("hatchback"),
+      get state() {
+        return state;
+      },
+      setGroundLoaded() {},
+      setInputs() {},
+      step() {},
+    } as unknown as VehicleHandle;
+  }
+
+  it("keeps a character-claimed parked car when forgetting left cars", () => {
+    const scene = new Scene();
+    const handles = new Map<string, VehicleHandle>();
+    const vehicles = {
+      get size() {
+        return handles.size;
+      },
+      values: () => [...handles.values()],
+      spawn() {
+        throw new Error("not used");
+      },
+      get: (id: string) => handles.get(id),
+      despawn: (id: string) => handles.delete(id),
+      step() {},
+      dispose() {},
+    } as unknown as VehicleSystemHandle;
+    const streamer = {
+      loaded: new Map(),
+      update: async () => {},
+      onLoad: () => () => {},
+      onUnload: () => () => {},
+      dispose() {},
+      getHeightAt: () => 0,
+    } as unknown as ChunkStreamer;
+    const terrain = { getHeightAt: () => 0 } as unknown as TerrainSampler;
+    const { clock } = createTrafficFixture("grid", { hour: 12 });
+    const traffic = createLisbonTraffic(scene, streamer, terrain, vehicles, clock);
+    const claimed = fakeVehicle("claimed", { x: 0, y: 0, z: 0 }, "rui");
+    const unclaimed = fakeVehicle("unclaimed", { x: 0, y: 0, z: 0 }, null);
+    handles.set("claimed", claimed);
+    handles.set("unclaimed", unclaimed);
+    const claimedVisual = createVehicleVisual("hatchback");
+    const unclaimedVisual = createVehicleVisual("hatchback");
+    traffic.leave(claimed, claimedVisual);
+    traffic.leave(unclaimed, unclaimedVisual);
+    traffic.step(0.1, { x: 1000, y: 0, z: 1000 });
+    expect(handles.get("claimed")).toBe(claimed);
+    expect(handles.get("unclaimed")).toBeUndefined();
+    claimedVisual.dispose();
   });
 });
 

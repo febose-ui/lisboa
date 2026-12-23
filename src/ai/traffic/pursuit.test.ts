@@ -186,6 +186,31 @@ describe("police pursuit", () => {
     pursuit.dispose();
   });
 
+  it("does not see or arrest a target far above the street", () => {
+    const { run } = chase({ visible: () => true });
+    const [unit] = run(9, still(0, 0), 1).units;
+    expect(unit).toBeDefined();
+    const elevated: PursuitTarget = {
+      position: { x: 0, y: 40, z: 0 },
+      velocity: { x: 0, z: 0 },
+      onFoot: true,
+    };
+    const state = run(20, elevated, 1);
+    expect(state.units).toHaveLength(1);
+    expect(state.sighted).toBe(false);
+    expect(state.arrest).toBe(0);
+  });
+
+  it("eventually removes a stood-down patrol car even while it stays visible", () => {
+    let watched = false;
+    const { run } = chase({ visible: () => watched });
+    const [unit] = run(6, still(120, 120), 1).units;
+    expect(unit).toBeDefined();
+    watched = true;
+    expect(run(3, undefined, 0).units).toHaveLength(1);
+    expect(run(4, undefined, 0).units).toHaveLength(0);
+  });
+
   it("stays empty after dispose even when updates continue", () => {
     const { pursuit, vehicles, run } = chase();
     const [unit] = run(0.1, still(120, 120), 1).units;

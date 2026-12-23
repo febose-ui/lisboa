@@ -302,6 +302,20 @@ describe("driving a tram from the cab", () => {
     expect(car.doorOpen).toBe(true);
   });
 
+  it("treats S as a brake only and opens doors only at a platform", () => {
+    const service = make();
+    const car = service.cars[0]!;
+    car.manual = 1;
+    while (car.distance < 120) service.step(0.1);
+    car.manual = -1;
+    for (let i = 0; i < 200; i++) service.step(0.1);
+    expect(car.speed).toBe(0);
+    expect(car.distance).toBeGreaterThan(110);
+    expect(car.distance).toBeLessThan(200);
+    expect(car.station).toBeUndefined();
+    expect(car.doorOpen).toBe(false);
+  });
+
   it("keeps the safety interlock: the cab cannot run into the player", () => {
     const service = make();
     const car = service.cars[0]! as LineCar;

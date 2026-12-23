@@ -190,6 +190,37 @@ describe("transit boarding, alighting and ferries", () => {
     }
   });
 
+  it("never lets a ferry rider off at a stop whose landing is null", () => {
+    const fresh = new THREE.Scene();
+    const t = createLisbonTransit(fresh, terrain);
+    try {
+      for (const [key, openId] of [
+        ["ferry-barreiro", "barreiro"],
+        ["ferry-trafaria", "trafaria"],
+      ] as const) {
+        const line = t.lines.find((candidate) => candidate.key === key)!;
+        const car = line.vehicles[0]!.car;
+        const offer = t.boardable({ x: car.x, z: car.z });
+        expect(offer?.label).toContain("Ferry");
+        const ride = offer!.board()!;
+        expect(ride.canAlight).toBe(true);
+        const open = line.service.stations.find((station) => station.id === openId)!;
+        car.distance = open.distance;
+        car.direction = 1;
+        car.speed = 0;
+        car.station = open;
+        car.doorOpen = true;
+        t.update(0, { x: car.x, y: 0, z: car.z }, []);
+        const view = t.ride()!;
+        expect(view.nextStop).toBe(open.name);
+        expect(view.canAlight).toBe(false);
+        expect(view.alight()).toBeUndefined();
+      }
+    } finally {
+      t.dispose();
+    }
+  });
+
   it("lets a ferry rider off at the quays only, never at an open-water stop", () => {
     const fresh = new THREE.Scene();
     const t = createLisbonTransit(fresh, terrain);

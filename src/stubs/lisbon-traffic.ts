@@ -568,7 +568,8 @@ export function createLisbonTraffic(
         vehicle.setInputs({ throttle: 0, steering: 0, brake: 1, handbrake: true, horn: false });
         vehicle.step(delta);
         const away = Math.hypot(position.x - focus.x, position.z - focus.z);
-        if ((surplus-- > 0 || away > FORGET_LEFT_M) && !sees?.(position)) {
+        const claimed = vehicle.state.driverId !== null;
+        if (!claimed && (surplus-- > 0 || away > FORGET_LEFT_M) && !sees?.(position)) {
           left.delete(id);
           street.despawn(id);
         }
