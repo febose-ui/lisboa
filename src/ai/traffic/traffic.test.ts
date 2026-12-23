@@ -535,6 +535,43 @@ describe("traffic density and lifecycle", () => {
   });
 });
 
+describe("traffic update scheduling", () => {
+  it("reuses spawn candidates between updates and refreshes them when the focus moves", () => {
+    const fixture = createTrafficFixture("grid", { hour: 18 });
+    let nearestCalls = 0;
+    const graph: RoadGraph = {
+      ...fixture.graph,
+      nearestNode: (point, distance) => {
+        nearestCalls += 1;
+        return fixture.graph.nearestNode(point, distance);
+      },
+    };
+    const system = createTrafficSystem({
+      graph,
+      vehicles: fixture.vehicles,
+      clock: fixture.clock,
+      seed: 5,
+      config: { maxVehicles: 200, spawnsPerUpdate: 1 },
+    });
+    step(system, fixture.clock, 0.05, GRID_FOCUS);
+    const first = nearestCalls;
+    expect(first).toBeGreaterThan(0);
+    step(system, fixture.clock, 0.1, GRID_FOCUS);
+    expect(nearestCalls).toBe(first);
+    step(system, fixture.clock, 0.05, { x: GRID_FOCUS.x + 40, z: GRID_FOCUS.z });
+    expect(nearestCalls).toBeGreaterThan(first);
+  });
+
+  it("rebuilds the state snapshot after each update", () => {
+    const { system, clock } = fixtureSystem("grid", { seed: 9, config: { maxVehicles: 8 } });
+    step(system, clock, 2, GRID_FOCUS);
+    const first = system.state.vehicles;
+    expect(system.state.vehicles).toBe(first);
+    system.update(DT, GRID_FOCUS);
+    expect(system.state.vehicles).not.toBe(first);
+  });
+});
+
 describe("traffic spawn lifecycle", () => {
   it("does not recycle an explicit vehicle under a zero density target", () => {
     const { system, clock } = fixtureSystem("cross", { seed: 2, config: { maxVehicles: 0 } });

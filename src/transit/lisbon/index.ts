@@ -91,6 +91,8 @@ interface Vehicle {
   body?: ReturnType<KinematicHost["addKinematicBox"]>;
   y: number;
   pitch: number;
+  /** Terrain heights cached along the vehicle's last sampled position. */
+  ground?: { x: number; z: number; heading: number; ground: number; front: number; back: number };
 }
 
 interface Line {
@@ -339,68 +341,124 @@ export function createLisbonTransit(
   let railTimer = 0;
   let railMissing = 0;
 
+  /** Track samples every 3 m, indexed by a coarse cell so a rebuild only visits what is near. */
+  const RAIL_STEP_M = 3;
+  const RAIL_CELL_M = 120;
+  interface RailSegment {
+    readonly ax: number;
+    readonly az: number;
+    readonly atx: number;
+    readonly atz: number;
+    readonly bx: number;
+    readonly bz: number;
+    readonly btx: number;
+    readonly btz: number;
+    readonly cx: number;
+    readonly cz: number;
+  }
+  interface RailTrack {
+    readonly offset: number;
+    readonly cells: Map<string, RailSegment[]>;
+  }
+  function railTrack(path: ReturnType<typeof polylinePath>, offset: number): RailTrack {
+    const cells = new Map<string, RailSegment[]>();
+    let a = path.at(0);
+    for (let s = 0; s < path.length; s += RAIL_STEP_M) {
+      const b = path.at(Math.min(path.length, s + RAIL_STEP_M));
+      const segment: RailSegment = {
+        ax: a.x,
+        az: a.z,
+        atx: a.tx,
+        atz: a.tz,
+        bx: b.x,
+        bz: b.z,
+        btx: b.tx,
+        btz: b.tz,
+        cx: (a.x + b.x) / 2,
+        cz: (a.z + b.z) / 2,
+      };
+      const key = `${Math.floor(segment.cx / RAIL_CELL_M)},${Math.floor(segment.cz / RAIL_CELL_M)}`;
+      const bucket = cells.get(key);
+      if (bucket) bucket.push(segment);
+      else cells.set(key, [segment]);
+      a = b;
+    }
+    return { offset, cells };
+  }
+  let railTracks: RailTrack[] | undefined;
+
   function buildRails(focus: Vec2) {
+    railTracks ??= [
+      railTrack(tramPath, 0),
+      railTrack(gloriaPath, 1.15),
+      railTrack(gloriaPath, -1.15),
+    ];
     const positions: number[] = [];
     let missing = 0;
     const radius = 420;
-    const tracks: { path: ReturnType<typeof polylinePath>; offset: number }[] = [
-      { path: tramPath, offset: 0 },
-      { path: gloriaPath, offset: 1.15 },
-      { path: gloriaPath, offset: -1.15 },
-    ];
-    for (const { path, offset } of tracks) {
-      const stepM = 3;
-      for (let s = 0; s < path.length; s += stepM) {
-        const a = path.at(s);
-        if (Math.abs(a.x - focus.x) > radius || Math.abs(a.z - focus.z) > radius) continue;
-        const b = path.at(Math.min(path.length, s + stepM));
-        for (const gauge of [-0.45, 0.45]) {
-          const o = offset + gauge;
-          const ax = a.x - a.tz * o;
-          const az = a.z + a.tx * o;
-          const bx = b.x - b.tz * o;
-          const bz = b.z + b.tx * o;
-          const ay = terrain.getHeightAt(ax, az);
-          const by = terrain.getHeightAt(bx, bz);
-          if (ay === undefined || by === undefined) {
-            missing++;
-            continue;
+    const minCellX = Math.floor((focus.x - radius) / RAIL_CELL_M);
+    const maxCellX = Math.floor((focus.x + radius) / RAIL_CELL_M);
+    const minCellZ = Math.floor((focus.z - radius) / RAIL_CELL_M);
+    const maxCellZ = Math.floor((focus.z + radius) / RAIL_CELL_M);
+    for (const track of railTracks) {
+      for (let cellX = minCellX; cellX <= maxCellX; cellX += 1) {
+        for (let cellZ = minCellZ; cellZ <= maxCellZ; cellZ += 1) {
+          const bucket = track.cells.get(`${cellX},${cellZ}`);
+          if (!bucket) continue;
+          for (const segment of bucket) {
+            if (
+              Math.abs(segment.cx - focus.x) > radius + RAIL_CELL_M / 2 ||
+              Math.abs(segment.cz - focus.z) > radius + RAIL_CELL_M / 2
+            )
+              continue;
+            for (const gauge of [-0.45, 0.45]) {
+              const o = track.offset + gauge;
+              const ax = segment.ax - segment.atz * o;
+              const az = segment.az + segment.atx * o;
+              const bx = segment.bx - segment.btz * o;
+              const bz = segment.bz + segment.btx * o;
+              const ay = terrain.getHeightAt(ax, az);
+              const by = terrain.getHeightAt(bx, bz);
+              if (ay === undefined || by === undefined) {
+                missing++;
+                continue;
+              }
+              const w = 0.05;
+              const nx = -segment.atz * w;
+              const nz = segment.atx * w;
+              const lift = 0.1;
+              positions.push(
+                ax - nx,
+                ay + lift,
+                az - nz,
+                bx - nx,
+                by + lift,
+                bz - nz,
+                bx + nx,
+                by + lift,
+                bz + nz,
+                ax - nx,
+                ay + lift,
+                az - nz,
+                bx + nx,
+                by + lift,
+                bz + nz,
+                ax + nx,
+                ay + lift,
+                az + nz,
+              );
+            }
           }
-          const w = 0.05;
-          const nx = -a.tz * w;
-          const nz = a.tx * w;
-          const lift = 0.1;
-          positions.push(
-            ax - nx,
-            ay + lift,
-            az - nz,
-            bx - nx,
-            by + lift,
-            bz - nz,
-            bx + nx,
-            by + lift,
-            bz + nz,
-            ax - nx,
-            ay + lift,
-            az - nz,
-            bx + nx,
-            by + lift,
-            bz + nz,
-            ax + nx,
-            ay + lift,
-            az + nz,
-          );
         }
       }
     }
     // Two-sided strips: wind each quad both ways so it faces up regardless.
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-    geometry.computeVertexNormals();
-    const normals = geometry.getAttribute("normal");
-    for (let i = 0; i < normals.count; i++) {
-      if (normals.getY(i) < 0) normals.setXYZ(i, 0, 1, 0);
-    }
+    // Rails lie flat; skip computeVertexNormals over every vertex.
+    const normals = new Float32Array(positions.length);
+    for (let i = 1; i < normals.length; i += 3) normals[i] = 1;
+    geometry.setAttribute("normal", new THREE.BufferAttribute(normals, 3));
     rails.geometry.dispose();
     rails.geometry = geometry;
     railFocus = focus;
@@ -409,6 +467,13 @@ export function createLisbonTransit(
   materials.rail.side = THREE.DoubleSide;
 
   // ---- Per-frame -----------------------------------------------------------
+  const obstacleList: { x: number; z: number }[] = [];
+  const trafficObstacleList: {
+    position: { x: number; y: number; z: number };
+    radiusM: number;
+    transit: true;
+  }[] = [];
+  let lastFocus: Vec2 | undefined;
   let ride: { line: Line; vehicle: Vehicle } | undefined;
   const bellListeners: ((position: Vec3) => void)[] = [];
   const bells = new Map<LineCar, number>();
@@ -421,19 +486,37 @@ export function createLisbonTransit(
       vehicle.y = WATER_Y + Math.sin(performance.now() / 1300 + car.distance * 0.01) * 0.12;
       vehicle.pitch = 0;
     } else {
-      const ground = terrain.getHeightAt(car.x, car.z);
-      if (ground === undefined) {
-        group.visible = false;
-        vehicle.body?.remove();
-        vehicle.body = undefined;
-        return;
+      const cached = vehicle.ground;
+      let sample =
+        cached &&
+        Math.abs(car.x - cached.x) <= 0.3 &&
+        Math.abs(car.z - cached.z) <= 0.3 &&
+        Math.abs(car.heading - cached.heading) <= 0.03
+          ? cached
+          : undefined;
+      if (!sample) {
+        const ground = terrain.getHeightAt(car.x, car.z);
+        if (ground === undefined) {
+          vehicle.ground = undefined;
+          group.visible = false;
+          vehicle.body?.remove();
+          vehicle.body = undefined;
+          return;
+        }
+        const fx = -Math.sin(car.heading) * line.halfLength * 0.8;
+        const fz = -Math.cos(car.heading) * line.halfLength * 0.8;
+        sample = {
+          x: car.x,
+          z: car.z,
+          heading: car.heading,
+          ground,
+          front: terrain.getHeightAt(car.x + fx, car.z + fz) ?? ground,
+          back: terrain.getHeightAt(car.x - fx, car.z - fz) ?? ground,
+        };
+        vehicle.ground = sample;
       }
-      const fx = -Math.sin(car.heading) * line.halfLength * 0.8;
-      const fz = -Math.cos(car.heading) * line.halfLength * 0.8;
-      const front = terrain.getHeightAt(car.x + fx, car.z + fz) ?? ground;
-      const back = terrain.getHeightAt(car.x - fx, car.z - fz) ?? ground;
-      vehicle.y = ground + 0.02;
-      vehicle.pitch = Math.atan2(front - back, line.halfLength * 1.6);
+      vehicle.y = sample.ground + 0.02;
+      vehicle.pitch = Math.atan2(sample.front - sample.back, line.halfLength * 1.6);
     }
     group.visible = near < drawDistance;
     group.position.set(car.x, vehicle.y, car.z);
@@ -478,6 +561,7 @@ export function createLisbonTransit(
       materials.lights.emissiveIntensity = 0.15 + lamps * 2.2;
       sculptedTram?.setLamps(lamps);
       sculptedFerry?.setLamps(lamps);
+      lastFocus = { x: focus.x, z: focus.z };
       for (const line of linesList) {
         if (line.kind === "ferry") line.service.step(seconds);
         else line.service.step(seconds, obstacles, traffic);
@@ -534,26 +618,54 @@ export function createLisbonTransit(
     },
     /** Positions occupied by transit vehicles, for traffic and crowds to avoid. */
     obstacles(): Vec2[] {
-      const out: Vec2[] = [];
-      for (const line of linesList)
-        if (line.kind !== "ferry")
-          for (const v of line.vehicles) out.push({ x: v.car.x, z: v.car.z });
-      return out;
+      let count = 0;
+      for (const line of linesList) {
+        if (line.kind === "ferry") continue;
+        for (const v of line.vehicles) {
+          if (lastFocus && Math.hypot(v.car.x - lastFocus.x, v.car.z - lastFocus.z) > 260) continue;
+          const slot = (obstacleList[count] ??= { x: 0, z: 0 });
+          slot.x = v.car.x;
+          slot.z = v.car.z;
+          count += 1;
+        }
+      }
+      obstacleList.length = count;
+      return obstacleList as Vec2[];
     },
     /**
      * Trams and funicular cars as road obstacles for AI traffic to give way to,
      * covered from end to end with discs along their body.
      */
     trafficObstacles(): TransitTrafficObstacle[] {
-      const out: TransitTrafficObstacle[] = [];
+      let count = 0;
+      const write = (car: LineCar, y: number, halfLength: number, halfWidth: number) => {
+        const radiusM = halfWidth + 0.3;
+        const reach = Math.max(0, halfLength - 0.9);
+        const offsets = reach > 0.5 ? [-reach, 0, reach] : [0];
+        const sin = Math.sin(car.heading);
+        const cos = Math.cos(car.heading);
+        for (const along of offsets) {
+          const slot = (trafficObstacleList[count] ??= {
+            position: { x: 0, y: 0, z: 0 },
+            radiusM,
+            transit: true,
+          });
+          slot.position.x = car.x - sin * along;
+          slot.position.y = y;
+          slot.position.z = car.z - cos * along;
+          slot.radiusM = radiusM;
+          count += 1;
+        }
+      };
       for (const line of linesList) {
         if (line.kind === "ferry") continue;
-        for (const { car, y } of line.vehicles)
-          out.push(
-            ...transitObstacleDiscs(car.x, car.z, y, car.heading, line.halfLength, line.halfWidth),
-          );
+        for (const { car, y } of line.vehicles) {
+          if (lastFocus && Math.hypot(car.x - lastFocus.x, car.z - lastFocus.z) > 260) continue;
+          write(car, y, line.halfLength, line.halfWidth);
+        }
       }
-      return out;
+      trafficObstacleList.length = count;
+      return trafficObstacleList as TransitTrafficObstacle[];
     },
     dispose() {
       for (const line of linesList) for (const v of line.vehicles) v.body?.remove();

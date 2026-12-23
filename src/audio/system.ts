@@ -55,6 +55,10 @@ const DEFAULT_CLOCK: ClockState = {
 
 const DEFAULT_ORIGIN: Vec3 = { x: 0, y: 0, z: 0 };
 
+/** Slow beds and the radio schedule are refreshed at this rate, not every frame. */
+export const AMBIENCE_INTERVAL_SECONDS = 0.1;
+export const RADIO_INTERVAL_SECONDS = 0.1;
+
 /** District at a listener position, from the same weights as facades and HUD. */
 export function listenerDistrict(position: Vec3): string {
   return districtAt({ x: position.x, z: position.z }).id;
@@ -90,6 +94,8 @@ export class AudioSystem {
   private disposed = false;
   private siren: Siren | null = null;
   private sirenLevel = 0;
+  private ambienceAt = Number.NEGATIVE_INFINITY;
+  private radioAt = Number.NEGATIVE_INFINITY;
 
   constructor(options: AudioSystemOptions) {
     this.events = options.events;
@@ -384,16 +390,22 @@ export class AudioSystem {
     graph.engine.setPosition(vehicle?.position ?? position);
     graph.engine.update(now, this.telemetry);
 
-    graph.ambience.update(now, {
-      timeOfDay: this.clockState.timeOfDay,
-      weather: this.clockState.weather,
-      inVehicle: this.inVehicle,
-      listener: position,
-      district: listenerDistrict(position),
-      speedMps: this.inVehicle ? Math.abs(speedMps) : 0,
-    });
+    if (now - this.ambienceAt >= AMBIENCE_INTERVAL_SECONDS || now < this.ambienceAt) {
+      this.ambienceAt = now;
+      graph.ambience.update(now, {
+        timeOfDay: this.clockState.timeOfDay,
+        weather: this.clockState.weather,
+        inVehicle: this.inVehicle,
+        listener: position,
+        district: listenerDistrict(position),
+        speedMps: this.inVehicle ? Math.abs(speedMps) : 0,
+      });
+    }
 
-    graph.deck.update(now);
+    if (now - this.radioAt >= RADIO_INTERVAL_SECONDS || now < this.radioAt) {
+      this.radioAt = now;
+      graph.deck.update(now);
+    }
   }
 
   async dispose(): Promise<void> {

@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { EventBus, GameEvents, Vec3, VehicleState } from "../contracts";
-import { createAudioSystem, listenerDistrict } from "./system";
+import {
+  AMBIENCE_INTERVAL_SECONDS,
+  RADIO_INTERVAL_SECONDS,
+  createAudioSystem,
+  listenerDistrict,
+} from "./system";
 import { FakeAudioContext } from "./test-helpers";
 import { RADIO_STATION_FACTORIES } from "./radio";
 
@@ -100,5 +105,34 @@ describe("AudioSystem event wiring", () => {
     await audio.dispose();
     expect(audio.state).toBe("disposed");
     expect(audio.radio).toBeNull();
+  });
+
+  it("throttles the ambience bed and radio schedule to their refresh intervals", async () => {
+    const bus = createBus();
+    const fake = new FakeAudioContext();
+    const audio = createAudioSystem({
+      events: bus,
+      gestureTarget: null,
+      autoUnlock: false,
+      contextFactory: () => fake as unknown as AudioContext,
+    });
+    await audio.unlock();
+    const targets = () => fake.gains.reduce((total, gain) => total + gain.gain.targets.length, 0);
+    audio.update(1 / 60);
+    const afterFirst = targets();
+    expect(afterFirst).toBeGreaterThan(0);
+
+    // A second frame inside the interval only refreshes the engine.
+    fake.currentTime = AMBIENCE_INTERVAL_SECONDS / 2;
+    audio.update(1 / 60);
+    const afterSecond = targets();
+    expect(afterSecond - afterFirst).toBeLessThan(afterFirst);
+
+    // Once the interval has passed the bed is refreshed again.
+    fake.currentTime = AMBIENCE_INTERVAL_SECONDS + 0.01;
+    audio.update(1 / 60);
+    expect(targets() - afterSecond).toBeGreaterThan(afterSecond - afterFirst);
+    expect(RADIO_INTERVAL_SECONDS).toBeGreaterThan(0);
+    await audio.dispose();
   });
 });

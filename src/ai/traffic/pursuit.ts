@@ -106,7 +106,12 @@ const clamp = (value: number, low: number, high: number) => Math.min(high, Math.
 
 /** Nearest point on a street, how far along it lies and how far away it is. */
 function project(points: readonly Vec2[], { x, z }: Vec2) {
-  let best = { away: Infinity, along: 0, point: points[0] as Vec2, segment: 0 };
+  const first = points[0] as Vec2;
+  let bestAway = Infinity;
+  let bestAlong = 0;
+  let bestX = first.x;
+  let bestZ = first.z;
+  let bestSegment = 0;
   let start = 0;
   for (let index = 1; index < points.length; index += 1) {
     const a = points[index - 1]!;
@@ -115,12 +120,25 @@ function project(points: readonly Vec2[], { x, z }: Vec2) {
     const dz = b.z - a.z;
     const length = Math.hypot(dx, dz);
     const t = length ? clamp(((x - a.x) * dx + (z - a.z) * dz) / length ** 2, 0, 1) : 0;
-    const point = { x: a.x + dx * t, z: a.z + dz * t };
-    const away = Math.hypot(point.x - x, point.z - z);
-    if (away < best.away) best = { away, along: start + t * length, point, segment: index };
+    const px = a.x + dx * t;
+    const pz = a.z + dz * t;
+    const away = Math.hypot(px - x, pz - z);
+    if (away < bestAway) {
+      bestAway = away;
+      bestAlong = start + t * length;
+      bestX = px;
+      bestZ = pz;
+      bestSegment = index;
+    }
     start += length;
   }
-  return { ...best, length: start };
+  return {
+    away: bestAway,
+    along: bestAlong,
+    point: { x: bestX, z: bestZ },
+    segment: bestSegment,
+    length: start,
+  };
 }
 
 function nearestEdge(edges: readonly RoadEdge[], at: Vec2) {
@@ -232,6 +250,16 @@ function routeFrom(field: Field, from: Vec2): Vec2[] {
 
 /** Walks a path from its start. */
 function pointAlong(path: readonly Vec2[], metres: number): Vec2 {
+  const out = { x: 0, z: 0 };
+  pointAlongInto(path, metres, out);
+  return out;
+}
+
+function pointAlongInto(
+  path: readonly Vec2[],
+  metres: number,
+  out: { x: number; z: number },
+): { x: number; z: number } {
   let left = metres;
   for (let index = 1; index < path.length; index += 1) {
     const a = path[index - 1]!;
@@ -239,11 +267,18 @@ function pointAlong(path: readonly Vec2[], metres: number): Vec2 {
     const length = distance(a, b);
     if (length >= left && length > 1e-6) {
       const t = left / length;
-      return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
+      out.x = a.x + (b.x - a.x) * t;
+      out.z = a.z + (b.z - a.z) * t;
+      return out;
     }
     left -= length;
   }
-  return path[path.length - 1]!;
+  const last = path[path.length - 1];
+  if (last) {
+    out.x = last.x;
+    out.z = last.z;
+  }
+  return out;
 }
 
 export function createPursuit(options: PursuitOptions): PursuitSystem {
@@ -254,6 +289,12 @@ export function createPursuit(options: PursuitOptions): PursuitSystem {
   let counter = 0;
   let field: Field | undefined;
   let fieldSeconds = 0;
+  const aimScratch = { x: 0, z: 0 };
+  const aScratch = { x: 0, z: 0 };
+  const bScratch = { x: 0, z: 0 };
+  const aroundPool: { position: Vec3; radiusM: number }[] = [];
+  let aroundCount = 0;
+  let stateCache: PursuitState | undefined;
   let spawnSeconds = 0;
   let waited = 0;
   let arrest = 0;
@@ -264,7 +305,9 @@ export function createPursuit(options: PursuitOptions): PursuitSystem {
     (options.clearLine?.({ ...from, y: from.y + 1.3 }, { ...to, y: to.y + 1.1 }) ?? true);
 
   function remove(id: string) {
-    if (units.delete(id)) vehicles.despawn(id);
+    if (!units.delete(id)) return;
+    stateCache = undefined;
+    vehicles.despawn(id);
   }
 
   function trySpawn(target: PursuitTarget, obstacles: readonly TrafficObstacle[]): boolean {
@@ -349,14 +392,19 @@ export function createPursuit(options: PursuitOptions): PursuitSystem {
     // Drop the part of the path that is already behind.
     if (unit.path.length > 1) {
       const { segment, point } = project(unit.path, position);
-      unit.path = [point, ...unit.path.slice(segment)];
+      if (segment > 1) {
+        for (let index = segment; index < unit.path.length; index += 1)
+          unit.path[index - segment + 1] = unit.path[index]!;
+      }
+      unit.path[0] = point;
+      unit.path.length = unit.path.length - segment + 1;
     }
 
     let desired = 19 + 1.8 * strength;
     let turnBefore: number | undefined;
     for (let ahead = 0; ahead <= 48 && unit.path.length > 1; ahead += 6) {
-      const a = pointAlong(unit.path, ahead);
-      const b = pointAlong(unit.path, ahead + 6);
+      const a = pointAlongInto(unit.path, ahead, aScratch);
+      const b = pointAlongInto(unit.path, ahead + 6, bScratch);
       if (distance(a, b) < 0.5) break;
       const bearing = Math.atan2(-(b.x - a.x), -(b.z - a.z));
       const turn = Math.abs(wrapAngle(bearing - (turnBefore ?? heading)));
@@ -380,29 +428,36 @@ export function createPursuit(options: PursuitOptions): PursuitSystem {
       desired = Math.min(desired, stopSpeedMps(left - 1, BRAKING) + pace * 0.8);
     }
 
-    const aim = pointAlong(unit.path, clamp(4 + speed * 0.55, 4, 15));
+    const aim = pointAlongInto(unit.path, clamp(4 + speed * 0.55, 4, 15), aimScratch);
     let bearing = Math.atan2(-(aim.x - position.x), -(aim.z - position.z));
-    const others = [...units.values()]
-      .filter((other) => other !== unit)
-      .map((other) => ({ position: other.vehicle.state.position, radiusM: 1.3 }));
-    const around = [...obstacles, ...others].filter(
-      ({ position: spot }) =>
-        Math.abs(spot.y - position.y) < 3.5 &&
-        distance(spot, position) > 0.1 &&
-        distance(spot, target.position) > 2,
-    );
+    aroundCount = 0;
+    const consider = (spot: Vec3, radiusM: number) => {
+      if (Math.abs(spot.y - position.y) >= 3.5) return;
+      if (distance(spot, position) <= 0.1) return;
+      if (distance(spot, target.position) <= 2) return;
+      const slot = (aroundPool[aroundCount] ??= { position: spot, radiusM });
+      slot.position = spot;
+      slot.radiusM = radiusM;
+      aroundCount += 1;
+    };
+    for (const obstacle of obstacles) consider(obstacle.position, obstacle.radiusM);
+    for (const other of units.values()) {
+      if (other !== unit) consider(other.vehicle.state.position, 1.3);
+    }
     const reach = Math.min(7 + speed * 1.1, Math.max(0, away - 3));
     /** Metres that are free of cars and people in a direction. */
     const free = (direction: number) => {
       const sin = Math.sin(direction);
       const cos = Math.cos(direction);
       let room = reach;
-      for (const { position: spot, radiusM } of around) {
+      for (let index = 0; index < aroundCount; index += 1) {
+        const slot = aroundPool[index]!;
+        const spot = slot.position;
         const dx = spot.x - position.x;
         const dz = spot.z - position.z;
         const ahead = -sin * dx - cos * dz;
         const aside = Math.abs(cos * dx - sin * dz);
-        if (ahead > 0.5 && aside < radiusM + CAR_HALF_WIDTH_M) room = Math.min(room, ahead);
+        if (ahead > 0.5 && aside < slot.radiusM + CAR_HALF_WIDTH_M) room = Math.min(room, ahead);
       }
       return room;
     };
@@ -467,17 +522,20 @@ export function createPursuit(options: PursuitOptions): PursuitSystem {
   }
 
   function snapshot(): PursuitState {
-    return {
-      units: [...units.values()].map(({ id, vehicle, sees: inView }) => ({
+    if (stateCache) return stateCache;
+    const list: PursuitState["units"][number][] = [];
+    for (const { id, vehicle, sees: inView } of units.values()) {
+      const state = vehicle.state;
+      list.push({
         id,
-        position: vehicle.state.position,
-        heading: vehicle.state.heading,
-        speedMps: vehicle.state.speedMps,
+        position: state.position,
+        heading: state.heading,
+        speedMps: state.speedMps,
         sees: inView,
-      })),
-      sighted,
-      arrest,
-    };
+      });
+    }
+    stateCache = { units: list, sighted, arrest };
+    return stateCache;
   }
 
   return {
@@ -487,6 +545,7 @@ export function createPursuit(options: PursuitOptions): PursuitSystem {
     owns: (id) => units.has(id),
     update(deltaSeconds, target, wanted, obstacles = []) {
       if (!(deltaSeconds > 0)) return snapshot();
+      stateCache = undefined;
       const delta = Math.min(deltaSeconds, 0.25);
       if (!target || wanted <= 0) {
         // Stood down: pull up, then leave once nobody is looking.
@@ -542,7 +601,11 @@ export function createPursuit(options: PursuitOptions): PursuitSystem {
       arrest = clamp(arrest + (held ? delta / ARREST_SECONDS : -delta / 1.5), 0, 1);
       return snapshot();
     },
-    release: (id) => units.delete(id),
+    release: (id) => {
+      if (!units.delete(id)) return false;
+      stateCache = undefined;
+      return true;
+    },
     dispose() {
       for (const id of [...units.keys()]) remove(id);
     },

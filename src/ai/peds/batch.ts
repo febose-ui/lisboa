@@ -243,6 +243,8 @@ export function createPedestrianBatch(
       : (geometry.getAttribute("position")?.count ?? 0) / 3;
   const helper = new Object3D();
   const color = new Color();
+  const slotColor = new Int32Array(capacity).fill(-1);
+  let colorDirty = false;
   let instances = 0;
   let visible = true;
 
@@ -292,10 +294,15 @@ export function createPedestrianBatch(
         helper.scale.set(scale * (0.86 + (seed % 13) * 0.023), scale, scale);
         helper.updateMatrix();
         mesh.setMatrixAt(used, helper.matrix);
-        const tint = palette[seed % palette.length] ?? palette[0];
-        if (tint) {
-          color.copy(tint);
-          mesh.setColorAt(used, color);
+        const tintIndex = seed % palette.length;
+        if (slotColor[used] !== tintIndex) {
+          slotColor[used] = tintIndex;
+          const tint = palette[tintIndex] ?? palette[0];
+          if (tint) {
+            color.copy(tint);
+            mesh.setColorAt(used, color);
+            colorDirty = true;
+          }
         }
         used += 1;
       }
@@ -304,7 +311,10 @@ export function createPedestrianBatch(
       instances = used;
       gait.needsUpdate = true;
       mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      if (colorDirty && mesh.instanceColor) {
+        mesh.instanceColor.needsUpdate = true;
+        colorDirty = false;
+      }
       return metrics();
     },
     metrics,

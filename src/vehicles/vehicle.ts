@@ -136,7 +136,44 @@ export interface VehicleInternals {
 /** Shoulder room someone needs to stand beside the car. */
 const PERSON_RADIUS = 0.36;
 
-const NEUTRAL_INPUTS: VehicleInputs = {
+interface MutableVec3 {
+  x: number;
+  y: number;
+  z: number;
+}
+
+interface MutableWheelPose {
+  index: number;
+  spec: VehicleWheelSpec;
+  contact: boolean;
+  contactColliderHandle: number | undefined;
+  suspensionLength: number;
+  steering: number;
+  rotation: number;
+  contactPoint: MutableVec3 | null;
+  contactNormal: MutableVec3 | null;
+}
+
+interface MutablePose {
+  position: MutableVec3;
+  groundPosition: MutableVec3;
+  rotation: { x: number; y: number; z: number; w: number };
+  forward: MutableVec3;
+  up: MutableVec3;
+  right: MutableVec3;
+  speedMps: number;
+  wheels: MutableWheelPose[];
+}
+
+interface MutableInputs {
+  throttle: number;
+  steering: number;
+  brake: number;
+  handbrake: boolean;
+  horn: boolean;
+}
+
+const NEUTRAL_INPUTS: MutableInputs = {
   throttle: 0,
   steering: 0,
   brake: 0,
@@ -146,16 +183,6 @@ const NEUTRAL_INPUTS: VehicleInputs = {
 
 function finite(value: number, fallback = 0): number {
   return Number.isFinite(value) ? value : fallback;
-}
-
-function normalizeInputs(inputs: VehicleInputs): VehicleInputs {
-  return {
-    throttle: clamp(finite(inputs.throttle), -1, 1),
-    steering: clamp(finite(inputs.steering), -1, 1),
-    brake: clamp01(finite(inputs.brake)),
-    handbrake: Boolean(inputs.handbrake),
-    horn: Boolean(inputs.horn),
-  };
 }
 
 function cloneVec3(vector: { x: number; y: number; z: number }): Vec3 {
@@ -173,7 +200,7 @@ export class RapierVehicle implements VehicleHandle {
   private readonly onHorn?: (vehicle: VehicleHandle) => void;
   private readonly stateEventInterval: number;
 
-  private inputs: VehicleInputs = NEUTRAL_INPUTS;
+  private readonly inputs: MutableInputs = { ...NEUTRAL_INPUTS };
   private brakingFlag = false;
   private driverId: string | null = null;
   private integrity = 1;
@@ -189,7 +216,8 @@ export class RapierVehicle implements VehicleHandle {
   private gripScale = 1;
   private longitudinalAccel = 0;
   private previousSpeed = 0;
-  private previousVelocity: Vec3 | null = null;
+  private readonly previousVelocity: MutableVec3 = { x: 0, y: 0, z: 0 };
+  private hasPreviousVelocity = false;
   private slip = 0;
   private time = 0;
   private impacts = 0;
@@ -197,6 +225,27 @@ export class RapierVehicle implements VehicleHandle {
   private dentList: VehicleDent[] = [];
   private cachedState: VehicleState | null = null;
   private cachedPose: VehiclePose | null = null;
+  private readonly poseValue: MutablePose = {
+    position: { x: 0, y: 0, z: 0 },
+    groundPosition: { x: 0, y: 0, z: 0 },
+    rotation: { x: 0, y: 0, z: 0, w: 1 },
+    forward: { x: 0, y: 0, z: -1 },
+    up: { x: 0, y: 1, z: 0 },
+    right: { x: 1, y: 0, z: 0 },
+    speedMps: 0,
+    wheels: [],
+  };
+  private readonly poseWheels: MutableWheelPose[] = [];
+  private readonly poseContactPoints: MutableVec3[] = [];
+  private readonly poseContactNormals: MutableVec3[] = [];
+  private readonly driveShares: Float64Array;
+  private readonly brakeShares: Float64Array;
+  private readonly rearBrakeShares: Float64Array;
+  private readonly lastSlip: Float64Array;
+  private readonly lastSide: Float64Array;
+  private readonly lastEngine: Float64Array;
+  private readonly lastBrake: Float64Array;
+  private readonly lastSteer: Float64Array;
 
   constructor(spawn: VehicleSpawn, spec: VehicleSpec, internals: VehicleInternals) {
     this.spawnId = spawn.id;
@@ -245,6 +294,26 @@ export class RapierVehicle implements VehicleHandle {
         wheel.radius,
       );
     }
+    const wheelCount = spec.wheels.length;
+    this.driveShares = new Float64Array(wheelCount);
+    this.brakeShares = new Float64Array(wheelCount);
+    this.rearBrakeShares = new Float64Array(wheelCount);
+    const driveTotal = drivenWheelTotal(spec);
+    const brakeTotal = brakedWheelTotal(spec);
+    let rearBrakeTotal = 0;
+    for (const wheel of spec.wheels) if (wheel.z > 0) rearBrakeTotal += wheel.brake;
+    for (let index = 0; index < wheelCount; index++) {
+      const wheel = spec.wheels[index]!;
+      this.driveShares[index] = driveTotal > 0 ? wheel.drive / driveTotal : 0;
+      this.brakeShares[index] = brakeTotal > 0 ? wheel.brake / brakeTotal : 0;
+      this.rearBrakeShares[index] =
+        wheel.z > 0 && rearBrakeTotal > 0 ? wheel.brake / rearBrakeTotal : 0;
+    }
+    this.lastSlip = new Float64Array(wheelCount).fill(Number.NaN);
+    this.lastSide = new Float64Array(wheelCount).fill(Number.NaN);
+    this.lastEngine = new Float64Array(wheelCount).fill(Number.NaN);
+    this.lastBrake = new Float64Array(wheelCount).fill(Number.NaN);
+    this.lastSteer = new Float64Array(wheelCount).fill(Number.NaN);
     for (let index = 0; index < spec.wheels.length; index++) {
       this.controller.setWheelSuspensionStiffness(index, spec.suspension.stiffness);
       this.controller.setWheelSuspensionCompression(index, spec.suspension.compression);
@@ -301,40 +370,64 @@ export class RapierVehicle implements VehicleHandle {
     const forward = forwardFromRotation(rotation);
     const up = upFromRotation(rotation);
     const right = rightFromRotation(rotation);
-    const center = cloneVec3(translation);
-    const groundPosition = {
-      x: center.x - up.x * this.spec.rideHeight,
-      y: center.y - up.y * this.spec.rideHeight,
-      z: center.z - up.z * this.spec.rideHeight,
-    };
-    const wheels: WheelPose[] = [];
+    const pose = this.poseValue;
+    pose.position.x = translation.x;
+    pose.position.y = translation.y;
+    pose.position.z = translation.z;
+    pose.groundPosition.x = translation.x - up.x * this.spec.rideHeight;
+    pose.groundPosition.y = translation.y - up.y * this.spec.rideHeight;
+    pose.groundPosition.z = translation.z - up.z * this.spec.rideHeight;
+    pose.rotation.x = rotation.x;
+    pose.rotation.y = rotation.y;
+    pose.rotation.z = rotation.z;
+    pose.rotation.w = rotation.w;
+    pose.forward.x = forward.x;
+    pose.forward.y = forward.y;
+    pose.forward.z = forward.z;
+    pose.up.x = up.x;
+    pose.up.y = up.y;
+    pose.up.z = up.z;
+    pose.right.x = right.x;
+    pose.right.y = right.y;
+    pose.right.z = right.z;
+    pose.speedMps = dot(this.body.linvel(), forward);
+    const wheels = pose.wheels;
     for (let index = 0; index < this.spec.wheels.length; index++) {
       const wheelSpec = this.spec.wheels[index]!;
-      const contactPoint = this.controller.wheelContactPoint(index);
-      const contactNormal = this.controller.wheelContactNormal(index);
-      wheels.push({
-        index,
-        spec: wheelSpec,
-        contact: this.controller.wheelIsInContact(index),
-        contactColliderHandle: this.controller.wheelGroundObject?.(index)?.handle,
-        suspensionLength:
-          this.controller.wheelSuspensionLength(index) ?? this.spec.suspension.restLength,
-        steering: this.controller.wheelSteering(index) ?? 0,
-        rotation: this.controller.wheelRotation(index) ?? 0,
-        contactPoint: contactPoint ? cloneVec3(contactPoint) : null,
-        contactNormal: contactNormal ? cloneVec3(contactNormal) : null,
-      });
+      let wheel = this.poseWheels[index];
+      if (!wheel) {
+        wheel = {
+          index,
+          spec: wheelSpec,
+          contact: false,
+          contactColliderHandle: undefined,
+          suspensionLength: 0,
+          steering: 0,
+          rotation: 0,
+          contactPoint: null,
+          contactNormal: null,
+        };
+        this.poseWheels[index] = wheel;
+      }
+      const contact = this.controller.wheelIsInContact(index);
+      const pointTarget = (this.poseContactPoints[index] ??= { x: 0, y: 0, z: 0 });
+      const normalTarget = (this.poseContactNormals[index] ??= { x: 0, y: 1, z: 0 });
+      const point = contact ? this.controller.wheelContactPoint(index, pointTarget) : null;
+      const normal = contact ? this.controller.wheelContactNormal(index, normalTarget) : null;
+      wheel.contact = contact;
+      wheel.contactColliderHandle = contact
+        ? this.controller.wheelGroundObject?.(index)?.handle
+        : undefined;
+      wheel.suspensionLength =
+        this.controller.wheelSuspensionLength(index) ?? this.spec.suspension.restLength;
+      wheel.steering = this.controller.wheelSteering(index) ?? 0;
+      wheel.rotation = this.controller.wheelRotation(index) ?? 0;
+      wheel.contactPoint = point ? pointTarget : null;
+      wheel.contactNormal = normal ? normalTarget : null;
+      wheels[index] = wheel;
     }
-    this.cachedPose = {
-      position: center,
-      groundPosition,
-      rotation: { x: rotation.x, y: rotation.y, z: rotation.z, w: rotation.w },
-      forward,
-      up,
-      right,
-      speedMps: dot(this.body.linvel(), forward),
-      wheels,
-    };
+    wheels.length = this.spec.wheels.length;
+    this.cachedPose = pose as unknown as VehiclePose;
     return this.cachedPose;
   }
 
@@ -366,7 +459,11 @@ export class RapierVehicle implements VehicleHandle {
   exit(actorId: string): Vec3 | undefined {
     if (this.disposedFlag || this.driverId !== actorId) return undefined;
     this.driverId = null;
-    this.inputs = NEUTRAL_INPUTS;
+    this.inputs.throttle = 0;
+    this.inputs.steering = 0;
+    this.inputs.brake = 0;
+    this.inputs.handbrake = false;
+    this.inputs.horn = false;
     this.brakingFlag = false;
     this.events.emit("vehicle:exit", { actorId, vehicleId: this.spawnId });
     this.emitState();
@@ -374,9 +471,12 @@ export class RapierVehicle implements VehicleHandle {
   }
 
   setInputs(inputs: VehicleInputs): void {
-    const next = normalizeInputs(inputs);
-    const hornStarted = next.horn && !this.inputs.horn;
-    this.inputs = next;
+    const hornStarted = Boolean(inputs.horn) && !this.inputs.horn;
+    this.inputs.throttle = clamp(finite(inputs.throttle), -1, 1);
+    this.inputs.steering = clamp(finite(inputs.steering), -1, 1);
+    this.inputs.brake = clamp01(finite(inputs.brake));
+    this.inputs.handbrake = Boolean(inputs.handbrake);
+    this.inputs.horn = Boolean(inputs.horn);
     if (hornStarted) this.onHorn?.(this);
   }
 
@@ -510,12 +610,16 @@ export class RapierVehicle implements VehicleHandle {
    */
   private detectImpact(velocity: Vec3, rotation: RotationLike, dt: number): void {
     const previous = this.previousVelocity;
-    this.previousVelocity = cloneVec3(velocity);
-    if (!previous) return;
-    const dx = velocity.x - previous.x;
-    const dz = velocity.z - previous.z;
+    const hadPrevious = this.hasPreviousVelocity;
+    const dx = hadPrevious ? velocity.x - previous.x : 0;
+    const dz = hadPrevious ? velocity.z - previous.z : 0;
     // Landings count for less than walls: suspension absorbs most of them.
-    const dy = Math.max(0, velocity.y - previous.y) * 0.3;
+    const dy = hadPrevious ? Math.max(0, velocity.y - previous.y) * 0.3 : 0;
+    previous.x = velocity.x;
+    previous.y = velocity.y;
+    previous.z = velocity.z;
+    this.hasPreviousVelocity = true;
+    if (!hadPrevious) return;
     const change = Math.hypot(dx, dz, dy) - 14 * dt;
     if (change < IMPACT_THRESHOLD_MPS) return;
     const forward = forwardFromRotation(rotation);
@@ -563,8 +667,16 @@ export class RapierVehicle implements VehicleHandle {
         slipScale *= 0.6;
         sideScale *= 0.3;
       }
-      this.controller.setWheelFrictionSlip(index, base.frictionSlip * slipScale);
-      this.controller.setWheelSideFrictionStiffness(index, base.sideFriction * sideScale);
+      const slip = base.frictionSlip * slipScale;
+      const side = base.sideFriction * sideScale;
+      if (this.lastSlip[index] !== slip) {
+        this.lastSlip[index] = slip;
+        this.controller.setWheelFrictionSlip(index, slip);
+      }
+      if (this.lastSide[index] !== side) {
+        this.lastSide[index] = side;
+        this.controller.setWheelSideFrictionStiffness(index, side);
+      }
     }
   }
 
@@ -593,10 +705,14 @@ export class RapierVehicle implements VehicleHandle {
     this.leanAngle = 0;
     this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
     this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
-    this.inputs = NEUTRAL_INPUTS;
+    this.inputs.throttle = 0;
+    this.inputs.steering = 0;
+    this.inputs.brake = 0;
+    this.inputs.handbrake = false;
+    this.inputs.horn = false;
     this.brakingFlag = false;
     this.steerState = 0;
-    this.previousVelocity = null;
+    this.hasPreviousVelocity = false;
     this.previousSpeed = 0;
     this.longitudinalAccel = 0;
     this.body.wakeUp();
@@ -619,23 +735,25 @@ export class RapierVehicle implements VehicleHandle {
   }
 
   private applyWheelForces(engineForce: number, brakeImpulse: number, handbrake: boolean): void {
-    const driveTotal = drivenWheelTotal(this.spec);
-    const brakeTotal = brakedWheelTotal(this.spec);
-    const rearBrakeTotal = this.spec.wheels.reduce(
-      (total, wheel) => total + (wheel.z > 0 ? wheel.brake : 0),
-      0,
-    );
     for (let index = 0; index < this.spec.wheels.length; index++) {
       const wheel = this.spec.wheels[index]!;
-      const driveShare = driveTotal > 0 ? wheel.drive / driveTotal : 0;
-      const brakeShare = brakeTotal > 0 ? wheel.brake / brakeTotal : 0;
-      let wheelBrake = brakeImpulse * brakeShare;
-      if (handbrake && wheel.z > 0 && rearBrakeTotal > 0) {
-        wheelBrake += this.spec.handbrakeImpulse * (wheel.brake / rearBrakeTotal);
+      let wheelBrake = brakeImpulse * this.brakeShares[index]!;
+      if (handbrake && wheel.z > 0)
+        wheelBrake += this.spec.handbrakeImpulse * this.rearBrakeShares[index]!;
+      const force = engineForce * this.driveShares[index]!;
+      const steer = wheel.steer ? this.lastSteerAngle : 0;
+      if (this.lastEngine[index] !== force) {
+        this.lastEngine[index] = force;
+        this.controller.setWheelEngineForce(index, force);
       }
-      this.controller.setWheelEngineForce(index, engineForce * driveShare);
-      this.controller.setWheelBrake(index, wheelBrake);
-      this.controller.setWheelSteering(index, wheel.steer ? this.lastSteerAngle : 0);
+      if (this.lastBrake[index] !== wheelBrake) {
+        this.lastBrake[index] = wheelBrake;
+        this.controller.setWheelBrake(index, wheelBrake);
+      }
+      if (this.lastSteer[index] !== steer) {
+        this.lastSteer[index] = steer;
+        this.controller.setWheelSteering(index, steer);
+      }
     }
   }
 

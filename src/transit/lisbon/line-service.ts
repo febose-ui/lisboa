@@ -148,6 +148,7 @@ export function createLineService(options: LineServiceOptions) {
   }
   const isTerminal = (station: LineStation) =>
     station.terminal ?? (!loop && (station === first || station === last));
+  const nearby: Vec2[] = [];
 
   /** Free distance ahead of `car` before something on its track. */
   function clearance(car: LineCar, obstacles: readonly Vec2[], lookahead: number) {
@@ -161,6 +162,17 @@ export function createLineService(options: LineServiceOptions) {
       if (ahead > 0 && ahead < lookahead) free = Math.min(free, ahead - stopGap * 2);
     }
     if (!obstacles.length) return free;
+    // Nothing within reach of the car can be on the track ahead: skip sampling.
+    const reach = lookahead + 8;
+    const reachSq = reach * reach;
+    nearby.length = 0;
+    for (const o of obstacles) {
+      const dx = o.x - car.x;
+      const dz = o.z - car.z;
+      if (dx * dx + dz * dz > reachSq) continue;
+      nearby.push(o);
+    }
+    if (nearby.length === 0) return free;
     // Sample the track ahead every 2 m and test obstacles against the lane.
     const step = 2;
     for (let d = 0; d <= lookahead; d += step) {
@@ -171,7 +183,7 @@ export function createLineService(options: LineServiceOptions) {
       const tz = p.tz * car.direction;
       const lx = p.x - tz * laneOffset;
       const lz = p.z + tx * laneOffset;
-      for (const o of obstacles) {
+      for (const o of nearby) {
         const dx = o.x - lx;
         const dz = o.z - lz;
         if (Math.abs(dx) > 6 || Math.abs(dz) > 6) continue;

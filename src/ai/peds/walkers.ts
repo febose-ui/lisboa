@@ -3,6 +3,8 @@ import type { PedestrianState, Vec3 } from "../../contracts";
 
 /** What the renderer remembers about a pedestrian between frames. */
 export interface Walker {
+  /** Stable per-person hash, so callers need not re-hash the id every frame. */
+  readonly seed: number;
   readonly position: { x: number; y: number; z: number };
   heading: number;
   /** Eased ground speed, so people start and stop over a step. */
@@ -14,6 +16,8 @@ export interface Walker {
   /** Seconds since this walker was first drawn, offset so no two match. */
   age: number;
   seen: number;
+  /** Frame of the last ground sample, so hills are read a few frames apart. */
+  groundFrame: number;
   /** Sidestep that keeps this walker clear of others, in metres. */
   readonly aside: { x: number; z: number };
 }
@@ -74,27 +78,42 @@ export function createWalkers(options: WalkerOptions = {}) {
   const walkers = new Map<string, Walker>();
   const keepRight = options.keepRight ?? 0;
   let frame = 0;
+  let frameCars: readonly StreetCar[] = [];
+  /** Walkers already placed this frame, bucketed by cell so room checks stay local. */
+  const grid = new Map<string, Walker[]>();
+  const cellKey = (x: number, z: number) => `${Math.floor(x / ROOM)},${Math.floor(z / ROOM)}`;
 
   /** Eases a walker away from anyone within arm's reach, and back once they pass. */
   function makeRoom(walker: Walker, x: number, z: number, seconds: number) {
     let pushX = 0;
     let pushZ = 0;
-    for (const other of walkers.values()) {
-      if (other === walker) continue;
-      let dx = x + walker.aside.x - other.position.x;
-      let dz = z + walker.aside.z - other.position.z;
-      let distance = Math.hypot(dx, dz);
-      if (distance >= ROOM) continue;
-      if (distance < 0.01) {
-        // Exactly on top of each other: part to either side of the path.
-        const side = walker.age > other.age ? 1 : -1;
-        dx = Math.cos(walker.heading) * side;
-        dz = -Math.sin(walker.heading) * side;
-        distance = 1;
+    const px = x + walker.aside.x;
+    const pz = z + walker.aside.z;
+    const cellX = Math.floor(px / ROOM);
+    const cellZ = Math.floor(pz / ROOM);
+    for (let dxCell = -1; dxCell <= 1; dxCell += 1) {
+      for (let dzCell = -1; dzCell <= 1; dzCell += 1) {
+        const bucket = grid.get(`${cellX + dxCell},${cellZ + dzCell}`);
+        if (!bucket) continue;
+        for (const other of bucket) {
+          if (other === walker) continue;
+          let dx = px - other.position.x;
+          let dz = pz - other.position.z;
+          const distanceSq = dx * dx + dz * dz;
+          if (distanceSq >= ROOM * ROOM) continue;
+          let distance = Math.sqrt(distanceSq);
+          if (distance < 0.01) {
+            // Exactly on top of each other: part to either side of the path.
+            const side = walker.age > other.age ? 1 : -1;
+            dx = Math.cos(walker.heading) * side;
+            dz = -Math.sin(walker.heading) * side;
+            distance = 1;
+          }
+          const push = (ROOM - Math.min(distance, ROOM * 0.99)) / distance;
+          pushX += dx * push;
+          pushZ += dz * push;
+        }
       }
-      const push = (ROOM - Math.min(distance, ROOM * 0.99)) / distance;
-      pushX += dx * push;
-      pushZ += dz * push;
     }
     const { aside } = walker;
     const ease = Math.min(1, seconds * 5);
@@ -111,12 +130,15 @@ export function createWalkers(options: WalkerOptions = {}) {
     /** Call once per frame before `follow`, and `sweep` afterwards. */
     begin() {
       frame += 1;
+      frameCars = options.cars?.() ?? [];
+      grid.clear();
     },
     follow(state: PedestrianState, seed: number, scale: number, seconds: number): Walker {
       const target = Math.hypot(state.velocity.x, state.velocity.z);
       let walker = walkers.get(state.id);
       if (!walker) {
         walker = {
+          seed,
           position: { ...state.position },
           heading: state.heading,
           speed: target,
@@ -124,6 +146,7 @@ export function createWalkers(options: WalkerOptions = {}) {
           slope: 0,
           age: seed % 61,
           seen: frame,
+          groundFrame: -1000,
           aside: { x: 0, z: 0 },
         };
         walkers.set(state.id, walker);
@@ -150,17 +173,25 @@ export function createWalkers(options: WalkerOptions = {}) {
       position.x = x + walker.aside.x;
       position.z = z + walker.aside.z;
       position.y = state.position.y;
-      for (const car of options.cars?.() ?? []) stepAroundCar(position, car);
-      walker.slope = 0;
+      const key = cellKey(position.x, position.z);
+      const bucket = grid.get(key);
+      if (bucket) bucket.push(walker);
+      else grid.set(key, [walker]);
+      for (const car of frameCars) stepAroundCar(position, car);
       if (options.groundAt) {
-        const reach = 0.4;
-        const here = options.groundAt(position.x, position.z);
-        const ahead = options.groundAt(position.x - sin * reach, position.z - cos * reach);
-        const behind = options.groundAt(position.x + sin * reach, position.z + cos * reach);
-        if (here !== undefined) position.y = here;
-        if (ahead !== undefined && behind !== undefined)
-          walker.slope = Math.max(-0.45, Math.min(0.45, (ahead - behind) / (2 * reach)));
-      }
+        // Ground is smooth and people walk slowly: read it every fourth frame,
+        // staggered by seed so the work is spread across frames.
+        if (frame - walker.groundFrame >= 4) {
+          walker.groundFrame = frame - (walker.seed % 4);
+          const reach = 0.4;
+          const here = options.groundAt(position.x, position.z);
+          const ahead = options.groundAt(position.x - sin * reach, position.z - cos * reach);
+          const behind = options.groundAt(position.x + sin * reach, position.z + cos * reach);
+          if (here !== undefined) position.y = here;
+          if (ahead !== undefined && behind !== undefined)
+            walker.slope = Math.max(-0.45, Math.min(0.45, (ahead - behind) / (2 * reach)));
+        }
+      } else walker.slope = 0;
       return walker;
     },
     /** Forgets everyone who was not drawn this frame. */

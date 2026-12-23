@@ -1411,22 +1411,6 @@ async function boot() {
       }
       const speedBefore = vehicle.state.speedMps;
       if (motor) physics.step();
-      if (driving && motor && missions && people.length) {
-        const hits = pedestrianHits.scan(
-          {
-            position: motor.state.position,
-            heading: motor.state.heading,
-            halfExtents: motor.spec.halfExtents,
-          },
-          motor.state.speedMps,
-          people,
-          clock.state.elapsedSeconds,
-        );
-        if (hits.length) {
-          for (let index = 0; index < hits.length; index += 1) missions.crime(CRIME.pedestrian);
-          flash("Hit a pedestrian");
-        }
-      }
       crashPause -= step;
       const jolt = Math.abs(vehicle.state.speedMps - speedBefore);
       if (driving && jolt > CRASH_MPS && Math.abs(speedBefore) > 4 && crashPause <= 0) {
@@ -1438,6 +1422,22 @@ async function boot() {
       }
       clock.tick(step);
       accumulator -= step;
+    }
+    if (driving && motor && missions && people.length) {
+      const hits = pedestrianHits.scan(
+        {
+          position: motor.state.position,
+          heading: motor.state.heading,
+          halfExtents: motor.spec.halfExtents,
+        },
+        motor.state.speedMps,
+        people,
+        clock.state.elapsedSeconds,
+      );
+      if (hits.length) {
+        for (let index = 0; index < hits.length; index += 1) missions.crime(CRIME.pedestrian);
+        flash("Hit a pedestrian");
+      }
     }
 
     interiors?.update(Math.min(rawSeconds, 0.5), player.state);
