@@ -1,10 +1,7 @@
-import type { ChunkId, RoadClass } from "../contracts";
+import type { ChunkId } from "../contracts";
 import type { SplatSurroundings } from "../world/terrain";
-
-type Tile = readonly [
-  buildings: readonly (readonly number[])[],
-  roads: readonly (readonly [RoadClass, ...number[]])[],
-];
+import { fetchGzipAsset, fetchJsonAsset } from "./lisbon-json";
+import { decodeTileMargins, type TileMarginsData } from "./lisbon-supplements";
 
 /**
  * Buildings and streets just outside each tile, from
@@ -14,11 +11,13 @@ type Tile = readonly [
 export async function loadTileMargins(
   base: URL,
 ): Promise<((id: ChunkId) => SplatSurroundings | undefined) | undefined> {
-  const response = await fetch(new URL("tile-margins.json", base)).catch(() => undefined);
-  if (!response?.ok || !response.headers.get("content-type")?.includes("application/json"))
-    return undefined;
-  const data = (await response.json()) as { version: number; tiles: Record<ChunkId, Tile> };
-  if (data.version !== 1) return undefined;
+  const binary = await fetchGzipAsset(new URL("tile-margins.bin", base));
+  if (binary) {
+    const lookup = decodeTileMargins(binary);
+    if (lookup) return lookup;
+  }
+  const data = await fetchJsonAsset<TileMarginsData>(new URL("tile-margins.json", base));
+  if (!data || data.version !== 1) return undefined;
   return (id) => {
     const tile = data.tiles[id];
     if (!tile) return undefined;

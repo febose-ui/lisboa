@@ -1,5 +1,6 @@
 import type { ChunkId, GeoSource } from "../contracts";
 import type { InventoryPoint } from "../world/props";
+import { fetchJsonAsset } from "./lisbon-json";
 
 export interface StreetInventoryTile {
   readonly trees: readonly InventoryPoint[];
@@ -26,7 +27,7 @@ async function getInventoryJson<T>(url: URL, signal?: AbortSignal): Promise<T | 
 
 export async function loadStreetInventory(manifestUrl: URL) {
   const base = new URL("street-inventory/", manifestUrl);
-  const index = await getInventoryJson<StreetInventoryIndex>(new URL("index.json", base));
+  const index = await fetchJsonAsset<StreetInventoryIndex>(new URL("index.json", base));
   if (index?.version !== 1 || !Array.isArray(index.tiles) || !Array.isArray(index.sources)) return;
   const tileIds = new Set(index.tiles);
   return {

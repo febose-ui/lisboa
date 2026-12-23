@@ -163,7 +163,11 @@ export async function main(
   const bytes = worldBuildBytes(build);
 
   await mkdir(outputDir, { recursive: true });
-  await writeFile(join(outputDir, build.manifestPath), build.manifestText);
+  // The manifest is fetched on every boot; compact JSON keeps it small.
+  await writeFile(
+    join(outputDir, build.manifestPath),
+    `${JSON.stringify(build.result.manifest)}\n`,
+  );
   await writeFile(join(outputDir, build.roadGraphPath), build.roadGraphText);
   for (const tile of build.tiles) {
     const path = join(outputDir, tile.path);
