@@ -2166,10 +2166,28 @@ void boot().catch((error: unknown) => {
 
 /** Sculpted trams, ferries and funicular cars, for as many as have loaded. */
 async function transitModels() {
-  const [{ cityModels }, { sculptedBicaCar }] = await Promise.all([
-    import("./stubs/lisbon-models"),
-    import("./stubs/lisbon-bica-car"),
-  ]);
+  const [{ cityModels }, { sculptedBicaCar }, { GLTFLoader }, { default: lavraUrl }] =
+    await Promise.all([
+      import("./stubs/lisbon-models"),
+      import("./stubs/lisbon-bica-car"),
+      import("three/examples/jsm/loaders/GLTFLoader.js"),
+      import("./assets/models/lavra.glb?url"),
+    ]);
   const { tram, ferry, gloria } = cityModels;
-  return { tram, ferry, funicular: gloria && (() => sculptedBicaCar(gloria, "gloria")) };
+  const lavra = await new GLTFLoader()
+    .loadAsync(lavraUrl)
+    .then(({ scene }) => scene)
+    .catch((error) => {
+      console.warn("Model lavra.glb was skipped", error);
+      return undefined;
+    });
+  const models = { gloria, lavra } as const;
+  return {
+    tram,
+    ferry,
+    funicular: (line: "gloria" | "lavra") => {
+      const root = models[line];
+      return root ? sculptedBicaCar(root, line) : undefined;
+    },
+  };
 }

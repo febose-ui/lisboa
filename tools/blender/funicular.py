@@ -230,7 +230,7 @@ def collector(p, place):
 
 def build(name, out, preview=None):
     global LABEL
-    LABEL = {"gloria": "GLÓRIA"}.get(name, "BICA")
+    LABEL = {"gloria": "GLÓRIA", "lavra": "LAVRA"}.get(name, "BICA")
     kit.reset()
     p = paints()
     models = []
@@ -264,5 +264,5 @@ def build(name, out, preview=None):
     kit.export(f"{out}/{name}.glb", models)
 
 
-# The Glória has the same bodies; only its board differs.
-FUNICULAR = {"bica": build, "gloria": build}
+# The Glória and the Lavra have the same bodies; only the board differs.
+FUNICULAR = {"bica": build, "gloria": build, "lavra": build}

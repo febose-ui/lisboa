@@ -79,7 +79,7 @@ export function createBica(
     },
     stops: [
       { id: "calhariz", name: "Largo do Calhariz" },
-      { id: "bica-portal", name: "Bica station portal" },
+      { id: "bica-portal", name: "Rua de São Paulo" },
     ],
     cruiseSpeedMps: 4.5,
     dwellSeconds: 14,
@@ -134,11 +134,16 @@ export function createBica(
     }
   }
 
-  function platform(position: Vec3, heading: number) {
+  /**
+   * The pavement side stays the same for the life of the line: a funicular car
+   * never turns round, so the platform is always on the downhill right side.
+   */
+  function platform(position: Vec3, heading: number, direction: 1 | -1) {
+    const side = direction === 1 ? heading : heading + Math.PI;
     return {
-      x: position.x + Math.cos(heading) * 2.15,
+      x: position.x + Math.cos(side) * 2.15,
       y: 0,
-      z: position.z - Math.sin(heading) * 2.15,
+      z: position.z - Math.sin(side) * 2.15,
     };
   }
   return {
@@ -171,7 +176,7 @@ export function createBica(
       };
     },
     get start() {
-      return platform(follower.state.position, follower.state.heading);
+      return platform(follower.state.position, follower.state.heading, follower.state.direction);
     },
     nearby({ x, z }: Vec3) {
       const p = follower.state.position;
@@ -230,8 +235,8 @@ export function createBica(
     },
     alight() {
       if (!follower.alight("player")) return;
-      const { position, heading } = follower.state;
-      return { position: platform(position, heading), heading };
+      const { position, heading, direction } = follower.state;
+      return { position: platform(position, heading, direction), heading };
     },
   };
 }

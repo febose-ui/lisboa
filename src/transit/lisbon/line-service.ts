@@ -40,7 +40,11 @@ export interface LineServiceOptions {
   readonly decelMps2?: number;
   readonly dwellSeconds?: number;
   readonly terminalDwellSeconds?: number;
-  /** Lateral offset to the right of travel, metres. */
+  /**
+   * Lateral offset of each car's own lane, metres right of the mapped
+   * centreline. A car keeps its lane in both directions, so a shuttle car
+   * stays on its rail and does not hop sideways when it turns back.
+   */
   readonly laneOffset?: number;
   /** Half the vehicle length plus a margin: how far before an obstacle it stops. */
   readonly stopGap?: number;
@@ -77,6 +81,8 @@ export interface LineCar {
    */
   manual: number | undefined;
   bellTimer: number;
+  /** Lane side the car runs on: metres right of the path direction, signed. */
+  lane: number;
   x: number;
   z: number;
   heading: number;
@@ -118,6 +124,7 @@ export function createLineService(options: LineServiceOptions) {
     bells: 0,
     manual: undefined,
     bellTimer: 0,
+    lane: laneOffset * (loop ? 1 : init.direction),
     x: 0,
     z: 0,
     heading: 0,
@@ -127,9 +134,11 @@ export function createLineService(options: LineServiceOptions) {
     const p = path.at(car.distance);
     const tx = p.tx * car.direction;
     const tz = p.tz * car.direction;
-    // Right of travel in game axes (X east, Z south) is (−tz, tx).
-    car.x = p.x - tz * laneOffset;
-    car.z = p.z + tx * laneOffset;
+    // Right of travel in game axes (X east, Z south) is (−tz, tx). A car's
+    // lane is fixed to the right of the path, so it holds its own track in
+    // both directions and does not hop sideways when it turns back.
+    car.x = p.x - p.tz * car.lane;
+    car.z = p.z + p.tx * car.lane;
     car.heading = Math.atan2(-tx, -tz);
   }
   for (const car of cars) place(car);
@@ -149,6 +158,16 @@ export function createLineService(options: LineServiceOptions) {
   const isTerminal = (station: LineStation) =>
     station.terminal ?? (!loop && (station === first || station === last));
   const nearby: Vec2[] = [];
+
+  // A car that starts on a station opens its doors there straight away, so
+  // the timetable and boarding agree from the first frame.
+  for (const car of cars) {
+    const station = stations.find((stop) => Math.abs(stop.distance - car.distance) < 0.5);
+    if (!station) continue;
+    car.station = station;
+    car.doorOpen = true;
+    car.dwell = isTerminal(station) ? terminalDwellSeconds : dwellSeconds;
+  }
 
   /** Free distance ahead of `car` before something on its track. */
   function clearance(car: LineCar, obstacles: readonly Vec2[], lookahead: number) {
@@ -181,8 +200,8 @@ export function createLineService(options: LineServiceOptions) {
       const p = path.at(s);
       const tx = p.tx * car.direction;
       const tz = p.tz * car.direction;
-      const lx = p.x - tz * laneOffset;
-      const lz = p.z + tx * laneOffset;
+      const lx = p.x - p.tz * car.lane;
+      const lz = p.z + p.tx * car.lane;
       for (const o of nearby) {
         const dx = o.x - lx;
         const dz = o.z - lz;
@@ -238,7 +257,7 @@ export function createLineService(options: LineServiceOptions) {
       const yielding = car.creep <= 0 && soft.length ? clearance(car, soft, lookahead) : Infinity;
       const free = Math.min(hard, yielding);
       if (yielding < hard && yielding < 1 && car.speed < 0.2) car.heldBySoft += dt;
-      else if (yielding >= hard) car.heldBySoft = 0;
+      else car.heldBySoft = 0;
       if (car.heldBySoft > 3) {
         car.heldBySoft = 0;
         car.creep = 15;
@@ -298,7 +317,7 @@ export function createLineService(options: LineServiceOptions) {
     // AI traffic holds the cab for three seconds, then it nudges through.
     const yielding = car.creep <= 0 && soft.length ? clearance(car, soft, lookahead) : Infinity;
     if (yielding < hard && yielding < 1 && car.speed < 0.2 && throttle > 0) car.heldBySoft += dt;
-    else if (yielding >= hard) car.heldBySoft = 0;
+    else car.heldBySoft = 0;
     if (car.heldBySoft > 3) {
       car.heldBySoft = 0;
       car.creep = 15;
