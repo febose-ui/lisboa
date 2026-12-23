@@ -54,12 +54,12 @@ import {
 
 /** Deterministic PRNG (mulberry32). Exported so tests can reproduce a run exactly. */
 export function createSeededRandom(seed: number): () => number {
-  let state = seed >>> 0 || 1;
+  let state = seed >>> 0;
   return () => {
     state = (state + 0x6d2b79f5) >>> 0;
     let t = state;
     t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 61), t ^ (t >>> 7));
+    t ^= t + Math.imul(t ^ (t >>> 7), t ^ (t >>> 61));
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
@@ -683,11 +683,19 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     const edgeIds = new Map<string, RoadEdge>();
     const queue: RoadNode[] = [seedNode];
     const nodeLimit = 512;
+    const incident = new Map<string, RoadEdge[]>();
+    for (const edge of graph.edges.values()) {
+      if (!isDrivableRoad(edge.class)) continue;
+      for (const id of new Set([edge.from, edge.to])) {
+        const bucket = incident.get(id);
+        if (bucket) bucket.push(edge);
+        else incident.set(id, [edge]);
+      }
+    }
     for (let head = 0; head < queue.length && visited.size < nodeLimit; head += 1) {
       const node = queue[head];
       if (!node) continue;
-      for (const edge of graph.outgoing(node.id)) {
-        if (!isDrivableRoad(edge.class)) continue;
+      for (const edge of incident.get(node.id) ?? []) {
         edgeIds.set(edge.id, edge);
         const otherId = edge.from === node.id ? edge.to : edge.from;
         if (visited.has(otherId)) continue;
@@ -704,7 +712,12 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     const candidates: SpawnCandidate[] = [];
     for (const edge of [...edgeIds.values()].sort(byId)) {
       const distance = edgeDistanceToPoint(edge, focus);
-      if (distance < config.spawnClearanceM || distance > radius) continue;
+      if (distance > radius) continue;
+      const reach = Math.max(
+        xzDistance(edge.points[0] ?? focus, focus),
+        xzDistance(edge.points[edge.points.length - 1] ?? focus, focus),
+      );
+      if (reach < config.spawnClearanceM) continue;
       const mapped = directionalLanes(edge);
       for (const direction of allowedDirections(edge)) {
         if (againstNarrow(edge, direction) || options.avoid?.(edge, direction)) continue;
@@ -938,11 +951,22 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
       }
     }
 
-    const aspect = approachAspect(signalPlan, member.exitNodeId, member.edge.id, elapsedSeconds);
-    if (aspect !== "green" && remaining < config.signalLookaheadM) {
-      if (aspect === "red" || remaining > 6) {
-        limit(stopSpeedMps(Math.max(0, remaining - 1.5), config.followDecelMps2), "signal");
+    let signalEnd = remaining;
+    let signalEdge = member.edge;
+    let signalExit = member.exitNodeId;
+    for (let index = 0; signalEnd < config.signalLookaheadM; index += 1) {
+      const aspect = approachAspect(signalPlan, signalExit, signalEdge.id, elapsedSeconds);
+      if (aspect !== "green") {
+        if (aspect === "red" || signalEnd > 6) {
+          limit(stopSpeedMps(Math.max(0, signalEnd - 1.5), config.followDecelMps2), "signal");
+        }
+        break;
       }
+      const nextLane = member.route[index];
+      if (!nextLane) break;
+      signalEnd += nextLane.path.lengthM;
+      signalEdge = nextLane.edge;
+      signalExit = nextLane.direction === "forward" ? nextLane.edge.to : nextLane.edge.from;
     }
 
     const live = signalAhead(member, profile.lengthM / 2);

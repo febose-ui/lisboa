@@ -18,6 +18,51 @@ function run(service: ReturnType<typeof createLineService>, seconds: number, obs
 }
 
 describe("line service", () => {
+  it("accepts an empty alignment without throwing", () => {
+    const empty = polylinePath([]);
+    expect(empty.length).toBe(0);
+    expect(empty.at(0)).toEqual({ x: 0, z: 0, tx: 0, tz: 0 });
+    expect(empty.at(25)).toEqual({ x: 0, z: 0, tx: 0, tz: 0 });
+  });
+
+  it("handles trailing duplicate vertices and non-finite distances", () => {
+    const duplicated = polylinePath([
+      { x: 0, z: 0 },
+      { x: 10, z: 0 },
+      { x: 10, z: 0 },
+    ]);
+    expect(duplicated.length).toBeCloseTo(10, 6);
+    expect(duplicated.at(10)).toEqual({ x: 10, z: 0, tx: 1, tz: 0 });
+    expect(duplicated.at(Number.NaN)).toEqual({ x: 0, z: 0, tx: 1, tz: 0 });
+    expect(duplicated.at(Number.POSITIVE_INFINITY)).toEqual({ x: 10, z: 0, tx: 1, tz: 0 });
+  });
+
+  it("reverses at a terminus even when the terminal dwell is zero", () => {
+    const service = createLineService({
+      path,
+      stations: [stations[0]!, stations[2]!],
+      cars: [{ id: "t", distance: 580, direction: 1 }],
+      cruiseMps: 8,
+      dwellSeconds: 2,
+      terminalDwellSeconds: 0,
+    });
+    const car = service.cars[0]!;
+    let reached = false;
+    let reversed = false;
+    for (let t = 0; t < 20; t += 0.05) {
+      service.step(0.05);
+      if (car.distance >= 599.5) reached = true;
+      if (reached && car.direction === -1) {
+        reversed = true;
+        break;
+      }
+    }
+    expect(reversed).toBe(true);
+    const at = car.distance;
+    for (let t = 0; t < 5; t += 0.05) service.step(0.05);
+    expect(car.distance).toBeLessThan(at - 5);
+  });
+
   it("serves every station, dwells and reverses at the terminus", () => {
     const service = createLineService({
       path,
@@ -266,6 +311,24 @@ describe("driving a tram from the cab", () => {
     expect(car.distance).toBeLessThan(200);
     expect(200 - car.distance).toBeGreaterThan(5);
     expect(car.speed).toBeLessThan(0.1);
+  });
+
+  it("closes the doors and clears the stop when the cab hands back to the timetable", () => {
+    const service = make();
+    const car = service.cars[0]!;
+    car.manual = 0;
+    service.step(0.05);
+    expect(car.station?.id).toBe("a");
+    expect(car.doorOpen).toBe(true);
+    car.manual = undefined;
+    // The tram departs, then stops mid-track behind a hard obstacle.
+    const blocked = { x: 0, z: -100 };
+    for (let i = 0; i < 600; i++) service.step(0.05, [blocked]);
+    expect(car.distance).toBeGreaterThan(50);
+    expect(car.distance).toBeLessThan(100);
+    expect(car.speed).toBeLessThan(0.2);
+    expect(car.station).toBeUndefined();
+    expect(car.doorOpen).toBe(false);
   });
 
   it("hands back to the timetable, which carries on to the next stop", () => {

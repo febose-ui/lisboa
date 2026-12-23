@@ -169,6 +169,27 @@ describe("transit boarding, alighting and ferries", () => {
     }
   });
 
+  it("does not offer boarding at a ferry stop with no landing", () => {
+    const fresh = new THREE.Scene();
+    const t = createLisbonTransit(fresh, terrain);
+    try {
+      const ferry = t.lines.find((line) => line.key === "ferry-barreiro")!;
+      const car = ferry.vehicles[0]!.car;
+      const focus = () => ({ x: car.x, y: 0, z: car.z });
+      for (
+        let elapsed = 0;
+        elapsed < 400 && !(car.station?.id === "barreiro" && car.doorOpen && car.speed <= 0.3);
+        elapsed += 1 / 30
+      )
+        t.update(1 / 30, focus(), []);
+      expect(car.station?.id).toBe("barreiro");
+      expect(car.doorOpen).toBe(true);
+      expect(t.boardable({ x: car.x, z: car.z })).toBeUndefined();
+    } finally {
+      t.dispose();
+    }
+  });
+
   it("lets a ferry rider off at the quays only, never at an open-water stop", () => {
     const fresh = new THREE.Scene();
     const t = createLisbonTransit(fresh, terrain);

@@ -36,6 +36,14 @@ const WRECK_COLOR = new THREE.Color(0x2b2725);
 /** Horizontal reach of a dent, metres. */
 const DENT_RADIUS = 1.05;
 
+/** Everything that changes the deformed shape, so a cached dent only rebuilds when needed. */
+function dentsSignature(dents: readonly VehicleDent[]): string {
+  let key = "";
+  for (const dent of dents)
+    key += `${dent.x},${dent.y},${dent.z},${dent.nx},${dent.nz},${dent.depth};`;
+  return key;
+}
+
 /**
  * Deforms every body mesh (not the wheels) of `root` from its original
  * vertex positions. Mesh vertices are taken into the root's local frame,
@@ -495,8 +503,7 @@ function createModelVisual(
       driver.visible = present;
     },
     setDamage(dents, integrity) {
-      const last = dents.at(-1);
-      const key = last ? `${dents.length},${last.x},${last.z},${last.depth}` : "";
+      const key = dentsSignature(dents);
       if (key !== pressed) {
         pressed = key;
         straighten();
@@ -576,6 +583,11 @@ export function createVehicleVisual(
   }
   const wheels = spec.wheels.map((wheel) => {
     const visual = makeWheel(wheel, spec, paint);
+    visual.pivot.traverse((object) => {
+      if (!(object instanceof THREE.Mesh)) return;
+      object.castShadow = options.castShadow ?? false;
+      object.receiveShadow = options.receiveShadow ?? false;
+    });
     group.add(visual.pivot);
     return visual;
   });
@@ -585,6 +597,7 @@ export function createVehicleVisual(
   const paintColors = {
     body: paint.body.color.clone(),
     roof: paint.roof.color.clone(),
+    glass: paint.glass.color.clone(),
   };
   return {
     group,
@@ -595,8 +608,7 @@ export function createVehicleVisual(
     },
     setDriver() {},
     setDamage(dents, integrity) {
-      const last = dents.at(-1);
-      const key = last ? `${dents.length},${last.x},${last.z},${last.depth}` : "";
+      const key = dentsSignature(dents);
       if (key !== dentKey) {
         dentKey = key;
         // Deform in the chassis frame: momentarily drop the world pose.
@@ -613,12 +625,13 @@ export function createVehicleVisual(
         wrecked = isWreck;
         paint.body.color.copy(paintColors.body).lerp(WRECK_COLOR, isWreck ? 0.8 : 0);
         paint.roof.color.copy(paintColors.roof).lerp(WRECK_COLOR, isWreck ? 0.8 : 0);
-        paint.glass.color.setHex(isWreck ? 0x111111 : spec.glassColor);
+        if (isWreck) paint.glass.color.setHex(0x111111);
+        else paint.glass.color.copy(paintColors.glass);
       }
     },
     dispose() {
       const geometries = new Set<THREE.BufferGeometry>();
-      const materials = new Set<THREE.Material>();
+      const materials = new Set<THREE.Material>(Object.values(paint));
       group.traverse((object) => {
         if (!(object instanceof THREE.Mesh)) return;
         geometries.add(object.geometry);

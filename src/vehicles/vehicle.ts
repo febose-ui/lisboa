@@ -628,25 +628,30 @@ export class RapierVehicle implements VehicleHandle {
     const lx = -(dx * right.x + dz * right.z);
     // Local +Z is backwards, so the contact side along Z is +Δv·forward.
     const lz = dx * forward.x + dz * forward.z;
-    const length = Math.hypot(lx, lz) || 1;
-    const nx = lx / length;
-    const nz = lz / length;
+    const length = Math.hypot(lx, lz);
+    const nx = length > 0.25 ? lx / length : 0;
+    const nz = length > 0.25 ? lz / length : 0;
     this.impacts++;
     this.impact = { speed: change, time: this.time, local: { x: nx, z: nz } };
     const massScale = clamp(1150 / this.spec.mass, 0.25, 1.5);
     this.damage((change - IMPACT_THRESHOLD_MPS) * DAMAGE_PER_MPS * massScale + 0.01);
-    const h = this.spec.halfExtents;
-    // Project the hit direction onto the chassis box surface.
-    const scale = Math.min(h.x / Math.max(1e-3, Math.abs(nx)), h.z / Math.max(1e-3, Math.abs(nz)));
-    this.dentList.push({
-      x: nx * scale,
-      y: 0,
-      z: nz * scale,
-      nx: -nx,
-      nz: -nz,
-      depth: clamp(change * 0.012, 0.03, 0.22),
-    });
-    if (this.dentList.length > 12) this.dentList.shift();
+    if (length > 0.25) {
+      const h = this.spec.halfExtents;
+      // Project the hit direction onto the chassis box surface.
+      const scale = Math.min(
+        h.x / Math.max(1e-3, Math.abs(nx)),
+        h.z / Math.max(1e-3, Math.abs(nz)),
+      );
+      this.dentList.push({
+        x: nx * scale,
+        y: 0,
+        z: nz * scale,
+        nx: -nx,
+        nz: -nz,
+        depth: clamp(change * 0.012, 0.03, 0.22),
+      });
+      if (this.dentList.length > 12) this.dentList.shift();
+    }
   }
 
   /**

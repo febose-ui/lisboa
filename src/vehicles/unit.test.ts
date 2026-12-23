@@ -8,6 +8,7 @@ import {
   dot,
   forwardFromRotation,
   headingFromRotation,
+  quaternionFromAngles,
   quaternionFromYaw,
   rightFromRotation,
   rotateVector,
@@ -49,6 +50,17 @@ describe("vehicle quaternion helpers", () => {
     for (const angle of [-3, -1.2, -0.1, 0, 0.4, 2.2, 3.1]) {
       const rotation = quaternionFromYaw(angle);
       expect(headingFromRotation(rotation)).toBeCloseTo(angle, 9);
+    }
+  });
+
+  it("recovers the yaw while pointing straight up or down", () => {
+    for (const angle of [-2.4, -0.3, 0, 0.73, 2.2]) {
+      for (const pitch of [Math.PI / 2, -Math.PI / 2]) {
+        const rotation = quaternionFromAngles(angle, pitch, 0);
+        const forward = forwardFromRotation(rotation);
+        expect(Math.hypot(forward.x, forward.z)).toBeLessThan(1e-6);
+        expect(headingFromRotation(rotation)).toBeCloseTo(angle, 9);
+      }
     }
   });
 

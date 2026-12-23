@@ -337,6 +337,9 @@ class LocalPedestrian implements Pedestrian {
     const goal = this.nav.nearest(destination);
     if (!start || !goal) {
       this.waypoints = [];
+      this.current.velocity.x = 0;
+      this.current.velocity.y = 0;
+      this.current.velocity.z = 0;
       this.setActivity(reacting ? "react" : "idle");
       if (reacting) this.reactRemaining = this.reactionSeconds;
       return;
@@ -344,6 +347,9 @@ class LocalPedestrian implements Pedestrian {
     const path = this.nav.findPath(start.id, goal.id);
     if (!path) {
       this.waypoints = [];
+      this.current.velocity.x = 0;
+      this.current.velocity.y = 0;
+      this.current.velocity.z = 0;
       this.setActivity(reacting ? "react" : "idle");
       if (reacting) this.reactRemaining = this.reactionSeconds;
       return;

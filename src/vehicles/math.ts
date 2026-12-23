@@ -71,7 +71,7 @@ export function headingFromRotation(rotation: RotationLike): number {
   if (horizontal < 1e-6) {
     // Pointing nearly straight up or down: a yaw still has to be reported.
     const right = rightFromRotation(rotation);
-    return Math.atan2(-right.z, right.x) - Math.PI / 2;
+    return Math.atan2(-right.z, right.x);
   }
   return Math.atan2(-forward.x, -forward.z);
 }

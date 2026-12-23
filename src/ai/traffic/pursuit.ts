@@ -154,8 +154,8 @@ function nearestEdge(edges: readonly RoadEdge[], at: Vec2) {
 function measure(graph: RoadGraph, target: Vec2): Field | undefined {
   const edges: RoadEdge[] = [];
   for (const edge of graph.edges.values()) {
-    const first = edge.points[0];
-    if (!first || !isDrivableRoad(edge.class) || distance(first, target) > FIELD_M) continue;
+    if (!edge.points.length || !isDrivableRoad(edge.class)) continue;
+    if (project(edge.points, target).away > FIELD_M) continue;
     edges.push(edge);
   }
   const goal = nearestEdge(edges, target);
@@ -299,6 +299,7 @@ export function createPursuit(options: PursuitOptions): PursuitSystem {
   let waited = 0;
   let arrest = 0;
   let sighted = false;
+  let disposed = false;
 
   const sees = (from: Vec3, to: Vec3) =>
     distance(from, to) < SIGHT_M &&
@@ -315,10 +316,14 @@ export function createPursuit(options: PursuitOptions): PursuitSystem {
     const spots: { position: Vec3; heading: number }[] = [];
     for (const [id, { via }] of field.nodes) {
       const node = graph.nodes.get(id);
-      if (!node || !via) continue;
+      if (!node) continue;
+      const street =
+        via ??
+        (field.goal.edge.from === id || field.goal.edge.to === id ? field.goal.edge : undefined);
+      if (!street) continue;
       const away = distance(node.position, target.position);
       if (away < SPAWN_NEAR_M || away > SPAWN_FAR_M) continue;
-      const ordered = via.from === id ? via.points : [...via.points].reverse();
+      const ordered = street.from === id ? street.points : [...street.points].reverse();
       const on = pointAlong(ordered, 5);
       const ahead = pointAlong(ordered, 9);
       if (distance(on, ahead) < 1) continue;
@@ -544,7 +549,7 @@ export function createPursuit(options: PursuitOptions): PursuitSystem {
     },
     owns: (id) => units.has(id),
     update(deltaSeconds, target, wanted, obstacles = []) {
-      if (!(deltaSeconds > 0)) return snapshot();
+      if (disposed || !(deltaSeconds > 0)) return snapshot();
       stateCache = undefined;
       const delta = Math.min(deltaSeconds, 0.25);
       if (!target || wanted <= 0) {
@@ -607,6 +612,7 @@ export function createPursuit(options: PursuitOptions): PursuitSystem {
       return true;
     },
     dispose() {
+      disposed = true;
       for (const id of [...units.keys()]) remove(id);
     },
   };

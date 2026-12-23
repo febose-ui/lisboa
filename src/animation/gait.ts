@@ -67,7 +67,7 @@ export function runShare(speed: number): number {
 
 /** Ground covered by one full cycle of two steps, in metres. */
 export function cycleLength(speed: number): number {
-  const v = Math.max(0, speed);
+  const v = clamp(speed, 0, 8);
   const walk = 0.8 * Math.min(1, v / 0.5) + 0.36 * v;
   return Math.max(0.05, mix(walk, 0.9 + 0.44 * v, runShare(v)));
 }
@@ -79,7 +79,8 @@ export function dutyFactor(speed: number): number {
 }
 
 export function advancePhase(phase: number, speed: number, seconds: number): number {
-  const next = phase + (Math.max(0, speed) * seconds) / cycleLength(speed);
+  const v = clamp(speed, 0, 8);
+  const next = phase + (v * seconds) / cycleLength(v);
   return next - Math.floor(next);
 }
 

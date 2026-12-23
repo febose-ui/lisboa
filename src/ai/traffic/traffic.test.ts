@@ -3,7 +3,7 @@ import type { GameClock, RoadGraph, Vec2 } from "../../contracts";
 import { createRoadGraph } from "../../world/roads";
 import type { SignalAspect } from "./signals";
 import { createTrafficSystem } from "./system";
-import { createTrafficFixture, type TrafficFixtureKind } from "./fixtures";
+import { createFixtureRoadGraph, createTrafficFixture, type TrafficFixtureKind } from "./fixtures";
 import type { TrafficConfig, TrafficObstacle, TrafficState, TrafficSystem } from "./types";
 
 const DT = 1 / 60;
@@ -535,6 +535,74 @@ describe("traffic density and lifecycle", () => {
   });
 });
 
+describe("traffic signal lookahead", () => {
+  it("brakes ahead for a red signal at the end of short street pieces", () => {
+    const nodes = Array.from({ length: 11 }, (_, index) => ({
+      id: `n${index}`,
+      position: { x: 0, y: 0, z: -9 * index },
+    }));
+    const edges = Array.from({ length: 10 }, (_, index) => ({
+      id: `p${index}`,
+      from: `n${index}`,
+      to: `n${index + 1}`,
+      points: [
+        { x: 0, y: 0, z: -9 * index },
+        { x: 0, y: 0, z: -9 * (index + 1) },
+      ],
+      class: "secondary" as const,
+      lanes: 2,
+      oneway: "forward" as const,
+      speedKph: 50,
+      layer: 0,
+      bridge: false,
+      tunnel: false,
+    }));
+    const graph = createFixtureRoadGraph({
+      nodes,
+      edges,
+      junctions: [
+        {
+          id: "j:end",
+          nodeIds: ["n10"],
+          kind: "intersection",
+          trafficLightIds: ["tl:green", "tl:red"],
+        },
+      ],
+      trafficLights: [
+        { id: "tl:green", nodeId: "n10", controlledEdgeIds: ["unused"] },
+        { id: "tl:red", nodeId: "n10", controlledEdgeIds: ["p9"] },
+      ],
+    });
+    const fixture = createTrafficFixture("grid", { hour: 8 });
+    const system = createTrafficSystem({
+      graph,
+      vehicles: fixture.vehicles,
+      clock: fixture.clock,
+      seed: 1,
+      config: { maxVehicles: 0 },
+    });
+    const id = system.spawn({
+      edgeId: "p0",
+      direction: "forward",
+      distanceM: 0,
+      type: "motorbike",
+    });
+    expect(id).toBeDefined();
+    let crossed = false;
+    for (let tick = 0; tick < 11 / DT; tick += 1) {
+      fixture.clock.tick(DT);
+      system.update(DT, { x: 0, z: -45 });
+      const vehicle = system.state.vehicles.find((candidate) => candidate.id === id);
+      if (vehicle && vehicle.position.z <= -89.5) {
+        crossed = true;
+        break;
+      }
+    }
+    expect(crossed).toBe(false);
+    system.dispose();
+  });
+});
+
 describe("traffic update scheduling", () => {
   it("reuses spawn candidates between updates and refreshes them when the focus moves", () => {
     const fixture = createTrafficFixture("grid", { hour: 18 });
@@ -573,6 +641,60 @@ describe("traffic update scheduling", () => {
 });
 
 describe("traffic spawn lifecycle", () => {
+  it("can spawn on a long edge whose middle is inside the spawn clearance", () => {
+    const fixture = createTrafficFixture("straight", { hour: 18 });
+    const system = createTrafficSystem({
+      graph: fixture.graph,
+      vehicles: fixture.vehicles,
+      clock: fixture.clock,
+      seed: 1,
+      config: { maxVehicles: 10 },
+    });
+    step(system, fixture.clock, 10, { x: 0, z: -200 });
+    expect(system.state.activeCount).toBeGreaterThan(0);
+    system.dispose();
+  });
+
+  it("spawns from an edge that only enters the nearest node one way", () => {
+    const fixture = createTrafficFixture("grid", { hour: 18 });
+    const graph = createFixtureRoadGraph({
+      nodes: [
+        { id: "oneway:a", position: { x: 0, y: 0, z: 0 } },
+        { id: "oneway:b", position: { x: 0, y: 0, z: -400 } },
+      ],
+      edges: [
+        {
+          id: "oneway:road",
+          from: "oneway:a",
+          to: "oneway:b",
+          points: [
+            { x: 0, y: 0, z: 0 },
+            { x: 0, y: 0, z: -400 },
+          ],
+          class: "secondary",
+          lanes: 2,
+          oneway: "forward",
+          speedKph: 50,
+          layer: 0,
+          bridge: false,
+          tunnel: false,
+        },
+      ],
+      junctions: [],
+      trafficLights: [],
+    });
+    const system = createTrafficSystem({
+      graph,
+      vehicles: fixture.vehicles,
+      clock: fixture.clock,
+      seed: 1,
+      config: { maxVehicles: 10 },
+    });
+    step(system, fixture.clock, 10, { x: 60, z: -350 });
+    expect(system.state.activeCount).toBeGreaterThan(0);
+    system.dispose();
+  });
+
   it("does not recycle an explicit vehicle under a zero density target", () => {
     const { system, clock } = fixtureSystem("cross", { seed: 2, config: { maxVehicles: 0 } });
     const id = system.spawn({ edgeId: "cross:w", direction: "forward", distanceM: 10 });

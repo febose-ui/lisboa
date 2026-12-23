@@ -235,6 +235,8 @@ export function createLineService(options: LineServiceOptions) {
         car.dwell -= dt;
         car.speed = 0;
         if (car.dwell > 0) continue;
+      }
+      if (car.doorOpen || car.station) {
         car.doorOpen = false;
         if (car.station) {
           const end =
@@ -370,7 +372,8 @@ export function polylinePath(points: readonly Vec2[]): LinePath & { points: read
     points,
     length,
     at(distance: number) {
-      const s = Math.min(length, Math.max(0, distance));
+      if (!points.length) return { x: 0, z: 0, tx: 0, tz: 0 };
+      const s = Number.isNaN(distance) ? 0 : Math.min(length, Math.max(0, distance));
       let lo = 0;
       let hi = cumulative.length - 1;
       while (hi - lo > 1) {
@@ -382,12 +385,39 @@ export function polylinePath(points: readonly Vec2[]): LinePath & { points: read
       const b = points[hi] ?? a;
       const span = cumulative[hi]! - cumulative[lo]! || 1;
       const t = (s - cumulative[lo]!) / span;
-      const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+      let dx = b.x - a.x;
+      let dz = b.z - a.z;
+      let l = Math.hypot(dx, dz);
+      if (l <= 1e-9) {
+        let before = lo;
+        while (before > 0) {
+          const from = points[before - 1]!;
+          const to = points[before]!;
+          dx = to.x - from.x;
+          dz = to.z - from.z;
+          l = Math.hypot(dx, dz);
+          if (l > 1e-9) break;
+          before -= 1;
+        }
+        if (l <= 1e-9) {
+          let after = hi;
+          while (after < points.length - 1) {
+            const from = points[after]!;
+            const to = points[after + 1]!;
+            dx = to.x - from.x;
+            dz = to.z - from.z;
+            l = Math.hypot(dx, dz);
+            if (l > 1e-9) break;
+            after += 1;
+          }
+        }
+      }
+      if (l <= 1e-9) return { x: a.x, z: a.z, tx: 0, tz: 0 };
       return {
-        x: a.x + (b.x - a.x) * t,
-        z: a.z + (b.z - a.z) * t,
-        tx: (b.x - a.x) / l,
-        tz: (b.z - a.z) / l,
+        x: a.x + dx * t,
+        z: a.z + dz * t,
+        tx: dx / l,
+        tz: dz / l,
       };
     },
   };
