@@ -34,6 +34,80 @@ function interiorMaterial(transparent = false) {
   });
 }
 
+const WARM: readonly [number, number, number] = [1, 0.72, 0.38];
+const COOL: readonly [number, number, number] = [0.62, 0.78, 1];
+const GREEN: readonly [number, number, number] = [0.55, 0.85, 0.5];
+const FIRE: readonly [number, number, number] = [1, 0.48, 0.18];
+
+interface InteriorLight {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly color: readonly [number, number, number];
+  readonly intensity: number;
+  readonly radius: number;
+}
+
+interface InteriorLighting {
+  /** Direction toward the main daylight source, in local interior coordinates. */
+  readonly sun: readonly [number, number, number];
+  readonly ambient: number;
+  readonly sunStrength: number;
+  readonly lights: readonly InteriorLight[];
+  /** Height over which the floor-to-ceiling falloff is applied. */
+  readonly height: number;
+}
+
+/** Additive glow for windows, candles, torches and fireplaces. */
+function glowMaterial() {
+  return new THREE.MeshBasicMaterial({
+    vertexColors: true,
+    side: THREE.DoubleSide,
+    fog: false,
+    transparent: true,
+    opacity: 0.5,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+}
+
+/**
+ * Bakes directional daylight, warm point lights and a floor-to-ceiling falloff
+ * into vertex colours, so the unlit interior material reads as lit at no
+ * per-frame cost on software rendering.
+ */
+function bakeLighting(geometry: THREE.BufferGeometry, lighting: InteriorLighting) {
+  const position = geometry.getAttribute("position");
+  const normal = geometry.getAttribute("normal");
+  const color = geometry.getAttribute("color");
+  if (!position || !normal || !color) return;
+  const sun = new THREE.Vector3(...lighting.sun).normalize();
+  const n = new THREE.Vector3();
+  const p = new THREE.Vector3();
+  for (let i = 0; i < position.count; i++) {
+    p.fromBufferAttribute(position, i);
+    n.fromBufferAttribute(normal, i);
+    const facing = Math.max(0, n.dot(sun));
+    const bounce = 0.5 + 0.5 * Math.max(0, n.y);
+    let shade = lighting.ambient + lighting.sunStrength * (facing * 0.75 + bounce * 0.25);
+    const lift = Math.max(0, Math.min(1, p.y / lighting.height));
+    shade *= 0.86 + 0.18 * lift;
+    let r = color.getX(i) * shade;
+    let g = color.getY(i) * shade;
+    let b = color.getZ(i) * shade;
+    for (const light of lighting.lights) {
+      const d = Math.hypot(p.x - light.x, p.y - light.y, p.z - light.z);
+      if (d >= light.radius) continue;
+      const falloff = (1 - d / light.radius) ** 2 * light.intensity;
+      r += light.color[0] * falloff;
+      g += light.color[1] * falloff;
+      b += light.color[2] * falloff;
+    }
+    color.setXYZ(i, Math.min(1.6, r), Math.min(1.6, g), Math.min(1.6, b));
+  }
+  color.needsUpdate = true;
+}
+
 function basicMesh(geometry: THREE.BufferGeometry, material: THREE.Material, name: string) {
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = name;
@@ -416,6 +490,51 @@ export function buildJeronimosInterior(anchor: InteriorAnchor): BuiltInterior {
   }
   for (const z of [-5, 0, 5]) patch(-11.5, z, 1.2, 2.0);
 
+  // Emissive accents: stained glass, candles and the reredos glow additively.
+  for (const z of [-5, 0, 5])
+    for (const side of [-1, 1] as const) {
+      const x = side * (halfX - 0.16);
+      lightKit.quad(
+        { x, y: 2.9, z: z - 0.8 },
+        { x, y: 2.9, z: z + 0.8 },
+        { x, y: 6.1, z: z + 0.8 },
+        { x, y: 6.1, z: z - 0.8 },
+        GLASS[(Math.abs(z) / 5 + (side > 0 ? 1 : 0)) % GLASS.length]!,
+      );
+    }
+  for (const x of columnX) {
+    const facing = x < 0 ? 1 : -1;
+    for (const z of [-4, 0, 4]) {
+      const gx = x + facing * 0.16;
+      lightKit.quad(
+        { x: gx, y: 7.9, z: z - 0.7 },
+        { x: gx, y: 7.9, z: z + 0.7 },
+        { x: gx, y: 9.7, z: z + 0.7 },
+        { x: gx, y: 9.7, z: z - 0.7 },
+        GLASS[(Math.abs(z) / 4 + (x < 0 ? 0 : 2)) % GLASS.length]!,
+      );
+    }
+  }
+  lightKit.quad(
+    { x: -0.9, y: 7.6, z: -8.86 },
+    { x: -0.9, y: 9.4, z: -8.86 },
+    { x: 0.9, y: 9.4, z: -8.86 },
+    { x: 0.9, y: 7.6, z: -8.86 },
+    "#f2d98a",
+  );
+  for (const x of [-1.4, -0.7, 0.7, 1.4]) {
+    lightKit.box(x, 1.86, -7.8, 0.09, 0.11, 0.09, 0, "#ffe2a0");
+    lightKit.box(x, 1.86, -7.8, 0.22, 0.26, 0.22, 0, "#5a3a14");
+  }
+  for (const x of [-1.8, 0, 1.8])
+    lightKit.quad(
+      { x: x - 0.5, y: 3.8, z: -8.36 },
+      { x: x - 0.5, y: 5.8, z: -8.36 },
+      { x: x + 0.5, y: 5.8, z: -8.36 },
+      { x: x + 0.5, y: 3.8, z: -8.36 },
+      x === 0 ? "#3f6fb5" : "#b54a3f",
+    );
+
   // Collision: outer walls, columns, planter, altar and chapel tables.
   const wallsKit = new MeshKit();
   const deckKit = new MeshKit();
@@ -444,11 +563,33 @@ export function buildJeronimosInterior(anchor: InteriorAnchor): BuiltInterior {
   const deck = translateGeometry(deckKit.build(), pocket);
 
   const solid = interiorMaterial();
-  const light = interiorMaterial(true);
+  const light = glowMaterial();
   const group = new THREE.Group();
   group.name = "interior:jeronimos";
   group.position.set(pocket.x, pocket.y, pocket.z);
   const visualGeometry = kit.build();
+  bakeLighting(visualGeometry, {
+    sun: [0.15, 0.55, 0.82],
+    ambient: 0.42,
+    sunStrength: 0.78,
+    height,
+    lights: [
+      ...[-1.4, -0.7, 0, 0.7, 1.4].map((x) => ({
+        x,
+        y: 1.9,
+        z: -7.8,
+        color: WARM,
+        intensity: 0.32,
+        radius: 6,
+      })),
+      ...[-5, 0, 5].flatMap((z) => [
+        { x: -halfX + 0.4, y: 4.5, z, color: COOL, intensity: 0.22, radius: 8 },
+        { x: halfX - 0.4, y: 4.5, z, color: COOL, intensity: 0.22, radius: 8 },
+      ]),
+      { x: 0, y: 8.5, z: -8.4, color: WARM, intensity: 0.3, radius: 7 },
+      { x: 12, y: 1.6, z: 0, color: GREEN, intensity: 0.18, radius: 8 },
+    ],
+  });
   const lightGeometry = lightKit.build();
   group.add(
     basicMesh(visualGeometry, solid, "jeronimos-interior:stone"),
@@ -740,6 +881,52 @@ export function buildCastleInterior(anchor: InteriorAnchor): BuiltInterior {
   kit.box(0, 1.6, -halfZ + 0.12, 0.05, 1.6, 0.04, 0, "#3a2a1c");
   for (const y of [0.8, 2.4]) kit.box(0, y, -halfZ + 0.14, 1.05, 0.06, 0.04, 0, "#3a3a3a");
 
+  // Emissive accents: fire, torches, daylight through the window and the sun.
+  const glowKit = new MeshKit();
+  glowKit.quad(
+    { x: -5.66, y: 0.35, z: -0.55 },
+    { x: -5.66, y: 0.35, z: 0.55 },
+    { x: -5.66, y: 1.0, z: 0.55 },
+    { x: -5.66, y: 1.0, z: -0.55 },
+    "#ff9a3a",
+  );
+  glowKit.quad(
+    { x: -5.64, y: 0.1, z: -1.0 },
+    { x: -5.64, y: 0.1, z: 1.0 },
+    { x: -5.64, y: 1.6, z: 1.0 },
+    { x: -5.64, y: 1.6, z: -1.0 },
+    "#5a2a10",
+  );
+  for (const [tx, tz] of [
+    [-3.5, -halfZ + 0.1],
+    [3.5, -halfZ + 0.1],
+    [halfX - 0.1, 0],
+  ] as const) {
+    glowKit.box(tx, 3.86, tz, 0.12, 0.14, 0.12, 0, "#ffd27a");
+    glowKit.box(tx, 3.86, tz, 0.3, 0.34, 0.3, 0, "#5a3410");
+  }
+  glowKit.quad(
+    { x: -winHalf, y: sillY, z: halfZ + 0.2 },
+    { x: -winHalf, y: archTop, z: halfZ + 0.2 },
+    { x: winHalf, y: archTop, z: halfZ + 0.2 },
+    { x: winHalf, y: sillY, z: halfZ + 0.2 },
+    "#1e3040",
+  );
+  glowKit.quad(
+    { x: -winHalf, y: 0.04, z: halfZ - 3.2 },
+    { x: -winHalf, y: 0.04, z: halfZ - 0.4 },
+    { x: winHalf, y: 0.04, z: halfZ - 0.4 },
+    { x: winHalf, y: 0.04, z: halfZ - 3.2 },
+    "#16242e",
+  );
+  glowKit.quad(
+    { x: 3.1, y: 6.2, z: viewZ - 0.03 },
+    { x: 3.1, y: 7.4, z: viewZ - 0.03 },
+    { x: 4.3, y: 7.4, z: viewZ - 0.03 },
+    { x: 4.3, y: 6.2, z: viewZ - 0.03 },
+    "#ffe9a8",
+  );
+
   // Collision: outer walls, column, fireplace, table, chest and armor stand.
   const wallsKit = new MeshKit();
   const deckKit = new MeshKit();
@@ -758,20 +945,40 @@ export function buildCastleInterior(anchor: InteriorAnchor): BuiltInterior {
   const deck = translateGeometry(deckKit.build(), pocket);
 
   const solid = interiorMaterial();
+  const glow = glowMaterial();
   const group = new THREE.Group();
   group.name = "interior:castelo";
   group.position.set(pocket.x, pocket.y, pocket.z);
   const visualGeometry = kit.build();
-  group.add(basicMesh(visualGeometry, solid, "castelo-interior:stone"));
+  bakeLighting(visualGeometry, {
+    sun: [0.1, 0.45, 0.88],
+    ambient: 0.38,
+    sunStrength: 0.82,
+    height,
+    lights: [
+      { x: -5.6, y: 0.7, z: 0, color: FIRE, intensity: 0.55, radius: 6.5 },
+      { x: -3.5, y: 3.85, z: -halfZ + 0.2, color: WARM, intensity: 0.35, radius: 5 },
+      { x: 3.5, y: 3.85, z: -halfZ + 0.2, color: WARM, intensity: 0.35, radius: 5 },
+      { x: halfX - 0.2, y: 3.85, z: 0, color: WARM, intensity: 0.35, radius: 5 },
+      { x: 0, y: 3.4, z: halfZ - 0.5, color: COOL, intensity: 0.4, radius: 9 },
+    ],
+  });
+  const glowGeometry = glowKit.build();
+  group.add(
+    basicMesh(visualGeometry, solid, "castelo-interior:stone"),
+    basicMesh(glowGeometry, glow, "castelo-interior:glow"),
+  );
   return {
     group,
     walls,
     deck,
     dispose() {
       visualGeometry.dispose();
+      glowGeometry.dispose();
       walls.dispose();
       deck.dispose();
       solid.dispose();
+      glow.dispose();
     },
   };
 }
@@ -800,11 +1007,19 @@ export function buildLiftCabin(): { group: THREE.Group; dispose(): void } {
     kit.box(x, 0.6, 0, 0.05, 0.45, 1.2, 0, WOOD);
     kit.box(x, 1.08, 0, 0.06, 0.04, 1.2, 0, BRASS);
   }
+  kit.box(0, 2.82, 0, 0.16, 0.04, 0.16, 0, "#ffe6b0");
   const material = new THREE.MeshBasicMaterial({
     vertexColors: true,
     side: THREE.DoubleSide,
   });
   const geometry = kit.build();
+  bakeLighting(geometry, {
+    sun: [0.2, 0.9, 0.3],
+    ambient: 0.55,
+    sunStrength: 0.55,
+    height: 3,
+    lights: [{ x: 0, y: 2.7, z: 0, color: WARM, intensity: 0.25, radius: 3 }],
+  });
   const group = new THREE.Group();
   group.name = "santa-justa:ride-cabin";
   group.add(basicMesh(geometry, material, "santa-justa:ride-cabin"));

@@ -69,7 +69,10 @@ describe("interior scenes", () => {
     const built = buildCastleInterior(castelo);
     expect(built.group.name).toBe("interior:castelo");
     expect(built.group.position.toArray()).toEqual([pocket.x, pocket.y, pocket.z]);
-    expect(built.group.children).toHaveLength(1);
+    expect(built.group.children).toHaveLength(2);
+    const glow = built.group.children[1];
+    expect(glow).toBeInstanceOf(Mesh);
+    expect((glow as Mesh).material).toMatchObject({ transparent: true, blending: 2 });
     expect(built.walls.getAttribute("position").count).toBeGreaterThan(0);
     expect(built.deck.getAttribute("position").count).toBeGreaterThan(0);
     built.deck.computeBoundingBox();

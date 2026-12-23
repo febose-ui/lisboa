@@ -93,6 +93,9 @@ test("takes an occupied car, starts a chase on foot and is arrested with the sir
   const errors = watchErrors(page);
   await page.addInitScript(qaScript);
   await page.setViewportSize({ width: 800, height: 450 });
+  // Rua Augusta is the default Lisbon start with dense through-traffic for the
+  // car theft; Praça do Comércio now spawns service vehicles but remains a
+  // pedestrian square with fewer drivable edges for the chase.
   await bootGame(page, "/?world=lisbon");
   await dismissOnboarding(page);
   const game = page.locator("#game");

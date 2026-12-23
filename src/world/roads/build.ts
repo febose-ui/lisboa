@@ -311,28 +311,62 @@ function clearGround(
   terrain: TerrainHeights,
 ): void {
   const needed = lift * 0.4;
+  const last = samples.length - 1;
+  const required = heights.map((row) => row.map(() => 0));
   for (let row = 1; row < samples.length; row += 1) {
     const a = samples[row - 1]!;
     const b = samples[row]!;
     const aHalf = rowHalfs[row - 1]!;
     const bHalf = rowHalfs[row]!;
+    const freeA = row - 1 !== 0 && row - 1 !== last;
+    const freeB = row !== 0 && row !== last;
+    if (!freeA && !freeB) continue;
     for (let column = 1; column < spread.length; column += 1) {
       const fraction = (spread[column - 1]! + spread[column]!) / 2;
       const aOffset = fraction * aHalf;
       const bOffset = fraction * bHalf;
-      const x = (a.x + a.sideX * aOffset + b.x + b.sideX * bOffset) / 2;
-      const z = (a.z + a.sideZ * aOffset + b.z + b.sideZ * bOffset) / 2;
-      const corners = [
-        [row - 1, column - 1],
-        [row - 1, column],
-        [row, column - 1],
-        [row, column],
-      ] as const;
-      const level = corners.reduce((sum, [r, c]) => sum + heights[r]![c]!, 0) / 4;
-      const short = terrain.at(x, z, level - lift) + needed - level;
-      if (short <= 0) continue;
-      const rise = Math.min(short, 0.25);
-      for (const [r, c] of corners) heights[r]![c]! += rise;
+      const ax = a.x + a.sideX * aOffset;
+      const az = a.z + a.sideZ * aOffset;
+      const bx = b.x + b.sideX * bOffset;
+      const bz = b.z + b.sideZ * bOffset;
+      const levelA = (heights[row - 1]![column - 1]! + heights[row - 1]![column]!) / 2;
+      const levelB = (heights[row]![column - 1]! + heights[row]![column]!) / 2;
+      let rise = 0;
+      // Sample along the panel: a convex rise near a pinned street end needs a
+      // larger lift on the free row to keep the whole triangle above ground.
+      for (const t of [0.25, 0.5, 0.75]) {
+        const x = ax + (bx - ax) * t;
+        const z = az + (bz - az) * t;
+        const level = levelA + (levelB - levelA) * t;
+        const short = terrain.at(x, z, level - lift) + needed - level;
+        if (short <= 0) continue;
+        const share = freeA && freeB ? 1 : freeA ? 1 - t : t;
+        rise = Math.max(rise, short / share);
+      }
+      if (rise <= 0) continue;
+      const liftBy = Math.min(rise, 0.5);
+      if (freeA) {
+        required[row - 1]![column - 1] = Math.max(required[row - 1]![column - 1]!, liftBy);
+        required[row - 1]![column] = Math.max(required[row - 1]![column]!, liftBy);
+      }
+      if (freeB) {
+        required[row]![column - 1] = Math.max(required[row]![column - 1]!, liftBy);
+        required[row]![column] = Math.max(required[row]![column]!, liftBy);
+      }
+    }
+  }
+  // Ease the lift along the street so a single high panel does not become a
+  // step between rows. Taking the max keeps every panel above the ground.
+  for (let column = 0; column < spread.length; column += 1) {
+    for (let row = 1; row < samples.length - 1; row += 1) {
+      const average =
+        (required[row - 1]![column]! + required[row]![column]! + required[row + 1]![column]!) / 3;
+      required[row]![column] = Math.max(required[row]![column]!, average);
+    }
+  }
+  for (let row = 0; row < samples.length; row += 1) {
+    for (let column = 0; column < spread.length; column += 1) {
+      heights[row]![column]! += required[row]![column]!;
     }
   }
 }
@@ -845,29 +879,30 @@ function addJunction(
   // the outer edge stays put, because the streets are joined to it.
   const rise = outline.map(() => new Array<number>(rings + 1).fill(0));
   let hubRise = 0;
-  if (!elevated)
-    placed.forEach((spoke, order) => {
-      const beside = (order + 1) % placed.length;
-      for (let ring = 1; ring <= rings; ring += 1) {
-        const corners = [spoke[ring - 1]!, spoke[ring]!, placed[beside]![ring - 1]!];
-        const far = placed[beside]![ring]!;
-        for (const [p, q] of [
-          [corners[0]!, far],
-          [corners[1]!, far],
-          [corners[0]!, corners[1]!],
-        ] as const) {
-          const level = (p.y + q.y) / 2;
-          const short =
-            terrain.at((p.x + q.x) / 2, (p.z + q.z) / 2, level - lift) + lift * 0.4 - level;
-          if (short <= 0) continue;
-          const lifted = Math.min(short * (ring === rings ? 2 : 1), 0.4);
-          for (const at of [order, beside])
-            for (const row of [ring - 1, ring])
-              if (row < rings) rise[at]![row] = Math.max(rise[at]![row]!, lifted);
-          if (ring === 1) hubRise = Math.max(hubRise, lifted);
-        }
+  // Carried roadworks decks can sit at or below the graded ground, so check
+  // every junction; a true bridge deck is far above the terrain and stays put.
+  placed.forEach((spoke, order) => {
+    const beside = (order + 1) % placed.length;
+    for (let ring = 1; ring <= rings; ring += 1) {
+      const corners = [spoke[ring - 1]!, spoke[ring]!, placed[beside]![ring - 1]!];
+      const far = placed[beside]![ring]!;
+      for (const [p, q] of [
+        [corners[0]!, far],
+        [corners[1]!, far],
+        [corners[0]!, corners[1]!],
+      ] as const) {
+        const level = (p.y + q.y) / 2;
+        const short =
+          terrain.at((p.x + q.x) / 2, (p.z + q.z) / 2, level - lift) + lift * 0.4 - level;
+        if (short <= 0) continue;
+        const lifted = Math.min(short * (ring === rings ? 2 : 1), 0.4);
+        for (const at of [order, beside])
+          for (const row of [ring - 1, ring])
+            if (row < rings) rise[at]![row] = Math.max(rise[at]![row]!, lifted);
+        if (ring === 1) hubRise = Math.max(hubRise, lifted);
       }
-    });
+    }
+  });
   const at = (order: number, ring: number): Vertex => {
     const vertex = placed[order % placed.length]![ring]!;
     const lifted = ring === 0 ? hubRise : rise[order % placed.length]![ring]!;
@@ -875,6 +910,9 @@ function addJunction(
   };
   const facingUp = (a: Vertex, b: Vertex, c: Vertex) => {
     const cross = (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x);
+    // A sliver between two rows of a tight corner would read as a steep plane
+    // even though the surface is flat; leave it out.
+    if (Math.abs(cross) < 0.1) return;
     if (cross < 0) surface.addTriangle(a, b, c);
     else surface.addTriangle(a, c, b);
   };

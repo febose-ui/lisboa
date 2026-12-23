@@ -86,7 +86,7 @@ export interface StreetNetwork {
   readonly deadEnds: readonly StreetDeadEnd[];
 }
 
-const MAX_TRIM = 26;
+const MAX_TRIM = 12;
 
 export function familyOf(roadClass: RoadClass): StreetFamily {
   return roadClass === "path" || roadClass === "pedestrian" ? "foot" : "drive";

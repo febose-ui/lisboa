@@ -160,12 +160,26 @@ describe("shops on buildings", () => {
     expect(dressing.boards.map(({ name }) => name)).toEqual(["BP"]);
   });
 
-  it("does not hang a fuel brand on a neighbouring apartment block", () => {
+  it("moves a totem out of a building footprint onto the pavement", () => {
+    const { dressing } = build(
+      [area("way/5", box(40, -400, 20, 10), { building: "apartments" })],
+      [point("node/6", 50, -395, { amenity: "fuel", brand: "Galp" })],
+    );
+    expect(dressing.boards.map(({ name }) => name)).toEqual(["Galp", "Galp"]);
+    expect(dressing.boards.every(({ x, z }) => x === 50 && z < -400 && z > -406)).toBe(true);
+    expect(dressing.items.some(({ part }) => part === "post")).toBe(true);
+  });
+
+  it("stands a brand totem at a fuel POI with only apartments mapped nearby", () => {
     const { dressing } = build(
       [area("way/5", box(40, -400, 20, 10), { building: "apartments" })],
       [point("node/5", 50, -385, { amenity: "fuel", brand: "Cepsa" })],
     );
-    expect(dressing.boards).toHaveLength(0);
+    expect(dressing.boards.map(({ name }) => name)).toEqual(["Cepsa", "Cepsa"]);
+    expect(dressing.boards.every(({ x, z }) => Math.hypot(x - 50, z + 385) < 0.1)).toBe(true);
+    expect(dressing.boards.some(({ nx, nz }) => nx === 0 && nz === -1)).toBe(true);
+    expect(dressing.items.some(({ part }) => part === "post")).toBe(true);
+    expect(dressing.fronts.some(({ shops }) => shops?.length)).toBe(false);
   });
 });
 
