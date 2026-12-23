@@ -1068,7 +1068,7 @@ async function boot() {
       ...(transit?.obstacles() ?? []),
       ...(crowd?.people() ?? []),
     ];
-    if (overtaking) limit = Math.min(limit, 5);
+    if (overtaking) limit = Math.min(limit, 2.5);
     for (const o of others) {
       const dx = o.x - p.x;
       const dz = o.z - p.z;
@@ -1081,7 +1081,7 @@ async function boot() {
       }
     }
     pilot.held = limit < 1;
-    const slow = done || speed > limit + 1.5;
+    const slow = done || speed > limit + (overtaking ? 0.8 : 1.5);
     return {
       steer: steering,
       // S brakes while rolling; at a standstill, no pedal lets hill hold keep it.
