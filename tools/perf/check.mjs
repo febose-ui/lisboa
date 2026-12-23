@@ -32,7 +32,7 @@ const BUDGET = join(ROOT, "tools/perf/budget.mjs");
 
 function parseArgs(argv) {
   const options = {
-    input: "test-results/perf/budget.json",
+    input: null,
     baseline: DEFAULT_BASELINE,
     profile: null,
     run: false,
@@ -72,6 +72,7 @@ function parseArgs(argv) {
       process.exit(0);
     } else throw new Error(`Unknown argument: ${arg}`);
   }
+  options.input ??= join(options.out, "budget.json");
   return options;
 }
 
