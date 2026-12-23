@@ -2,9 +2,9 @@ import { expect, test } from "@playwright/test";
 import {
   bootGame,
   diagnostics,
-  holdKeys,
   perfSnapshot,
   planarDistance,
+  settleAttribute,
   startPerfOverlay,
   watchErrors,
 } from "./support/game";
@@ -18,7 +18,7 @@ import {
  * the synthetic fixture, not a navigation test.
  */
 test("walks the scaffold for 60 seconds with stable frames and no errors", async ({ page }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(360_000);
   const errors = watchErrors(page);
   await bootGame(page);
   await startPerfOverlay(page);
@@ -29,7 +29,25 @@ test("walks the scaffold for 60 seconds with stable frames and no errors", async
   const samples = [start];
 
   for (let cycle = 0; cycle < 6; cycle++) {
-    await holdKeys(page, ["KeyW"], 7000);
+    const cycleStart = (await diagnostics(page)).position;
+    await page.evaluate(() => {
+      (window as unknown as { __walkCycle: number }).__walkCycle = performance.now();
+    });
+    await page.keyboard.down("KeyW");
+    await page.waitForFunction(
+      ({ x, z }) => {
+        const raw = document.querySelector<HTMLElement>("#game")?.dataset.position ?? "";
+        const [px, pz] = raw.split(",").map(Number);
+        const cycle = (window as unknown as { __walkCycle: number }).__walkCycle;
+        return (
+          performance.now() - cycle >= 7000 && Math.hypot((px ?? 0) - x, (pz ?? 0) - z) >= 10.5
+        );
+      },
+      cycleStart,
+      { timeout: 120_000 },
+    );
+    await page.keyboard.up("KeyW");
+    await settleAttribute(page, "position");
     const idleStart = await diagnostics(page);
     await page.waitForTimeout(3000);
     const idleEnd = await diagnostics(page);

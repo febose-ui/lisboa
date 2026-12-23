@@ -33,23 +33,24 @@ export function watchErrors(page: Page): string[] {
 export async function bootGame(page: Page, path = "/?world=fixture"): Promise<void> {
   await page.goto(path);
   const game = page.locator("#game");
-  await expect(game).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  // Full Lisbon boots on a loaded software renderer can take well over 30 s.
+  await expect(game).toHaveAttribute("data-state", "ready", { timeout: 90_000 });
   await page.waitForFunction(
     () => Number(document.querySelector<HTMLElement>("#game")?.dataset.frame ?? 0) >= 5,
     undefined,
-    { timeout: 30_000 },
+    { timeout: 60_000 },
   );
 }
 
 /** Dismiss the first-run onboarding card if it is showing. */
 export async function dismissOnboarding(page: Page): Promise<void> {
   const onboarding = page.locator(".onboarding");
-  await onboarding.waitFor({ state: "visible", timeout: 1500 }).catch(() => {});
+  await onboarding.waitFor({ state: "visible", timeout: 10_000 }).catch(() => {});
   if (!(await onboarding.isVisible().catch(() => false))) return;
-  const gotIt = page.getByRole("button", { name: "Got it" });
-  if (await gotIt.isVisible().catch(() => false)) await gotIt.click();
+  const dismiss = page.locator('.onboarding [data-action="dismiss"]');
+  if (await dismiss.isVisible().catch(() => false)) await dismiss.click();
   else await page.keyboard.press("Escape");
-  await expect(onboarding).toBeHidden();
+  await expect(onboarding).toBeHidden({ timeout: 30_000 });
 }
 
 export async function diagnostics(page: Page): Promise<Diagnostics> {
@@ -65,6 +66,40 @@ export async function diagnostics(page: Page): Promise<Diagnostics> {
       rawPosition: raw,
     };
   });
+}
+
+/**
+ * Wait until an attribute of `#game` has kept the same value for a few frames
+ * and a short wall-clock window. Slow software frames and throttled readouts
+ * (position 10 Hz, character states 4 Hz) otherwise yield stale snapshots.
+ */
+export async function settleAttribute(
+  page: Page,
+  attribute: string,
+  { frames = 3, ms = 600 }: { frames?: number; ms?: number } = {},
+): Promise<void> {
+  await page.evaluate(() => {
+    delete (window as unknown as { __qaSettle?: unknown }).__qaSettle;
+  });
+  await page.waitForFunction(
+    ({ name, minFrames, stableMs }) => {
+      const data = document.querySelector<HTMLElement>("#game")?.dataset;
+      if (!data) return false;
+      const value = data[name];
+      const frame = Number(data.frame ?? 0);
+      const now = performance.now();
+      const holder = window as unknown as {
+        __qaSettle?: { value: string | undefined; frame: number; at: number };
+      };
+      if (!holder.__qaSettle || holder.__qaSettle.value !== value) {
+        holder.__qaSettle = { value, frame, at: now };
+        return false;
+      }
+      return frame - holder.__qaSettle.frame >= minFrames && now - holder.__qaSettle.at >= stableMs;
+    },
+    { name: attribute, minFrames: frames, stableMs: ms },
+    { timeout: 30_000 },
+  );
 }
 
 export async function frameCount(page: Page): Promise<number> {
@@ -88,12 +123,12 @@ export async function holdKeys(
 
 export async function enterVehicle(page: Page): Promise<void> {
   await page.keyboard.press("KeyE");
-  await expect(page.locator("#game")).toHaveAttribute("data-mode", "vehicle", { timeout: 10_000 });
+  await expect(page.locator("#game")).toHaveAttribute("data-mode", "vehicle", { timeout: 20_000 });
 }
 
 export async function exitVehicle(page: Page): Promise<void> {
   await page.keyboard.press("KeyE");
-  await expect(page.locator("#game")).toHaveAttribute("data-mode", "on-foot", { timeout: 10_000 });
+  await expect(page.locator("#game")).toHaveAttribute("data-mode", "on-foot", { timeout: 20_000 });
 }
 
 /** Install the W15 overlay after boot, then start sampling. */

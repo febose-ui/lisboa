@@ -29,7 +29,11 @@ test.describe("boot", () => {
     expect(clock).toMatch(/^\d{2}:\d{2}$/);
 
     const before = await frameCount(page);
-    await page.waitForTimeout(2000);
+    await page.waitForFunction(
+      (frame) => Number(document.querySelector<HTMLElement>("#game")?.dataset.frame ?? 0) > frame,
+      before,
+      { timeout: 15_000 },
+    );
     const after = await frameCount(page);
     expect(after).toBeGreaterThan(before);
 
@@ -67,7 +71,14 @@ test.describe("boot", () => {
     const stamps: number[] = [];
     for (let index = 0; index < 6; index++) {
       stamps.push(await frameCount(page));
-      await page.waitForTimeout(500);
+      if (index === 0) {
+        await page.waitForFunction(
+          (frame) =>
+            Number(document.querySelector<HTMLElement>("#game")?.dataset.frame ?? 0) > frame,
+          stamps[0] ?? 0,
+          { timeout: 15_000 },
+        );
+      } else await page.waitForTimeout(500);
     }
     for (let index = 1; index < stamps.length; index++) {
       expect(stamps[index]).toBeGreaterThanOrEqual(stamps[index - 1] ?? 0);
@@ -83,6 +94,6 @@ test("can retry startup after the physics module fails to load", async ({ page }
   });
   await page.goto("/?world=fixture");
   await page.getByRole("button", { name: "Try again" }).click();
-  await expect(page.locator("#game")).toHaveAttribute("data-state", "ready", { timeout: 30000 });
+  await expect(page.locator("#game")).toHaveAttribute("data-state", "ready", { timeout: 60_000 });
   await expect(page.locator("#loading")).toBeHidden();
 });

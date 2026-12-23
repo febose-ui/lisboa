@@ -118,6 +118,8 @@ test.describe("stylized weapons", () => {
     const game = page.locator("#game");
     await page.getByRole("button", { name: "Got it" }).click();
     await expect(game).toHaveAttribute("data-world", "real", { timeout: 60_000 });
+    await expect(page.locator("#weapon-hud")).toBeVisible({ timeout: 30_000 });
+    await expect(game).toHaveAttribute("data-weapon-state", "stowed");
     await page.keyboard.press("KeyQ");
     await expect(game).toHaveAttribute("data-weapon-state", "ready");
     const fired = await page.evaluate(() => {

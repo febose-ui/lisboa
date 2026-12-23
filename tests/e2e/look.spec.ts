@@ -6,13 +6,16 @@ async function walkBearing(page: Page) {
   const from = (await diagnostics(page)).position;
   await page.keyboard.down("KeyW");
   await expect
-    .poll(async () => {
-      const { x, z } = (await diagnostics(page)).position;
-      return Math.hypot(x - from.x, z - from.z);
-    })
-    .toBeGreaterThan(1);
-  await page.keyboard.up("KeyW");
+    .poll(
+      async () => {
+        const { x, z } = (await diagnostics(page)).position;
+        return Math.hypot(x - from.x, z - from.z);
+      },
+      { timeout: 30_000 },
+    )
+    .toBeGreaterThan(3);
   const to = (await diagnostics(page)).position;
+  await page.keyboard.up("KeyW");
   return Math.atan2(-(to.x - from.x), -(to.z - from.z));
 }
 
