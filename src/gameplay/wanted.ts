@@ -6,13 +6,14 @@
 
 export const MAX_WANTED_LEVEL = 5;
 
-export type CrimeSeverity = "minor" | "standard" | "serious" | "major";
+export type CrimeSeverity = "minor" | "standard" | "serious" | "major" | "weapon";
 
 const CRIME_HEAT: Readonly<Record<CrimeSeverity, number>> = {
   minor: 0.08,
   standard: 0.22,
   serious: 0.45,
   major: 0.7,
+  weapon: 0.12,
 };
 
 export interface WantedSave {
