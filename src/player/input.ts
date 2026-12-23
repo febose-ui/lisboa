@@ -252,6 +252,8 @@ export class PlayerInputSource {
   private dragging = false;
   private disposed = false;
   private pausedValue = false;
+  /** True while the input source itself paused the game (keyboard/gamepad). */
+  private ownsPause = false;
 
   constructor(options: PlayerInputSourceOptions) {
     this.element = options.element;
@@ -287,6 +289,12 @@ export class PlayerInputSource {
   }
 
   setPaused(paused: boolean): void {
+    this.applyPaused(paused);
+    // An external owner (menu, map, character wheel) now decides the pause.
+    this.ownsPause = false;
+  }
+
+  private applyPaused(paused: boolean): void {
     this.pausedValue = paused;
     this.mapper.setPaused(paused);
     if (paused && this.isPointerLocked) this.document.exitPointerLock();
@@ -331,7 +339,8 @@ export class PlayerInputSource {
       if (event.code === "Space" && event.target.closest("button, a, summary")) return;
     }
     if (event.code === "Escape") {
-      if (!event.repeat && (this.managesPause?.() ?? true)) this.togglePause();
+      if (event.repeat || event.defaultPrevented) return;
+      if (this.managesPause?.() ?? true) this.togglePause();
       return;
     }
     // Browser shortcuts such as Cmd+S are not moves, and macOS never reports the
@@ -389,7 +398,11 @@ export class PlayerInputSource {
   };
 
   private togglePause(): void {
-    this.setPaused(!this.pausedValue);
-    this.onPauseToggle?.(this.pausedValue);
+    // Never un-pause a pause owned by a menu, map or character wheel.
+    if (this.pausedValue && !this.ownsPause) return;
+    const next = !this.pausedValue;
+    this.applyPaused(next);
+    this.ownsPause = next;
+    this.onPauseToggle?.(next);
   }
 }

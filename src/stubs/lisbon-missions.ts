@@ -40,7 +40,17 @@ function createBeacon() {
   return beacon;
 }
 
-export function createLisbonMissions(scene: Scene, events: EventBus, terrain: TerrainSampler) {
+export interface LisbonMissionsOptions {
+  /** True while the player is on transit and cannot step off to load. */
+  readonly loadBlocked?: () => boolean;
+}
+
+export function createLisbonMissions(
+  scene: Scene,
+  events: EventBus,
+  terrain: TerrainSampler,
+  options: LisbonMissionsOptions = {},
+) {
   const guidance = document.querySelector<HTMLElement>("#objective")!;
   const panel = document.querySelector<HTMLElement>("#mission-panel");
   const menu = document.querySelector<HTMLSelectElement>("#mission-list");
@@ -80,6 +90,7 @@ export function createLisbonMissions(scene: Scene, events: EventBus, terrain: Te
   const storageKey = "lisboa-gameplay-v1";
   let notice = "";
   let lastStatus = "";
+  let insidePocket = false;
   let resultSeconds = 0;
   let canPhotograph = false;
   let pursuitSeconds = 0;
@@ -116,11 +127,17 @@ export function createLisbonMissions(scene: Scene, events: EventBus, terrain: Te
   });
   document.querySelector("#mission-load")?.addEventListener("click", () => {
     try {
+      if (options.loadBlocked?.()) {
+        notice = "Get off before loading";
+        return;
+      }
       const save = localStorage.getItem(storageKey);
+      const before = system.snapshot.missionId;
       if (save && system.load(save).ok) {
         notice = "Mission loaded";
-        pursuitSeconds = 0;
         const id = system.snapshot.missionId;
+        // Repeating a load of the same escape mission must not restart its pursuit hold.
+        if (id !== before) pursuitSeconds = 0;
         if (id) menu.value = id;
         describe();
       } else notice = "No playable save";
@@ -149,7 +166,6 @@ export function createLisbonMissions(scene: Scene, events: EventBus, terrain: Te
       system.reportCrime(heat);
     },
     spotted() {
-      if (pursuitOver()) return;
       system.spotted();
     },
     /** Ends the chase and returns the fine that was paid. */
@@ -158,6 +174,8 @@ export function createLisbonMissions(scene: Scene, events: EventBus, terrain: Te
       const fine = Math.min(moneyEur, 50 * wanted.level);
       system.addMoney(-fine);
       system.clearWanted();
+      // Being caught ends an escape brief; other missions simply lose their heat.
+      if (escapeActive()) system.fail();
       return fine;
     },
     /** True while a photo target is in range. */
@@ -165,16 +183,18 @@ export function createLisbonMissions(scene: Scene, events: EventBus, terrain: Te
       return canPhotograph;
     },
     photo() {
-      const target = system.snapshot.objective?.targetId;
-      if (target) system.takePhoto(target);
+      const objective = system.snapshot.objective;
+      if (!insidePocket && objective?.type === "photograph") system.takePhoto(objective.targetId);
     },
-    step(delta: number, position: Vec3) {
+    step(delta: number, position: Vec3, inside = false) {
+      insidePocket = inside;
       system.step(delta);
       // The patrol keeps the heat on through the opening pursuit, then the
       // normal cool-off lets a clean escape shake them.
       if (escapeActive() && !pursuitOver()) system.spotted();
       if (system.activeMission) pursuitSeconds += delta;
-      system.updatePosition(position);
+      // An interior pocket shares the entrance's map position, so it cannot advance objectives.
+      if (!inside) system.updatePosition(position);
       const { mission, missionId, objective, objectiveRemainingSeconds, moneyEur } =
         system.snapshot;
       const { level, evading } = system.snapshot.wanted;
@@ -207,7 +227,8 @@ export function createLisbonMissions(scene: Scene, events: EventBus, terrain: Te
       if (objective) {
         const { x, z } = objective.position;
         const y = terrain.getHeightAt(x, z) ?? 0;
-        const metres = Math.round(Math.hypot(x - position.x, z - position.z));
+        const exact = Math.hypot(x - position.x, z - position.z);
+        const metres = Math.round(exact);
         // The beam marks a distant objective even before its ground tile streams in.
         beacon.visible = true;
         // Up close the light would fill the view, so only the arrow stays, out of the way.
@@ -218,7 +239,7 @@ export function createLisbonMissions(scene: Scene, events: EventBus, terrain: Te
         text = `${objective.label.en} · ${metres} m`;
         if (objectiveRemainingSeconds !== null)
           text += ` · ${Math.ceil(objectiveRemainingSeconds)} s`;
-        canPhotograph = objective.type === "photograph" && metres <= objective.radiusM;
+        canPhotograph = !inside && objective.type === "photograph" && exact <= objective.radiusM;
         if (canPhotograph) text += " · C take photo";
       }
       guidance.hidden = !objective && resultSeconds === 0;

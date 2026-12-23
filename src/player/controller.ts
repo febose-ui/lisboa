@@ -233,6 +233,8 @@ class ThirdPersonPlayer implements PlayerControllerHandle {
     this.accumulator = 0;
     this.jumpBuffer = 0;
     this.coyote = 0;
+    this.previousJump = false;
+    this.input = NEUTRAL_INPUT;
     this.refreshMotion(ground, 0, false, 0, false, false);
     this.emitMove();
   }
@@ -254,6 +256,8 @@ class ThirdPersonPlayer implements PlayerControllerHandle {
     this.accumulator = 0;
     this.jumpBuffer = 0;
     this.coyote = 0;
+    this.previousJump = false;
+    this.input = NEUTRAL_INPUT;
     this.refreshMotion(ground, 0, false, 0, false, false);
     this.emitMove();
   }
@@ -457,9 +461,36 @@ class ThirdPersonPlayer implements PlayerControllerHandle {
           velocityX = 0;
           velocityZ = 0;
         } else {
-          velocityX = (positionX - state.position.x) / dt;
-          velocityZ = (positionZ - state.position.z) / dt;
+          // A collision correction moves the body without being locomotion:
+          // keep the planar velocity within what the player could walk or slide.
+          let actualX = (positionX - state.position.x) / dt;
+          let actualZ = (positionZ - state.position.z) / dt;
+          const actualLength = Math.hypot(actualX, actualZ);
+          const limit =
+            Math.max(
+              Math.hypot(velocityX, velocityZ),
+              Math.hypot(state.velocity.x, state.velocity.z),
+              targetSpeed,
+            ) + 0.5;
+          if (actualLength > limit) {
+            actualX = (actualX / actualLength) * limit;
+            actualZ = (actualZ / actualLength) * limit;
+          }
+          velocityX = actualX;
+          velocityZ = actualZ;
         }
+      }
+    }
+
+    // Airborne movement must not carry the body into a terrain column that is
+    // above the feet: a jump against a cliff or embankment stops at its face.
+    if (!state.grounded && (positionX !== state.position.x || positionZ !== state.position.z)) {
+      const ahead = this.physics.sampleGround(positionX, positionZ, positionY);
+      if (ahead && ahead.height > positionY + 0.08) {
+        positionX = state.position.x;
+        positionZ = state.position.z;
+        velocityX = 0;
+        velocityZ = 0;
       }
     }
 
@@ -479,7 +510,11 @@ class ThirdPersonPlayer implements PlayerControllerHandle {
       vertical = Math.max(vertical - config.gravity * dt, -config.maxFallSpeed);
       positionY += vertical * dt;
       const support = this.physics.sampleGround(positionX, positionZ, positionY);
-      if (support && positionY <= support.height) {
+      // A surface that jumped up far above the feet is a cliff face, not a landing.
+      const reachable = support
+        ? support.height <= Math.max(state.position.y, positionY) + config.stepHeight
+        : false;
+      if (support && positionY <= support.height && reachable) {
         positionY = support.height;
         if (!state.grounded) {
           landed = true;

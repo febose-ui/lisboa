@@ -113,6 +113,17 @@ describe("weapon state", () => {
     });
   });
 
+  it("keeps the shared fire cooldown when switching weapons", () => {
+    const weapons = createWeaponSystem();
+    weapons.draw();
+    expect(weapons.fire().fired).toBe(true);
+    expect(weapons.select("nortada")).toBe(true);
+    expect(weapons.fire()).toEqual({ fired: false, reason: "cooldown" });
+    weapons.step(WEAPONS.brisa.fireIntervalSeconds);
+    expect(weapons.fire().fired).toBe(true);
+    expect(weapons.state.ammo.nortada).toBe(23);
+  });
+
   it("recovers recoil over time", () => {
     const weapons = createWeaponSystem();
     weapons.draw();

@@ -196,6 +196,93 @@ describe("character save block", () => {
     expect(parseGameplaySave(withCharacters).ok).toBe(true);
   });
 
+  it("rejects a character marked in a vehicle without a vehicle id", () => {
+    const parsed = parseCharactersSave({
+      activeId: "rui",
+      characters: [
+        {
+          id: "rui",
+          position: { x: 0, y: 0, z: 0 },
+          heading: 0,
+          vehicleId: null,
+          inVehicle: true,
+        },
+      ],
+    });
+    expect(parsed.ok).toBe(false);
+    expect(parsed.errors.some((error) => error.includes("vehicleId"))).toBe(true);
+    const roster = createCharacterRoster(spawns);
+    const before = roster.save();
+    const bad = {
+      activeId: "rui",
+      characters: [{ ...before.characters[0]!, vehicleId: null, inVehicle: true }],
+    };
+    expect(roster.load(bad).ok).toBe(false);
+    expect(roster.save()).toEqual(before);
+  });
+
+  it("agrees with the published save schema on character and forward-compatible saves", () => {
+    const entry = (id: string, extra: Record<string, unknown> = {}) => ({
+      id,
+      position: { x: 0, y: 0, z: 0 },
+      heading: 0,
+      vehicleId: null,
+      inVehicle: false,
+      ...extra,
+    });
+    const cases: ReadonlyArray<{ name: string; value: unknown; ok: boolean }> = [
+      { name: "future top-level field", value: { ...baseSave, futureField: 1 }, ok: true },
+      {
+        name: "future wanted field",
+        value: { ...baseSave, wanted: { ...baseSave.wanted, extra: 1 } },
+        ok: true,
+      },
+      {
+        name: "future character field",
+        value: {
+          ...baseSave,
+          characters: { activeId: "rui", characters: [entry("rui", { extra: 1 })] },
+        },
+        ok: true,
+      },
+      {
+        name: "active character missing",
+        value: { ...baseSave, characters: { activeId: "ines", characters: [entry("rui")] } },
+        ok: false,
+      },
+      {
+        name: "unknown character id",
+        value: {
+          ...baseSave,
+          characters: { activeId: "rui", characters: [entry("rui"), entry("bob")] },
+        },
+        ok: false,
+      },
+      {
+        name: "in a vehicle without an id",
+        value: {
+          ...baseSave,
+          characters: { activeId: "rui", characters: [entry("rui", { inVehicle: true })] },
+        },
+        ok: false,
+      },
+      {
+        name: "empty character list",
+        value: { ...baseSave, characters: { activeId: "rui", characters: [] } },
+        ok: false,
+      },
+      {
+        name: "complete roster",
+        value: { ...baseSave, characters: createCharacterRoster(spawns).save() },
+        ok: true,
+      },
+    ];
+    for (const testCase of cases) {
+      expect(parseGameplaySave(testCase.value).ok, testCase.name).toBe(testCase.ok);
+      expect(validateSaveSchema(testCase.value), testCase.name).toBe(testCase.ok);
+    }
+  });
+
   it("rejects a malformed character block inside a gameplay save", () => {
     const bad: CharactersSave = {
       activeId: "rui",

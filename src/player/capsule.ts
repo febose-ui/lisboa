@@ -10,7 +10,7 @@ const HALF_HEIGHT = 0.57;
 const RADIUS = 0.32;
 const CENTRE = 0.9;
 /** Furthest an overlapping person is pushed out in one step, in metres. */
-const MAX_PUSH = 0.12;
+const MAX_PUSH = 0.05;
 
 /**
  * Collision for someone on foot: ground from the terrain, and a capsule swept

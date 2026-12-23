@@ -47,6 +47,15 @@ describe("ThirdPersonCamera", () => {
     expect(camera.pitch).toBeGreaterThanOrEqual(-0.42);
   });
 
+  it("ignores a non-finite probe hit and non-finite player state", () => {
+    const camera = new ThirdPersonCamera({ obstacleProbe: () => Number.NaN });
+    settle(camera, state());
+    expect(Number.isFinite(camera.distance)).toBe(true);
+    expect(Number.isFinite(camera.camera.position.x)).toBe(true);
+    camera.update(1 / 60, state({ position: { x: Number.NaN, y: 0, z: 0 } }));
+    expect(Number.isFinite(camera.camera.position.x)).toBe(true);
+  });
+
   it("shortens the boom when an obstacle blocks the view", () => {
     const camera = new ThirdPersonCamera({
       obstacleProbe: (_origin, _direction, maxDistance) => (maxDistance > 2 ? 1.2 : undefined),
