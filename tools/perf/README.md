@@ -8,13 +8,16 @@ harness. Outputs go to `test-results/` and `.cache/`, which are ignored.
 tools/perf/
   overlay.js        browser performance overlay (draw calls, triangles, fps, JS heap)
   overlay.d.ts      types for the overlay global
-  budget.mjs        cold-start + route budget report (JSON + Markdown)
+  budget.mjs        cold-start + route + map-unpack budget report (JSON + Markdown)
+  check.mjs         perf regression check against baseline.json (optionally runs budget.mjs)
+  regression.mjs    regression rules shared by check.mjs and its unit tests
+  baseline.json     recorded fixture and real-Lisbon baselines for check.mjs
   topdown.mjs       top-down game capture vs stitched OSM tiles
   osm-reference.mjs local north-up OSM reference PNG from the normalized world
   geo.ts            game metres <-> UTM 29N <-> WGS84 and Web Mercator tile maths
   compare.mjs       Sobel-edge / luma comparison primitives (browser + unit-tested)
   budgets.json      scaffold floors and the unevaluated M5 target
-  *.test.ts         Vitest coverage for tile maths and comparison primitives
+  *.test.ts         Vitest coverage for tile maths, comparison primitives and regression rules
 ```
 
 Use the npm scripts below from the repository root. The top-down script enables Node's TypeScript
@@ -52,7 +55,10 @@ Outputs `test-results/perf/budget.json` and `test-results/perf/budget.md`. The t
 Chromium, records Resource Timing transfer bytes, page-reported ready time, then drives the scaffold
 in a `W + D` circle and samples the overlay once per second. `--world lisbon` loads `/?world=lisbon`
 (optionally with `--spot <name>`) and reports the scaffold floors as informational rather than
-pass/fail, because those floors are Phase 0 fixture liveness floors.
+pass/fail, because those floors are Phase 0 fixture liveness floors. After the route segment it
+presses **M** and times the first map open to `#game[data-map=ready]` (lazy road-graph fetch, worker
+parse and main-thread unpack) as `map.unpackMs`; the fixture map is already ready at boot, so its
+unpack time is recorded as 0. `--label <name>` tags the report for before/after tables.
 
 Measured fields:
 
@@ -67,10 +73,36 @@ Measured fields:
 | VRAM / GPU memory              | —                                                                                                | **Unavailable** (not exposed by WebGL)                                     |
 | 2020 laptop GPU, 1080p, 60 fps | —                                                                                                | **Not measured** (requires physical hardware; cloud hosts use SwiftShader) |
 | Real geodata / M1 route        | `--world lisbon` measures the real city at the spawn; the full M1 route is in the mission report | Available on a host with `public/lisbon` built                             |
+| Map unpack (first open)        | Wall time from the first **M** key press to `#game[data-map=ready]`                              | Available; includes road-graph fetch, worker parse and main-thread unpack  |
 
 `budgets.json` holds Phase 0 **scaffold floors** (liveness, not milestone targets) and the M5 target.
 The M5 target is marked `evaluated: false` and never used to pass or fail a software-rendered run.
 `--strict` exits non-zero if a scaffold floor fails.
+
+## Perf regression check
+
+```sh
+node tools/perf/check.mjs --input test-results/perf/budget.json
+node tools/perf/check.mjs --run --world lisbon --skip-build --seconds 20
+node tools/perf/check.mjs --run --world fixture --skip-build --seconds 20
+node tools/perf/check.mjs --input test-results/perf/budget.json --update
+```
+
+`check.mjs` compares a budget report against `tools/perf/baseline.json` (profile `fixture` or
+`lisbon`, inferred from `world.kind`) and exits non-zero when a metric regresses. `--run` invokes
+`budget.mjs` first and passes through `--world`, `--seconds`, `--out`, `--mode`, `--spot`,
+`--skip-build` and `--label`. `--update` rewrites that profile's baseline metrics from the input
+report; use it only after an intentional improvement or a deliberate baseline refresh.
+
+The rules live in `regression.mjs`: route average and baseline fps may drop at most 15% and route
+average must stay at or above 5 fps; draw calls and triangles may grow at most 10% (plus a small
+slack); JS heap at most 20% (+10 MB); long tasks at most 50% (+10 tasks / +2 s); cold start at most
+50% (+500 ms); transfer bytes at most 5% (+50 KB) and never above the 6 MB floor; map unpack at most
+50% (+500 ms). Missing metrics (for example `performance.memory` unavailable) are reported as SKIP
+rather than failing.
+
+The recorded baseline, host details and before/after rows for optimisation PRs are in
+[docs/qa/perf-report.md](../../docs/qa/perf-report.md).
 
 ### Phase 0 baseline, 2026-12-10
 

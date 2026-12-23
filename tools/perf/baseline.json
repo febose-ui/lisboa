@@ -1,0 +1,94 @@
+{
+  "version": 1,
+  "profiles": {
+    "fixture": {
+      "commit": "f0e99dbb36d0ab532328746f4148fb115f1999cc",
+      "generatedAt": "2026-12-23T11:27:19.291Z",
+      "host": {
+        "cpuCount": 2,
+        "totalMemGB": 7.8,
+        "gpuRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+        "softwareRendering": true
+      },
+      "metrics": {
+        "routeAverageFps": 27.418447694038246,
+        "baselineFps": 20,
+        "routeMinFps": 24,
+        "drawCallsPerFrame": 47.15,
+        "trianglesPerFrame": 3597.4333333333334,
+        "jsHeapMB": 12.111663818359375,
+        "longTasksCount": 9,
+        "longTasksMs": 520,
+        "coldStartMs": 448.9000000000233,
+        "transferBytes": 1478223,
+        "mapUnpackMs": null
+      },
+      "limits": {
+        "minFpsRatio": 0.85,
+        "minRouteAverageFps": 5,
+        "maxDrawCallsRatio": 1.1,
+        "maxDrawCallsSlack": 2,
+        "maxTrianglesRatio": 1.1,
+        "maxTrianglesSlack": 1000,
+        "maxHeapRatio": 1.2,
+        "maxHeapSlackMB": 10,
+        "maxLongTasksRatio": 1.5,
+        "maxLongTasksSlack": 10,
+        "maxLongTasksMsRatio": 1.5,
+        "maxLongTasksMsSlack": 2000,
+        "maxColdStartRatio": 1.5,
+        "maxColdStartSlackMs": 500,
+        "maxTransferRatio": 1.05,
+        "maxTransferSlackBytes": 50000,
+        "maxTransferBytes": 6000000,
+        "maxMapUnpackRatio": 1.5,
+        "maxMapUnpackSlackMs": 500
+      }
+    },
+    "lisbon": {
+      "commit": "89374a69f6ee8a8ca96e175b99e4c068c9d48ae9",
+      "generatedAt": "2026-12-23T11:38:35.869Z",
+      "host": {
+        "cpuCount": 2,
+        "totalMemGB": 7.8,
+        "gpuRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+        "softwareRendering": true
+      },
+      "metrics": {
+        "routeAverageFps": 6.053935057787562,
+        "baselineFps": 5,
+        "routeMinFps": 4,
+        "drawCallsPerFrame": 63,
+        "trianglesPerFrame": 185446.1,
+        "jsHeapMB": 141.143798828125,
+        "longTasksCount": 171,
+        "longTasksMs": 28431,
+        "coldStartMs": 3311.8000000000466,
+        "transferBytes": 5978507,
+        "mapUnpackMs": 4920
+      },
+      "limits": {
+        "minFpsRatio": 0.85,
+        "minRouteAverageFps": 5,
+        "maxDrawCallsRatio": 1.1,
+        "maxDrawCallsSlack": 2,
+        "maxTrianglesRatio": 1.1,
+        "maxTrianglesSlack": 1000,
+        "maxHeapRatio": 1.2,
+        "maxHeapSlackMB": 10,
+        "maxLongTasksRatio": 1.5,
+        "maxLongTasksSlack": 10,
+        "maxLongTasksMsRatio": 1.5,
+        "maxLongTasksMsSlack": 2000,
+        "maxColdStartRatio": 1.5,
+        "maxColdStartSlackMs": 500,
+        "maxTransferRatio": 1.05,
+        "maxTransferSlackBytes": 50000,
+        "maxTransferBytes": 6000000,
+        "maxMapUnpackRatio": 1.5,
+        "maxMapUnpackSlackMs": 500
+      }
+    }
+  },
+  "description": "Recorded perf baselines for tools/perf/check.mjs on the reference cloud SwiftShader host."
+}

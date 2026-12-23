@@ -17,7 +17,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { cpus, platform, release } from "node:os";
+import { cpus, platform, release, totalmem } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -39,6 +39,7 @@ function parseArgs(argv) {
     headed: false,
     world: "fixture",
     spot: undefined,
+    label: null,
   };
   for (let index = 0; index < argv.length; index++) {
     const arg = argv[index];
@@ -48,6 +49,7 @@ function parseArgs(argv) {
     else if (arg === "--out") options.out = argv[++index] ?? options.out;
     else if (arg === "--world") options.world = argv[++index] ?? options.world;
     else if (arg === "--spot") options.spot = argv[++index] ?? options.spot;
+    else if (arg === "--label") options.label = argv[++index] ?? options.label;
     else if (arg === "--strict") options.strict = true;
     else if (arg === "--skip-build") options.skipBuild = true;
     else if (arg === "--headed") options.headed = true;
@@ -55,7 +57,7 @@ function parseArgs(argv) {
       console.log(
         "Usage: node tools/perf/budget.mjs [--mode preview|dev] [--port 4182]\n" +
           "       [--world fixture|lisbon|streamed] [--spot <name>] [--seconds 20]\n" +
-          "       [--out test-results/perf] [--skip-build] [--strict] [--headed]",
+          "       [--out test-results/perf] [--label <name>] [--skip-build] [--strict] [--headed]",
       );
       process.exit(0);
     } else throw new Error(`Unknown argument: ${arg}`);
@@ -228,6 +230,7 @@ function markdown(report) {
   const lines = [];
   lines.push("# LISBOA W15 budget report", "");
   lines.push(`- Generated: ${report.generatedAt}`);
+  if (report.label) lines.push(`- Label: ${report.label}`);
   lines.push(`- Commit: \`${report.git.commit ?? "unknown"}\` (${report.git.branch ?? "unknown"})`);
   lines.push(`- Mode: ${report.environment.serverMode} · ${report.environment.viewport}`);
   lines.push(`- Browser: ${report.environment.browser}`);
@@ -244,9 +247,15 @@ function markdown(report) {
   lines.push(
     `| JS heap | ${report.render.jsHeapMB === null ? "unavailable" : `${num(report.render.jsHeapMB, 0)} MB`} |`,
   );
+  lines.push(
+    `| Map unpack (first open) | ${report.map?.unpackMs === null || report.map?.unpackMs === undefined ? "unavailable" : ms(report.map.unpackMs)} |`,
+  );
   lines.push("");
   lines.push("## Hardware and comparison validity", "");
   lines.push(`- GPU renderer: \`${report.hardware.gpuRenderer ?? "unavailable"}\``);
+  lines.push(
+    `- Host: ${report.hardware.cpuCount ?? "unknown"} vCPU · ${report.hardware.totalMemGB ?? "unknown"} GB RAM · ${report.hardware.platform ?? "unknown"}`,
+  );
   lines.push(`- Software rasterizer: **${report.hardware.softwareRendering}**`);
   lines.push(
     `- Comparable to a 2020 laptop GPU benchmark: **${report.hardware.comparableTo2020LaptopGpu}**`,
@@ -283,6 +292,28 @@ function markdown(report) {
   lines.push(`- Path length: ${num(report.route.pathM)} m`);
   lines.push(`- Frames: ${report.route.frames}`);
   lines.push(`- FPS: average ${num(report.route.fps.average)}, min ${num(report.route.fps.min)}`);
+  lines.push("");
+  lines.push("## Map unpack", "");
+  if (report.map?.skipped) {
+    lines.push(`- Skipped: ${report.map.reason ?? "not applicable to this world"}.`);
+  } else if (report.map?.error) {
+    lines.push(`- Map did not become ready: ${report.map.error}`);
+  } else if (report.map?.alreadyReady) {
+    lines.push("- Map was already ready at boot; no lazy road-graph unpack to time.");
+  } else {
+    lines.push(`- First map open to \`#game[data-map=ready]\`: ${ms(report.map?.unpackMs)}`);
+    lines.push(`- Road graph nodes: ${report.map?.roadCount ?? "unavailable"}`);
+  }
+  if (report.map?.resources?.length) {
+    lines.push("");
+    lines.push("| Map resource | Transfer | Decoded | Duration |");
+    lines.push("| --- | --- | --- | --- |");
+    for (const resource of report.map.resources) {
+      lines.push(
+        `| \`${resource.name.replace(origin, "")}\` | ${bytes(resource.transferSize)} | ${bytes(resource.decodedBodySize)} | ${ms(resource.duration)} |`,
+      );
+    }
+  }
   lines.push("");
   lines.push("## Scaffold budgets", "");
   lines.push("| Check | Measured | Budget | Status |");
@@ -426,6 +457,69 @@ async function main() {
     const routeAverageFps = routeElapsedMs > 0 ? (routeFrames * 1000) / routeElapsedMs : 0;
     const routeMinFps = routeFps.length ? Math.min(...routeFps) : 0;
 
+    // The real city loads and unpacks the road graph lazily when the map is
+    // first opened. Measure that wall time separately from the route segment.
+    const map = {
+      ready: false,
+      alreadyReady: false,
+      skipped: false,
+      reason: null,
+      unpackMs: null,
+      roadCount: null,
+      route: null,
+      resources: [],
+      error: null,
+    };
+    try {
+      if (options.world !== "lisbon") {
+        map.skipped = true;
+        map.reason = `the ${options.world} world has no lazy road-graph map`;
+      } else {
+        const alreadyReady = await page.evaluate(
+          () => document.querySelector("#game")?.dataset.map === "ready",
+        );
+        if (alreadyReady) {
+          map.ready = true;
+          map.alreadyReady = true;
+          map.unpackMs = 0;
+        } else {
+          const mapStarted = Date.now();
+          await page.keyboard.press("KeyM");
+          await page.waitForFunction(
+            () => document.querySelector("#game")?.dataset.map === "ready",
+            undefined,
+            { timeout: 90_000, polling: 50 },
+          );
+          map.unpackMs = Date.now() - mapStarted;
+          map.ready = true;
+        }
+        const mapInfo = await page.evaluate(() => {
+          const qaMap = window.__lisboaQA?.map;
+          const resources = performance
+            .getEntriesByType("resource")
+            .filter((entry) => /road-graph|road-metadata|map-water/.test(entry.name))
+            .map((entry) => ({
+              name: entry.name,
+              transferSize: entry.transferSize,
+              decodedBodySize: entry.decodedBodySize,
+              duration: entry.duration,
+            }));
+          return {
+            roadCount: typeof qaMap?.roadCount === "number" ? qaMap.roadCount : null,
+            route: qaMap?.route ?? null,
+            resources,
+          };
+        });
+        map.roadCount = mapInfo.roadCount;
+        map.route = mapInfo.route;
+        map.resources = mapInfo.resources;
+        if (!alreadyReady) await page.keyboard.press("KeyM").catch(() => {});
+      }
+    } catch (error) {
+      map.error = error.message;
+      await page.keyboard.press("KeyM").catch(() => {});
+    }
+
     const perf = finalPerf;
     const worldText = await page.evaluate(() => {
       const label = document.querySelector("#game .location");
@@ -440,12 +534,14 @@ async function main() {
         ? "Headless Chromium renders through SwiftShader (CPU software rasterizer). FPS, frame time and draw-cost figures are not a GPU benchmark and cannot be compared with the M5 2020 laptop GPU target."
         : "Headless Chromium is using a hardware-backed context, but this environment is not the specified 2020 laptop GPU; treat the numbers as indicative only.",
       cpuCount: cpus().length,
+      totalMemGB: Math.round((totalmem() / 1024 ** 3) * 10) / 10,
       platform: `${platform()} ${release()}`,
       node: process.version,
     };
     const report = {
       tool: "lisboa-w15-perf-budget",
       version: 1,
+      label: options.label,
       generatedAt: new Date().toISOString(),
       git: {
         commit: git(["rev-parse", "HEAD"]),
@@ -504,8 +600,9 @@ async function main() {
         note:
           options.world === "fixture"
             ? "Phase 0 synthetic fixture: W + D circle on a 250 m tile. Not the M1 Alfragide -> Baixa route."
-            : `Real world (${options.world}): E to enter the hatchback at the spawn, then W + D for the requested seconds. Not the M1 Alfragide -> Baixa route.`,
+            : `Real world (${options.world}): E to enter the hatchback at the spawn, then W for the requested seconds. Not the M1 Alfragide -> Baixa route.`,
       },
+      map,
       budgets: { scaffold: [], target: BUDGETS.target, status: "fail" },
       hotspots: [],
       unavailable: [
@@ -540,6 +637,7 @@ async function main() {
         "Draw calls and triangles are WebGL command counts wrapped by tools/perf/overlay.js, not renderer.info and not GPU work.",
         "JS heap is Chromium's coarse performance.memory value; it is not total process memory.",
         "Cold start is page-reported performance.now() at #game[data-state=ready]; wall clock adds Playwright navigation overhead.",
+        "Map unpack is wall time from the first M key press to #game[data-map=ready]; it includes the lazy road-graph fetch, worker parse and main-thread unpack, and is measured after the route segment so it does not affect fps.",
       ],
       errors,
     };
@@ -594,7 +692,7 @@ async function main() {
       `World: ${report.world.kind} · software rendering: ${report.hardware.softwareRendering}`,
     );
     console.log(
-      `Cold start: ${ms(pageReadyMs)} · transfer: ${bytes(transferBytes)} · fps: ${num(baseline.fps)} · draws: ${num(perf.drawCallsPerFrame, 0)} · tris: ${num(perf.trianglesPerFrame, 0)} · heap: ${perf.jsHeapMB === null ? "unavailable" : `${num(perf.jsHeapMB, 0)} MB`}`,
+      `Cold start: ${ms(pageReadyMs)} · transfer: ${bytes(transferBytes)} · fps: ${num(baseline.fps)} · route fps: ${num(routeAverageFps)} · draws: ${num(perf.drawCallsPerFrame, 0)} · tris: ${num(perf.trianglesPerFrame, 0)} · heap: ${perf.jsHeapMB === null ? "unavailable" : `${num(perf.jsHeapMB, 0)} MB`} · map unpack: ${map.unpackMs === null ? "unavailable" : ms(map.unpackMs)}`,
     );
     console.log(`Budget status: ${report.budgets.status.toUpperCase()}`);
     console.log(`Report: ${join(outDir, "budget.md")}`);
