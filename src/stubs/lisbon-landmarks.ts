@@ -71,6 +71,9 @@ import {
   columnsIn,
 } from "./lisbon-columns";
 import { DOM_JOSE_STATUE, domJoseCollision, domJoseKind } from "./lisbon-statue";
+import { softwareQuality } from "../world/streaming/quality";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import type { BufferGeometry, Material } from "three";
 
 const arch = surveyDefinition(ARCO_DA_RUA_AUGUSTA);
 const archTile = chunkIdAt(arch.centre);
@@ -260,7 +263,10 @@ const belemOrigin = { x: -6905.5, y: 0.4, z: 1749, yaw: -0.171 } as const;
 
 /** The sculpt follows the real plan, so it replaces the procedural tower outright. */
 export function buildBelem(): BuiltLandmark {
-  const built = buildTorreDeBelem({ groundY: belemPlatformY });
+  const built = buildTorreDeBelem({
+    groundY: belemPlatformY,
+    detail: softwareQuality() ? "reduced" : "full",
+  });
   const collider = cityModels.belem?.getObjectByName("collider");
   const plain = bakedStone(collider);
   if (!cityModels.belem?.getObjectByName("stone") || !plain) return built;
@@ -285,7 +291,10 @@ const belemPlace = () =>
  * because its `arco:mass` is the shape that physics collides with.
  */
 export function buildArch(): BuiltLandmark {
-  const built = buildArcoDaRuaAugusta({ groundY: archPavementY });
+  const built = buildArcoDaRuaAugusta({
+    groundY: archPavementY,
+    detail: softwareQuality() ? "reduced" : "full",
+  });
   if (!cityModels.arch) return built;
   for (const part of built.group.children) part.visible = false;
   built.group.updateMatrixWorld(true);
@@ -329,6 +338,9 @@ function standing(
 const lampHeight = (kind: number) => (kind === 0 ? 1.1 : kind === 2 ? 0.99 : 0.83);
 
 function tileItems({ streetTrees, woodland, lamps }: ReturnType<typeof tilePlacements>) {
+  // Software mode draws no sculpted trees or furniture, so skip their instances
+  // and the invisible collision posts they would leave behind.
+  if (softwareQuality()) return { items: [] as FieldItem[], posts: [] as SolidPost[] };
   const items: FieldItem[] = [];
   const posts: SolidPost[] = [];
   for (const tree of [...streetTrees, ...woodland]) {
@@ -380,11 +392,48 @@ const wings = [
   [86, -48, 108, 21], // relation/275363
   [-77, 78, -113, -43], // way/96315896
 ] as const;
+/** Software mode draws all five wings as one mesh instead of five. */
+function mergeArcadeRows(galleries: Group, rows: readonly Group[]) {
+  const geometries: BufferGeometry[] = [];
+  let material: Material | undefined;
+  for (const row of rows) {
+    row.updateMatrixWorld(true);
+    row.traverse((part) => {
+      if (!(part instanceof Mesh)) return;
+      const geometry = part.geometry.clone();
+      geometry.applyMatrix4(part.matrixWorld);
+      geometries.push(geometry);
+      material ??= part.material as Material;
+    });
+  }
+  const merged = material ? mergeGeometries(geometries, false) : null;
+  if (!merged || !material) {
+    for (const geometry of geometries) geometry.dispose();
+    return;
+  }
+  for (const row of rows) {
+    galleries.remove(row);
+    row.traverse((part) => {
+      if (!(part instanceof Mesh)) return;
+      part.geometry.dispose();
+      if (part.material !== material) (part.material as Material).dispose();
+    });
+  }
+  for (const geometry of geometries) geometry.dispose();
+  const mesh = new Mesh(merged, material);
+  mesh.name = "arcade:carved";
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  galleries.add(mesh);
+}
+
 export function plazaGalleries(terrain: TerrainSampler, windowGlow = { value: 0 }) {
   const galleries = new Group();
   galleries.name = "Praça do Comércio galleries";
+  const software = softwareQuality();
   // Sculpted wings collide through plain boxes instead of their mouldings.
   const collision = cityModels.arcade ? new Group() : galleries;
+  const rows: Group[] = [];
   for (const [x, z, endX, endZ] of wings) {
     const dx = endX - x,
       dz = endZ - z,
@@ -408,10 +457,14 @@ export function plazaGalleries(terrain: TerrainSampler, windowGlow = { value: 0 
       height: 16.6,
       depth: 3.2,
       floors: 3,
+      detail: software ? "reduced" : "full",
+      ...(software ? { bays: Math.max(2, Math.round((length - 0.6) / 9)) } : {}),
     });
     place(row.group, galleries);
+    rows.push(row.group);
   }
-  const cafes = ruaAugusta(terrain);
+  if (software && rows.length > 1) mergeArcadeRows(galleries, rows);
+  const cafes = software ? undefined : ruaAugusta(terrain);
   if (cafes) {
     galleries.add(cafes);
     // An object has one parent, so the cafés get a stand-in for physics.
@@ -623,6 +676,7 @@ export function createLisbonDetails(
       if (
         praca &&
         !plazaReady &&
+        !softwareQuality() &&
         plazaTiles.every((id) => streamer.loaded.has(id) && tiles.has(id))
       )
         furnishPlaza();

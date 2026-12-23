@@ -13,6 +13,7 @@ import {
 } from "three";
 import { fadeInField, lensClearance, type FieldKind } from "./field";
 import { TREE_SPECIES, type TreeSpecies } from "./vegetation";
+import { softwareQuality } from "../streaming/quality";
 
 /** Trees sculpted by tools/blender/trees.py at four levels of detail. */
 interface TreeModel {
@@ -222,24 +223,30 @@ function leafShadow(sprig: Texture, repeat: number): MeshDepthMaterial {
 
 /** Field kinds for every installed species, named after it. */
 export function treeKinds(): FieldKind[] {
+  const software = softwareQuality();
   return [...models].map(([species, { levels, sprig }]) => {
     sprig.wrapS = sprig.wrapT = RepeatWrapping;
     sprig.needsUpdate = true;
     const materials = SPRIGS.map((repeat) => treeMaterial(species, sprig, repeat));
+    const first = software ? 1 : 0;
     return {
       name: species,
-      levels: levels.map((geometry, level) => ({
-        parts: [{ geometry, material: materials[level]! }],
-        reach: REACH[level]!,
+      levels: levels.slice(first).map((geometry, index) => ({
+        parts: [{ geometry, material: materials[index + first]! }],
+        reach: REACH[index + first]!,
       })),
-      shadows: [
-        { geometry: levels[1]!, reach: 34, depth: leafShadow(sprig, SPRIGS[1]) },
-        { geometry: withoutLeaves(levels[2]!), reach: 110 },
-        { geometry: levels[3]!, reach: 620 },
-      ],
+      shadows: software
+        ? []
+        : [
+            { geometry: levels[1]!, reach: 34, depth: leafShadow(sprig, SPRIGS[1]) },
+            { geometry: withoutLeaves(levels[2]!), reach: 110 },
+            { geometry: levels[3]!, reach: 620 },
+          ],
       radius: species === "eucalyptus" ? 7.6 : 6.6,
       middle: 6,
-      thin: { from: 300, to: 440, keep: 0.42, grow: 1.32 },
+      thin: software
+        ? { from: 120, to: 260, keep: 0.25, grow: 1.4 }
+        : { from: 300, to: 440, keep: 0.42, grow: 1.32 },
     };
   });
 }

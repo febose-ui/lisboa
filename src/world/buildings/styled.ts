@@ -53,6 +53,7 @@ import {
   type PitchedRoofPlan,
 } from "./roof";
 import { CHUNK_SEAM_EPSILON, footprintTouchesChunkBoundary, isBoundaryEdge } from "./seams";
+import { chunkSoftware } from "../streaming/quality";
 
 /** One outward wall, or the stretch of it over which the pavement is straight. */
 export interface FacadeFront {
@@ -367,6 +368,8 @@ export function buildStyledGeometry(
 ): ChunkBuildingGeometry {
   const started = performance.now();
   const lod = options.lod ?? chunk.lod;
+  const software = chunkSoftware(chunk);
+  const light = software || lod > 0;
   const { bounds } = chunk;
   const { sampler } = options;
   const warnings: string[] = [];
@@ -388,7 +391,9 @@ export function buildStyledGeometry(
   const fronts: FacadeFront[] = [];
   const items: RoofItem[] = [];
   const boards: NameBoard[] = [];
-  const trading = findWalls(buildings, options.places, chunk, shared);
+  const trading = software
+    ? new Map<Planned, Map<readonly Vec2[], Map<number, Wanted[]>>>()
+    : findWalls(buildings, options.places, chunk, shared);
   let wallQuads = 0;
   let roofTriangles = 0;
   let pitchedRoofs = 0;
@@ -511,7 +516,7 @@ export function buildStyledGeometry(
         const worn = flags + (blind ? FLAG_BLIND : 0) + (court ? FLAG_COURT : 0);
         writer.wear(code, storeys, seed, worn, wallTint);
         const stretches =
-          blind || !sampler
+          blind || !sampler || light
             ? [{ from, to, pavement: 0, slope: 0 }]
             : pavementAlong(
                 b,
@@ -568,7 +573,7 @@ export function buildStyledGeometry(
             stretch.slope,
           );
           wallQuads++;
-          if (lod === 0 && !blind && width > 1.8)
+          if (lod === 0 && !software && !blind && width > 1.8)
             fronts.push({
               x: (a.x + b.x) / 2,
               y: baseLine,
@@ -588,7 +593,7 @@ export function buildStyledGeometry(
               roof: roofTint,
             });
         }
-        if (parapet) {
+        if (parapet && !light) {
           // Its inner face, seen from above.
           const left = along(b, a, from / width);
           const right = along(b, a, to / width);
@@ -639,14 +644,14 @@ export function buildStyledGeometry(
     } else {
       writer.wear(code, storeys, seed, cover, roofTint);
       for (const piece of entry.pieces)
-        for (const { a, b, c } of triangulateFootprint(piece.outer, lod <= 1 ? piece.holes : [])) {
+        for (const { a, b, c } of triangulateFootprint(piece.outer, lod === 0 ? piece.holes : [])) {
           writer.triangle(
             writer.vertex(a.x, eaveY, a.z, 0, 1, 0),
             writer.vertex(b.x, eaveY, b.z, 0, 1, 0),
             writer.vertex(c.x, eaveY, c.z, 0, 1, 0),
           );
           roofTriangles++;
-          if (canopy)
+          if (canopy && !light)
             writer.triangle(
               writer.vertex(a.x, bottomY, a.z, 0, -1, 0, 0, 0, -1),
               writer.vertex(c.x, bottomY, c.z, 0, -1, 0, 0, 0, -1),
@@ -654,7 +659,7 @@ export function buildStyledGeometry(
             );
         }
     }
-    if (lod === 0) {
+    if (lod === 0 && !software) {
       const outline = whole?.footprint ?? entry.pieces[0]!;
       const place = { outline, axis, eaveY, baseLine, bottomY, hash, wallTint, roofTint };
       const count = items.length;

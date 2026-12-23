@@ -1,5 +1,5 @@
 import { sculptSource, type Sculpts } from "./sculpts";
-import type * as THREE from "three";
+import * as THREE from "three";
 import type {
   ChunkId,
   ChunkStreamer,
@@ -23,7 +23,8 @@ import {
 } from "./footprint-models";
 import { insideBuilding } from "../../../game/placement";
 import type { InteriorAnchor } from "./interiors";
-import { createKitMaterials } from "./kit";
+import { createKitMaterials, sectionMesh } from "./kit";
+import { softwareQuality } from "../../streaming/quality";
 import { buildMiradouro } from "./miradouros";
 import lines from "../../../transit/lisbon/lines.json";
 import {
@@ -183,7 +184,10 @@ export function createLisbonLandmarkSet(
       distance: (p) => segmentDistance(p, BRIDGE_LINE),
       buildRadius: 4200,
       build: () => {
-        const bridge = buildBridge(materials, { sculpts: sculpts() });
+        const bridge = buildBridge(materials, {
+          sculpts: sculpts(),
+          detail: softwareQuality() ? "reduced" : "full",
+        });
         return { ...bridge, walls: bridge.walls, deck: bridge.deck };
       },
     },
@@ -226,7 +230,7 @@ export function createLisbonLandmarkSet(
       key: "cristo-rei",
       label: "Cristo Rei",
       distance: pointDistance(CRISTO_REI),
-      buildRadius: 5200,
+      buildRadius: softwareQuality() ? 2200 : 5200,
       build: () => buildCristoRei(materials, undefined, sculpts()),
     },
     {
@@ -373,9 +377,37 @@ export function createLisbonLandmarkSet(
     }
   }
 
+  /** Long landmarks are cut into sections so the parts out of view are culled. */
+  function sectionLongMeshes(group: THREE.Group, sections: number) {
+    const extra: THREE.BufferGeometry[] = [];
+    const meshes = group.children.filter(
+      (child): child is THREE.Mesh =>
+        child instanceof THREE.Mesh && !(child instanceof THREE.InstancedMesh),
+    );
+    for (const mesh of meshes) {
+      const parts = sectionMesh(mesh, sections);
+      if (parts.length <= 1) continue;
+      group.remove(mesh);
+      for (const part of parts) {
+        extra.push(part.geometry);
+        group.add(part);
+      }
+    }
+    return extra;
+  }
+
   function load(definition: LandmarkDefinition) {
     const built = definition.build();
     if (!built) return;
+    const sections =
+      definition.key === "ponte-25-de-abril" ? sectionLongMeshes(built.group, 2) : [];
+    if (sections.length) {
+      const dispose = built.dispose.bind(built);
+      built.dispose = () => {
+        for (const geometry of sections) geometry.dispose();
+        dispose();
+      };
+    }
     built.group.traverse((object) => {
       if (!options.shadows) object.castShadow = false;
     });
