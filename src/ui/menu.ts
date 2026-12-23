@@ -88,6 +88,22 @@ export const CONTROL_GROUPS: readonly ControlGroup[] = [
     ],
   },
   {
+    id: "photo",
+    titleKey: "controlsPhoto",
+    rows: [
+      { keys: "F9", labelKey: "controlPhotoMode" },
+      { keys: "Drag", labelKey: "controlPhotoLook" },
+      { keys: "WASD", labelKey: "controlPhotoMove" },
+      { keys: "Q/E", labelKey: "controlPhotoHeight" },
+      { keys: "Wheel", labelKey: "controlPhotoZoom" },
+      { keys: "Z/X", labelKey: "controlPhotoFov" },
+      { keys: "F", labelKey: "controlPhotoFilter" },
+      { keys: "T", labelKey: "controlPhotoTime" },
+      { keys: "R", labelKey: "controlPhotoWeather" },
+      { keys: "C", labelKey: "controlPhotoCapture" },
+    ],
+  },
+  {
     id: "other",
     titleKey: "controlsOther",
     rows: [

@@ -6,7 +6,7 @@ import { STRINGS } from "./strings";
 describe("pause menu content", () => {
   it("lists controls for every gameplay area in both locales", () => {
     const ids = CONTROL_GROUPS.map((group) => group.id);
-    expect(ids).toEqual(["on-foot", "driving", "map", "radio", "leash", "other"]);
+    expect(ids).toEqual(["on-foot", "driving", "map", "radio", "leash", "photo", "other"]);
     for (const group of CONTROL_GROUPS) {
       expect(group.rows.length).toBeGreaterThan(0);
       for (const locale of ["pt-PT", "en"] as const) {
