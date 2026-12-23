@@ -16,6 +16,7 @@ import {
   createBuildingMassingMaterial,
   disposeBuildingsGroup,
   loadBuildingsFixture,
+  planHippedRoof,
   planPitchedRoof,
   resolveBuildingHeight,
   roofPlanArea,
@@ -440,6 +441,43 @@ describe("pitched roof planner", () => {
       const resolved = resolveBuildingHeight({ footprint: lShape.footprint, tags: lShape.tags });
       expect(
         planPitchedRoof(lShape.footprint, validation.footprint, lShape.tags, resolved),
+      ).toBeUndefined();
+    }
+  });
+
+  it("keeps unsupported and curved shapes flat on irregular plans", () => {
+    const lShape = rectArea(
+      "irregular-shape",
+      { building: "yes", height: "15", "roof:shape": "gabled" },
+      10,
+      10,
+      40,
+      30,
+    );
+    const footprint: PolygonFootprint = {
+      outer: [
+        { x: 10, z: 10 },
+        { x: 60, z: 10 },
+        { x: 60, z: 35 },
+        { x: 35, z: 35 },
+        { x: 35, z: 60 },
+        { x: 10, z: 60 },
+      ],
+      holes: [],
+    };
+    const validation = validateFootprint(footprint);
+    expect(validation.ok).toBe(true);
+    if (!validation.ok) return;
+    const resolved = resolveBuildingHeight({ footprint, tags: lShape.tags });
+    expect(
+      planHippedRoof(validation.footprint, { ...lShape.tags, "roof:shape": "gabled" }, resolved),
+    ).toBeDefined();
+    expect(
+      planHippedRoof(validation.footprint, { ...lShape.tags, "roof:shape": "mansard" }, resolved),
+    ).toBeDefined();
+    for (const shape of ["saltbox", "dome", "onion", "cone", "round", "crosspitched", "sawtooth"]) {
+      expect(
+        planHippedRoof(validation.footprint, { ...lShape.tags, "roof:shape": shape }, resolved),
       ).toBeUndefined();
     }
   });

@@ -10,6 +10,7 @@ import type {
   WorldLod,
 } from "../../contracts";
 import {
+  normalizeCutFootprint,
   repairFootprint,
   triangulateFootprint,
   validateFootprint,
@@ -442,8 +443,7 @@ export function buildChunkBuildingGeometry(
       !paint?.flatRoof &&
       (cut || !footprintTouchesChunkBoundary(footprint, chunk.bounds))
     ) {
-      const outline = cut ? validateFootprint(cut.footprint) : undefined;
-      const normalized = outline ? (outline.ok ? outline.footprint : undefined) : footprint;
+      const normalized = cut ? normalizeCutFootprint(cut.footprint) : footprint;
       if (normalized)
         roofPlan =
           planPitchedRoof(whole.footprint, normalized, area.tags, resolved) ??

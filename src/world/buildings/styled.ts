@@ -17,6 +17,7 @@ import {
   layoutWall,
 } from "./cells";
 import {
+  normalizeCutFootprint,
   pointInRing,
   repairFootprint,
   triangulateFootprint,
@@ -331,16 +332,14 @@ function plan(chunk: WorldChunk, options: BuildingsBuildOptions, warnings: strin
     }
     const touches = pieces.some((piece) => footprintTouchesChunkBoundary(piece, chunk.bounds));
     const cut = touches ? options.whole?.(area.id) : undefined;
-    const outline = cut?.footprint ?? area.footprint;
-    const normalized = cut && validateFootprint(cut.footprint);
+    const normalized = cut ? normalizeCutFootprint(cut.footprint) : undefined;
+    const outline: PolygonFootprint = normalized ?? cut?.footprint ?? area.footprint;
     const building = classifyBuilding(area.tags, outline, area.id);
     const mapped = mappedStoreys(area.tags, building.kind);
     planned.set(area.id, {
       area,
       pieces,
-      ...(cut && normalized?.ok
-        ? { whole: { footprint: normalized.footprint, ground: cut.ground } }
-        : {}),
+      ...(cut && normalized ? { whole: { footprint: normalized, ground: cut.ground } } : {}),
       outline,
       hash: hashId(area.id),
       building,

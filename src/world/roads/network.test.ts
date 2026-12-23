@@ -90,6 +90,26 @@ describe("street network", () => {
   });
 });
 
+describe("a street that changes width", () => {
+  it("marks a continuing width change as a tapered seam, not a junction", () => {
+    const { streets, junctions, seams } = buildStreetNetwork(
+      [
+        edge("way/1", "a", "b", [at(50, 10), at(50, 50)]),
+        edge("way/2", "b", "c", [at(50, 50), at(50, 90)]),
+      ],
+      (road) => roadProfile(road, road.id === "way/1" ? 3.2 : 6),
+    );
+    expect(streets).toHaveLength(2);
+    expect(junctions).toHaveLength(0);
+    expect(seams).toHaveLength(2);
+    for (const seam of seams) {
+      expect(seam.width).toBeCloseTo(4.6, 6);
+      expect(seam.taper).toBeGreaterThan(10);
+      expect(seam.taper).toBeLessThanOrEqual(seam.street.length * 0.45);
+    }
+  });
+});
+
 describe("a street that meets a ramp", () => {
   it("arrives at the ramp's height instead of leaving a step", () => {
     const ramp = { layer: 1 };

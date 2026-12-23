@@ -182,6 +182,61 @@ describe("styled tile", () => {
     expect(west.stats.maxY).toBeCloseTo(east.stats.maxY);
   });
 
+  it("hips a tile-cut courtyard block with one roof across the seam", () => {
+    const courtyard = box(230, 110, 15, 20);
+    const outer = box(220, 80, 80, 80);
+    const whole = {
+      id: "way/5",
+      tags: { building: "yes", height: "17" },
+      footprint: { outer, holes: [courtyard] },
+    };
+    const make = (column: number, footprint: { outer: Vec2[]; holes: Vec2[][] }) => {
+      const bounds = {
+        minX: column * 250,
+        maxX: (column + 1) * 250,
+        minZ: 0,
+        maxZ: 250,
+      };
+      const tile = {
+        id: `${column},0`,
+        lod: 0,
+        bounds,
+        buildings: [{ id: "way/5", tags: whole.tags, footprint }],
+      } as unknown as WorldChunk;
+      return buildChunkBuildingGeometry(tile, {
+        paint: styled,
+        pitchedRoofs: true,
+        skipSeamWalls: false,
+        whole: () => ({ footprint: whole.footprint, ground: [0, 0], storeys: 4 }),
+      });
+    };
+    const west = make(0, {
+      outer: box(220, 80, 30, 80),
+      holes: [courtyard],
+    });
+    const east = make(1, {
+      outer: box(250, 80, 50, 80),
+      holes: [],
+    });
+    const seam = (geometry: typeof west.geometry) => {
+      const position = geometry.getAttribute("position");
+      const normal = geometry.getAttribute("normal");
+      const heights = new Map<string, number>();
+      for (let index = 0; index < position.count; index += 1)
+        if (Math.abs(position.getX(index) - 250) < 1e-4 && normal.getY(index) > 0.1)
+          heights.set(position.getZ(index).toFixed(2), +position.getY(index).toFixed(3));
+      return [...heights].sort(([a], [b]) => +a - +b);
+    };
+    const parts = [seam(west.geometry), seam(east.geometry)];
+    expect(west.stats.pitchedRoofs).toBe(1);
+    expect(east.stats.pitchedRoofs).toBe(1);
+    expect(parts[0]!.length).toBeGreaterThan(2);
+    expect(new Set(parts[0]!.map(([, height]) => height)).size).toBeGreaterThan(1);
+    expect(parts[0]).toEqual(parts[1]);
+    west.geometry.dispose();
+    east.geometry.dispose();
+  });
+
   it("places every roof part inside its building and above the eaves", () => {
     const { dressing } = build(
       chunk([area("way/9", box(40, -400, 60, 40), { building: "retail", shop: "mall" })]),

@@ -273,6 +273,10 @@ interface StreetEndShape {
   tangent?: Vec2;
   /** Meets a ramp or deck here, so finish at the surveyed height. */
   level?: boolean;
+  /** Full width to blend to at this end, when it differs from the street's own. */
+  width?: number;
+  /** Distance over which the width blends, in metres. */
+  taper?: number;
 }
 
 /** One street's finished surface. Markings and kerbs read their heights from it. */
@@ -280,8 +284,10 @@ interface Strip {
   readonly street: Street;
   readonly order: number;
   readonly half: number;
-  /** Offsets across the carriageway, left to right. */
-  readonly offsets: readonly number[];
+  /** Lateral positions across the carriageway as fractions from -1 to 1. */
+  readonly spread: readonly number[];
+  /** Half-width of the carriageway at each sample row. */
+  readonly rowHalfs: readonly number[];
   readonly samples: readonly RailSample[];
   readonly heights: readonly (readonly number[])[];
   readonly deckShift: number;
@@ -298,7 +304,8 @@ interface Strip {
  */
 function clearGround(
   samples: readonly RailSample[],
-  offsets: readonly number[],
+  rowHalfs: readonly number[],
+  spread: readonly number[],
   heights: number[][],
   lift: number,
   terrain: TerrainHeights,
@@ -307,10 +314,14 @@ function clearGround(
   for (let row = 1; row < samples.length; row += 1) {
     const a = samples[row - 1]!;
     const b = samples[row]!;
-    for (let column = 1; column < offsets.length; column += 1) {
-      const offset = (offsets[column - 1]! + offsets[column]!) / 2;
-      const x = (a.x + a.sideX * offset + b.x + b.sideX * offset) / 2;
-      const z = (a.z + a.sideZ * offset + b.z + b.sideZ * offset) / 2;
+    const aHalf = rowHalfs[row - 1]!;
+    const bHalf = rowHalfs[row]!;
+    for (let column = 1; column < spread.length; column += 1) {
+      const fraction = (spread[column - 1]! + spread[column]!) / 2;
+      const aOffset = fraction * aHalf;
+      const bOffset = fraction * bHalf;
+      const x = (a.x + a.sideX * aOffset + b.x + b.sideX * bOffset) / 2;
+      const z = (a.z + a.sideZ * aOffset + b.z + b.sideZ * bOffset) / 2;
       const corners = [
         [row - 1, column - 1],
         [row - 1, column],
@@ -350,8 +361,24 @@ function createStrip(
   if (samples.length < 2) return undefined;
 
   const half = street.profile.width / 2;
-  const sides = Math.max(1, Math.ceil(half / Math.max(2.4, step * 0.55)));
-  const offsets = Array.from({ length: sides * 2 + 1 }, (_, i) => (i / sides - 1) * half);
+  const startHalf = start?.width !== undefined ? start.width / 2 : half;
+  const endHalf = end?.width !== undefined ? end.width / 2 : half;
+  const widest = Math.max(half, startHalf, endHalf);
+  const sides = Math.max(1, Math.ceil(widest / Math.max(2.4, step * 0.55)));
+  const spread = Array.from({ length: sides * 2 + 1 }, (_, i) => i / sides - 1);
+  const smooth = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+  const startTaper = Math.max(1, start?.taper ?? 12);
+  const endTaper = Math.max(1, end?.taper ?? 12);
+  const rowHalfs = samples.map((sample) => {
+    const fromStart = sample.distance - startMesh;
+    const fromEnd = endMesh - sample.distance;
+    const startWeight = start?.width !== undefined ? 1 - smooth(fromStart / startTaper) : 0;
+    const endWeight = end?.width !== undefined ? 1 - smooth(fromEnd / endTaper) : 0;
+    const weight = startWeight + endWeight;
+    if (weight <= 0) return half;
+    const target = (startWeight * startHalf + endWeight * endHalf) / weight;
+    return half + (target - half) * Math.min(1, weight);
+  });
   const lift = (options.surfaceOffset ?? 0.06) - crossingDrop(street);
   let deckShift = 0;
   if (street.bridge && !options.useSerializedBridgeProfile) {
@@ -361,16 +388,17 @@ function createStrip(
       deckShift = Math.max(deckShift, ground + clearance - sample.y);
     }
   }
-  const heights = samples.map((sample) =>
-    offsets.map((offset) =>
-      street.elevated
+  const heights = samples.map((sample, row) =>
+    spread.map((fraction) => {
+      const offset = fraction * rowHalfs[row]!;
+      return street.elevated
         ? sample.y + deckShift + lift
         : terrain.at(sample.x + sample.sideX * offset, sample.z + sample.sideZ * offset, sample.y) +
-          lift,
-    ),
+            lift;
+    }),
   );
   if (!street.elevated) {
-    clearGround(samples, offsets, heights, lift, terrain);
+    clearGround(samples, rowHalfs, spread, heights, lift, terrain);
     // Ramps carry surveyed heights and the ground is a coarse grid, so the two
     // disagree where they meet. Ease the ground-level street onto the ramp.
     const reach = Math.min(RAMP_EASE, length);
@@ -393,7 +421,8 @@ function createStrip(
     street,
     order,
     half,
-    offsets,
+    spread,
+    rowHalfs,
     samples,
     heights,
     deckShift,
@@ -439,6 +468,7 @@ function ownParts(strip: Strip, beyond: ReadonlySet<RoadEdge>): Strip[] {
     parts.push({
       ...strip,
       samples: samples.slice(from, to + 1),
+      rowHalfs: strip.rowHalfs.slice(from, to + 1),
       heights: strip.heights.slice(from, to + 1),
       startMesh,
       endMesh,
@@ -450,11 +480,12 @@ function ownParts(strip: Strip, beyond: ReadonlySet<RoadEdge>): Strip[] {
 }
 
 function heightAcross(strip: Strip, row: number, offset: number): number {
-  const { offsets, half } = strip;
+  const { spread, rowHalfs } = strip;
+  const half = rowHalfs[row]! || 1e-6;
   const heights = strip.heights[row]!;
   const spot =
-    ((Math.min(half, Math.max(-half, offset)) + half) / (half * 2)) * (offsets.length - 1);
-  const low = Math.min(offsets.length - 2, Math.floor(spot));
+    ((Math.min(half, Math.max(-half, offset)) + half) / (half * 2)) * (spread.length - 1);
+  const low = Math.min(spread.length - 2, Math.floor(spot));
   return heights[low]! + (heights[low + 1]! - heights[low]!) * (spot - low);
 }
 
@@ -464,39 +495,43 @@ function onStrip(
   distance: number,
   offset: number,
 ): { x: number; y: number; z: number } {
-  const { samples } = strip;
+  const { samples, half, rowHalfs } = strip;
   let row = 0;
   while (row < samples.length - 2 && samples[row + 1]!.distance < distance) row += 1;
   const a = samples[row]!;
   const b = samples[row + 1]!;
   const t = Math.min(1, Math.max(0, (distance - a.distance) / (b.distance - a.distance || 1)));
   const mix = (from: number, to: number) => from + (to - from) * t;
+  const aOffset = offset * (rowHalfs[row]! / half);
+  const bOffset = offset * (rowHalfs[row + 1]! / half);
   return {
-    x: mix(a.x + a.sideX * offset, b.x + b.sideX * offset),
-    y: mix(heightAcross(strip, row, offset), heightAcross(strip, row + 1, offset)),
-    z: mix(a.z + a.sideZ * offset, b.z + b.sideZ * offset),
+    x: mix(a.x + a.sideX * aOffset, b.x + b.sideX * bOffset),
+    y: mix(heightAcross(strip, row, aOffset), heightAcross(strip, row + 1, bOffset)),
+    z: mix(a.z + a.sideZ * aOffset, b.z + b.sideZ * bOffset),
   };
 }
 
 function addStripSurface(data: GeometryData, strip: Strip): void {
-  const { samples, offsets, half, street } = strip;
+  const { samples, spread, rowHalfs, street } = strip;
   const base = new Color(SURFACE_COLORS[street.class]);
   const lanes = Math.max(1, street.profile.laneCount);
   const rows = samples.map((sample, row) => {
     const color = tint(base, sample.x, sample.z);
-    return offsets.map((offset, column) =>
-      makeVertex(
+    const rowHalf = rowHalfs[row]!;
+    return spread.map((fraction, column) => {
+      const offset = fraction * rowHalf;
+      return makeVertex(
         sample.x + sample.sideX * offset,
         strip.heights[row]![column]!,
         sample.z + sample.sideZ * offset,
-        ((offset + half) / (half * 2)) * lanes,
-        half - Math.abs(offset),
+        ((fraction + 1) / 2) * lanes,
+        rowHalf - Math.abs(offset),
         color,
-      ),
-    );
+      );
+    });
   });
   for (let row = 1; row < rows.length; row += 1) {
-    for (let column = 1; column < offsets.length; column += 1) {
+    for (let column = 1; column < spread.length; column += 1) {
       data.addQuad(
         rows[row - 1]![column - 1]!,
         rows[row]![column - 1]!,
@@ -654,16 +689,18 @@ function mouth(arm: JunctionArm, strip: Strip): Vertex[] {
   const start = arm.end === "start";
   const row = start ? 0 : strip.samples.length - 1;
   const sample = strip.samples[row]!;
-  const across = strip.offsets.map((offset, column) =>
-    makeVertex(
+  const rowHalf = strip.rowHalfs[row]!;
+  const across = strip.spread.map((fraction, column) => {
+    const offset = fraction * rowHalf;
+    return makeVertex(
       sample.x + sample.sideX * offset,
       strip.heights[row]![column]!,
       sample.z + sample.sideZ * offset,
       -1,
-      strip.half - Math.abs(offset),
+      rowHalf - Math.abs(offset),
       WHITE,
-    ),
-  );
+    );
+  });
   return start ? across : across.reverse();
 }
 
@@ -715,10 +752,11 @@ function addKerbRun(
 function kerbSide(strip: Strip, side: -1 | 1): KerbPoint[] {
   return strip.samples.map((sample, row) => {
     const length = Math.hypot(sample.sideX, sample.sideZ) || 1;
+    const half = strip.rowHalfs[row]!;
     return {
-      x: sample.x + sample.sideX * strip.half * side,
-      y: heightAcross(strip, row, strip.half * side),
-      z: sample.z + sample.sideZ * strip.half * side,
+      x: sample.x + sample.sideX * half * side,
+      y: heightAcross(strip, row, half * side),
+      z: sample.z + sample.sideZ * half * side,
       outX: (sample.sideX / length) * side,
       outZ: (sample.sideZ / length) * side,
     };
@@ -975,10 +1013,11 @@ function addPiers(data: GeometryData, strip: Strip, terrain: TerrainHeights): vo
   for (let row = 1; row < strip.samples.length; row += 1) {
     const under = (at: number, side: number) => {
       const sample = strip.samples[at]!;
+      const edge = strip.rowHalfs[at]! + 0.24;
       return makeVertex(
-        sample.x + sample.sideX * (half + 0.24) * side,
+        sample.x + sample.sideX * edge * side,
         heightAcross(strip, at, 0) - 0.95,
-        sample.z + sample.sideZ * (half + 0.24) * side,
+        sample.z + sample.sideZ * edge * side,
         0,
         0,
         concrete,
@@ -1150,8 +1189,12 @@ export function buildRoadMeshes(chunk: WorldChunk, options: RoadMeshOptions): Ro
   const ends = new Map<string, StreetEndShape>();
   for (const { arms } of network.junctions)
     for (const { street, end, trim } of arms) ends.set(`${street.id}|${end}`, { trim });
-  network.seams.forEach(({ street, end, tangent }: StreetSeam) =>
-    ends.set(`${street.id}|${end}`, { tangent }),
+  network.seams.forEach(({ street, end, tangent, width, taper }: StreetSeam) =>
+    ends.set(`${street.id}|${end}`, {
+      tangent,
+      ...(width === undefined ? {} : { width }),
+      ...(taper === undefined ? {} : { taper }),
+    }),
   );
   const rampNodes = new Set(
     network.streets.flatMap(({ elevated, startNode, endNode }) =>

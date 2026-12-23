@@ -67,6 +67,10 @@ export interface StreetSeam {
   readonly tangent: Vec2;
   /** The street it continues as. */
   readonly other: Street;
+  /** Full width where the two streets meet, when they differ. */
+  readonly width?: number;
+  /** Distance over which the width blends to that value from this street's own. */
+  readonly taper?: number;
 }
 
 /** A street that simply stops: a cul-de-sac, driveway or parking aisle. */
@@ -348,8 +352,25 @@ export function buildStreetNetwork(
           // `x, z` runs out of a and into b; flip it to follow each street.
           const flow = { x: x / length, z: z / length };
           const back = { x: -flow.x, z: -flow.z };
-          seams.push({ ...a, tangent: a.end === "end" ? flow : back, other: b.street });
-          seams.push({ ...b, tangent: b.end === "start" ? flow : back, other: a.street });
+          const blend =
+            change > 0.05 && !a.street.elevated && !b.street.elevated
+              ? (street: Street) => ({
+                  width: (a.street.profile.width + b.street.profile.width) / 2,
+                  taper: Math.min(street.length * 0.45, Math.max(12, change * 6)),
+                })
+              : () => ({});
+          seams.push({
+            ...a,
+            tangent: a.end === "end" ? flow : back,
+            other: b.street,
+            ...blend(a.street),
+          });
+          seams.push({
+            ...b,
+            tangent: b.end === "start" ? flow : back,
+            other: a.street,
+            ...blend(b.street),
+          });
         }
         continue;
       }

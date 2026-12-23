@@ -10,6 +10,7 @@ import {
   ringsIntersect,
   signedArea,
   triangulateFootprint,
+  normalizeCutFootprint,
   repairFootprint,
   validateFootprint,
 } from "./footprint";
@@ -171,6 +172,21 @@ describe("footprint repair", () => {
   it("gives up on outlines without area", () => {
     expect(repairFootprint({ outer: box(0, 0, 10, 0), holes: [] })).toEqual([]);
     expect(repairFootprint({ outer: [{ x: Number.NaN, z: 0 }], holes: [] })).toEqual([]);
+  });
+
+  it("normalizes a cut building only when its repair keeps one piece", () => {
+    const valid = normalizeCutFootprint({ outer: square, holes: [] });
+    expect(valid?.area).toBeCloseTo(100, 6);
+    const opened = normalizeCutFootprint({
+      outer: box(-30, 0, 0, 40),
+      holes: [box(-15, 10, 0, 30)],
+    });
+    expect(opened?.area).toBeCloseTo(900, 3);
+    expect(opened?.holes).toHaveLength(0);
+    expect(
+      normalizeCutFootprint({ outer: box(-30, 0, 0, 40), holes: [box(-30, 10, 0, 30)] }),
+    ).toBeUndefined();
+    expect(normalizeCutFootprint({ outer: [{ x: Number.NaN, z: 0 }], holes: [] })).toBeUndefined();
   });
 });
 

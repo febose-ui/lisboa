@@ -31,6 +31,7 @@ try {
   );
   const { classifyBuilding, footprintSamplePoints, hashId, inferStoreys, mappedStoreys } =
     await server.ssrLoadModule("/src/world/buildings/index.ts");
+  const { normalizeCutFootprint } = await server.ssrLoadModule("/src/world/buildings/footprint.ts");
   const chunks = new Map();
   const chunkAt = (column, row) => {
     const name = `${column}_${row}`;
@@ -50,7 +51,8 @@ try {
   const cellOf = ({ x, z }) => [Math.floor(x / NEAR), Math.floor(z / NEAR)];
   const kinds = new Map();
   for (const { id, footprint, tags } of buildings) {
-    const building = classifyBuilding(tags, footprint, id);
+    const outline = normalizeCutFootprint(footprint) ?? footprint;
+    const building = classifyBuilding(tags, outline, id);
     const mapped = mappedStoreys(tags, building.kind);
     kinds.set(id, { building, mapped });
     if (mapped === undefined) continue;
@@ -69,7 +71,9 @@ try {
   };
   const result = {};
   let count = 0;
-  for (const { id, footprint } of buildings) {
+  for (const { id, footprint: mapped } of buildings) {
+    const footprint = normalizeCutFootprint(mapped);
+    if (!footprint) continue;
     const xs = footprint.outer.map(({ x }) => Math.floor(x / TILE));
     const zs = footprint.outer.map(({ z }) => Math.floor(z / TILE));
     if (Math.min(...xs) === Math.max(...xs) && Math.min(...zs) === Math.max(...zs)) continue;
