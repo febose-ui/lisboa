@@ -221,6 +221,17 @@ describe("PlayerController", () => {
     expect(player.state.grounded).toBe(true);
   });
 
+  it("places exactly without sampling ground, for scripted rides", () => {
+    const player = flatPlayer();
+    simulate(player, input({ sprint: true }), 1);
+    player.place({ x: 10, y: 42.5, z: 10 }, Math.PI);
+    expect(player.state.position).toEqual({ x: 10, y: 42.5, z: 10 });
+    expect(player.state.velocity).toEqual({ x: 0, y: 0, z: 0 });
+    expect(player.state.heading).toBeCloseTo(Math.PI, 6);
+    expect(player.state.grounded).toBe(true);
+    expect(player.motion.grounded).toBe(true);
+  });
+
   it("clamps a huge frame delta to a tenth of a second", () => {
     const player = flatPlayer();
     player.setInputs(input({ sprint: true }));

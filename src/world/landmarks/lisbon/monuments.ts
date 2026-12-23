@@ -24,6 +24,24 @@ export interface BuiltMonument {
   readonly walls: THREE.BufferGeometry;
   /** Walkable/drivable surfaces outside the streamed terrain, if any. */
   readonly ground?: THREE.BufferGeometry;
+  /** Santa Justa: the rideable lift and its upper walkway. */
+  readonly lift?: {
+    readonly x: number;
+    readonly z: number;
+    readonly baseY: number;
+    readonly topY: number;
+    readonly topStand: { readonly x: number; readonly y: number; readonly z: number };
+    readonly topHeading: number;
+    readonly cabinHeading: number;
+    readonly walkway: {
+      readonly minX: number;
+      readonly maxX: number;
+      readonly minZ: number;
+      readonly maxZ: number;
+    };
+  };
+  /** Hides the ambient cabins while the player's ride cabin is in use. */
+  setRide?(active: boolean): void;
   update?(seconds: number): void;
   dispose(): void;
 }
@@ -362,10 +380,28 @@ export function buildSantaJusta(
   const walls = new MeshKit();
   walls.box(x, g + 21, z, half + 0.45, 21, half + 0.45, 0, IRON);
   const wallGeometry = walls.build();
+  // The sculpt's gallery sits at 32 m; the procedural fallback's at 36 m.
+  const walkway = sculpted
+    ? { topY: g + 32.15, minX: x - 30.6, maxX: x - 4.6, minZ: z - 1.6, maxZ: z + 1.6 }
+    : { topY: g + 36.5, minX: x - 30.2, maxX: x - 4.2, minZ: z - 3.1, maxZ: z + 0.1 };
+  const lift = {
+    x,
+    z,
+    baseY: g + 0.4,
+    topY: walkway.topY,
+    topStand: { x: x - 8, y: walkway.topY, z: (walkway.minZ + walkway.maxZ) / 2 },
+    topHeading: Math.PI,
+    cabinHeading: Math.PI,
+    walkway,
+  };
   let clock = 0;
   return {
     group,
     walls: wallGeometry,
+    lift,
+    setRide(active) {
+      for (const mesh of cabins) mesh.visible = !active;
+    },
     update(seconds) {
       clock += seconds;
       cabins.forEach((mesh, i) => {

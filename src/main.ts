@@ -224,10 +224,13 @@ async function boot() {
   const footRescue = createRiverRescue(shoreline.isWater);
   let carRescue = createRiverRescue(shoreline.isWater);
   const onFoot = contacts?.character(terrain);
-  /** The ground, or the bridge someone is standing on. */
+  let interiors: import("./stubs/lisbon-interiors").LisbonInteriors | undefined;
+  /** The ground, the bridge someone is standing on, or an interior floor. */
   function underfoot(position: Vec3) {
     return (
-      onFoot?.sampleGround(position.x, position.z, position.y)?.height ?? groundHeight(position)
+      interiors?.groundHeight(position.x, position.z) ??
+      onFoot?.sampleGround(position.x, position.z, position.y)?.height ??
+      groundHeight(position)
     );
   }
   const walker = walkers?.createPlayerController({
@@ -496,10 +499,32 @@ async function boot() {
       if (kind) clock.setWeather({ kind, cloudCover: 0, precipitation: 0, fog: 0 });
     });
   }
+  if (real && landmarks) {
+    const { createLisbonInteriors } = await import("./stubs/lisbon-interiors");
+    interiors = createLisbonInteriors({
+      scene,
+      terrain,
+      physics: contacts,
+      anchors: () => landmarks.interiorAnchors(),
+      place: (position, heading) => {
+        if (walker) walker.place(position, heading);
+        else player.teleport(position, heading);
+      },
+      teleport: (position, heading) => {
+        player.teleport(position, heading);
+        if (chase) chase.yaw = heading;
+        snapCamera = true;
+      },
+      flash,
+      onLiftRide: (active) => landmarks.setLiftRide(active),
+    });
+  }
   const keys = new Set<string>();
   const pressed = (code: string) => Number(keys.has(code));
   const leash = new Leash(
-    (x, z) => (!streamed && Math.abs(z - 110) < 4 ? 0.036 : terrain.getHeightAt(x, z)),
+    (x, z) =>
+      interiors?.groundHeight(x, z) ??
+      (!streamed && Math.abs(z - 110) < 4 ? 0.036 : terrain.getHeightAt(x, z)),
     contacts?.ballSweep(radius) ?? fixtureSweep(fixture, vehicle),
   );
   const toy = createLeashView(leash);
@@ -559,6 +584,14 @@ async function boot() {
   /** Tram 28E, Glória or a ferry the player is riding. */
   let ride: import("./transit/lisbon").TransitRide | undefined;
   function interactWithCar() {
+    if (
+      !vehicle.state.driverId &&
+      !ridingBica &&
+      !ride &&
+      interiors?.interact(player.state.position, player.state.heading)
+    )
+      return;
+    if (interiors?.active) return;
     if (ridingBica || ride) return;
     if (vehicle.state.driverId) {
       const exit = vehicle.exit("player");
@@ -633,6 +666,7 @@ async function boot() {
   }
   /** The police have the player: out of the car, a fine, and the chase is over. */
   function arrest() {
+    if (interiors?.active) interiors.leave();
     const exit = vehicle.exit("player");
     if (exit) player.teleport(exit, vehicle.state.heading);
     if (exit && chase) chase.yaw = player.state.heading;
@@ -655,6 +689,11 @@ async function boot() {
       flash(`Get off ${ride ? "at the next stop" : "Bica"} before travelling`);
       return;
     }
+    if (interiors?.busy) {
+      flash("Wait for the lift");
+      return;
+    }
+    if (interiors?.active) interiors.leave();
     if (missions && blocksFastTravel(missions.wanted)) {
       flash("Lose the police before travelling");
       return;
@@ -731,6 +770,7 @@ async function boot() {
     flash(message);
   }
   function recoverPlayer(message: string) {
+    if (interiors?.active) interiors.leave();
     const p = player.state.position;
     const spot = nearestRoad(streamer.loaded.values(), p, { groundOnly: true, maxDistance: 300 });
     const place = spot ? { x: spot.x, y: 0, z: spot.z } : { x: p.x, y: 0, z: p.z };
@@ -938,6 +978,10 @@ async function boot() {
       panorama = undefined;
       return;
     }
+    if (event.code === "KeyF" && interiors && !vehicle.state.driverId && !ride && !ridingBica) {
+      if (interiors.interact(player.state.position, player.state.heading)) return;
+      if (interiors.active) return;
+    }
     if (event.code === "KeyF" && transit && !vehicle.state.driverId && !ridingBica) {
       if (ride) {
         const exit = ride.alight();
@@ -1051,7 +1095,8 @@ async function boot() {
 
   function frame(now: number) {
     world?.tileTurns.next();
-    const frameSeconds = Math.max(0, Math.min((now - elapsed) / 1000, 0.1));
+    const rawSeconds = Math.max(0, (now - elapsed) / 1000);
+    const frameSeconds = Math.min(rawSeconds, 0.1);
     elapsed = now;
     if (roadMap?.keyboardOwned || travelling) {
       keys.clear();
@@ -1074,7 +1119,7 @@ async function boot() {
       motor.setGroundLoaded(terrain.getHeightAt(parked.x, parked.z) !== undefined);
     }
     if (ride) ride = transit?.ride();
-    const walking = !driving && !ridingBica && !ride;
+    const walking = !driving && !ridingBica && !ride && !interiors?.busy;
     if (speedometer.hidden === driving) speedometer.hidden = !driving;
     if (driving) {
       const speed = String(Math.round(Math.abs(vehicleState.speedMps) * 3.6));
@@ -1191,6 +1236,7 @@ async function boot() {
       accumulator -= step;
     }
 
+    interiors?.update(Math.min(rawSeconds, 0.5), player.state);
     watchdog(frameSeconds, driving);
     const actor = ride
       ? ride
@@ -1392,8 +1438,12 @@ async function boot() {
       controlText += roadMap.waypoint ? " · M map · T travel" : " · M map";
     }
     if (missions && missions.canPhotograph && !ridingBica) controlText = `C photo · ${controlText}`;
-    const canBoard = walking && bica?.nearby(p) && bicaState?.doorOpen;
-    const offer = walking && transit && !bica?.nearby(p) ? transit.boardable(p) : undefined;
+    const canBoard = walking && !interiors?.active && bica?.nearby(p) && bicaState?.doorOpen;
+    const offer =
+      walking && !interiors?.active && transit && !bica?.nearby(p)
+        ? transit.boardable(p)
+        : undefined;
+    const interiorPrompt = walking && interiors ? interiors.prompt(p) : undefined;
     if (ride?.cab?.driving)
       controlText = `Driving the ${ride.label} · W power · S brake · H bell · G hand back${ride.canAlight ? " · F get off" : ""}`;
     else if (ride)
@@ -1401,6 +1451,12 @@ async function boot() {
         ? `${ride.label} · F get off${ride.nextStop ? ` at ${ride.nextStop}` : ""}`
         : `${ride.label} · Next stop: ${ride.nextStop ?? "terminus"}`;
     if (ride?.cab && !ride.cab.driving) controlText += " · G drive";
+    else if (interiorPrompt)
+      controlText = `${interiorPrompt.key} ${interiorPrompt.text}${
+        interiors?.snapshot.state === "inside" || interiors?.snapshot.state === "lift-top"
+          ? " · WASD walk"
+          : ""
+      }`;
     else if (offer) controlText = `F board ${offer.label} · WASD walk`;
     else if (panorama) controlText = `${panorama.name} · F or W to look away`;
     else if (walking && landmarks?.viewpoint(p))
@@ -1568,6 +1624,10 @@ async function boot() {
       publish("windowGlow", (windowGlow ?? 0).toFixed(2));
     }
     if (landmarks) game!.dataset.landmarks = landmarks.loaded.join(",");
+    if (interiors) {
+      publish("interior", interiors.snapshot.state);
+      publish("interiorId", interiors.snapshot.id ?? "");
+    }
     if (details) {
       publish("arch", details.arch?.toFixed(2) ?? "");
       publish("belem", details.belem?.toFixed(2) ?? "");
@@ -1606,6 +1666,7 @@ async function boot() {
       police,
       player,
       missions,
+      interiors,
       /** Streams the destination, then places the player (and car when driving). */
       async teleport(x: number, z: number, heading = 0, drive = false) {
         travelling = true;
