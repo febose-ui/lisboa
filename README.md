@@ -1,6 +1,6 @@
 # LISBOA
 
-An original open-world game set in a real-data recreation of Lisbon, Monsanto and Alfragide. With local city data installed, the game opens on Rua Augusta looking towards the arch. Use `/?world=lisbon&spot=plaza` for Praça do Comércio or `/?world=fixture` for the training ground. Without a local build the root URL falls back to the training ground. Walk with WASD, hold Shift to run, press Space to jump and drag the view to look around. Press E beside the hatchback to enter. Drive with WASD, brake with Space and press E again to exit. Use the flag to start a mission or save and load progress in this browser. The gold flag on the minimap points to the objective. A turquoise car marks your parked hatchback when you move away. Press V to switch between street and city view. Open the sliders menu for Time of day and Weather to see how light changes over the Tagus. Choose **Enable sound** for street and river ambience. Choose **Radio off** to turn on Rádio Vaga 98.6. While driving, press H for the horn, L to cycle the headlights (auto, on, off), hold X to look behind and press B to right the car. Press M or click the minimap, pick a destination or click a street, then press T to travel with your car. Press F2 to hide or restore the HUD. On a phone or tablet, walk or steer with the stick on the left, drag the scene to look and tap the actions on the right. Use **Graphics** to choose Cinematic (ambient occlusion, bloom, grading), Balanced or Fast. Software renderers start on Fast.
+An original open-world game set in a real-data recreation of Lisbon, Monsanto and Alfragide. With local city data installed, the game opens on Rua Augusta looking towards the arch. Use `/?world=lisbon&spot=plaza` for Praça do Comércio or `/?world=fixture` for the training ground. Without a local build the root URL falls back to the training ground. Walk with WASD or the arrow keys, hold Shift to run, press Space to jump and drag the view to look around. Press E beside the hatchback to enter; press E beside any slow car, bus or motorbike to take it. Drive with WASD, brake with Space and press E again to exit. Open **Missions** to choose a mission, start it, save or load progress in this browser, or abandon it. The gold flag on the minimap points to the objective, and C takes a photograph when the HUD offers it. A turquoise car marks your parked hatchback when you move away. Press V or **City view** to switch between street and city view. Open **Settings** for Time of day, Weather, Graphics and Hide HUD (F2). Choose **Enable sound** for street and river ambience; choose **Radio off** to turn on Rádio Vaga 98.6, then **Next station** to cycle to Rádio Fanal 104.2 and Rádio Tasca 91.3. In Alfama at night the ambience adds fado. While driving, press H for the horn, L to cycle the headlights (auto, on, off), hold X to look behind and press B to right the car. Press M or click the minimap to open the road map, pick a destination or click a street, then press T to travel with your car; zoom with + and − and recentre with 0. Press P for the phone (GPS, messages, about) and Esc to pause (Resume, Map, Settings, Controls, Credits, How to play, Reset save); Settings include language (pt-PT/EN), minimap orientation, map style, speed units and map toggles. On first run an onboarding card explains the controls; dismiss it with **Got it** or any input, and reopen it from **How to play**. On a phone or tablet, walk or steer with the stick on the left, drag the scene to look and tap the action hints on the right. Use **Graphics** to choose Cinematic (ambient occlusion, bloom, grading), Balanced or Fast. Software renderers start on Fast.
 
 ```sh
 npm ci
@@ -21,6 +21,8 @@ The equivalent manual steps, in order:
 
 ```sh
 node tools/osm/cli.mjs world --out .cache/lisbon/normalized-world.json
+# Optional: mapped controls, widths and turn rules (needs reachable capture mirrors;
+# without it the build has 0 mapped signals and 0 turn rules)
 node tools/osm/road-fidelity-capture-cli.mjs
 node tools/osm/road-fidelity-cli.mjs \
   --osm-cache .cache/osm \
@@ -30,7 +32,7 @@ node tools/chunks/run.mjs --input .cache/lisbon/normalized-world.json --bridge-c
 node scripts/compress-lisbon-map.mjs \
   public/lisbon/road-graph.json \
   .cache/lisbon/normalized-world.json \
-  .cache/lisbon/road-fidelity.json   # writes road-metadata.json, needed by roadworks and cut-streets
+  .cache/lisbon/road-fidelity.json   # writes road-metadata.json, needed by roadworks and cut-streets; omit the last argument without a fidelity snapshot
 node scripts/build-lisbon-bare-earth.mjs   # GLO-30 surface → bare-earth estimate; --restore undoes it
 node scripts/build-lisbon-roadworks.mjs    # grades ground to roads; writes roadworks.bin for cut-streets
 node scripts/build-lisbon-cut-buildings.mjs   # whole outlines of buildings cut by tile lines
@@ -39,10 +41,11 @@ node scripts/build-lisbon-tile-margins.mjs   # what stands just outside each til
 node scripts/build-lisbon-transit.mjs
 node scripts/build-lisbon-plaza.mjs
 node scripts/build-lisbon-street-inventory.mjs
-node tools/chunks/map-water.mjs   # refresh the river drawn on the road map
+node tools/chunks/map-water.mjs   # refresh the river drawn on the road map (writes src/assets/map-water.json)
+npm run dev
 ```
 
-Open `http://localhost:5173/?world=lisbon`. Run `npm run smoke -- --lisbon` to start a separate test server, or point the smoke test at a running local preview via `LISBOA_SMOKE_ORIGIN=http://127.0.0.1:5173`. Generated files under `public/lisbon` are local data products. The map uses OpenStreetMap roads and footprints and Copernicus GLO-30 elevation. The facades, roof finishes, sky and river shading are original procedural previews. See [geodata sources and terms](tools/osm/README.md).
+Open `http://localhost:5173/?world=lisbon`. Run `npm run smoke -- --lisbon` to start a separate test server, or point the smoke test at a running local preview via `LISBOA_SMOKE_ORIGIN=http://127.0.0.1:5173`. Generated files under `public/lisbon` and `.cache/` are local data products and are not committed. The OSM fetch caches each layer under `.cache/osm` and sends a User-Agent header; rerun with `--refresh` to update, and point `tools/osm/fetch.ts` at a working Overpass instance if the default mirrors are unavailable. The map uses OpenStreetMap roads and footprints and Copernicus GLO-30 elevation. The facades, roof finishes, sky and river shading are original procedural previews. See [geodata sources and terms](tools/osm/README.md).
 
 Open `http://localhost:5173/?world=lisbon&spot=bica` to start at Largo do Calhariz. Press F beside the funicular to board and F at the next open stop to get off. The simulated ride uses the mapped outdoor track to the lower station portal and samples city terrain for height. `npm run smoke -- --bica` exercises boarding, the ride and arrival at the lower stop. [OpenStreetMap track](https://www.openstreetmap.org/way/1378977865)
 
@@ -56,7 +59,7 @@ The street inventory builder caches the original municipal responses and writes 
 
 Open `/?world=lisbon&spot=alfragide` and choose **Map** to see a driving route to Rossio via the A5. The map loads the compressed graph when opened. `/?world=lisbon&spot=a5-bridge` starts near a tested eastbound overpass. Press E to enter the hatchback and W to drive across.
 
-Run the capture command with `--offline --json` to verify the cached snapshot and print its checksum and OSM timestamp. Use `--import path/to/controls.json` to register a saved Overpass response before rebuilding from it. The preview uses mapped dimensions, directional lane tags, traffic-signal locations and supported single-node turn rules. Bridge grades use estimated profiles. Signals run estimated phases that traffic obeys. Multi-way and conditional turn restrictions, and tunnels remain open. [Capture guide](tools/osm/road-fidelity-capture.md) · [Road-fidelity source guide](tools/osm/road-fidelity.md)
+Run the capture command with `--offline --json` to verify the cached snapshot and print its checksum and OSM timestamp. Use `--import path/to/controls.json` to register a saved Overpass response before rebuilding from it. The preview uses mapped dimensions, directional lane tags, traffic-signal locations and supported single-node turn rules from the road-fidelity snapshot; without that snapshot the build has 0 mapped signals and 0 turn rules. Bridge grades use estimated profiles. Signals run estimated phases that traffic obeys. Multi-way and conditional turn restrictions, and tunnels remain open. [Capture guide](tools/osm/road-fidelity-capture.md) · [Road-fidelity source guide](tools/osm/road-fidelity.md)
 
 Run `node scripts/check-lisbon-roads.mjs` against the running preview to verify routing and a physical A5 crossing. `node scripts/audit-lisbon-road-centre-lines.mjs --normalized path/to/normalized-world.json` checks the generated graph against the raw OSM cache and your matching normalized dataset.
 
@@ -69,9 +72,10 @@ npm run build
 npm test
 npx playwright install chromium
 npm run smoke
+npm run test:e2e
 ```
 
-The smoke check starts an isolated Vite server on an available port and runs Chromium headlessly for 30 seconds. On macOS it requests Metal. Add `-- --software` to use the software renderer. See [SPEC.md](SPEC.md) for milestones, [STATUS.md](STATUS.md) for the current build state, [DECISIONS.md](DECISIONS.md) for shared decisions and [ASSETS.md](ASSETS.md) for source credits.
+The smoke check starts an isolated Vite server on an available port and runs Chromium headlessly for 30 seconds. On macOS it requests Metal. Add `-- --software` to use the software renderer. `npm run smoke -- --lisbon` and `npm run smoke -- --bica` exercise the real city once `public/lisbon` is built. See [SPEC.md](SPEC.md) for milestones, [STATUS.md](STATUS.md) for the current build state, [DECISIONS.md](DECISIONS.md) for shared decisions and [ASSETS.md](ASSETS.md) for source credits.
 
 ## Streamed terrain preview
 
@@ -88,7 +92,7 @@ With Vite running, open `http://localhost:5173/demo/terrain.html` to view the Mo
 
 ## QA and performance
 
-Run `npm run test:e2e` for boot, walk and drive checks. Run `npm run perf:budget` for the cold-start and fixture drive report or `npm run perf:topdown -- --self-test` to check the offline comparison pipeline. See [the performance tools guide](tools/perf/README.md) for report locations and real-world inputs.
+Run `npm run test:e2e` for the browser specs (boot, walk, drive, look, leash, play, map, top-down capture, HUD, Lisbon and the fixture/city checks; the city specs skip until `public/lisbon` exists). Run `npm run perf:budget` for the cold-start and fixture drive report, or `npm run perf:budget -- --world lisbon` for the real city. `npm run perf:topdown -- --self-test` checks the offline comparison pipeline; `node tools/perf/osm-reference.mjs` renders a local OSM reference PNG from the normalized world and `npm run perf:topdown -- --world lisbon --reference <png> --bounds <minX,minZ,maxX,maxZ> --require-capture` compares the game's top-down capture against it. Headless Chromium uses SwiftShader (CPU), so fps numbers from these runs are software-rendering numbers; the hardware 1080p 60 fps target cannot be measured on a cloud host without a GPU. See [the performance tools guide](tools/perf/README.md) for report locations and real-world inputs, and [the QA report](docs/qa/perfect-app-report.md) for the latest measurements.
 
 ### Cars and police
 

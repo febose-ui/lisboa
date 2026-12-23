@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { existsSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
-import { bootGame, watchErrors } from "./support/game";
+import { bootGame, dismissOnboarding, watchErrors } from "./support/game";
 
 /**
  * Top-down capture check, gated on the W15/W13 integration hook.
@@ -20,6 +20,7 @@ test("captures a top-down frame through the integration hook", async ({ page }, 
     "Requires the local Lisbon build",
   );
   await bootGame(page, "/?world=lisbon");
+  await dismissOnboarding(page);
   await page.keyboard.press("m");
   await expect(page.locator(".lisboa-map-canvas")).toBeVisible({ timeout: 60000 });
 

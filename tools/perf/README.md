@@ -10,6 +10,7 @@ tools/perf/
   overlay.d.ts      types for the overlay global
   budget.mjs        cold-start + route budget report (JSON + Markdown)
   topdown.mjs       top-down game capture vs stitched OSM tiles
+  osm-reference.mjs local north-up OSM reference PNG from the normalized world
   geo.ts            game metres <-> UTM 29N <-> WGS84 and Web Mercator tile maths
   compare.mjs       Sobel-edge / luma comparison primitives (browser + unit-tested)
   budgets.json      scaffold floors and the unevaluated M5 target
@@ -43,26 +44,29 @@ include points/lines, long-task totals, and explicit `context` (`scaffold-fixtur
 ```sh
 node tools/perf/budget.mjs                 # production preview (runs npm run build first)
 node tools/perf/budget.mjs --mode dev      # Vite dev server
+node tools/perf/budget.mjs --world lisbon  # real Lisbon world (needs public/lisbon)
 node tools/perf/budget.mjs --seconds 30 --strict
 ```
 
 Outputs `test-results/perf/budget.json` and `test-results/perf/budget.md`. The tool boots headless
 Chromium, records Resource Timing transfer bytes, page-reported ready time, then drives the scaffold
-in a `W + D` circle and samples the overlay once per second.
+in a `W + D` circle and samples the overlay once per second. `--world lisbon` loads `/?world=lisbon`
+(optionally with `--spot <name>`) and reports the scaffold floors as informational rather than
+pass/fail, because those floors are Phase 0 fixture liveness floors.
 
 Measured fields:
 
-| Measurement                    | Source                                                                                 | Status                                                                |
-| ------------------------------ | -------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| Initial transfer bytes         | Resource Timing (`transferSize`), CDP `encodedDataLength` cross-check                  | Available; dev vs preview and HTTP compression change the number      |
-| Cold start                     | `performance.now()` when `#game[data-state=ready]` appears, plus DOMContentLoaded/load | Available; page-reported                                              |
-| FPS / frame time               | `requestAnimationFrame` deltas through the overlay                                     | Available; includes compositor and software rasterization             |
-| Draw calls / triangles         | Wrapped WebGL draw calls                                                               | Available command counts, not GPU work                                |
-| Memory                         | Chromium `performance.memory` JS heap                                                  | JS heap only, coarse                                                  |
-| GPU frame time                 | —                                                                                      | **Unavailable** (no timer queries)                                    |
-| VRAM / GPU memory              | —                                                                                      | **Unavailable** (not exposed by WebGL)                                |
-| 2020 laptop GPU, 1080p, 60 fps | —                                                                                      | **Not measured** (requires the integrated world on physical hardware) |
-| Real geodata / M1 route        | —                                                                                      | **Pending** W01/W02/W03/W04 integration                               |
+| Measurement                    | Source                                                                                           | Status                                                                     |
+| ------------------------------ | ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
+| Initial transfer bytes         | Resource Timing (`transferSize`), CDP `encodedDataLength` cross-check                            | Available; dev vs preview and HTTP compression change the number           |
+| Cold start                     | `performance.now()` when `#game[data-state=ready]` appears, plus DOMContentLoaded/load           | Available; page-reported                                                   |
+| FPS / frame time               | `requestAnimationFrame` deltas through the overlay                                               | Available; includes compositor and software rasterization                  |
+| Draw calls / triangles         | Wrapped WebGL draw calls                                                                         | Available command counts, not GPU work                                     |
+| Memory                         | Chromium `performance.memory` JS heap                                                            | JS heap only, coarse                                                       |
+| GPU frame time                 | —                                                                                                | **Unavailable** (no timer queries)                                         |
+| VRAM / GPU memory              | —                                                                                                | **Unavailable** (not exposed by WebGL)                                     |
+| 2020 laptop GPU, 1080p, 60 fps | —                                                                                                | **Not measured** (requires physical hardware; cloud hosts use SwiftShader) |
+| Real geodata / M1 route        | `--world lisbon` measures the real city at the spawn; the full M1 route is in the mission report | Available on a host with `public/lisbon` built                             |
 
 `budgets.json` holds Phase 0 **scaffold floors** (liveness, not milestone targets) and the M5 target.
 The M5 target is marked `evaluated: false` and never used to pass or fail a software-rendered run.
@@ -89,13 +93,18 @@ honest, but the fps figure is not comparable to a 2020 laptop GPU and says nothi
 
 ```sh
 npm run perf:topdown -- --self-test
-npm run perf:topdown -- --streamed --bounds -300,-500,300,100 --size 1024 --reference ./osm-utm.png --require-capture
+node tools/perf/osm-reference.mjs --out test-results/perf/osm-reference.png
+npm run perf:topdown -- --world lisbon --bounds -9900,-8070,1470,3090 --size 1024 \
+  --reference test-results/perf/osm-reference.png --require-capture
 ```
 
 Use a locally rendered OSM PNG with visible attribution and project it to EPSG:32629, north up. The
-PNG must match the game bounds and the requested image size. The harness reads the PNG from disk,
-uses the local game capture hook and reports geographic bounds, metrics and a diff image. Generate
-automated reference renders from OSM extracts or a tile source whose terms permit automation.
+PNG must match the game bounds and the requested image size. `tools/perf/osm-reference.mjs` renders
+one from the normalized world export (OpenStreetMap geometry, ODbL) without contacting a tile
+server; `--style roads` draws roads only for an edge-focused comparison. The harness reads the PNG
+from disk, opens the map (which mounts the capture hook), uses the local game capture hook and
+reports geographic bounds, metrics and a diff image. Generate automated reference renders from OSM
+extracts or a tile source whose terms permit automation.
 See the [OpenStreetMap standard tile policy](https://operations.osmfoundation.org/policies/tiles/).
 
 The capture hook returns a HUD-free PNG data URL in the same coordinate frame. A real comparison

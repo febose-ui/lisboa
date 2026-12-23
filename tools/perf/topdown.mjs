@@ -23,6 +23,7 @@ function parseArgs(argv) {
     bounds: { minX: -600, minZ: -800, maxX: 600, maxZ: 200 },
     reference: undefined,
     streamed: false,
+    world: undefined,
     size: 1024,
     port: 4183,
     out: "test-results/perf/topdown",
@@ -44,6 +45,7 @@ function parseArgs(argv) {
         throw new Error("--reference needs a local PNG path");
       }
     } else if (arg === "--streamed") options.streamed = true;
+    else if (arg === "--world") options.world = argv[++index] ?? options.world;
     else if (arg === "--size") options.size = Number(argv[++index]);
     else if (arg === "--port") options.port = Number(argv[++index]);
     else if (arg === "--out") options.out = argv[++index] ?? options.out;
@@ -53,11 +55,14 @@ function parseArgs(argv) {
     else if (arg === "--help" || arg === "-h") {
       console.log(
         "Usage: node tools/perf/topdown.mjs [--bounds minX,minZ,maxX,maxZ]\n" +
-          "       [--reference <utm-osm.png>] [--size 1024] [--streamed]\n" +
-          "       [--mode dev|preview] [--require-capture] [--self-test] [--out <dir>]",
+          "       [--reference <utm-osm.png>] [--size 1024] [--world fixture|lisbon|streamed]\n" +
+          "       [--streamed] [--mode dev|preview] [--require-capture] [--self-test] [--out <dir>]",
       );
       process.exit(0);
     } else throw new Error(`Unknown argument: ${arg}`);
+  }
+  if (options.world !== undefined && !["fixture", "lisbon", "streamed"].includes(options.world)) {
+    throw new Error("--world must be fixture, lisbon or streamed");
   }
   if (options.bounds.minX >= options.bounds.maxX || options.bounds.minZ >= options.bounds.maxZ) {
     throw new Error("--bounds must have minX < maxX and minZ < maxZ");
@@ -294,23 +299,37 @@ async function main() {
         }
         server = startServer();
         await waitForServer(server);
-        await page.goto(
-          options.streamed ? `${origin}/?world=streamed` : `${origin}/?world=fixture`,
-          {
-            waitUntil: "load",
-            timeout: 60_000,
-          },
-        );
+        const world = options.world ?? (options.streamed ? "streamed" : "fixture");
+        await page.goto(`${origin}/?world=${world}`, {
+          waitUntil: "load",
+          timeout: 120_000,
+        });
         const ready = await page
           .waitForFunction(
             () => document.querySelector("#game")?.dataset.state === "ready",
             undefined,
             {
-              timeout: 30_000,
+              timeout: 120_000,
             },
           )
           .then(() => true)
           .catch(() => false);
+        // The road map (and its top-down painter) mounts when the map first
+        // opens, so open it before asking for the capture hook.
+        if (ready) {
+          const gotIt = page.getByRole("button", { name: "Got it" });
+          if (await gotIt.isVisible().catch(() => false)) await gotIt.click().catch(() => {});
+          await page.keyboard.press("m");
+          await page
+            .waitForFunction(
+              () =>
+                document.querySelector("#game")?.dataset.map === "ready" ||
+                window.__lisboaQA?.map?.ready === true,
+              undefined,
+              { timeout: 120_000 },
+            )
+            .catch(() => {});
+        }
         const capabilities = ready
           ? await page.evaluate(() => ({
               real:

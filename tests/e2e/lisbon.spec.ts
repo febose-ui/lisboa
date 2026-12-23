@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { existsSync } from "node:fs";
-import { bootGame, watchErrors } from "./support/game";
+import { bootGame, dismissOnboarding, watchErrors } from "./support/game";
 test("opens the installed city, renders the crowd and swaps on-foot and driving HUDs", async ({
   page,
 }) => {
@@ -10,6 +10,7 @@ test("opens the installed city, renders the crowd and swaps on-foot and driving 
   );
   const errors = watchErrors(page);
   await bootGame(page, "/");
+  await dismissOnboarding(page);
   const game = page.locator("#game");
   await expect(game).toHaveAttribute("data-world", "real");
   await expect(game).toHaveAttribute("data-pedestrians", /^[1-9]/);

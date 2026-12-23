@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { bootGame, watchErrors } from "./support/game";
+import { bootGame, dismissOnboarding, watchErrors } from "./support/game";
 
 import { existsSync } from "node:fs";
 
@@ -10,6 +10,7 @@ test("local minimap, road routing, clearing and fast travel in Lisbon", async ({
   );
   const errors = watchErrors(page);
   await bootGame(page, "/");
+  await dismissOnboarding(page);
   const game = page.locator("#game");
   await expect(page.locator("#street-map")).toBeVisible();
   expect(
