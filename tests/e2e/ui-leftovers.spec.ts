@@ -1,5 +1,8 @@
+import { existsSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { bootGame, dismissOnboarding, watchErrors } from "./support/game";
+
+const hasLisbon = existsSync(new URL("../../public/lisbon/road-graph.json.gz", import.meta.url));
 
 async function installKeyLog(page: Page): Promise<void> {
   await page.addInitScript(() => {
@@ -254,7 +257,9 @@ test.describe("MapUi fixture dialogs", () => {
     expect(errors, errors.join("\n")).toEqual([]);
   });
 
-  test("map, phone, pause and sheet dialogs trap Tab and restore focus", async ({ page }) => {
+  test("pointer-opened map, phone, pause and sheet dialogs trap Tab and leave focus to the game", async ({
+    page,
+  }) => {
     const errors = watchErrors(page);
     await page.goto("/demo/ui.html");
     await expect(page.locator(".lisboa-ui")).toBeVisible();
@@ -262,6 +267,7 @@ test.describe("MapUi fixture dialogs", () => {
       page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.action ?? null);
     const activeDemo = () =>
       page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.demo ?? null);
+    const focusIsBody = () => page.evaluate(() => document.activeElement === document.body);
 
     await page.locator('[data-demo="map"]').click();
     const mapPanel = page.locator(".lisboa-map-panel");
@@ -277,7 +283,8 @@ test.describe("MapUi fixture dialogs", () => {
     expect(await activeAction()).toBe("plan-destination");
     await page.keyboard.press("Escape");
     await expect(mapPanel).toBeHidden();
-    expect(await activeDemo()).toBe("map");
+    await expect.poll(focusIsBody).toBe(true);
+    expect(await activeDemo()).toBeNull();
 
     await page.locator('[data-demo="phone"]').click();
     const phone = page.locator(".lisboa-phone");
@@ -293,7 +300,8 @@ test.describe("MapUi fixture dialogs", () => {
     ).toBe(true);
     await page.keyboard.press("Escape");
     await expect(phone).toBeHidden();
-    expect(await activeDemo()).toBe("phone");
+    await expect.poll(focusIsBody).toBe(true);
+    expect(await activeDemo()).toBeNull();
 
     await page.locator('[data-demo="pause"]').click();
     const pause = page.locator(".lisboa-pause");
@@ -307,7 +315,8 @@ test.describe("MapUi fixture dialogs", () => {
     expect(await activeAction()).toBe("open-credits");
     await page.keyboard.press("Escape");
     await expect(pause).toBeHidden();
-    expect(await activeDemo()).toBe("pause");
+    await expect.poll(focusIsBody).toBe(true);
+    expect(await activeDemo()).toBeNull();
 
     await page.locator('[data-demo="settings"]').click();
     const sheet = page.locator(".lisboa-sheet");
@@ -321,7 +330,187 @@ test.describe("MapUi fixture dialogs", () => {
     expect(await activeAction()).toBe("toggle-labels");
     await page.keyboard.press("Escape");
     await expect(sheet).toBeHidden();
-    expect(await activeDemo()).toBe("settings");
+    await expect.poll(focusIsBody).toBe(true);
+    expect(await activeDemo()).toBeNull();
+    expect(errors, errors.join("\n")).toEqual([]);
+  });
+
+  test("keyboard-opened map, phone, pause and sheet dialogs restore focus to their triggers", async ({
+    page,
+  }) => {
+    const errors = watchErrors(page);
+    await page.goto("/demo/ui.html");
+    await expect(page.locator(".lisboa-ui")).toBeVisible();
+    const activeAction = () =>
+      page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.action ?? null);
+    const focusFromKeyboard = async (selector: string) => {
+      await page.keyboard.press("Shift");
+      await page.locator(selector).focus();
+      expect(
+        await page.evaluate(() => document.activeElement?.matches(":focus-visible") ?? false),
+      ).toBe(true);
+    };
+    const trigger = (name: string) => page.locator(`[data-demo="${name}"]`);
+
+    await focusFromKeyboard('[data-demo="map"]');
+    await page.keyboard.press("Enter");
+    const mapPanel = page.locator(".lisboa-map-panel");
+    await expect(mapPanel).toBeVisible();
+    await expect
+      .poll(() =>
+        page.evaluate(() => document.activeElement?.classList.contains("lisboa-map-panel")),
+      )
+      .toBe(true);
+    await page.keyboard.press("Tab");
+    expect(await activeAction()).toBe("zoom-out");
+    await page.keyboard.press("Shift+Tab");
+    expect(await activeAction()).toBe("plan-destination");
+    await page.keyboard.press("Escape");
+    await expect(mapPanel).toBeHidden();
+    await expect(trigger("map")).toBeFocused();
+
+    await focusFromKeyboard('[data-demo="phone"]');
+    await page.keyboard.press("Enter");
+    const phone = page.locator(".lisboa-phone");
+    await expect(phone).toBeVisible();
+    await expect
+      .poll(() => page.evaluate(() => document.activeElement?.classList.contains("lisboa-phone")))
+      .toBe(true);
+    await page.keyboard.press("Tab");
+    expect(await activeAction()).toBe("close-phone");
+    await page.keyboard.press("Shift+Tab");
+    expect(
+      await page.evaluate(() => document.activeElement?.classList.contains("lisboa-phone-home")),
+    ).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(phone).toBeHidden();
+    await expect(trigger("phone")).toBeFocused();
+
+    await focusFromKeyboard('[data-demo="pause"]');
+    await page.keyboard.press("Enter");
+    const pause = page.locator(".lisboa-pause");
+    await expect(pause).toBeVisible();
+    await expect
+      .poll(() => page.evaluate(() => document.activeElement?.classList.contains("lisboa-pause")))
+      .toBe(true);
+    await page.keyboard.press("Tab");
+    expect(await activeAction()).toBe("resume");
+    await page.keyboard.press("Shift+Tab");
+    expect(await activeAction()).toBe("open-credits");
+    await page.keyboard.press("Escape");
+    await expect(pause).toBeHidden();
+    await expect(trigger("pause")).toBeFocused();
+
+    await focusFromKeyboard('[data-demo="settings"]');
+    await page.keyboard.press("Enter");
+    const sheet = page.locator(".lisboa-sheet");
+    await expect(sheet).toBeVisible();
+    await expect
+      .poll(() => page.evaluate(() => document.activeElement?.classList.contains("lisboa-sheet")))
+      .toBe(true);
+    await page.keyboard.press("Tab");
+    expect(await activeAction()).toBe("close-sheet");
+    await page.keyboard.press("Shift+Tab");
+    expect(await activeAction()).toBe("toggle-labels");
+    await page.keyboard.press("Escape");
+    await expect(sheet).toBeHidden();
+    await expect(trigger("settings")).toBeFocused();
+    expect(errors, errors.join("\n")).toEqual([]);
+  });
+});
+
+test.describe("pause menu and the HUD keyboard ring", () => {
+  test("mouse-opened pause hands Tab to the wheel; keyboard-opened keeps the ring", async ({
+    page,
+  }) => {
+    const errors = watchErrors(page);
+    await bootGame(page, "/?world=fixture");
+    await dismissOnboarding(page);
+    const game = page.locator("#game");
+
+    await page.locator("#pause-toggle").click();
+    await expect(page.locator(".game-menu")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".game-menu")).toBeHidden();
+    await expect
+      .poll(() => page.evaluate(() => document.activeElement === document.body))
+      .toBe(true);
+    await page.keyboard.press("Tab");
+    await expect(game).toHaveAttribute("data-character", "amelia", { timeout: 10_000 });
+    await expect(game).toHaveAttribute("data-wheel", "closed");
+
+    await page.keyboard.press("Shift");
+    await page.locator("#pause-toggle").focus();
+    expect(
+      await page.evaluate(() => document.activeElement?.matches(":focus-visible") ?? false),
+    ).toBe(true);
+    await page.keyboard.press("Enter");
+    await expect(page.locator(".game-menu")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".game-menu")).toBeHidden();
+    await expect(page.locator("#pause-toggle")).toBeFocused();
+    await page.keyboard.press("Tab");
+    expect(
+      await page.evaluate(() => Boolean(document.activeElement?.closest(".hud-secondary"))),
+    ).toBe(true);
+    await expect(game).toHaveAttribute("data-character", "amelia");
+    await expect(game).toHaveAttribute("data-wheel", "closed");
+    await page.keyboard.press("Shift+Tab");
+    await expect(page.locator("#pause-toggle")).toBeFocused();
+    expect(errors, errors.join("\n")).toEqual([]);
+  });
+});
+
+test.describe("real Lisbon map focus", () => {
+  test.skip(!hasLisbon, "Requires the local Lisbon build");
+
+  test("keyboard-opened map restores the map button and ring; mouse-opened hands Tab to the wheel", async ({
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    const errors = watchErrors(page);
+    await bootGame(page, "/?world=lisbon&spot=arch&gfx=fast");
+    await dismissOnboarding(page);
+    const game = page.locator("#game");
+    await expect(game).toHaveAttribute("data-world", "real", { timeout: 60_000 });
+    await page.evaluate(() => {
+      const qa = (window as unknown as { __lisboaQA?: { renderer?: { render: () => void } } })
+        .__lisboaQA;
+      if (qa?.renderer) qa.renderer.render = () => undefined;
+    });
+    const canvas = page.locator(".lisboa-map-canvas");
+
+    await page.keyboard.press("Shift");
+    await page.locator("#street-map").focus();
+    expect(
+      await page.evaluate(() => document.activeElement?.matches(":focus-visible") ?? false),
+    ).toBe(true);
+    await page.keyboard.press("Enter");
+    await expect(canvas).toBeVisible({ timeout: 60_000 });
+    await page.keyboard.press("Escape");
+    await expect(canvas).toBeHidden({ timeout: 15_000 });
+    await expect(page.locator("#street-map")).toBeFocused();
+    expect(
+      await page.evaluate(() => document.activeElement?.matches(":focus-visible") ?? false),
+    ).toBe(true);
+    await page.keyboard.press("Tab");
+    await expect
+      .poll(() => page.evaluate(() => document.activeElement === document.body))
+      .toBe(true);
+    await expect(game).toHaveAttribute("data-wheel", "closed");
+    await expect(game).toHaveAttribute("data-character", "rui");
+    await page.keyboard.press("Tab");
+    await expect(game).toHaveAttribute("data-character", "amelia", { timeout: 10_000 });
+
+    await page.locator("#street-map").click();
+    await expect(canvas).toBeVisible({ timeout: 15_000 });
+    await page.keyboard.press("Escape");
+    await expect(canvas).toBeHidden({ timeout: 15_000 });
+    await expect
+      .poll(() => page.evaluate(() => document.activeElement === document.body))
+      .toBe(true);
+    await page.keyboard.press("Tab");
+    await expect(game).toHaveAttribute("data-character", "ines", { timeout: 10_000 });
     expect(errors, errors.join("\n")).toEqual([]);
   });
 });

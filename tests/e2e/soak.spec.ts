@@ -238,19 +238,13 @@ test.describe("gameplay soak", () => {
     await expect(game).toHaveAttribute("data-wanted", "0", { timeout: 15_000 });
 
     // Mounting the map once must not poison later Escape, Tab or weapon input.
-    // Closing the map restores keyboard focus to the #street-map HUD button, so
-    // the first Tab steps past the end of the HUD keyboard ring and hands the
-    // keyboard back to the game; the next Tab opens the character wheel.
+    // It was opened with the mouse, so closing it leaves the next Tab to the
+    // game instead of restoring keyboard focus to a HUD control.
     await page.locator("#street-map").click();
     await expect(page.locator(".lisboa-map-canvas")).toBeVisible({ timeout: 60_000 });
     await page.keyboard.press("Escape");
     await expect(page.locator(".lisboa-map-canvas")).toBeHidden({ timeout: 15_000 });
-    await expect(page.locator("#street-map")).toBeFocused();
     await page.waitForTimeout(200);
-    await page.keyboard.press("Tab");
-    await expect
-      .poll(() => page.evaluate(() => document.activeElement === document.body))
-      .toBe(true);
     await page.keyboard.press("Tab");
     await expect(game).toHaveAttribute("data-character", "amelia", { timeout: 10_000 });
     await page.keyboard.press("KeyQ");
