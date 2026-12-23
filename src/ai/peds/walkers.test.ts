@@ -49,6 +49,23 @@ describe("walkers", () => {
     expect(follow(unloaded, walking(0, 0, 1)).position.y).toBe(5);
   });
 
+  it("samples the ground every fourth frame for every stagger phase", () => {
+    for (let seed = 0; seed < 4; seed += 1) {
+      let calls = 0;
+      const walkers = createWalkers({
+        groundAt: () => {
+          calls += 1;
+          return 5;
+        },
+      });
+      for (let frame = 1; frame <= 40; frame += 1) {
+        walkers.begin();
+        walkers.follow(walking(0, 0, 1), seed, 1, 1 / 60);
+      }
+      expect(calls).toBe(30);
+    }
+  });
+
   it("turns the short way round and never in one frame", () => {
     expect(turnTowards(3, -3, 0.5)).toBeCloseTo(Math.PI);
     const walkers = createWalkers();

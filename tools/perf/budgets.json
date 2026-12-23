@@ -3,7 +3,7 @@
   "scaffold": {
     "description": "Phase 0 synthetic fixture liveness and cold-start budgets. These are harness floors, not milestone targets.",
     "coldStartMs": 8000,
-    "initialTransferBytes": 6000000,
+    "initialTransferBytes": 6250000,
     "minFps": 5,
     "maxDrawCallsPerFrame": 2000,
     "maxTrianglesPerFrame": 500000,

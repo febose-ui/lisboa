@@ -364,6 +364,14 @@ export async function parseRoadworks(source: Uint8Array): Promise<Roadworks> {
       `${view.getInt16(8 + index * 8, true)},${view.getInt16(10 + index * 8, true)}`,
       view.getUint32(12 + index * 8, true),
     );
+  const cache = new Map<ChunkId, TileRoadworks>();
+  const CACHE_TILES = 48;
+  const remember = (id: ChunkId, value: TileRoadworks) => {
+    cache.delete(id);
+    cache.set(id, value);
+    if (cache.size > CACHE_TILES) cache.delete(cache.keys().next().value!);
+    return value;
+  };
   if (magic === MAGIC_RANGE) {
     const initial = new Uint16Array(MODEL_TOTAL);
     let at = 8 + count * 8;
@@ -373,6 +381,8 @@ export async function parseRoadworks(source: Uint8Array): Promise<Roadworks> {
     }
     return {
       tile(id) {
+        const hit = cache.get(id);
+        if (hit) return remember(id, hit);
         const at = offsets.get(id);
         if (at === undefined) return undefined;
         const read = new Reader(bytes, at);
@@ -383,13 +393,15 @@ export async function parseRoadworks(source: Uint8Array): Promise<Roadworks> {
           return { road, from, to: from + read.signed() / 100 };
         });
         const changes = decodeChanges(new RangeDecoder(bytes, read.at), size, initial);
-        return { changes, decks };
+        return remember(id, { changes, decks });
       },
     };
   }
   const predictor = magic === MAGIC_PAETH ? predictPaeth : predict;
   return {
     tile(id) {
+      const hit = cache.get(id);
+      if (hit) return remember(id, hit);
       const at = offsets.get(id);
       if (at === undefined) return undefined;
       const read = new Reader(bytes, at);
@@ -402,7 +414,7 @@ export async function parseRoadworks(source: Uint8Array): Promise<Roadworks> {
         const from = read.signed() / 100;
         return { road, from, to: from + read.signed() / 100 };
       });
-      return { changes, decks };
+      return remember(id, { changes, decks });
     },
   };
 }

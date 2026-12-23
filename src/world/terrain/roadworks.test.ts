@@ -113,6 +113,15 @@ describe("roadworks encoding", () => {
     }
   });
 
+  it("reuses decoded lattices when a resident tile changes LOD", async () => {
+    const changes = Int16Array.from({ length: 51 * 51 }, (_, index) => (index % 3) * 10);
+    const parsed = await parseRoadworks(
+      encodeRoadworks([{ id: "2,2" as ChunkId, changes, decks: [{ road: 1, from: 0, to: 1 }] }]),
+    );
+    const first = parsed.tile("2,2" as ChunkId);
+    expect(parsed.tile("2,2" as ChunkId)).toBe(first);
+  });
+
   it("still reads the previous Paeth file format", async () => {
     const changes = Int16Array.from({ length: 25 }, (_, index) => (index % 4) * 15 - 20);
     const bytes = legacyPaethFile([

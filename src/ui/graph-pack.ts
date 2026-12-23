@@ -264,35 +264,41 @@ export async function unpackRoadGraph(
   };
   const due = (index: number) => index % 256 === 0 && performance.now() > sliceEnds;
 
-  const nodeIds = packed.nodeIds ? packed.nodeIds.split("\n") : [];
-  await rest();
-  const edgeIds = packed.edgeIds ? packed.edgeIds.split("\n") : [];
-  await rest();
-  const names = packed.names.split("\n");
   const { positions, points, starts, outgoing } = packed;
   const packedEdges = packed.edges;
+  const nodeCount = positions.length / 3;
+  const edgeCount = packedEdges.length / EDGE_FIELDS;
+  const nodeText = packed.nodeIds;
+  const nodeIds = new Array<string>(nodeCount);
+  let nodeOffset = 0;
   const nodes = new Map<string, RoadNode>();
-  const nodeIndex = new Map<string, number>();
-  const nodeList = new Array<RoadNode>(nodeIds.length);
-  for (let index = 0; index < nodeIds.length; index += 1) {
+  for (let index = 0; index < nodeCount; index += 1) {
     if (due(index)) await rest();
+    const end = nodeOffset < nodeText.length ? nodeText.indexOf("\n", nodeOffset) : -1;
+    const id = nodeText.slice(nodeOffset, end < 0 ? nodeText.length : end);
+    nodeOffset = end < 0 ? nodeText.length : end + 1;
     const at = index * 3;
     const node = {
-      id: nodeIds[index]!,
+      id,
       position: { x: positions[at]!, y: positions[at + 1]!, z: positions[at + 2]! },
     };
-    nodes.set(node.id, node);
-    nodeIndex.set(node.id, index);
-    nodeList[index] = node;
+    nodeIds[index] = id;
+    nodes.set(id, node);
   }
+  await rest();
+  const names = packed.names.split("\n");
+  const edgeText = packed.edgeIds;
+  let edgeOffset = 0;
   const edges = new Map<string, RoadEdge>();
-  const edgeList = new Array<RoadEdge>(edgeIds.length);
   const pointCount = points.length / 3;
-  for (let index = 0; index < edgeIds.length; index += 1) {
+  for (let index = 0; index < edgeCount; index += 1) {
     if (due(index)) await rest();
+    const end = edgeText.indexOf("\n", edgeOffset);
+    const id = edgeText.slice(edgeOffset, end < 0 ? edgeText.length : end);
+    edgeOffset = end < 0 ? edgeText.length : end + 1;
     const at = index * EDGE_FIELDS;
     const first = packedEdges[at + 3]!;
-    const last = index + 1 < edgeIds.length ? packedEdges[at + EDGE_FIELDS + 3]! : pointCount;
+    const last = index + 1 < edgeCount ? packedEdges[at + EDGE_FIELDS + 3]! : pointCount;
     const line = new Array<Vec3>(last - first);
     for (let point = first; point < last; point += 1) {
       line[point - first] = {
@@ -304,7 +310,7 @@ export async function unpackRoadGraph(
     const name = names[packedEdges[at + 2]!];
     const flags = packedEdges[at + 6]!;
     const edge: RoadEdge = {
-      id: edgeIds[index]!,
+      id,
       from: nodeIds[packedEdges[at]!]!,
       to: nodeIds[packedEdges[at + 1]!]!,
       points: line,
@@ -318,9 +324,10 @@ export async function unpackRoadGraph(
       ...(name ? { name } : {}),
     };
     edges.set(edge.id, edge);
-    edgeList[index] = edge;
   }
   await rest();
+  let nodeIndex: Map<string, number> | undefined;
+  let edgeList: RoadEdge[] | undefined;
 
   return {
     nodes,
@@ -328,17 +335,23 @@ export async function unpackRoadGraph(
     junctions: new Map(packed.junctions.map((junction) => [junction.id, junction])),
     trafficLights: new Map(packed.trafficLights.map((light) => [light.id, light])),
     outgoing(id) {
+      if (!nodeIndex) {
+        nodeIndex = new Map<string, number>();
+        let index = 0;
+        for (const nodeId of nodes.keys()) nodeIndex.set(nodeId, index++);
+      }
       const index = nodeIndex.get(id);
       if (index === undefined) return [];
+      edgeList ??= Array.from(edges.values());
       return Array.from(
         outgoing.subarray(starts[index]!, starts[index + 1]!),
-        (edge) => edgeList[edge]!,
+        (edge) => edgeList![edge]!,
       );
     },
     nearestNode(point: Vec2, maxDistance = Infinity) {
       let best: RoadNode | undefined;
       let nearest = maxDistance;
-      for (const node of nodeList) {
+      for (const node of nodes.values()) {
         const distance = Math.hypot(node.position.x - point.x, node.position.z - point.z);
         if (distance > nearest || (best && distance === nearest && node.id > best.id)) continue;
         best = node;

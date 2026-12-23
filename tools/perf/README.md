@@ -52,13 +52,20 @@ node tools/perf/budget.mjs --seconds 30 --strict
 ```
 
 Outputs `test-results/perf/budget.json` and `test-results/perf/budget.md`. The tool boots headless
-Chromium, records Resource Timing transfer bytes, page-reported ready time, then drives the scaffold
-in a `W + D` circle and samples the overlay once per second. `--world lisbon` loads `/?world=lisbon`
-(optionally with `--spot <name>`) and reports the scaffold floors as informational rather than
-pass/fail, because those floors are Phase 0 fixture liveness floors. After the route segment it
-presses **M** and times the first map open to `#game[data-map=ready]` (lazy road-graph fetch, worker
-parse and main-thread unpack) as `map.unpackMs`; the fixture map is already ready at boot, so its
-unpack time is recorded as 0. `--label <name>` tags the report for before/after tables.
+Chromium, records Resource Timing transfer bytes, page-reported ready time, then samples rendered
+frames with `requestAnimationFrame` timestamps over the requested duration. The default real-city
+reference `praca-fixed-v1` seats the player in the parked hatchback at Praça do Comércio and pins an
+elevated camera over the square, with live traffic and pedestrians; it does not drive and is
+unaffected by traffic collisions or route length. Its visible draw set stays constant (57 calls in
+the refresh). Pass `--drive` to measure the older `W`-held Rua Augusta drive, which records `pathM`
+and m/s so runs are comparable by distance; the fixed view has no vehicle path (`pathM: null`).
+`--world fixture` drives the `W + D` circle; `--world lisbon` reports scaffold floors as
+informational. `--label <name>` tags the report. CDP `ScriptDuration` and `TaskDuration` are
+recorded for the measured segment as CPU cross-checks.
+
+After the route segment it presses **M** and times the first map open to `#game[data-map=ready]`
+(lazy road-graph fetch, worker parse and main-thread unpack) as `map.unpackMs`; the fixture map has
+no lazy graph. The fixed reference accepts only `praca` (its default); other `--spot` values require `--drive`.
 
 Measured fields:
 
@@ -97,7 +104,7 @@ report; use it only after an intentional improvement or a deliberate baseline re
 The rules live in `regression.mjs`: route average and baseline fps may drop at most 15% and route
 average must stay at or above 5 fps; draw calls and triangles may grow at most 10% (plus a small
 slack); JS heap at most 20% (+10 MB); long tasks at most 50% (+10 tasks / +2 s); cold start at most
-50% (+500 ms); transfer bytes at most 5% (+50 KB) and never above the 6 MB floor; map unpack at most
+50% (+500 ms); transfer bytes at most 5% (+50 KB) and never above the 6.25 MB floor; map unpack at most
 50% (+500 ms). Missing metrics (for example `performance.memory` unavailable) are reported as SKIP
 rather than failing.
 

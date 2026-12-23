@@ -1097,8 +1097,9 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
       });
     } else vehicle.setInputs({ throttle, steering, brake, handbrake: false, horn: false });
     vehicle.step(deltaSeconds);
+    const postState = vehicle.state;
 
-    const projection = projectOnLaneInto(member.path, vehicle.state.position, projectionScratch);
+    const projection = projectOnLaneInto(member.path, postState.position, projectionScratch);
     member.distanceM = Math.max(
       member.distanceM,
       Math.min(member.path.lengthM, projection.distanceM),
@@ -1106,7 +1107,7 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     // A car that cuts the corner joins its next street before the old one ends.
     const joined =
       next && member.path.lengthM - member.distanceM < 9
-        ? projectOnLaneInto(next.path, vehicle.state.position, nextProjectionScratch)
+        ? projectOnLaneInto(next.path, postState.position, nextProjectionScratch)
         : undefined;
     if (
       next &&
@@ -1114,18 +1115,18 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
       joined.distanceM > 0.5 &&
       xzDistance(
         sampleLaneInto(next.path, joined.distanceM, sampleScratch).position,
-        vehicle.state.position,
+        postState.position,
       ) <
         xzDistance(
           sampleLaneInto(member.path, projection.distanceM, sampleScratch).position,
-          vehicle.state.position,
+          postState.position,
         )
     ) {
       advanceMember(member);
       member.distanceM = joined.distanceM;
     } else if (member.distanceM >= member.path.lengthM - 0.2) advanceMember(member);
 
-    const actualSpeed = Math.abs(vehicle.state.speedMps);
+    const actualSpeed = Math.abs(postState.speedMps);
     // Creeping against a kerb counts as stuck, and so does backing off it.
     if (member.reverseSeconds > 0 || standoff || (desired > 1 && actualSpeed < 0.6)) {
       member.stuckSeconds += deltaSeconds;

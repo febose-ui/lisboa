@@ -129,6 +129,7 @@ function main() {
       baseline.description ??
       "Recorded perf baselines for tools/perf/check.mjs on the reference cloud SwiftShader host.";
     baseline.profiles[profile] = {
+      scenario: report.route?.name ?? null,
       commit: report.git?.commit ?? null,
       generatedAt: report.generatedAt ?? null,
       host: {
@@ -149,6 +150,11 @@ function main() {
   if (!entry) {
     throw new Error(
       `No baseline for profile ${profile} in ${options.baseline}; record one with --update`,
+    );
+  }
+  if (entry.scenario && report.route?.name && entry.scenario !== report.route.name) {
+    throw new Error(
+      `Scenario ${report.route.name} cannot be compared with baseline scenario ${entry.scenario}`,
     );
   }
   const result = evaluateRegression(report, entry, { profile });

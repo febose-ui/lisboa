@@ -40,6 +40,8 @@ interface SplatRoad {
 interface SplatArea {
   readonly area: GeoArea;
   readonly box: Box2;
+  readonly surface: TagSurface | undefined;
+  readonly size: number;
 }
 
 export interface SplatContext {
@@ -232,10 +234,16 @@ function pointOnSegment(a: Vec2, b: Vec2, x: number, z: number): boolean {
   const dx = b.x - a.x;
   const dz = b.z - a.z;
   const lengthSquared = dx * dx + dz * dz;
-  if (lengthSquared < 1e-12) return Math.hypot(x - a.x, z - a.z) < 1e-7;
+  if (lengthSquared < 1e-12) {
+    const px = x - a.x;
+    const pz = z - a.z;
+    return px * px + pz * pz < 1e-14;
+  }
   const t = ((x - a.x) * dx + (z - a.z) * dz) / lengthSquared;
   if (t < 0 || t > 1) return false;
-  return Math.hypot(x - (a.x + dx * t), z - (a.z + dz * t)) < 1e-7;
+  const px = x - (a.x + dx * t);
+  const pz = z - (a.z + dz * t);
+  return px * px + pz * pz < 1e-14;
 }
 
 function pointInRing(ring: readonly Vec2[], x: number, z: number): boolean {
@@ -271,10 +279,12 @@ export function distanceToPolyline(points: readonly Vec2[], x: number, z: number
     const lengthSquared = dx * dx + dz * dz;
     const t =
       lengthSquared > 1e-12 ? clamp01(((x - a.x) * dx + (z - a.z) * dz) / lengthSquared) : 0;
-    const distance = Math.hypot(x - (a.x + dx * t), z - (a.z + dz * t));
-    if (distance < best) best = distance;
+    const px = x - (a.x + dx * t);
+    const pz = z - (a.z + dz * t);
+    const distanceSquared = px * px + pz * pz;
+    if (distanceSquared < best) best = distanceSquared;
   }
-  return best;
+  return Math.sqrt(best);
 }
 
 function tagValue(tags: Readonly<Record<string, string>>, key: string): string | undefined {
@@ -398,7 +408,7 @@ export function createSplatContext(
   const painted = chunk.roads.filter((road) => !road.bridge && !road.tunnel);
   for (const road of [...painted, ...(options.beyond?.roads ?? [])]) {
     if (road.points.length < 2) continue;
-    const points = road.points.map((point) => ({ x: point.x, z: point.z }));
+    const points = road.points;
     const surface: SplatRoad["surface"] =
       road.class === "pedestrian" || (options.meshedRoads && road.class !== "path")
         ? "calcada"
@@ -418,7 +428,12 @@ export function createSplatContext(
   for (const area of chunk.landuse) {
     const outer = area.footprint.outer;
     if (outer.length < 3) continue;
-    areas.push({ area, box: pointsBox(outer) });
+    areas.push({
+      area,
+      box: pointsBox(outer),
+      surface: classifyAreaTags(area.tags),
+      size: ringArea(outer),
+    });
   }
   const buildings = options.meshedRoads
     ? chunk.buildings
@@ -437,12 +452,17 @@ function hash2(x: number, z: number): number {
 /** 1 beside a building, fading to 0 over the width of a yard. */
 function builtUpAt(buildings: readonly Box2[], x: number, z: number, near = 4, far = 13): number {
   let closest = far;
+  let closestSquared = far * far;
+  const nearSquared = near * near;
   for (const box of buildings) {
     if (!boxContains(box, x, z, closest)) continue;
     const dx = Math.max(box.minX - x, 0, x - box.maxX);
     const dz = Math.max(box.minZ - z, 0, z - box.maxZ);
-    closest = Math.min(closest, Math.hypot(dx, dz));
-    if (closest <= near) return 1;
+    const distanceSquared = dx * dx + dz * dz;
+    if (distanceSquared >= closestSquared) continue;
+    if (distanceSquared <= nearSquared) return 1;
+    closestSquared = distanceSquared;
+    closest = Math.sqrt(distanceSquared);
   }
   return 1 - smoothstep(near, far, closest);
 }
@@ -463,20 +483,18 @@ export function splatWeightsAt(
   let bestArea: TagSurface | undefined;
   let bestAreaSize = Number.POSITIVE_INFINITY;
   for (const entry of context.areas) {
-    if (!boxContains(entry.box, x, z)) continue;
+    const classified = entry.surface;
+    if (!classified || !boxContains(entry.box, x, z)) continue;
     if (!pointInFootprint(entry.area.footprint.outer, entry.area.footprint.holes, x, z)) {
       continue;
     }
-    const classified = classifyAreaTags(entry.area.tags);
-    if (!classified) continue;
-    const size = ringArea(entry.area.footprint.outer);
     if (
       !bestArea ||
       classified.priority > bestArea.priority ||
-      (classified.priority === bestArea.priority && size < bestAreaSize)
+      (classified.priority === bestArea.priority && entry.size < bestAreaSize)
     ) {
       bestArea = classified;
-      bestAreaSize = size;
+      bestAreaSize = entry.size;
     }
   }
   // Mapped greenery stays green up to the wall; everything else is paved there.

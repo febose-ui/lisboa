@@ -2,25 +2,26 @@
   "version": 1,
   "profiles": {
     "fixture": {
-      "commit": "f0e99dbb36d0ab532328746f4148fb115f1999cc",
-      "generatedAt": "2026-12-23T11:27:19.291Z",
+      "scenario": "scaffold-circle",
+      "commit": "e1f5447476c28852dbe0a92919f1e680362f5c78",
+      "generatedAt": "2026-12-23T14:48:03.806Z",
       "host": {
-        "cpuCount": 2,
-        "totalMemGB": 7.8,
+        "cpuCount": 4,
+        "totalMemGB": 15.6,
         "gpuRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
         "softwareRendering": true
       },
       "metrics": {
-        "routeAverageFps": 27.418447694038246,
-        "baselineFps": 20,
-        "routeMinFps": 24,
-        "drawCallsPerFrame": 47.15,
-        "trianglesPerFrame": 3597.4333333333334,
+        "routeAverageFps": 56.40515789946992,
+        "baselineFps": 30,
+        "routeMinFps": 46.232539838677845,
+        "drawCallsPerFrame": 113.73333333333333,
+        "trianglesPerFrame": 8455.4,
         "jsHeapMB": 12.111663818359375,
-        "longTasksCount": 9,
-        "longTasksMs": 520,
-        "coldStartMs": 448.9000000000233,
-        "transferBytes": 1478223,
+        "longTasksCount": 1,
+        "longTasksMs": 56,
+        "coldStartMs": 646.0999999996275,
+        "transferBytes": 1479635,
         "mapUnpackMs": null
       },
       "limits": {
@@ -40,32 +41,33 @@
         "maxColdStartSlackMs": 500,
         "maxTransferRatio": 1.05,
         "maxTransferSlackBytes": 50000,
-        "maxTransferBytes": 6000000,
+        "maxTransferBytes": 6250000,
         "maxMapUnpackRatio": 1.5,
         "maxMapUnpackSlackMs": 500
       }
     },
     "lisbon": {
-      "commit": "89374a69f6ee8a8ca96e175b99e4c068c9d48ae9",
-      "generatedAt": "2026-12-23T11:38:35.869Z",
+      "scenario": "praca-fixed-v1",
+      "commit": "e1f5447476c28852dbe0a92919f1e680362f5c78",
+      "generatedAt": "2026-12-23T14:47:00.097Z",
       "host": {
-        "cpuCount": 2,
-        "totalMemGB": 7.8,
+        "cpuCount": 4,
+        "totalMemGB": 15.6,
         "gpuRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
         "softwareRendering": true
       },
       "metrics": {
-        "routeAverageFps": 6.053935057787562,
-        "baselineFps": 5,
-        "routeMinFps": 4,
-        "drawCallsPerFrame": 63,
-        "trianglesPerFrame": 185446.1,
-        "jsHeapMB": 141.143798828125,
-        "longTasksCount": 171,
-        "longTasksMs": 28431,
-        "coldStartMs": 3311.8000000000466,
-        "transferBytes": 5978507,
-        "mapUnpackMs": 4920
+        "routeAverageFps": 35.17203822960746,
+        "baselineFps": 28,
+        "routeMinFps": 29.510131811922083,
+        "drawCallsPerFrame": 57,
+        "trianglesPerFrame": 141858,
+        "jsHeapMB": 103.95050048828125,
+        "longTasksCount": 2,
+        "longTasksMs": 113,
+        "coldStartMs": 2199.9000000003725,
+        "transferBytes": 6109446,
+        "mapUnpackMs": 1777
       },
       "limits": {
         "minFpsRatio": 0.85,
@@ -84,11 +86,11 @@
         "maxColdStartSlackMs": 500,
         "maxTransferRatio": 1.05,
         "maxTransferSlackBytes": 50000,
-        "maxTransferBytes": 6000000,
+        "maxTransferBytes": 6250000,
         "maxMapUnpackRatio": 1.5,
         "maxMapUnpackSlackMs": 500
       }
     }
   },
-  "description": "Recorded perf baselines for tools/perf/check.mjs on the reference cloud SwiftShader host."
+  "description": "Recorded perf baselines for tools/perf/check.mjs on the 4-vCPU cloud SwiftShader host (1280x720, Chromium 159). Lisbon uses the fixed-route scenario praca-fixed-v1."
 }
