@@ -121,6 +121,7 @@ describe("heights", () => {
 
   it("uses levels when height and levels were swapped", () => {
     expect(mappedStoreys({ "building:levels": "15", height: "5" }, "pombaline")).toBe(5);
+    expect(mappedStoreys({ "building:levels": "12", height: "9" }, "pombaline")).toBe(9);
   });
 });
 
@@ -146,6 +147,13 @@ describe("facade cells", () => {
     expect(names(0)).not.toContain("old_shop");
     expect(names(FLAG_SHOPS)).toContain("old_shop");
     expect(names(FLAG_BLIND).every((name) => name === undefined)).toBe(true);
+  });
+
+  it("has no cell above the top storey", () => {
+    const wall = layoutWall(code, 3, 27, 8.7);
+    expect(cellAt(wall, 0, -1, 0, 3, 0)).toBeUndefined();
+    expect(cellAt(wall, 0, wall.storeys, 0, 3, 0)).toBeUndefined();
+    expect(cellAt(wall, 0, wall.storeys - 1, 0, 3, 0)).toBeDefined();
   });
 
   it("writes the same tables into the shader", () => {

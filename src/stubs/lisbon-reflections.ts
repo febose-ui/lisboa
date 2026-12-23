@@ -26,7 +26,7 @@ export function skyGradientPixels(width = 128, height = 64): Uint8Array {
   const data = new Uint8Array(width * height * 4);
   for (let row = 0; row < height; row++) {
     // Row 0 is the bottom of the equirectangular image (looking down).
-    const v = row / (height - 1);
+    const v = height > 1 ? row / (height - 1) : 0.5;
     const colour =
       v < 0.5
         ? mix(ground, horizon, Math.pow(v / 0.5, 6))

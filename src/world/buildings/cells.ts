@@ -209,7 +209,8 @@ export function cellAt(
 ): FacadeCell | undefined {
   const { shape, bays, span } = wall;
   const street = streetStorey(wall, pavement);
-  if (flags & FLAG_BLIND || storey < street || span < shape.bay * 0.7) return undefined;
+  if (flags & FLAG_BLIND || storey < street || storey >= wall.storeys || span < shape.bay * 0.7)
+    return undefined;
   const [door, window, shop, noble, upper, rule] = ROWS[shape.code]!;
   let name: CellName;
   let y: number;

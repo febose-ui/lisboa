@@ -28,8 +28,8 @@ const PORTAL_ROOM = 5;
 
 export function shortenLine(line: GeoLine, metres: number): GeoLine {
   const points = [...line.points];
-  let left = metres;
-  while (points.length > 2) {
+  let left = Math.max(0, metres);
+  while (points.length >= 2) {
     const end = points.at(-1)!;
     const before = points.at(-2)!;
     const length = Math.hypot(end.x - before.x, end.z - before.z);
@@ -43,6 +43,7 @@ export function shortenLine(line: GeoLine, metres: number): GeoLine {
       break;
     }
     left -= length;
+    if (points.length === 2) break;
     points.pop();
   }
   return { ...line, points };

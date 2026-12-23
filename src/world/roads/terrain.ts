@@ -39,7 +39,11 @@ export function createConstantTerrainSampler(height: number): TerrainSampler {
       const distance = (height - origin.y) / direction.y;
       if (distance < 0 || distance > maxDistance) return undefined;
       return {
-        position: { x: origin.x, y: height, z: origin.z },
+        position: {
+          x: origin.x + direction.x * distance,
+          y: height,
+          z: origin.z + direction.z * distance,
+        },
         normal: { x: 0, y: 1, z: 0 },
         distance,
         chunkId: "0,0",

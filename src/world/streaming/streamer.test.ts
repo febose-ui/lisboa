@@ -292,6 +292,20 @@ describe("fetch loader", () => {
     missing.chunks[0].lods[0] = null;
     expect(() => parseChunkManifest(missing)).toThrow();
   });
+
+  it("rejects manifest and chunk bounds that are not finite ordered rectangles", () => {
+    const inverted = JSON.parse(build.manifestText);
+    inverted.bounds = { minX: 10, minZ: 0, maxX: 10, maxZ: 10 };
+    expect(() => parseChunkManifest(inverted)).toThrow(/bounds/);
+
+    const nonFinite = JSON.parse(build.manifestText);
+    nonFinite.bounds.maxX = null;
+    expect(() => parseChunkManifest(nonFinite)).toThrow(/bounds/);
+
+    const chunk = JSON.parse(build.manifestText);
+    chunk.chunks[0].bounds = { minX: 0, minZ: 0, maxX: 250 };
+    expect(() => parseChunkManifest(chunk)).toThrow(/bounds/);
+  });
 });
 
 describe("binary decoder", () => {

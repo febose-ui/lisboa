@@ -101,4 +101,20 @@ describe("road polyline coverage", () => {
     expect(offsetPoint({ x: 1, z: 2 }, 0, 1, 3)).toEqual({ x: 1, z: 5 });
     expect(offsetPoint({ x: 1, z: 2 }, 1, 0, -2)).toEqual({ x: -1, z: 2 });
   });
+
+  it("gives a single-point line a unit tangent instead of a zero one", () => {
+    const [sample] = sampleCenterline([{ x: 3, y: 4, z: 5 }], 5);
+    expect(sample).toMatchObject({ x: 3, z: 5, tangentX: 0, tangentZ: 1, normalX: -1, normalZ: 0 });
+    const path = createPath([{ x: 3, y: 4, z: 5 }]);
+    expect(path.length).toBe(0);
+    expect(path.at(0)).toMatchObject({
+      x: 3,
+      y: 4,
+      z: 5,
+      tangentX: 0,
+      tangentZ: 1,
+      normalX: -1,
+      normalZ: 0,
+    });
+  });
 });

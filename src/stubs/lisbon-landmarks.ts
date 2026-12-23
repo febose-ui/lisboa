@@ -102,10 +102,22 @@ const belemPlatformY = 1.2;
 /** Lowest believable quay height above the river, which is drawn at 0 m. */
 const quayY = 1;
 
+function onRing({ x, z }: Vec2, a: Vec2, b: Vec2): boolean {
+  const dx = b.x - a.x;
+  const dz = b.z - a.z;
+  const length = Math.hypot(dx, dz);
+  if (length < 1e-12) return Math.hypot(x - a.x, z - a.z) < 1e-7;
+  const offset = ((x - a.x) * dz - (z - a.z) * dx) / length;
+  if (Math.abs(offset) > 1e-7) return false;
+  const along = ((x - a.x) * dx + (z - a.z) * dz) / length;
+  return along >= -1e-7 && along <= length + 1e-7;
+}
+
 function insideRing({ x, z }: Vec2, ring: readonly Vec2[]) {
   let inside = false;
   let previous = ring.at(-1);
   for (const point of ring) {
+    if (previous && onRing({ x, z }, previous, point)) return true;
     if (
       previous &&
       point.z > z !== previous.z > z &&
@@ -125,21 +137,16 @@ function insideRing({ x, z }: Vec2, ring: readonly Vec2[]) {
 export function raiseDryGround(chunk: WorldChunk): WorldChunk {
   const { bounds, rows, columns, samples } = chunk.terrain.heightmap;
   if (!samples.some((surface) => surface !== null && surface < quayY)) return chunk;
-  const centre = { x: (bounds.minX + bounds.maxX) / 2, z: (bounds.minZ + bounds.maxZ) / 2 };
   const raised = samples.map((surface, index) => {
     if (surface === null || surface >= quayY) return surface;
     const x = MathUtils.lerp(bounds.minX, bounds.maxX, (index % columns) / (columns - 1));
     const z = MathUtils.lerp(bounds.minZ, bounds.maxZ, Math.floor(index / columns) / (rows - 1));
-    // Water is clipped at the tile edge, so test just inside it. Both tiles
-    // that share an edge then agree on its height.
-    const point = {
-      x: x + Math.sign(centre.x - x) * 0.5,
-      z: z + Math.sign(centre.z - z) * 0.5,
-    };
+    // Water polygons are clipped at tile edges; counting their boundary as wet
+    // gives both tiles sharing an edge the same answer for the edge sample.
     const wet = chunk.water.some(
       ({ footprint }) =>
-        insideRing(point, footprint.outer) &&
-        !footprint.holes.some((hole) => insideRing(point, hole)),
+        insideRing({ x, z }, footprint.outer) &&
+        !footprint.holes.some((hole) => insideRing({ x, z }, hole)),
     );
     return wet ? surface : quayY;
   });
