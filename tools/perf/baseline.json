@@ -3,8 +3,8 @@
   "profiles": {
     "fixture": {
       "scenario": "scaffold-circle",
-      "commit": "a642164cbaf4b4332da1fb955a9a7ee747c3ba62",
-      "generatedAt": "2026-12-23T13:42:40.110Z",
+      "commit": "e1f5447476c28852dbe0a92919f1e680362f5c78",
+      "generatedAt": "2026-12-23T14:48:03.806Z",
       "host": {
         "cpuCount": 4,
         "totalMemGB": 15.6,
@@ -12,16 +12,16 @@
         "softwareRendering": true
       },
       "metrics": {
-        "routeAverageFps": 35.921801385912055,
-        "baselineFps": 28,
-        "routeMinFps": 27.002700270026963,
-        "drawCallsPerFrame": 103.31666666666666,
-        "trianglesPerFrame": 7642.666666666667,
-        "jsHeapMB": 11.348724365234375,
-        "longTasksCount": 2,
-        "longTasksMs": 136,
-        "coldStartMs": 473.10000000009313,
-        "transferBytes": 1478731,
+        "routeAverageFps": 56.40515789946992,
+        "baselineFps": 30,
+        "routeMinFps": 46.232539838677845,
+        "drawCallsPerFrame": 113.73333333333333,
+        "trianglesPerFrame": 8455.4,
+        "jsHeapMB": 12.111663818359375,
+        "longTasksCount": 1,
+        "longTasksMs": 56,
+        "coldStartMs": 646.0999999996275,
+        "transferBytes": 1479635,
         "mapUnpackMs": null
       },
       "limits": {
@@ -41,15 +41,15 @@
         "maxColdStartSlackMs": 500,
         "maxTransferRatio": 1.05,
         "maxTransferSlackBytes": 50000,
-        "maxTransferBytes": 6000000,
+        "maxTransferBytes": 6250000,
         "maxMapUnpackRatio": 1.5,
         "maxMapUnpackSlackMs": 500
       }
     },
     "lisbon": {
       "scenario": "praca-fixed-v1",
-      "commit": "a642164cbaf4b4332da1fb955a9a7ee747c3ba62",
-      "generatedAt": "2026-12-23T13:38:02.794Z",
+      "commit": "e1f5447476c28852dbe0a92919f1e680362f5c78",
+      "generatedAt": "2026-12-23T14:47:00.097Z",
       "host": {
         "cpuCount": 4,
         "totalMemGB": 15.6,
@@ -57,17 +57,17 @@
         "softwareRendering": true
       },
       "metrics": {
-        "routeAverageFps": 16.595318425787035,
-        "baselineFps": 16,
-        "routeMinFps": 13.770040326546685,
+        "routeAverageFps": 35.17203822960746,
+        "baselineFps": 28,
+        "routeMinFps": 29.510131811922083,
         "drawCallsPerFrame": 57,
-        "trianglesPerFrame": 142570,
-        "jsHeapMB": 82.3974609375,
-        "longTasksCount": 306,
-        "longTasksMs": 18603,
-        "coldStartMs": 1129.2000000001863,
-        "transferBytes": 5290057,
-        "mapUnpackMs": 1919
+        "trianglesPerFrame": 141858,
+        "jsHeapMB": 103.95050048828125,
+        "longTasksCount": 2,
+        "longTasksMs": 113,
+        "coldStartMs": 2199.9000000003725,
+        "transferBytes": 6109446,
+        "mapUnpackMs": 1777
       },
       "limits": {
         "minFpsRatio": 0.85,
@@ -86,7 +86,7 @@
         "maxColdStartSlackMs": 500,
         "maxTransferRatio": 1.05,
         "maxTransferSlackBytes": 50000,
-        "maxTransferBytes": 6000000,
+        "maxTransferBytes": 6250000,
         "maxMapUnpackRatio": 1.5,
         "maxMapUnpackSlackMs": 500
       }

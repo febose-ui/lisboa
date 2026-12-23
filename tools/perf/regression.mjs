@@ -31,7 +31,7 @@ export const DEFAULT_LIMITS = {
   maxColdStartSlackMs: 500,
   maxTransferRatio: 1.05,
   maxTransferSlackBytes: 50_000,
-  maxTransferBytes: 6_000_000,
+  maxTransferBytes: 6_250_000,
   maxMapUnpackRatio: 1.5,
   maxMapUnpackSlackMs: 500,
 };

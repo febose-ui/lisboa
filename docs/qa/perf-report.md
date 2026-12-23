@@ -11,6 +11,11 @@ M5 2020-laptop-GPU 1080p 60 fps target. During this session host throughput drif
 between identical runs, so multi-run ranges/medians are reported; compare rows measured on the same
 host and scenario.
 
+The engine-cut comparison was measured on branch base `8b77b29`. After rebasing onto `main`
+`9ab355f`, the branch also includes #22 (Lavra funicular, adding `lavra.glb`, 812 KB transfer) and
+#24 (software render-perf), so the recorded baseline was refreshed on the rebased branch. Rebased
+fps reflects both changes and is not directly comparable with the pre-rebase engine-cut rows.
+
 ## Method
 
 ```sh
@@ -43,9 +48,55 @@ boot, then measures rendered frames with `requestAnimationFrame` timestamps over
 
 ## Recorded baselines (4 vCPU)
 
-`tools/perf/baseline.json` now holds two 4-vCPU profiles recorded on the final LISB-27 build. The
-previous 2-vCPU profiles were replaced: on 4 vCPUs they failed the long-task count check while long
-task duration was already better.
+`tools/perf/baseline.json` holds two 4-vCPU profiles recorded on the rebased final branch (`main`
+`9ab355f` plus the LISB-27 engine cuts, measured at `e1f5447`). Each profile uses the median-fps run
+of three: `test-results/perf-rebased-lisbon2/budget.json` and
+`test-results/perf-rebased-fixture2/budget.json`. The previous 2-vCPU profiles were replaced because
+on 4 vCPUs they failed the long-task count check while long-task duration was already better.
+
+### Lisbon — `praca-fixed-v1`
+
+| Metric                           | Rebased final, 3 runs (`9ab355f` + LISB-27) | Baseline profile (median-fps run) |
+| -------------------------------- | ------------------------------------------- | --------------------------------- |
+| Route average fps                | **35.17** median (36.14 / 35.17 / 30.70)    | 35.17                             |
+| Route minimum sampled fps        | 23.00–30.97                                 | 29.51                             |
+| Baseline fps (2 s post-boot)     | 28–34                                       | 28.0                              |
+| Draw calls per frame             | 57 (all runs)                               | 57                                |
+| Triangles per frame              | 140,400–141,858                             | 141,858                           |
+| JS heap                          | 98.2–104.0 MB                               | 104.0 MB                          |
+| Long tasks (count / total)       | 0–7 / 0–568 ms                              | 2 / 113 ms                        |
+| Cold start to `data-state=ready` | 1,259–2,200 ms                              | 2,200 ms                          |
+| Initial transfer                 | 6.11 MB (6,109,446 bytes, all runs)         | 6.11 MB                           |
+| Map unpack (first open)          | 1,777–2,322 ms (median 1,819)               | 1,777 ms                          |
+| Route frames / duration          | 615–724 / 20.02–20.03 s                     | 704 / 20.02 s                     |
+| Main-thread script time (CDP)    | 2,071–2,116 ms                              | 2,116 ms                          |
+| Main-thread task time (CDP)      | 20.02–20.04 s                               | 20.02 s                           |
+
+Draws and triangles are unchanged across runs. Main's #22 added `lavra.glb` (812,168 bytes), which
+takes the initial transfer from the 5.29 MB measured before rebase to 6.11 MB; the absolute transfer
+cap and scaffold budget were raised from 6.00 MB to 6.25 MB (6,250,000 bytes) for the rebased main.
+The regression unit test at 6.5 MB still rejects bloat.
+
+### Fixture — `scaffold-circle`
+
+| Metric                           | Rebased final, 3 runs (`9ab355f` + LISB-27) | Baseline profile (median-fps run) |
+| -------------------------------- | ------------------------------------------- | --------------------------------- |
+| Route average fps (20 s circle)  | **56.41** median (60.00 / 56.41 / 56.01)    | 56.41                             |
+| Route minimum sampled fps        | 44.75–60.00                                 | 46.23                             |
+| Baseline fps (2 s post-boot)     | 30–57                                       | 30.0                              |
+| Draw calls per frame             | 113.7–119.9                                 | 113.7                             |
+| Triangles per frame              | 8,455–8,896                                 | 8,455                             |
+| JS heap                          | 12.1–12.8 MB                                | 12.1 MB                           |
+| Long tasks (count / total)       | 0–1 / 0–56 ms                               | 1 / 56 ms                         |
+| Cold start to `data-state=ready` | 502–646 ms                                  | 646 ms                            |
+| Initial transfer                 | 1.41 MB (1,479,635 bytes, all runs)         | 1.41 MB                           |
+| Route frames / path              | 1,121–1,201 / 312.7–314.3 m                 | 1,129 / 314.3 m                   |
+| Map unpack                       | skipped (no lazy map)                       | skipped                           |
+
+## LISB-27 engine cuts vs base `8b77b29` (pre-rebase, 4 vCPU)
+
+These runs were recorded before rebasing onto `main` `9ab355f`, against branch base `8b77b29` and
+the LISB-27 engine-only build (`a642164`).
 
 ### Lisbon — `praca-fixed-v1`
 
@@ -85,7 +136,7 @@ slightly lower script time. Draws, triangles, long-task total and transfer are u
 
 The fixture fps rise is host drift: CDP script time is unchanged (534 vs 533 ms).
 
-## Legacy Rua Augusta drive (`--drive`, 20 s)
+## Legacy Rua Augusta drive (`--drive`, 20 s, pre-rebase)
 
 | Build          | Route avg fps | Min fps | Path   | Speed    | Draws | Triangles | Heap     | Map unpack |
 | -------------- | ------------- | ------- | ------ | -------- | ----- | --------- | -------- | ---------- |
@@ -111,7 +162,7 @@ comparable to the 4-vCPU fixed-view numbers above.
 | Polish gaps (same app perf as #19 + lighting fixes) | #20 `8b77b29`     | 4 vCPU | 12.7                                        | 55    | 139,036      | 98      | ~26 s                 | 1,249         | 5.48 (report) | 3,715           |
 | LISB-27 engine cuts + fixed benchmark               | this PR           | 4 vCPU | **16.60** (fixed Praça; legacy drive 10.13) | 57    | 142,570      | 82–104  | 293–309 / 17.8–19.9 s | 937–2,811     | 5.29          | **1,919–1,993** |
 
-### LISB-27 engine changes measured above
+### LISB-27 engine changes
 
 - Streaming: cached chunk centres with squared-radius broad phase, pending-queue reorder on focus
   change, lost-wakeup fix in the drain loop; worker requests drop `navData`, `water`, terrain mesh
@@ -127,6 +178,9 @@ comparable to the 4-vCPU fixed-view numbers above.
 - Benchmark: fixed Praça camera (constant 57 draws), `--drive` retained with pathM/mps reporting,
   scenario IDs guard against comparing incompatible baselines, CDP CPU counters, strict 4-vCPU
   baseline refresh.
+- After rebasing onto `main` `9ab355f`: main's #24 software render-perf lifts the fixed Praça median
+  from 16.60 to 35.17 fps, and main's #22 Lavra model raises initial transfer from 5.29 to 6.11 MB.
+  The 4-vCPU baseline was refreshed on the rebased branch (`e1f5447`) for the final profile above.
 
 ## Regression check
 
@@ -141,7 +195,7 @@ node tools/perf/check.mjs --run --world fixture --skip-build --seconds 20
 Limits (from `tools/perf/regression.mjs`): route average and baseline fps may drop at most 15% and
 route average must stay at or above 5 fps; draw calls and triangles may grow at most 10% (+2 calls /
 +1,000 triangles); JS heap at most 20% (+10 MB); long tasks at most 50% (+10 tasks / +2 s); cold
-start at most 50% (+500 ms); transfer at most 5% (+50 KB) and never above the 6 MB floor; map unpack
+start at most 50% (+500 ms); transfer at most 5% (+50 KB) and never above the 6.25 MB floor; map unpack
 at most 50% (+500 ms). Unavailable metrics are reported as SKIP. `--update` rewrites the profile's
 baseline metrics and scenario ID after an intentional improvement or deliberate host refresh.
 `check.mjs` refuses to compare a report whose `route.name` differs from the recorded `scenario`.
@@ -149,8 +203,8 @@ baseline metrics and scenario ID after an intentional improvement or deliberate 
 ## Open items and caveats
 
 - **Hardware GPU 1080p 60 fps (M5)** remains unmeasured: this host has no GPU and SwiftShader is a
-  CPU rasterizer. Software route fps is still far from the 30 fps goal (16.6 fixed Praça; 10.1
-  legacy straight drive).
+  CPU rasterizer. On the rebased branch (with main's #24 render-perf) the fixed Praça median is
+  35.17 fps; the pre-rebase engine-only median was 16.60 and the legacy straight drive 10.13.
 - **Benchmark scenario changed**: `praca-fixed-v1` is a fixed camera over Praça do Comércio, not the
   20 s Rua Augusta drive; absolute fps is not directly comparable with the pre-LISB-27 rows.
 - **Host drift**: identical runs varied by up to ~15% fps during the session (even with constant 57
@@ -159,8 +213,11 @@ baseline metrics and scenario ID after an intentional improvement or deliberate 
   worker decode and main-thread graph construction, but not minimap drawing after the ready flag.
 - **Transfer** is Resource Timing in a fresh browser context; compare like-for-like preview runs.
 - **JS heap** is Chromium's coarse `performance.memory`, not total process memory.
-- **Long-task count** is effectively one entry per software-rendered frame over 50 ms; reducing it
-  needs frame time under 50 ms (render seam), not JS micro-cuts.
+- **Transfer** includes main's `lavra.glb` (812 KB) and sits at 6.11 MB, above the former 6.00 MB
+  cap; the 4-vCPU baseline and 6.25 MB cap were refreshed together on the rebased branch. Lazy
+  loading the Lavra model would bring transfer back under 6 MB.
+- **Long tasks**: pre-rebase the count was effectively one entry per software-rendered long frame
+  (~15/s); main's #24 render-perf brought the rebased fixed view down to 0–7 entries / 0–568 ms.
 
 ## Unavailable / not run
 

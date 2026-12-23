@@ -104,7 +104,7 @@ report; use it only after an intentional improvement or a deliberate baseline re
 The rules live in `regression.mjs`: route average and baseline fps may drop at most 15% and route
 average must stay at or above 5 fps; draw calls and triangles may grow at most 10% (plus a small
 slack); JS heap at most 20% (+10 MB); long tasks at most 50% (+10 tasks / +2 s); cold start at most
-50% (+500 ms); transfer bytes at most 5% (+50 KB) and never above the 6 MB floor; map unpack at most
+50% (+500 ms); transfer bytes at most 5% (+50 KB) and never above the 6.25 MB floor; map unpack at most
 50% (+500 ms). Missing metrics (for example `performance.memory` unavailable) are reported as SKIP
 rather than failing.
 
