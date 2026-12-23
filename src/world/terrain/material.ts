@@ -1,5 +1,10 @@
 import { streetUniforms, STREET_SURFACES } from "../street-surfaces";
 import * as THREE from "three";
+import {
+  createSoftwareLighting,
+  createSoftwareLitMaterial,
+  type SoftwareLighting,
+} from "../env/software-material";
 
 export interface TerrainSplatPalette {
   readonly asphalt: THREE.ColorRepresentation;
@@ -23,8 +28,10 @@ export interface TerrainSplatMaterialOptions {
   readonly detailTexture?: THREE.Texture;
   readonly palette?: Partial<TerrainSplatPalette>;
   readonly pracaPaving?: boolean;
-  /** Software renderers blend the palette with one detail sample instead of the street shader. */
+  /** Software renderers blend the palette per vertex instead of the street shader. */
   readonly software?: boolean;
+  /** Shared software lighting uniforms; a private set is created when omitted. */
+  readonly lighting?: SoftwareLighting;
 }
 
 function mulberry32(seed: number): () => number {
@@ -227,72 +234,46 @@ const SPLAT_ROUGHNESS = `
   float roughnessFactor = clamp(terrainRoughness + uTerrainGrain * 0.04, 0.0, 1.0);
 `;
 
-const SOFTWARE_SPLAT_FRAGMENT_HEAD = `
-varying vec4 vTerrainSplat;
-varying vec3 vTerrainWorld;
-uniform sampler2D uTerrainDetail;
-uniform vec3 uTerrainAsphalt;
-uniform vec3 uTerrainCalcada;
-uniform vec3 uTerrainGrass;
-uniform vec3 uTerrainForest;
-uniform vec3 uTerrainDirt;
-`;
-
-const SOFTWARE_SPLAT_ALBEDO = `
-  vec4 terrainWeights = max(vTerrainSplat, vec4(0.0));
-  float terrainDirt = clamp(1.0 - dot(terrainWeights, vec4(1.0)), 0.0, 1.0);
-  float terrainTotal = max(
-    terrainWeights.x + terrainWeights.y + terrainWeights.z + terrainWeights.w + terrainDirt,
-    0.0001
-  );
-  terrainWeights /= terrainTotal;
-  terrainDirt /= terrainTotal;
-  float terrainDetail = texture2D(uTerrainDetail, vTerrainWorld.xz * 0.19).r;
-  vec3 terrainAlbedo =
-    uTerrainAsphalt * terrainWeights.x +
-    uTerrainCalcada * terrainWeights.y +
-    uTerrainGrass * terrainWeights.z +
-    uTerrainForest * terrainWeights.w +
-    uTerrainDirt * terrainDirt;
-  diffuseColor.rgb = terrainAlbedo * (0.82 + 0.36 * terrainDetail);
-`;
-
 /**
  * MeshStandardMaterial variant that blends the five terrain surfaces from the
  * per-vertex `aSplat` attribute and a world-space procedural detail texture.
+ * Software renderers get a vertex-lit ShaderMaterial with no texture sample.
  */
 export function createTerrainSplatMaterial(
   options: TerrainSplatMaterialOptions = {},
-): THREE.MeshLambertMaterial | THREE.MeshStandardMaterial {
+): THREE.MeshLambertMaterial | THREE.MeshStandardMaterial | THREE.ShaderMaterial {
   const palette = { ...DEFAULT_TERRAIN_PALETTE, ...options.palette };
+  const software = options.software === true;
+  if (software) {
+    const material = createSoftwareLitMaterial({
+      name: "terrain-splat-software",
+      lighting: options.lighting ?? createSoftwareLighting(),
+      splat: palette,
+      // Roads lie centimetres above the ground. Seen at a shallow angle that gap
+      // is smaller than one pixel's change in depth, and the ground breaks through.
+      polygonOffset: true,
+      polygonOffsetFactor: 2,
+      polygonOffsetUnits: 2,
+    });
+    material.userData.terrainSplat = { detailTexture: undefined, ownsTexture: false };
+    return material;
+  }
   const ownsTexture = !options.detailTexture;
   const detailTexture = options.detailTexture ?? createTerrainDetailTexture();
-  const software = options.software === true;
 
-  const material = software
-    ? new THREE.MeshLambertMaterial({
-        color: 0xffffff,
-        vertexColors: false,
-        side: THREE.FrontSide,
-        // Roads lie centimetres above the ground. Seen at a shallow angle that gap
-        // is smaller than one pixel's change in depth, and the ground breaks through.
-        polygonOffset: true,
-        polygonOffsetFactor: 2,
-        polygonOffsetUnits: 2,
-      })
-    : new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        roughness: 0.9,
-        metalness: 0,
-        vertexColors: false,
-        side: THREE.FrontSide,
-        // Roads lie centimetres above the ground. Seen at a shallow angle that gap
-        // is smaller than one pixel's change in depth, and the ground breaks through.
-        polygonOffset: true,
-        polygonOffsetFactor: 2,
-        polygonOffsetUnits: 2,
-      });
-  material.name = software ? "terrain-splat-software" : "terrain-splat";
+  const material = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.9,
+    metalness: 0,
+    vertexColors: false,
+    side: THREE.FrontSide,
+    // Roads lie centimetres above the ground. Seen at a shallow angle that gap
+    // is smaller than one pixel's change in depth, and the ground breaks through.
+    polygonOffset: true,
+    polygonOffsetFactor: 2,
+    polygonOffsetUnits: 2,
+  });
+  material.name = "terrain-splat";
 
   const colors = {
     asphalt: new THREE.Color(palette.asphalt),
@@ -314,13 +295,6 @@ export function createTerrainSplatMaterial(
       .replace("#include <common>", `#include <common>${SPLAT_VERTEX_HEAD}`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>${SPLAT_VERTEX_MAIN}`);
 
-    if (software) {
-      shader.fragmentShader = shader.fragmentShader
-        .replace("#include <common>", `#include <common>${SOFTWARE_SPLAT_FRAGMENT_HEAD}`)
-        .replace("#include <color_fragment>", `#include <color_fragment>${SOFTWARE_SPLAT_ALBEDO}`);
-      return;
-    }
-
     Object.assign(shader.uniforms, streetUniforms());
     shader.uniforms.uPraca = { value: options.pracaPaving ? 1 : 0 };
     shader.uniforms.uTerrainGrain = { value: 1 };
@@ -335,8 +309,7 @@ export function createTerrainSplatMaterial(
       )
       .replace("#include <roughnessmap_fragment>", SPLAT_ROUGHNESS);
   };
-  material.customProgramCacheKey = () =>
-    software ? "lisboa-terrain-splat-software-v1" : "lisboa-terrain-splat-v4";
+  material.customProgramCacheKey = () => "lisboa-terrain-splat-v4";
   material.userData.terrainSplat = { detailTexture, ownsTexture };
   return material;
 }

@@ -9,7 +9,8 @@ describe("water material", () => {
     expect(full.material.fragmentShader).toContain("waterNormal");
     expect(fast.material.fragmentShader).not.toContain("lisboaValueNoise");
     expect(fast.material.fragmentShader).not.toContain("waterNormal");
-    expect(fast.material.fragmentShader).toContain("lisboaSkyGradient");
+    expect(fast.material.fragmentShader).not.toContain("pow(");
+    expect(fast.material.fragmentShader).toContain("uSkyZenith");
     expect(fast.material.fragmentShader).toContain("uDeepColor");
     expect(fast.material.userData.software).toBe(true);
     expect(full.material.userData.software).toBe(false);

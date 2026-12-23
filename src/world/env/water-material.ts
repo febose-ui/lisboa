@@ -240,8 +240,6 @@ const WATER_FRAGMENT = /* glsl */ `
 `;
 
 const WATER_FRAGMENT_SOFTWARE = /* glsl */ `
-  ${SKY_GRADIENT_GLSL}
-
   uniform vec3 uSkyZenith;
   uniform vec3 uSkyHorizon;
   uniform vec3 uSkyTint;
@@ -254,7 +252,6 @@ const WATER_FRAGMENT_SOFTWARE = /* glsl */ `
   uniform vec3 uFogColor;
   uniform float uFogDensity;
   uniform float uDaylight;
-  uniform float uSpecularPower;
   uniform float uAerialPerspective;
   uniform vec2 uStreamHaze;
 
@@ -267,18 +264,30 @@ const WATER_FRAGMENT_SOFTWARE = /* glsl */ `
     vec3 normal = vec3(0.0, 1.0, 0.0);
     vec3 body = mix(uDeepColor, uShallowColor, 0.35) * mix(0.22, 1.0, uDaylight);
     vec3 reflected = reflect(-view, normal);
-    vec3 sky = lisboaSkyGradient(
-      reflected,
-      uSunDirection,
-      uSkyZenith,
-      uSkyHorizon,
-      uSkyTint,
-      uSkyGlow
-    );
-    float fresnel = 0.02 + 0.98 * pow(1.0 - max(dot(normal, view), 0.0), 5.0);
+    float height = clamp(reflected.y, 0.0, 1.0);
+    vec3 sky = mix(uSkyHorizon, uSkyZenith, sqrt(height));
+    sky = mix(sky, uSkyHorizon, exp(-height * 9.0) * 0.38);
+    float mu = max(dot(reflected, uSunDirection), 0.0);
+    float mu2 = mu * mu;
+    float mu4 = mu2 * mu2;
+    float mu8 = mu4 * mu4;
+    float mu16 = mu8 * mu8;
+    float mu32 = mu16 * mu16;
+    sky += uSkyTint * (mu4 * mu * 0.2 + mu32 * mu8 * mu2 * 0.42) * uSkyGlow;
+    float x = 1.0 - max(dot(normal, view), 0.0);
+    float x2 = x * x;
+    float fresnel = 0.02 + 0.98 * x2 * x2 * x;
     vec3 colour = mix(body, sky, clamp(fresnel, 0.0, 0.66));
     vec3 halfVector = normalize(view + uSunDirection);
-    float glint = pow(max(dot(normal, halfVector), 0.0), uSpecularPower);
+    float alignment = max(dot(normal, halfVector), 0.0);
+    float g2 = alignment * alignment;
+    float g4 = g2 * g2;
+    float g8 = g4 * g4;
+    float g16 = g8 * g8;
+    float g32 = g16 * g16;
+    float g64 = g32 * g32;
+    float g128 = g64 * g64;
+    float glint = g128 * g128;
     colour += uSunColor * glint * 2.1 * uSunIntensity * max(uDaylight, 0.0);
     float distanceToCamera = length(vWaterView);
     float fog = 1.0 - exp(-uFogDensity * uFogDensity * distanceToCamera * distanceToCamera);

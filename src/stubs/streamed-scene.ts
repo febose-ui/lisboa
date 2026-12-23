@@ -1,4 +1,5 @@
 import { createSignalControl } from "./lisbon-signal-control";
+import { hideInactiveSoftwareRigs } from "./scene";
 import { createBuildingMassingMaterial } from "../world/buildings";
 import { createFrontages, type Front } from "./lisbon-frontages";
 import {
@@ -6,7 +7,6 @@ import {
   Group,
   HemisphereLight,
   Mesh,
-  MeshLambertMaterial,
   type BufferGeometry,
   type Material,
   type Object3D,
@@ -15,7 +15,15 @@ import {
 } from "three";
 import type { BoundsXZ, ChunkId, Vec2, WorldChunk } from "../contracts";
 import type { ChunkBuildingsStats, NameBoard, RoofItem } from "../world/buildings";
-import { TagusEnvironment } from "../world/env";
+import {
+  TagusEnvironment,
+  createSoftwareLighting,
+  createSoftwareLitMaterial,
+  createSoftwareOcclusionCuller,
+  limitSoftwarePedestrians,
+  syncSoftwareLighting,
+  type SoftwareLighting,
+} from "../world/env";
 import { installStreamHaze } from "../world/env/stream-haze";
 import { buildRoadMeshes, type RoadMeshes } from "../world/roads";
 import {
@@ -39,33 +47,50 @@ import { loadCutStreets } from "./lisbon-cut-streets";
 import { createTileBuilder } from "./tile-builder";
 import { createTileTurns } from "./tile-turns";
 
-function createSoftwareBuildingMaterial() {
-  const material = new MeshLambertMaterial({ vertexColors: true });
-  material.name = "lisbon:painted-masonry-software";
-  return material;
+function createSoftwareBuildingMaterial(lighting: SoftwareLighting) {
+  return createSoftwareLitMaterial({
+    name: "lisbon:painted-masonry-software",
+    lighting,
+    vertexColors: true,
+  });
 }
 
-/** Swaps the road street shader for flat vertex-coloured Lambert on software renderers. */
-function softenRoadMaterials(roads: RoadMeshes) {
+/** Swaps the road street shader for vertex-lit flat colour on software renderers. */
+function softenRoadMaterials(roads: RoadMeshes, lighting: SoftwareLighting) {
   for (const child of roads.group.children) {
     if (!(child instanceof Mesh) || Array.isArray(child.material)) continue;
     const source = child.material;
     const name = source.name;
-    let replacement: MeshLambertMaterial | undefined;
-    if (name === "road-surface") replacement = new MeshLambertMaterial({ vertexColors: true });
+    let replacement: Material | undefined;
+    if (name === "road-surface")
+      replacement = createSoftwareLitMaterial({
+        name: `${name}-software`,
+        lighting,
+        vertexColors: true,
+      });
     else if (name === "road-markings")
-      replacement = new MeshLambertMaterial({
+      replacement = createSoftwareLitMaterial({
+        name: `${name}-software`,
+        lighting,
         color: 0xf2efe2,
         polygonOffset: true,
         polygonOffsetFactor: -1,
         polygonOffsetUnits: -1,
       });
     else if (name === "road-kerbs")
-      replacement = new MeshLambertMaterial({ color: 0x9c988f, side: DoubleSide });
+      replacement = createSoftwareLitMaterial({
+        name: `${name}-software`,
+        lighting,
+        color: 0x9c988f,
+        side: DoubleSide,
+      });
     else if (name === "roundabout-islands")
-      replacement = new MeshLambertMaterial({ color: 0x43583b });
+      replacement = createSoftwareLitMaterial({
+        name: `${name}-software`,
+        lighting,
+        color: 0x43583b,
+      });
     if (!replacement) continue;
-    replacement.name = `${name}-software`;
     child.material = replacement;
     source.dispose();
   }
@@ -159,6 +184,8 @@ export async function createStreamedScene(
   // Software rasterizers never pay for a shadow map, even if something enabled it earlier.
   if (software) renderer.shadowMap.enabled = false;
   const hardwareShadows = !software && renderer.shadowMap.enabled;
+  const lighting = software ? createSoftwareLighting() : undefined;
+  const occlusion = software ? createSoftwareOcclusionCuller(renderer) : undefined;
   const streamer = createChunkStreamer({
     manifest,
     loader: real
@@ -190,6 +217,7 @@ export async function createStreamedScene(
       ? {
           pracaPaving: !!pracaPaving,
           software,
+          lighting,
           palette: {
             asphalt: "#3e4042",
             calcada: "#c3b8a3",
@@ -211,12 +239,12 @@ export async function createStreamedScene(
   const updateFronts = buildingStyle && createFrontages(scene, buildingStyle.night);
   const buildingMaterial =
     buildingStyle?.material ??
-    (real ? createSoftwareBuildingMaterial() : createBuildingMassingMaterial());
+    (real ? createSoftwareBuildingMaterial(lighting!) : createBuildingMassingMaterial());
   const environment = real
     ? new TagusEnvironment(scene, {
         renderer,
         shadows: hardwareShadows,
-        skyRadius: 1450,
+        skyRadius: 6000,
         utcOffsetHours: 1,
         shoreField: software ? false : { cellSize: 10 },
         rain: software ? false : undefined,
@@ -290,10 +318,10 @@ export async function createStreamedScene(
       mappedWidths: roadMetadata.mappedWidths,
       noLaneMarkings: roadMetadata.noLaneMarkings,
       kerbs: near,
-      sampleStep: near ? 5 : 10,
+      sampleStep: software ? (near ? 8 : 16) : near ? 5 : 10,
       beyond: cutStreets?.(chunk.id),
     });
-    if (software) softenRoadMaterials(roads);
+    if (software) softenRoadMaterials(roads, lighting!);
     return roads;
   }
 
@@ -334,6 +362,9 @@ export async function createStreamedScene(
       groundMaterial,
       !real,
     );
+    // Buildings and roads are drawn first so early depth rejects the ground
+    // hidden beneath them.
+    ground.renderOrder = 1;
 
     const roads = chunk.roads.length ? buildRoads(chunk) : undefined;
     const group = new Group();
@@ -508,6 +539,17 @@ export async function createStreamedScene(
       const id = resettle.shift();
       if (id) settleRoads(id);
       if (buildingStyle) updateFronts?.(focus, revision, tiles);
+      if (lighting && environment)
+        syncSoftwareLighting(lighting, {
+          sun: environment.sunLight,
+          hemisphere: environment.hemisphere,
+          ambient: environment.ambient,
+        });
+      if (software) {
+        hideInactiveSoftwareRigs(scene);
+        limitSoftwarePedestrians(scene, focus);
+      }
+      occlusion?.update(scene);
       night.value = Math.max(0, 1 - daylight) ** 2;
       if (streetGlow) {
         streetGlow.intensity = 1.1 * Math.max(0, 1 - daylight) ** 0.85 + 0.75 * sunset;

@@ -53,26 +53,19 @@ describe("terrain splat material", () => {
     disposeTerrainSplatMaterial(material);
   });
 
-  it("uses a flat Lambert splat on software renderers", () => {
+  it("uses a vertex-lit splat shader on software renderers", () => {
     const material = createTerrainSplatMaterial({ software: true });
-    expect(material).toBeInstanceOf(THREE.MeshLambertMaterial);
-    const shader = {
-      uniforms: {} as Record<string, THREE.IUniform>,
-      vertexShader:
-        "void main() {\n#include <common>\n#include <begin_vertex>\n#include <project_vertex>\n}",
-      fragmentShader:
-        "void main() {\n#include <common>\n#include <color_fragment>\n#include <lights_lambert_fragment>\n}",
-    } as unknown as THREE.WebGLProgramParametersWithUniforms;
-
-    material.onBeforeCompile(shader, {} as THREE.WebGLRenderer);
+    expect(material).toBeInstanceOf(THREE.ShaderMaterial);
+    const shader = material as THREE.ShaderMaterial;
+    expect(shader.defines?.USE_SPLAT).toBe("");
     expect(shader.vertexShader).toContain("attribute vec4 aSplat");
-    expect(shader.vertexShader).toContain("vTerrainWorld");
-    expect(shader.fragmentShader).toContain("terrainDetail");
-    expect(shader.fragmentShader).toContain("terrainAlbedo");
-    expect(shader.fragmentShader).not.toContain("streetNormal");
-    expect(shader.fragmentShader).not.toContain("terrainSettJoint");
-    expect(shader.uniforms.uTerrainDetail?.value).toBeInstanceOf(THREE.DataTexture);
-    expect(material.customProgramCacheKey()).toBe("lisboa-terrain-splat-software-v1");
+    expect(shader.vertexShader).toContain("uCalcada * weights.y");
+    expect(shader.vertexShader).toContain("max(dot(normal, uSunDirection), 0.0)");
+    expect(shader.fragmentShader).not.toContain("texture2D");
+    expect(shader.fragmentShader).toContain("#include <fog_fragment>");
+    expect(shader.fragmentShader).toContain("#include <tonemapping_fragment>");
+    expect(shader.uniforms.uAsphalt?.value).toBeInstanceOf(THREE.Color);
+    expect(shader.fog).toBe(true);
     disposeTerrainSplatMaterial(material);
   });
 

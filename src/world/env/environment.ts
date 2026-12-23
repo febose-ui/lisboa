@@ -242,6 +242,8 @@ export class TagusEnvironment {
     }
     const mesh = new THREE.Mesh(built.geometry, this.waterMaterial);
     mesh.name = `water:${chunk.id}`;
+    // Drawn after opaque buildings and terrain so hidden water is depth-rejected.
+    mesh.renderOrder = 1;
     mesh.matrixAutoUpdate = false;
     mesh.updateMatrix();
     mesh.userData.water = built.stats;

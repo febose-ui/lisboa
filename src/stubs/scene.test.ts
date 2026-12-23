@@ -1,5 +1,11 @@
+import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { SOFTWARE_PIXEL_RATIO, isSoftwareRenderer, rendererPixelRatio } from "./scene";
+import {
+  SOFTWARE_PIXEL_RATIO,
+  hideInactiveSoftwareRigs,
+  isSoftwareRenderer,
+  rendererPixelRatio,
+} from "./scene";
 
 describe("software renderer detection", () => {
   it("recognises SwiftShader, llvmpipe and generic software renderers", () => {
@@ -18,5 +24,25 @@ describe("software renderer detection", () => {
     expect(rendererPixelRatio(2, false)).toBe(1.5);
     expect(rendererPixelRatio(1, false)).toBe(1);
     expect(SOFTWARE_PIXEL_RATIO).toBeLessThan(1);
+  });
+
+  it("hides inactive character rigs but keeps the active container", () => {
+    const scene = new THREE.Scene();
+    const container = new THREE.Group();
+    container.name = "lisboa-player";
+    const activeRig = new THREE.Group();
+    activeRig.name = "lisboa-player";
+    container.add(activeRig);
+    const inactive = new THREE.Group();
+    inactive.name = "lisboa-player";
+    inactive.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial()));
+    const other = new THREE.Group();
+    other.name = "props";
+    scene.add(container, inactive, other);
+    expect(hideInactiveSoftwareRigs(scene)).toBe(1);
+    expect(container.visible).toBe(true);
+    expect(inactive.visible).toBe(false);
+    expect(other.visible).toBe(true);
+    expect(hideInactiveSoftwareRigs(scene)).toBe(0);
   });
 });

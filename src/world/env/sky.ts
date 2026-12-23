@@ -267,7 +267,7 @@ const SKY_FRAGMENT = /* glsl */ `
   }
 `;
 
-const SKY_FRAGMENT_SOFTWARE = /* glsl */ `
+const SKY_VERTEX_SOFTWARE = /* glsl */ `
   ${SKY_GRADIENT_GLSL}
 
   uniform vec3 uSkyZenith;
@@ -275,17 +275,16 @@ const SKY_FRAGMENT_SOFTWARE = /* glsl */ `
   uniform vec3 uSkyGround;
   uniform vec3 uSunDirection;
   uniform vec3 uSunTint;
-  uniform vec3 uSunColor;
-  uniform float uSunIntensity;
   uniform float uDaylight;
   uniform float uSunset;
   uniform float uFogAmount;
 
   varying vec3 vSkyDirection;
+  varying vec3 vSkyColour;
 
   void main() {
-    vec3 direction = normalize(vSkyDirection);
-    float mu = max(dot(direction, uSunDirection), 0.0);
+    vec3 direction = normalize(position);
+    vSkyDirection = position;
     vec3 colour = lisboaSkyGradient(
       direction,
       uSunDirection,
@@ -296,11 +295,33 @@ const SKY_FRAGMENT_SOFTWARE = /* glsl */ `
     );
     colour = mix(colour, uSkyGround, 1.0 - smoothstep(-0.13, -0.01, direction.y));
     colour *= mix(vec3(1.0), vec3(0.56, 0.85, 1.14), uDaylight * smoothstep(0.0, 0.29, direction.y) * (1.0 - uFogAmount));
-    float disc = smoothstep(0.99986, 0.99994, mu);
-    float bloom = pow(mu, 900.0) * 0.35 + pow(mu, 90.0) * 0.08;
-    colour += uSunColor * (disc + bloom) * uSunIntensity * 1.15;
     float haze = exp(-max(direction.y, 0.0) * 11.0);
     colour = mix(colour, uSkyHorizon, haze * (0.2 + uFogAmount * 0.55));
+    vSkyColour = colour;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const SKY_FRAGMENT_SOFTWARE = /* glsl */ `
+  uniform vec3 uSunDirection;
+  uniform vec3 uSunColor;
+  uniform float uSunIntensity;
+
+  varying vec3 vSkyDirection;
+  varying vec3 vSkyColour;
+
+  void main() {
+    vec3 direction = normalize(vSkyDirection);
+    float mu = max(dot(direction, uSunDirection), 0.0);
+    float disc = smoothstep(0.99986, 0.99994, mu);
+    float mu2 = mu * mu;
+    float mu4 = mu2 * mu2;
+    float mu8 = mu4 * mu4;
+    float mu16 = mu8 * mu8;
+    float mu32 = mu16 * mu16;
+    float mu64 = mu32 * mu32;
+    float bloom = smoothstep(0.9985, 1.0, mu) * 0.35 + mu64 * mu16 * mu8 * mu2 * 0.08;
+    vec3 colour = vSkyColour + uSunColor * (disc + bloom) * uSunIntensity * 1.15;
     gl_FragColor = vec4(colour, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -370,11 +391,13 @@ export function createSkyDome(options: SkyDomeOptions = {}): SkyDome {
   const material = new THREE.ShaderMaterial({
     name: "lisboa-sky",
     uniforms,
-    vertexShader: SKY_VERTEX,
+    vertexShader: software ? SKY_VERTEX_SOFTWARE : SKY_VERTEX,
     fragmentShader: software ? SKY_FRAGMENT_SOFTWARE : SKY_FRAGMENT,
     side: THREE.BackSide,
     depthWrite: false,
-    depthTest: false,
+    // Drawn after opaque geometry so only visible sky pixels shade. The dome
+    // radius must stay inside the camera far plane and beyond every landmark.
+    depthTest: true,
     fog: false,
     toneMapped: true,
   });
@@ -382,7 +405,7 @@ export function createSkyDome(options: SkyDomeOptions = {}): SkyDome {
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = "lisboa-sky";
   mesh.frustumCulled = false;
-  mesh.renderOrder = -1000;
+  mesh.renderOrder = 1000;
   mesh.matrixAutoUpdate = false;
   mesh.updateMatrix();
   mesh.userData.sky = true;

@@ -1,7 +1,12 @@
 import * as THREE from "three";
+import {
+  installSoftwareColorSpace,
+  installSoftwareFog,
+  installSoftwareToneMapping,
+} from "../world/env/software-material";
 
-/** Software rasterizers render at three-quarter resolution and skip MSAA. */
-export const SOFTWARE_PIXEL_RATIO = 0.75;
+/** Software rasterizers render at half resolution and skip MSAA. */
+export const SOFTWARE_PIXEL_RATIO = 0.5;
 
 const SOFTWARE_GPU = /swiftshader|llvmpipe|software renderer|software rasterizer/i;
 
@@ -30,6 +35,23 @@ export function rendererPixelRatio(devicePixelRatio: number, software: boolean):
   return software ? SOFTWARE_PIXEL_RATIO : Math.min(devicePixelRatio, 1.5);
 }
 
+/**
+ * Software renderers draw only the active character rig. The other two rigs
+ * stand in the world as direct scene children named `lisboa-player`; the
+ * active rig lives inside a container of the same name.
+ */
+export function hideInactiveSoftwareRigs(scene: THREE.Scene): number {
+  let hidden = 0;
+  for (const child of scene.children) {
+    if (child.name !== "lisboa-player") continue;
+    if (child.children.some((part) => part.name === "lisboa-player")) continue;
+    if (!child.visible) continue;
+    child.visible = false;
+    hidden++;
+  }
+  return hidden;
+}
+
 export function createStubScene(real = false) {
   const scene = new THREE.Scene();
   const fixture = new THREE.Group();
@@ -51,7 +73,14 @@ export function createStubScene(real = false) {
   renderer.setPixelRatio(rendererPixelRatio(window.devicePixelRatio, software));
   renderer.domElement.setAttribute("aria-label", real ? "Lisbon in 3D" : "LISBOA test scene");
   if (real) {
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    if (software) {
+      installSoftwareToneMapping();
+      installSoftwareColorSpace();
+      installSoftwareFog();
+      renderer.toneMapping = THREE.CustomToneMapping;
+    } else {
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    }
     renderer.toneMappingExposure = 1.28;
     renderer.shadowMap.type = software ? THREE.BasicShadowMap : THREE.PCFShadowMap;
     renderer.shadowMap.enabled = !software;

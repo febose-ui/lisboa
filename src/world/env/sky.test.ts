@@ -29,7 +29,10 @@ describe("sky palette", () => {
     expect(full.material.fragmentShader).toContain("skyStars");
     expect(fast.material.fragmentShader).not.toContain("lisboaFbm");
     expect(fast.material.fragmentShader).not.toContain("skyStars");
-    expect(fast.material.fragmentShader).toContain("lisboaSkyGradient");
+    expect(fast.material.fragmentShader).not.toContain("pow(");
+    expect(fast.material.vertexShader).toContain("lisboaSkyGradient");
+    expect(fast.mesh.renderOrder).toBeGreaterThan(0);
+    expect(fast.material.depthTest).toBe(true);
     expect(fast.material.userData.software).toBe(true);
     expect(full.material.userData.software).toBe(false);
     full.dispose();
