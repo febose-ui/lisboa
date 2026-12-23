@@ -12,9 +12,11 @@
 export * from "./animation";
 export * from "./camera";
 export * from "./capsule";
+export * from "./characters";
 export * from "./controller";
 export * from "./fixtures";
 export * from "./input";
 export * from "./physics";
 export * from "./rig";
+export * from "./roster";
 export { registerPlayerModel } from "./model";

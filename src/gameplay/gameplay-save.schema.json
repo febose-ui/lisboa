@@ -70,6 +70,39 @@
         "secondsSinceCrime": { "type": "number", "minimum": 0 },
         "incidents": { "type": "integer", "minimum": 0 }
       }
+    },
+    "characters": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["activeId", "characters"],
+      "properties": {
+        "activeId": { "enum": ["rui", "amelia", "ines"] },
+        "characters": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "position", "heading", "vehicleId", "inVehicle"],
+            "properties": {
+              "id": { "enum": ["rui", "amelia", "ines"] },
+              "position": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["x", "y", "z"],
+                "properties": {
+                  "x": { "type": "number" },
+                  "y": { "type": "number" },
+                  "z": { "type": "number" }
+                }
+              },
+              "heading": { "type": "number" },
+              "vehicleId": { "type": ["string", "null"], "minLength": 1 },
+              "inVehicle": { "type": "boolean" }
+            }
+          }
+        }
+      }
     }
   }
 }
