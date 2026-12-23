@@ -1,10 +1,11 @@
 # LISBOA performance report
 
-Date: 2026-12-23. Host: cloud VM, **4 vCPU / 15.6 GB RAM**, no GPU; headless Chromium 159
-via Playwright 1.65.2 with SwiftShader (CPU rasterizer). Real Lisbon data was built locally with
-`npm run build:lisbon` under `public/lisbon` (gitignored, not committed; the Overpass cache was
-unavailable, so OSM came from the canonical Geofabrik Portugal extract normalised into the same
-cache format, DEM from Copernicus S3; 2,116 chunks, `public/lisbon` 380.4 MiB).
+Date: 2026-12-23. Base: `main` at `4422943` (PRs #1–#25 merged). Hosts: cloud VMs, no GPU;
+headless Chromium 159 via Playwright 1.65.2 with SwiftShader (CPU rasterizer) at 1280×720; hardware
+GPU measurements on a MacBook Air M4 are from LISB-34 (no committed code). Real Lisbon data was
+built locally with `npm run build:lisbon` under `public/lisbon` (gitignored, not committed; 2,116
+chunks, `public/lisbon` 380.4 MiB, 578 map-water areas; OSM from Overpass with retries or the
+canonical Geofabrik Portugal extract normalised into the same cache format, DEM from Copernicus S3).
 
 All fps figures below are **software-rendering numbers at 1280×720**. They are not comparable to the
 M5 2020-laptop-GPU 1080p 60 fps target. During this session host throughput drifted by up to ~15%
@@ -14,7 +15,7 @@ host and scenario.
 The engine-cut comparison was measured on branch base `8b77b29`. After rebasing onto `main`
 `9ab355f`, the branch also includes #22 (Lavra funicular, adding `lavra.glb`, 812 KB transfer) and
 #24 (software render-perf), so the recorded baseline was refreshed on the rebased branch. Rebased
-fps reflects both changes and is not directly comparable with the pre-rebase engine-cut rows.
+fps reflects both changes and is not directly comparable with the pre-rebase engine-cut rows. #25 (audio polish) merged after #21 and does not change the benchmark numbers.
 
 ## Method
 
@@ -182,6 +183,76 @@ comparable to the 4-vCPU fixed-view numbers above.
   from 16.60 to 35.17 fps, and main's #22 Lavra model raises initial transfer from 5.29 to 6.11 MB.
   The 4-vCPU baseline was refreshed on the rebased branch (`e1f5447`) for the final profile above.
 
+## Merged wave after LISB-27 (#22–#32)
+
+- **#22 LISB-30 (transit/Lavra)** — no budget run reported. Adds `lavra.glb` (812,168 bytes), which
+  raises initial transfer from 5.29 MB to 6.11 MB; the absolute transfer cap and scaffold budget
+  were raised 6.00→6.25 MB in #21 (the 6.5 MB bloat test still passes). 28E rebuilt from mapped
+  route relations (69 stops, 14,404.8 m loop), Elevador do Lavra 176.4 m / 23% grade. Verified 145
+  test files / 1058 tests, e2e 29 passed (18.7 min), smokes 392 / 144 / 199.
+- **#23 LISB-33 (tests coverage)** — no production code; 13 `*-coverage.test.ts` files (+88 tests),
+  `settings.spec.ts`, `lisbon-flows.spec.ts`, diagnostic-based waits. Verified 157 files / 1136
+  tests (branch base), e2e 36/36 (19.5 min), smokes 427 / 145 / 200.
+- **#24 LISB-26 (software render-perf)** — legacy `--drive` Rua Augusta route, 4-vCPU SwiftShader,
+  3 runs each: baseline `main` `8b77b29` median **9.727 fps** (9.476 / 9.727 / 12.542; pathM 92.7;
+  55 draws; 139,493 tris; 104 MB heap) → final median **33.68 fps** (32.145 / 33.680 / 34.263;
+  pathM 91.1; 60 draws; 139,320 tris; 87.5 MB heap, range 82.4–110.6 MB). Verified 145 files / 1053
+  tests (branch base), e2e 28 passed (8.3 min), smokes 1786 / 1092 / 1211. Pass table:
+
+| State                                                                | Route fps (3 runs)         | Median     | pathM     | Draws  | Triangles    | JS heap     |
+| -------------------------------------------------------------------- | -------------------------- | ---------- | --------- | ------ | ------------ | ----------- |
+| Baseline `main` `8b77b29`                                            | 9.476, 9.727, 12.542       | 9.727      | 92.7      | 55     | 139,493      | 104 MB      |
+| Pass 1 (Lambert conversion, sky last, vertex blend, linear)          | 13.437, 15.894, 13.974     | 13.96      | 91.9      | 55–58  | 137.6–142.0k | 98–111 MB   |
+| Pass 2 (cheap lighting/sRGB/fog chunks)                              | 18.998, 16.065, 18.687     | 18.69      | 91.9      | 55–60  | 139.0–140.8k | 92–111 MB   |
+| Half-res 0.5                                                         | 23.879, 28.625, 26.988     | 26.99      | 91.2–93.9 | 55–60  | 139.3–143.4k | 82–104 MB   |
+| Adaptive 0.45/min 0.38 before crowd + flat roads                     | 26.064, 29.591, 27.384     | 27.38      | 91.1–91.7 | 58–60  | 137.9–139.3k | 69–98 MB    |
+| **Final (crowd Basic + polynomial gait, flat roads, front-to-back)** | **32.145, 33.680, 34.263** | **33.680** | **91.1**  | **60** | **139,320**  | **87.5 MB** |
+
+Route fps is volatile on SwiftShader: identical builds ranged 13–31 fps in short fixed-camera
+windows, and a near-final build measured 34.174 / 36.731 / 37.007 (median 36.73) in an earlier
+batch. The adaptive software backing resolution settled at 486×273 (Rua Augusta), 531×298 (Bica)
+and 640×360 (Belém), with the HUD at full resolution. #21's rebased fixed-view 35.17 fps includes
+#24's render changes; #24's 33.68 fps was measured on the legacy drive harness before #21's
+fixed-camera default.
+
+- **#25 LISB-31 (audio polish)** — no budget run reported; audio-only changes. Verified 160 test
+  files / 1176 tests, e2e 37 passed / 1 failed (38 tests, 17.7 min; pre-existing 28E cab-alight
+  failure), smokes 1073 / 448 / 539, `node scripts/verify-audio.mjs` exit 0.
+- **#26 LISB-37 (photo mode)** — no budget run reported; UI-only feature that freezes simulation
+  while active. Verified 160 test files / 1163 tests, e2e 39 passed / 1 failed (40 tests, 16.3 min;
+  pre-existing 28E cab-alight failure), smokes 1411 / 633 / 545.
+- **#27 LISB-32 (UX/i18n/a11y)** — no budget run reported; UI/CSS/i18n changes only. Verified 160
+- **#28 LISB-28 (gameplay robustness)** — no budget run reported; gameplay/state-machine changes
+  only. Verified 161 test files / 1194 tests, e2e 39 passed / 1 failed (23.5 min; pre-existing 28E
+  cab-alight failure), smokes 1457 / 759 / 902; 5-minute mixed-play soak 362 iterations /
+  14,444 frames, min delta 9 ms, heap 272.8→272.8 MB.
+- **#29 LISB-36 (seam bug hunt)** — no budget run reported; vehicle/traffic AI/animation/transit
+  correctness fixes. Verified 165 test files / 1246 tests, smokes 1516 / 771 / 921, e2e 47 passed /
+  1 failed of 48 (`soak.spec.ts:247` Tab-after-map on clean `08fd72d`); fixed the 28E cab e2e spec.
+- **#30 LISB-29 (world fidelity)** — no budget run reported (route perf pending); 49 files.
+  World/landmark fixes shift software-default per-spot counts slightly: praca 368→370 calls /
+  185,357→187,772 tris, arcade 341→361 / 182,400→186,407, marques 23→25 / 51,496→55,150, rossio
+  28→32 / 80,916→83,717, castelo 21→23 / 71,046→78,583, jeronimos 22→23 / 52,479→71,309, ships
+  243→261 / 55,317→58,687; `models=on` bridge-north 138 calls / 307,311 tris. Verified 168 test
+  files / 1249 tests, smokes 1005 / 410 / 448, e2e 46 passed / 2 failed of 48 on its branch
+  (28E fixed on main by #29; `soak.spec.ts:183` being fixed by LISB-40).
+- **#31 LISB-40 (UI leftovers)** — no budget run reported; touch/focus UI fixes. Verified 163 test
+  files / 1216 passed + 1 skipped (1217), smoke 817 frames, e2e 29 passed / 23 skipped (52 tests,
+  city-gated skips, no local city build on that machine).
+- **#32 LISB-40 (character-wheel focus)** — no budget run reported; UI focus fix. Verified 163 test
+  files / 1216 passed + 1 skipped (1217), smoke 868 frames, targeted e2e 7 passed / 1 skipped.
+  The recorded 4-vCPU baseline is unchanged by #26–#32 (UI/world/audio changes only).
+  test files / 1158 tests (branch base), e2e 41 passed / 1 failed (42 tests, 16.1 min; pre-existing
+  28E cab-alight failure), smokes 1303 / 624 / 657. The recorded 4-vCPU baseline is unchanged.
+
+### Goal status
+
+`lisboa-optimised` (30 fps software route average on the 4-vCPU host, guard 0 failing e2e specs) was
+**reached and closed on 2026-12-23 13:54** with #24 at **33.68 fps** on the legacy drive route
+(3.46× the host-local 9.727 fps baseline, 2.65× the Captain's 12.7 fps baseline). On the current
+fixed-camera `praca-fixed-v1` benchmark the rebased 4-vCPU median is **35.17 fps** (36.14 / 35.17 /
+30.70), with 57 draws and 140,400–141,858 triangles.
+
 ## Regression check
 
 `tools/perf/check.mjs` compares a budget report against `tools/perf/baseline.json` and exits
@@ -198,13 +269,25 @@ route average must stay at or above 5 fps; draw calls and triangles may grow at 
 start at most 50% (+500 ms); transfer at most 5% (+50 KB) and never above the 6.25 MB floor; map unpack
 at most 50% (+500 ms). Unavailable metrics are reported as SKIP. `--update` rewrites the profile's
 baseline metrics and scenario ID after an intentional improvement or deliberate host refresh.
-`check.mjs` refuses to compare a report whose `route.name` differs from the recorded `scenario`.
+`check.mjs` refuses to compare a report whose `route.name` differs from the recorded `scenario`. #21's branch passed 10/10 Lisbon and 9 pass + 1 skip fixture against the refreshed 4-vCPU
+baseline. Before #21 merged, LISB-39 ran the check on `9ab355f` against the stale 2-vCPU profile
+and got 8 passed / 2 failed Lisbon (long-task count 320 vs limit 267; transfer 5.83 MB vs the old
+5.72 MB cap) and 7 passed / 2 failed / 1 skipped fixture (draws 68 vs 54; triangles 5,161 vs 4,957);
+#21's refreshed 4-vCPU baseline and 6.25 MB cap replace that profile.
 
 ## Open items and caveats
 
-- **Hardware GPU 1080p 60 fps (M5)** remains unmeasured: this host has no GPU and SwiftShader is a
-  CPU rasterizer. On the rebased branch (with main's #24 render-perf) the fixed Praça median is
-  35.17 fps; the pre-rebase engine-only median was 16.60 and the legacy straight drive 10.13.
+- **Hardware GPU**: the cloud hosts have no GPU and SwiftShader is a CPU rasterizer. LISB-34 (no
+  committed code) measured a MacBook Air M4 with Metal at Cinematic: 60.00–60.10 fps at native
+  1080p and 720p (DPR 1) across 9 spots day and night (36/36 combinations, mean 16.67 ms, p95
+  16.7–16.8 ms, 0 frames >20 ms, 0 errors), and 60.0 fps on the 20 s moving budget route at
+  1280×720 (60.01 avg / min 59, 103.3 m, 248 draws, 2.68 M tris, 307 MB heap, map unpack 492 ms,
+  cold start 1,358 ms, transfer 56.12 MB). Retina 1.5× (2880×1620) measured 36.26–47.24 fps at
+  Bica/Monsanto/Alfama/Belém; 1080p moving runs under unrelated host load measured 54.7 / 56.3 fps.
+  This is an M4 MacBook Air, not an M5 or a 2020 laptop GPU, so the M5 target remains unverified;
+  `budget.mjs` and the e2e config force SwiftShader even on macOS. On the rebased cloud branch
+  (with #24) the fixed Praça median is 35.17 fps; pre-rebase engine-only was 16.60 and legacy drive
+  10.13.
 - **Benchmark scenario changed**: `praca-fixed-v1` is a fixed camera over Praça do Comércio, not the
   20 s Rua Augusta drive; absolute fps is not directly comparable with the pre-LISB-27 rows.
 - **Host drift**: identical runs varied by up to ~15% fps during the session (even with constant 57
@@ -218,9 +301,26 @@ baseline metrics and scenario ID after an intentional improvement or deliberate 
   loading the Lavra model would bring transfer back under 6 MB.
 - **Long tasks**: pre-rebase the count was effectively one entry per software-rendered long frame
   (~15/s); main's #24 render-perf brought the rebased fixed view down to 0–7 entries / 0–568 ms.
+- **Open e2e failure**: `tests/e2e/soak.spec.ts` fails on Tab right after closing the road map
+  (`data-character` stays `rui`; `:247` on #29's final head, `:183` on #30's branch; reproduced on
+  clean `origin/main` `08fd72d`); LISB-40 is fixing it. #29 fixed the 28E cab spec
+  (`lisbon-flows.spec.ts:202` now passes in 1.2 min on #29's final head). Full e2e was not re-run
+  on merged main `01ad853` (skipped per Captain in the docs pass).
+- **Baseline provenance**: the 4-vCPU profiles in `tools/perf/baseline.json` were recorded on
+  `main` `9ab355f` at `e1f5447` (with #22/#24, before #25's audio-only merge and #26–#32's
+  UI/world/audio changes). Re-run `budget.mjs` and `check.mjs --update` after future perf/content
+  changes; #30's world/landmark fixes are the first content changes since the refresh and shifted
+  software-default spot counts slightly (see #30 row above).
+- **Hardware-night visual defect (LISB-34)**: at Rua Augusta 23:00 the small shop-sign panel above
+  a first-floor window renders as a flat white bar under Balanced/Cinematic on Metal (cosmetic).
+  #30 reduced night shop-sign emissive to `.04 + .28 * streetNight` and booted clean on SwiftShader
+  with a spoofed Metal renderer (26 models, 0 errors), but the exact LISB-34 frame was not
+  visually confirmed on real Metal.
 
 ## Unavailable / not run
 
-- Hardware 1080p 60 fps on a 2020 laptop GPU / M5: no hardware GPU on this cloud host.
+- Hardware 1080p 60 fps on a 2020 laptop GPU / M5: still unverified (LISB-34 measured an M4
+  MacBook Air, not the target hardware).
 - In-game `renderer.info` is not used for draw/triangle metrics; the overlay wraps WebGL commands.
 - Earlier 2-vCPU baseline values remain in git history and the #16–#20 rows above only.
+- Budget runs for #26–#32 were not reported by their PRs (UI, audio, gameplay, seam and world changes); #30's route perf was marked pending. No budget run was made in the LISB-38 docs pass; full e2e was not re-run on merged main `01ad853`.
