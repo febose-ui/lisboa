@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Vec3 } from "../../contracts";
-import { createTrafficFixture } from "./fixtures";
+import { createFixtureRoadGraph, createTrafficFixture } from "./fixtures";
 import { createPursuit, type PursuitOptions, type PursuitTarget } from "./pursuit";
 import { createTrafficSystem } from "./system";
 
@@ -36,6 +36,54 @@ describe("police pursuit", () => {
     expect(near).toBeLessThan(9);
     expect(near).toBeGreaterThan(2.5);
     expect(arrest).toBe(1);
+  });
+
+  it("considers a street by its whole alignment, not just its first point", () => {
+    const graph = createFixtureRoadGraph({
+      nodes: [
+        { id: "west", position: at(-100, 10) },
+        { id: "east", position: at(700, 10) },
+        { id: "north", position: at(700, 120) },
+      ],
+      edges: [
+        {
+          id: "main",
+          from: "west",
+          to: "east",
+          points: [at(-100, 10), at(700, 10)],
+          class: "primary",
+          lanes: 2,
+          oneway: "both",
+          speedKph: 50,
+          layer: 0,
+          bridge: false,
+          tunnel: false,
+        },
+        {
+          id: "side",
+          from: "east",
+          to: "north",
+          points: [at(700, 10), at(700, 120)],
+          class: "residential",
+          lanes: 2,
+          oneway: "both",
+          speedKph: 30,
+          layer: 0,
+          bridge: false,
+          tunnel: false,
+        },
+      ],
+      junctions: [],
+      trafficLights: [],
+    });
+    const { vehicles } = createTrafficFixture("grid", { hour: 8 });
+    const pursuit = createPursuit({ graph, vehicles, seed: 5 });
+    const target = still(600, 10);
+    let state = pursuit.update(DT, target, 1);
+    for (let step = 0; step < 30 / DT; step += 1) state = pursuit.update(DT, target, 1);
+    expect(state.units).toHaveLength(1);
+    expect(state.arrest).toBe(1);
+    pursuit.dispose();
   });
 
   it("sends as many cars as asked for and never two on one spot", () => {
@@ -126,6 +174,52 @@ describe("police pursuit", () => {
     expect(pursuit.release(unit!.id)).toBe(true);
     expect(pursuit.owns(unit!.id)).toBe(false);
     expect(vehicles.get(unit!.id)).toBeDefined();
+  });
+
+  it("spawns on a lone street from the target's own edge", () => {
+    const { graph, vehicles } = createTrafficFixture("straight", { hour: 8 });
+    const pursuit = createPursuit({ graph, vehicles, seed: 5 });
+    const target = still(0, -100);
+    let state = pursuit.update(DT, target, 1);
+    for (let step = 0; step < 10 / DT; step += 1) state = pursuit.update(DT, target, 1);
+    expect(state.units).toHaveLength(1);
+    pursuit.dispose();
+  });
+
+  it("does not see or arrest a target far above the street", () => {
+    const { run } = chase({ visible: () => true });
+    const [unit] = run(9, still(0, 0), 1).units;
+    expect(unit).toBeDefined();
+    const elevated: PursuitTarget = {
+      position: { x: 0, y: 40, z: 0 },
+      velocity: { x: 0, z: 0 },
+      onFoot: true,
+    };
+    const state = run(20, elevated, 1);
+    expect(state.units).toHaveLength(1);
+    expect(state.sighted).toBe(false);
+    expect(state.arrest).toBe(0);
+  });
+
+  it("eventually removes a stood-down patrol car even while it stays visible", () => {
+    let watched = false;
+    const { run } = chase({ visible: () => watched });
+    const [unit] = run(6, still(120, 120), 1).units;
+    expect(unit).toBeDefined();
+    watched = true;
+    expect(run(3, undefined, 0).units).toHaveLength(1);
+    expect(run(4, undefined, 0).units).toHaveLength(0);
+  });
+
+  it("stays empty after dispose even when updates continue", () => {
+    const { pursuit, vehicles, run } = chase();
+    const [unit] = run(0.1, still(120, 120), 1).units;
+    expect(unit).toBeDefined();
+    pursuit.dispose();
+    expect(vehicles.get(unit!.id)).toBeUndefined();
+    const later = run(5, still(120, 120), 1);
+    expect(later.units).toHaveLength(0);
+    expect(vehicles.get(unit!.id)).toBeUndefined();
   });
 });
 

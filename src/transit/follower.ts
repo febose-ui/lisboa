@@ -83,8 +83,9 @@ export function createTransitFollower(options: TransitFollowerOptions): TransitF
   const route = options.route;
   const stops = route.stops;
   if (stops.length === 0) throw new Error("Follower needs at least one stop");
-  const capacity = Math.max(1, Math.floor(options.capacity ?? route.capacity));
-  const dwellSeconds = Math.max(0.1, options.dwellSeconds ?? route.dwellSeconds);
+  const capacity = Math.max(1, Math.floor(finite(options.capacity ?? route.capacity, 1)));
+  const routeDwell = finite(route.dwellSeconds, 1);
+  const dwellSeconds = Math.max(0.1, finite(options.dwellSeconds ?? routeDwell, routeDwell));
   const loop = route.loopMode === "loop";
 
   let direction: TransitDirection = loop ? 1 : (options.startDirection ?? 1);
@@ -146,7 +147,12 @@ export function createTransitFollower(options: TransitFollowerOptions): TransitF
         cursor = atStop;
       } else {
         const index = stops.findIndex((stop) => stop.distanceM > from + 1e-4);
-        cursor = index === -1 ? stops.length - 1 : index;
+        if (index === -1) {
+          direction = -1;
+          cursor = stops.length - 1;
+        } else {
+          cursor = index;
+        }
       }
     } else {
       let atStop = -1;
@@ -157,7 +163,14 @@ export function createTransitFollower(options: TransitFollowerOptions): TransitF
         if (Math.abs(stop.distanceM - from) <= 0.5) atStop = candidate;
         if (stop.distanceM < from - 1e-4) index = candidate;
       }
-      cursor = atStop !== -1 ? atStop : index === -1 ? 0 : index;
+      if (atStop !== -1) {
+        cursor = atStop;
+      } else if (index === -1) {
+        direction = 1;
+        cursor = 0;
+      } else {
+        cursor = index;
+      }
     }
     target = targetFor(cursor);
   }
@@ -205,7 +218,8 @@ export function createTransitFollower(options: TransitFollowerOptions): TransitF
     status = "boarding";
     doorOpen = true;
     lastStopId = stop.id;
-    boardingRemainingSeconds = stop.dwellSeconds ?? dwellSeconds;
+    const dwell = stop.dwellSeconds ?? dwellSeconds;
+    boardingRemainingSeconds = Number.isFinite(dwell) ? Math.max(0, dwell) : dwellSeconds;
     requestedStopIds.delete(stop.id);
   }
 
@@ -300,12 +314,12 @@ export function createTransitFollower(options: TransitFollowerOptions): TransitF
       }
       if (remaining <= 0.02) {
         absoluteDistance = target;
-        speedMps = 0;
         if (shouldStopAt(stop)) {
+          speedMps = 0;
           arrive(stop);
-          return;
+        } else {
+          advanceCursor();
         }
-        advanceCursor();
         return;
       }
       const stopping = shouldStopAt(stop);
@@ -321,9 +335,14 @@ export function createTransitFollower(options: TransitFollowerOptions): TransitF
       const travel = speedMps * dt;
       if (travel >= remaining) {
         absoluteDistance = target;
-        speedMps = 0;
-        if (stopping) arrive(stop);
-        else advanceCursor();
+        if (stopping) {
+          speedMps = 0;
+          arrive(stop);
+        } else {
+          const before = direction;
+          advanceCursor();
+          if (direction !== before) speedMps = 0;
+        }
         return;
       }
       absoluteDistance += travel * direction;
@@ -331,6 +350,8 @@ export function createTransitFollower(options: TransitFollowerOptions): TransitF
     },
     board(actorId) {
       if (!doorOpen || status !== "boarding") return false;
+      const stop = stops.find((candidate) => candidate.id === lastStopId);
+      if (!stop || !stop.boardable) return false;
       if (passengers.has(actorId)) return false;
       if (passengers.size >= capacity) return false;
       passengers.add(actorId);
@@ -381,16 +402,25 @@ export function createTransitFollower(options: TransitFollowerOptions): TransitF
       const passengersValid =
         Array.isArray(snapshot.passengers) &&
         snapshot.passengers.every((id) => typeof id === "string");
+      const requestedValid =
+        snapshot.requestedStopIds === undefined ||
+        (Array.isArray(snapshot.requestedStopIds) &&
+          snapshot.requestedStopIds.every((id) => typeof id === "string"));
       if (
         !directionValid ||
         !statusValid ||
         !passengersValid ||
+        !requestedValid ||
         !Number.isFinite(snapshot.distanceM) ||
         !Number.isFinite(snapshot.absoluteDistanceM) ||
         !Number.isFinite(snapshot.speedMps) ||
         !Number.isFinite(snapshot.cursor) ||
         !Number.isFinite(snapshot.lapBase) ||
         !Number.isFinite(snapshot.boardingRemainingSeconds) ||
+        !Number.isFinite(snapshot.lapsCompleted) ||
+        snapshot.lapsCompleted < 0 ||
+        !Number.isFinite(snapshot.tripsCompleted) ||
+        snapshot.tripsCompleted < 0 ||
         snapshot.distanceM < 0 ||
         snapshot.distanceM > route.lengthM ||
         snapshot.absoluteDistanceM < 0 ||

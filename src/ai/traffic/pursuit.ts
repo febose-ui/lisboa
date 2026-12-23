@@ -67,6 +67,10 @@ const OPEN_SPAWN_M = 140;
 const OPEN_SPAWN_SECONDS = 7;
 const LOST_M = 380;
 const SIGHT_M = 80;
+/** A target this far above or below the street is not in view or reach. */
+const SIGHT_VERTICAL_M = 3.5;
+/** A stood-down patrol car leaves after this long even if still in view. */
+const STANDDOWN_SECONDS = 6;
 /** Within this distance and in plain view a unit leaves the streets and drives at the target. */
 const DIRECT_M = 32;
 /** The same for a target on foot, who may be out in the middle of a square. */
@@ -92,6 +96,8 @@ interface Unit {
   reverseSeconds: number;
   /** Time without getting anywhere; past the limit the unit is replaced. */
   idleSeconds: number;
+  /** Time spent stood down after the chase ended. */
+  standDownSeconds: number;
 }
 
 interface Field {
@@ -154,8 +160,8 @@ function nearestEdge(edges: readonly RoadEdge[], at: Vec2) {
 function measure(graph: RoadGraph, target: Vec2): Field | undefined {
   const edges: RoadEdge[] = [];
   for (const edge of graph.edges.values()) {
-    const first = edge.points[0];
-    if (!first || !isDrivableRoad(edge.class) || distance(first, target) > FIELD_M) continue;
+    if (!edge.points.length || !isDrivableRoad(edge.class)) continue;
+    if (project(edge.points, target).away > FIELD_M) continue;
     edges.push(edge);
   }
   const goal = nearestEdge(edges, target);
@@ -299,8 +305,10 @@ export function createPursuit(options: PursuitOptions): PursuitSystem {
   let waited = 0;
   let arrest = 0;
   let sighted = false;
+  let disposed = false;
 
   const sees = (from: Vec3, to: Vec3) =>
+    Math.abs(from.y - to.y) <= SIGHT_VERTICAL_M &&
     distance(from, to) < SIGHT_M &&
     (options.clearLine?.({ ...from, y: from.y + 1.3 }, { ...to, y: to.y + 1.1 }) ?? true);
 
@@ -315,10 +323,14 @@ export function createPursuit(options: PursuitOptions): PursuitSystem {
     const spots: { position: Vec3; heading: number }[] = [];
     for (const [id, { via }] of field.nodes) {
       const node = graph.nodes.get(id);
-      if (!node || !via) continue;
+      if (!node) continue;
+      const street =
+        via ??
+        (field.goal.edge.from === id || field.goal.edge.to === id ? field.goal.edge : undefined);
+      if (!street) continue;
       const away = distance(node.position, target.position);
       if (away < SPAWN_NEAR_M || away > SPAWN_FAR_M) continue;
-      const ordered = via.from === id ? via.points : [...via.points].reverse();
+      const ordered = street.from === id ? street.points : [...street.points].reverse();
       const on = pointAlong(ordered, 5);
       const ahead = pointAlong(ordered, 9);
       if (distance(on, ahead) < 1) continue;
@@ -352,6 +364,7 @@ export function createPursuit(options: PursuitOptions): PursuitSystem {
         stuckSeconds: 0,
         reverseSeconds: 0,
         idleSeconds: 0,
+        standDownSeconds: 0,
       });
       return true;
     }
@@ -544,7 +557,7 @@ export function createPursuit(options: PursuitOptions): PursuitSystem {
     },
     owns: (id) => units.has(id),
     update(deltaSeconds, target, wanted, obstacles = []) {
-      if (!(deltaSeconds > 0)) return snapshot();
+      if (disposed || !(deltaSeconds > 0)) return snapshot();
       stateCache = undefined;
       const delta = Math.min(deltaSeconds, 0.25);
       if (!target || wanted <= 0) {
@@ -553,7 +566,9 @@ export function createPursuit(options: PursuitOptions): PursuitSystem {
         arrest = 0;
         spawnSeconds = SPAWN_SECONDS;
         waited = 0;
-        for (const { id, vehicle } of [...units.values()]) {
+        for (const unit of [...units.values()]) {
+          const { id, vehicle } = unit;
+          unit.standDownSeconds += delta;
           vehicle.setInputs({
             throttle: 0,
             steering: 0,
@@ -562,7 +577,11 @@ export function createPursuit(options: PursuitOptions): PursuitSystem {
             horn: false,
           });
           vehicle.step(delta);
-          if (!options.visible?.(vehicle.state.position)) remove(id);
+          if (
+            unit.standDownSeconds >= STANDDOWN_SECONDS ||
+            !options.visible?.(vehicle.state.position)
+          )
+            remove(id);
         }
         return snapshot();
       }
@@ -586,7 +605,10 @@ export function createPursuit(options: PursuitOptions): PursuitSystem {
           waited = 0;
         }
       }
-      for (const unit of units.values()) drive(unit, delta, target, wanted, obstacles);
+      for (const unit of units.values()) {
+        unit.standDownSeconds = 0;
+        drive(unit, delta, target, wanted, obstacles);
+      }
 
       sighted = [...units.values()].some((unit) => unit.sees);
       const pace = Math.hypot(target.velocity.x, target.velocity.z);
@@ -596,6 +618,7 @@ export function createPursuit(options: PursuitOptions): PursuitSystem {
           ({ sees: inView, vehicle }) =>
             inView &&
             Math.abs(vehicle.state.speedMps) < 3 &&
+            Math.abs(vehicle.state.position.y - target.position.y) <= SIGHT_VERTICAL_M &&
             distance(vehicle.state.position, target.position) < ARREST_M,
         );
       arrest = clamp(arrest + (held ? delta / ARREST_SECONDS : -delta / 1.5), 0, 1);
@@ -607,6 +630,7 @@ export function createPursuit(options: PursuitOptions): PursuitSystem {
       return true;
     },
     dispose() {
+      disposed = true;
       for (const id of [...units.keys()]) remove(id);
     },
   };

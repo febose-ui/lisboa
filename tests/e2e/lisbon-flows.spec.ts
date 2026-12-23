@@ -268,11 +268,28 @@ test.describe("real Lisbon flows", () => {
     await page.keyboard.down("KeyS");
     try {
       await expect
-        .poll(async () => (await qaTransit(page))?.ride?.canAlight ?? false, { timeout: 90_000 })
+        .poll(
+          async () => {
+            const transit = await qaTransit(page);
+            const ride = transit?.ride;
+            if (!ride) return false;
+            return transit.trams.some(
+              (tram) => Math.hypot(tram.x - ride.x, tram.z - ride.z) < 2 && tram.speed < 0.1,
+            );
+          },
+          { timeout: 90_000 },
+        )
         .toBe(true);
     } finally {
       await page.keyboard.up("KeyS");
     }
+    await page.keyboard.press("KeyG");
+    await expect(page.locator("#controls")).not.toContainText("Driving the Tram 28E", {
+      timeout: 20_000,
+    });
+    await expect
+      .poll(async () => (await qaTransit(page))?.ride?.canAlight ?? false, { timeout: 120_000 })
+      .toBe(true);
     await page.keyboard.press("KeyF");
     await expect(game).toHaveAttribute("data-mode", "on-foot", { timeout: 30_000 });
     expect(errors, errors.join("\n")).toEqual([]);

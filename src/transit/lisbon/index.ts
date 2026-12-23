@@ -650,9 +650,10 @@ export function createLisbonTransit(
       for (const line of linesList) {
         for (const vehicle of line.vehicles) {
           const { car } = vehicle;
-          // Doors are open only while a car stands at one of its stations:
-          // nobody boards a car held up mid-hill or between stops.
-          if (!car.doorOpen || car.speed > 0.3) continue;
+          // Doors are open only while a car stands at a platform: nobody
+          // boards a car held up mid-hill, between stops or at an open-water
+          // ferry stop with no quay to step onto.
+          if (!canStepOff(line, car)) continue;
           const dx = p.x - car.x;
           const dz = p.z - car.z;
           const reach =

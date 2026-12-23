@@ -79,4 +79,10 @@ describe("gait", () => {
     expect(dutyFactor(1.35)).toBeGreaterThan(0.5);
     expect(dutyFactor(6.2)).toBeLessThan(0.5);
   });
+
+  it("advances at the same speed limit the pose clamps to", () => {
+    expect(advancePhase(0.1, 12, 0.5)).toBeCloseTo(advancePhase(0.1, 8, 0.5), 12);
+    expect(cycleLength(12)).toBeCloseTo(cycleLength(8), 12);
+    expect(advancePhase(0.1, -4, 0.5)).toBeCloseTo(0.1, 12);
+  });
 });

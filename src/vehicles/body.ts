@@ -118,9 +118,17 @@ function frame(spec: VehicleSpec) {
   const wheel = spec.wheels[0]!;
   const wheelY = wheel.y - spec.suspension.restLength;
   const groundY = wheelY - wheel.radius;
-  const front = Math.min(...spec.wheels.map((w) => w.z));
-  const rear = Math.max(...spec.wheels.map((w) => w.z));
-  const arches = [front, rear].map((z) => ({ z, y: wheelY, radius: wheel.radius + 0.05 }));
+  const seen = new Set<number>();
+  const arches: Arch[] = [];
+  for (const wheel of spec.wheels) {
+    if (seen.has(wheel.z)) continue;
+    seen.add(wheel.z);
+    arches.push({
+      z: wheel.z,
+      y: wheel.y - spec.suspension.restLength,
+      radius: wheel.radius + 0.05,
+    });
+  }
   return { wheelY, groundY, arches, radius: wheel.radius };
 }
 

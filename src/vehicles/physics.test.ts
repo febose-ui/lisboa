@@ -473,6 +473,25 @@ describe("original vehicle visuals", () => {
 });
 
 describe("hatchback drive fixture", () => {
+  it("records a pure vertical drop as an impact without a horizontal dent", () => {
+    const { system } = build();
+    const car = spawnCar(system, "drop");
+    const probe = car as unknown as {
+      previousVelocity: { x: number; y: number; z: number };
+      hasPreviousVelocity: boolean;
+      detectImpact(
+        velocity: { x: number; y: number; z: number },
+        rotation: typeof car.pose.rotation,
+        dt: number,
+      ): void;
+    };
+    probe.previousVelocity = { x: 0, y: -12, z: 0 };
+    probe.hasPreviousVelocity = true;
+    probe.detectImpact({ x: 0, y: 0, z: 0 }, car.pose.rotation, TEST_STEP);
+    expect(car.impactCount).toBe(1);
+    expect(car.dents).toHaveLength(0);
+  });
+
   it("settles on its suspension without sinking or drifting", () => {
     const car = rig().vehicle;
     stepRig(rigs[0]!, 90);
