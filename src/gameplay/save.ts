@@ -224,7 +224,7 @@ export function parseCharactersSave(value: unknown): CharactersParseResult {
     }
     const id = entry.id;
     if (!isCharacterId(id)) {
-      warnings.push(`${path}.id unknown character ignored`);
+      errors.push(`${path}.id expected one of ${CHARACTER_IDS.join(", ")}`);
       return;
     }
     if (seen.has(id)) {

@@ -124,8 +124,8 @@ export function createRiverRescue(isWater: Shoreline["isWater"]) {
       }
       wet += seconds;
       if (wet < WADE_SECONDS) return undefined;
-      // The most recent dry ground is the bank the actor slipped from.
-      const back = marks.at(-1);
+      // The oldest mark in the window is the furthest from the water's edge.
+      const [back] = marks;
       wet = 0;
       if (!back) return undefined;
       marks = [back];

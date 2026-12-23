@@ -28,6 +28,12 @@ import { pursuitSirenLevel } from "./audio/siren";
 import { createStubScene } from "./stubs/scene";
 import { createChunkStreamer } from "./stubs/world";
 import { setSoftwareQuality } from "./world/streaming/quality";
+import {
+  getPreferences,
+  hoursForTimeOption,
+  setPreferences,
+  timeOptionFor,
+} from "./ui/preferences";
 import "./style.css";
 
 /** Metres right of and in front of the Bica start, clear of the waiting car. */
@@ -75,6 +81,10 @@ async function boot() {
 
   const events = createEventBus();
   const clock = createGameClock(events);
+  // Time and weather chosen last session carry over into the scene on boot.
+  const bootPreferences = getPreferences();
+  clock.setTimeOfDay(bootPreferences.timeOfDay);
+  clock.setWeather({ kind: bootPreferences.weather, cloudCover: 0, precipitation: 0, fog: 0 });
   const search = new URLSearchParams(location.search);
   const worldMode = search.get("world");
   // Start directly in Lisbon when a local tile build exists. An explicit
@@ -748,7 +758,10 @@ async function boot() {
     renderer.setSize(game.clientWidth, game.clientHeight, false);
     post?.setSize(game.clientWidth, game.clientHeight);
     // Resizing clears the canvas, and nothing else draws while the game is paused.
-    if (frames > 0 && (inputSource?.paused || characterPaused || roadMap?.keyboardOwned)) {
+    if (
+      frames > 0 &&
+      (gamePaused || inputSource?.paused || characterPaused || roadMap?.keyboardOwned)
+    ) {
       if (post)
         post.render(world?.environment?.state.night ?? 0, world?.environment?.state.wetness ?? 0);
       else renderer.render(scene, camera);
@@ -776,16 +789,25 @@ async function boot() {
   const timeMode = document.querySelector<HTMLSelectElement>("#time-mode");
   if (real && timeMode) {
     timeMode.hidden = false;
-    timeMode.addEventListener("change", () => clock.setTimeOfDay(Number(timeMode.value)));
+    timeMode.value = String(hoursForTimeOption(timeOptionFor(bootPreferences.timeOfDay)));
+    timeMode.addEventListener("change", () => {
+      const hours = Number(timeMode.value);
+      if (!Number.isFinite(hours)) return;
+      clock.setTimeOfDay(hours);
+      setPreferences({ timeOfDay: hours });
+    });
   }
   const weatherMode = document.querySelector<HTMLSelectElement>("#weather-mode");
   if (real && weatherMode) {
     weatherMode.hidden = false;
+    weatherMode.value = bootPreferences.weather;
     weatherMode.addEventListener("change", () => {
       const kind = (["clear", "cloudy", "rain", "fog"] as const).find(
         (option) => option === weatherMode.value,
       );
-      if (kind) clock.setWeather({ kind, cloudCover: 0, precipitation: 0, fog: 0 });
+      if (!kind) return;
+      clock.setWeather({ kind, cloudCover: 0, precipitation: 0, fog: 0 });
+      setPreferences({ weather: kind });
     });
   }
   if (real && landmarks) {
@@ -1435,7 +1457,7 @@ async function boot() {
   window.addEventListener("keyup", (event) => {
     keys.delete(event.code);
     // Keep the QA position fresh for checks that sample right after releasing a key.
-    const p = player.state.position;
+    const p = actorPosition();
     game!.dataset.position = `${p.x.toFixed(2)},${p.z.toFixed(2)}`;
   });
   window.addEventListener("blur", () => keys.clear());

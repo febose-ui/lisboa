@@ -4,7 +4,7 @@ import { createRiverRescue } from "./shoreline";
 const isWater = (point: { readonly z: number }) => point.z >= 10;
 
 describe("river rescue", () => {
-  it("returns the most recent dry ground before the water", () => {
+  it("returns the earliest dry ground of the window so the rescue lands off the edge", () => {
     const rescue = createRiverRescue(isWater);
     const a = { x: 0, y: 0, z: 0 };
     const b = { x: 5, y: 0, z: 5 };
@@ -12,7 +12,7 @@ describe("river rescue", () => {
     rescue.update(1, b, 0.4);
     const wet = { x: 5, y: 0, z: 20 };
     expect(rescue.update(1, wet, 0)).toBeUndefined();
-    expect(rescue.update(1, wet, 0)).toEqual({ position: { ...b }, heading: 0.4 });
+    expect(rescue.update(1, wet, 0)).toEqual({ position: { ...a }, heading: 0.2 });
   });
 
   it("ignores airborne positions over the river, so a jump cannot refill the marks", () => {
