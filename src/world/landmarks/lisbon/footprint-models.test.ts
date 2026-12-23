@@ -144,6 +144,36 @@ describe("footprint landmarks", () => {
     built.dispose();
   });
 
+  it("stands the sculpted Jerónimos bell tower proud of the south front", () => {
+    const materials = createKitMaterials();
+    const names = ["jeronimos-bay", "jeronimos-church", "jeronimos-portal", "jeronimos-tower"];
+    const parts = Object.fromEntries(
+      names.flatMap((name) =>
+        [name, `${name}-far`].map((part) => {
+          const group = new THREE.Group();
+          group.add(
+            new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial()),
+          );
+          return [part, group];
+        }),
+      ),
+    );
+    const built = buildJeronimos(
+      [square(-6010, 1080, 20, { building: "church" }, "relation/11318402")],
+      flat(8),
+      materials,
+      sculptSource(parts, materials),
+    );
+    const tower = built.group.children.find(
+      (child): child is THREE.LOD =>
+        child instanceof THREE.LOD && child.levels[0]?.object.name === "jeronimos-tower",
+    );
+    expect(tower).toBeDefined();
+    expect(tower!.position.z).toBeGreaterThan(1080 + 20);
+    expect(tower!.position.x).toBeCloseTo(-6010 - 20 + 4, 1);
+    built.dispose();
+  });
+
   it("finds only plaza-facing facades of the yellow wings", () => {
     const wing = square(PRACA_CENTRE.x - 90, PRACA_CENTRE.z, 20, { "building:colour": "#DBBE39" });
     const other = square(PRACA_CENTRE.x + 90, PRACA_CENTRE.z, 20, { "building:colour": "#a8edec" });

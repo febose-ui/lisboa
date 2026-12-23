@@ -10,7 +10,7 @@ import type {
 } from "../../../contracts";
 import { buildBridge, isBridgeEdge } from "./bridge";
 import { buildConstructionSite, isConstructionArea, siteCentre } from "./construction";
-import { buildShip, isShipArea, shipCentre, shipName } from "./ships";
+import { buildShip, isShipArea, shipCentre, shipName, shipRequires } from "./ships";
 import {
   CASTLE_CENTRE,
   JERONIMOS_CENTRE,
@@ -27,6 +27,7 @@ import { createKitMaterials, sectionMesh } from "./kit";
 import { softwareQuality } from "../../streaming/quality";
 import { buildMiradouro } from "./miradouros";
 import lines from "../../../transit/lisbon/lines.json";
+import { keepGraded } from "../../terrain/roadworks";
 import {
   CRISTO_REI,
   MONUMENT_IDS,
@@ -106,7 +107,7 @@ export function prepareLandmarkChunk(chunk: WorldChunk): WorldChunk {
   });
   if (roads.length === chunk.roads.length && buildings.length === chunk.buildings.length)
     return chunk;
-  return { ...chunk, roads, buildings };
+  return keepGraded(chunk, { ...chunk, roads, buildings });
 }
 
 interface Built {
@@ -196,7 +197,9 @@ export function createLisbonLandmarkSet(
       label: "Castelo de São Jorge",
       distance: pointDistance(CASTLE_CENTRE),
       buildRadius: 1500,
-      requires: around(CASTLE_CENTRE, 120),
+      // The mapped walls and towers occupy these three tiles. Requiring an
+      // empty fourth tile hides the castle when that tile is outside the view ring.
+      requires: ["0,-3", "0,-4", "1,-3"],
       build: () => {
         const parts = [...captured.castle.values()];
         return parts.length ? buildCastle(parts, terrain, materials, sculpts()) : undefined;
@@ -207,7 +210,8 @@ export function createLisbonLandmarkSet(
       label: "Mosteiro dos Jerónimos",
       distance: pointDistance(JERONIMOS_CENTRE),
       buildRadius: 1500,
-      requires: around({ x: -6100, z: 1080 }, 160),
+      // Both mapped monastery relations lie in these two tiles.
+      requires: [chunkOf({ x: -6100, z: 1080 }), chunkOf({ x: -5950, z: 1080 })],
       build: () => {
         const parts = [...captured.jeronimos.values()];
         return parts.length ? buildJeronimos(parts, terrain, materials, sculpts()) : undefined;
@@ -354,6 +358,7 @@ export function createLisbonLandmarkSet(
         labelRadius: 70,
         distance: pointDistance(centre),
         buildRadius: 1600,
+        requires: shipRequires(parts),
         build: () => buildShip([...entry.parts.values()], materials, sculpts(), terrain),
       });
     }

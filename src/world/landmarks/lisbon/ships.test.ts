@@ -4,7 +4,7 @@ import type { GeoArea, TerrainSampler, WorldChunk } from "../../../contracts";
 import { createKitMaterials } from "./kit";
 import { prepareLandmarkChunk } from "./registry";
 import { sculptSource } from "./sculpts";
-import { buildShip, isShipArea, shipKind, shipPose } from "./ships";
+import { buildShip, isShipArea, shipKind, shipPose, shipRequires } from "./ships";
 
 const sculptParts = (names: readonly string[]) =>
   Object.fromEntries(
@@ -49,6 +49,12 @@ describe("Cacilhas museum ships", () => {
     expect(pose.centre.z).toBeCloseTo(230, 1);
     expect(Math.cos(pose.yaw)).toBeCloseTo(-1, 2);
     expect(Math.sin(pose.yaw)).toBeCloseTo(0, 2);
+  });
+
+  it("waits for the tiles around a ship basin before building it", () => {
+    const tiles = shipRequires([hull(100, 200, 60, 10)]);
+    expect(tiles).toContain("0,0");
+    expect(tiles).toContain("0,1");
   });
 
   it("reads the two mapped museum ships apart and leaves other buildings alone", () => {

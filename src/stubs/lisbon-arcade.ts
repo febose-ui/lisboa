@@ -1,5 +1,6 @@
 import {
   BoxGeometry,
+  BufferAttribute,
   Group,
   InstancedMesh,
   Matrix4,
@@ -33,7 +34,71 @@ export function readArcadeModel(root: Object3D): ArcadeModel {
       slot: material === "pane" || material === "lamp" ? material : ("stone" as const),
     }));
   };
-  return { bay: bake("bay"), end: bake("end") };
+  const bay = bake("bay");
+  const end = bake("end");
+  const pane = bay.get("pane");
+  if (pane) bay.set("pane", { ...pane, geometry: assignPaneRooms(pane.geometry) });
+  return { bay, end };
+}
+
+/**
+ * Gives every pane its own room index. Vertices are welded by position into
+ * panes before the room is chosen, so a fanlight or tall sash cannot straddle
+ * a storey threshold and light only half its triangles.
+ */
+export function assignPaneRooms(source: BufferGeometry): BufferGeometry {
+  const geometry = source.index ? source.toNonIndexed() : source.clone();
+  const position = geometry.getAttribute("position");
+  const triangles = position.count / 3;
+  const parent = Int32Array.from({ length: triangles }, (_, index) => index);
+  const find = (index: number): number => {
+    let root = index;
+    while (parent[root] !== root) root = parent[root]!;
+    while (parent[index] !== root) {
+      const next = parent[index]!;
+      parent[index] = root;
+      index = next;
+    }
+    return root;
+  };
+  const weld = new Map<string, number>();
+  for (let triangle = 0; triangle < triangles; triangle++) {
+    for (let corner = 0; corner < 3; corner++) {
+      const at = triangle * 3 + corner;
+      const key = `${Math.round(position.getX(at) * 1000)},${Math.round(position.getY(at) * 1000)},${Math.round(position.getZ(at) * 1000)}`;
+      const other = weld.get(key);
+      if (other === undefined) weld.set(key, triangle);
+      else {
+        const a = find(triangle);
+        const b = find(other);
+        if (a !== b) parent[a] = b;
+      }
+    }
+  }
+  const panes = new Map<number, { y: number; z: number; count: number }>();
+  for (let triangle = 0; triangle < triangles; triangle++) {
+    const root = find(triangle);
+    const pane = panes.get(root) ?? { y: 0, z: 0, count: 0 };
+    for (let corner = 0; corner < 3; corner++) {
+      const at = triangle * 3 + corner;
+      pane.y += position.getY(at);
+      pane.z += position.getZ(at);
+      pane.count++;
+    }
+    panes.set(root, pane);
+  }
+  const roomOf = new Map<number, number>();
+  for (const [root, { y, z, count }] of panes) {
+    const room = Math.max(0, Math.floor((y / count + 0.01) / 3.3)) + (z / count < -1.6 ? 9 : 0);
+    roomOf.set(root, room);
+  }
+  const rooms = new Float32Array(position.count);
+  for (let triangle = 0; triangle < triangles; triangle++) {
+    const room = roomOf.get(find(triangle))!;
+    rooms[triangle * 3] = rooms[triangle * 3 + 1] = rooms[triangle * 3 + 2] = room;
+  }
+  geometry.setAttribute("arcadeRoom", new BufferAttribute(rooms, 1));
+  return geometry;
 }
 
 /**
@@ -56,11 +121,11 @@ export function buildSculptedRow(
   };
   materials.pane.onBeforeCompile = (shader) => {
     shader.uniforms.windowGlow = windowGlow;
-    shader.vertexShader = `varying vec2 room;\n${shader.vertexShader.replace(
+    shader.vertexShader = `attribute float arcadeRoom;\nvarying vec2 room;\n${shader.vertexShader.replace(
       "#include <begin_vertex>",
       `#include <begin_vertex>
-      // One room per storey and bay; the rear windows light separately.
-      room = vec2(floor(position.y / 3.3) + step(position.z, -1.6) * 9., 0.);
+      // One room per pane and bay; the rear windows light separately.
+      room = vec2(arcadeRoom, 0.);
       #ifdef USE_INSTANCING
       room.y = instanceMatrix[3].x;
       #endif`,

@@ -476,8 +476,8 @@ function dressJeronimos(
     portal.position.set(door.x, Math.min(foot, ground), door.z);
     portal.rotation.y = yaw;
     // The tower stands at the west end of the south front, a little proud of it.
-    const x = west.x + n.z * 4 - n.x * 4.6;
-    const z = west.z - n.x * 4 - n.z * 4.6;
+    const x = west.x + n.z * 4 + n.x * 4.6;
+    const z = west.z - n.x * 4 + n.z * 4.6;
     const tower = sculpts.model("jeronimos-tower", 240);
     tower.position.set(x, ground, z);
     tower.rotation.y = yaw;

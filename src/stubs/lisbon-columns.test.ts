@@ -1,10 +1,12 @@
 import { readFileSync } from "node:fs";
-import { Vector3 } from "three";
+import { Matrix4, Vector3 } from "three";
 import { expect, it } from "vitest";
 import type { TerrainSampler } from "../contracts";
 import {
   COLUMN_DESIGNS,
   COLUMN_MONUMENTS,
+  columnFallbackCollision,
+  columnFallbackKind,
   columnKind,
   columnPlace,
   type ColumnDesign,
@@ -49,4 +51,20 @@ it("stands on the lowest ground under its steps", () => {
 
 it("has nothing to draw until the model has loaded", () => {
   expect(columnKind("rossio", (material) => material)).toBeUndefined();
+});
+
+it.each(designs)("provides a procedural %s with its designed bounds", (design) => {
+  const kind = columnFallbackKind(design, (material) => material);
+  const { tall, half } = COLUMN_DESIGNS[design];
+  const bounds = kind.levels[0]!.parts.map(({ geometry }) => {
+    geometry.computeBoundingBox();
+    return geometry.boundingBox!;
+  });
+  expect(bounds[0]!.max.x).toBeCloseTo(half, 1);
+  expect(Math.max(bounds[0]!.max.y, bounds[1]!.max.y)).toBeCloseTo(tall, 0);
+  const solid = columnFallbackCollision(
+    COLUMN_MONUMENTS.find((item) => item.design === design)!,
+    new Matrix4(),
+  );
+  expect(solid.geometry.getAttribute("position").count).toBeGreaterThan(0);
 });

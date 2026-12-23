@@ -66,12 +66,21 @@ import { cityModels } from "./lisbon-models";
 import {
   COLUMN_MONUMENTS,
   columnCollision,
+  columnFallbackCollision,
+  columnFallbackKind,
   columnKind,
   columnPlace,
   columnsIn,
 } from "./lisbon-columns";
-import { DOM_JOSE_STATUE, domJoseCollision, domJoseKind } from "./lisbon-statue";
+import {
+  DOM_JOSE_STATUE,
+  domJoseCollision,
+  domJoseFallbackCollision,
+  domJoseFallbackKind,
+  domJoseKind,
+} from "./lisbon-statue";
 import { softwareQuality } from "../world/streaming/quality";
+import { applyRoadworksBeforeLandmarks } from "./lisbon-plaza";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { BufferGeometry, Material } from "three";
 
@@ -188,7 +197,7 @@ function paveSquares(chunk: WorldChunk): WorldChunk {
 /** Buildings dropped because a through road runs across them, for QA. */
 export const roadClearance = { removed: [] as string[] };
 
-export function prepareLisbonLandmarkChunk(source: WorldChunk): WorldChunk {
+function prepareChunkBeforeRoadworks(source: WorldChunk): WorldChunk {
   const chunk = paveSquares(raiseDryGround(source));
   const blocking = buildingsAcrossRoads(chunk.buildings, chunk.roads);
   for (const id of blocking)
@@ -219,6 +228,10 @@ export function prepareLisbonLandmarkChunk(source: WorldChunk): WorldChunk {
     buildings,
     terrain: { ...chunk.terrain, heightmap: { ...chunk.terrain.heightmap, samples: heights } },
   };
+}
+
+export function prepareLisbonLandmarkChunk(source: WorldChunk): WorldChunk {
+  return applyRoadworksBeforeLandmarks(prepareChunkBeforeRoadworks(source));
 }
 
 function bakedStone(model: Object3D | undefined) {
@@ -337,7 +350,10 @@ function standing(
 /** Height of a municipal lamp by inventory category: column, wall height, low post. */
 const lampHeight = (kind: number) => (kind === 0 ? 1.1 : kind === 2 ? 0.99 : 0.83);
 
-function tileItems({ streetTrees, woodland, lamps }: ReturnType<typeof tilePlacements>) {
+function tileItems(
+  { streetTrees, woodland, lamps }: ReturnType<typeof tilePlacements>,
+  available: (kind: string) => boolean,
+) {
   // Software mode draws no sculpted trees or furniture, so skip their instances
   // and the invisible collision posts they would leave behind.
   if (softwareQuality()) return { items: [] as FieldItem[], posts: [] as SolidPost[] };
@@ -345,6 +361,7 @@ function tileItems({ streetTrees, woodland, lamps }: ReturnType<typeof tilePlace
   const posts: SolidPost[] = [];
   for (const tree of [...streetTrees, ...woodland]) {
     const { species, x, y, z, heading, scale } = tree;
+    if (!available(species)) continue;
     const light = 0.92 + 0.08 * Math.cos(heading);
     items.push({
       kind: species,
@@ -358,6 +375,7 @@ function tileItems({ streetTrees, woodland, lamps }: ReturnType<typeof tilePlace
     posts.push({ x, y, z, radius: TRUNK_RADIUS[species] * scale, height: 4 * scale });
   }
   for (const lamp of lamps) {
+    if (!available("street-lamp")) continue;
     items.push({
       kind: "street-lamp",
       matrix: standing(lamp, lamp.heading, [1, lampHeight(lamp.kind), 1]),
@@ -524,7 +542,10 @@ export function createLisbonDetails(
   const belemKind = once("belem", () =>
     monumentKind("belem", cityModels.belem, "stone", [60, 230], 34, 10),
   );
-  const statueKind = once("statue", () => domJoseKind(fadeInField));
+  const statueKind = once(
+    "statue",
+    () => domJoseKind(fadeInField) ?? domJoseFallbackKind(fadeInField),
+  );
 
   function furnishPlaza() {
     const layout = pracaFurnitureLayout({ ...PRACA_PLAZA, arch });
@@ -544,6 +565,7 @@ export function createLisbonDetails(
       ["bollard", layout.bollards, 0.4],
       ["kiosk", layout.kiosks, 2.2],
     ] as const) {
+      if (!field.has(kind)) continue;
       for (const { x, z, heading = 0 } of spots) {
         // The square is authored and the streets round it are surveyed: where
         // they disagree, the street wins.
@@ -594,7 +616,7 @@ export function createLisbonDetails(
       if (chunk.id === statueTile) {
         const { x, z } = DOM_JOSE_STATUE.centre;
         statueY = terrain.getHeightAt(x, z) ?? 0;
-        statue = domJoseCollision(statueY);
+        statue = domJoseCollision(statueY) ?? domJoseFallbackCollision(statueY);
         raise(chunk.id, statueKind, standing({ x, y: statueY, z }, 0));
       }
       const praca = chunk.id === archTile ? plazaGalleries(terrain, windowGlow) : undefined;
@@ -607,11 +629,13 @@ export function createLisbonDetails(
         terrain,
         mappedWidths,
       );
-      const { items, posts } = tileItems(placed);
+      const { items, posts } = tileItems(placed, (kind) => field.has(kind));
       field.plant(chunk.id, items);
       lampLight.add(
         chunk.id,
-        placed.lamps.map((lamp) => ({ ...lamp, height: lampHeight(lamp.kind) })),
+        !softwareQuality() && field.has("street-lamp")
+          ? placed.lamps.map((lamp) => ({ ...lamp, height: lampHeight(lamp.kind) }))
+          : [],
       );
       const trees = placed.streetTrees.length + placed.woodland.length;
       treeCount += trees;
@@ -635,9 +659,14 @@ export function createLisbonDetails(
       collision.userData.solids = solids;
       for (const monument of columnsIn(chunk.id)) {
         const place = columnPlace(monument, terrain);
-        const make = once(monument.design, () => columnKind(monument.design, fadeInField));
+        const make = once(
+          monument.design,
+          () =>
+            columnKind(monument.design, fadeInField) ??
+            columnFallbackKind(monument.design, fadeInField),
+        );
         raise(chunk.id, make, place);
-        const solid = columnCollision(monument, place);
+        const solid = columnCollision(monument, place) ?? columnFallbackCollision(monument, place);
         if (solid) collision.add(solid);
       }
       return { landmark: landmark?.group ?? statue, galleries: collision };

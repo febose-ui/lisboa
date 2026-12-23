@@ -91,7 +91,7 @@ describe("prop field", () => {
   });
 
   it("culls behind the camera but leaves nearby items for reflections", () => {
-    const field = plantRow([5]);
+    const field = plantRow([80]);
     field.plant("b", [
       { kind: "tree", matrix: at(0, -50) },
       { kind: "tree", matrix: at(0, 200) },
@@ -113,6 +113,34 @@ describe("prop field", () => {
     field.update({ x: 0, y: 0, z: 0 });
     // In view at 50 m; behind at 30 m in the plainest level; behind at 200 m gone.
     expect(field.counts().tree!.levels).toEqual([0, 1, 1]);
+  });
+
+  it("refreshes the main camera when a turn brings culled props back into view", () => {
+    const field = plantRow([80]);
+    const camera = new PerspectiveCamera(60, 1, 0.1, 1000);
+    const mesh = field.group.children[0] as InstancedMesh;
+    const render = () =>
+      mesh.onBeforeRender(
+        {} as WebGLRenderer,
+        new Scene(),
+        camera as Camera,
+        mesh.geometry,
+        mesh.material as MeshStandardMaterial,
+        undefined as never,
+      );
+    camera.lookAt(80, 0, 0);
+    camera.updateMatrixWorld();
+    render();
+    expect(field.counts().tree!.levels).toEqual([0, 1, 0]);
+    camera.lookAt(-50, 0, 0);
+    camera.updateMatrixWorld();
+    field.update({ x: 0, y: 0, z: 0 });
+    expect(field.counts().tree!.levels).toEqual([0, 0, 0]);
+    camera.lookAt(80, 0, 0);
+    camera.updateMatrixWorld();
+    field.update({ x: 0, y: 0, z: 0 });
+    expect(field.counts().tree!.levels).toEqual([0, 1, 0]);
+    void render;
   });
 
   it("shows shadow stand-ins to the sun only", () => {

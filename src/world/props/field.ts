@@ -235,10 +235,17 @@ export function createPropField() {
   let dirty = true;
   let age = 0;
 
+  let mainCamera: Camera | undefined;
+
   /** The main camera is the one that stands where the last update said the eye is. */
   function noteCamera(camera: Camera) {
+    if (!mainCamera) {
+      const at = camera.matrixWorld.elements;
+      if (Math.hypot(at[12]! - last.x, at[13]! - last.y, at[14]! - last.z) > 0.02) return;
+      mainCamera = camera;
+    } else if (mainCamera !== camera) return;
+    camera.updateMatrixWorld();
     const at = camera.matrixWorld.elements;
-    if (Math.hypot(at[12]! - last.x, at[13]! - last.y, at[14]! - last.z) > 0.02) return;
     eyeView.known = true;
     eyeView.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     facing.set(at[8]!, at[9]!, at[10]!);
@@ -404,12 +411,13 @@ export function createPropField() {
     update(eye: Eye) {
       const y = eye.y ?? 0;
       const moved = !(Math.hypot(eye.x - last.x, y - last.y, eye.z - last.z) < 0.25);
+      Object.assign(last, { x: eye.x, y, z: eye.z });
+      // A frame with no props in view does not run onBeforeRender. Refresh the
+      // main camera here too, so turning back reveals its props immediately.
+      if (mainCamera) noteCamera(mainCamera);
       if (!dirty && !moved && lastFacing.distanceToSquared(facing) < 2e-4 && ++age < 20) {
-        // The camera check needs the exact spot even when nothing is re-dealt.
-        Object.assign(last, { x: eye.x, y, z: eye.z });
         return;
       }
-      Object.assign(last, { x: eye.x, y, z: eye.z });
       lastFacing.copy(facing);
       dirty = false;
       age = 0;

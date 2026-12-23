@@ -193,7 +193,7 @@ function displayGoods(
 }
 
 /** Trades an unmapped shopfront may have. The atlas holds `TRADES`, four to a row. */
-export const SHOP_COUNT = 16;
+export const SHOP_COUNT = trades.length;
 export const SHOP_ROWS = trades.length / 4;
 /** Share of each square that the sign takes, at the top. */
 export const SIGN_SHARE = 0.2;
