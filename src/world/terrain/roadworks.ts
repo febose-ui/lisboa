@@ -25,6 +25,7 @@ export interface Roadworks {
 
 const MAGIC = 0x3157524c;
 const MAGIC_PAETH = 0x3257524c;
+const MAGIC_RANGE = 0x3357524c;
 const graded = new WeakSet<WorldChunk>();
 const gradedDecks = new WeakSet<RoadEdge>();
 
@@ -54,7 +55,7 @@ class Writer {
 class Reader {
   constructor(
     private readonly bytes: Uint8Array,
-    private at: number,
+    public at: number,
   ) {}
   signed(): number {
     let value = 0;
@@ -69,30 +70,243 @@ class Reader {
   }
 }
 
+const RANGE_TOP = 1 << 24;
+const RANGE_BOTTOM = 1 << 16;
+const PROB_TOTAL = 2048;
+const PROB_SHIFT = 5;
+const MODEL_SIZES = { zero: 64, sign: 16, unary: 32, bits: 512 } as const;
+const MODEL_TOTAL = MODEL_SIZES.zero + MODEL_SIZES.sign + MODEL_SIZES.unary + MODEL_SIZES.bits;
+
+class RangeEncoder {
+  low = 0;
+  range = 0xffffffff;
+  readonly bytes: number[] = [];
+  encode(cumulative: number, frequency: number, total: number): void {
+    this.range = Math.floor(this.range / total);
+    this.low = (this.low + cumulative * this.range) >>> 0;
+    this.range *= frequency;
+    while (
+      (this.low ^ ((this.low + this.range) >>> 0)) >>> 0 < RANGE_TOP ||
+      (this.range < RANGE_BOTTOM && ((this.range = -this.low & (RANGE_BOTTOM - 1)), true))
+    ) {
+      this.bytes.push((this.low >>> 24) & 0xff);
+      this.low = (this.low << 8) >>> 0;
+      this.range = (this.range << 8) >>> 0;
+    }
+  }
+  finish(): Uint8Array {
+    for (let index = 0; index < 4; index += 1) {
+      this.bytes.push((this.low >>> 24) & 0xff);
+      this.low = (this.low << 8) >>> 0;
+    }
+    return Uint8Array.from(this.bytes);
+  }
+}
+
+class RangeDecoder {
+  low = 0;
+  range = 0xffffffff;
+  code = 0;
+  constructor(
+    private readonly bytes: Uint8Array,
+    public at: number,
+  ) {
+    for (let index = 0; index < 4; index += 1)
+      this.code = ((this.code << 8) | (this.bytes[this.at++] ?? 0)) >>> 0;
+  }
+  peek(total: number): number {
+    this.range = Math.floor(this.range / total);
+    const value = Math.floor((this.code - this.low) / this.range);
+    return Math.max(0, Math.min(total - 1, value));
+  }
+  decode(cumulative: number, frequency: number): void {
+    this.low = (this.low + cumulative * this.range) >>> 0;
+    this.range *= frequency;
+    while (
+      (this.low ^ ((this.low + this.range) >>> 0)) >>> 0 < RANGE_TOP ||
+      (this.range < RANGE_BOTTOM && ((this.range = -this.low & (RANGE_BOTTOM - 1)), true))
+    ) {
+      this.code = ((this.code << 8) | (this.bytes[this.at++] ?? 0)) >>> 0;
+      this.low = (this.low << 8) >>> 0;
+      this.range = (this.range << 8) >>> 0;
+    }
+  }
+}
+
+class BitModels {
+  readonly zero: Uint16Array;
+  readonly sign: Uint16Array;
+  readonly unary: Uint16Array;
+  readonly bits: Uint16Array;
+  constructor(initial: Uint16Array) {
+    this.zero = initial.slice(0, MODEL_SIZES.zero);
+    this.sign = initial.slice(MODEL_SIZES.zero, MODEL_SIZES.zero + MODEL_SIZES.sign);
+    this.unary = initial.slice(
+      MODEL_SIZES.zero + MODEL_SIZES.sign,
+      MODEL_SIZES.zero + MODEL_SIZES.sign + MODEL_SIZES.unary,
+    );
+    this.bits = initial.slice(MODEL_SIZES.zero + MODEL_SIZES.sign + MODEL_SIZES.unary);
+  }
+  encode(encoder: RangeEncoder, model: Uint16Array, index: number, bit: number): void {
+    const probability = model[index]!;
+    if (bit === 0) {
+      encoder.encode(0, probability, PROB_TOTAL);
+      model[index] = probability + ((PROB_TOTAL - probability) >> PROB_SHIFT);
+    } else {
+      encoder.encode(probability, PROB_TOTAL - probability, PROB_TOTAL);
+      model[index] = probability - (probability >> PROB_SHIFT);
+    }
+  }
+  decode(decoder: RangeDecoder, model: Uint16Array, index: number): number {
+    const probability = model[index]!;
+    const value = decoder.peek(PROB_TOTAL);
+    if (value < probability) {
+      decoder.decode(0, probability);
+      model[index] = probability + ((PROB_TOTAL - probability) >> PROB_SHIFT);
+      return 0;
+    }
+    decoder.decode(probability, PROB_TOTAL - probability);
+    model[index] = probability - (probability >> PROB_SHIFT);
+    return 1;
+  }
+}
+
+function predictMed(values: Int16Array, index: number, size: number): number {
+  const column = index % size;
+  const west = column ? values[index - 1]! : 0;
+  if (index < size) return west;
+  const north = values[index - size]!;
+  if (!column) return north;
+  const northwest = values[index - size - 1]!;
+  if (northwest >= Math.max(west, north)) return Math.min(west, north);
+  if (northwest <= Math.min(west, north)) return Math.max(west, north);
+  return west + north - northwest;
+}
+
+function residualContext(values: Int16Array, index: number, size: number): number {
+  const column = index % size;
+  const west = column ? values[index - 1]! : 0;
+  const north = index >= size ? values[index - size]! : 0;
+  const northwest = column && index >= size ? values[index - size - 1]! : 0;
+  const previous = index ? values[index - 1]! : 0;
+  return (
+    (west === 0 ? 1 : 0) |
+    (north === 0 ? 2 : 0) |
+    (northwest === 0 ? 4 : 0) |
+    (previous === 0 ? 8 : 0) |
+    (Math.abs(west) > 3 ? 16 : 0) |
+    (Math.abs(north) > 3 ? 32 : 0)
+  );
+}
+
+function trainModels(tiles: readonly TileRoadworks[]): Uint16Array {
+  const counts = new Uint32Array(MODEL_TOTAL * 2);
+  const offset = {
+    zero: 0,
+    sign: MODEL_SIZES.zero,
+    unary: MODEL_SIZES.zero + MODEL_SIZES.sign,
+    bits: MODEL_SIZES.zero + MODEL_SIZES.sign + MODEL_SIZES.unary,
+  };
+  for (const { changes } of tiles) {
+    const size = Math.sqrt(changes.length);
+    for (let index = 0; index < changes.length; index += 1) {
+      const residual = changes[index]! - predictMed(changes, index, size);
+      const context = residualContext(changes, index, size);
+      counts[(offset.zero + context) * 2 + (residual === 0 ? 0 : 1)]! += 1;
+      if (residual === 0) continue;
+      counts[(offset.sign + (context & 15)) * 2 + (residual < 0 ? 1 : 0)]! += 1;
+      const magnitude = Math.abs(residual);
+      let bits = 0;
+      while (1 << (bits + 1) <= magnitude) bits += 1;
+      for (let bit = 0; bit < bits; bit += 1) counts[(offset.unary + bit) * 2 + 1]! += 1;
+      counts[(offset.unary + bits) * 2]! += 1;
+      for (let bit = bits - 1; bit >= 0; bit -= 1)
+        counts[(offset.bits + bits * 16 + bit) * 2 + ((magnitude >> bit) & 1)]! += 1;
+    }
+  }
+  const initial = new Uint16Array(MODEL_TOTAL);
+  for (let index = 0; index < MODEL_TOTAL; index += 1) {
+    const zeros = counts[index * 2]!;
+    const ones = counts[index * 2 + 1]!;
+    initial[index] = Math.max(
+      1,
+      Math.min(2047, Math.round((PROB_TOTAL * (zeros + 0.5)) / (zeros + ones + 1))),
+    );
+  }
+  return initial;
+}
+
+function encodeChanges(changes: Int16Array, size: number, initial: Uint16Array): Uint8Array {
+  const encoder = new RangeEncoder();
+  const models = new BitModels(initial);
+  for (let index = 0; index < changes.length; index += 1) {
+    const residual = changes[index]! - predictMed(changes, index, size);
+    const context = residualContext(changes, index, size);
+    if (residual === 0) {
+      models.encode(encoder, models.zero, context, 0);
+      continue;
+    }
+    models.encode(encoder, models.zero, context, 1);
+    models.encode(encoder, models.sign, context & 15, residual < 0 ? 1 : 0);
+    const magnitude = Math.abs(residual);
+    let bits = 0;
+    while (1 << (bits + 1) <= magnitude) bits += 1;
+    for (let bit = 0; bit < bits; bit += 1) models.encode(encoder, models.unary, bit, 1);
+    models.encode(encoder, models.unary, bits, 0);
+    for (let bit = bits - 1; bit >= 0; bit -= 1)
+      models.encode(encoder, models.bits, bits * 16 + bit, (magnitude >> bit) & 1);
+  }
+  return encoder.finish();
+}
+
+function decodeChanges(decoder: RangeDecoder, size: number, initial: Uint16Array): Int16Array {
+  const models = new BitModels(initial);
+  const changes = new Int16Array(size * size);
+  for (let index = 0; index < changes.length; index += 1) {
+    const context = residualContext(changes, index, size);
+    if (models.decode(decoder, models.zero, context) === 0) {
+      changes[index] = predictMed(changes, index, size);
+      continue;
+    }
+    const negative = models.decode(decoder, models.sign, context & 15);
+    let bits = 0;
+    while (models.decode(decoder, models.unary, bits) === 1) bits += 1;
+    let magnitude = 1 << bits;
+    for (let bit = bits - 1; bit >= 0; bit -= 1)
+      magnitude |= models.decode(decoder, models.bits, bits * 16 + bit) << bit;
+    changes[index] = predictMed(changes, index, size) + (negative ? -magnitude : magnitude);
+  }
+  return changes;
+}
+
 export function encodeRoadworks(
   tiles: readonly (TileRoadworks & { readonly id: ChunkId })[],
 ): Uint8Array {
   const used = tiles.filter(({ changes, decks }) => decks.length || changes.some(Boolean));
+  const initial = trainModels(used);
   const bodies = used.map(({ changes, decks }) => {
     const out = new Writer();
     const size = Math.sqrt(changes.length);
     out.signed(size);
-    // Each sample is stored as its difference from the Paeth estimate of its neighbours.
-    changes.forEach((change, index) => out.signed(change - predictPaeth(changes, index, size)));
     out.signed(decks.length);
     for (const { road, from, to } of decks) {
       out.signed(road);
       out.signed(Math.round(from * 100));
       out.signed(Math.round((to - from) * 100));
     }
-    return Uint8Array.from(out.bytes);
+    const encoded = encodeChanges(changes, size, initial);
+    return Uint8Array.from([...out.bytes, ...encoded]);
   });
-  const header = 8 + used.length * 8;
-  const bytes = new Uint8Array(header + bodies.reduce((sum, { length }) => sum + length, 0));
+  const header = 8 + used.length * 8 + MODEL_TOTAL * 2;
+  const bytes = new Uint8Array(header + bodies.reduce((sum, { length }) => sum + length, 0) + 4);
   const view = new DataView(bytes.buffer);
-  view.setUint32(0, MAGIC_PAETH, true);
+  view.setUint32(0, MAGIC_RANGE, true);
   view.setUint32(4, used.length, true);
-  let at = header;
+  let at = 8 + used.length * 8;
+  for (const probability of initial) {
+    view.setUint16(at, probability, true);
+    at += 2;
+  }
   used.forEach(({ id }, index) => {
     const [x, z] = id.split(",").map(Number) as [number, number];
     view.setInt16(8 + index * 8, x, true);
@@ -141,14 +355,39 @@ export async function parseRoadworks(source: Uint8Array): Promise<Roadworks> {
   }
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const magic = bytes.length >= 8 ? view.getUint32(0, true) : 0;
-  if (magic !== MAGIC && magic !== MAGIC_PAETH) throw new Error("Not a LISBOA roadworks file");
-  const predictor = magic === MAGIC_PAETH ? predictPaeth : predict;
+  if (magic !== MAGIC && magic !== MAGIC_PAETH && magic !== MAGIC_RANGE)
+    throw new Error("Not a LISBOA roadworks file");
+  const count = view.getUint32(4, true);
   const offsets = new Map<ChunkId, number>();
-  for (let index = 0; index < view.getUint32(4, true); index += 1)
+  for (let index = 0; index < count; index += 1)
     offsets.set(
       `${view.getInt16(8 + index * 8, true)},${view.getInt16(10 + index * 8, true)}`,
       view.getUint32(12 + index * 8, true),
     );
+  if (magic === MAGIC_RANGE) {
+    const initial = new Uint16Array(MODEL_TOTAL);
+    let at = 8 + count * 8;
+    for (let index = 0; index < MODEL_TOTAL; index += 1) {
+      initial[index] = view.getUint16(at, true);
+      at += 2;
+    }
+    return {
+      tile(id) {
+        const at = offsets.get(id);
+        if (at === undefined) return undefined;
+        const read = new Reader(bytes, at);
+        const size = read.signed();
+        const decks = Array.from({ length: read.signed() }, () => {
+          const road = read.signed();
+          const from = read.signed() / 100;
+          return { road, from, to: from + read.signed() / 100 };
+        });
+        const changes = decodeChanges(new RangeDecoder(bytes, read.at), size, initial);
+        return { changes, decks };
+      },
+    };
+  }
+  const predictor = magic === MAGIC_PAETH ? predictPaeth : predict;
   return {
     tile(id) {
       const at = offsets.get(id);

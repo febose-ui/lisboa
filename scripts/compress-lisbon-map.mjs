@@ -1,8 +1,7 @@
-import { createReadStream, createWriteStream } from "node:fs";
 import { readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { pipeline } from "node:stream/promises";
-import { createGzip } from "node:zlib";
+import { gzipSync } from "node:zlib";
+import { createServer } from "vite";
 
 const graphPath = process.argv[2] ?? "public/lisbon/road-graph.json";
 const normalizedPath = process.argv[3] ?? ".cache/lisbon/normalized-world.json";
@@ -174,16 +173,22 @@ const metadata = {
 const metadataPath = join(dirname(graphPath), "road-metadata.json");
 const stagedGraph = `${graphPath}.gz.${process.pid}.tmp`;
 const stagedMetadata = `${metadataPath}.${process.pid}.tmp`;
+const server = await createServer({
+  configFile: false,
+  logLevel: "error",
+  server: { middlewareMode: true, ws: false },
+  appType: "custom",
+});
 try {
+  const { packRoadGraph, encodePackedRoadGraph } =
+    await server.ssrLoadModule("/src/ui/graph-pack.ts");
+  const packed = encodePackedRoadGraph(packRoadGraph(graph));
   await writeFile(stagedMetadata, `${JSON.stringify(metadata)}\n`);
-  await pipeline(
-    createReadStream(graphPath),
-    createGzip({ level: 6 }),
-    createWriteStream(stagedGraph),
-  );
+  await writeFile(stagedGraph, gzipSync(packed, { level: 9 }));
   await rename(stagedGraph, `${graphPath}.gz`);
   await rename(stagedMetadata, metadataPath);
 } finally {
+  await server.close();
   await Promise.all([rm(stagedGraph, { force: true }), rm(stagedMetadata, { force: true })]);
 }
 console.log(

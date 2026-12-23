@@ -1,5 +1,11 @@
 import { parseRoadGraphData } from "../world/roads/graph";
-import { packRoadGraph, packedBuffers, type PackedRoadGraph } from "./graph-pack";
+import {
+  decodePackedRoadGraph,
+  isPackedRoadGraph,
+  packRoadGraph,
+  packedBuffers,
+  type PackedRoadGraph,
+} from "./graph-pack";
 
 export type GraphReply =
   | { readonly packed: PackedRoadGraph; readonly error?: undefined }
@@ -7,7 +13,6 @@ export type GraphReply =
 
 /** Fetches the compressed graph, or the plain one where that is missing. */
 export async function fetchRoadGraph(url: string): Promise<PackedRoadGraph> {
-  let text: string | undefined;
   if (typeof DecompressionStream !== "undefined") {
     const response = await fetch(`${url}.gz`);
     if (
@@ -17,17 +22,20 @@ export async function fetchRoadGraph(url: string): Promise<PackedRoadGraph> {
     ) {
       // Some static servers, including Vite, label the asset as gzip so the
       // browser has already decoded it. Other hosts serve it as opaque bytes.
-      text = response.headers.get("content-encoding")
-        ? await response.text()
-        : await new Response(response.body.pipeThrough(new DecompressionStream("gzip"))).text();
+      const bytes = response.headers.get("content-encoding")
+        ? new Uint8Array(await response.arrayBuffer())
+        : new Uint8Array(
+            await new Response(
+              response.body.pipeThrough(new DecompressionStream("gzip")),
+            ).arrayBuffer(),
+          );
+      if (isPackedRoadGraph(bytes)) return decodePackedRoadGraph(bytes);
+      return packRoadGraph(parseRoadGraphData(new TextDecoder().decode(bytes)));
     }
   }
-  if (text === undefined) {
-    const response = await fetch(url);
-    if (!response.ok) throw new Error("Road map missing");
-    text = await response.text();
-  }
-  return packRoadGraph(parseRoadGraphData(text));
+  const response = await fetch(url);
+  if (!response.ok) throw new Error("Road map missing");
+  return packRoadGraph(parseRoadGraphData(await response.text()));
 }
 
 // Runs in the worker only; the same module serves browsers without workers.

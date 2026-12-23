@@ -7,8 +7,10 @@
  * Rings are flat [x, z, x, z, …] lists in whole metres; each area is its outer
  * ring followed by its islands. Derived from OpenStreetMap, credited in game.
  */
+import { existsSync } from "node:fs";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { gzipSync } from "node:zlib";
 import prettier from "prettier";
 import { createServer } from "vite";
 
@@ -61,6 +63,9 @@ const server = await createServer({
 });
 try {
   const { decodeWorldChunk } = await server.ssrLoadModule("/src/world/streaming/binary.ts");
+  const { encodeCutBuildings, encodeCutStreets, encodeTileMargins } = await server.ssrLoadModule(
+    "/src/stubs/lisbon-supplements.ts",
+  );
   const { bounds } = JSON.parse(await readFile(join(world, "manifest.json"), "utf8"));
   // The river carries on past the last tile; without this it ends in a wall.
   const beyond = (ring) =>
@@ -99,6 +104,36 @@ try {
   });
   await writeFile(output, text);
   console.log(`${water.length} water areas from ${files.length} tiles`);
+  // The world supplements are fetched on every boot; gzip siblings keep the
+  // initial transfer small on hosts that do not compress static responses.
+  const supplements = [
+    "cut-buildings.json",
+    "cut-streets.json",
+    "tile-margins.json",
+    "street-inventory/index.json",
+  ];
+  let saved = 0;
+  for (const name of supplements) {
+    const path = join(world, name);
+    if (!existsSync(path)) continue;
+    const raw = await readFile(path);
+    const packed = gzipSync(raw, { level: 9 });
+    await writeFile(`${path}.gz`, packed);
+    saved += raw.length - packed.length;
+  }
+  for (const [name, encode] of [
+    ["cut-buildings", encodeCutBuildings],
+    ["cut-streets", encodeCutStreets],
+    ["tile-margins", encodeTileMargins],
+  ]) {
+    const path = join(world, `${name}.json`);
+    if (!existsSync(path)) continue;
+    const raw = await readFile(path);
+    const packed = gzipSync(encode(JSON.parse(raw.toString("utf8"))), { level: 9 });
+    await writeFile(join(world, `${name}.bin.gz`), packed);
+    saved += raw.length - packed.length;
+  }
+  console.log(`Compressed world supplements (${Math.round(saved / 1024)} KiB saved)`);
 } finally {
   await server.close();
 }

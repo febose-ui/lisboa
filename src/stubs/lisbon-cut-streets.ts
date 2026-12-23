@@ -1,5 +1,7 @@
 import type { ChunkId, RoadClass, RoadEdge, TravelDirection } from "../contracts";
 import { markRoadworksDeck } from "../world/terrain";
+import { fetchGzipAsset, fetchJsonAsset } from "./lisbon-json";
+import { decodeCutStreets, type CutStreetsData } from "./lisbon-supplements";
 
 /** One street piece; `form` is 1 for a bridge and 2 for a deck from the roadworks. */
 type Entry = readonly [
@@ -44,15 +46,13 @@ function readEdge(entry: Entry): RoadEdge {
 export async function loadCutStreets(
   base: URL,
 ): Promise<((id: ChunkId) => readonly RoadEdge[]) | undefined> {
-  const response = await fetch(new URL("cut-streets.json", base)).catch(() => undefined);
-  if (!response?.ok || !response.headers.get("content-type")?.includes("application/json"))
-    return undefined;
-  const data = (await response.json()) as {
-    version: number;
-    edges: readonly Entry[];
-    tiles: Record<ChunkId, readonly number[]>;
-  };
-  if (data.version !== 1) return undefined;
+  const binary = await fetchGzipAsset(new URL("cut-streets.bin", base));
+  if (binary) {
+    const lookup = decodeCutStreets(binary);
+    if (lookup) return lookup;
+  }
+  const data = await fetchJsonAsset<CutStreetsData>(new URL("cut-streets.json", base));
+  if (!data || data.version !== 1) return undefined;
   const read = new Map<number, RoadEdge>();
   return (id) =>
     (data.tiles[id] ?? []).flatMap((index) => {
