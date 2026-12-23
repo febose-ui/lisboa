@@ -27,6 +27,7 @@ export const ONBOARDING_TOPICS: readonly OnboardingTopic[] = [
   { id: "map", badge: "M", titleKey: "onboardingMapTitle", bodyKey: "onboardingMapBody" },
   { id: "radio", badge: "FM", titleKey: "onboardingRadioTitle", bodyKey: "onboardingRadioBody" },
   { id: "leash", badge: "G", titleKey: "onboardingLeashTitle", bodyKey: "onboardingLeashBody" },
+  { id: "photo", badge: "F9", titleKey: "onboardingPhotoTitle", bodyKey: "onboardingPhotoBody" },
   { id: "pause", badge: "Esc", titleKey: "onboardingPauseTitle", bodyKey: "onboardingPauseBody" },
 ];
 

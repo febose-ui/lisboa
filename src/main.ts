@@ -1297,11 +1297,70 @@ async function boot() {
   }
   physics.timestep = step;
 
+  // Photo mode: frozen gameplay, free camera, filters, time/weather and a clean PNG download.
+  const { createPhotoMode } = await import("./ui/photo-mode");
+  const photo = createPhotoMode({
+    camera: {
+      pose: () => {
+        const direction = camera.getWorldDirection(new Vector3());
+        return {
+          position: [camera.position.x, camera.position.y, camera.position.z],
+          forward: [direction.x, direction.y, direction.z],
+          fov: camera.fov,
+        };
+      },
+      apply: (position, lookAt, fov) => {
+        camera.position.set(position[0], position[1], position[2]);
+        camera.lookAt(lookAt[0], lookAt[1], lookAt[2]);
+        if (Math.abs(camera.fov - fov) > 0.001) {
+          camera.fov = fov;
+          camera.updateProjectionMatrix();
+        }
+      },
+      snapshot: () => ({
+        position: camera.position.toArray(),
+        quaternion: camera.quaternion.toArray(),
+        fov: camera.fov,
+      }),
+      restore: (value) => {
+        const saved = value as { position: number[]; quaternion: number[]; fov: number };
+        camera.position.fromArray(saved.position);
+        camera.quaternion.fromArray(saved.quaternion);
+        camera.fov = saved.fov;
+        camera.updateProjectionMatrix();
+      },
+    },
+    canvas: renderer.domElement,
+    render: () => {
+      const environment = world?.environment?.update(clock.state, camera);
+      world?.details?.update(environment?.daylight ?? 1, camera.position);
+      world?.updateBuildingLight(
+        player.state.position,
+        environment?.daylight ?? 1,
+        environment?.sunset ?? 0,
+      );
+      if (renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate = true;
+      if (post) post.render(environment?.night ?? 0, environment?.wetness ?? 0);
+      else renderer.render(scene, camera);
+    },
+    getTime: () => clock.state.timeOfDay,
+    setTime: (hours) => clock.setTimeOfDay(hours),
+    getWeather: () => clock.state.weather,
+    setWeather: (weather) => clock.setWeather(weather),
+    isPaused: () => Boolean(inputSource?.paused || characterPaused),
+    setPaused: (paused) => setGamePaused(paused),
+    canOpen: () => !roadMap?.open && !roadMap?.keyboardOwned && !travelling,
+  });
+
   function frame(now: number) {
     world?.tileTurns.next();
     const rawSeconds = Math.max(0, (now - elapsed) / 1000);
     const frameSeconds = Math.min(rawSeconds, 0.1);
     elapsed = now;
+    if (photo.active) {
+      photo.frame(now);
+      return;
+    }
     if (roadMap?.keyboardOwned || travelling) {
       keys.clear();
       inputSource?.mapper.clearHeld();

@@ -4,9 +4,9 @@ import { DEFAULT_PREFERENCES } from "./preferences";
 import { STRINGS } from "./strings";
 
 describe("first-run onboarding", () => {
-  it("explains walking, driving, missions, map/travel, radio and the leash ball", () => {
+  it("explains walking, driving, missions, map/travel, radio, the leash ball and photo mode", () => {
     const ids = ONBOARDING_TOPICS.map((topic) => topic.id);
-    expect(ids).toEqual(["walk", "drive", "missions", "map", "radio", "leash", "pause"]);
+    expect(ids).toEqual(["walk", "drive", "missions", "map", "radio", "leash", "photo", "pause"]);
     for (const topic of ONBOARDING_TOPICS) {
       expect(topic.badge.trim()).not.toBe("");
       for (const locale of ["pt-PT", "en"] as const) {
