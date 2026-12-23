@@ -217,6 +217,7 @@ export function createInteriorState(
     if (state === "outside") {
       let best: { prompt: InteriorPrompt; distance: number } | undefined;
       for (const anchor of anchors()) {
+        if (anchor.id === "santa-justa" && !anchor.lift) continue;
         const distance = Math.hypot(position.x - anchor.entrance.x, position.z - anchor.entrance.z);
         if (distance > INTERIOR_PROMPT_RADIUS) continue;
         if (Math.abs(position.y - anchor.groundY) > 4) continue;
@@ -286,6 +287,7 @@ export function createInteriorState(
       return true;
     }
     if (prompt.action === "ride-up") {
+      if (!anchor.lift) return false;
       state = "entering";
       timer = 0;
       pending = "ride-up";
@@ -342,6 +344,11 @@ export function createInteriorState(
           liftT = 0;
           timer = 0;
           fadeIn = INTERIOR_FADE_SECONDS;
+        } else if (pending === "ride-up") {
+          state = "outside";
+          currentId = null;
+          currentAnchor = undefined;
+          timer = 0;
         }
         pending = null;
       }
@@ -473,6 +480,7 @@ export function createInteriorState(
     if (state !== "outside") return false;
     const anchor = findAnchor(id);
     if (!anchor) return false;
+    if (id === "santa-justa" && !anchor.lift) return false;
     currentId = id;
     currentAnchor = anchor;
     state = "entering";

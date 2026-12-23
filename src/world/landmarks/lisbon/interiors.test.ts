@@ -288,3 +288,27 @@ describe("interior state machine", () => {
     expect(machine.snapshot).toMatchObject({ state: "outside", id: null, active: false });
   });
 });
+
+describe("santa-justa without a lift anchor", () => {
+  it("never offers or starts the lift when the anchor has no lift", () => {
+    const broken: InteriorAnchor = { ...santaJusta, lift: undefined };
+    const machine = createInteriorState(() => [broken]);
+    expect(machine.nearby(santaJusta.entrance)).toBeUndefined();
+    expect(machine.interact(santaJusta.entrance, 0)).toBe(false);
+    expect(machine.enter("santa-justa")).toBe(false);
+    expect(machine.state).toBe("outside");
+    expect(machine.busy).toBe(false);
+  });
+
+  it("returns to outside if the lift disappears during the fade", () => {
+    const anchor: { -readonly [K in keyof InteriorAnchor]: InteriorAnchor[K] } = { ...santaJusta };
+    const machine = createInteriorState(() => [anchor]);
+    expect(machine.interact(santaJusta.entrance, 0)).toBe(true);
+    expect(machine.state).toBe("entering");
+    anchor.lift = undefined;
+    const events = machine.update(INTERIOR_FADE_SECONDS, santaJusta.entrance);
+    expect(events).toEqual([]);
+    expect(machine.state).toBe("outside");
+    expect(machine.busy).toBe(false);
+  });
+});
