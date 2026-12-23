@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import type { AnimationState, PlayerAnimationClip } from "./animation";
 
 export interface PlayerRigParts {
@@ -235,10 +236,20 @@ export function createPlayerRig(): PlayerRig {
     const value = new THREE.Mesh(geo, material);
     value.position.set(x, y, z);
     value.castShadow = true;
-    value.receiveShadow = false;
+    value.receiveShadow = true;
     return value;
   }
 
+  // Overlap the garment sections at joints so the knees and elbows stay
+  // covered through the swing. Each pair is a radius and local height.
+  function garment(...rings: [number, number][]) {
+    return geometry(
+      new THREE.LatheGeometry(
+        rings.map(([r, y]) => new THREE.Vector2(r, y)),
+        16,
+      ),
+    );
+  }
   const hips = new THREE.Group();
   hips.position.y = HIPS_HEIGHT;
   group.add(hips);
@@ -259,13 +270,25 @@ export function createPlayerRig(): PlayerRig {
 
   // Tapered jacket over the chest, open at the front over the shirt.
   const chest = mesh(
-    geometry(new THREE.CylinderGeometry(0.205, 0.175, 0.5, 12)),
+    garment(
+      [0, -0.26],
+      [0.18, -0.25],
+      [0.195, -0.2],
+      [0.188, -0.16],
+      [0.197, -0.14],
+      [0.183, -0.09],
+      [0.206, 0.09],
+      [0.222, 0.19],
+      [0.217, 0.24],
+      [0.14, 0.287],
+      [0.07, 0.3],
+    ),
     materials.jacket,
     0,
     0.27,
     0,
   );
-  chest.scale.z = 0.66;
+  chest.scale.z = 0.72;
   torso.add(chest);
   const shoulders = mesh(
     geometry(new THREE.CapsuleGeometry(0.09, 0.3, 4, 10)),
@@ -349,17 +372,17 @@ export function createPlayerRig(): PlayerRig {
     shoulder.position.set(side * 0.235, 0.5, 0);
     torso.add(shoulder);
     shoulder.add(
-      mesh(geometry(new THREE.CapsuleGeometry(0.058, 0.2, 4, 8)), materials.jacket, 0, -0.14, 0),
+      mesh(geometry(new THREE.CapsuleGeometry(0.076, 0.22, 5, 12)), materials.jacket, 0, -0.14, 0),
     );
     const forearm = new THREE.Group();
     forearm.position.y = -0.29;
     shoulder.add(forearm);
     forearm.add(
-      mesh(geometry(new THREE.CapsuleGeometry(0.05, 0.18, 4, 8)), materials.jacket, 0, -0.12, 0),
+      mesh(geometry(new THREE.CapsuleGeometry(0.063, 0.19, 5, 12)), materials.jacket, 0, -0.12, 0),
     );
     forearm.add(
       mesh(
-        geometry(new THREE.CylinderGeometry(0.052, 0.052, 0.04, 8)),
+        geometry(new THREE.CylinderGeometry(0.061, 0.06, 0.04, 8)),
         materials.jacketDark,
         0,
         -0.235,
@@ -367,7 +390,7 @@ export function createPlayerRig(): PlayerRig {
       ),
     );
     const hand = mesh(
-      geometry(new THREE.BoxGeometry(0.06, 0.1, 0.035)),
+      geometry(new RoundedBoxGeometry(0.072, 0.12, 0.054, 2, 0.025)),
       materials.skin,
       0,
       -0.3,
@@ -380,13 +403,29 @@ export function createPlayerRig(): PlayerRig {
   const right = arm(-1);
 
   const satchel = mesh(
-    geometry(new THREE.BoxGeometry(0.24, 0.2, 0.08)),
+    geometry(new RoundedBoxGeometry(0.24, 0.2, 0.098, 2, 0.022)),
     materials.satchel,
     -0.22,
     0.0,
     0.06,
   );
   satchel.rotation.z = 0.08;
+  satchel.add(
+    mesh(
+      geometry(new RoundedBoxGeometry(0.234, 0.105, 0.024, 2, 0.011)),
+      materials.satchel,
+      0,
+      0.038,
+      0.05,
+    ),
+    mesh(
+      geometry(new RoundedBoxGeometry(0.037, 0.042, 0.012, 1, 0.005)),
+      materials.sole,
+      0,
+      -0.008,
+      0.066,
+    ),
+  );
   torso.add(satchel);
   const strap = mesh(
     geometry(new THREE.BoxGeometry(0.04, 0.62, 0.02)),
@@ -399,7 +438,7 @@ export function createPlayerRig(): PlayerRig {
   strap.scale.z = 1;
   torso.add(strap);
   const strapBack = strap.clone();
-  strapBack.position.z = 0.135;
+  strapBack.position.z = 0.15;
   torso.add(strapBack);
 
   function leg(side: number) {
@@ -407,23 +446,59 @@ export function createPlayerRig(): PlayerRig {
     thigh.position.set(side * 0.1, 0, 0);
     hips.add(thigh);
     thigh.add(
-      mesh(geometry(new THREE.CapsuleGeometry(0.082, 0.28, 4, 8)), materials.trousers, 0, -0.21, 0),
+      mesh(
+        garment(
+          [0, -0.27],
+          [0.07, -0.24],
+          [0.084, -0.2],
+          [0.08, -0.16],
+          [0.096, 0.07],
+          [0.102, 0.2],
+          [0, 0.24],
+        ),
+        materials.trousers,
+        0,
+        -0.21,
+        0,
+      ),
     );
     const shin = new THREE.Group();
     shin.position.y = -0.42;
     thigh.add(shin);
     shin.add(
-      mesh(geometry(new THREE.CapsuleGeometry(0.066, 0.3, 4, 8)), materials.trousers, 0, -0.2, 0),
+      mesh(
+        garment(
+          [0, -0.19],
+          [0.064, -0.18],
+          [0.072, -0.146],
+          [0.063, -0.12],
+          [0.08, 0.055],
+          [0.074, 0.12],
+          [0.082, 0.175],
+          [0.071, 0.21],
+          [0, 0.244],
+        ),
+        materials.trousers,
+        0,
+        -0.2,
+        0,
+      ),
     );
     const foot = mesh(
-      geometry(new THREE.BoxGeometry(0.105, 0.08, 0.26)),
+      geometry(new RoundedBoxGeometry(0.122, 0.102, 0.26, 2, 0.04)),
       materials.shoes,
       0,
       -0.41,
       -0.045,
     );
     foot.add(
-      mesh(geometry(new THREE.BoxGeometry(0.11, 0.025, 0.27)), materials.sole, 0, -0.045, 0),
+      mesh(
+        geometry(new RoundedBoxGeometry(0.123, 0.025, 0.27, 1, 0.012)),
+        materials.sole,
+        0,
+        -0.045,
+        0,
+      ),
     );
     shin.add(foot);
     return { thigh, shin, foot };

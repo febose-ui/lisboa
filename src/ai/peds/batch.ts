@@ -1,5 +1,5 @@
 import {
-  BoxGeometry,
+  InstancedBufferAttribute,
   BufferGeometry,
   Color,
   DynamicDrawUsage,
@@ -11,8 +11,7 @@ import {
 import type { Pedestrian, Vec2 } from "../../contracts";
 
 /**
- * One batched draw call for a bounded crowd. Geometry is an original low-poly
- * figure assembled from three boxes, so the demo ships no external art. Agents in
+ * One batched draw call for a bounded crowd. Agents in
  * the `ride` activity (inside a tram or funicular) are hidden until they alight.
  */
 export interface PedestrianSource {
@@ -44,7 +43,7 @@ export interface PedestrianBatch {
   readonly object3D: InstancedMesh;
   readonly capacity: number;
   readonly baseTriangles: number;
-  update(focus?: Vec2): PedestrianBatchMetrics;
+  update(focus?: Vec2, deltaSeconds?: number): PedestrianBatchMetrics;
   metrics(): PedestrianBatchMetrics;
   setVisible(visible: boolean): void;
   dispose(): void;
@@ -54,53 +53,99 @@ export const PEDESTRIAN_PALETTE = [
   0x2f4858, 0x7a3b2e, 0xc9a227, 0x3c6e71, 0x8c5e58, 0xd9c5b2, 0x4c5b5e, 0xa44a3f, 0x5c6b73,
 ] as const;
 
-function mergeBoxes(
-  parts: readonly {
-    readonly width: number;
-    readonly height: number;
-    readonly depth: number;
-    readonly x: number;
-    readonly y: number;
-    readonly z: number;
-  }[],
-): BufferGeometry {
-  const positions: number[] = [];
-  const normals: number[] = [];
-  const uvs: number[] = [];
-  for (const part of parts) {
-    const box = new BoxGeometry(part.width, part.height, part.depth);
-    box.translate(part.x, part.y, part.z);
-    const flat = box.toNonIndexed();
-    box.dispose();
-    const position = flat.getAttribute("position");
-    const normal = flat.getAttribute("normal");
-    const uv = flat.getAttribute("uv");
-    for (let index = 0; index < position.count; index += 1) {
-      positions.push(position.getX(index), position.getY(index), position.getZ(index));
-      if (normal) normals.push(normal.getX(index), normal.getY(index), normal.getZ(index));
-      if (uv) uvs.push(uv.getX(index), uv.getY(index));
+/** Elliptical sections in metres, joined into a single smooth, coloured mesh. */
+export function createPedestrianGeometry(): BufferGeometry {
+  const positions: number[] = [],
+    colors: number[] = [],
+    weights: number[] = [],
+    indices: number[] = [];
+  // Height, half width, half depth, forward/back offset.
+  type Section = [number, number, number, number?];
+  function shape(x: number, paint: number | null, swing: number, rings: Section[]) {
+    const tint = new Color(paint ?? 0xffffff);
+    const sides = 8;
+    for (const [row, [y, w, d, z = 0]] of rings.entries()) {
+      const start = positions.length / 3;
+      for (let i = 0; i < sides; i++) {
+        const a = (i * Math.PI * 2) / sides;
+        positions.push(x + w * Math.sin(a), y, z + d * Math.cos(a));
+        colors.push(tint.r, tint.g, tint.b);
+        weights.push(paint === null ? 1 : 0, swing, Math.abs(x) > 0.18 ? 1.36 : 0.88);
+        if (row) {
+          const j = start + i,
+            k = start + ((i + 1) % sides);
+          indices.push(j - sides, k - sides, j, j, k - sides, k);
+        }
+      }
     }
-    flat.dispose();
+  }
+  const skin = 0xc28b69,
+    denim = 0x344354;
+  shape(0, denim, 0, [
+    [0.75, 0.06, 0.06],
+    [0.81, 0.18, 0.12],
+    [0.95, 0.17, 0.115],
+  ]);
+  shape(0, null, 0, [
+    [0.85, 0.17, 0.12],
+    [0.91, 0.19, 0.135],
+    [1.08, 0.165, 0.118],
+    [1.31, 0.209, 0.139],
+    [1.406, 0.206, 0.103],
+    [1.45, 0.065, 0.069],
+  ]);
+  shape(0, skin, 0, [
+    [1.4, 0.064, 0.067],
+    [1.49, 0.061, 0.063],
+    [1.51, 0.068, 0.091, -0.029],
+    [1.6, 0.1, 0.112, -0.013],
+    [1.68, 0.095, 0.105],
+    [1.72, 0.05, 0.06],
+  ]);
+  shape(0, 0x382921, 0, [
+    [1.565, 0.079, 0.065, 0.045],
+    [1.66, 0.111, 0.12],
+    [1.725, 0.093, 0.1],
+    [1.761, 0.046, 0.054],
+    [1.768, 0, 0],
+  ]);
+  for (const s of [-1, 1]) {
+    shape(s * 0.095, denim, s, [
+      [0.075, 0.055, 0.062],
+      [0.17, 0.064, 0.07],
+      [0.46, 0.071, 0.079, -0.012],
+      [0.74, 0.092, 0.102],
+      [0.87, 0.086, 0.093],
+    ]);
+    shape(s * 0.095, 0xe3ddd2, s, [
+      [0, 0.064, 0.13, -0.057],
+      [0.048, 0.068, 0.133, -0.057],
+      [0.112, 0.055, 0.075],
+      [0.12, 0, 0],
+    ]);
+    shape(s * 0.222, null, -s, [
+      [1.125, 0.056, 0.06],
+      [1.29, 0.073, 0.075],
+      [1.385, 0.057, 0.063],
+      [1.403, 0, 0],
+    ]);
+    shape(s * 0.23, skin, -s, [
+      [0.735, 0, 0, -0.076],
+      [0.77, 0.035, 0.048, -0.07],
+      [0.88, 0.033, 0.036, -0.052],
+      [1.06, 0.049, 0.048],
+      [1.16, 0.048, 0.051],
+    ]);
   }
   const geometry = new BufferGeometry();
   geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
-  if (normals.length > 0) {
-    geometry.setAttribute("normal", new Float32BufferAttribute(normals, 3));
-  }
-  if (uvs.length > 0) geometry.setAttribute("uv", new Float32BufferAttribute(uvs, 2));
-  geometry.computeBoundingSphere();
+  geometry.setAttribute("color", new Float32BufferAttribute(colors, 3));
+  geometry.setAttribute("clothing", new Float32BufferAttribute(weights, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
   geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
   return geometry;
-}
-
-/** Original figure: two legs, torso and head, 60 triangles. */
-export function createPedestrianGeometry(): BufferGeometry {
-  return mergeBoxes([
-    { width: 0.16, height: 0.46, depth: 0.2, x: -0.11, y: 0.23, z: 0 },
-    { width: 0.16, height: 0.46, depth: 0.2, x: 0.11, y: 0.23, z: 0 },
-    { width: 0.44, height: 0.62, depth: 0.27, x: 0, y: 0.78, z: 0 },
-    { width: 0.25, height: 0.25, depth: 0.25, x: 0, y: 1.23, z: 0 },
-  ]);
 }
 
 function hashId(id: string): number {
@@ -122,7 +167,37 @@ export function createPedestrianBatch(
   const baseScale = Math.max(0.1, options.scale ?? 1);
   const palette = (options.colors ?? PEDESTRIAN_PALETTE).map((color) => new Color(color));
   const geometry = createPedestrianGeometry();
-  const material = new MeshLambertMaterial({ color: 0xffffff, flatShading: true });
+  const strides = new InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(
+    DynamicDrawUsage,
+  );
+  geometry.setAttribute("stride", strides);
+  let elapsed = 0;
+  const material = new MeshLambertMaterial({ vertexColors: true });
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        "#include <common>",
+        `#include <common>
+    attribute vec3 clothing;
+    attribute float stride;`,
+      )
+      .replace(
+        "#include <color_vertex>",
+        `
+    vColor = vec4(color,1.);
+    #ifdef USE_INSTANCING_COLOR
+      vColor.rgb *= mix(vec3(1.),instanceColor.rgb,clothing.x);
+    #endif`,
+      )
+      .replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>
+      float lever = clothing.z;
+      float angle = stride * clothing.y;
+      transformed.z += max(lever-position.y,0.) * sin(angle);
+      transformed.y += max(lever-position.y,0.) * (1.-cos(angle));`,
+      );
+  };
   material.name = "pedestrians:batch";
   const mesh = new InstancedMesh(geometry, material, capacity);
   mesh.name = "pedestrians:instanced";
@@ -153,7 +228,8 @@ export function createPedestrianBatch(
     object3D: mesh,
     capacity,
     baseTriangles: Math.round(baseTriangles),
-    update(focus) {
+    update(focus, deltaSeconds = 0) {
+      elapsed += deltaSeconds;
       if (!visible) {
         mesh.count = 0;
         instances = 0;
@@ -168,13 +244,21 @@ export function createPedestrianBatch(
           const distance = Math.hypot(state.position.x - focus.x, state.position.z - focus.z);
           if (distance > cullDistance) continue;
         }
-        const scale = baseScale * (0.94 + (hashId(state.id) % 11) * 0.012);
+        const hash = hashId(state.id);
+        const scale = baseScale * (0.94 + (hash % 11) * 0.012);
+        const running = state.activity === "react";
+        strides.setX(
+          used,
+          running || state.activity === "walk"
+            ? Math.sin(elapsed * (running ? 10 : 5.7) + (hash % 31)) * (running ? 0.57 : 0.32)
+            : 0,
+        );
         helper.position.set(state.position.x, state.position.y + yOffset, state.position.z);
         helper.rotation.set(0, state.heading, 0);
         helper.scale.set(scale, scale, scale);
         helper.updateMatrix();
         mesh.setMatrixAt(used, helper.matrix);
-        const tint = palette[hashId(state.id) % palette.length] ?? palette[0];
+        const tint = palette[hash % palette.length] ?? palette[0];
         if (tint) {
           color.copy(tint);
           mesh.setColorAt(used, color);
@@ -183,6 +267,7 @@ export function createPedestrianBatch(
       }
       mesh.count = used;
       instances = used;
+      strides.needsUpdate = true;
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       return metrics();

@@ -225,12 +225,19 @@ function buildCar(spec: VehicleSpec, paint: SculptedPaint, sedan: boolean): Scul
     box(group, paint.trim, [0.04, 0.08, hz * 1.1], [side * (hx - 0.005), sill + 0.06, 0]);
   }
 
+  // Hatch lip, high-mounted brake strip, rear wiper and tailgate release.
+  if (!sedan) {
+    box(group, paint.roof, [width * 0.84, 0.046, 0.16], [0, roof - 0.005, roofRear + 0.045]);
+    box(group, paint.taillight, [width * 0.31, 0.033, 0.026], [0, roof - 0.032, roofRear + 0.124]);
+    box(group, paint.trim, [0.55, 0.023, 0.034], [0.12, belt + 0.125, hz * 0.9 - 0.018]);
+  }
+  box(group, paint.chrome, [0.23, 0.032, 0.039], [0, belt - 0.206, hz + 0.086]);
   // Bumpers, grille, plates and lamps.
   box(group, paint.trim, [width * 1.0, 0.2, 0.16], [0, groundY + 0.3, -hz + 0.02]);
   box(group, paint.trim, [width * 1.0, 0.2, 0.16], [0, groundY + 0.3, hz - 0.02]);
   box(group, paint.trim, [width * 0.42, 0.12, 0.04], [0, groundY + 0.56, -hz - 0.02]);
   box(group, paint.accent, [0.42, 0.1, 0.02], [0, groundY + 0.3, -hz - 0.07]);
-  box(group, paint.accent, [0.42, 0.1, 0.02], [0, groundY + 0.42, hz + 0.04]);
+  box(group, paint.accent, [0.42, 0.1, 0.02], [0, groundY + 0.46, hz + 0.094]);
   const headlights: THREE.Mesh[] = [];
   const taillights: THREE.Mesh[] = [];
   for (const side of [-1, 1]) {
@@ -246,8 +253,8 @@ function buildCar(spec: VehicleSpec, paint: SculptedPaint, sedan: boolean): Scul
       box(
         group,
         paint.taillight,
-        [0.3, 0.12, 0.05],
-        [side * hx * 0.7, sedan ? belt - 0.1 : belt - 0.16, hz + 0.01],
+        [0.37, 0.12, 0.095],
+        [side * hx * 0.7, sedan ? belt - 0.1 : belt - 0.16, hz + 0.064],
       ),
     );
   }

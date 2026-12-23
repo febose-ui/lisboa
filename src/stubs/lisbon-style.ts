@@ -177,12 +177,23 @@ const facadeColor = /* glsl */ `
       facade = mix(facade, vec3(0.062, 0.079, 0.069), rail * max(iron, trimRail) * detail * windowRoom);
       glass *= 1.0 - rail * max(iron, trimRail);
     }
+    // Shade the reveal and the cast edge under projecting sills.
+    float overhang = lisbonBox(cell + vec2(.012,.39),vec2(.31,.045),feather);
+    facade *= 1.0 - .29 * overhang * detail * windowRoom;
     float glazing = glass * (1.0 - bars * 0.88);
     vec3 reflection = mix(vec3(0.038, 0.065, 0.073), vec3(0.14, 0.19, 0.20), smoothstep(-0.3, 0.27, cell.y));
+    // Stable bay-by-bay blinds, recessed glazing and a cool grazing reflection.
+    float unit = lisbonHash(floor(grid) + floor(masonry.xz - vMasonryAlong * wall.x));
+    float recess = lisbonBox(cell - vec2(.016,-.024),vec2(.20,.243),feather);
+    float blind = smoothstep(.27-.33*unit, .29-.33*unit+feather.y,cell.y)*step(.65,unit);
+    float grazing = abs(dot(normalize(cameraPosition-masonry).xz,vMasonryAlong));
+    reflection = mix(reflection*(.62+.58*unit), vec3(.46,.51,.51),.48*blind);
+    reflection *= .50+.50*recess;
+    reflection += vec3(.12,.18,.23)*pow(grazing,4.);
     diffuseColor.rgb = mix(facade, reflection, glazing);
     vec2 bayCentre = masonry.xz - vMasonryAlong * (cell.x * dimensions.x / bays);
     float occupied = step(0.56, lisbonHash(floor(bayCentre * 0.13) + floor(grid) * vec2(3.3, 5.1)));
-    lisbonWarmWindow = glazing * occupied * lisbonWindowsAtNight;
+    lisbonWarmWindow = glazing * occupied * lisbonWindowsAtNight * (.62+.54*unit) * (1.-.6*blind);
   }
 `;
 

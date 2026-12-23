@@ -10,7 +10,12 @@ describe("pedestrian batch rendering hook", () => {
     const geometry = createPedestrianGeometry();
     const position = geometry.getAttribute("position");
     expect(position.count).toBeGreaterThan(0);
-    expect(position.count % 3).toBe(0);
+    expect(geometry.index!.count % 3).toBe(0);
+    expect(geometry.index!.count / 3).toBeLessThan(1000);
+    expect(geometry.boundingBox!.min.y).toBe(0);
+    expect(geometry.boundingBox!.max.y).toBeCloseTo(1.77, 2);
+    expect(geometry.getAttribute("color").count).toBe(position.count);
+    expect(geometry.getAttribute("clothing").count).toBe(position.count);
     expect(geometry.getAttribute("normal")).toBeDefined();
     geometry.dispose();
   });

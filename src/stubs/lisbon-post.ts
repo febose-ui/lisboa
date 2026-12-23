@@ -1,4 +1,4 @@
-import { HalfFloatType, Vector2, WebGLRenderTarget } from "three";
+import { DepthTexture, HalfFloatType, Vector2, WebGLRenderTarget } from "three";
 import type { Camera, Scene, WebGLRenderer } from "three";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
@@ -10,7 +10,7 @@ import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPa
 
 /**
  * `cinematic` adds ambient occlusion, bloom, grading and SMAA. `balanced` drops
- * the occlusion pass, which re-renders the scene for normals. `fast` renders
+ * the depth-based occlusion pass. `fast` renders
  * straight to the canvas with no post-processing.
  */
 export type GraphicsQuality = "cinematic" | "balanced" | "fast";
@@ -28,10 +28,10 @@ export const LisbonGradeShader = {
   name: "LisbonGradeShader",
   uniforms: {
     tDiffuse: { value: null },
-    saturation: { value: 1.14 },
-    contrast: { value: 1.07 },
-    warmth: { value: 0.018 },
-    vignette: { value: 0.34 },
+    saturation: { value: 1.075 },
+    contrast: { value: 1.035 },
+    warmth: { value: 0.009 },
+    vignette: { value: 0.15 },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -60,27 +60,31 @@ export const LisbonGradeShader = {
   `,
 };
 
-export function createLisbonPost(
-  renderer: WebGLRenderer,
-  scene: Scene,
-  camera: Camera,
-  initial: GraphicsQuality,
-) {
+// Only the occlusion and denoising buffers run at half resolution. The city,
+// final composite, antialiasing and display grade retain the full pixel grid.
+export class LisbonOcclusion extends GTAOPass {
+  override setSize(width: number, height: number) {
+    super.setSize(Math.max(1, Math.ceil(width / 2)), Math.max(1, Math.ceil(height / 2)));
+  }
+}
+
+function createPipeline(renderer: WebGLRenderer, scene: Scene, camera: Camera) {
   const size = renderer.getSize(new Vector2());
   const target = new WebGLRenderTarget(Math.max(1, size.x), Math.max(1, size.y), {
     type: HalfFloatType,
+    depthTexture: new DepthTexture(size.x, size.y),
   });
   const composer = new EffectComposer(renderer, target);
-  const ao = new GTAOPass(scene, camera, size.x, size.y);
+  const ao = new LisbonOcclusion(scene, camera, 1, 1, { depthTexture: target.depthTexture! });
   ao.updateGtaoMaterial({
-    radius: 1.6,
+    radius: 0.95,
     distanceExponent: 1.4,
-    thickness: 2.5,
+    thickness: 0.65,
     distanceFallOff: 0.6,
     scale: 1.15,
     samples: 12,
   });
-  ao.blendIntensity = 0.85;
+  ao.blendIntensity = 0.68;
   const bloom = new UnrealBloomPass(new Vector2(size.x, size.y), 0.22, 0.55, 0.88);
   const grade = new ShaderPass(LisbonGradeShader);
   composer.addPass(new RenderPass(scene, camera));
@@ -90,39 +94,53 @@ export function createLisbonPost(
   composer.addPass(grade);
   composer.addPass(new SMAAPass());
 
-  let quality = initial;
-  const apply = () => {
-    ao.enabled = quality === "cinematic";
-  };
-  apply();
+  composer.setSize(size.x, size.y);
+  return { composer, ao, grade, bloom };
+}
 
+export function createLisbonPost(
+  renderer: WebGLRenderer,
+  scene: Scene,
+  camera: Camera,
+  initial: GraphicsQuality,
+) {
+  let quality = initial;
+  let pipeline: ReturnType<typeof createPipeline> | undefined;
+  function dispose() {
+    if (!pipeline) return;
+    for (const pass of pipeline.composer.passes) pass.dispose();
+    pipeline.composer.dispose();
+    pipeline = undefined;
+  }
   return {
     get quality() {
       return quality;
     },
     setQuality(next: GraphicsQuality) {
       quality = next;
-      apply();
+      if (next === "fast") dispose();
     },
     setSize(width: number, height: number) {
-      composer.setPixelRatio(renderer.getPixelRatio());
-      composer.setSize(width, height);
+      pipeline?.composer.setSize(width, height);
     },
-    /** `night` is 0 in daylight and 1 at full night; it lifts the lamp and window bloom. */
     render(night: number, wetness = 0) {
       if (quality === "fast") {
         renderer.render(scene, camera);
         return;
       }
-      bloom.strength = 0.16 + 0.55 * night + 0.1 * wetness;
-      bloom.threshold = 0.9 - 0.25 * night;
-      grade.uniforms.saturation!.value = 1.14 - 0.1 * night - 0.12 * wetness;
+      pipeline ??= createPipeline(renderer, scene, camera);
+      const { composer, ao, grade, bloom } = pipeline;
+      ao.enabled = quality === "cinematic";
+      // EffectComposer swaps targets. Always sample the depth written by this
+      // frame's RenderPass, including the first frame after a quality switch.
+      if (ao.enabled && ao.depthTexture !== composer.readBuffer.depthTexture)
+        ao.setGBuffer(composer.readBuffer.depthTexture!);
+      bloom.enabled = night > 0.02 || wetness > 0.05;
+      bloom.strength = 0.08 + 0.48 * night + 0.1 * wetness;
+      bloom.threshold = 0.96 - 0.25 * night;
+      grade.uniforms.saturation!.value = 1.075 - 0.07 * night - 0.09 * wetness;
       composer.render();
     },
-    dispose() {
-      composer.dispose();
-      ao.dispose();
-      bloom.dispose();
-    },
+    dispose,
   };
 }

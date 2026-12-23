@@ -137,15 +137,15 @@ export async function createStreamedScene(
       })
     : undefined;
   if (environment?.sunLight.castShadow) {
-    // A tight 280 m frustum at 2048² gives ~14 cm texels around the player.
-    // main.ts re-renders it every 24 m of camera travel.
+    // A local 160 m frustum keeps contact shadows within an 8 cm texel.
     const shadow = environment.sunLight.shadow;
     shadow.mapSize.set(2048, 2048);
-    shadow.camera.left = shadow.camera.bottom = -140;
-    shadow.camera.right = shadow.camera.top = 140;
-    shadow.camera.far = 2600;
-    shadow.bias = -0.00025;
-    shadow.normalBias = 0.12;
+    shadow.camera.left = shadow.camera.bottom = -80;
+    shadow.camera.right = shadow.camera.top = 80;
+    shadow.camera.near = 850;
+    shadow.camera.far = 1550;
+    shadow.bias = -0.000045;
+    shadow.normalBias = 0.04;
     shadow.camera.updateProjectionMatrix();
   }
   const tiles = new Map<
@@ -308,7 +308,19 @@ export async function createStreamedScene(
       if (!buildingStyle) return 0;
       buildingStyle.night.value = Math.max(0, 1 - daylight) ** 2;
       if (streetGlow) {
-        streetGlow.intensity = 1.1 * Math.max(0, 1 - daylight) ** 0.85 + 0.75 * sunset;
+        // Cool sky and pale limestone bounce in shade, warm streetlight at night.
+        streetGlow.color.setRGB(
+          0.07 + 0.52 * daylight,
+          0.11 + 0.59 * daylight,
+          0.24 + 0.62 * daylight,
+        );
+        streetGlow.groundColor.setRGB(
+          0.69 + 0.08 * daylight,
+          0.25 + 0.41 * daylight,
+          0.07 + 0.43 * daylight,
+        );
+        streetGlow.intensity =
+          0.54 * daylight + 1.1 * Math.max(0, 1 - daylight) ** 0.85 + 0.75 * sunset;
       }
       return buildingStyle.night.value;
     },

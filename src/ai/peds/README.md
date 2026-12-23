@@ -20,7 +20,7 @@ system.update(1 / 60);
 
 const batch = createPedestrianBatch(system, { capacity: 128, cullDistance: 140 });
 scene.add(batch.object3D);
-batch.update(camera.position); // one InstancedMesh, one draw call
+batch.update(camera.position, 1 / 60); // one InstancedMesh, one draw call
 ```
 
 - `createLocalNavGraph(data)` validates ids, finite positions and link endpoints,
@@ -34,7 +34,7 @@ batch.update(camera.position); // one InstancedMesh, one draw call
 - Agents follow local shortest paths, idle/wander deterministically, react away
   from a startle point or a hazard and freeze in the `ride` activity while a
   transit follower holds them.
-- `createPedestrianBatch` keeps one `InstancedMesh` (four original boxes, 48
+- `createPedestrianBatch` keeps one `InstancedMesh` (original lofted figures, 704
   triangles per person), instance colours from a CC0 palette, distance culling and
   a capacity cap. Riding pedestrians are excluded from the batch.
 
@@ -58,11 +58,11 @@ npm run dev
 
 The pedestrian panel shares the demo with W11 transit: 84 agents, live reaction
 count, rider count and batch metrics. "Startle crowd", "Recover tram", "Pause" and
-the camera presets are wired to the public API. Headless software Chromium renders
+the camera presets are wired to the public API. With the old box figures, headless software Chromium rendered
 the scene at roughly 70–95 ms/frame with 3–22 draw calls and ~4k triangles; that is
 a smoke metric, not a hardware performance claim.
 
-## Measured fixture cost
+## Historical four-box fixture cost
 
 Probed on this checkout (Node 24, `performance.now`, 120 agents, plaza fixture):
 `system.update` averages **0.048 ms/step** across 600 fixed steps; the instanced

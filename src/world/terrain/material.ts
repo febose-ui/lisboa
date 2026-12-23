@@ -91,6 +91,7 @@ export function createTerrainDetailTexture(size = 256, seed = 0x15b0a): THREE.Da
   texture.magFilter = THREE.LinearFilter;
   texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.generateMipmaps = true;
+  texture.anisotropy = 4;
   texture.colorSpace = THREE.NoColorSpace;
   texture.needsUpdate = true;
   return texture;
@@ -140,6 +141,8 @@ const SPLAT_ALBEDO = `
     uTerrainCalcada * (0.78 + 0.44 * terrainMeso) * (0.9 + 0.2 * terrainSpeckle);
   // Calcada portuguesa: hand-set ~12 cm limestone setts with dark grout joints.
   vec2 terrainSett = vTerrainWorld.xz * 8.0;
+  terrainSett += 0.11 * (texture2D(uTerrainDetail,vTerrainWorld.xz*.053).rg-.5);
+  terrainSett.x += .5 * mod(floor(terrainSett.y),2.);
   vec2 terrainSettCell = floor(terrainSett);
   float terrainSettShade = fract(sin(dot(terrainSettCell, vec2(127.1, 311.7))) * 43758.5453);
   vec2 terrainSettLocal = abs(fract(terrainSett) - 0.5);
@@ -156,7 +159,11 @@ const SPLAT_ALBEDO = `
   vec3 terrainForest =
     uTerrainForest * (0.7 + 0.56 * terrainMeso) * (0.86 + 0.28 * terrainSpeckle);
   vec3 terrainDirtColor =
-    uTerrainDirt * (0.76 + 0.46 * terrainMeso) * (0.9 + 0.2 * terrainMicro);
+    uTerrainDirt * (0.85 + 0.30 * terrainMeso) * (0.78 + 0.44 * terrainMicro);
+  // Fine, mip-filtered aggregate on compacted saibro, with scattered pale chips.
+  vec2 grit = texture2D(uTerrainDetail,vTerrainWorld.xz*.64).gb;
+  terrainDirtColor *= (0.69 + .62 * grit.y) * (.8 + .4 * terrainSpeckle);
+  terrainDirtColor += vec3(.16,.145,.12)*smoothstep(.72,.92,grit.x);
 
   vec3 terrainAlbedo =
     terrainAsphalt * terrainWeights.x +

@@ -88,7 +88,12 @@ export function createLisbonCrowd(scene: Scene, streamer: ChunkStreamer, terrain
         for (const crowd of crowds.values()) yield* crowd.agents();
       },
     },
-    { capacity: peoplePerTile * maxTiles, cullDistance: 205 },
+    {
+      capacity: peoplePerTile * maxTiles,
+      cullDistance: 205,
+      castShadow: true,
+      receiveShadow: true,
+    },
   );
   batch.object3D.name = "Lisbon pedestrians";
   scene.add(batch.object3D);
@@ -136,7 +141,7 @@ export function createLisbonCrowd(scene: Scene, streamer: ChunkStreamer, terrain
         crowd.setHazards(hazards);
         crowd.update(deltaSeconds);
       }
-      return batch.update(focus);
+      return batch.update(focus, deltaSeconds);
     },
   };
 }

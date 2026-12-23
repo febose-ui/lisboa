@@ -163,11 +163,11 @@ export function createLisbonDetails(
       const trees =
         placements.length || streetTrees.length
           ? buildVegetation([...streetTrees, ...placements], {
-              lod: chunk.lod === 0 && !streetTrees.length ? 0 : 1,
+              lod: chunk.lod === 0 ? 0 : 1,
             })
           : undefined;
       if (trees) {
-        if (streetTrees.length) {
+        if (chunk.lod !== 0 && streetTrees.length) {
           trees.group.traverse((part) => {
             part.castShadow = false;
           });
@@ -252,7 +252,8 @@ export const scenicStarts: Readonly<
 > = {
   alfama: {
     position: { x: 533.167, y: 0, z: -524.114 },
-    heading: 2.15,
+    // Face the Tagus and keep the parked car clear of the tree to the north.
+    heading: -2.0,
     label: "Portas do Sol, Alfama",
   },
   alfragide: {

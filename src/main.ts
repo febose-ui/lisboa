@@ -141,7 +141,10 @@ async function boot() {
     const { createSkyReflection } = await import("./stubs/lisbon-reflections");
     motors.setVehicleEnvironment(createSkyReflection(renderer));
   }
-  const motorVisual = motors?.createVehicleVisual(vehicleOptions.type, { castShadow: !software });
+  const motorVisual = motors?.createVehicleVisual(vehicleOptions.type, {
+    castShadow: !software,
+    receiveShadow: true,
+  });
   /** Headlamp mode for the player's car: automatic at dusk, or forced by L. */
   let headlampMode: "auto" | "on" | "off" = "auto";
   // One unshadowed beam for the player's car; software renderers skip it.
@@ -349,6 +352,7 @@ async function boot() {
   let lastShadowRevision = -1;
   const lastShadowFocus = new Vector3();
   let lastShadowHour = -1;
+  let lastShadowTime = -Infinity;
   let wasInteracting = false;
   let lookingBack = false;
   const step = 1 / 60;
@@ -497,10 +501,12 @@ async function boot() {
       renderer.shadowMap.enabled &&
       world &&
       (world.revision !== lastShadowRevision ||
-        camera.position.distanceToSquared(lastShadowFocus) > 24 ** 2 ||
+        (daylightNow > 0.03 && now - lastShadowTime >= (driving ? 32 : 80)) ||
+        camera.position.distanceToSquared(lastShadowFocus) > 3 ** 2 ||
         Math.abs(clock.state.timeOfDay - lastShadowHour) > 0.12)
     ) {
       renderer.shadowMap.needsUpdate = true;
+      lastShadowTime = now;
       lastShadowRevision = world.revision;
       lastShadowFocus.copy(camera.position);
       lastShadowHour = clock.state.timeOfDay;
