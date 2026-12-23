@@ -1008,13 +1008,16 @@ async function boot() {
     noticeUntil = performance.now() + 2600;
   }
   let travelling = false;
-  /** Fast travel to the map waypoint, streaming the destination before landing. */
-  async function travelToWaypoint() {
+  /**
+   * Fast travel to the map waypoint, streaming the destination before landing.
+   * Returns true when the trip was accepted so callers close the map only then.
+   */
+  function travelToWaypoint(): boolean {
     const waypoint = roadMap?.waypoint;
-    if (travelling) return;
+    if (travelling) return false;
     if (ridingBica || ride) {
       flash(`Get off ${ride ? "at the next stop" : "Bica"} before travelling`);
-      return;
+      return false;
     }
     if (interiors?.busy) {
       const state = interiors.snapshot.state;
@@ -1023,15 +1026,15 @@ async function boot() {
           ? "Wait for the lift"
           : "Wait a moment",
       );
-      return;
+      return false;
     }
     if (missions && blocksFastTravel(missions.wanted)) {
       flash("Lose the police before travelling");
-      return;
+      return false;
     }
     if (!waypoint) {
       flash("Set a waypoint on the map first (M, then click a street)");
-      return;
+      return false;
     }
     if (interiors?.active) interiors.leave();
     playing = false;
@@ -1040,8 +1043,14 @@ async function boot() {
     travelling = true;
     if (world) world.tileTurns.open = true;
     showHints("Travelling…");
+    void arriveAtWaypoint(
+      { x: waypoint.position.x, y: 0, z: waypoint.position.z },
+      waypoint.heading,
+    );
+    return true;
+  }
+  async function arriveAtWaypoint(goal: { x: number; y: number; z: number }, heading: number) {
     try {
-      const goal = { x: waypoint.position.x, y: 0, z: waypoint.position.z };
       await streamer.update(goal);
       lastStreamFocus = goal;
       const terrainY = terrain.getHeightAt(goal.x, goal.z);
@@ -1052,18 +1061,18 @@ async function boot() {
       const onDeck = roadY !== undefined && roadY > terrainY + 1;
       const y = onDeck ? roadY! : terrainY;
       const ground = { ...goal, y };
-      const side = { x: Math.cos(waypoint.heading) * 2.6, z: -Math.sin(waypoint.heading) * 2.6 };
+      const side = { x: Math.cos(heading) * 2.6, z: -Math.sin(heading) * 2.6 };
       if (vehicle.state.driverId === "player") {
-        motor?.reset(ground, waypoint.heading);
-        if (carChase) carChase.yaw = waypoint.heading;
+        motor?.reset(ground, heading);
+        if (carChase) carChase.yaw = heading;
       } else {
-        player.teleport(ground, waypoint.heading);
-        if (chase) chase.yaw = waypoint.heading;
+        player.teleport(ground, heading);
+        if (chase) chase.yaw = heading;
         // Bring the car along so the player can drive on from the waypoint.
         const parked = safeGroundPoint(
           streamer.loaded.values(),
           { x: goal.x + side.x, z: goal.z + side.z },
-          waypoint.heading,
+          heading,
         );
         motor?.reset(
           { ...parked, y: onDeck ? y : groundHeight({ ...parked, y: 0 }) },
@@ -1345,8 +1354,7 @@ async function boot() {
     if (travelling || characterPaused) return;
     // T on the open map travels to the waypoint that was just clicked.
     if (event.code === "KeyT" && !event.repeat && roadMap?.open && roadMap.waypoint) {
-      roadMap.close();
-      void travelToWaypoint();
+      if (travelToWaypoint()) roadMap.close();
       return;
     }
     if (roadMap?.keyboardOwned || travelling) return;
@@ -1451,7 +1459,7 @@ async function boot() {
       }
     }
     if (event.code === "KeyE") interactWithCar();
-    if (event.code === "KeyT" && roadMap) void travelToWaypoint();
+    if (event.code === "KeyT" && roadMap) travelToWaypoint();
     if (event.code === "KeyB" && motor) flipCar();
   });
   window.addEventListener("keyup", (event) => {
