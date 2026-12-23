@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { skyPalette } from "./sky";
+import { createSkyDome, skyPalette } from "./sky";
 
 describe("sky palette", () => {
   it("darkens and blues the dome at night", () => {
@@ -20,6 +20,20 @@ describe("sky palette", () => {
     expect(skyPalette(8).sunset).toBeLessThan(0.9);
     expect(skyPalette(40).sunset).toBe(0);
     expect(skyPalette(-24).sunset).toBe(0);
+  });
+
+  it("uses a noise-free gradient dome on software renderers", () => {
+    const full = createSkyDome();
+    const fast = createSkyDome({ software: true });
+    expect(full.material.fragmentShader).toContain("lisboaFbm");
+    expect(full.material.fragmentShader).toContain("skyStars");
+    expect(fast.material.fragmentShader).not.toContain("lisboaFbm");
+    expect(fast.material.fragmentShader).not.toContain("skyStars");
+    expect(fast.material.fragmentShader).toContain("lisboaSkyGradient");
+    expect(fast.material.userData.software).toBe(true);
+    expect(full.material.userData.software).toBe(false);
+    full.dispose();
+    fast.dispose();
   });
 
   it("desaturates the dome under overcast weather", () => {

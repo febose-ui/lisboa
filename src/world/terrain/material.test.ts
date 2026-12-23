@@ -53,6 +53,29 @@ describe("terrain splat material", () => {
     disposeTerrainSplatMaterial(material);
   });
 
+  it("uses a flat Lambert splat on software renderers", () => {
+    const material = createTerrainSplatMaterial({ software: true });
+    expect(material).toBeInstanceOf(THREE.MeshLambertMaterial);
+    const shader = {
+      uniforms: {} as Record<string, THREE.IUniform>,
+      vertexShader:
+        "void main() {\n#include <common>\n#include <begin_vertex>\n#include <project_vertex>\n}",
+      fragmentShader:
+        "void main() {\n#include <common>\n#include <color_fragment>\n#include <lights_lambert_fragment>\n}",
+    } as unknown as THREE.WebGLProgramParametersWithUniforms;
+
+    material.onBeforeCompile(shader, {} as THREE.WebGLRenderer);
+    expect(shader.vertexShader).toContain("attribute vec4 aSplat");
+    expect(shader.vertexShader).toContain("vTerrainWorld");
+    expect(shader.fragmentShader).toContain("terrainDetail");
+    expect(shader.fragmentShader).toContain("terrainAlbedo");
+    expect(shader.fragmentShader).not.toContain("streetNormal");
+    expect(shader.fragmentShader).not.toContain("terrainSettJoint");
+    expect(shader.uniforms.uTerrainDetail?.value).toBeInstanceOf(THREE.DataTexture);
+    expect(material.customProgramCacheKey()).toBe("lisboa-terrain-splat-software-v1");
+    disposeTerrainSplatMaterial(material);
+  });
+
   it("disposes only textures it owns", () => {
     const owned = createTerrainSplatMaterial();
     const ownedInfo = owned.userData.terrainSplat as { detailTexture: THREE.Texture };
