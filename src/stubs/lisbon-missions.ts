@@ -84,12 +84,15 @@ export function createLisbonMissions(scene: Scene, events: EventBus, terrain: Te
   let canPhotograph = false;
   let pursuitSeconds = 0;
   const pursuitHoldSeconds = 45;
+  /** Long enough to read the result and capture it after a slow software frame. */
+  const resultHoldSeconds = 30;
   const escapeActive = () =>
     system.activeMission?.objectives.some(({ type }) => type === "escape") ?? false;
   const pursuitOver = () => escapeActive() && pursuitSeconds >= pursuitHoldSeconds;
   const startMission = (missionId: string) => {
     if (!system.startById(missionId)) return false;
     pursuitSeconds = 0;
+    resultSeconds = 0;
     // An escape brief starts with the patrol already on the player.
     if (escapeActive()) system.reportCrime("standard");
     notice = "";
@@ -195,7 +198,7 @@ export function createLisbonMissions(scene: Scene, events: EventBus, terrain: Te
       // Leave the result on screen for a moment; the panel is usually shut.
       if (mission.status !== lastStatus) {
         const ended = mission.status === "completed" || mission.status === "failed";
-        resultSeconds = ended && lastStatus === "active" ? 7 : 0;
+        resultSeconds = ended && lastStatus === "active" ? resultHoldSeconds : 0;
         lastStatus = mission.status;
       }
       resultSeconds = Math.max(0, resultSeconds - delta);

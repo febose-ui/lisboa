@@ -3,6 +3,8 @@ import type { Vec3 } from "../contracts";
 /** An original two-tone horn, the pattern Lisbon's patrol cars use. */
 export class Siren {
   private readonly out: GainNode;
+  private readonly filter: BiquadFilterNode;
+  private readonly depth: GainNode;
   private readonly oscillators: OscillatorNode[] = [];
 
   constructor(
@@ -11,9 +13,9 @@ export class Siren {
   ) {
     this.out = context.createGain();
     this.out.gain.value = 0;
-    const filter = context.createBiquadFilter();
-    filter.type = "lowpass";
-    filter.frequency.value = 1500;
+    this.filter = context.createBiquadFilter();
+    this.filter.type = "lowpass";
+    this.filter.frequency.value = 1500;
     const tone = context.createOscillator();
     tone.type = "square";
     tone.frequency.value = 510;
@@ -21,10 +23,10 @@ export class Siren {
     const swap = context.createOscillator();
     swap.type = "square";
     swap.frequency.value = 0.9;
-    const depth = context.createGain();
-    depth.gain.value = 75;
-    swap.connect(depth).connect(tone.frequency);
-    tone.connect(filter).connect(this.out).connect(destination);
+    this.depth = context.createGain();
+    this.depth.gain.value = 75;
+    swap.connect(this.depth).connect(tone.frequency);
+    tone.connect(this.filter).connect(this.out).connect(destination);
     for (const oscillator of [tone, swap]) {
       oscillator.start();
       this.oscillators.push(oscillator);
@@ -39,6 +41,9 @@ export class Siren {
 
   dispose(): void {
     for (const oscillator of this.oscillators) oscillator.stop();
+    for (const oscillator of this.oscillators) oscillator.disconnect();
+    this.depth.disconnect();
+    this.filter.disconnect();
     this.out.disconnect();
   }
 }

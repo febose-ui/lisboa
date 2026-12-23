@@ -391,9 +391,10 @@ export function buildStyledGeometry(
   const fronts: FacadeFront[] = [];
   const items: RoofItem[] = [];
   const boards: NameBoard[] = [];
-  const trading = software
-    ? new Map<Planned, Map<readonly Vec2[], Map<number, Wanted[]>>>()
-    : findWalls(buildings, options.places, chunk, shared);
+  const { trading, signedFuel } = findWalls(buildings, options.places, chunk, shared, software);
+  const totems = fuelTotems(options.places, signedFuel, chunk, sampler, bounds);
+  boards.push(...totems.boards);
+  items.push(...totems.items);
   let wallQuads = 0;
   let roofTriangles = 0;
   let pitchedRoofs = 0;
@@ -863,9 +864,12 @@ function findWalls(
   places: readonly ShopPlace[] | undefined,
   chunk: WorldChunk,
   shared: (a: Vec2, b: Vec2) => boolean,
-): Trading {
+  fuelOnly = false,
+): { trading: Trading; signedFuel: Set<string> } {
   const found: Trading = new Map();
-  if (!places) return found;
+  const signedFuel = new Set<string>();
+  if (!places) return { trading: found, signedFuel };
+  if (fuelOnly && !places.some((place) => place.fuel)) return { trading: found, signedFuel };
   const sites = buildings
     .filter(({ building }) => !NAMELESS.has(building.kind))
     .map((entry) => {
@@ -905,30 +909,31 @@ function findWalls(
     walls.set(index, [...(walls.get(index) ?? []), { place, u }]);
   };
   // A mall shows its name on every side, and each tile hangs the signs it holds.
-  for (const { entry, outlines } of sites) {
-    if (!shopsInside(entry)) continue;
-    const { id, tags } = entry.area;
-    const [place] = shopPlaces([{ id, tags, position: entry.building.centre }]);
-    if (!place) continue;
-    named.add(`${place.name}@${id}`);
-    const sides = new Map<number, { ring: readonly Vec2[]; index: number; width: number }>();
-    for (const { outer } of outlines)
-      outer.forEach((a, index) => {
-        const b = outer[(index + 1) % outer.length]!;
-        const width = Math.hypot(b.x - a.x, b.z - a.z);
-        if (width < 14 || shared(a, b)) return;
-        const side = Math.round(Math.atan2(b.x - a.x, b.z - a.z) / (Math.PI / 2)) & 3;
-        if (width > (sides.get(side)?.width ?? 0)) sides.set(side, { ring: outer, index, width });
-      });
-    for (const { ring, index, width } of sides.values()) {
-      const a = ring[index]!;
-      const b = ring[(index + 1) % ring.length]!;
-      const { x, z } = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
-      const { minX, maxX, minZ, maxZ } = chunk.bounds;
-      if (x < minX || x >= maxX || z < minZ || z >= maxZ) continue;
-      hang(entry, ring, index, place, width / 2);
+  if (!fuelOnly)
+    for (const { entry, outlines } of sites) {
+      if (!shopsInside(entry)) continue;
+      const { id, tags } = entry.area;
+      const [place] = shopPlaces([{ id, tags, position: entry.building.centre }]);
+      if (!place) continue;
+      named.add(`${place.name}@${id}`);
+      const sides = new Map<number, { ring: readonly Vec2[]; index: number; width: number }>();
+      for (const { outer } of outlines)
+        outer.forEach((a, index) => {
+          const b = outer[(index + 1) % outer.length]!;
+          const width = Math.hypot(b.x - a.x, b.z - a.z);
+          if (width < 14 || shared(a, b)) return;
+          const side = Math.round(Math.atan2(b.x - a.x, b.z - a.z) / (Math.PI / 2)) & 3;
+          if (width > (sides.get(side)?.width ?? 0)) sides.set(side, { ring: outer, index, width });
+        });
+      for (const { ring, index, width } of sides.values()) {
+        const a = ring[index]!;
+        const b = ring[(index + 1) % ring.length]!;
+        const { x, z } = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
+        const { minX, maxX, minZ, maxZ } = chunk.bounds;
+        if (x < minX || x >= maxX || z < minZ || z >= maxZ) continue;
+        hang(entry, ring, index, place, width / 2);
+      }
     }
-  }
   // A fuel brand goes on its canopy when mapped, otherwise on the station building.
   const stationRank = (entry: Planned) => {
     const { kind } = entry.building;
@@ -947,6 +952,7 @@ function findWalls(
     return 0;
   };
   for (const place of places) {
+    if (fuelOnly && !place.fuel) continue;
     const { at } = place;
     const reach = place.fuel ? 40 : 12;
     const near = sites.filter(
@@ -1008,13 +1014,114 @@ function findWalls(
         }
     }
     if (!best) continue;
+    if (place.fuel) signedFuel.add(place.id);
+    if (fuelOnly) continue;
     // One shop is often mapped as a point and as its building.
     const once = `${place.name}@${best.entry.area.id}`;
     if (named.has(once)) continue;
     named.add(once);
     hang(best.entry, best.ring, best.index, place, best.u);
   }
-  return found;
+  return { trading: found, signedFuel };
+}
+
+/**
+ * Standalone brand totems for fuel stations whose only mapped neighbours are
+ * houses: a double-sided board on a post at the mapped POI, facing the street.
+ */
+function fuelTotems(
+  places: readonly ShopPlace[] | undefined,
+  signedFuel: ReadonlySet<string>,
+  chunk: WorldChunk,
+  sampler: BuildingsBuildOptions["sampler"],
+  bounds: WorldChunk["bounds"],
+): { boards: NameBoard[]; items: RoofItem[] } {
+  const boards: NameBoard[] = [];
+  const items: RoofItem[] = [];
+  if (!places) return { boards, items };
+  const streets = (chunk.roads ?? []).filter(({ class: use }) => use !== "path");
+  for (const place of places) {
+    if (!place.fuel || signedFuel.has(place.id) || !owns(bounds, place.at)) continue;
+    const { x, z } = place.at;
+    let nx = 0;
+    let nz = 1;
+    let nearest = Infinity;
+    let road = place.at;
+    for (const { points } of streets)
+      for (let index = 1; index < points.length; index++) {
+        const a = points[index - 1]!;
+        const b = points[index]!;
+        const dx = b.x - a.x;
+        const dz = b.z - a.z;
+        const long = dx * dx + dz * dz;
+        const t = long ? Math.min(1, Math.max(0, ((x - a.x) * dx + (z - a.z) * dz) / long)) : 0;
+        const px = a.x + dx * t;
+        const pz = a.z + dz * t;
+        const distance = Math.hypot(px - x, pz - z);
+        if (distance > 0.5 && distance < nearest) {
+          nearest = distance;
+          nx = (px - x) / distance;
+          nz = (pz - z) / distance;
+          road = { x: px, z: pz };
+        }
+      }
+    // A POI mapped inside a building (some stations sit under apartments) gets
+    // its totem on the pavement between that building and the street.
+    const spot = outsideBuildings(place.at, chunk.buildings, road);
+    if (!owns(bounds, spot)) continue;
+    const ground = sampler?.getHeightAt(spot.x, spot.z);
+    const base = ground !== undefined && Number.isFinite(ground) ? ground : 0;
+    const height = 0.9;
+    const width = 3.2;
+    const y = base + 3.2;
+    for (const side of [1, -1] as const)
+      boards.push({
+        x: spot.x + nx * 0.03 * side,
+        y,
+        z: spot.z + nz * 0.03 * side,
+        nx: nx * side,
+        nz: nz * side,
+        width,
+        height,
+        name: place.name,
+        paint: place.paint,
+        ink: place.ink,
+      });
+    const metal: Rgb = [0.32, 0.34, 0.35];
+    items.push({
+      part: "post",
+      x: spot.x,
+      y: base,
+      z: spot.z,
+      nx,
+      nz,
+      scale: [1.8, 3.1, 1.8],
+      wall: metal,
+      roof: metal,
+    });
+  }
+  return { boards, items };
+}
+
+/** Moves a point out of any building footprint toward the street, onto the pavement. */
+function outsideBuildings(point: Vec2, buildings: readonly GeoArea[], toward: Vec2): Vec2 {
+  const blocked = (p: Vec2) =>
+    buildings.some(
+      ({ footprint }) =>
+        pointInRing(p, footprint.outer) && !footprint.holes.some((hole) => pointInRing(p, hole)),
+    );
+  if (!blocked(point)) return point;
+  const dx = toward.x - point.x;
+  const dz = toward.z - point.z;
+  const length = Math.hypot(dx, dz) || 1;
+  const ux = dx / length;
+  const uz = dz / length;
+  for (let step = 0.5; step <= length + 6; step += 0.5) {
+    const candidate = { x: point.x + ux * step, z: point.z + uz * step };
+    if (!blocked(candidate))
+      return { x: point.x + ux * (step + 1.5), z: point.z + uz * (step + 1.5) };
+  }
+  return point;
 }
 
 function segmentDistance(point: Vec2, a: Vec2, b: Vec2): number {

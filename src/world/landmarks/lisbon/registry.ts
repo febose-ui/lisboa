@@ -354,7 +354,7 @@ export function createLisbonLandmarkSet(
         labelRadius: 70,
         distance: pointDistance(centre),
         buildRadius: 1600,
-        build: () => buildShip([...entry.parts.values()], materials, sculpts()),
+        build: () => buildShip([...entry.parts.values()], materials, sculpts(), terrain),
       });
     }
     for (const [id, entry] of captured.construction) {

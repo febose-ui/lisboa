@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import type { GeoArea, WorldChunk } from "../../../contracts";
+import type { GeoArea, TerrainSampler, WorldChunk } from "../../../contracts";
 import { createKitMaterials } from "./kit";
 import { prepareLandmarkChunk } from "./registry";
 import { sculptSource } from "./sculpts";
@@ -78,6 +78,31 @@ describe("Cacilhas museum ships", () => {
     expect(lod!.position.y).toBeCloseTo(0.02, 2);
     expect(lod!.scale.x).toBeCloseTo(63.2 / 64, 2);
     expect(built.walls.getAttribute("position").count).toBeGreaterThan(0);
+    built.dispose();
+  });
+
+  it("lifts the hull and adds a local basin when the shelf is above the river", () => {
+    const materials = createKitMaterials();
+    const sculpts = sculptSource(
+      sculptParts(["fragata", "fragata-far", "submarino", "submarino-far"]),
+      materials,
+    );
+    const area = hull(-830, 2330, 63.2, 11.7, { "ship:type": "frigate", name: "Fragata" });
+    const terrain: TerrainSampler = {
+      getHeightAt: () => 1.2,
+      raycastGround: () => undefined,
+    };
+    const built = buildShip([area], materials, sculpts, terrain)!;
+    const lod = built.group.children.find((child) => child instanceof THREE.LOD) as
+      THREE.LOD | undefined;
+    expect(lod!.position.y).toBeCloseTo(1.35, 2);
+    const basin = built.group.children.find((child) => child.name === "ship:basin") as
+      THREE.Mesh | undefined;
+    expect(basin).toBeDefined();
+    basin!.geometry.computeBoundingBox();
+    const box = basin!.geometry.boundingBox!;
+    expect(box.max.y).toBeCloseTo(1.35, 2);
+    expect(box.min.y).toBeLessThan(0);
     built.dispose();
   });
 

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { GeoArea, Vec2 } from "../../../contracts";
+import type { GeoArea, TerrainSampler, Vec2 } from "../../../contracts";
 import { MeshKit, kitMesh, samePoint, type KitMaterials } from "./kit";
 import type { SculptSource } from "./sculpts";
 
@@ -11,6 +11,10 @@ import type { SculptSource } from "./sculpts";
  */
 
 export const SHIP_WATERLINE_Y = 0.02;
+/** Metres of open water kept around each hull inside its local basin. */
+const BASIN_MARGIN = 8;
+/** The basin surface sits this far above the highest shelf sample under it. */
+const BASIN_CLEARANCE = 0.15;
 
 export interface ShipPose {
   readonly centre: Vec2;
@@ -127,19 +131,26 @@ export interface BuiltShip {
   dispose(): void;
 }
 
-function fallbackHull(kit: MeshKit, pose: ShipPose, kind: ShipKind, length: number, width: number) {
+function fallbackHull(
+  kit: MeshKit,
+  pose: ShipPose,
+  kind: ShipKind,
+  length: number,
+  width: number,
+  baseY: number,
+) {
   const yaw = Math.atan2(pose.axis.x, pose.axis.z);
   const x = pose.centre.x;
   const z = pose.centre.z;
   const hull = kind === "submarine" ? "#2d3235" : "#23272a";
-  kit.box(x, 1.5, z, Math.max(1.4, width * 0.36), 2.8, length * 0.43, yaw, hull, 0.72);
-  kit.box(x, 3.2, z, Math.max(1.1, width * 0.3), 1.1, length * 0.3, yaw, "#3a4043", 0.86);
+  kit.box(x, baseY + 1.5, z, Math.max(1.4, width * 0.36), 2.8, length * 0.43, yaw, hull, 0.72);
+  kit.box(x, baseY + 3.2, z, Math.max(1.1, width * 0.3), 1.1, length * 0.3, yaw, "#3a4043", 0.86);
   if (kind === "submarine") {
-    kit.box(x, 5.6, z, 1.3, 2.4, 4.2, yaw, "#2c3235", 0.8);
+    kit.box(x, baseY + 5.6, z, 1.3, 2.4, 4.2, yaw, "#2c3235", 0.8);
   } else {
     kit.box(
       x - pose.axis.x * length * 0.08,
-      8.2,
+      baseY + 8.2,
       z - pose.axis.z * length * 0.08,
       0.32,
       5.4,
@@ -149,7 +160,7 @@ function fallbackHull(kit: MeshKit, pose: ShipPose, kind: ShipKind, length: numb
     );
     kit.box(
       x - pose.axis.x * length * 0.08,
-      12.2,
+      baseY + 12.2,
       z - pose.axis.z * length * 0.08,
       2.4,
       0.22,
@@ -160,10 +171,78 @@ function fallbackHull(kit: MeshKit, pose: ShipPose, kind: ShipKind, length: numb
   }
 }
 
+/**
+ * A local harbour basin around one hull: the coarse GLO-30 shelf near Cacilhas
+ * sits above the Tagus water plane, so the ship would otherwise rest on grass.
+ * The basin covers the shelf with water at the hull's waterline and drops a
+ * short quay skirt to the river.
+ */
+function basinGeometry(pose: ShipPose, waterline: number, foot: number) {
+  const kit = new MeshKit();
+  const { axis, centre } = pose;
+  const perp = { x: axis.z, z: -axis.x };
+  const halfL = pose.length / 2 + BASIN_MARGIN;
+  const halfW = pose.width / 2 + BASIN_MARGIN;
+  const corner = (along: number, across: number, y: number) => ({
+    x: centre.x + axis.x * along + perp.x * across,
+    y,
+    z: centre.z + axis.z * along + perp.z * across,
+  });
+  const a = corner(-halfL, -halfW, waterline);
+  const b = corner(halfL, -halfW, waterline);
+  const c = corner(halfL, halfW, waterline);
+  const d = corner(-halfL, halfW, waterline);
+  kit.quad(a, b, c, d, "#2f5f66");
+  const foam = waterline - 0.18;
+  const edges = [
+    [a, b],
+    [b, c],
+    [c, d],
+    [d, a],
+  ] as const;
+  for (const [top0, top1] of edges) {
+    const low0 = { ...top0, y: foam };
+    const low1 = { ...top1, y: foam };
+    kit.quad(top0, top1, low1, low0, "#d8ddd4");
+    const base0 = { ...top0, y: foot };
+    const base1 = { ...top1, y: foot };
+    kit.quad(low0, low1, base1, base0, "#7d776b");
+  }
+  return kit.build();
+}
+
+/** Highest and lowest shelf samples under a ship's basin. */
+function basinLevels(
+  pose: ShipPose,
+  terrain: TerrainSampler | undefined,
+): { waterline: number; foot: number } {
+  const fallback = { waterline: SHIP_WATERLINE_Y, foot: SHIP_WATERLINE_Y - 1.6 };
+  if (!terrain) return fallback;
+  const { axis, centre } = pose;
+  const perp = { x: axis.z, z: -axis.x };
+  const halfL = pose.length / 2 + BASIN_MARGIN;
+  const halfW = pose.width / 2 + BASIN_MARGIN;
+  let highest = -Infinity;
+  let lowest = Infinity;
+  for (const along of [-1, -0.5, 0, 0.5, 1])
+    for (const across of [-1, 0, 1]) {
+      const x = centre.x + axis.x * along * halfL + perp.x * across * halfW;
+      const z = centre.z + axis.z * along * halfL + perp.z * across * halfW;
+      const height = terrain.getHeightAt(x, z);
+      if (height === undefined || !Number.isFinite(height)) continue;
+      highest = Math.max(highest, height);
+      lowest = Math.min(lowest, height);
+    }
+  if (!Number.isFinite(highest)) return fallback;
+  const waterline = Math.max(SHIP_WATERLINE_Y, highest + BASIN_CLEARANCE);
+  return { waterline, foot: Math.min(waterline - 1.6, lowest - 0.5) };
+}
+
 export function buildShip(
   areas: readonly GeoArea[],
   materials: KitMaterials,
   sculpts?: SculptSource,
+  terrain?: TerrainSampler,
 ): BuiltShip | undefined {
   if (!areas.length) return undefined;
   const pose = shipPose(areas);
@@ -171,13 +250,19 @@ export function buildShip(
   const primary = areas[0]!;
   const kind = shipKind(primary);
   const spec = SHIP_SCULPT[kind];
+  const { waterline, foot } = basinLevels(pose, terrain);
   const group = new THREE.Group();
   group.name = `ship:${primary.id}`;
+  const basin = basinGeometry(pose, waterline, foot);
+  const basinMesh = new THREE.Mesh(basin, materials.matte);
+  basinMesh.name = "ship:basin";
+  basinMesh.receiveShadow = true;
+  group.add(basinMesh);
   const walls = new MeshKit();
   const boxYaw = Math.atan2(pose.axis.x, pose.axis.z);
   walls.box(
     pose.centre.x,
-    SHIP_WATERLINE_Y + 2.2,
+    waterline + 2.2,
     pose.centre.z,
     Math.max(1.6, pose.width * 0.42),
     4.4,
@@ -186,11 +271,11 @@ export function buildShip(
     "#7d8386",
   );
   const wallGeometry = walls.build();
-  const disposables: THREE.BufferGeometry[] = [wallGeometry];
+  const disposables: THREE.BufferGeometry[] = [wallGeometry, basin];
   let placed = false;
   if (sculpts?.has(spec.sculpt)) {
     const model = sculpts.model(spec.sculpt, 850);
-    model.position.set(pose.centre.x, SHIP_WATERLINE_Y, pose.centre.z);
+    model.position.set(pose.centre.x, waterline, pose.centre.z);
     model.rotation.y = pose.yaw;
     const scale = Math.min(1.4, Math.max(0.7, pose.length / spec.length));
     model.scale.setScalar(scale);
@@ -199,7 +284,7 @@ export function buildShip(
   }
   if (!placed) {
     const kit = new MeshKit();
-    fallbackHull(kit, pose, kind, pose.length, pose.width);
+    fallbackHull(kit, pose, kind, pose.length, pose.width, waterline);
     const geometry = kit.build();
     disposables.push(geometry);
     group.add(kitMesh(geometry, materials.matte, `ship:${kind}:fallback`));
