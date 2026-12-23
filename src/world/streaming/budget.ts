@@ -17,10 +17,10 @@ export const HARDWARE_STREAMING: StreamingBudget = {
 
 /** Software rasterizers keep a smaller ring of tiles and coarser near geometry. */
 export const SOFTWARE_STREAMING: StreamingBudget = {
-  viewDistance: 420,
-  unloadDistance: 560,
+  viewDistance: 360,
+  unloadDistance: 500,
   lod0Distance: 140,
-  lod1Distance: 420,
+  lod1Distance: 360,
 };
 
 export function streamingBudget(

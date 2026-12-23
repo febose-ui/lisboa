@@ -50,5 +50,6 @@ export {
   streamingBudget,
 } from "./budget";
 export type { StreamingBudget } from "./budget";
+export { chunkSoftware, setSoftwareQuality, softwareQuality } from "./quality";
 export { createChunkStreamer, distanceToChunkCenter } from "./streamer";
 export type { ChunkStreamerOptions, StreamerDiagnostics, StreamingChunkStreamer } from "./streamer";

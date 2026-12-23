@@ -14,6 +14,7 @@ import {
 } from "three";
 import { LIFT_GLSL } from "../world/lift";
 import type { TerrainSampler, Vec3 } from "../contracts";
+import { softwareQuality } from "../world/streaming/quality";
 
 export interface LampSpot extends Vec3 {
   readonly heading: number;
@@ -79,7 +80,7 @@ export function createLampLight(scene: Scene, terrain: TerrainSampler) {
   return {
     add(id: string, lamps: readonly LampSpot[]) {
       remove(id);
-      if (!lamps.length) return;
+      if (!lamps.length || softwareQuality()) return;
       const pools = new InstancedMesh(disc, material, lamps.length);
       pools.name = "Lamp light";
       lamps.forEach((lamp, index) => {

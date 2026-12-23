@@ -23,6 +23,7 @@ import { districtAt } from "./world/districts";
 import { pursuitSirenLevel } from "./audio/siren";
 import { createStubScene } from "./stubs/scene";
 import { createChunkStreamer } from "./stubs/world";
+import { setSoftwareQuality } from "./world/streaming/quality";
 import "./style.css";
 
 /** Metres right of and in front of the Bica start, clear of the waiting car. */
@@ -161,6 +162,7 @@ async function boot() {
     car,
     software,
   } = createStubScene(real);
+  setSoftwareQuality(software);
   // The Blender art is for real GPUs. `?models=on|off` overrides the choice.
   const models = search.get("models");
   if (real && (models ? models === "on" : !software)) {

@@ -307,3 +307,71 @@ export function kitMesh(
   mesh.receiveShadow = true;
   return mesh;
 }
+
+/**
+ * Splits a long mesh into sections along its longest horizontal axis so the
+ * renderer can frustum-cull the parts that are out of view. Returns the
+ * original mesh alone when it is too small to be worth splitting.
+ */
+export function sectionMesh(mesh: THREE.Mesh, sections: number): THREE.Mesh[] {
+  const geometry = mesh.geometry;
+  const position = geometry.getAttribute("position");
+  if (!position || sections < 2) return [mesh];
+  geometry.computeBoundingBox();
+  const box = geometry.boundingBox;
+  if (!box) return [mesh];
+  const spanX = box.max.x - box.min.x;
+  const spanZ = box.max.z - box.min.z;
+  const axis = spanX >= spanZ ? "x" : "z";
+  const min = box.min[axis];
+  const span = Math.max(spanX, spanZ);
+  const count = Math.min(sections, Math.max(1, Math.floor(span / 40)));
+  if (count < 2) return [mesh];
+  const index = geometry.getIndex();
+  const cornerCount = index ? index.count : position.count;
+  const triangleCount = Math.floor(cornerCount / 3);
+  const buckets: number[][] = Array.from({ length: count }, () => []);
+  const cornerAt = (corner: number) => (index ? index.getX(corner) : corner);
+  for (let triangle = 0; triangle < triangleCount; triangle++) {
+    const a = cornerAt(triangle * 3);
+    const b = cornerAt(triangle * 3 + 1);
+    const c = cornerAt(triangle * 3 + 2);
+    const centre =
+      ((axis === "x"
+        ? position.getX(a) + position.getX(b) + position.getX(c)
+        : position.getZ(a) + position.getZ(b) + position.getZ(c)) /
+        3 -
+        min) /
+      span;
+    const bucket = Math.min(count - 1, Math.max(0, Math.floor(centre * count)));
+    buckets[bucket]!.push(a, b, c);
+  }
+  const parts: THREE.Mesh[] = [];
+  for (const [bucket, corners] of buckets.entries()) {
+    if (!corners.length) continue;
+    const part = new THREE.BufferGeometry();
+    for (const [name, attribute] of Object.entries(geometry.attributes)) {
+      const source = attribute as THREE.BufferAttribute;
+      const size = source.itemSize;
+      const Ctor = source.array.constructor as new (length: number) => THREE.TypedArray;
+      const array = new Ctor(corners.length * size);
+      for (let at = 0; at < corners.length; at++) {
+        const from = corners[at]! * size;
+        for (let component = 0; component < size; component++)
+          array[at * size + component] = source.array[from + component]!;
+      }
+      part.setAttribute(name, new THREE.BufferAttribute(array, size, source.normalized));
+    }
+    part.computeBoundingBox();
+    part.computeBoundingSphere();
+    const piece = new THREE.Mesh(part, mesh.material);
+    piece.name = `${mesh.name}:${bucket}`;
+    piece.castShadow = mesh.castShadow;
+    piece.receiveShadow = mesh.receiveShadow;
+    piece.position.copy(mesh.position);
+    piece.quaternion.copy(mesh.quaternion);
+    piece.scale.copy(mesh.scale);
+    parts.push(piece);
+  }
+  return parts.length > 1 ? parts : [mesh];
+}

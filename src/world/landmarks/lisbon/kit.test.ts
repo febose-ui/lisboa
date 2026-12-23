@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
-import { MeshKit } from "./kit";
+import { MeshKit, sectionMesh } from "./kit";
 
 /** Every triangle's normal must point away from the solid's centre. */
 function outward(geometry: THREE.BufferGeometry, centre: THREE.Vector3) {
@@ -79,5 +79,32 @@ describe("MeshKit", () => {
     }
     expect(capArea).toBeCloseTo(400 - 36, 1);
     expect(wallArea).toBeCloseTo((4 * 20 + 4 * 6) * 5, 1);
+  });
+
+  it("splits a long mesh into cullable sections without losing triangles", () => {
+    const kit = new MeshKit();
+    for (let z = 0; z < 400; z += 20) kit.box(0, 0, z + 10, 1, 1, 10, 0, "#fff");
+    const geometry = kit.build();
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial());
+    mesh.name = "long";
+    const parts = sectionMesh(mesh, 4);
+    expect(parts).toHaveLength(4);
+    const triangles = (part: THREE.Mesh) => part.geometry.getAttribute("position").count / 3;
+    expect(parts.reduce((sum, part) => sum + triangles(part), 0)).toBe(triangles(mesh));
+    for (const part of parts) {
+      part.geometry.computeBoundingSphere();
+      expect(part.geometry.boundingSphere!.radius).toBeLessThan(geometry.boundingSphere!.radius);
+      expect(part.geometry.getAttribute("color")).toBeDefined();
+    }
+    expect(parts.map((part) => part.name)).toEqual(["long:0", "long:1", "long:2", "long:3"]);
+  });
+
+  it("leaves a short mesh whole", () => {
+    const kit = new MeshKit();
+    kit.box(0, 0, 0, 1, 1, 1, 0, "#fff");
+    const mesh = new THREE.Mesh(kit.build(), new THREE.MeshBasicMaterial());
+    const parts = sectionMesh(mesh, 4);
+    expect(parts).toHaveLength(1);
+    expect(parts[0]).toBe(mesh);
   });
 });

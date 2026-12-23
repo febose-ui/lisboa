@@ -2,6 +2,7 @@ import { BufferAttribute, MeshStandardMaterial, type BufferGeometry } from "thre
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { fadeInField, lensClearance, type FieldKind } from "./field";
 import { streetModel, type StreetModel } from "./street-models";
+import { softwareQuality } from "../streaming/quality";
 
 export type StreetKind = "lamp" | "street-lamp" | "bench" | "bin" | "bollard" | "kiosk";
 
@@ -58,10 +59,13 @@ function streetMaterial() {
 /** Field kinds for the installed street furniture, and the switch for its lights. */
 export function streetKinds() {
   const material = streetMaterial();
+  const software = softwareQuality();
   const kinds: FieldKind[] = [];
   for (const [name, plan] of Object.entries(PLANS) as [StreetKind, Plan][]) {
     const glass = streetModel(`${name}-glass` as StreetModel);
-    const levels = plan.reach.flatMap((reach, level) => {
+    const first = software ? 1 : 0;
+    const levels = plan.reach.slice(first).flatMap((reach, index) => {
+      const level = index + first;
       const body = streetModel((level ? `${name}-${level}` : name) as StreetModel);
       if (!body) return [];
       const pieces = [withLens(body, false)];
@@ -70,17 +74,19 @@ export function streetKinds() {
       return [{ parts: [{ geometry, material }], reach }];
     });
     glass?.dispose();
-    if (levels.length !== plan.reach.length) continue;
+    if (levels.length !== plan.reach.length - first) continue;
     kinds.push({
       name,
       levels,
-      shadows: [
-        // The nearest level but one is indistinguishable once it is a shadow.
-        {
-          geometry: levels[Math.min(1, levels.length - 1)]!.parts[0]!.geometry,
-          reach: plan.shadow,
-        },
-      ],
+      shadows: software
+        ? []
+        : [
+            // The nearest level but one is indistinguishable once it is a shadow.
+            {
+              geometry: levels[Math.min(1, levels.length - 1)]!.parts[0]!.geometry,
+              reach: plan.shadow,
+            },
+          ],
       radius: plan.radius,
       middle: plan.middle,
     });

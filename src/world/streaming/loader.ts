@@ -1,6 +1,7 @@
 import type { ChunkLoader, ChunkManifest, WorldChunk } from "../../contracts";
 import { decodeWorldChunk } from "./binary";
 import { parseChunkManifest, resolveManifestAsset } from "./manifest";
+import { softwareQuality } from "./quality";
 
 export type FetchLike = (input: string | URL, init?: RequestInit) => Promise<Response>;
 
@@ -39,7 +40,10 @@ export function createFetchChunkLoader(
         `Chunk ${entry.id} request failed: ${response.status} ${response.statusText}`,
       );
     }
-    return decodeWorldChunk(new Uint8Array(await response.arrayBuffer()));
+    const chunk = decodeWorldChunk(new Uint8Array(await response.arrayBuffer()));
+    // Carried across the worker boundary so tile geometry can simplify too.
+    if (softwareQuality()) (chunk as WorldChunk & { software?: boolean }).software = true;
+    return chunk;
   };
 }
 

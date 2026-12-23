@@ -250,4 +250,43 @@ describe("styled tile", () => {
       expect(y).toBeGreaterThan(5);
     }
   });
+
+  it("drops parapet inner faces, courtyard roof holes and dressing at LOD 1", () => {
+    const courtyard: GeoArea = {
+      id: "way/7",
+      tags: { building: "yes", "building:levels": "4" },
+      footprint: { outer: box(40, -400, 20, 20), holes: [box(46, -394, 8, 8)] },
+    };
+    const flat: BuildingPainter = Object.assign(() => ({ flatRoof: true }), { styled: true });
+    const buildAt = (lod: 0 | 1, software = false) =>
+      buildChunkBuildingGeometry(
+        { ...chunk([courtyard]), lod, software } as unknown as WorldChunk,
+        { paint: flat, pitchedRoofs: true, skipSeamWalls: false },
+      );
+    const near = buildAt(0);
+    const far = buildAt(1);
+    expect(far.stats.triangles).toBeLessThan(near.stats.triangles);
+    expect(far.stats.roofTriangles).toBeLessThan(near.stats.roofTriangles);
+    expect((far.geometry.userData.dressing as BuildingDressing).fronts).toHaveLength(0);
+    expect((far.geometry.userData.dressing as BuildingDressing).items).toHaveLength(0);
+  });
+
+  it("applies the same reductions to software tiles at LOD 0", () => {
+    const courtyard: GeoArea = {
+      id: "way/8",
+      tags: { building: "yes", "building:levels": "4" },
+      footprint: { outer: box(40, -400, 20, 20), holes: [box(46, -394, 8, 8)] },
+    };
+    const flat: BuildingPainter = Object.assign(() => ({ flatRoof: true }), { styled: true });
+    const buildAt = (software: boolean) =>
+      buildChunkBuildingGeometry(
+        { ...chunk([courtyard]), lod: 0, software } as unknown as WorldChunk,
+        { paint: flat, pitchedRoofs: true, skipSeamWalls: false },
+      );
+    const full = buildAt(false);
+    const soft = buildAt(true);
+    expect(soft.stats.triangles).toBeLessThan(full.stats.triangles);
+    expect((soft.geometry.userData.dressing as BuildingDressing).fronts).toHaveLength(0);
+    expect((soft.geometry.userData.dressing as BuildingDressing).items).toHaveLength(0);
+  });
 });
