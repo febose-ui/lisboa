@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { Vec2, Vec3 } from "../../../contracts";
 import { geoToLocal } from "../../geo";
 import { MeshKit, kitMesh, type KitMaterials } from "./kit";
+import type { SculptSource } from "./sculpts";
 
 /**
  * Ponte 25 de Abril — an original procedural model on the mapped alignment.
@@ -78,6 +79,8 @@ export const BRIDGE_SOUTH_LIMIT_Z = 3118;
 const LEGACY_LIMIT_Z = 3078;
 export const DECK_HALF_WIDTH = 12;
 export const TOWER_TOP_Y = 190;
+/** Drop that keeps an anchorage's top platform under the carriageway, in metres. */
+const ANCHORAGE_SINK = 7.2;
 const SAMPLE_STEP = 8;
 
 export interface BridgeAlignment {
@@ -282,13 +285,33 @@ export function cableHeight(alignment: BridgeAlignment, s: number) {
 
 export function buildBridge(
   materials: KitMaterials,
-  options: { southEndY?: number; almada?: boolean; detail?: "full" | "reduced" } = {},
+  options: {
+    southEndY?: number;
+    almada?: boolean;
+    detail?: "full" | "reduced";
+    sculpts?: SculptSource;
+  } = {},
 ): BuiltBridge {
   const alignment = bridgeAlignment(
     options.southEndY ?? (options.almada === false ? 69.4 : 71.88),
     options.almada,
   );
   const full = options.detail !== "reduced";
+  const { sculpts } = options;
+  const sculpted: THREE.Object3D[] = [];
+  const up = new THREE.Vector3(0, 1, 0);
+  /** Places a sculpt's own origin on the deck line, facing along it. */
+  const placement = (point: Vec3, yaw: number, stretch = 1) =>
+    new THREE.Matrix4().compose(
+      new THREE.Vector3(point.x, point.y, point.z),
+      new THREE.Quaternion().setFromAxisAngle(up, yaw + Math.PI),
+      new THREE.Vector3(1, 1, stretch),
+    );
+  const stand = (model: THREE.LOD, x: number, y: number, z: number, yaw: number) => {
+    model.position.set(x, y, z);
+    model.rotation.y = yaw + Math.PI;
+    sculpted.push(model);
+  };
   const steel = new MeshKit();
   const stone = new MeshKit();
   const road = new MeshKit();
@@ -369,7 +392,6 @@ export function buildBridge(
       (s1 - s0) / 2 + 0.05,
       Math.atan2(at(s1, 0).x - at(s0, 0).x, at(s1, 0).z - at(s0, 0).z),
       "#b9b5aa",
-      0.6,
     );
     walls.quad(at(s0, -0.2, 0), at(s1, -0.2, 0), at(s1, -0.2, 0.85), at(s0, -0.2, 0.85), CONCRETE);
     walls.quad(at(s1, 0.2, 0), at(s0, 0.2, 0), at(s0, 0.2, 0.85), at(s1, 0.2, 0.85), CONCRETE);
@@ -378,8 +400,22 @@ export function buildBridge(
   // Stiffening truss and the lower rail deck across the suspension spans.
   const panel = 11.2;
   const trussDepth = 10.5;
-  for (let s = alignment.northAnchorage; s < alignment.southAnchorage; s += panel) {
+  const truss =
+    sculpts?.has("ponte-truss-a") && sculpts.has("ponte-truss-b")
+      ? { source: sculpts, a: [] as THREE.Matrix4[], b: [] as THREE.Matrix4[] }
+      : undefined;
+  for (
+    let s = alignment.northAnchorage, index = 0;
+    s < alignment.southAnchorage;
+    s += panel, index++
+  ) {
     const s1 = Math.min(alignment.southAnchorage, s + panel);
+    if (truss) {
+      const { position, tangent } = alignment.frame((s + s1) / 2);
+      const yaw = Math.atan2(tangent.x, tangent.z);
+      truss[index % 2 ? "a" : "b"].push(placement(position, yaw, (s1 - s) / panel));
+      continue;
+    }
     for (const lateral of [-12.6, 12.6]) {
       const top0 = at(s, lateral, -0.6);
       const top1 = at(s1, lateral, -0.6);
@@ -415,7 +451,16 @@ export function buildBridge(
     );
   }
 
+  if (truss) {
+    // 3,000 triangles a panel: full lattice only for the spans right overhead.
+    sculpted.push(
+      ...truss.source.rows("ponte-truss-a", materials.paintwork, truss.a, 150),
+      ...truss.source.rows("ponte-truss-b", materials.paintwork, truss.b, 150),
+    );
+  }
+
   // Concrete box girder and twin piers on the approach viaducts.
+  const pierPlaces: THREE.Matrix4[] = [];
   const girder = (s0: number, s1: number) => {
     for (let s = s0; s < s1; s += SAMPLE_STEP) {
       const e = Math.min(s1, s + SAMPLE_STEP);
@@ -440,6 +485,10 @@ export function buildBridge(
     for (let s = s0 + span / 2; s < s1 - 10; s += span) {
       const f = alignment.frame(s);
       const yaw = Math.atan2(f.tangent.x, f.tangent.z);
+      if (sculpts?.has("ponte-pier")) {
+        pierPlaces.push(placement(f.position, yaw));
+        continue;
+      }
       for (const lateral of [-4.2, 4.2]) {
         const p = at(s, lateral);
         const top = p.y - 5.1;
@@ -452,13 +501,25 @@ export function buildBridge(
   };
   girder(0, alignment.northAnchorage);
   girder(alignment.southAnchorage, alignment.length);
+  if (sculpts && pierPlaces.length)
+    sculpted.push(...sculpts.rows("ponte-pier", materials.matte, pierPlaces, 400));
 
   // Anchorage blocks where the cables are tied down.
   for (const s of [alignment.northAnchorage, alignment.southAnchorage]) {
     const f = alignment.frame(s);
     const yaw = Math.atan2(f.tangent.x, f.tangent.z);
     const p = at(s, 0);
-    stone.box(p.x, p.y - 14, p.z, 19, 16, 14, yaw, CONCRETE, 0.92);
+    if (sculpts?.has("ponte-anchorage")) {
+      // Its deck-level platform and rails reach 6.75 m above the origin.
+      const model = sculpts.model("ponte-anchorage", materials.matte, 420);
+      stand(model, p.x, p.y - ANCHORAGE_SINK, p.z, yaw);
+    } else stone.box(p.x, p.y - 17.4, p.z, 19, 16, 14, yaw, CONCRETE, 0.92);
+    // Cable sockets stand outside the carriageway, above the lowered anchorage.
+    for (const lateral of [-13.8, 13.8]) {
+      const socket = at(s, lateral);
+      stone.box(socket.x, p.y + 0.65, socket.z, 1.55, 2.15, 2.4, yaw, CONCRETE, 0.78);
+      steel.box(socket.x, p.y + 2.95, socket.z, 1.7, 0.24, 2.6, yaw, RED_DARK, 0.92);
+    }
   }
 
   // Towers: two tapered legs, four portal beams, caisson pier.
@@ -466,6 +527,11 @@ export function buildBridge(
     const f = alignment.frame(s);
     const yaw = Math.atan2(f.tangent.x, f.tangent.z);
     const centre = at(s, 0);
+    if (sculpts?.has("ponte-tower")) {
+      const model = sculpts.model("ponte-tower", materials.paintwork, 620);
+      stand(model, centre.x, centre.y, centre.z, yaw);
+      continue;
+    }
     stone.box(centre.x, -4, centre.z, 24, 10, 9, yaw + Math.PI / 2, CONCRETE_DARK);
     stone.box(centre.x, 7.5, centre.z, 22, 1.5, 7.5, yaw + Math.PI / 2, CONCRETE);
     for (const lateral of [-13.8, 13.8]) {
@@ -569,6 +635,7 @@ export function buildBridge(
     kitMesh(steelGeometry, materials.matte, "ponte:steel"),
     kitMesh(stoneGeometry, materials.matte, "ponte:concrete"),
     kitMesh(roadGeometry, materials.matte, "ponte:deck", false),
+    ...sculpted,
   );
   const deckGeometry = deck.build();
   const wallGeometry = walls.build();
@@ -583,6 +650,7 @@ export function buildBridge(
       roadGeometry.dispose();
       deckGeometry.dispose();
       wallGeometry.dispose();
+      sculpts?.dispose();
     },
   };
 }

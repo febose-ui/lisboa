@@ -1,8 +1,9 @@
 import * as THREE from "three";
 import type { GeoArea, TerrainSampler, Vec2 } from "../../../contracts";
 import { resolveBuildingHeight } from "../../buildings/height";
-import { MeshKit, centroid, kitMesh, samePoint, signedArea, type KitMaterials } from "./kit";
+import { MeshKit, centroid, kitMesh, openRing, signedArea, type KitMaterials } from "./kit";
 import { recessSkyView, setSkyView, soffitSkyView } from "../../../rendering/sky-view";
+import type { SculptSource } from "./sculpts";
 
 /**
  * Landmarks rebuilt on their own OpenStreetMap footprints (© OpenStreetMap
@@ -29,10 +30,11 @@ export function isCastlePart(area: GeoArea) {
 /** The monastery outline and the church of Santa Maria de Belém. */
 export const JERONIMOS_IDS = new Set(["relation/11318401", "relation/11318402"]);
 
-function ringOf(area: GeoArea) {
-  const ring = area.footprint.outer;
-  return ring.length > 1 && samePoint(ring[0]!, ring.at(-1)!) ? ring.slice(0, -1) : ring;
-}
+const ringOf = (area: GeoArea) => openRing(area.footprint.outer);
+
+/** Where a tile boundary cut a footprint: no wall stands there. */
+const onTileEdge = (a: number, b: number) =>
+  Math.abs(a - b) < 0.05 && Math.abs(a - Math.round(a / 250) * 250) < 0.05;
 
 function groundRange(ring: readonly Vec2[], sampler: TerrainSampler, fallback: number) {
   let min = Infinity;
@@ -92,8 +94,34 @@ export interface BuiltFootprintLandmark {
   /** World-space collision surfaces (walls). */
   readonly walls: THREE.BufferGeometry;
   readonly parts: number;
+  /** A street door the player can use, on the pavement and facing out of it. */
+  readonly door?: LandmarkDoor;
   dispose(): void;
 }
+
+export interface LandmarkDoor extends Vec2 {
+  /** Facing out of the door, radians (0 faces −Z). */
+  readonly heading: number;
+}
+
+/**
+ * What the sculpted castle already carries: the keep and the towers at the
+ * bends of its curtain wall. Offsets from `CASTLE_CENTRE` on the map.
+ */
+const SCULPTED_TOWERS: readonly Vec2[] = [
+  { x: -2, z: -18.3 },
+  { x: -34.6, z: -9.6 },
+  { x: -36.1, z: 18.4 },
+  { x: 24.2, z: 17.6 },
+  { x: 26.4, z: 4.2 },
+  { x: 25.9, z: -28.6 },
+  { x: -18.6, z: -39 },
+  { x: -8.2, z: 21.3 },
+];
+/** The curtain walls that the sculpt replaces; the mapped rings still collide. */
+const isCurtain = (id: string) => id === "relation/19072300" || id === "way/27022973";
+/** Foot of the sculpted south gate's stair, from `CASTLE_CENTRE`. */
+const CASTLE_GATE: Vec2 = { x: 5.6, z: 36.4 };
 
 const CASTLE_STONE = ["#b9ad96", "#ada08a", "#c2b7a0", "#a89c86"];
 
@@ -102,9 +130,31 @@ export function buildCastle(
   parts: readonly GeoArea[],
   sampler: TerrainSampler,
   materials: KitMaterials,
+  sculpts?: SculptSource,
 ): BuiltFootprintLandmark {
   const kit = new MeshKit();
   const walls = new MeshKit();
+  const sculpted: THREE.Object3D[] = [];
+  const core = sculpts?.has("castelo")
+    ? sculpts.model("castelo", materials.floodlit, 260)
+    : undefined;
+  if (core) {
+    // The bailey stands level at the median height of the mapped walls.
+    const heights = parts
+      .flatMap((part) => part.footprint.outer)
+      .flatMap((p) => sampler.getHeightAt(p.x, p.z) ?? [])
+      .sort((a, b) => a - b);
+    core.position.set(
+      CASTLE_CENTRE.x,
+      heights[Math.floor(heights.length / 2)] ?? 90,
+      CASTLE_CENTRE.z,
+    );
+    sculpted.push(core);
+  }
+  const inSculpt = (p: Vec2) =>
+    SCULPTED_TOWERS.some(
+      ({ x, z }) => Math.hypot(p.x - CASTLE_CENTRE.x - x, p.z - CASTLE_CENTRE.z - z) < 9,
+    );
   let keep: { x: number; z: number; top: number } | undefined;
   parts.forEach((part, index) => {
     const ring = ringOf(part);
@@ -115,8 +165,23 @@ export function buildCastle(
     const height = isKeep ? 24 : tower ? 17 : 11;
     const top = ground.max + height;
     const colour = CASTLE_STONE[index % CASTLE_STONE.length]!;
-    kit.prism(ring, ground.min - 4, top, colour, "#8f8574");
-    walls.prism(ring, ground.min - 4, top, colour, null);
+    const { holes } = part.footprint;
+    walls.prism(ring, ground.min - 4, top, colour, null, holes);
+    if (core && (isCurtain(part.id) || (tower && inSculpt(centroid(ring))))) return;
+    const model =
+      tower && sculpts?.has("castelo-tower")
+        ? sculpts.model("castelo-tower", materials.floodlit, 220)
+        : undefined;
+    if (model) {
+      const c = centroid(ring);
+      const { length, yaw } = longestEdge(ring);
+      model.position.set(c.x, ground.max - 0.2, c.z);
+      model.rotation.y = yaw;
+      model.scale.setScalar(Math.min(1.8, Math.max(0.55, length / 9.6)));
+      sculpted.push(model);
+      return;
+    }
+    kit.prism(ring, ground.min - 4, top, colour, "#8f8574", holes);
     // Battered plinth where the wall meets the rock, and a string course below
     // the parapet, so the long curtains read as masonry rather than flat slabs.
     kit.prism(offsetRing(ring, 0.75), ground.min - 4, ground.max + 2.4, "#968a74", "#a3977f");
@@ -153,9 +218,9 @@ export function buildCastle(
       keep = { x: c.x, z: c.z, top: top + 1.3 };
     }
   });
-  // Flag on the keep: an original two-field banner on a pole.
+  // Flag on the keep: an original two-field banner on a pole. The sculpt flies its own.
   const flag = new MeshKit();
-  if (keep) {
+  if (keep && !core) {
     flag.box(keep.x, keep.top + 5, keep.z, 0.08, 5, 0.08, 0, "#d8d3c6");
     flag.box(keep.x + 1.25, keep.top + 8.6, keep.z, 1.25, 1.2, 0.04, 0, "#1f6b3a");
     flag.box(keep.x + 3.6, keep.top + 8.6, keep.z, 1.1, 1.2, 0.04, 0, "#c22c2c");
@@ -175,18 +240,40 @@ export function buildCastle(
   group.add(
     kitMesh(geometry, materials.floodlit, "castelo:stone"),
     kitMesh(flagGeometry, materials.matte, "castelo:flag", false),
+    ...sculpted,
   );
   const wallGeometry = walls.build();
   return {
     group,
     walls: wallGeometry,
     parts: parts.length,
+    // The south gate faces the city.
+    door: {
+      x: CASTLE_CENTRE.x + CASTLE_GATE.x,
+      z: CASTLE_CENTRE.z + CASTLE_GATE.z,
+      heading: Math.PI,
+    },
     dispose() {
+      sculpts?.dispose();
       geometry.dispose();
       flagGeometry.dispose();
       wallGeometry.dispose();
     },
   };
+}
+
+/** Length and bearing of a ring's longest side. */
+function longestEdge(ring: readonly Vec2[]) {
+  let length = 0;
+  let yaw = 0;
+  ring.forEach((a, i) => {
+    const b = ring[(i + 1) % ring.length]!;
+    const side = Math.hypot(b.x - a.x, b.z - a.z);
+    if (side <= length) return;
+    length = side;
+    yaw = Math.atan2(b.x - a.x, b.z - a.z) - Math.PI / 2;
+  });
+  return { length, yaw };
 }
 
 const LIMESTONE = "#e4dac3";
@@ -202,25 +289,34 @@ export function buildJeronimos(
   parts: readonly GeoArea[],
   sampler: TerrainSampler,
   materials: KitMaterials,
+  sculpts?: SculptSource,
 ): BuiltFootprintLandmark {
   const kit = new MeshKit();
   const walls = new MeshKit();
+  const dressing = sculpts?.has("jeronimos-bay") ? sculpts : undefined;
+  const outlines: { ring: readonly Vec2[]; church: boolean; ground: number }[] = [];
   let church: { ring: readonly Vec2[]; top: number; ground: number } | undefined;
   for (const part of parts) {
     const ring = ringOf(part);
     if (ring.length < 3) continue;
     const ground = groundRange(ring, sampler, 8);
     const isChurch = part.tags.building === "church" || part.id === "relation/11318402";
-    const top = ground.max + (isChurch ? 25 : 17);
-    kit.prism(ring, ground.min - 3, top, LIMESTONE, "#b9a98a");
-    walls.prism(ring, ground.min - 3, top, LIMESTONE, null);
+    const { holes } = part.footprint;
+    // The sculpted bays carry their own parapet above these heights.
+    const top = ground.max + (dressing ? (isChurch ? 24 : 16.1) : isChurch ? 25 : 17);
+    kit.prism(ring, ground.min - 3, top, dressing ? "#ddd3bb" : LIMESTONE, "#b9a98a", holes);
+    walls.prism(ring, ground.min - 3, top, LIMESTONE, null, holes);
+    if (dressing) {
+      outlines.push({ ring, church: isChurch, ground: ground.max });
+      continue;
+    }
     // Cornice band.
     const area = signedArea(ring);
     for (let i = 0; i < ring.length; i++) {
       const a = ring[i]!;
       const b = ring[(i + 1) % ring.length]!;
       const len = Math.hypot(b.x - a.x, b.z - a.z);
-      if (len < 2) continue;
+      if (len < 2 || onTileEdge(a.x, b.x) || onTileEdge(a.z, b.z)) continue;
       const n = outwardNormal(a, b, area);
       const yaw = Math.atan2(b.x - a.x, b.z - a.z) - Math.PI / 2;
       kit.box(
@@ -315,18 +411,120 @@ export function buildJeronimos(
   }
   const group = new THREE.Group();
   group.name = "mosteiro-dos-jeronimos";
+  const south = southFront(
+    parts.flatMap((part) => (part.id === "relation/11318402" ? wallEdges(ringOf(part)) : [])),
+  );
+  if (dressing) group.add(...dressJeronimos(outlines, south, sampler, dressing, materials, walls));
   const geometry = kit.build();
-  group.add(kitMesh(geometry, materials.matte, "jeronimos:stone"));
+  group.add(kitMesh(geometry, materials.floodlit, "jeronimos:stone"));
   const wallGeometry = walls.build();
   return {
     group,
     walls: wallGeometry,
     parts: parts.length,
+    door: south && {
+      x: south.door.x + south.n.x * 3.4,
+      z: south.door.z + south.n.z * 3.4,
+      heading: Math.atan2(-south.n.x, -south.n.z),
+    },
     dispose() {
+      sculpts?.dispose();
       geometry.dispose();
       wallGeometry.dispose();
     },
   };
+}
+
+interface WallEdge {
+  readonly a: Vec2;
+  readonly b: Vec2;
+  readonly n: Vec2;
+  /** Turns a sculpt, which faces −Z, to face along `n`. */
+  readonly yaw: number;
+  readonly length: number;
+}
+
+function wallEdges(ring: readonly Vec2[]): WallEdge[] {
+  const area = signedArea(ring);
+  return ring.flatMap((a, i) => {
+    const b = ring[(i + 1) % ring.length]!;
+    if (onTileEdge(a.x, b.x) || onTileEdge(a.z, b.z)) return [];
+    const n = outwardNormal(a, b, area);
+    return [{ a, b, n, yaw: Math.atan2(-n.x, -n.z), length: Math.hypot(b.x - a.x, b.z - a.z) }];
+  });
+}
+
+/** The church's south side, which the map cuts into short walls at every buttress. */
+function southFront(edges: readonly WallEdge[]) {
+  const walls = edges.filter(({ n, length }) => n.z > 0.8 && length > 1);
+  if (!walls.length) return undefined;
+  const ends = walls.flatMap(({ a, b }) => [a, b]);
+  const west = ends.reduce((best, p) => (p.x < best.x ? p : best));
+  const east = ends.reduce((best, p) => (p.x > best.x ? p : best));
+  const x = west.x + (east.x - west.x) * 0.36;
+  const south = (wall: WallEdge) => Math.max(wall.a.z, wall.b.z);
+  const wall =
+    walls
+      .filter(({ a, b }) => Math.min(a.x, b.x) <= x && Math.max(a.x, b.x) >= x)
+      .sort((p, q) => south(q) - south(p))[0] ?? walls[0]!;
+  const t = Math.min(1, Math.max(0, (x - wall.a.x) / (wall.b.x - wall.a.x || 1)));
+  const door = {
+    x: wall.a.x + (wall.b.x - wall.a.x) * t,
+    z: wall.a.z + (wall.b.z - wall.a.z) * t,
+  };
+  return { door, west, n: wall.n, yaw: wall.yaw };
+}
+
+/** Hangs the sculpted bays, south portal and bell tower on the mapped walls. */
+function dressJeronimos(
+  outlines: readonly { ring: readonly Vec2[]; church: boolean; ground: number }[],
+  south: ReturnType<typeof southFront>,
+  sampler: TerrainSampler,
+  sculpts: SculptSource,
+  materials: KitMaterials,
+  walls: MeshKit,
+): THREE.Object3D[] {
+  const parts: THREE.Object3D[] = [];
+  const up = new THREE.Vector3(0, 1, 0);
+  for (const { ring, church, ground } of outlines) {
+    const width = church ? 6.4 : 5.2;
+    const places: THREE.Matrix4[] = [];
+    for (const { a, b, n, yaw, length } of wallEdges(ring)) {
+      if (length < width * 0.6) continue;
+      const count = Math.max(1, Math.round(length / width));
+      const turn = new THREE.Quaternion().setFromAxisAngle(up, yaw);
+      const scale = new THREE.Vector3(length / count / width, 1, 1);
+      for (let k = 0; k < count; k++) {
+        const t = (k + 0.5) / count;
+        const at = new THREE.Vector3(a.x + (b.x - a.x) * t, ground, a.z + (b.z - a.z) * t);
+        // Leave the south portal's width free.
+        if (church && south && n.z > 0.5) {
+          if (Math.hypot(at.x - south.door.x, at.z - south.door.z) < 8.4) continue;
+        }
+        places.push(new THREE.Matrix4().compose(at, turn, scale));
+      }
+    }
+    const name = church ? "jeronimos-church" : "jeronimos-bay";
+    parts.push(...sculpts.rows(name, materials.floodlit, places, 75));
+  }
+  if (!south) return parts;
+  const ground = Math.max(
+    ...outlines.filter(({ church }) => church).map((outline) => outline.ground),
+  );
+  const { door, west, n, yaw } = south;
+  const foot = sampler.getHeightAt(door.x + n.x * 2, door.z + n.z * 2) ?? ground;
+  const portal = sculpts.model("jeronimos-portal", materials.floodlit, 110);
+  portal.position.set(door.x, Math.min(foot, ground), door.z);
+  portal.rotation.y = yaw;
+  // The tower stands at the west end of the south front, a little proud of it.
+  const x = west.x + n.z * 4 + n.x * 4.6;
+  const z = west.z - n.x * 4 + n.z * 4.6;
+  const tower = sculpts.model("jeronimos-tower", materials.floodlit, 160);
+  tower.position.set(x, ground, z);
+  tower.rotation.y = yaw;
+  walls.box(x, ground + 18, z, 5.6, 18, 5.6, yaw, LIMESTONE);
+  parts.push(portal, tower);
+  return parts;
 }
 
 /**

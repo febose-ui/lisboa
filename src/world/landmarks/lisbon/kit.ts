@@ -142,36 +142,47 @@ export class MeshKit {
     this.quad(e[3]!, e[2]!, e[1]!, e[0]!, color);
   }
 
-  /** Vertical prism over a footprint ring (any winding), walls plus a flat cap. */
+  /**
+   * Vertical prism over a footprint ring (any winding), walls plus a flat cap.
+   * `holes` are courtyards: their edges become inward walls and the cap is
+   * triangulated around them.
+   */
   prism(
     ring: readonly Vec2[],
     y0: number,
     y1: number,
     color: THREE.ColorRepresentation,
     cap: THREE.ColorRepresentation | null = color,
+    holes: readonly (readonly Vec2[])[] = [],
   ) {
-    const points = ring.length > 1 && samePoint(ring[0]!, ring.at(-1)!) ? ring.slice(0, -1) : ring;
+    const points = openRing(ring);
     if (points.length < 3) return;
-    const ccw = signedArea(points) < 0; // game Z points south, so flip the usual test
-    for (let i = 0; i < points.length; i++) {
-      const p = points[i]!;
-      const q = points[(i + 1) % points.length]!;
-      const [a, b] = ccw ? [p, q] : [q, p];
-      this.quad(
-        { x: a.x, y: y0, z: a.z },
-        { x: b.x, y: y0, z: b.z },
-        { x: b.x, y: y1, z: b.z },
-        { x: a.x, y: y1, z: a.z },
-        color,
-      );
-    }
+    const courts = holes.map(openRing).filter((hole) => hole.length >= 3);
+    const wall = (source: readonly Vec2[], inward: boolean) => {
+      const ccw = signedArea(source) < 0; // game Z points south, so flip the usual test
+      for (let i = 0; i < source.length; i++) {
+        const p = source[i]!;
+        const q = source[(i + 1) % source.length]!;
+        const [a, b] = ccw !== inward ? [p, q] : [q, p];
+        this.quad(
+          { x: a.x, y: y0, z: a.z },
+          { x: b.x, y: y0, z: b.z },
+          { x: b.x, y: y1, z: b.z },
+          { x: a.x, y: y1, z: a.z },
+          color,
+        );
+      }
+    };
+    wall(points, false);
+    for (const court of courts) wall(court, true);
     if (cap !== null) {
-      const contour = points.map((p) => new THREE.Vector2(p.x, p.z));
-      const triangles = THREE.ShapeUtils.triangulateShape(contour, []);
+      const flat = (source: readonly Vec2[]) => source.map((p) => new THREE.Vector2(p.x, p.z));
+      const triangles = THREE.ShapeUtils.triangulateShape(flat(points), courts.map(flat));
+      const all = [...points, ...courts.flat()];
       for (const [i, j, k] of triangles as [number, number, number][]) {
-        const a = points[i]!;
-        const b = points[j]!;
-        const c = points[k]!;
+        const a = all[i]!;
+        const b = all[j]!;
+        const c = all[k]!;
         // Make the cap face up whatever the triangulation winding.
         const up = (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x) < 0;
         if (up) this.tri(a.x, y1, a.z, b.x, y1, b.z, c.x, y1, c.z, cap);
@@ -242,6 +253,11 @@ export class MeshKit {
     geometry.computeBoundingBox();
     return geometry;
   }
+}
+
+/** A ring without its repeated closing point. */
+export function openRing(ring: readonly Vec2[]) {
+  return ring.length > 1 && samePoint(ring[0]!, ring.at(-1)!) ? ring.slice(0, -1) : ring;
 }
 
 export function samePoint(a: Vec2, b: Vec2) {
@@ -364,6 +380,8 @@ export function createKitMaterials() {
       false,
     ),
     floodlit: floodlitMaterial({ roughness: 0.88, side: THREE.DoubleSide }),
+    // The 25 de Abril's towers: the same shader with a paler, weaker light.
+    paintwork: floodlitMaterial({ roughness: 0.72, side: THREE.DoubleSide }, "#ffe0c4"),
     // Lit shop windows: warm, but well under the lanterns so they do not bloom.
     shop,
     glow: new THREE.MeshStandardMaterial({
