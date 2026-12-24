@@ -11,6 +11,37 @@ export const DEFAULT_MIX: SoundMix = {
   dispatchVolume: 1,
 };
 
+/**
+ * Master fader, the gentle bus compressor, then a limiter. Without the last
+ * stage a crash during a chase in the rain went past full scale.
+ */
+export function createMasterChain(context: BaseAudioContext, volume: number) {
+  const input = context.createGain();
+  input.gain.value = clamp01(volume);
+  const compressor = context.createDynamicsCompressor();
+  compressor.threshold.value = -14;
+  compressor.knee.value = 20;
+  compressor.ratio.value = 3;
+  compressor.attack.value = 0.006;
+  compressor.release.value = 0.24;
+  const limiter = context.createDynamicsCompressor();
+  limiter.threshold.value = -4;
+  limiter.knee.value = 0;
+  limiter.ratio.value = 20;
+  limiter.attack.value = 0.001;
+  limiter.release.value = 0.08;
+  // A compressor node adds make-up gain of its own; take the limiter's back out.
+  const trim = context.createGain();
+  trim.gain.value = 0.77;
+  input.connect(compressor).connect(limiter).connect(trim).connect(context.destination);
+  return {
+    input,
+    dispose() {
+      for (const node of [input, compressor, limiter, trim]) node.disconnect();
+    },
+  };
+}
+
 export function createMixer(
   context: BaseAudioContext,
   destination: AudioNode,

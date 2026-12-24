@@ -33,6 +33,7 @@ import { createGameCamera } from "./game/game-camera";
 import { createPhotoMode } from "./game/photo-mode";
 import { createSunController } from "./rendering/setup-sun";
 import { createStreetAudio } from "./game/street-audio";
+import { pedalLoad } from "./audio/engine-model";
 import "./ui/design/fonts.css";
 import "./ui/design/tokens.css";
 import "./style.css";
@@ -370,6 +371,7 @@ async function boot() {
     const frameSeconds = Math.min(frameMs / 1000, 0.1);
     elapsed = now;
     shell?.pollGamepad();
+    audio?.setHeld(Boolean(roadMap?.keyboardOwned));
     if (roadMap?.keyboardOwned) {
       keys.clear();
       inputSource?.mapper.clearHeld();
@@ -626,7 +628,7 @@ async function boot() {
         }
       }
       const foot = walking ? walker?.motion : undefined;
-      audio.update(frameSeconds, p, actor.heading, driving ? Math.abs(forward) : null, {
+      audio.update(frameSeconds, p, actor.heading, driving ? pedalLoad(forward, v.speedMps) : null, {
         tyreSlip,
         stoneContact: stoneWheels / (motorPose?.wheels.length || 1),
         shore: streetAudio.shore,
@@ -634,8 +636,11 @@ async function boot() {
         buskerDistance: indoors ? undefined : crowd?.buskers.nearest(p)?.distance,
         siren: streetAudio.siren,
         tram: streetAudio.tram,
+        ride: streetAudio.ride,
+        district: streetAudio.district,
         walk: foot && {
           speedMps: foot.speed,
+          gait: animator?.state,
           grounded: foot.grounded && foot.action !== "knockdown",
           surface: foot.grounded && foot.speed >= 0.7 ? (world?.footSurface(p) ?? "soft") : "soft",
         },

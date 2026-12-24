@@ -16,6 +16,9 @@ export class EngineAudio {
   private readonly context: AudioContext;
   private readonly panner: PannerNode;
   private readonly master: GainNode;
+  /** Engine tones, which follow load. Road and wind noise follow speed instead. */
+  private readonly body: GainNode;
+  private readonly road: GainNode;
   private readonly tone: BiquadFilterNode;
   private readonly sawA: OscillatorNode;
   private readonly sawB: OscillatorNode;
@@ -44,6 +47,12 @@ export class EngineAudio {
     this.master.gain.value = 0;
     this.panner = createPanner(context, { x: 0, y: 0, z: 0 });
     this.master.connect(this.panner).connect(destination);
+    this.body = context.createGain();
+    this.body.gain.value = 0;
+    this.body.connect(this.master);
+    this.road = context.createGain();
+    this.road.gain.value = 0.46;
+    this.road.connect(this.master);
 
     const shaper = context.createWaveShaper();
     const curve = new Float32Array(256);
@@ -57,7 +66,7 @@ export class EngineAudio {
     this.tone.type = "lowpass";
     this.tone.frequency.value = 420;
     this.tone.Q.value = 1.1;
-    shaper.connect(this.tone).connect(this.master);
+    shaper.connect(this.tone).connect(this.body);
 
     this.sawA = context.createOscillator();
     this.sawA.type = "sawtooth";
@@ -86,7 +95,7 @@ export class EngineAudio {
     this.whine.frequency.value = 600;
     const whineGain = context.createGain();
     whineGain.gain.value = 0.015;
-    this.whine.connect(whineGain).connect(this.master);
+    this.whine.connect(whineGain).connect(this.body);
 
     this.intake = context.createBufferSource();
     this.intake.buffer = createNoiseBuffer(
@@ -102,7 +111,7 @@ export class EngineAudio {
     intakeFilter.Q.value = 0.7;
     this.intakeGain = context.createGain();
     this.intakeGain.gain.value = 0;
-    this.intake.connect(intakeFilter).connect(this.intakeGain).connect(this.master);
+    this.intake.connect(intakeFilter).connect(this.intakeGain).connect(this.body);
 
     this.exhaust = context.createBufferSource();
     this.exhaust.buffer = createNoiseBuffer(
@@ -118,7 +127,7 @@ export class EngineAudio {
     this.exhaustFilter.Q.value = 1.5;
     this.exhaustGain = context.createGain();
     this.exhaustGain.gain.value = 0;
-    this.exhaust.connect(this.exhaustFilter).connect(this.exhaustGain).connect(this.master);
+    this.exhaust.connect(this.exhaustFilter).connect(this.exhaustGain).connect(this.body);
 
     this.tyre = context.createBufferSource();
     this.tyre.buffer = createNoiseBuffer(context, 2, "pink", `${options.seed ?? "engine"}-tyre`);
@@ -131,14 +140,14 @@ export class EngineAudio {
     this.stoneFilter.frequency.value = 100;
     this.stoneGain = context.createGain();
     this.stoneGain.gain.value = 0;
-    this.tyre.connect(this.stoneFilter).connect(this.stoneGain).connect(this.master);
+    this.tyre.connect(this.stoneFilter).connect(this.stoneGain).connect(this.road);
     this.tyreFilter = context.createBiquadFilter();
     this.tyreFilter.type = "bandpass";
     this.tyreFilter.frequency.value = 1500;
     this.tyreFilter.Q.value = 0.5;
     this.tyreGain = context.createGain();
     this.tyreGain.gain.value = 0;
-    this.tyre.connect(this.tyreFilter).connect(this.tyreGain).connect(this.master);
+    this.tyre.connect(this.tyreFilter).connect(this.tyreGain).connect(this.road);
 
     this.wind = context.createBufferSource();
     this.wind.buffer = createNoiseBuffer(context, 2, "white", `${options.seed ?? "engine"}-wind`);
@@ -148,7 +157,7 @@ export class EngineAudio {
     windFilter.frequency.value = 700;
     this.windGain = context.createGain();
     this.windGain.gain.value = 0;
-    this.wind.connect(windFilter).connect(this.windGain).connect(this.master);
+    this.wind.connect(windFilter).connect(this.windGain).connect(this.road);
 
     this.sources.push(
       this.sawA,
@@ -197,8 +206,8 @@ export class EngineAudio {
       this.exhaustPop(now);
     }
     const shiftDip = now < this.shiftUntil ? 0.58 : 1;
-    const targetGain = this.active ? (0.42 + load * 0.4) * shiftDip : 0;
-    this.master.gain.setTargetAtTime(targetGain, now, this.active ? 0.08 : 0.3);
+    this.master.gain.setTargetAtTime(this.active ? 1 : 0, now, this.active ? 0.08 : 0.3);
+    this.body.gain.setTargetAtTime((0.12 + load * 0.3) * shiftDip, now, 0.08);
     this.intakeGain.gain.setTargetAtTime(this.active ? 0.035 + load * 0.12 : 0, now, 0.08);
     this.exhaustGain.gain.setTargetAtTime(this.active ? 0.05 + load * 0.12 : 0, now, 0.08);
     const slip = clamp01(tyreSlip);
@@ -230,7 +239,7 @@ export class EngineAudio {
     gain.gain.setValueAtTime(0, now);
     gain.gain.linearRampToValueAtTime(0.22, now + 0.008);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
-    source.connect(filter).connect(gain).connect(this.master);
+    source.connect(filter).connect(gain).connect(this.body);
     source.start(now, 0.2, 0.16);
   }
 
@@ -245,6 +254,8 @@ export class EngineAudio {
       }
     }
     this.sources.length = 0;
+    this.body.disconnect();
+    this.road.disconnect();
     this.master.disconnect();
     this.panner.disconnect();
   }

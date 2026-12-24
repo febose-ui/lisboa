@@ -1,4 +1,4 @@
-import { createAudioSystem, type StreetAudioFrame } from "../audio";
+import { createAudioSystem, type AudioCueName, type StreetAudioFrame } from "../audio";
 import type { EventBus, GameClock, Vec3 } from "../contracts";
 import { DISPATCH, transmission, type RadioPursuit } from "../audio/dispatch";
 import type { SoundMix } from "../audio/mixer";
@@ -22,6 +22,18 @@ export function createLisbonAudio(events: EventBus, clock: GameClock, game: HTML
   let enabled = false;
   let radioOn = false;
   let paused = false;
+  // The map, the phone and a hidden tab stop the game loop without the pause
+  // menu. The sound has to stop with it, or the bed plays on over a still city.
+  let held = false;
+  let hidden = document.hidden;
+  const silent = () => paused || held || hidden;
+  function syncPause() {
+    if (enabled) void (silent() ? audio.pause() : audio.resume());
+  }
+  document.addEventListener("visibilitychange", () => {
+    hidden = document.hidden;
+    syncPause();
+  });
   let volume = 0.68;
   let radioVolume = 0.68;
   let captions = true;
@@ -115,7 +127,7 @@ export function createLisbonAudio(events: EventBus, clock: GameClock, game: HTML
     } else {
       enabled = await audio.unlock();
       if (enabled) audio.setMasterVolume(volume);
-      if (enabled && paused) await audio.pause();
+      if (enabled && silent()) await audio.pause();
     }
     soundButton.disabled = false;
     radioButton.disabled = !enabled;
@@ -147,7 +159,7 @@ export function createLisbonAudio(events: EventBus, clock: GameClock, game: HTML
 
   return {
     get enabled() {
-      return enabled && !paused;
+      return enabled && !silent();
     },
     nextStation,
     setPursuit(wanted?: RadioPursuit) {
@@ -175,15 +187,27 @@ export function createLisbonAudio(events: EventBus, clock: GameClock, game: HTML
     },
     setPaused(value: boolean) {
       paused = value;
-      if (enabled) void (paused ? audio.pause() : audio.resume());
+      syncPause();
+    },
+    /** The game loop is standing still behind the map or the phone. */
+    setHeld(value: boolean) {
+      if (held === value) return;
+      held = value;
+      syncPause();
+    },
+    /** Plays a feedback cue now, at a world position when it has one. */
+    cue(name: AudioCueName, gain = 1, position?: Vec3) {
+      if (!enabled || silent()) return;
+      audio.cue(name, { gain, position });
+      game.dataset.audioCue = name;
     },
     honk(position?: Vec3) {
       if (!position || nearby(position)) say(language === "pt-PT" ? "[Buzina]" : "[Car horn]");
-      if (enabled && !paused) audio.honk(position);
+      if (enabled && !silent()) audio.honk(position);
     },
     bell(position: Vec3) {
       if (nearby(position)) say(language === "pt-PT" ? "[Campainha do elétrico]" : "[Tram bell]");
-      if (enabled && !paused) audio.bell(position);
+      if (enabled && !silent()) audio.bell(position);
     },
     update(
       delta: number,
