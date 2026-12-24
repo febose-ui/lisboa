@@ -34,3 +34,13 @@ Conventions:
 - Meshes must face outwards. Cycles previews are double-sided, the game is not.
   Cars also need a downward face, because shadows are cast from back faces.
 - Positions are quantised to 0.1 mm, or 1 mm for models over 3.2 m.
+
+## GLB models
+
+`glb/` holds the scripts for the landmark, transit and street models that came from GitHub
+`main`. They have their own `kit.py` and write GLB files to `src/assets/models`, which
+`src/assets/city-models.ts` loads on first use:
+
+```sh
+blender --background --python tools/blender/glb/build.py -- lavra
+```
