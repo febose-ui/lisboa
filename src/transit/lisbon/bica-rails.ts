@@ -5,7 +5,8 @@ import {
   MeshStandardMaterial,
   type Scene,
 } from "three";
-import type { Vec2, TerrainSampler } from "../../contracts";
+import type { Vec2 } from "../../contracts";
+import type { StreetGround } from "../../game/street-ground";
 
 /** Sample the surveyed alignment at metre intervals, with a continuous normal
  * at each joint. Each grooved rail has a dark slot and polished running band. */
@@ -59,7 +60,11 @@ export function railStrip(
   return { positions, colors, indices };
 }
 
-export function bicaRails(scene: Scene, terrain: TerrainSampler, points: readonly Vec2[]) {
+export function bicaRails(
+  scene: Scene,
+  street: Pick<StreetGround, "getHeightAt" | "deckCount">,
+  points: readonly Vec2[],
+) {
   const geometry = new BufferGeometry();
   const material = new MeshStandardMaterial({
     vertexColors: true,
@@ -71,6 +76,10 @@ export function bicaRails(scene: Scene, terrain: TerrainSampler, points: readonl
   mesh.receiveShadow = true;
   mesh.visible = false;
   let installed = false;
+  /** Decks under the line when the rails were laid, checked about once a second. */
+  let decks = 0;
+  let tick = 0;
+  const middle = points[Math.floor(points.length / 2)]!;
   return {
     update(focus: Vec2) {
       const first = points[0]!;
@@ -78,9 +87,12 @@ export function bicaRails(scene: Scene, terrain: TerrainSampler, points: readonl
         mesh.visible = false;
         return;
       }
-      if (!installed) {
-        const strip = railStrip(points, (x, z) => terrain.getHeightAt(x, z));
+      const deckCount = tick++ % 60 === 0 ? street.deckCount(middle, 130) : decks;
+      if (!installed || deckCount !== decks) {
+        const strip = railStrip(points, (x, z) => street.getHeightAt(x, z));
         if (!strip) return;
+        decks = deckCount;
+        geometry.dispose();
         geometry.setAttribute("position", new Float32BufferAttribute(strip.positions, 3));
         geometry.setAttribute("color", new Float32BufferAttribute(strip.colors, 3));
         geometry.setIndex(strip.indices);

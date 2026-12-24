@@ -1,7 +1,8 @@
 import { bicaRails } from "../transit/lisbon/bica-rails";
 import { Group, Mesh, MeshStandardMaterial, type Scene } from "three";
 import type { TrafficObstacle } from "../ai/traffic";
-import type { GeoLine, TerrainSampler, Vec2, Vec3 } from "../contracts";
+import type { GeoLine, Vec2, Vec3 } from "../contracts";
+import type { StreetGround } from "../game/street-ground";
 import { createTransitFollower, routeFromGeoLine, type TransitDirection } from "../transit";
 import { buildBicaGeometry } from "../transit/lisbon/models";
 import { createSculptLibrary, type SculptedCar } from "../transit/lisbon/sculpted";
@@ -53,7 +54,7 @@ export function trimLine(line: GeoLine, start: number, end: number): GeoLine {
 
 export function createBica(
   scene: Scene,
-  terrain: TerrainSampler,
+  terrain: Pick<StreetGround, "getHeightAt" | "deckCount">,
   line: GeoLine,
   startNearby: boolean,
   options: { shadows?: boolean; lodScale?: () => number } = {},

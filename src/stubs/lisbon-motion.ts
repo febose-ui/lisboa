@@ -1,5 +1,5 @@
 import { Mesh, Vector3, type Box3, type BufferGeometry, type Matrix4, type Object3D } from "three";
-import type { ChunkId, TerrainSampler, Vec3 } from "../contracts";
+import type { ChunkId, TerrainSampler, Vec2, Vec3 } from "../contracts";
 import { createTerrainPhysics, type CharacterPhysics } from "../player";
 
 export function createStreetPhysics(
@@ -158,6 +158,19 @@ export function createStreetPhysics(
       return decks.has(handle);
     },
     deckSupport,
+    /** Deck surfaces reaching into a square around a point. */
+    deckCount(near: Vec2, radius: number) {
+      let count = 0;
+      for (const { min, max } of decks.values())
+        if (
+          max.x > near.x - radius &&
+          min.x < near.x + radius &&
+          max.z > near.z - radius &&
+          min.z < near.z + radius
+        )
+          count += 1;
+      return count;
+    },
     // Check the collider directly. The broad phase may still describe the
     // previous tile when a teleport has just streamed a miradouro or terrace.
     overlapsLandmark(base: Vec3, heading: number, half: Vec3) {

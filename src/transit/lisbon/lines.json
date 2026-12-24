@@ -1674,13 +1674,13 @@
     "stations": [
       {
         "id": "anunciada",
-        "name": "Lavra - Largo da Anunciada",
+        "name": "Largo da Anunciada",
         "source": "node/2463373209",
         "distance": 0
       },
       {
         "id": "camara-pestana",
-        "name": "Lavra - Rua Câmara Pestana",
+        "name": "Rua Câmara Pestana",
         "source": "node/364000708",
         "distance": 176.4
       }

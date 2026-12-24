@@ -7,7 +7,8 @@ import { MeshKit } from "../../world/landmarks/lisbon/kit";
 import { createSculptLibrary, type SculptedCar, type TransitModel } from "./sculpted";
 import { buildWake, positionWake } from "./ferry-wake";
 import * as THREE from "three";
-import type { TerrainSampler, Vec2, Vec3 } from "../../contracts";
+import type { StreetGround } from "../../game/street-ground";
+import type { Vec2, Vec3, TerrainSampler } from "../../contracts";
 import lines from "./lines.json";
 import trackBlocks from "./tram-blocks.json";
 import {
@@ -113,6 +114,7 @@ export const FERRY_TERMINALS = lines.terminals;
 export const MIRADOUROS = lines.miradouros;
 
 const WATER_Y = 0.2;
+const RAIL_RADIUS_M = 420;
 /** A vehicle this near fetches its Blender model. */
 const SCULPT_LOAD_M = { tram: 260, funicular: 260, ferry: 700 };
 /** Lateral offset of each Glória car from the mapped centreline, metres. */
@@ -174,7 +176,7 @@ const FERRY_ROUTES = [
 
 export function createLisbonTransit(
   scene: THREE.Scene,
-  terrain: TerrainSampler,
+  terrain: TerrainSampler & Partial<Pick<StreetGround, "deckCount">>,
   physics?: KinematicHost,
   options: {
     shadows?: boolean;
@@ -367,6 +369,7 @@ export function createLisbonTransit(
   let railFocus: Vec2 | undefined;
   let railTimer = 0;
   let railMissing = 0;
+  let railDecks = 0;
 
   const railTracks = [
     { path: tramPath, offset: 0 },
@@ -380,7 +383,7 @@ export function createLisbonTransit(
     const positions: number[] = [];
     const overheadKit = new MeshKit();
     let missing = 0;
-    const radius = 420;
+    const radius = RAIL_RADIUS_M;
     const stepM = 3;
     for (const { path, offset } of railTracks) {
       for (let s = 0; s < path.length; s += stepM) {
@@ -510,6 +513,7 @@ export function createLisbonTransit(
     overhead.geometry = overheadKit.build();
     railFocus = focus;
     railMissing = missing;
+    railDecks = terrain.deckCount?.(focus, radius) ?? 0;
   }
   materials.rail.side = THREE.DoubleSide;
 
@@ -648,7 +652,8 @@ export function createLisbonTransit(
       if (
         !railFocus ||
         Math.hypot(focus.x - railFocus.x, focus.z - railFocus.z) > 120 ||
-        (railMissing > 0 && railTimer > 1.5)
+        (railTimer > 1.5 &&
+          (railMissing > 0 || (terrain.deckCount?.(railFocus, RAIL_RADIUS_M) ?? 0) !== railDecks))
       ) {
         railTimer = 0;
         buildRails({ x: focus.x, z: focus.z });

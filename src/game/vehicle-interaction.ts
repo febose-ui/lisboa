@@ -22,7 +22,7 @@ export function createVehicleInteraction(runtime: GameRuntime) {
     flash,
     starter,
     motors,
-    terrain,
+    street,
     software,
     scene,
   } = runtime;
@@ -125,7 +125,7 @@ export function createVehicleInteraction(runtime: GameRuntime) {
       if (Math.hypot(rank.anchor.x - focus.x, rank.anchor.z - focus.z) > 260) continue;
       const spot = fitRankSpot(rank.anchor, streamer.loaded.values());
       if (!spot) continue;
-      const y = terrain.getHeightAt(spot.x, spot.z);
+      const y = street.getHeightAt(spot.x, spot.z);
       if (y === undefined) continue;
       const handle = motorPool.spawn({
         id: rank.id,

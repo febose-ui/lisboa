@@ -6,6 +6,7 @@ import type { TransitRide } from "../transit/lisbon";
 import type { Autopilot } from "./autopilot";
 import type { MissionFrame } from "../gameplay/lisbon-story";
 import { insideBuilding } from "./placement";
+import { createStreetGround } from "./street-ground";
 import { districtAt } from "../world/districts";
 import { createDistrictHeat } from "../gameplay/heat";
 import type { Vec3 } from "../contracts";
@@ -79,6 +80,7 @@ export async function createRuntime(options: BootOptions) {
     : undefined;
   const streamer = world?.streamer ?? createChunkStreamer(events);
   const terrain = world?.terrain ?? streamer;
+  const street = createStreetGround(terrain, contacts);
   fixture.visible = !streamed;
   const spot = search.get("spot");
   const bicaStart = real && spot === "bica";
@@ -103,7 +105,7 @@ export async function createRuntime(options: BootOptions) {
           const line = await loadBica();
           return (
             line &&
-            createBica(scene, terrain, line, bicaStart, {
+            createBica(scene, street, line, bicaStart, {
               shadows: !software,
               lodScale: () => world?.graphics.lodMultiplier ?? 1,
             })
@@ -254,7 +256,7 @@ export async function createRuntime(options: BootOptions) {
       : undefined;
   const transit =
     real && world
-      ? (await import("../transit/lisbon")).createLisbonTransit(scene, terrain, contacts, {
+      ? (await import("../transit/lisbon")).createLisbonTransit(scene, street, contacts, {
           shadows: !software,
           lodScale: () => world.graphics.lodMultiplier,
         })
@@ -278,7 +280,7 @@ export async function createRuntime(options: BootOptions) {
         createLisbonTraffic(
           scene,
           streamer,
-          terrain,
+          street,
           motorPool,
           clock,
           world?.roadMetadata.restrictedWays,
@@ -357,7 +359,7 @@ export async function createRuntime(options: BootOptions) {
             ([{ createLisbonOfficers }, { createStreamedFootRouter }]) =>
               createLisbonOfficers(scene, {
                 blocked: (point) => insideBuilding(streamer.loaded.values(), point, 0.25),
-                ground: (point) => terrain.getHeightAt(point.x, point.z),
+                ground: (point) => street.getHeightAt(point.x, point.z),
                 route: createStreamedFootRouter(() => streamer.loaded.values()),
               }),
           ),
@@ -429,6 +431,7 @@ export async function createRuntime(options: BootOptions) {
     starter,
     motors,
     terrain,
+    street,
     garageService,
     police,
     interiors,
