@@ -186,3 +186,5 @@
 - Sol (2026-12-24) remodelled the crowd (f9067fa), van and bus in Blender and added a distant crowd figure. Open: scooters and tuk-tuks, the Belém Tower model and the R-phase items in HANDOFF.md.
 
 - Sol (2026-12-24) rebuilt the scooter and tuk-tuk (4e29aec) and Belém Tower on its mapped plan. Open: the statue's side groups, repeat frame timing on mains power, and the R-phase items in HANDOFF.md.
+
+- Sol (2026-12-24) resculpted the D. José I monument in Blender. Open: an idle-machine High sweep, an Ultra check, the 113-file merge with GitHub `main` (35 PRs since 4e78b17), and the R-phase items in HANDOFF.md.

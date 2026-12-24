@@ -20,6 +20,7 @@ Built with Blender 5.3.1. Set `BLENDER` if the executable is not on `PATH`.
 | `belem.py`      | `belem.json`                   | Belém Tower (`src/world/landmarks/belem.ts`)                    |
 | `player.py`     | `player.json`                  | Head, eyes, hair and hands (`src/player/appearance.ts`)         |
 | `terrace.py`    | `terrace.json`                 | Café tables in the streets and the Praça                        |
+| `statue.py`     | `statue.json`                  | D. José I monument (`src/stubs/lisbon-statue.ts`)               |
 | `torreao.py`    | `torreao.json`                 | Both river pavilions (`src/world/landmarks/lisbon/torreoes.ts`) |
 | `coachwork.py`  | shared car cage and glazing    | `hatchback.py`, `traffic.py`, `commercial.py`                   |
 | `kit.py`        | shared mesh, export, preview   | every script                                                    |

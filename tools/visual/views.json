@@ -897,5 +897,60 @@
     "weather": "clear",
     "eye": [-6944, 7, 1812],
     "look": [-6910, 12, 1762]
+  },
+  {
+    "name": "statue-river",
+    "kind": "scene",
+    "x": 10,
+    "z": 40,
+    "heading": 0.2,
+    "hour": 15,
+    "weather": "clear",
+    "eye": [16, 3.2, 30],
+    "look": [2.6, 9.2, 10.4]
+  },
+  {
+    "name": "statue-elephant",
+    "kind": "scene",
+    "x": 14,
+    "z": 20,
+    "heading": 0.9,
+    "hour": 11,
+    "weather": "clear",
+    "eye": [14.6, 5, 14.5],
+    "look": [5.2, 5, 10.2]
+  },
+  {
+    "name": "statue-horse",
+    "kind": "scene",
+    "x": -10,
+    "z": 20,
+    "heading": -0.9,
+    "hour": 17,
+    "weather": "clear",
+    "eye": [-8.6, 5.2, 17],
+    "look": [-1, 6, 10.4]
+  },
+  {
+    "name": "statue-king",
+    "kind": "scene",
+    "x": 14,
+    "z": 20,
+    "heading": 0.9,
+    "hour": 15,
+    "weather": "clear",
+    "eye": [8.4, 13.4, 18.2],
+    "look": [2.6, 12.9, 10.8]
+  },
+  {
+    "name": "statue-night",
+    "kind": "scene",
+    "x": 10,
+    "z": 40,
+    "heading": 0.2,
+    "hour": 22,
+    "weather": "clear",
+    "eye": [13, 3.4, 25],
+    "look": [2.6, 8, 10.4]
   }
 ]

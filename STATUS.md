@@ -151,7 +151,7 @@ C3 makes the ground readable:
 C4 brings the landmarks at the spawn up to standard:
 
 - the D. José I statue is modelled with its pedestal mouldings, medallion, a lofted horse and
-  rider, and the allegorical groups;
+  rider, and the allegorical groups (resculpted in Blender on 2026-12-24, see below);
 - the castle hill's open ground reads as planted slopes rather than paving;
 - the Castelo has a plinth, a string course and weathering;
 - Santa Justa keeps its lattice against a low sun;
@@ -408,3 +408,25 @@ landing covers one dry terrain sample beside the wall. That landing is not surve
 These checks ran on battery with Low Power Mode on. Under it the build that had held
 60 fps (`4b1f1a5`) dropped to 54–56 fps on `hero-car-three-quarter`, the same as the new
 build, so frame timing needs repeating on mains power.
+
+### D. José I monument
+
+`tools/blender/statue.py` replaces the stacked tubes in Praça do Comércio. The king wears
+parade armour and a plumed helmet on a horse stepping over serpents. The flank groups are
+now limestone: Triumph with a palm leading a horse on the west side, Fame with a trumpet
+leading an elephant on the east. The pedestal has the crowned arms, a laurelled medallion
+and a relief towards the arch. Poses and carving are an interpretation, not a survey.
+
+The full sculpt is 61,672 triangles and a light casting of 8,563 replaces it beyond 75 m.
+Physics uses plain blocks. A walker from the east, west, river and a corner stopped at the
+first step each time.
+
+Checks on 2026-12-24, on mains power: lint, format, build, 1,401 unit tests, 11 browser
+tests, and the fixture (1,534 frames), Lisbon (1,800) and Bica (1,800) smokes pass. Eight
+views pass every limit on Low, Medium and High at 60 fps. The 87-view High sweep had no
+errors and averaged 56 fps or better everywhere, but seven views missed a frame-pacing
+limit. An unrelated Xcode build was loading the machine by the reruns. Five passed both
+reruns or missed only by a single frame; `wanted-stars` missed once and `photo-mode-ui`
+twice. Alternating three runs with the build before the statue gave the same drops on
+`photo-mode-ui` (old 60, 51, 48 fps; new 59, 60, 48), so the statue is not the cause.
+Repeat the sweep on an idle machine. Ultra is untested.

@@ -539,3 +539,9 @@ R12.1 asks for a ≥ 50 % cut in edge-pixel flicker, versus the R0 SMAA image, i
 - **Decision.** The model uses the survey's local axes: +X over the river, tower at −X. The wall line sits just inside OSM way 24341353, and the door is where way 118490306 arrives.
 - **Why.** The previous model put the bastion on the outline's short axis, so the footbridge met a blank corner.
 - **Limits kept.** One draw call and under 20,000 triangles.
+
+## 2026-12-24 · D. José I is one sculpt with a light casting for distance
+
+- **Decision.** `tools/blender/statue.py` melts overlapping solids into single skins, bakes occlusion and weathering into vertex colours, and exports a full sculpt (about 62,000 triangles) and a light one (about 8,600). The game swaps at 75 m. Each is two draw calls, stone and bronze.
+- **Composition.** It follows the real monument: limestone flank groups, the horse to the west and the elephant to the east, with the king facing the river. Poses and carving are an original interpretation, not a survey. The groups were bronze before.
+- **Collision.** Physics uses plain blocks for the steps, plinths, shaft and groups instead of the sculpted skin.

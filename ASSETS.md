@@ -89,7 +89,7 @@ The arched calçada laying pattern and the limestone strips on Praça do Comérc
 procedural shading. The strip layout follows the OpenStreetMap areas that map the square's
 compacted-gravel sections (`highway=pedestrian`, `surface=fine_gravel`).
 
-The R7 D. José I model, the castle plinth and weathering, and the night floodlight shading are
+The castle plinth and weathering, and the night floodlight shading are
 original procedural geometry and shading. No photogrammetry, scans or third-party models are used.
 The flag on the castle keep is a simple two-field banner.
 
@@ -220,6 +220,6 @@ The crowd figures, delivery van and city bus added on December 24 are original s
 Blender geometry under the same terms. The bus colours and destination text are generic;
 no operator livery, logo or timetable was copied.
 
-The scooter, tuk-tuk, riders and Belém Tower models are original scripted Blender geometry
+The scooter, tuk-tuk, riders, Belém Tower and D. José I monument models are original scripted Blender geometry
 under the same terms. The tower stands on OpenStreetMap way 24341353 and its footbridge on
 way 118490306. Its heights and carving are an interpretation, not a survey.

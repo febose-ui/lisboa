@@ -290,7 +290,7 @@ export function createLisbonDetails(
           inventory,
         });
       }
-      return [landmark?.group, statue?.group, piers?.group].filter((part) => part !== undefined);
+      return [landmark?.group, statue?.solid, piers?.group].filter((part) => part !== undefined);
     },
     detach(id: ChunkId) {
       const tile = tiles.get(id);
