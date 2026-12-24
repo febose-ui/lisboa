@@ -204,6 +204,12 @@ export function createLisbonCrowd(
       startled += praca?.life?.reactTo(position, 13) ?? 0;
       return startled;
     },
+    /** Gunfire: everyone within `radius` runs from it. */
+    startle(position: Vec3, radius: number) {
+      let startled = praca?.life?.reactTo(position, radius) ?? 0;
+      for (const crowd of crowds.values()) startled += crowd.reactTo(position, radius);
+      return startled;
+    },
     strike(position: Vec3, heading: number) {
       let victim: { crowd: PedestrianSimulation; id: string; position: Vec3 } | undefined;
       let nearest = 1.65;

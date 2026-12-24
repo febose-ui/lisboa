@@ -339,6 +339,10 @@ export function applyPlayerPose(rig: PlayerRig, state: AnimationState): void {
   parts.head.rotation.x = pose.headX - pose.lean * 0.45;
   parts.head.rotation.y = pose.headY;
 
+  // Aiming twists these; start every frame from the plain clip.
+  parts.hips.rotation.y = 0;
+  parts.leftArm.rotation.y = 0;
+  parts.rightArm.rotation.y = 0;
   parts.leftArm.rotation.x = pose.armLeftX;
   parts.rightArm.rotation.x = pose.armRightX;
   parts.leftArm.rotation.z = pose.armLeftZ;

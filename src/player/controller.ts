@@ -113,6 +113,8 @@ export interface PlayerControllerHandle extends PlayerController {
   reset(position: Vec3, heading: number): void;
   punch(): boolean;
   toggleCover(): boolean;
+  /** Keeps the body turned to `yaw` while it walks, or null to face the way it goes. */
+  setFacing(yaw: number | null): void;
   knockDown(velocity: Vec3): boolean;
 }
 
@@ -182,6 +184,7 @@ class ThirdPersonPlayer implements PlayerControllerHandle {
   private actionTime = 0;
   private coverNormal: Vec3 | undefined;
   private impactSide = 1;
+  private facing: number | null = null;
   private frameLanded = false;
   private frameLandingSpeed = 0;
   private frameJumped = false;
@@ -231,6 +234,10 @@ class ThirdPersonPlayer implements PlayerControllerHandle {
 
   setMovementYaw(getYaw: (() => number) | null): void {
     this.movementYaw = getYaw;
+  }
+
+  setFacing(yaw: number | null): void {
+    this.facing = yaw;
   }
 
   punch(): boolean {
@@ -388,7 +395,9 @@ class ThirdPersonPlayer implements PlayerControllerHandle {
     const sliding = state.grounded && ground !== undefined && slope > config.maxSlope;
 
     let heading = state.heading;
-    if (!knockingDown && this.action !== "punch" && Math.hypot(dirX, dirZ) > 0.05) {
+    if (this.facing !== null && !this.action) {
+      heading = turnTowards(heading, this.facing, config.turnSpeed * 2.5 * dt);
+    } else if (!knockingDown && this.action !== "punch" && Math.hypot(dirX, dirZ) > 0.05) {
       const targetHeading = Math.atan2(-dirX, -dirZ);
       const turnRate = state.grounded ? config.turnSpeed : config.airTurnSpeed;
       heading = turnTowards(heading, targetHeading, turnRate * dt * Math.max(0.35, magnitude));
@@ -396,7 +405,9 @@ class ThirdPersonPlayer implements PlayerControllerHandle {
 
     const actionScale = this.action === "cover" ? 0.46 : this.action === "punch" ? 0.22 : 1;
     const targetSpeed =
-      (input.sprint && !this.action ? config.runSpeed : config.walkSpeed) * magnitude * actionScale;
+      (input.sprint && !this.action && this.facing === null ? config.runSpeed : config.walkSpeed) *
+      magnitude *
+      actionScale;
     let targetX = dirX * targetSpeed;
     let targetZ = dirZ * targetSpeed;
 

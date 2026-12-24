@@ -38,6 +38,8 @@ export const CHARACTERS: readonly CharacterDefinition[] = [
         "Quinze anos no 28E. Conhece cada pedra da calçada do Martim Moniz a Campo de Ourique.",
     },
     accent: "#f2c230",
+    // By the 28E stop at Largo das Portas do Sol.
+    home: { x: 504.4, z: -533.4, heading: -2.5 },
   },
   {
     id: "ines",
@@ -48,6 +50,8 @@ export const CHARACTERS: readonly CharacterDefinition[] = [
       "pt-PT": "Canta numa pequena casa da Mouraria. O seu xaile vermelho já viu mil noites.",
     },
     accent: "#e4574f",
+    // Outside the safe house in Mouraria, Casa da Inês.
+    home: { x: 228.4, z: -744.3, heading: -0.82 },
   },
 ];
 

@@ -31,6 +31,8 @@ export interface AnimationSnapshot {
   readonly landed: boolean;
   readonly action?: PlayerAction | null;
   readonly impactSide?: number;
+  /** Stepping backwards while facing a target: the stride plays in reverse. */
+  readonly backward?: boolean;
 }
 
 export interface LocomotionAnimatorOptions {
@@ -174,7 +176,9 @@ export class LocomotionAnimator {
         this.phaseValue = wrapPhase(this.phaseValue + dt * 0.22);
         break;
       case "walk":
-        this.phaseValue = wrapPhase(this.phaseValue + (speed / this.walkStride) * dt);
+        this.phaseValue = wrapPhase(
+          this.phaseValue + (speed / this.walkStride) * dt * (motion.backward ? -1 : 1),
+        );
         break;
       case "run":
         this.phaseValue = wrapPhase(this.phaseValue + (speed / this.runStride) * dt);
@@ -217,9 +221,15 @@ export class LocomotionAnimator {
   }
 }
 
-export function animationSnapshotFromMotion(motion: PlayerMotion): AnimationSnapshot {
+/** `stature` scales the stride with the body, so shorter legs step faster. */
+export function animationSnapshotFromMotion(
+  motion: PlayerMotion,
+  stature = 1,
+  backward = false,
+): AnimationSnapshot {
   return {
-    speed: motion.speed,
+    speed: motion.speed / stature,
+    ...(backward ? { backward } : {}),
     sprinting: motion.sprinting,
     grounded: motion.grounded,
     verticalSpeed: motion.verticalSpeed,

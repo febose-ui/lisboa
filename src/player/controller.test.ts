@@ -43,6 +43,20 @@ function flatPlayer(x = 0, z = 0, heading = 0): PlayerControllerHandle {
 }
 
 describe("PlayerController", () => {
+  it("faces a target while sidestepping, without sprinting, until released", () => {
+    const player = flatPlayer();
+    player.setMovementYaw(() => 0);
+    player.setFacing(0);
+    simulate(player, input({ forward: 0, right: 1, sprint: true }), 1);
+    expect(player.state.heading).toBeCloseTo(0);
+    expect(player.state.velocity.x).toBeGreaterThan(2);
+    expect(player.motion.speed).toBeLessThan(2.6);
+    player.setFacing(null);
+    simulate(player, input({ forward: 0, right: 1, sprint: true }), 1);
+    expect(player.state.heading).toBeCloseTo(-Math.PI / 2);
+    expect(player.motion.speed).toBeGreaterThan(5);
+  });
+
   it("hits once during a punch, blocks re-entry during recovery and regains movement", () => {
     const events = createEventBus();
     const hits: GameEvents["player:punch"][] = [];
