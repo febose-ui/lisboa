@@ -151,33 +151,32 @@ function buildCarCabin(spec: VehicleSpec, paint: SculptedPaint, sedan: boolean):
   return cabin;
 }
 
-/** Hang Blender art on the live paints, scaled and stood on this chassis. */
-function fitArt(
-  group: THREE.Group,
+/**
+ * Hang Blender art on the live paints and stand it on this chassis. Parts may
+ * be named "group:paint"; `group` picks one set, and unnamed files have none.
+ */
+export function fitArt(
+  target: THREE.Group,
   spec: VehicleSpec,
-  paint: SculptedPaint,
+  paints: Readonly<Record<string, THREE.Material>>,
   art: ArtFile,
-  authored: { readonly halfWidth: number; readonly halfLength: number },
+  options: {
+    /** Size the art was authored at, when it is shared between chassis. */
+    readonly authored?: { readonly halfWidth: number; readonly halfLength: number };
+    readonly group?: string;
+  } = {},
 ) {
   const { x: hx, z: hz } = spec.halfExtents;
-  const paints: Readonly<Record<string, THREE.Material>> = {
-    body: paint.body,
-    roof: paint.roof,
-    trim: paint.trim,
-    glass: paint.glass,
-    chrome: paint.chrome,
-    accent: paint.accent,
-    headlight: paint.headlight,
-    taillight: paint.taillight,
-    occupant: paint.occupant,
-  };
+  const { authored, group } = options;
   for (const key of Object.keys(art.parts)) {
-    const material = paints[key];
+    const [name, paint] = key.includes(":") ? key.split(":") : [undefined, key];
+    if (name !== group) continue;
+    const material = paints[paint!];
     if (!material) throw new Error(`No paint for vehicle part ${key}`);
     const mesh = new THREE.Mesh(artGeometry(art, key), material);
-    mesh.scale.set(hx / authored.halfWidth, 1, hz / authored.halfLength);
+    if (authored) mesh.scale.set(hx / authored.halfWidth, 1, hz / authored.halfLength);
     mesh.position.y = groundLevel(spec);
-    group.add(mesh);
+    target.add(mesh);
   }
 }
 
@@ -207,7 +206,7 @@ function finish(
 function buildCar(spec: VehicleSpec, paint: SculptedPaint, sedan: boolean): SculptedBody {
   const group = new THREE.Group();
   const art = sedan ? saloon : hatchback;
-  fitArt(group, spec, paint, art, { halfWidth: 0.84, halfLength: 1.86 });
+  fitArt(group, spec, { ...paint }, art, { authored: { halfWidth: 0.84, halfLength: 1.86 } });
   const crown = artGeometry(art, "roof");
   crown.computeBoundingBox();
   // Roof fittings sit a little below the crown, on the falling roof skin.
@@ -225,8 +224,7 @@ function buildCommercial(
   driver: { readonly x: number; readonly seatY: number; readonly z: number },
 ): SculptedBody {
   const group = new THREE.Group();
-  const { x: halfWidth, z: halfLength } = spec.halfExtents;
-  fitArt(group, spec, paint, art, { halfWidth, halfLength });
+  fitArt(group, spec, { ...paint }, art);
   const ground = groundLevel(spec);
   const cabin = new THREE.Group();
   cabin.name = "vehicle:cabin";

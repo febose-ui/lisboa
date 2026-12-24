@@ -836,5 +836,44 @@
     "eye": [-0.6, 1.9, 25.4],
     "look": [-8.0, 1.5, 32.5],
     "vehicle": "bus"
+  },
+  {
+    "name": "motorbike-rear",
+    "kind": "scene",
+    "x": -8,
+    "z": 33,
+    "heading": 0.135,
+    "hour": 15,
+    "weather": "clear",
+    "drive": true,
+    "eye": [-6.0, 1.5, 35.6],
+    "look": [-8.1, 0.85, 33],
+    "vehicle": "motorbike"
+  },
+  {
+    "name": "tuktuk-close",
+    "kind": "scene",
+    "x": -8,
+    "z": 33,
+    "heading": 0.135,
+    "hour": 15,
+    "weather": "clear",
+    "drive": true,
+    "eye": [-11.0, 1.55, 29.6],
+    "look": [-8.2, 0.95, 33],
+    "vehicle": "tuktuk"
+  },
+  {
+    "name": "tuktuk-rear",
+    "kind": "scene",
+    "x": -8,
+    "z": 33,
+    "heading": 0.135,
+    "hour": 15,
+    "weather": "clear",
+    "drive": true,
+    "eye": [-5.2, 1.6, 36.4],
+    "look": [-8.2, 0.95, 33],
+    "vehicle": "tuktuk"
   }
 ]
