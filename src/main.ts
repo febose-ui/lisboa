@@ -14,6 +14,8 @@ import { groundLanding } from "./game/ground-landing";
 import { createTravel } from "./game/travel";
 import { createOutcomes } from "./game/outcomes";
 import { createInteriorActions } from "./game/interior-actions";
+import { createCharacters } from "./game/characters";
+import { createWeapons } from "./game/weapons";
 import { createVehicleInteraction } from "./game/vehicle-interaction";
 import { createRadarBlips } from "./game/police-radar";
 import { autopilotCommand } from "./game/autopilot";
@@ -128,6 +130,7 @@ async function boot() {
     police,
     interiors,
     rig,
+    cast,
     playerMesh,
     transit,
     bica,
@@ -157,6 +160,19 @@ async function boot() {
   const { radarBlips } = createRadarBlips(runtime);
   const recovery = createRecovery(runtime);
   const { watchdog, flipCar } = recovery;
+  // Created before the menus, so an open wheel hears Escape first.
+  const characters =
+    real && cast
+      ? createCharacters(
+          { ...runtime, cast },
+          {
+            selectMotor,
+            menuActive: () => Boolean(menu.shell?.active),
+            away: () => aerial || Boolean(photoMode?.active || viewCamera.panorama),
+            onLeave: () => weapons?.holster(),
+          },
+        )
+      : undefined;
   loadingStage(85, "Preparing lights and traffic…", "A preparar as luzes e o trânsito…");
   game.prepend(renderer.domElement);
 
@@ -176,6 +192,10 @@ async function boot() {
   const clearance = createDrivingView(runtime);
   const viewCamera = createGameCamera(runtime);
   const streetAudio = createStreetAudio(runtime);
+  const weapons =
+    real && rig
+      ? await createWeapons({ ...runtime, rig }, () => Boolean(menu.shell?.active))
+      : undefined;
   let aerial = false;
   const viewMode = document.querySelector<HTMLButtonElement>("#view-mode");
   function toggleCamera() {
@@ -243,7 +263,7 @@ async function boot() {
     if (code === "KeyV" && !event.repeat) toggleCamera();
     if (event.repeat) return;
     if (inputSource?.paused) return;
-    if (interiorKey(code)) return;
+    if (interiorKey(code) || weapons?.key(code)) return;
     if (code === "KeyH" && play.vehicle.state.driverId === "player") audio?.honk();
     if (code === "KeyG") play.ride?.cab?.toggle();
     if (code === "KeyH" && play.ride?.cab?.driving) play.ride.cab.bell();
@@ -373,11 +393,13 @@ async function boot() {
     if (roadMap?.keyboardOwned) {
       keys.clear();
       inputSource?.mapper.clearHeld();
+      weapons?.holster();
       return;
     }
     const input = inputSource?.read(frameSeconds);
     if (inputSource?.paused) {
       display.paintPaused();
+      weapons?.holster();
       const paused = tr("Paused · Esc resume", "Em pausa · Esc retomar");
       if (controls!.textContent !== paused) controls!.textContent = paused;
       return;
@@ -424,7 +446,8 @@ async function boot() {
       const at = handle.state.position;
       const focus = actorPosition();
       handle.setActive(
-        (handle === play.motor && driving) || Math.hypot(at.x - focus.x, at.z - focus.z) < 280,
+        !characters?.changing &&
+          ((handle === play.motor && driving) || Math.hypot(at.x - focus.x, at.z - focus.z) < 280),
       );
     }
     let steer = photoActive ? 0 : (input?.right ?? pressed("KeyD") - pressed("KeyA"));
@@ -580,7 +603,10 @@ async function boot() {
       rig.group.visible = walking;
       rig.group.position.copy(visibleWalker.position);
       rig.group.rotation.y = visibleWalker.heading;
-      animator.update(frameSeconds, walkers.animationSnapshotFromMotion(walker.motion));
+      animator.update(
+        frameSeconds,
+        walkers.animationSnapshotFromMotion(walker.motion, rig.stature, weapons?.backward),
+      );
       walkers.applyPlayerPose(rig, animator.state);
       if (indoors && indoors.place.kind !== "garage") {
         const { position, heading: facing } = indoors.set.stand;
@@ -588,6 +614,11 @@ async function boot() {
         rig.group.position.copy(position);
         rig.group.rotation.y = facing;
       }
+      weapons?.update(
+        frameSeconds,
+        walking && !photoActive && !aerial && !viewCamera.panorama && !play.travelling,
+      );
+      characters?.update(frameSeconds);
     }
     const v = play.vehicle.state;
     car.position.set(v.position.x, groundHeight(v.position), v.position.z);
@@ -862,8 +893,8 @@ async function boot() {
     );
     let controlText = walker
       ? tr(
-          "WASD walk · Shift sprint · Space jump · Q punch · X cover",
-          "WASD andar · Shift correr · Espaço saltar · Q soco · X abrigo",
+          "WASD walk · Shift sprint · Space jump · Q punch · X cover · 1 pistol · 2 carbine · Tab switch character",
+          "WASD andar · Shift correr · Espaço saltar · Q soco · X abrigo · 1 pistola · 2 carabina · Tab trocar de personagem",
         )
       : tr("WASD walk · Shift run · E enter car", "WASD andar · Shift correr · E entrar no carro");
     if (driving)
@@ -1126,6 +1157,8 @@ async function boot() {
       restoreMissionCheckpoint,
       photoMode,
       weather: weatherCycle,
+      weapons,
+      characters,
     });
     for (const source of world.sources) {
       const link = document.createElement("a");

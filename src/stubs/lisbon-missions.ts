@@ -8,6 +8,11 @@ import { BoxGeometry, ConeGeometry, Mesh, MeshBasicMaterial, type Scene } from "
 import type { EventBus, TerrainSampler, Vec3 } from "../contracts";
 import { createGameplaySystem, createMissionBriefs } from "../gameplay";
 import type { GameLanguage } from "../ui/game-settings";
+import {
+  mergeCharactersIntoGameplaySave,
+  readCharactersFromGameplaySave,
+  type CharactersSave,
+} from "../gameplay/save";
 import type { WantedStepTuning } from "../gameplay/wanted";
 import { LISBON_JOBS } from "../gameplay/lisbon-jobs";
 import {
@@ -18,6 +23,14 @@ import {
   type MissionFrame,
   updateStoryObjective,
 } from "../gameplay/lisbon-story";
+
+interface MissionCast {
+  save(): CharactersSave;
+  load(value: CharactersSave): void;
+  reset(): void;
+  /** False while someone other than the story's lead is being played. */
+  leads(): boolean;
+}
 
 function tileMaterial() {
   const tile = document.createElement("canvas");
@@ -46,6 +59,7 @@ export function createLisbonMissions(
   events: EventBus,
   terrain: TerrainSampler,
   restore: (frame: MissionFrame) => Promise<boolean>,
+  flash: (text: string) => void = () => undefined,
 ) {
   const panel = document.querySelector<HTMLElement>("#mission-panel");
   const menu = document.querySelector<HTMLSelectElement>("#mission-list");
@@ -139,6 +153,13 @@ export function createLisbonMissions(
   let checkpoint: { missionId: string; frame: MissionFrame; save: string } | undefined;
   let restoring = false;
   let currentFrame: MissionFrame | undefined;
+  let cast: MissionCast | undefined;
+
+  /** The save as written to storage, with the three characters added. */
+  function serialize() {
+    const text = system.serializeSave();
+    return (cast && mergeCharactersIntoGameplaySave(text, cast.save())) ?? text;
+  }
 
   function loadProgress(continueGame: boolean) {
     try {
@@ -153,6 +174,8 @@ export function createLisbonMissions(
         if (id) menu!.value = id;
         board.reset();
         updateBrief();
+        const people = readCharactersFromGameplaySave(save);
+        if (people) cast?.load(people);
         return true;
       }
       notice = tr("No playable save", "Nenhum jogo guardado");
@@ -164,7 +187,7 @@ export function createLisbonMissions(
 
   function autosave() {
     try {
-      localStorage.setItem(autosaveKey, system.serializeSave());
+      localStorage.setItem(autosaveKey, serialize());
     } catch {
       // Private browsing may disable persistence. The session remains playable.
     }
@@ -188,6 +211,14 @@ export function createLisbonMissions(
   }
 
   function startBrief(id: string) {
+    if (cast && !cast.leads() && story.some((mission) => mission.id === id)) {
+      notice = tr(
+        "The story is Rui’s · switch to him first",
+        "A história é do Rui · troque primeiro para ele",
+      );
+      flash(notice);
+      return false;
+    }
     if (!board.launch(id)) return false;
     notice = "";
     stageKey = "";
@@ -228,7 +259,7 @@ export function createLisbonMissions(
   });
   document.querySelector("#mission-save")?.addEventListener("click", () => {
     try {
-      localStorage.setItem(storageKey, system.serializeSave());
+      localStorage.setItem(storageKey, serialize());
       notice = tr("Mission saved", "Missão guardada");
     } catch {
       notice = tr("Save unavailable", "Jogo guardado indisponível");
@@ -268,8 +299,13 @@ export function createLisbonMissions(
     continueGame() {
       return loadProgress(true);
     },
+    /** Who is being played: saved with the game, and Rui alone carries the story. */
+    setCast(value: MissionCast) {
+      cast = value;
+    },
     newGame() {
       system.reset();
+      cast?.reset();
       board.reset();
       refreshBoard();
       stageKey = "";
@@ -332,7 +368,7 @@ export function createLisbonMissions(
     /** Writes the manual save, as the Save button does; false if storage is unavailable. */
     saveGame() {
       try {
-        localStorage.setItem(storageKey, system.serializeSave());
+        localStorage.setItem(storageKey, serialize());
         autosave();
         return true;
       } catch {

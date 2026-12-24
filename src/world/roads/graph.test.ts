@@ -156,4 +156,30 @@ describe("roundabouts", () => {
     const graph = createRoadGraph(fixture.graphData);
     expect(findRoundaboutRings(graph)).toEqual([]);
   });
+
+  it("follows a ring whose one-way edges run in reverse", () => {
+    const fixture = createRoadsFixture();
+    const ringIds = new Set(
+      fixture.graphData.edges
+        .filter((edge) => /^fixture\/roundabout\/\d+$/.test(edge.id))
+        .map((edge) => edge.id),
+    );
+    const graphData = {
+      ...fixture.graphData,
+      edges: fixture.graphData.edges.map((edge) =>
+        ringIds.has(edge.id) ? { ...edge, oneway: "reverse" as const } : edge,
+      ),
+    };
+    const reversed = createRoadGraph(graphData);
+    const rings = findRoundaboutRings(reversed);
+    expect(rings).toHaveLength(1);
+    const ring = rings[0]!;
+    expect(ring.edgeIds).toHaveLength(8);
+    expect(ring.oneWay).toBe(true);
+    for (let index = 0; index < ring.edgeIds.length; index += 1) {
+      const edge = reversed.edges.get(ring.edgeIds[index]!)!;
+      expect(edge.oneway).toBe("reverse");
+      expect(reversed.canTraverse(edge, ring.nodeIds[index]!)).toBe(true);
+    }
+  });
 });

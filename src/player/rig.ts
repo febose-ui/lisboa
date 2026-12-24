@@ -1,6 +1,6 @@
 import { sampleGait } from "../game/gait";
 import * as THREE from "three";
-import { createPlayerAppearance } from "./appearance";
+import { COURIER_LOOK, createPlayerAppearance, type PlayerLook } from "./appearance";
 import { markMoving } from "../rendering/motion-vectors";
 import type { AnimationState, PlayerAnimationClip } from "./animation";
 
@@ -26,6 +26,8 @@ export interface PlayerRig {
   readonly group: THREE.Group;
   readonly parts: PlayerRigParts;
   readonly height: number;
+  /** Body scale against the 1.8 m rig; strides shorten with it. */
+  readonly stature?: number;
   dispose(): void;
 }
 
@@ -239,7 +241,7 @@ function blendPose(from: Pose, to: Pose, t: number): Pose {
 }
 
 /** One skinned mesh driven by the existing third-person animation poses. */
-export function createPlayerRig(): PlayerRig {
+export function createPlayerRig(look: PlayerLook = COURIER_LOOK, stature = 1): PlayerRig {
   const group = new THREE.Group();
   group.name = "lisboa-player";
   function bone(parent: THREE.Object3D, x: number, y: number, z = 0) {
@@ -252,7 +254,7 @@ export function createPlayerRig(): PlayerRig {
   const torso = bone(hips, 0, 0.08);
   const head = bone(torso, 0, 0.665);
   function arm(side: number) {
-    const shoulder = bone(torso, side * 0.192, 0.454);
+    const shoulder = bone(torso, side * (look.slim ? 0.166 : 0.192), 0.454);
     return { shoulder, forearm: bone(shoulder, 0, -0.274) };
   }
   function leg(side: number) {
@@ -264,17 +266,23 @@ export function createPlayerRig(): PlayerRig {
   const right = arm(-1);
   const leftLeg = leg(1);
   const rightLeg = leg(-1);
-  const appearance = createPlayerAppearance(group, {
-    hips,
-    torso,
-    head,
-    arms: [left, right],
-    legs: [leftLeg, rightLeg],
-  });
+  const appearance = createPlayerAppearance(
+    group,
+    {
+      hips,
+      torso,
+      head,
+      arms: [left, right],
+      legs: [leftLeg, rightLeg],
+    },
+    look,
+  );
+  group.scale.setScalar(stature);
   markMoving(group);
   return {
     group,
-    height: 1.8,
+    height: 1.8 * stature,
+    stature,
     parts: {
       hips,
       torso,
@@ -331,6 +339,10 @@ export function applyPlayerPose(rig: PlayerRig, state: AnimationState): void {
   parts.head.rotation.x = pose.headX - pose.lean * 0.45;
   parts.head.rotation.y = pose.headY;
 
+  // Aiming twists these; start every frame from the plain clip.
+  parts.hips.rotation.y = 0;
+  parts.leftArm.rotation.y = 0;
+  parts.rightArm.rotation.y = 0;
   parts.leftArm.rotation.x = pose.armLeftX;
   parts.rightArm.rotation.x = pose.armRightX;
   parts.leftArm.rotation.z = pose.armLeftZ;

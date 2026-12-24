@@ -15,7 +15,9 @@ import { rgbaToLuma, TemporalStability } from "../rendering/temporal-stability";
 import type { createRecovery } from "./recovery";
 import type { createTravel } from "./travel";
 import type { createVehicleInteraction } from "./vehicle-interaction";
+import type { Characters } from "./characters";
 import type { PhotoMode } from "./photo-mode";
+import type { Weapons } from "./weapons";
 
 export function installQA(
   runtime: GameRuntime,
@@ -26,6 +28,8 @@ export function installQA(
     restoreMissionCheckpoint,
     photoMode,
     weather,
+    weapons,
+    characters,
   }: {
     recovery: ReturnType<typeof createRecovery>;
     actorPosition: () => Vec3;
@@ -33,6 +37,8 @@ export function installQA(
     restoreMissionCheckpoint: ReturnType<typeof createTravel>["restoreMissionCheckpoint"];
     photoMode?: PhotoMode;
     weather?: { setMode: (mode: string) => void };
+    weapons?: Weapons;
+    characters?: Characters;
   },
 ) {
   const {
@@ -91,6 +97,10 @@ export function installQA(
   qaHost.__lisboaQA = {
     ...qaHost.__lisboaQA,
     captureRoadSurface: world.captureRoadSurface,
+    /** The player's weapons: toggle(id), fire(), aim(on), reload(), state, stats, lastShot. */
+    weapons,
+    /** Playable characters: switchTo(id), states, activeId. */
+    characters,
     photo: {
       enter: () => photoMode?.enter() ?? false,
       exit: () => photoMode?.exit() ?? false,

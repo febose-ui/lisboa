@@ -11,6 +11,7 @@
  */
 export * from "./animation";
 export * from "./camera";
+export * from "./cast";
 export * from "./controller";
 export * from "./fixtures";
 export * from "./input";

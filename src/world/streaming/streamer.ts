@@ -288,23 +288,33 @@ export function createChunkStreamer(options: ChunkStreamerOptions): StreamingChu
 
   function drain(): Promise<void> {
     if (drainPromise) return drainPromise;
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    drainPromise = pending;
     const run = async () => {
-      while (!disposed) {
-        const batch: Promise<void>[] = [];
-        while (batch.length < concurrency && queue.length > 0) {
-          const id = queue.shift();
-          if (id === undefined) break;
-          const promise = startJob(id);
-          if (promise) batch.push(promise);
+      try {
+        while (!disposed) {
+          const batch: Promise<void>[] = [];
+          while (batch.length < concurrency && queue.length > 0) {
+            const id = queue.shift();
+            if (id === undefined) break;
+            const promise = startJob(id);
+            if (promise) batch.push(promise);
+          }
+          if (batch.length === 0) break;
+          await Promise.all(batch);
         }
-        if (batch.length === 0) break;
-        await Promise.all(batch);
+      } finally {
+        // Reopen in the same turn as the last empty batch: a later microtask
+        // would strand tiles that were queued in between.
+        drainPromise = undefined;
+        finish();
       }
     };
-    drainPromise = run().finally(() => {
-      drainPromise = undefined;
-    });
-    return drainPromise;
+    void run();
+    return pending;
   }
 
   function chunkAt(x: number, z: number): WorldChunk | undefined {

@@ -1,4 +1,5 @@
 import { createAudioSystem, type StreetAudioFrame } from "../audio";
+import type { GunshotKind } from "../audio/gunshot";
 import type { EventBus, GameClock, Vec3 } from "../contracts";
 import { DISPATCH, transmission, type RadioPursuit } from "../audio/dispatch";
 import type { SoundMix } from "../audio/mixer";
@@ -184,6 +185,10 @@ export function createLisbonAudio(events: EventBus, clock: GameClock, game: HTML
     bell(position: Vec3) {
       if (nearby(position)) say(language === "pt-PT" ? "[Campainha do elétrico]" : "[Tram bell]");
       if (enabled && !paused) audio.bell(position);
+    },
+    gunshot(position: Vec3, kind: GunshotKind) {
+      if (nearby(position)) say(language === "pt-PT" ? "[Tiro]" : "[Gunshot]");
+      if (enabled && !paused) audio.gunshot(position, kind);
     },
     update(
       delta: number,

@@ -24,7 +24,7 @@ function sourcedWay(edge: RoadEdge) {
   return /^(?:ramp:)?(way\/\d+)/u.exec(edge.id)?.[1];
 }
 
-function turnPolicy(turns: readonly MappedTurn[]): RouteTurnPolicy {
+export function turnPolicy(turns: readonly MappedTurn[]): RouteTurnPolicy {
   const junctions = new Map<string, MappedTurn[]>();
   for (const rule of turns) {
     const rules = junctions.get(rule[0]) ?? [];
@@ -49,7 +49,7 @@ function turnPolicy(turns: readonly MappedTurn[]): RouteTurnPolicy {
   };
 }
 
-function withMotorRouting(graph: RoadGraph, metadata: RoadMetadata): RoadGraph {
+export function withMotorRouting(graph: RoadGraph, metadata: RoadMetadata): RoadGraph {
   function motorRoad(edge: RoadEdge) {
     if (edge.lanes < 1 || edge.tunnel || edge.class === "path" || edge.class === "pedestrian")
       return false;
@@ -60,25 +60,58 @@ function withMotorRouting(graph: RoadGraph, metadata: RoadMetadata): RoadGraph {
       (!edge.bridge && !edge.id.startsWith("ramp:")) || metadata.gradeCheckedElevatedWays.has(way)
     );
   }
-  const driveNodes = new Set<string>();
-  for (const edge of graph.edges.values()) {
-    if (!motorRoad(edge)) continue;
-    driveNodes.add(edge.from);
-    driveNodes.add(edge.to);
-  }
+  let nodes: ReturnType<typeof createNodeGrid> | undefined;
   return {
     ...graph,
     outgoing: (id) => graph.outgoing(id).filter(motorRoad),
     nearestNode(point, distance = Infinity) {
+      nodes ??= createNodeGrid(graph, motorRoad);
+      return nodes.nearest(point, distance);
+    },
+  };
+}
+
+const CELL = 200;
+
+/** Finds the nearest node a car can use without looking at the whole city. */
+export function createNodeGrid(graph: RoadGraph, usable: (edge: RoadEdge) => boolean) {
+  const cells = new Map<string, RoadNode[]>();
+  const added = new Set<string>();
+  let reach = 0;
+  for (const edge of graph.edges.values()) {
+    if (!usable(edge)) continue;
+    for (const id of [edge.from, edge.to]) {
+      const node = graph.nodes.get(id);
+      if (!node || added.has(id)) continue;
+      added.add(id);
+      const column = Math.floor(node.position.x / CELL);
+      const row = Math.floor(node.position.z / CELL);
+      reach = Math.max(reach, Math.abs(column), Math.abs(row));
+      const key = `${column},${row}`;
+      const cell = cells.get(key);
+      if (cell) cell.push(node);
+      else cells.set(key, [node]);
+    }
+  }
+  return {
+    nearest(point: Vec2, distance = Infinity): RoadNode | undefined {
+      const column = Math.floor(point.x / CELL);
+      const row = Math.floor(point.z / CELL);
+      const rings = reach + Math.max(Math.abs(column), Math.abs(row)) + 1;
       let best: RoadNode | undefined;
-      let bestSquared = distance * distance;
-      for (const id of driveNodes) {
-        const node = graph.nodes.get(id);
-        if (!node) continue;
-        const squared = (point.x - node.position.x) ** 2 + (point.z - node.position.z) ** 2;
-        if (squared <= bestSquared) {
-          best = node;
-          bestSquared = squared;
+      let limit = distance;
+      // Everything in ring n is at least n - 1 cells away.
+      for (let ring = 0; ring <= rings && (ring - 1) * CELL <= limit; ring += 1) {
+        for (let dx = -ring; dx <= ring; dx += 1) {
+          const edgeColumn = Math.abs(dx) === ring;
+          for (let dz = -ring; dz <= ring; dz += edgeColumn ? 1 : Math.max(1, 2 * ring)) {
+            for (const node of cells.get(`${column + dx},${row + dz}`) ?? []) {
+              const away = Math.hypot(point.x - node.position.x, point.z - node.position.z);
+              if (away > limit) continue;
+              best = node;
+              limit = away;
+            }
+          }
         }
       }
       return best;

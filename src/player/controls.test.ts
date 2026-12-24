@@ -84,6 +84,21 @@ describe("controls by physical key and controller button", () => {
     expect(pad.read(buttons, true, b)).toEqual([]);
     expect(pad.read([], true, b)).toEqual([{ type: "keyup", code: "KeyI" }]);
   });
+  it("keeps Tab for the character switch unless the player swaps it away", () => {
+    expect(gameplayCode("Tab")).toBe("Tab");
+    expect(assignBinding(DEFAULT_BINDINGS, "KeyQ", "Tab")).toBe(DEFAULT_BINDINGS);
+    const swapped = assignBinding(DEFAULT_BINDINGS, "Tab", "KeyQ");
+    expect(swapped.keyboard).toMatchObject({ Tab: "KeyQ", KeyQ: "Tab" });
+    expect(readBindings(swapped)).toEqual(swapped);
+    useBindings(swapped);
+    expect(controlHints("Q punch · 1 pistol · Tab switch character", false)).toBe(
+      "Tab punch · 1 pistol · Q switch character",
+    );
+    // A table saved before there was a switch gains it.
+    const before: Partial<Record<string, string>> = { ...DEFAULT_BINDINGS.keyboard };
+    delete before.Tab;
+    expect(readBindings({ keyboard: before } as never).keyboard.Tab).toBe("Tab");
+  });
   it("rejects malformed or duplicate bindings independently and limits unsafe values", () => {
     const swapped = assignBinding(DEFAULT_BINDINGS, "KeyT", 3);
     const bad = { keyboard: { ...swapped.keyboard, KeyW: "KeyA" }, gamepad: swapped.gamepad };

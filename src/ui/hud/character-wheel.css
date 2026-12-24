@@ -1,0 +1,138 @@
+#character-hud:not([hidden]) {
+  display: flex;
+  align-items: baseline;
+  gap: 0.55rem;
+  padding: 0.55rem 0.8rem;
+  color: var(--lb-text-strong);
+  background: rgb(7 22 31 / 92%);
+  border: 1px solid rgb(245 238 221 / 26%);
+  border-radius: var(--lb-radius-m);
+  font-size: max(14px, var(--lb-text-hud));
+  line-height: 1.35;
+}
+#character-hud i {
+  align-self: center;
+  width: 0.65rem;
+  height: 0.65rem;
+  background: var(--accent);
+  border-radius: 50%;
+}
+#character-hud span {
+  color: var(--lb-text);
+}
+#character-wheel:not([hidden]) {
+  position: absolute;
+  inset: 0;
+  z-index: 19;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  padding: 1rem;
+  overflow: auto;
+  background: radial-gradient(circle, rgb(8 24 29 / 62%), rgb(5 14 18 / 92%));
+}
+#character-wheel section {
+  box-sizing: border-box;
+  width: min(100%, 50rem);
+  padding: clamp(1rem, 3vw, 1.6rem);
+  color: var(--lb-text);
+  background: #152f30;
+  border-top: 2px solid var(--lb-tram-400);
+  box-shadow: var(--lb-shadow-panel);
+}
+#character-wheel h2 {
+  margin: 0 0 1rem;
+  color: var(--lb-text-strong);
+  font: 600 1.5rem var(--lb-font-display);
+}
+.character-slots {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+.character-slots button {
+  display: grid;
+  grid-template-rows: auto auto 1fr auto;
+  gap: 0.4rem;
+  min-height: 44px;
+  padding: 0.95rem 1rem;
+  color: inherit;
+  text-align: left;
+  background: rgb(7 22 31 / 55%);
+  border: 1px solid rgb(245 238 221 / 20%);
+  border-top: 4px solid var(--accent);
+  border-radius: var(--lb-radius-m);
+  font: 400 max(14px, 0.875rem) / 1.4 var(--lb-font-ui);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.character-slots strong {
+  color: var(--lb-text-strong);
+  font: 600 1.4rem var(--lb-font-display);
+}
+.character-slots b {
+  color: var(--lb-tram-400);
+  font-weight: 600;
+}
+.character-slots small {
+  min-height: 1.2em;
+  color: var(--lb-teal-300);
+  font-size: inherit;
+}
+.character-slots button[data-selected="true"] {
+  background: rgb(33 130 120 / 32%);
+  outline: 3px solid var(--lb-focus);
+  outline-offset: 1px;
+}
+#character-wheel p {
+  margin: 1rem 0 0;
+  color: var(--lb-text);
+  font-size: max(14px, 0.875rem);
+}
+#character-switch {
+  display: none;
+}
+#game:not([data-screen="play"]) :is(#character-hud, #character-switch) {
+  visibility: hidden;
+}
+:root[data-high-contrast="true"]
+  :is(#character-hud, #character-wheel section, .character-slots button) {
+  color: #fff;
+  background: #000;
+  border: 2px solid #fff;
+}
+body.touch #character-switch {
+  display: block;
+}
+#character-switch {
+  position: absolute;
+  z-index: 3;
+  right: calc(10px + env(safe-area-inset-right));
+  /* Above the three rows of weapon buttons. */
+  bottom: calc(352px + env(safe-area-inset-bottom));
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0.6rem 0.9rem;
+  color: var(--lb-text-strong);
+  background: rgb(7 22 31 / 92%);
+  border: 1px solid rgb(245 238 221 / 26%);
+  border-radius: 2rem;
+  font: 600 max(14px, 0.875rem) var(--lb-font-ui);
+  touch-action: manipulation;
+}
+@media (hover: none) and (pointer: coarse) {
+  #character-switch {
+    display: block;
+  }
+  #character-wheel p {
+    display: none;
+  }
+}
+@media (max-width: 640px) {
+  .character-slots {
+    grid-template-columns: 1fr;
+  }
+  #character-hud span {
+    display: none;
+  }
+}

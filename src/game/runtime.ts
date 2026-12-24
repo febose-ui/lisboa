@@ -1,5 +1,4 @@
 import { RenderProfile } from "../rendering/render-profile";
-import { applyDitherFade } from "../rendering/dither-fade";
 import { migrateGraphicsQuality } from "./graphics-presets";
 import { cycleRate } from "./weather-cycle";
 import { SpotLight } from "three";
@@ -142,7 +141,8 @@ export async function createRuntime(options: BootOptions) {
     events,
   });
   const player = walker ?? createPlayer(events, spawn, heading);
-  const rig = walkers?.createPlayerRig();
+  const cast = walkers?.createPlayerCast(scene);
+  const rig = cast?.rig;
   const animator = walkers && new walkers.LocomotionAnimator();
   const audio = real
     ? (await import("../stubs/lisbon-audio")).createLisbonAudio(events, clock, game)
@@ -177,18 +177,8 @@ export async function createRuntime(options: BootOptions) {
     const hud = document.querySelector<HTMLElement>(".drive-hud");
     if (hud) hud.hidden = paused;
   }
-  if (rig) scene.add(rig.group);
   // R13.2: the camera screen-door fades the player when a wall pushes it close.
-  const playerFade = { value: 1 };
-  rig?.group.traverse((node) => {
-    const mesh = node as {
-      isMesh?: boolean;
-      material?: Parameters<typeof applyDitherFade>[0] | Parameters<typeof applyDitherFade>[0][];
-    };
-    if (!mesh.isMesh || !mesh.material) return;
-    for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material])
-      applyDitherFade(material, playerFade);
-  });
+  const playerFade = cast?.fade ?? { value: 1 };
   const contactShadows = real
     ? (await import("../stubs/lisbon-contact-shadows")).createContactShadows(scene)
     : undefined;
@@ -301,7 +291,7 @@ export async function createRuntime(options: BootOptions) {
       ),
     real
       ? import("../stubs/lisbon-missions").then(({ createLisbonMissions }) =>
-          createLisbonMissions(scene, events, terrain, restoreMissionCheckpoint),
+          createLisbonMissions(scene, events, terrain, restoreMissionCheckpoint, flash),
         )
       : undefined,
   ]);
@@ -383,6 +373,8 @@ export async function createRuntime(options: BootOptions) {
     motor,
     vehicle,
     motorVisual,
+    /** Over-the-shoulder view held by something other than the right mouse button. */
+    aimHeld: false,
     headlampMode: "auto" as "auto" | "on" | "off",
     observedNow: false,
     ridingBica: false,
@@ -443,6 +435,7 @@ export async function createRuntime(options: BootOptions) {
     garageSites,
     spawn,
     heading,
+    cast,
     rig,
     playerFade,
     playerMesh,

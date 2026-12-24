@@ -3,11 +3,13 @@
 `head`, `eye` and `hair` use head-bone space; `hand` is the +X arm in forearm
 space and is mirrored by the game. Vertex colours are linear multipliers of
 the skin or hair tint, except on `eye`, where they are absolute. Original
-sculpt: no scan, photograph or base mesh was used."""
+sculpt: no scan, photograph or base mesh was used. `cast.py` reshapes the same
+head for the other playable characters."""
 
 import math
 import random
 import sys
+from types import SimpleNamespace
 
 import bmesh
 import bpy
@@ -43,33 +45,45 @@ NOSE = curve([(-.052, 0), (-.047, .001), (-.0435, .007), (-.039, .0165), (-.033,
 EYE = Vector((.0312, .0045, -.0668))
 EYE_R = .0122
 
+# What differs from face to face. Every factor is 1 on the courier.
+RUI = dict(jaw=1, chin=1, wide=1, nose=1, alae=1, bridge=1, brow=1, cheek=1, hollow=1, lips=1, lip=(.80, .52, .52), beard=1, flush=1, ear=1, open=1, lash=(.20, .62), stroke=1, arch=0, comb=1)
+FACE = SimpleNamespace(**RUI)
+
+
+def become(face):
+    vars(FACE).update(face)
+
 
 def gauss(x, y, rx, ry):
     return math.exp(-((x / rx) ** 2) - (y / ry) ** 2)
 
 
+def width(y):
+    return WIDTH(y) * FACE.wide * mix(FACE.jaw, 1, smooth(y, -.095, -.015))
+
+
 def skull(a, y):
     """Bare head at azimuth a (0 = face, pi = back) with facial landmarks."""
     s, c = math.sin(a), math.cos(a)
-    x = WIDTH(y) * math.copysign(abs(s) ** (.84 if c > 0 else .96), s)
-    z = -FRONT(y) * abs(c) ** .92 if c > 0 else BACK(y) * abs(c) ** .96
+    x = width(y) * math.copysign(abs(s) ** (.84 if c > 0 else .96), s)
+    z = -FRONT(y) * mix(FACE.chin, 1, smooth(y, -.090, -.050)) * abs(c) ** .92 if c > 0 else BACK(y) * abs(c) ** .96
     if c > 0:
         face = smooth(c, .1, .55)
         ax = abs(x)
         out = 0.0
         out -= .0068 * gauss(ax - .031, y - .0045, .0175, .0110)  # sockets
-        out += .0032 * gauss(ax - .046, y + .021, .017, .012)  # cheekbones
-        out += .0022 * gauss(ax - .027, y - .0235, .018, .0055)  # brow
-        out -= .0024 * gauss(ax - .043, y + .055, .012, .018)  # below the cheek
-        bridge = mix(.0098, .0062, smooth(y, -.035, .008))
-        out += NOSE(y) * math.exp(-abs(ax / bridge) ** 2.3)
-        out += .0085 * gauss(ax - .0118, y + .0375, .0052, .0052)  # alae
+        out += .0032 * FACE.cheek * gauss(ax - .046, y + .021, .017, .012)  # cheekbones
+        out += .0022 * FACE.brow * gauss(ax - .027, y - .0235, .018, .0055)  # brow
+        out -= .0024 * FACE.hollow * gauss(ax - .043, y + .055, .012, .018)  # below the cheek
+        bridge = mix(.0098, .0062, smooth(y, -.035, .008)) * FACE.bridge
+        out += NOSE(y) * FACE.nose * math.exp(-abs(ax / bridge) ** 2.3)
+        out += .0085 * FACE.alae * gauss(ax - .0118, y + .0375, .0052, .0052)  # alae
         out -= .0020 * gauss(ax - .0195, y + .044, .005, .009)  # nasolabial
         out -= .0016 * gauss(ax, y + .0505, .0032, .0035)  # philtrum
         lip = max(0, 1 - (ax / .0255) ** 2) ** .7
         bow = .0011 * math.exp(-((ax - .0065) / .005) ** 2)
-        out += lip * .0042 * math.exp(-(((y + .0572 - bow) / .0036) ** 2))
-        out += lip * .0052 * math.exp(-(((y + .0668) / .0044) ** 2))
+        out += lip * .0042 * FACE.lips * math.exp(-(((y + .0572 - bow) / .0036) ** 2))
+        out += lip * .0052 * FACE.lips * math.exp(-(((y + .0668) / .0044) ** 2))
         out -= max(0, 1 - (ax / .028) ** 2) * .0046 * math.exp(-(((y + .0616) / .0015) ** 2))
         z -= out * face
     return Vector((x, y, z))
@@ -81,11 +95,12 @@ def tone(a, p):
     r = g = b = 1.0
     front = smooth(-z, .03, .07)
     lip = max(0, 1 - (x / .0245) ** 4) * smooth(y, -.0725, -.0690) * (1 - smooth(y, -.0555, -.0535)) * front
-    r, g, b = mix(r, .80, lip), mix(g, .52, lip), mix(b, .52, lip)
+    r, g, b = (mix(1, k, lip) for k in FACE.lip)
     line = max(0, 1 - (x / .025) ** 4) * math.exp(-(((y + .0616) / .0011) ** 2)) * front
     flush = .5 * gauss(x - .044, y + .026, .018, .014) * front + .6 * gauss(x, y + .032, .011, .009) * front
+    flush *= FACE.flush
     g, b = g * (1 - .14 * flush), b * (1 - .13 * flush)
-    beard = smooth(-y, .040, .075) * (1 - lip) * smooth(-z, -.01, .03)
+    beard = smooth(-y, .040, .075) * (1 - lip) * smooth(-z, -.01, .03) * FACE.beard
     r, g, b = r * (1 - .16 * beard), g * (1 - .13 * beard), b * (1 - .10 * beard)
     dark = .52 * line
     dark += .22 * gauss(x - .031, y - .006, .017, .012) * front
@@ -103,7 +118,7 @@ def paint(obj, colours):
     return obj
 
 
-def head():
+def head(count=54, columns=50):
     # Rows gather around the mouth, nose and eyes; columns gather on the face.
     density = lambda y: 1 + 3.6 * math.exp(-(((y + .0615) / .010) ** 2)) + 1.5 * math.exp(-(((y + .036) / .012) ** 2)) + 1.0 * math.exp(-(((y - .006) / .018) ** 2))
     fine = [mix(-.1098, .1258, i / 4000) for i in range(4001)]
@@ -111,12 +126,10 @@ def head():
     for y in fine[1:]:
         total.append(total[-1] + density(y))
     rows, j = [], 0
-    count = 54
     for i in range(count + 1):
         while j < 4000 and total[j] < total[-1] * i / count:
             j += 1
         rows.append(fine[j])
-    columns = 50
     angles = []
     for k in range(columns):
         t = 2 * math.pi * k / columns - math.pi
@@ -158,7 +171,7 @@ def ears():
             rim = math.exp(-(((r - .86) / .13) ** 2))
             bowl = math.exp(-((r / .52) ** 2))
             depth = .0062 * rim - .0058 * bowl + .0030 * math.exp(-(((r * s - .30) / .16) ** 2)) * (r < .75) - .0100 * smooth(r, .90, 1)
-            return Vector((depth, r * s * tall, r * c * wide))
+            return Vector((depth, r * s * tall, r * c * wide)) * FACE.ear
 
         turn = Matrix.Rotation(side * -.34, 3, "Y") @ Matrix.Rotation(.13, 3, "X")
         colours = []
@@ -169,7 +182,7 @@ def ears():
             colours[-1][1] *= .95
             colours[-1][2] *= .95
             q = turn @ Vector((side * p.x, p.y, p.z))
-            return q + Vector((side * .0775, -.003, .012))
+            return q + Vector((side * .0775 * FACE.wide, -.003, .012))
 
         obj = kit.grid("ear", "head", 7, 16, place, (side, 0, 0))
         yield paint(obj, colours)
@@ -210,14 +223,14 @@ def eyes():
             def lid(u, v):
                 az = mix(-90, 90, v)
                 almond = max(0, 1 - (az / 66) ** 2)
-                edge = (17 if upper else -15) * almond + (-side * az / 66) * -1.5
+                edge = (17 * FACE.open if upper else -15) * almond + (-side * az / 66) * -1.5
                 far = 78 if upper else -78
                 el = mix(edge, far, u ** 1.2)
                 r = EYE_R * (1.075 + (.05 if upper else .015) * math.sin(math.pi * min(1, u * 1.8)) - .34 * smooth(u, .38 if upper else .55, 1))
                 if u == 0:
                     r = EYE_R * 1.012
                 lash = u <= .13
-                k = (.20 if upper else .62) if lash else .88
+                k = FACE.lash[0 if upper else 1] if lash else .88
                 k = mix(k, 1, smooth(u, .3, .8))
                 shades.append((k, k * .97, k * .96))
                 e, z = math.radians(el), math.radians(az)
@@ -286,19 +299,21 @@ def hair():
             shade = rng.uniform(.78, 1.12)
             yield paint(lock, [[shade * (1 + .10 * (v.co.y > .10))] * 3 for v in lock.data.vertices])
 
-    for side in (-1, 1):  # Brows: short overlapping strokes along the ridge.
+
+def brows():
+    for side in (-1, 1):  # Short overlapping strokes along the ridge.
         for k in range(10):
             t = k / 9
             x = mix(.0125, .0505, t)
-            y = .0235 + .0050 * math.sin(math.pi * min(1, t * .78 + .12)) - .0045 * t ** 3
+            y = .0235 + (.0050 + FACE.arch) * math.sin(math.pi * min(1, t * .78 + .12)) - .0045 * t ** 3
             root = Vector((x, y - .0022, 0))
-            tip = Vector((x + .0062, y + mix(.0030, -.0006, t), 0))
+            tip = Vector((x + .0062, y + mix(.0030, -.0006, t) * FACE.comb, 0))
             points = []
             for f in (0, .5, 1):
                 q = root.lerp(tip, f)
-                a = math.asin(min(.98, (q.x / WIDTH(q.y)) ** (1 / .84)))
+                a = math.asin(min(.98, (q.x / width(q.y)) ** (1 / .84)))
                 points.append(skull(side * a, q.y) + Vector((side * .0004, 0, -.0006)))
-            stroke = kit.tube("brow", "hair", points, lambda f: .0016 * (1 - .55 * f), 3)
+            stroke = kit.tube("brow", "hair", points, lambda f: .0016 * FACE.stroke * (1 - .55 * f), 3)
             yield paint(stroke, [[.75] * 3 for _ in stroke.data.vertices])
 
 
@@ -347,24 +362,31 @@ def hand(ratio=.045):
     return kit.shade(paint(obj, colours), 180)
 
 
+SKIN = {"rui": (.51, .25, .15), "amelia": (.57, .31, .19), "ines": (.61, .35, .23)}
+HAIR = {"rui": (.030, .022, .016), "amelia": (.080, .038, .020), "ines": (.016, .011, .010)}
+TINTS = {"head": ((1, 1, 1), .5, 0), "hair": ((1, 1, 1), .55, 0), "eye": ((1, 1, 1), .08, 0), "hand": ((1, 1, 1), .5, 0), "cap": ((1, 1, 1), .8, 0), "flower": ((1, 1, 1), .8, 0)}
+
+
+def stage(who, objects):
+    """Tint a preview roughly as the game does and lift it off the floor."""
+    for obj in objects:
+        key = obj.data.materials[0].name.split("-")[-1]
+        scale = {"head": SKIN[who], "hand": SKIN[who], "hair": HAIR[who]}.get(key, (1, 1, 1))
+        for item in obj.data.color_attributes["Col"].data:
+            item.color = (*(c * s for c, s in zip(item.color, scale)), 1)
+        for v in obj.data.vertices:
+            v.co.y += .3
+
+
 if __name__ == "__main__":
     out, shot = sys.argv[sys.argv.index("--") + 1:][:2]
     kit.reset()
-    face = [head(), *ears(), *eyes(), *hair()]
+    face = [head(), *ears(), *eyes(), *hair(), *brows()]
     fist = hand()
     kit.export(out, [*face, fist], colours=True)
     if shot != "-":
-        for obj in face:  # Tint the previews roughly as the game does.
-            scale = {"head": (.51, .25, .15), "hair": (.030, .022, .016)}.get(obj.data.materials[0].name, (1, 1, 1))
-            for item in obj.data.color_attributes["Col"].data:
-                item.color = (*(c * s for c, s in zip(item.color, scale)), 1)
-        for item in fist.data.color_attributes["Col"].data:
-            item.color = (*(c * s for c, s in zip(item.color, (.51, .25, .15))), 1)
         for v in fist.data.vertices:
             v.co += Vector((.13, .30, 0))
         everything = [*face, fist]
-        for obj in everything:
-            for v in obj.data.vertices:
-                v.co.y += .3
-        tints = {"head": ((1, 1, 1), .5, 0), "hair": ((1, 1, 1), .55, 0), "eye": ((1, 1, 1), .08, 0), "hand": ((1, 1, 1), .5, 0)}
-        kit.preview(shot, everything, [(.02, .31, -.62), (-.46, .34, -.42), (.36, .36, .52)], (.0, .30, 0), (900, 900), 62, tints)
+        stage("rui", everything)
+        kit.preview(shot, everything, [(.02, .31, -.62), (-.46, .34, -.42), (.36, .36, .52)], (.0, .30, 0), (900, 900), 62, TINTS)

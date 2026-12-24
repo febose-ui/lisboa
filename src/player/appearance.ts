@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { artGeometry, mirrorX } from "../art/mesh";
+import { artGeometry, mirrorX, type ArtFile } from "../art/mesh";
 import playerArt from "../art/player.json";
 
 interface PlayerBones {
@@ -11,11 +11,33 @@ interface PlayerBones {
   legs: readonly { thigh: THREE.Bone; shin: THREE.Bone; foot: THREE.Bone }[];
 }
 
-const JACKET = "#64705c";
-const RIBBING = "#495347";
-const DENIM = "#3e4d60";
-const SKIN = "#bd896c";
-const HAIR = "#312922";
+/** Who is being dressed. The skeleton, eyes and hands are shared. */
+export interface PlayerLook {
+  readonly outfit: "courier" | "tram" | "fado";
+  /** Head art and the prefix of its part keys. */
+  readonly art: ArtFile;
+  readonly prefix: string;
+  readonly jacket: string;
+  readonly ribbing: string;
+  readonly trousers: string;
+  readonly skin: string;
+  readonly hair: string;
+  readonly shoe: { readonly sole: string; readonly upper: string; readonly trim: string };
+  /** Reshapes the courier's cut for a narrower frame. */
+  readonly slim?: boolean;
+}
+
+export const COURIER_LOOK: PlayerLook = {
+  outfit: "courier",
+  art: playerArt,
+  prefix: "",
+  jacket: "#64705c",
+  ribbing: "#495347",
+  trousers: "#3e4d60",
+  skin: "#bd896c",
+  hair: "#312922",
+  shoe: { sole: "#c9c4b6", upper: "#b8b2a4", trim: "#a8a191" },
+};
 
 // Material buckets share one skinned mesh; vertex colours carry the tint, so
 // each bucket only fixes how the surface responds to light.
@@ -160,9 +182,33 @@ interface PieceOptions {
   readonly tone?: (x: number, y: number, z: number) => number;
   /** Amplitude of the deterministic fabric/skin shade noise. */
   readonly noise?: number;
+  /** Up to four bone weights summing to 1, for cloth that hangs over several bones. */
+  readonly skin?: (x: number, y: number, z: number) => readonly (readonly [THREE.Bone, number])[];
 }
 
-export function createPlayerAppearance(group: THREE.Group, parts: PlayerBones) {
+/** Torso and hip cut for the slim figure, in the owning bone's space. */
+function slimTorso(x: number, y: number, z: number, out: THREE.Vector3) {
+  const waist = gauss(y - 0.1, 0.13);
+  const shoulder = smoothstep(0.3, 0.45, y);
+  const bust = gauss(Math.hypot(Math.abs(x) - 0.064, (y - 0.3) * 1.15), 0.075);
+  out.set(
+    x * (1 - waist * 0.13 - shoulder * 0.1 - 0.02),
+    y,
+    z * (1 - waist * 0.1 - shoulder * 0.08) - (z < 0 ? bust * 0.03 * smoothstep(0, -0.05, z) : 0),
+  );
+}
+function slimHips(x: number, y: number, z: number, out: THREE.Vector3) {
+  const waist = smoothstep(0.02, 0.09, y);
+  out.set(x * (1.02 - waist * 0.12), y, z * (1.02 - waist * 0.08));
+}
+
+export function createPlayerAppearance(
+  group: THREE.Group,
+  parts: PlayerBones,
+  look: PlayerLook = COURIER_LOOK,
+) {
+  const { jacket: JACKET, ribbing: RIBBING, trousers: DENIM, skin: SKIN, hair: HAIR } = look;
+  const { outfit, slim } = look;
   group.updateMatrixWorld(true);
   const bones = [parts.hips, parts.torso, parts.head];
   for (const { shoulder, forearm } of parts.arms) bones.push(shoulder, forearm);
@@ -181,6 +227,15 @@ export function createPlayerAppearance(group: THREE.Group, parts: PlayerBones) {
     options: PieceOptions = {},
   ) {
     shape.deleteAttribute("uv");
+    if (slim) {
+      if (bone === parts.torso) sculpt(shape, slimTorso);
+      else if (bone === parts.hips) sculpt(shape, slimHips);
+      else if (bone !== parts.head) {
+        const foot = parts.legs.some((leg) => leg.foot === bone);
+        const leg = parts.legs.some((candidate) => candidate.thigh === bone);
+        shape.scale(foot ? 0.86 : leg ? 0.93 : 0.86, 1, foot ? 0.9 : leg ? 0.93 : 0.86);
+      }
+    }
     const position = shape.getAttribute("position");
     const normals = shape.getAttribute("normal");
     // Blender art arrives with painted multipliers; primitives start neutral.
@@ -211,6 +266,13 @@ export function createPlayerAppearance(group: THREE.Group, parts: PlayerBones) {
           options.bend.jointY + options.bend.blend,
         );
         weight = options.bend.flip ? t : 1 - t;
+      }
+      if (options.skin) {
+        options.skin(x, y, z).forEach(([influence, share], slot) => {
+          joints[i * 4 + slot] = bones.indexOf(influence);
+          weights[i * 4 + slot] = share;
+        });
+        continue;
       }
       joints.set([primary, secondary, 0, 0], i * 4);
       weights.set([1 - weight, weight, 0, 0], i * 4);
@@ -247,75 +309,77 @@ export function createPlayerAppearance(group: THREE.Group, parts: PlayerBones) {
   // ------------------------------------------------------------------
   // Pelvis and waistband: shaped seat, a real crotch inseam and a belt.
   // ------------------------------------------------------------------
-  const pelvis = sweep(
-    [
-      [0.078, 0.148, 0.098, 0.004, 0, 2.3],
-      [0.052, 0.156, 0.106, 0.006, 0, 2.3],
-      [0.014, 0.16, 0.114, 0.01, 0, 2.25],
-      [-0.03, 0.155, 0.117, 0.014, 0, 2.2],
-      [-0.078, 0.144, 0.112, 0.012, 0, 2.15],
-      [-0.124, 0.126, 0.102, 0.006, 0, 2.1],
-      [-0.158, 0.104, 0.088, 0.0, 0, 2.05],
-    ],
-    22,
-  );
-  sculpt(pelvis, (x, y, z, out) => {
-    // Buttocks: two rounded lobes low on the back half.
-    const seat =
-      gauss(Math.hypot(Math.abs(x) - 0.066, y + 0.072), 0.072) * smoothstep(0.02, 0.07, z);
-    // Hip bones sit higher and wider than the seat.
-    const hip = gauss(Math.hypot(Math.abs(x) - 0.14, y - 0.01), 0.06);
-    // The inseam pulls the lower middle up between the legs, gently so the
-    // leg tubes below never open a hole at the fork.
-    const inseam = smoothstep(0.075, 0.0, Math.abs(x)) * smoothstep(-0.09, -0.16, y);
-    out.set(x * (1 + hip * 0.05), y + inseam * 0.013, z + seat * 0.024 - inseam * 0.004);
-  });
-  add(pelvis, hips, DENIM, "denim", {
-    noise: 0.05,
-    tone: (x, y) => {
-      // Crotch and the shadow under the waistband.
-      const crotch = smoothstep(0.09, 0.0, Math.abs(x)) * smoothstep(-0.06, -0.16, y);
-      const waist = smoothstep(0.055, 0.078, y);
-      return (1 - crotch * 0.18) * (1 - waist * 0.12);
-    },
-  });
-  // Crotch gusset: a filler deep in the fork, matching the denim, so the leg
-  // tubes stay closed against the pelvis in every stride.
-  oval(hips, DENIM, "denim", [0.042, 0.036, 0.04], [0, -0.105, 0.024], {
-    tone: () => 0.9,
-  });
-
-  // Belt: a shallow band with a small bright buckle on the front centre.
-  add(
-    sweep(
+  if (outfit !== "fado") {
+    const pelvis = sweep(
       [
-        [0.062, 0.153, 0.104, 0.004, 0, 2.4],
-        [0.088, 0.152, 0.102, 0.004, 0, 2.4],
+        [0.078, 0.148, 0.098, 0.004, 0, 2.3],
+        [0.052, 0.156, 0.106, 0.006, 0, 2.3],
+        [0.014, 0.16, 0.114, 0.01, 0, 2.25],
+        [-0.03, 0.155, 0.117, 0.014, 0, 2.2],
+        [-0.078, 0.144, 0.112, 0.012, 0, 2.15],
+        [-0.124, 0.126, 0.102, 0.006, 0, 2.1],
+        [-0.158, 0.104, 0.088, 0.0, 0, 2.05],
       ],
       22,
-    ),
-    hips,
-    "#2e2620",
-    "leather",
-    { noise: 0.03 },
-  );
-  add(
-    new THREE.BoxGeometry(0.036, 0.024, 0.008).translate(0, 0.075, -0.102),
-    hips,
-    "#8f8a7c",
-    "metal",
-  );
-
-  // Back patch pockets with a stitch-shaded rim.
-  for (const side of [-1, 1]) {
-    const pocket = new THREE.BoxGeometry(0.104, 0.1, 0.016, 2, 2, 1);
-    sculpt(pocket, (x, y, z, out) => {
-      const round = Math.max(Math.abs(x) / 0.052, Math.abs(y) / 0.05);
-      out.set(x, y, z - Math.max(0, round - 0.72) * 0.012);
+    );
+    sculpt(pelvis, (x, y, z, out) => {
+      // Buttocks: two rounded lobes low on the back half.
+      const seat =
+        gauss(Math.hypot(Math.abs(x) - 0.066, y + 0.072), 0.072) * smoothstep(0.02, 0.07, z);
+      // Hip bones sit higher and wider than the seat.
+      const hip = gauss(Math.hypot(Math.abs(x) - 0.14, y - 0.01), 0.06);
+      // The inseam pulls the lower middle up between the legs, gently so the
+      // leg tubes below never open a hole at the fork.
+      const inseam = smoothstep(0.075, 0.0, Math.abs(x)) * smoothstep(-0.09, -0.16, y);
+      out.set(x * (1 + hip * 0.05), y + inseam * 0.013, z + seat * 0.024 - inseam * 0.004);
     });
-    pocket.rotateX(0.1);
-    pocket.translate(side * 0.077, -0.045, 0.108);
-    add(pocket, hips, "#384656", "denim", { noise: 0.05 });
+    add(pelvis, hips, DENIM, "denim", {
+      noise: 0.05,
+      tone: (x, y) => {
+        // Crotch and the shadow under the waistband.
+        const crotch = smoothstep(0.09, 0.0, Math.abs(x)) * smoothstep(-0.06, -0.16, y);
+        const waist = smoothstep(0.055, 0.078, y);
+        return (1 - crotch * 0.18) * (1 - waist * 0.12);
+      },
+    });
+    // Crotch gusset: a filler deep in the fork, matching the denim, so the leg
+    // tubes stay closed against the pelvis in every stride.
+    oval(hips, DENIM, "denim", [0.042, 0.036, 0.04], [0, -0.105, 0.024], {
+      tone: () => 0.9,
+    });
+
+    // Belt: a shallow band with a small bright buckle on the front centre.
+    add(
+      sweep(
+        [
+          [0.062, 0.153, 0.104, 0.004, 0, 2.4],
+          [0.088, 0.152, 0.102, 0.004, 0, 2.4],
+        ],
+        22,
+      ),
+      hips,
+      "#2e2620",
+      "leather",
+      { noise: 0.03 },
+    );
+    add(
+      new THREE.BoxGeometry(0.036, 0.024, 0.008).translate(0, 0.075, -0.102),
+      hips,
+      "#8f8a7c",
+      "metal",
+    );
+
+    // Back patch pockets with a stitch-shaded rim.
+    for (const side of [-1, 1]) {
+      const pocket = new THREE.BoxGeometry(0.104, 0.1, 0.016, 2, 2, 1);
+      sculpt(pocket, (x, y, z, out) => {
+        const round = Math.max(Math.abs(x) / 0.052, Math.abs(y) / 0.05);
+        out.set(x, y, z - Math.max(0, round - 0.72) * 0.012);
+      });
+      pocket.rotateX(0.1);
+      pocket.translate(side * 0.077, -0.045, 0.108);
+      add(pocket, hips, outfit === "courier" ? "#384656" : DENIM, "denim", { noise: 0.05 });
+    }
   }
 
   // ------------------------------------------------------------------
@@ -386,7 +450,7 @@ export function createPlayerAppearance(group: THREE.Group, parts: PlayerBones) {
         [-0.004, 0.169, 0.103, 0.002, 0, 2.45],
       ],
       26,
-    ),
+    ).scale(slim ? 1.025 : 1, 1, slim ? 1.04 : 1),
     torso,
     RIBBING,
     "cloth",
@@ -396,40 +460,57 @@ export function createPlayerAppearance(group: THREE.Group, parts: PlayerBones) {
     },
   );
 
-  // Zipper: cloth tape following the chest curve, metal teeth and a puller.
-  const zipTape = sweep(
-    [
-      [-0.045, 0.009, 0.004, -0.105],
-      [0.06, 0.009, 0.004, -0.103],
-      [0.17, 0.0095, 0.004, -0.105],
-      [0.28, 0.0095, 0.004, -0.117],
-      [0.38, 0.009, 0.004, -0.121],
-      [0.46, 0.0085, 0.004, -0.106],
-    ],
-    8,
-  );
-  add(zipTape.translate(0, 0, -0.006), torso, "#57524a", "cloth");
-  const zipTeeth = sweep(
-    [
-      [-0.045, 0.0028, 0.003, -0.1065],
-      [0.06, 0.0028, 0.003, -0.1045],
-      [0.17, 0.003, 0.003, -0.1065],
-      [0.28, 0.003, 0.003, -0.1185],
-      [0.38, 0.0028, 0.003, -0.1225],
-      [0.46, 0.0026, 0.003, -0.1075],
-    ],
-    6,
-  );
-  add(zipTeeth.translate(0, 0, -0.008), torso, "#a9a49a", "metal");
-  add(
-    new THREE.BoxGeometry(0.009, 0.026, 0.005).translate(0, 0.035, -0.11),
-    torso,
-    "#8f8a7c",
-    "metal",
-  );
+  if (outfit === "courier") {
+    // Zipper: cloth tape following the chest curve, metal teeth and a puller.
+    const zipTape = sweep(
+      [
+        [-0.045, 0.009, 0.004, -0.105],
+        [0.06, 0.009, 0.004, -0.103],
+        [0.17, 0.0095, 0.004, -0.105],
+        [0.28, 0.0095, 0.004, -0.117],
+        [0.38, 0.009, 0.004, -0.121],
+        [0.46, 0.0085, 0.004, -0.106],
+      ],
+      8,
+    );
+    add(zipTape.translate(0, 0, -0.006), torso, "#57524a", "cloth");
+    const zipTeeth = sweep(
+      [
+        [-0.045, 0.0028, 0.003, -0.1065],
+        [0.06, 0.0028, 0.003, -0.1045],
+        [0.17, 0.003, 0.003, -0.1065],
+        [0.28, 0.003, 0.003, -0.1185],
+        [0.38, 0.0028, 0.003, -0.1225],
+        [0.46, 0.0026, 0.003, -0.1075],
+      ],
+      6,
+    );
+    add(zipTeeth.translate(0, 0, -0.008), torso, "#a9a49a", "metal");
+    add(
+      new THREE.BoxGeometry(0.009, 0.026, 0.005).translate(0, 0.035, -0.11),
+      torso,
+      "#8f8a7c",
+      "metal",
+    );
+  }
+  if (outfit === "tram") {
+    // Uniform front: a dark placket with brass buttons in place of the zip.
+    for (let i = 0; i < 5; i++) {
+      const y = 0.03 + i * 0.088;
+      for (const side of [-1, 1])
+        add(
+          new THREE.SphereGeometry(0.011, 8, 5)
+            .scale(1, 1, 0.5)
+            .translate(side * 0.034, y, -0.101 - gauss(y - 0.34, 0.12) * 0.017),
+          torso,
+          "#d9a93a",
+          "metal",
+        );
+    }
+  }
 
   // Welt pockets: slanted slit openings low on the front.
-  for (const side of [-1, 1]) {
+  for (const side of outfit === "fado" ? [] : [-1, 1]) {
     add(
       new THREE.BoxGeometry(0.088, 0.012, 0.01)
         .rotateZ(side * 0.38)
@@ -463,12 +544,13 @@ export function createPlayerAppearance(group: THREE.Group, parts: PlayerBones) {
   sculpt(collar, (x, y, z, out) => {
     out.set(x, y - trapeziusDrop(x, y) * 0.9, z);
   });
-  add(collar, torso, RIBBING, "cloth", {
-    noise: 0.08,
-    tone: (x, y, z) => 1 - (z > 0 ? 0.08 : 0),
-  });
+  if (outfit !== "fado")
+    add(collar, torso, RIBBING, "cloth", {
+      noise: 0.08,
+      tone: (x, y, z) => 1 - (z > 0 ? 0.08 : 0),
+    });
 
-  // A sliver of t-shirt at the front of the collar opening.
+  // A sliver of t-shirt (or the driver's neckerchief) at the front of the collar opening.
   add(
     sweep(
       [
@@ -478,7 +560,7 @@ export function createPlayerAppearance(group: THREE.Group, parts: PlayerBones) {
       18,
     ),
     torso,
-    "#d8d2c4",
+    outfit === "tram" ? "#23324c" : outfit === "fado" ? JACKET : "#d8d2c4",
     "cloth",
     { noise: 0.02 },
   );
@@ -511,67 +593,210 @@ export function createPlayerAppearance(group: THREE.Group, parts: PlayerBones) {
     },
   });
 
-  // Satchel: the strap is a swept band that hugs the chest and back
-  // diagonally instead of a straight box floating over the curved torso.
-  const strapFront = sweep(
-    [
-      [0.495, 0.0185, 0.0075, -0.055, 0.092, 2],
-      [0.42, 0.0185, 0.0075, -0.111, 0.062, 2],
-      [0.34, 0.0185, 0.0075, -0.124, 0.018, 2],
-      [0.26, 0.0185, 0.0075, -0.114, -0.026, 2],
-      [0.17, 0.0185, 0.0075, -0.104, -0.066, 2],
-      [0.08, 0.0185, 0.0075, -0.095, -0.1, 2],
-      [0.0, 0.0185, 0.0075, -0.082, -0.122, 2],
-    ],
-    8,
-  );
-  add(strapFront.translate(0, 0, -0.013), torso, "#5c4535", "leather", { noise: 0.04 });
-  const strapBack = sweep(
-    [
-      [0.47, 0.0185, 0.0075, 0.068, 0.092, 2],
-      [0.42, 0.0185, 0.0075, 0.1, 0.056, 2],
-      [0.34, 0.0185, 0.0075, 0.114, 0.01, 2],
-      [0.26, 0.0185, 0.0075, 0.112, -0.036, 2],
-      [0.17, 0.0185, 0.0075, 0.104, -0.078, 2],
-      [0.08, 0.0185, 0.0075, 0.094, -0.112, 2],
-    ],
-    8,
-  );
-  add(strapBack.translate(0, 0, 0.008), torso, "#5c4535", "leather", { noise: 0.04 });
-  const satchel = sweep(
-    [
-      [-0.055, 0.092, 0.042],
-      [-0.033, 0.108, 0.058],
-      [0.1, 0.115, 0.062],
-      [0.135, 0.1, 0.05],
-    ],
-    14,
-  );
-  sculpt(satchel, (x, y, z, out) => {
-    // Rounded flap: pull the upper front down and outwards.
-    const flap = smoothstep(0.02, 0.12, y) * smoothstep(0.0, -0.04, z);
-    out.set(x, y - flap * 0.012, z - flap * 0.008);
-  });
-  satchel.rotateZ(-0.12);
-  satchel.translate(-0.2, 0.005, 0.11);
-  add(satchel, torso, "#775944", "leather", {
-    noise: 0.05,
-    tone: (x, y) => 1 - smoothstep(0.0, -0.06, y) * 0.12,
-  });
-  add(
-    new THREE.BoxGeometry(0.026, 0.024, 0.008).translate(-0.196, 0.068, 0.168),
-    torso,
-    "#8f8a7c",
-    "metal",
-  );
+  if (outfit !== "fado") {
+    // Satchel: the strap is a swept band that hugs the chest and back
+    // diagonally instead of a straight box floating over the curved torso.
+    const strapFront = sweep(
+      [
+        [0.495, 0.0185, 0.0075, -0.055, 0.092, 2],
+        [0.42, 0.0185, 0.0075, -0.111, 0.062, 2],
+        [0.34, 0.0185, 0.0075, -0.124, 0.018, 2],
+        [0.26, 0.0185, 0.0075, -0.114, -0.026, 2],
+        [0.17, 0.0185, 0.0075, -0.104, -0.066, 2],
+        [0.08, 0.0185, 0.0075, -0.095, -0.1, 2],
+        [0.0, 0.0185, 0.0075, -0.082, -0.122, 2],
+      ],
+      8,
+    );
+    add(strapFront.translate(0, 0, -0.013), torso, "#5c4535", "leather", { noise: 0.04 });
+    const strapBack = sweep(
+      [
+        [0.47, 0.0185, 0.0075, 0.068, 0.092, 2],
+        [0.42, 0.0185, 0.0075, 0.1, 0.056, 2],
+        [0.34, 0.0185, 0.0075, 0.114, 0.01, 2],
+        [0.26, 0.0185, 0.0075, 0.112, -0.036, 2],
+        [0.17, 0.0185, 0.0075, 0.104, -0.078, 2],
+        [0.08, 0.0185, 0.0075, 0.094, -0.112, 2],
+      ],
+      8,
+    );
+    add(strapBack.translate(0, 0, 0.008), torso, "#5c4535", "leather", { noise: 0.04 });
+    const satchel = sweep(
+      [
+        [-0.055, 0.092, 0.042],
+        [-0.033, 0.108, 0.058],
+        [0.1, 0.115, 0.062],
+        [0.135, 0.1, 0.05],
+      ],
+      14,
+    );
+    sculpt(satchel, (x, y, z, out) => {
+      // Rounded flap: pull the upper front down and outwards.
+      const flap = smoothstep(0.02, 0.12, y) * smoothstep(0.0, -0.04, z);
+      out.set(x, y - flap * 0.012, z - flap * 0.008);
+    });
+    satchel.rotateZ(-0.12);
+    satchel.translate(-0.2, 0.005, 0.11);
+    add(satchel, torso, "#775944", "leather", {
+      noise: 0.05,
+      tone: (x, y) => 1 - smoothstep(0.0, -0.06, y) * 0.12,
+    });
+    add(
+      new THREE.BoxGeometry(0.026, 0.024, 0.008).translate(-0.196, 0.068, 0.168),
+      torso,
+      "#8f8a7c",
+      "metal",
+    );
+  }
+
+  if (outfit === "fado") {
+    // Fado skirt, cut to just below the knee. The leg on each side carries its
+    // half of the cloth, so a stride opens it instead of poking through.
+    const skirt = sweep(
+      [
+        [-0.585, 0.216, 0.196, 0.004],
+        [-0.5, 0.21, 0.188, 0.004],
+        [-0.4, 0.203, 0.178, 0.004],
+        [-0.3, 0.198, 0.166, 0.004],
+        [-0.2, 0.193, 0.154, 0.005],
+        [-0.1, 0.186, 0.142, 0.008],
+        [-0.02, 0.172, 0.13, 0.01],
+        [0.04, 0.16, 0.115, 0.006],
+        [0.085, 0.151, 0.103, 0.004],
+      ],
+      36,
+    );
+    sculpt(skirt, (x, y, z, out) => {
+      const angle = Math.atan2(z, x);
+      const fold = 1 + Math.sin(angle * 9) * 0.035 * smoothstep(-0.02, -0.5, y);
+      out.set(x * fold, y, z * fold);
+    });
+    const [left, right] = parts.legs;
+    add(skirt, hips, look.trousers, "cloth", {
+      noise: 0.05,
+      tone: (x, y, z) =>
+        1 + Math.sin(Math.atan2(z, x) * 9) * 0.22 * smoothstep(0.02, -0.4, y) - 0.04,
+      skin: (x, y) => {
+        const swing = smoothstep(0.03, -0.24, y);
+        const shin = smoothstep(-0.4, -0.6, y) * 0.55;
+        const side = smoothstep(-0.1, 0.1, x);
+        const l = swing * side;
+        const r = swing * (1 - side);
+        return shin > 0
+          ? [
+              [left!.thigh, l * (1 - shin)],
+              [left!.shin, l * shin],
+              [right!.thigh, r * (1 - shin)],
+              [right!.shin, r * shin],
+            ]
+          : [
+              [hips, 1 - swing],
+              [left!.thigh, l],
+              [right!.thigh, r],
+            ];
+      },
+    });
+
+    // The shawl: open at the front, resting on the shoulders and falling to a
+    // point down the back. Its sides follow the upper arms.
+    const RED = "#a8202c";
+    // Rows over the shoulder shelf, as [half width, height] at the sides and
+    // [depth, height] at the front and back. Below them the cloth hangs.
+    const SIDE = [
+      [0.09, 0.552],
+      [0.135, 0.534],
+      [0.182, 0.514],
+      [0.218, 0.496],
+      [0.252, 0.468],
+      [0.27, 0.41],
+    ] as const;
+    const FRONT = [
+      [0.084, 0.546],
+      [0.093, 0.526],
+      [0.108, 0.496],
+      [0.125, 0.456],
+      [0.137, 0.41],
+      [0.141, 0.36],
+    ] as const;
+    const drape: PieceOptions["skin"] = (x, y) => {
+      const [left, right] = parts.arms;
+      const arm = smoothstep(0.12, 0.235, Math.abs(x)) * 0.8 * smoothstep(0.02, 0.2, y);
+      return [
+        [torso, 1 - arm],
+        [(x > 0 ? left! : right!).shoulder, arm],
+      ];
+    };
+    const edge = (v: number) => {
+      // v runs from the front opening round the back to the front again.
+      const around = Math.abs(v * 2 - 1); // 1 at the opening, 0 down the spine
+      const angle = Math.PI / 2 + (v * 2 - 1) * (Math.PI - 0.34);
+      const bottom = 0.02 + 0.24 * smoothstep(0, 0.42, around) - 0.13 * smoothstep(0.66, 1, around);
+      return { angle, bottom };
+    };
+    const shelf = SIDE.length - 1;
+    const rows = shelf + 4;
+    const point = (row: number, v: number, lift: number): [number, number, number] => {
+      const { angle, bottom } = edge(v);
+      const c = Math.cos(angle);
+      const upper = Math.min(row, shelf);
+      const fall = Math.max(0, row - shelf) / (rows - shelf);
+      const [w, ySide] = SIDE[upper]!;
+      const [d, yFront] = FRONT[upper]!;
+      const y = yFront + (ySide - yFront) * c * c;
+      const fold = 1 + Math.sin(angle * 11) * 0.02 * (row / rows) + lift;
+      return [c * w * fold, y + (bottom - y) * fall, Math.sin(angle) * d * fold + 0.002];
+    };
+    const columns = 32;
+    for (const inside of [false, true]) {
+      const cloth = new THREE.PlaneGeometry(1, 1, columns, rows);
+      const position = cloth.getAttribute("position");
+      for (let row = 0; row <= rows; row++)
+        for (let column = 0; column <= columns; column++)
+          position.setXYZ(
+            row * (columns + 1) + column,
+            ...point(row, column / columns, inside ? -0.012 : 0),
+          );
+      if (inside) cloth.scale(1, 1, 1).index!.array.reverse();
+      cloth.computeVertexNormals();
+      add(cloth, torso, RED, "cloth", {
+        noise: 0.05,
+        tone: (x, y, z) => (inside ? 0.6 : 1) * (0.94 + Math.sin(Math.atan2(z, x) * 11) * 0.08),
+        skin: drape,
+      });
+    }
+    for (let i = 0; i <= 44; i++) {
+      const [x, y, z] = point(rows, i / 44, 0);
+      add(
+        new THREE.ConeGeometry(0.0055, 0.062, 3, 1, true)
+          .rotateX(Math.PI)
+          .translate(x, y - 0.027, z),
+        torso,
+        i % 2 ? RED : "#7c1620",
+        "cloth",
+        { skin: drape },
+      );
+    }
+    for (const side of [-1, 1])
+      add(
+        new THREE.TorusGeometry(0.0115, 0.0016, 4, 12)
+          .rotateY(Math.PI / 2)
+          .translate(side * 0.0775, -0.044, 0.008),
+        head,
+        "#e0b04a",
+        "metal",
+      );
+  }
 
   // ------------------------------------------------------------------
   // Head: one continuous Blender sculpt with lidded eyes and layered hair.
   // Its vertex colours carry the lips, sockets, stubble and lock variation.
   // ------------------------------------------------------------------
-  add(artGeometry(playerArt, "head"), head, SKIN, "skin");
+  add(artGeometry(look.art, `${look.prefix}head`), head, SKIN, "skin");
   add(artGeometry(playerArt, "eye"), head, "#ffffff", "eye");
-  add(artGeometry(playerArt, "hair"), head, HAIR, "hair");
+  add(artGeometry(look.art, `${look.prefix}hair`), head, HAIR, "hair");
+  // Painted in full colour, so they take no tint.
+  if (outfit === "tram") add(artGeometry(look.art, "amelia-cap"), head, "#ffffff", "cloth");
+  if (outfit === "fado") add(artGeometry(look.art, "ines-flower"), head, "#ffffff", "cloth");
 
   // ------------------------------------------------------------------
   // Arms: deltoid cap, sleeve tapering to a ribbed cuff, proper hands.
@@ -725,7 +950,7 @@ export function createPlayerAppearance(group: THREE.Group, parts: PlayerBones) {
       out.set(x * width, y + spring + (y < 0 ? arch : 0), z);
     });
     sole.translate(0, -0.0555, -0.048);
-    add(sole, foot, "#c9c4b6", "denim", {
+    add(sole, foot, look.shoe.sole, "denim", {
       noise: 0.02,
       tone: (x, y) => (1 - smoothstep(-0.05, -0.07, y) * 0.24) * 0.93,
     });
@@ -752,7 +977,7 @@ export function createPlayerAppearance(group: THREE.Group, parts: PlayerBones) {
     // width stays across the foot, section depth becomes height.
     upper.rotateX(Math.PI / 2);
     upper.translate(0, -0.007, -0.028);
-    add(upper, foot, "#b8b2a4", "leather", {
+    add(upper, foot, look.shoe.upper, "leather", {
       noise: 0.05,
       tone: (x, y, z) => {
         const toeShade = smoothstep(-0.1, -0.16, z) * 0.1;
@@ -763,28 +988,30 @@ export function createPlayerAppearance(group: THREE.Group, parts: PlayerBones) {
     });
 
     // Lace panel and three lace bars across the instep.
-    add(
-      new THREE.BoxGeometry(0.036, 0.007, 0.088).rotateX(-0.34).translate(0, 0.024, -0.048),
-      foot,
-      "#a39c8d",
-      "leather",
-      { noise: 0.04 },
-    );
-    for (let lace = 0; lace < 3; lace++) {
+    if (outfit === "courier") {
       add(
-        new THREE.BoxGeometry(0.03, 0.0038, 0.008)
-          .rotateX(-0.34)
-          .translate(0, 0.011 + lace * 0.0115, -0.077 + lace * 0.018),
+        new THREE.BoxGeometry(0.036, 0.007, 0.088).rotateX(-0.34).translate(0, 0.024, -0.048),
         foot,
-        "#e6e1d4",
-        "cloth",
+        "#a39c8d",
+        "leather",
+        { noise: 0.04 },
       );
+      for (let lace = 0; lace < 3; lace++) {
+        add(
+          new THREE.BoxGeometry(0.03, 0.0038, 0.008)
+            .rotateX(-0.34)
+            .translate(0, 0.011 + lace * 0.0115, -0.077 + lace * 0.018),
+          foot,
+          "#e6e1d4",
+          "cloth",
+        );
+      }
     }
     // Heel counter cupping the back of the shoe.
     add(
       new THREE.BoxGeometry(0.062, 0.045, 0.012).rotateX(0.14).translate(0, -0.014, 0.066),
       foot,
-      "#a8a191",
+      look.shoe.trim,
       "leather",
       { noise: 0.04 },
     );

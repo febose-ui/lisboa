@@ -13,19 +13,24 @@ export const ACTIONS = {
   KeyP: ["Phone", "Telefone", null],
   KeyT: ["Travel", "Viajar", null],
   KeyJ: ["Job board", "Quadro de anúncios", null],
+  Tab: ["Switch character (hold for the wheel)", "Trocar de personagem (manter para a roda)", null],
   KeyC: ["Take photo", "Tirar fotografia", null],
   KeyO: ["Photo mode", "Modo fotografia", null],
   KeyH: ["Horn", "Buzina", 10],
   KeyG: ["Take / return tram controls", "Assumir / devolver comandos do elétrico", null],
   KeyL: ["Headlights", "Faróis", null],
-  KeyR: ["Next station", "Próxima estação", null],
+  KeyR: ["Reload weapon / next station", "Recarregar a arma / próxima estação", null],
   KeyV: ["City / street view", "Vista da cidade / de rua", 8],
   KeyB: ["Reset car", "Endireitar o carro", null],
   KeyX: ["Cover / look back", "Abrigo / olhar atrás", 11],
-  KeyQ: ["Punch / transit camera", "Soco / câmara do transporte", 4],
+  KeyQ: [
+    "Punch / put weapon away / transit camera",
+    "Soco / guardar a arma / câmara do transporte",
+    4,
+  ],
   KeyZ: ["Swap camera shoulder", "Trocar o ombro da câmara", null],
-  Digit1: ["First indoor action", "Primeira ação no interior", null],
-  Digit2: ["Second indoor action", "Segunda ação no interior", null],
+  Digit1: ["Pistol / first indoor action", "Pistola / primeira ação no interior", null],
+  Digit2: ["Carbine / second indoor action", "Carabina / segunda ação no interior", null],
   Escape: ["Pause / resume", "Pausa / retomar", 9],
   Equal: ["Zoom in", "Aproximar", null],
   Minus: ["Zoom out", "Afastar", null],
@@ -117,7 +122,8 @@ export function readBindings(value?: Partial<Bindings>): Bindings {
   return {
     keyboard:
       value?.keyboard &&
-      keys.every((k) => typeof k === "string" && allowedKey(k)) &&
+      // Tab can only arrive by swapping with its own action, never by pressing it.
+      keys.every((k) => typeof k === "string" && (k === "Tab" || allowedKey(k))) &&
       new Set(keys).size === keys.length
         ? value.keyboard
         : DEFAULT_BINDINGS.keyboard,
@@ -187,7 +193,7 @@ export function padName(key: Control, bindings = active) {
 export function controlHints(text: string, pt: boolean) {
   if (active.keyboard === DEFAULT_BINDINGS.keyboard) return text;
   return text.replace(
-    /(^| · )(WASD|[B-Z]|[12]|Shift|Space|Espaço|Esc)(?= |$)/g,
+    /(^| · )(WASD|[B-Z]|[12]|Tab|Shift|Space|Espaço|Esc)(?= |$)/g,
     (_, prefix: string, label: string) => {
       if (label === "WASD")
         return (
@@ -201,7 +207,9 @@ export function controlHints(text: string, pt: boolean) {
             ? "Space"
             : label === "Esc"
               ? "Escape"
-              : (label === "1" || label === "2" ? "Digit" : "Key") + label
+              : label === "Tab"
+                ? "Tab"
+                : (label === "1" || label === "2" ? "Digit" : "Key") + label
       ) as Control;
       return prefix + (Object.hasOwn(ACTIONS, key) ? keyName(key, pt) : label);
     },

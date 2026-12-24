@@ -77,7 +77,7 @@ function buildRing(graph: RoadGraph, component: RoadEdge[]): RoundaboutRing | un
   const start = candidates[0];
   if (!start) return undefined;
   const unused = new Set(candidates.map((edge) => edge.id));
-  const startNodeId = start.from;
+  const startNodeId = start.oneway === "reverse" ? start.to : start.from;
   const edgeIds: string[] = [];
   const nodeIds: string[] = [];
   let currentEdge: RoadEdge | undefined = start;

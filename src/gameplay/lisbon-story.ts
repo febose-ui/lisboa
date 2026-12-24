@@ -152,8 +152,8 @@ export const LISBON_STORY = [
     "april-crossing",
     text("April Crossing", "Travessia de Abril"),
     text(
-      "Rui bet that the old hatchback would stall before Almada. Prove him wrong at the bridge gates.",
-      "O Rui apostou que o carro velho não chegava a Almada. Prove o contrário entre os pórticos.",
+      "Amélia bet that the old hatchback would stall before Almada. Prove her wrong at the bridge gates.",
+      "A Amélia apostou que o carro velho não chegava a Almada. Prove o contrário entre os pórticos.",
     ),
     190,
     bridgeStages,
