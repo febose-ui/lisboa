@@ -102,7 +102,13 @@ export async function createRuntime(options: BootOptions) {
         ),
         import("../stubs/lisbon-bica").then(async ({ createBica, loadBica }) => {
           const line = await loadBica();
-          return line && createBica(scene, terrain, line, bicaStart);
+          return (
+            line &&
+            createBica(scene, terrain, line, bicaStart, {
+              shadows: !software,
+              lodScale: () => world?.graphics.lodMultiplier ?? 1,
+            })
+          );
         }),
       ])
     : [];
@@ -260,14 +266,20 @@ export async function createRuntime(options: BootOptions) {
     real && world
       ? (await import("../transit/lisbon")).createLisbonTransit(scene, terrain, contacts, {
           shadows: !software,
+          lodScale: () => world.graphics.lodMultiplier,
         })
       : undefined;
-  transit?.onBell((position) => {
+  transit?.onBell((position, line) => {
     audio?.bell(position);
     const p = player.state.position;
     if (Math.hypot(position.x - p.x, position.z - p.z) < 30)
       flash(
-        tr("Tlim-tlim! The 28E wants its track back", "Tlim-tlim! O 28E quer a linha de volta"),
+        line === "Tram 28E"
+          ? tr("Tlim-tlim! The 28E wants its track back", "Tlim-tlim! O 28E quer a linha de volta")
+          : tr(
+              `Tlim-tlim! The ${line} wants its track back`,
+              `Tlim-tlim! O ${line} quer a linha de volta`,
+            ),
       );
   });
   const [traffic, missions] = await Promise.all([

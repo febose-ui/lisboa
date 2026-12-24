@@ -45,27 +45,6 @@ function clean(points: readonly Vec3[]): Vec3[] {
   return cleaned;
 }
 
-function tangentsAt(points: readonly Vec3[]): { x: number; z: number }[] {
-  const tangents: { x: number; z: number }[] = [];
-  for (let index = 0; index < points.length; index += 1) {
-    const previous = points[Math.max(0, index - 1)];
-    const next = points[Math.min(points.length - 1, index + 1)];
-    const current = points[index];
-    if (!previous || !next || !current) continue;
-    let dx = next.x - previous.x;
-    let dz = next.z - previous.z;
-    let length = Math.hypot(dx, dz);
-    if (length < 1e-9) {
-      const neighbour = index === points.length - 1 ? previous : next;
-      dx = neighbour.x - current.x;
-      dz = neighbour.z - current.z;
-      length = Math.hypot(dx, dz);
-    }
-    tangents.push(length > 1e-9 ? { x: dx / length, z: dz / length } : { x: 0, z: 1 });
-  }
-  return tangents;
-}
-
 /**
  * Arc-length path for a transit alignment. Points keep their contract elevation;
  * distance lookup clamps rather than wrapping, so the route follower owns loop
@@ -83,7 +62,6 @@ export function createTransitPath(points: readonly Vec3[]): TransitPath {
     );
   }
   const total = cumulative[cumulative.length - 1] ?? 0;
-  const tangents = tangentsAt(cleaned);
 
   const at = (distance: number): TransitPathSample => {
     if (cleaned.length === 0) {
@@ -123,17 +101,21 @@ export function createTransitPath(points: readonly Vec3[]): TransitPath {
     const toDistance = cumulative[segment + 1] ?? fromDistance;
     const span = toDistance - fromDistance;
     const ratio = span > 1e-9 ? (clamped - fromDistance) / span : 0;
-    const tangent = tangents[segment] ?? { x: 0, z: 1 };
+    const dx = to.x - from.x;
+    const dz = to.z - from.z;
+    const segmentLength = Math.hypot(dx, dz);
+    const tangentX = segmentLength > 1e-9 ? dx / segmentLength : 0;
+    const tangentZ = segmentLength > 1e-9 ? dz / segmentLength : 1;
     return {
-      x: from.x + (to.x - from.x) * ratio,
+      x: from.x + dx * ratio,
       y: from.y + (to.y - from.y) * ratio,
-      z: from.z + (to.z - from.z) * ratio,
+      z: from.z + dz * ratio,
       distance: clamped,
       t: total > 0 ? clamped / total : 0,
-      tangentX: tangent.x,
-      tangentZ: tangent.z,
-      normalX: -tangent.z,
-      normalZ: tangent.x,
+      tangentX,
+      tangentZ,
+      normalX: -tangentZ,
+      normalZ: tangentX,
     };
   };
 

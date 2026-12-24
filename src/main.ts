@@ -415,7 +415,10 @@ async function boot() {
     const walking = !driving && !play.ridingBica && !play.ride && !indoors;
     const transitTraffic = transit?.streetVehicles() ?? [];
     if (!play.qaFrozen && accumulator >= step)
-      obstacleBuffer.prepare(transitTraffic, crowd?.crossers());
+      obstacleBuffer.prepare(
+        [...transitTraffic, ...(transit?.funicularVehicles() ?? []), ...(bica?.obstacles ?? [])],
+        crowd?.crossers(),
+      );
     if (real && motorPool && motors) spawnRanks(actorPosition());
     for (const { handle } of owned.values()) {
       const at = handle.state.position;
@@ -823,7 +826,7 @@ async function boot() {
         notice: now < noticeUntil ? notice : undefined,
       });
     }
-    bica?.step(play.qaFrozen ? 0 : frameSeconds, p);
+    bica?.step(play.qaFrozen ? 0 : frameSeconds, p, lamps);
     const bicaState = bica?.state;
     crowd?.update(
       play.qaFrozen ? 0 : frameSeconds,

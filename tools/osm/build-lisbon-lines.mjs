@@ -2,10 +2,11 @@
 // in .cache/osm (ODbL, © OpenStreetMap contributors) and writes
 // src/transit/lisbon/lines.json:
 //
-// - Tram 28E: the shortest path over the mapped tram tracks through the line's
-//   real waypoints (Martim Moniz → Graça → Portas do Sol → Sé → Baixa →
-//   Chiado → Calhariz → São Bento → Estrela → Prazeres).
+// - Tram 28E: the two mapped route relations (Martim Moniz → Prazeres and
+//   back), with every mapped stop in running order and its mapped position.
 // - Elevador da Glória: the mapped funicular way.
+// - Elevador do Lavra: the mapped 52E funicular way from Largo da Anunciada
+//   (lower) to Rua Câmara Pestana (upper), with its two mapped halts.
 // - Ferry terminals at Cais do Sodré, Terreiro do Paço, Belém and Cacilhas.
 // - Miradouros named in the brief, from their mapped viewpoint nodes.
 //
@@ -27,182 +28,326 @@ for (const file of readdirSync(CACHE)) {
 const byKey = new Map();
 for (const e of elements) byKey.set(`${e.type}/${e.id}`, e);
 
-// ---- Tram graph ---------------------------------------------------------
-const nodes = new Map(); // id -> {lat, lon}
-const adjacency = new Map(); // id -> [{to, way}]
-let tramWays = 0;
-for (const e of byKey.values()) {
-  if (e.type !== "way" || e.tags?.railway !== "tram" || !e.geometry) continue;
-  tramWays++;
-  for (let i = 0; i < e.nodes.length; i++) {
-    const g = e.geometry[i];
-    if (g) nodes.set(e.nodes[i], g);
-    if (i === 0) continue;
-    const a = e.nodes[i - 1];
-    const b = e.nodes[i];
-    if (!adjacency.has(a)) adjacency.set(a, []);
-    if (!adjacency.has(b)) adjacency.set(b, []);
-    // Tracks tagged oneway=yes run in node order only.
-    // Running against a oneway track is allowed but costs five times as much,
-    // so each direction prefers its own mapped track where one exists.
-    adjacency.get(a).push({ to: b, way: e.id, cost: 1 });
-    adjacency.get(b).push({ to: a, way: e.id, cost: e.tags.oneway === "yes" ? 5 : 1 });
-  }
-}
-const local = new Map();
-const pos = (id) => {
-  if (!local.has(id)) {
-    const g = nodes.get(id);
-    local.set(id, geoToLocal(g.lat, g.lon));
-  }
-  return local.get(id);
+// ---- Tram 28E -----------------------------------------------------------
+// The two mapped 28E route relations (OpenStreetMap, ODbL): the run from
+// Martim Moniz to Campo de Ourique (Prazeres), relation 6552489, and the run
+// back, relation 6552490. Their member ways, in relation order, are the
+// running lines; their stop nodes give the mapped stop order and names. The
+// stop positions come from the cached `railway=tram_stop` nodes.
+const ROUTE_28E = {
+  outbound: {
+    relation: 6552489,
+    ways: [
+      460629537, 472014612, 472035824, 761396920, 480380989, 480524534, 480521666, 604984371,
+      480521668, 480306593, 460588087, 624996576, 149309275, 183449027,
+    ],
+    stops: [
+      "Martim Moniz",
+      "Rua da Palma",
+      "Igreja dos Anjos",
+      "Rua Maria Andrade",
+      "Rua Maria da Fonte",
+      "Rua Angelina Vidal",
+      "Sapadores",
+      "Rua da Graça",
+      "Graça",
+      "Voz do Operário",
+      "Calçada de São Vicente",
+      "Rua das Escolas Gerais",
+      "Largo das Portas do Sol",
+      "Miradouro de Santa Luzia",
+      "Limoeiro",
+      "Sé",
+      "Rua da Conceição",
+      "Largo da Academia Nacional das Belas Artes",
+      "Rua Vitor Cordon/Rua Serpa Pinto",
+      "Chiado",
+      "Praça Luís de Camões (Bairro Alto)",
+      "Calhariz (Bica)",
+      "Santa Catarina",
+      "Calçada do Combro",
+      "Rua dos Poiais de São Bento",
+      "Rua de São Bento/Calçada da Estrela",
+      "Calçada da Estrela / Rua Borges Carneiro",
+      "Calçada da Estrela / Rua Doutor Teófilo Braga",
+      "Estrela (Basílica)",
+      "Estrela - Rua Domingos Sequeira",
+      "Rua Domingos Sequeira",
+      "Rua Saraiva de Carvalho",
+      "Igreja do Santo Condestável",
+      "Campo de Ourique (Prazeres)",
+    ],
+  },
+  inbound: {
+    relation: 6552490,
+    ways: [
+      28207961, 460588083, 584472929, 480306591, 1148462658, 604984372, 480524534, 480380986,
+      761396920, 460629536,
+    ],
+    stops: [
+      "Campo de Ourique (Prazeres)",
+      "Igreja do Santo Condestável",
+      "Rua Saraiva de Carvalho",
+      "Rua Domingos Sequeira",
+      "Estrela - Rua Domingos Sequeira",
+      "Estrela (Basílica)",
+      "Calçada da Estrela / Rua Doutor Teófilo Braga",
+      "Calçada da Estrela/Rua Borges Carneiro",
+      "Calçada da Estrela",
+      "Rua de São Bento / Calçada da Estrela",
+      "Rua do Poço dos Negros",
+      "Calçada do Combro",
+      "Calhariz (Bica)",
+      "Praça Luís de Camões",
+      "Chiado",
+      "Rua Vítor Cordon",
+      "Rua Vítor Cordon / Rua Serpa Pinto",
+      "Largo da Academia Nacional das Belas Artes",
+      "Rua da Conceição",
+      "Igreja de Santa Maria Madalena",
+      "Sé",
+      "Limoeiro",
+      "Miradouro de Santa Luzia",
+      "Largo das Portas do Sol",
+      "Rua das Escolas Gerais",
+      "Calçada de São Vicente",
+      "Voz do Operário",
+      "Graça",
+      "Rua da Graça",
+      "Sapadores",
+      "Rua Angelina Vidal",
+      "Rua do Forno do Tijolo",
+      "Rua Maria",
+      "Rua Maria Andrade",
+      "Igreja dos Anjos",
+      "Rua da Palma",
+      "Martim Moniz",
+    ],
+  },
 };
+
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
-function dijkstra(from) {
-  const d = new Map([[from, 0]]);
-  const prev = new Map();
-  const done = new Set();
-  const open = new Set([from]);
-  while (open.size) {
-    let u;
-    let ud = Infinity;
-    for (const id of open)
-      if (d.get(id) < ud) {
-        ud = d.get(id);
-        u = id;
-      }
-    open.delete(u);
-    done.add(u);
-    for (const { to: v, cost } of adjacency.get(u) ?? []) {
-      if (done.has(v)) continue;
-      const nd = ud + dist(pos(u), pos(v)) * cost;
-      if (nd < (d.get(v) ?? Infinity)) {
-        d.set(v, nd);
-        prev.set(v, u);
-        open.add(v);
-      }
-    }
-  }
-  const pathTo = (to) => {
-    const path = [to];
-    while (path[0] !== from) path.unshift(prev.get(path[0]));
-    return path;
-  };
-  return { d, pathTo };
-}
-
-// Every mapped tram_stop node, by name.
-const stopNodes = new Map();
+/** Every cached tram stop node, by mapped name. */
+const tramStops = new Map();
+let tramWays = 0;
 for (const e of byKey.values()) {
+  if (e.type === "way" && e.tags?.railway === "tram") tramWays += 1;
   if (e.type !== "node" || e.tags?.railway !== "tram_stop" || !e.tags.name) continue;
-  if (!stopNodes.has(e.tags.name)) stopNodes.set(e.tags.name, []);
-  stopNodes.get(e.tags.name).push(geoToLocal(e.lat, e.lon));
-}
-/** Graph nodes within 14 m of any platform of the named stop. */
-function candidates(name) {
-  const platforms = stopNodes.get(name) ?? [];
-  const out = [];
-  for (const id of adjacency.keys()) {
-    if (platforms.some((p) => dist(pos(id), p) < 14)) out.push(id);
-  }
-  return out;
+  const list = tramStops.get(e.tags.name);
+  const point = geoToLocal(e.lat, e.lon);
+  if (list) list.push(point);
+  else tramStops.set(e.tags.name, [point]);
 }
 
-/** 28E stops in running order, west to east (Prazeres terminus first). */
-const STOPS_28E = [
-  // Mapped railway=tram_stop nodes (ODbL) for the 28E platforms.
-  ["prazeres", "Campo de Ourique (Prazeres)", 38.71425, -9.16951],
-  ["estrela", "Estrela (Basílica)", 38.71365, -9.16004],
-  ["sao-bento", "Calçada da Estrela", 38.71221, -9.15508],
-  ["poiais", "Rua dos Poiais de São Bento", 38.71073, -9.15181],
-  ["calhariz", "Calhariz (Bica)", 38.71083, -9.14595],
-  ["camoes", "Praça Luís de Camões", 38.71056, -9.1438],
-  ["chiado", "Chiado", 38.71041, -9.14208],
-  ["conceicao", "Rua da Conceição", 38.70967, -9.13701],
-  ["se", "Sé", 38.71002, -9.13423],
-  ["portas-do-sol", "Largo das Portas do Sol", 38.71225, -9.13044],
-  ["voz-do-operario", "Voz do Operário", 38.715, -9.12876],
-  ["graca", "Graça", 38.71725, -9.12978],
-  ["martim-moniz", "Martim Moniz", 38.71519, -9.13604],
-];
+/** One run of the 28E: its mapped ways joined in relation order. */
+function relationTrack(run) {
+  const points = [];
+  for (const id of run.ways) {
+    const way = byKey.get(`way/${id}`);
+    if (!way?.geometry?.length) throw new Error(`28E: way/${id} missing from the cache`);
+    let line = way.geometry.map((g) => geoToLocal(g.lat, g.lon));
+    const last = points.at(-1);
+    if (last) {
+      if (dist(line.at(-1), last) < dist(line[0], last)) line.reverse();
+      if (dist(line[0], last) > 1)
+        throw new Error(
+          `28E: way/${id} stands ${dist(line[0], last).toFixed(1)} m from the way before it`,
+        );
+      line = line.slice(1);
+    }
+    points.push(...line);
+  }
+  const cumulative = [0];
+  for (let i = 1; i < points.length; i++)
+    cumulative.push(cumulative[i - 1] + dist(points[i - 1], points[i]));
+  return { points, cumulative, length: cumulative.at(-1) };
+}
+
+/** Nearest point of a run to `p`, and how far off the track it stands. */
+function project(track, p) {
+  let best = { distance: 0, offset: Infinity };
+  for (let i = 1; i < track.points.length; i++) {
+    const a = track.points[i - 1];
+    const b = track.points[i];
+    const vx = b.x - a.x;
+    const vz = b.z - a.z;
+    const span = vx * vx + vz * vz || 1;
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.z - a.z) * vz) / span));
+    const x = a.x + vx * t;
+    const z = a.z + vz * t;
+    const offset = Math.hypot(p.x - x, p.z - z);
+    if (offset < best.offset)
+      best = { distance: track.cumulative[i - 1] + Math.sqrt(span) * t, offset };
+  }
+  return best;
+}
 
 /**
- * Routes one direction over the directed track graph through the named stops,
- * choosing at each stop the platform track that is reachable soonest.
+ * Ids that missions, saves and QA scripts already use for these mapped stops.
+ * Every other stop takes a slug of its mapped name.
  */
-function routeThrough(stops, startNode) {
-  let current = startNode;
-  let route = [current];
-  let length = 0;
-  const stations = [{ id: stops[0][0], name: stops[0][1], distance: 0 }];
-  const legs = [];
-  for (let i = 1; i < stops.length; i++) {
-    const [id, name] = stops[i];
-    const { d, pathTo } = dijkstra(current);
+const STOP_IDS = {
+  "Campo de Ourique (Prazeres)": "prazeres",
+  "Estrela (Basílica)": "estrela",
+  "Calçada da Estrela": "sao-bento",
+  "Rua dos Poiais de São Bento": "poiais",
+  "Calhariz (Bica)": "calhariz",
+  "Praça Luís de Camões": "camoes",
+  "Praça Luís de Camões (Bairro Alto)": "camoes",
+  "Rua da Conceição": "conceicao",
+  "Largo das Portas do Sol": "portas-do-sol",
+};
+const slug = (name) =>
+  STOP_IDS[name] ??
+  name
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+
+/** Mapped stop platforms, in the relation's order, laid along one run. */
+function stopsOn(track, run) {
+  const stops = [];
+  let previous = -1;
+  for (const name of run.stops) {
     let best;
-    for (const c of candidates(name)) if (d.has(c) && (!best || d.get(c) < d.get(best))) best = c;
-    if (best === undefined) throw new Error(`28E: ${name} unreachable`);
-    const straight = dist(pos(current), pos(best));
-    legs.push(`${id}:${d.get(best).toFixed(0)}/${straight.toFixed(0)}m`);
-    const leg = pathTo(best);
-    let legLength = 0;
-    for (let k = 1; k < leg.length; k++) legLength += dist(pos(leg[k - 1]), pos(leg[k]));
-    legs[legs.length - 1] = `${id}:${legLength.toFixed(0)}/${straight.toFixed(0)}m`;
-    route = route.concat(leg.slice(1));
-    length += legLength;
-    stations.push({ id, name, distance: +length.toFixed(1) });
-    current = best;
+    for (const platform of tramStops.get(name) ?? []) {
+      const q = project(track, platform);
+      if (q.offset > 60 || q.distance < previous) continue;
+      if (!best || q.offset < best.offset) best = q;
+    }
+    if (!best)
+      throw new Error(`28E: no mapped tram stop named "${name}" on relation ${run.relation}`);
+    previous = best.distance;
+    stops.push({ id: slug(name), name, distance: +best.distance.toFixed(1) });
   }
-  return { route, length, stations, legs, end: current };
+  return stops;
 }
 
-const westEnd = candidates(STOPS_28E[0][1]);
-const eastbound = (() => {
-  // Try each Prazeres platform node as the start; keep the shortest run.
-  let best;
-  for (const start of westEnd) {
-    try {
-      const r = routeThrough(STOPS_28E, start);
-      if (!best || r.length < best.length) best = r;
-    } catch {
-      // That platform does not lead east.
-    }
-  }
-  if (!best) throw new Error("28E eastbound: no route");
-  return best;
-})();
-const westbound = routeThrough([...STOPS_28E].reverse(), eastbound.end);
-// Close the loop back to the eastbound start.
-{
-  const { d, pathTo } = dijkstra(westbound.end);
-  const start = eastbound.route[0];
-  if (!d.has(start)) throw new Error("28E loop does not close");
-  const leg = pathTo(start);
-  for (let k = 1; k < leg.length; k++) westbound.length += dist(pos(leg[k - 1]), pos(leg[k]));
-  westbound.route = westbound.route.concat(leg.slice(1));
-}
-const outPoints = eastbound.route.map((id) => pos(id));
-const backPoints = westbound.route.map((id) => pos(id));
-const length = eastbound.length + westbound.length;
-const tramPoints = outPoints.concat(backPoints.slice(1));
-const stations = eastbound.stations
-  .map((s, i) => ({ ...s, terminal: i === 0 || i === eastbound.stations.length - 1 }))
-  .concat(
-    westbound.stations.slice(1).map((s, i, all) => ({
-      ...s,
-      distance: +(s.distance + eastbound.length).toFixed(1),
-      terminal: i === all.length - 1,
-    })),
-  );
-// The final westbound station is Prazeres at the loop seam; keep the one at 0.
-stations.pop();
-const waypoints = { eastbound: eastbound.legs, westbound: westbound.legs };
+const runOut = relationTrack(ROUTE_28E.outbound);
+const runBack = relationTrack(ROUTE_28E.inbound);
+const seamAtMartimMoniz = dist(runBack.points.at(-1), runOut.points[0]);
+const seamAtPrazeres = dist(runOut.points.at(-1), runBack.points[0]);
+if (seamAtMartimMoniz > 120 || seamAtPrazeres > 120)
+  throw new Error("28E: the two runs do not meet at their termini");
+
+// The loop rides back from Prazeres to Martim Moniz and out again, closing at
+// Prazeres: the two turning connectors are straight across the termini.
+const backPoints = runBack.points;
+const outPoints = runOut.points;
+const loopPoints = [...backPoints];
+const push = (p) => {
+  if (dist(loopPoints.at(-1), p) > 0.05) loopPoints.push(p);
+};
+for (const p of outPoints) push(p);
+push(backPoints[0]);
+const loopLength = loopPoints.reduce(
+  (total, p, i) => (i === 0 ? 0 : total + dist(loopPoints[i - 1], p)),
+  0,
+);
+const eastboundLength = runBack.length;
+const outOffset = eastboundLength + seamAtMartimMoniz;
+const stations = [
+  ...stopsOn(runBack, ROUTE_28E.inbound).map((s, i, all) => ({
+    ...s,
+    terminal: i === 0 || i === all.length - 1,
+  })),
+  ...stopsOn(runOut, ROUTE_28E.outbound)
+    .slice(1, -1)
+    .map((s) => ({ ...s, distance: +(s.distance + outOffset).toFixed(1) })),
+];
+for (let i = 1; i < stations.length; i++)
+  if (stations[i].distance <= stations[i - 1].distance)
+    throw new Error(`28E: stations out of order at ${stations[i].name}`);
+const length = loopLength;
+const waypoints = {
+  inbound: `${ROUTE_28E.inbound.relation}: ${runBack.length.toFixed(1)} m`,
+  outbound: `${ROUTE_28E.outbound.relation}: ${runOut.length.toFixed(1)} m`,
+};
 
 // ---- Glória -------------------------------------------------------------
 const gloria = byKey.get("way/1378927509");
 if (!gloria) throw new Error("Glória way missing from the cache");
 const gloriaPoints = gloria.geometry.map((g) => geoToLocal(g.lat, g.lon));
+
+// ---- Lavra --------------------------------------------------------------
+// Two direction tracks are mapped (way/1378960265 from Largo da Anunciada up
+// to Rua Câmara Pestana and way/1378960266 the return run). The line rides the
+// first; the two halts are the mapped 52E stations, which sit at its ends.
+const LAVRA_WAY = "way/1378960265";
+const LAVRA_RETURN_WAY = "way/1378960266";
+const LAVRA_HALTS = [
+  { id: "anunciada", name: "Lavra - Largo da Anunciada", source: "node/2463373209" },
+  { id: "camara-pestana", name: "Lavra - Rua Câmara Pestana", source: "node/364000708" },
+];
+const lavraWay = byKey.get(LAVRA_WAY);
+if (!lavraWay?.geometry) throw new Error(`Lavra way ${LAVRA_WAY} missing from the cache`);
+let lavraPoints = lavraWay.geometry.map((g) => geoToLocal(g.lat, g.lon));
+const lavraHalts = LAVRA_HALTS.map((halt) => {
+  const e = byKey.get(halt.source);
+  if (e?.lat === undefined) throw new Error(`Lavra halt ${halt.source} missing from the cache`);
+  return { ...halt, ...geoToLocal(e.lat, e.lon) };
+});
+// The line runs from the lower halt (Largo da Anunciada): reverse if needed.
+if (dist(lavraHalts[0], lavraPoints.at(-1)) < dist(lavraHalts[0], lavraPoints[0]))
+  lavraPoints = [...lavraPoints].reverse();
+const lavraCumulative = [0];
+for (let i = 1; i < lavraPoints.length; i++)
+  lavraCumulative.push(lavraCumulative[i - 1] + dist(lavraPoints[i - 1], lavraPoints[i]));
+const lavraLength = lavraCumulative.at(-1);
+const nearestOnLavra = (p) => {
+  let best = { distance: 0, offset: Infinity };
+  for (let i = 1; i < lavraPoints.length; i++) {
+    const a = lavraPoints[i - 1];
+    const b = lavraPoints[i];
+    const vx = b.x - a.x;
+    const vz = b.z - a.z;
+    const span = vx * vx + vz * vz || 1;
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.z - a.z) * vz) / span));
+    const x = a.x + vx * t;
+    const z = a.z + vz * t;
+    const offset = Math.hypot(p.x - x, p.z - z);
+    if (offset < best.offset)
+      best = { distance: lavraCumulative[i - 1] + Math.sqrt(span) * t, offset };
+  }
+  return best;
+};
+const lavraStations = lavraHalts
+  .map((halt) => {
+    const { distance, offset } = nearestOnLavra(halt);
+    if (offset > 12)
+      throw new Error(`Lavra halt ${halt.source} is ${offset.toFixed(1)} m off the track`);
+    return { id: halt.id, name: halt.name, source: halt.source, distance: +distance.toFixed(1) };
+  })
+  .sort((a, b) => a.distance - b.distance);
+// The two mapped direction tracks lie this far apart: half of that is the
+// lateral offset each car runs to the right of the centreline.
+const lavraReturn = byKey.get(LAVRA_RETURN_WAY);
+let lavraLaneOffset = 1.15;
+if (lavraReturn?.geometry) {
+  const gaps = lavraReturn.geometry
+    .map((g) => nearestOnLavra(geoToLocal(g.lat, g.lon)).offset)
+    .sort((a, b) => a - b);
+  if (gaps.length) {
+    const median = gaps[Math.floor(gaps.length / 2)];
+    lavraLaneOffset = Math.max(0.6, Math.min(1.35, Math.round((median / 2) * 20) / 20));
+  }
+}
+const lavraInfo = {
+  id: LAVRA_WAY,
+  name: lavraWay.tags?.name ?? "Elevador do Lavra",
+  officialName: lavraWay.tags?.official_name ?? "Ascensor do Lavra",
+  operator: lavraWay.tags?.operator ?? "Carris",
+  route: "52E",
+  incline: lavraWay.tags?.incline,
+  wikidata: lavraWay.tags?.wikidata,
+  length: +lavraLength.toFixed(1),
+  laneOffset: lavraLaneOffset,
+  points: lavraPoints.map((p) => ({ x: +p.x.toFixed(2), z: +p.z.toFixed(2) })),
+  stations: lavraStations,
+};
 
 // ---- Ferries and miradouros --------------------------------------------
 const point = (key, fallback) => {
@@ -251,11 +396,12 @@ const out = {
     trackWays: tramWays,
     loop: true,
     length: +length.toFixed(1),
-    eastboundLength: +eastbound.length.toFixed(1),
-    points: tramPoints.map(round),
+    eastboundLength: +eastboundLength.toFixed(1),
+    points: loopPoints.map(round),
     stations,
   },
   gloria: { id: "way/1378927509", points: gloriaPoints.map(round) },
+  lavra: lavraInfo,
   terminals: Object.fromEntries(
     Object.entries(terminals).map(([k, v]) => [k, { ...v, ...round(v) }]),
   ),
@@ -263,8 +409,11 @@ const out = {
 };
 writeFileSync("src/transit/lisbon/lines.json", JSON.stringify(out) + "\n");
 console.log(
-  `28E loop: ${tramPoints.length} points, ${length.toFixed(0)} m (east ${eastbound.length.toFixed(0)} m), ${stations.length} stations`,
+  `28E loop: ${loopPoints.length} points, ${length.toFixed(0)} m (out ${eastboundLength.toFixed(0)} m), ${stations.length} stations`,
 );
-console.log(`  east legs (route/straight): ${waypoints.eastbound.join(" ")}`);
-console.log(`  west legs (route/straight): ${waypoints.westbound.join(" ")}`);
-console.log(`Glória: ${gloriaPoints.length} points; terminals and ${miradouros.length} miradouros`);
+console.log(`  runs: ${waypoints.inbound}; ${waypoints.outbound}`);
+console.log(`  turning gaps: ${seamAtMartimMoniz.toFixed(1)} m, ${seamAtPrazeres.toFixed(1)} m`);
+console.log(
+  `Glória: ${gloriaPoints.length} points; Lavra: ${lavraInfo.points.length} points, ${lavraInfo.length} m, ${lavraInfo.stations.map((s) => s.name).join(" → ")}, lane ±${lavraInfo.laneOffset} m`,
+);
+console.log(`Terminals (${Object.keys(terminals).length}) and ${miradouros.length} miradouros`);

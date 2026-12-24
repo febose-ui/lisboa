@@ -52,6 +52,27 @@ describe("transit routes", () => {
     ).toThrow(/non-fixture source/);
   });
 
+  it("sanitises non-finite and negative stop dwell overrides", () => {
+    const route = createTransitRoute({
+      id: "fixture:dwell",
+      name: "Dwell fixture",
+      mode: "tram",
+      points: [
+        { x: 0, y: 0, z: 0 },
+        { x: 0, y: 0, z: 200 },
+      ],
+      stops: [
+        { id: "a", name: "A", distanceM: 0, dwellSeconds: Number.NaN },
+        { id: "b", name: "B", distanceM: 100, dwellSeconds: Number.POSITIVE_INFINITY },
+        { id: "c", name: "C", distanceM: 200, dwellSeconds: -5 },
+      ],
+      loopMode: "shuttle",
+    });
+    expect(route.stops.find((stop) => stop.id === "a")?.dwellSeconds).toBeUndefined();
+    expect(route.stops.find((stop) => stop.id === "b")?.dwellSeconds).toBeUndefined();
+    expect(route.stops.find((stop) => stop.id === "c")?.dwellSeconds).toBe(0);
+  });
+
   it("rejects a loop stop on the seam", () => {
     expect(() =>
       createTransitRoute({
