@@ -19,6 +19,8 @@ Built with Blender 5.3.1. Set `BLENDER` if the executable is not on `PATH`.
 | `two_three.py`  | `scooter.json`, `tuktuk.json`  | Scooter, tuk-tuk and their riders (`src/vehicles/visual.ts`)    |
 | `belem.py`      | `belem.json`                   | Belém Tower (`src/world/landmarks/belem.ts`)                    |
 | `player.py`     | `player.json`                  | Head, eyes, hair and hands (`src/player/appearance.ts`)         |
+| `cast.py`       | `cast.json`                    | Amélia and Inês: heads, hair, cap (`src/player/looks.ts`)       |
+| `weapons.py`    | `weapons.json`                 | Brisa P-9 and Nortada C-4 (`src/weapons/view.ts`)               |
 | `terrace.py`    | `terrace.json`                 | Café tables in the streets and the Praça                        |
 | `statue.py`     | `statue.json`                  | D. José I monument (`src/stubs/lisbon-statue.ts`)               |
 | `torreao.py`    | `torreao.json`                 | Both river pavilions (`src/world/landmarks/lisbon/torreoes.ts`) |

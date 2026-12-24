@@ -42,6 +42,45 @@ describe("police response", () => {
     expect(canWitness({ ...nearby, y: 12 }, suspect, 18, () => undefined)).toBe(false);
   });
 
+  it("hears gunfire round corners, but not across the city", () => {
+    const heat = createWantedSystem({ cooloffSeconds: 14, decayPerSecond: 0.02 });
+    let bystander = { x: 40, y: 1, z: 30 };
+    const snapshots: TrafficVehicleSnapshot[] = [];
+    const response = createPoliceResponse({
+      wanted: {
+        get wanted() {
+          return heat.state;
+        },
+        reportCrime: heat.report,
+      },
+      traffic: {
+        snapshots,
+        dispatchPolice: () => undefined,
+        setPoliceOrder: () => undefined,
+        releasePolice: () => undefined,
+      },
+      probe: () => 1, // Walls everywhere: nobody sees anything.
+      civilians: () => [bystander],
+    });
+    expect(response.report("assault", subject.position)).toBe(false);
+    expect(response.report("gunfire", subject.position)).toBe(true);
+    expect(heat.state).toMatchObject({ level: 1, pursuit: true, incidents: 1 });
+    expect(heat.state.heat).toBeCloseTo(0.12);
+    expect(response.report("gunfire", subject.position)).toBe(true);
+    expect(heat.state.level).toBe(2);
+    bystander = { x: 80, y: 1, z: 0 };
+    expect(response.report("gunfire", subject.position)).toBe(false);
+    snapshots.push(patrol("far", 120));
+    expect(response.report("gunfire", subject.position)).toBe(true);
+    // The heat then cools off as for any other crime, and clears on arrest.
+    heat.step(13.9);
+    expect(heat.state.evading).toBe(false);
+    heat.step(0.2);
+    expect(heat.state.evading).toBe(true);
+    heat.clear();
+    expect(heat.state).toMatchObject({ heat: 0, level: 0, pursuit: false, evading: false });
+  });
+
   it("reaches three stars through reports, holds heat in sight and clears it after escape", () => {
     const heat = createWantedSystem();
     let behindWall = true;

@@ -348,7 +348,7 @@ export function createGameCamera(runtime: GameRuntime) {
       camera.lookAt(p.x + dx * 35, p.y + 0.85, p.z + dz * 35);
     } else if (chase && walking && !aerial) {
       chase.headBob = !reduced && document.documentElement.dataset.headBob === "true";
-      chase.setAim(aiming);
+      chase.setAim(aiming || play.aimHeld);
       chase.update(frameSeconds, visibleWalker);
       // R13.2: dissolve the player when a wall pushes the camera into them.
       fadePivot.set(
