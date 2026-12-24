@@ -199,3 +199,48 @@ it("draws only close walkers into cascades and restores the entire visible batch
   expect(mesh.castShadow).toBe(false);
   batch.dispose();
 });
+
+it("gives distant people a simpler figure that bends the same way", () => {
+  const near = createPedestrianGeometry("near");
+  const far = createPedestrianGeometry("far");
+  expect(far.getIndex()!.count).toBeLessThan(near.getIndex()!.count / 4);
+  const joints = far.getAttribute("pedJoint");
+  const position = far.getAttribute("position");
+  let knees = 0,
+    elbows = 0;
+  for (let i = 0; i < position.count; i++) {
+    const y = position.getY(i);
+    if (joints.getX(i) === 2 && y > 0.42 && y < 0.6) knees++;
+    if (joints.getX(i) === 4 && y > 0.99 && y < 1.15) elbows++;
+  }
+  expect(knees).toBeGreaterThan(5);
+  expect(elbows).toBeGreaterThan(5);
+  near.dispose();
+  far.dispose();
+
+  const system = createPedestrianSystem({ navData: fixture.navData });
+  system.spawn({ id: "beyond", heading: 0, position: { x: 0, y: 0, z: -60 } });
+  system.spawn({ id: "beside", heading: 0, position: { x: 0, y: 0, z: -8 } });
+  const camera = new PerspectiveCamera(50, 1, 0.1, 200);
+  camera.position.y = 1;
+  const batch = createPedestrianBatch(system, { shadowRange: () => 90 });
+  const metrics = batch.update({ x: 0, z: 0 }, 1 / 60, camera);
+  const distant = batch.object3D.children[0] as typeof batch.object3D;
+  expect(metrics.instances).toBe(2);
+  expect(metrics.drawCalls).toBe(2);
+  expect(metrics.triangles).toBeLessThan(batch.baseTriangles * 1.3);
+  expect([batch.object3D.count, distant.count]).toEqual([1, 1]);
+  // Overlays read everyone from the near layer, near first.
+  expect(batch.object3D.instanceMatrix.array[14]).toBe(-8);
+  expect(batch.object3D.instanceMatrix.array[30]).toBe(-60);
+  expect(distant.instanceMatrix.array[14]).toBe(-60);
+  // Both layers cast, each from its own prefix.
+  (distant.onBeforeShadow as () => void)();
+  expect(distant.count).toBe(1);
+  // Walking closer hands the person over without losing anyone.
+  camera.position.z = -50;
+  camera.rotateY(0);
+  const next = batch.update({ x: 0, z: 0 }, 1 / 60, camera);
+  expect(next.instances).toBe(2);
+  batch.dispose();
+});

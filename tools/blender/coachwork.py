@@ -24,8 +24,13 @@ class Plan:
     nose: list
     tail: list
     side: dict
-    rear_screen: int
+    rear_screen: int  # Past the last station when the tail has no screen.
     roof: tuple
+    axles: tuple = AXLES
+    wheel_y: float = WHEEL_Y
+    arch: float = ARCH
+    corner: float = 0.0  # Extra crease down the end sections, for squarer bodies.
+    pillar: float = 0.225  # Where the dark centre pillar sits.
 
 
 COLUMNS = (0.76, 0.40, 0.0)
@@ -111,8 +116,14 @@ def cage(plan):
         set_crease([rows[s][5] for s in range(0, last + 1)], 0.5)
         set_crease([rows[s][1] for s in range(0, last + 1)], 0.6)
     for s, amount in ((3, 0.55), (4, 0.3), (plan.rear_screen, 0.62), (plan.rear_screen + 1, 0.55)):
+        if s > last:
+            continue
         set_crease(right[s][6:], amount)
         set_crease(left[s][6:], amount)
+    if plan.corner:
+        for rows in (left, right):
+            set_crease(rows[last], plan.corner)
+            set_crease([rows[s][6] for s in range(4, last + 1)], plan.corner)
     # Mark each opening with a spare slot so it survives subdivision.
     for tag, faces in tagged.items():
         for f in faces:
@@ -120,7 +131,7 @@ def cage(plan):
     return bm
 
 
-def glaze(obj, step=True):
+def glaze(obj, step=True, pillar_z=0.225):
     """Inset every opening on the fine mesh: painted frame, rubber, then glass."""
     bm = bmesh.new()
     bm.from_mesh(obj.data)
@@ -148,7 +159,7 @@ def glaze(obj, step=True):
             bm, faces=faces, thickness=0.026 if side else 0.032, use_even_offset=True, use_boundary=True
         )["faces"]
         for f in frame:
-            pillar = side and abs(f.calc_center_median().z - 0.225) < 0.045
+            pillar = side and abs(f.calc_center_median().z - pillar_z) < 0.045
             f.material_index = mats["trim" if pillar else "body"]
         seal = bmesh.ops.inset_region(
             bm, faces=faces, thickness=0.013, use_even_offset=True, use_boundary=True
@@ -177,15 +188,15 @@ def shell(plan, levels=2, segments=48, arches=True):
     subdivision = obj.modifiers.new("subdivide", "SUBSURF")
     subdivision.levels = subdivision.render_levels = levels
     kit.apply_modifiers(obj)
-    glaze(obj, step=levels > 1)
-    for axle in AXLES if arches else ():
+    glaze(obj, step=levels > 1, pillar_z=plan.pillar)
+    for axle in plan.axles if arches else ():
         for side in (-1, 1):
             bm = bmesh.new()
             bmesh.ops.create_cone(
-                bm, cap_ends=True, segments=segments, radius1=ARCH, radius2=ARCH, depth=0.6
+                bm, cap_ends=True, segments=segments, radius1=plan.arch, radius2=plan.arch, depth=0.6
             )
             for v in bm.verts:
-                v.co = Vector((side * 0.78 + v.co.z, WHEEL_Y + v.co.y, axle + v.co.x))
+                v.co = Vector((side * (plan.stations[3][3][0] - .05) + v.co.z, plan.wheel_y + v.co.y, axle + v.co.x))
             kit.face_outward(bm)
             cutter = kit.make_object("cutter", bm, ["trim"])
             cut = obj.modifiers.new("arch", "BOOLEAN")

@@ -527,3 +527,9 @@ R12.1 asks for a ≥ 50 % cut in edge-pixel flicker, versus the R0 SMAA image, i
 - **Cost.** The files are committed so a build does not need Blender. `torreao.json` is the largest at about 1 MB before compression. Vite splits them into the chunks that use them.
 - **Limits kept.** Traffic cars stay under 5,000 triangles, the player under 20,000 and each street piece under 400.
 - **Pavilions.** The Torreões are an interpretation on the mapped squares and mapped height, not a survey.
+
+## 2026-12-24 · Two levels of detail for the crowd
+
+- **Decision.** People within 28 m of the camera use the full figure; the rest use a 916 triangle one with the same part names, joints and bend bands, so one shader poses both.
+- **Cost.** One extra draw call. The near layer's instance matrices still list everyone, near first, because contact shadows read that buffer.
+- **Scope.** The split needs a camera. Callers that pass only a focus point get full figures.

@@ -20,7 +20,7 @@ system.update(1 / 60);
 
 const batch = createPedestrianBatch(system, { capacity: 128, cullDistance: 140 });
 scene.add(batch.object3D);
-batch.update(camera.position, 1 / 60); // one InstancedMesh, one draw call
+batch.update(camera.position, 1 / 60, camera); // near and distant instanced layers
 ```
 
 - `createLocalNavGraph(data)` validates ids, finite positions and link endpoints,
@@ -34,9 +34,11 @@ batch.update(camera.position, 1 / 60); // one InstancedMesh, one draw call
 - Agents follow local shortest paths, idle/wander deterministically, react away
   from a startle point or a hazard and freeze in the `ride` activity while a
   transit follower holds them.
-- `createPedestrianBatch` keeps one `InstancedMesh` (original contoured figures
-  from `model.ts`, sized by `baseTriangles`), instance colours from a CC0 palette, distance culling and
-  a capacity cap. Riding pedestrians are excluded from the batch.
+- `createPedestrianBatch` draws the crowd in one or two instanced calls: figures of
+  about 4,900 triangles near the camera and 900 beyond `detailDistance` (28 m). Both
+  come from `tools/blender/crowd.py` and share one pose shader. It also handles
+  instance colours, distance culling and a capacity cap. Riding pedestrians are
+  excluded from the batch. Without a camera everyone uses the near figure.
 
 Contract types (`NavData`, `Pedestrian`, `PedestrianSpawn`, `PedestrianState`,
 `PedestrianSystem`, `Vec2`, `Vec3`, `WorldChunk`) come from `src/contracts` only.

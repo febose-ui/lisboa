@@ -316,28 +316,29 @@ def scalp_shell(rows, columns, low, lift, tuck=-.003, tone=None, span=math.pi):
     return surface(rows, columns, place, tone or (lambda u, v: .72 + .34 * u + .10 * math.sin(v * 61) * (1 - u)), (0, 1, 0))
 
 
+# Long hair: parted at the front, over the ears and down to the collar.
+def fall(a):
+    d = abs(math.degrees(a))
+    return mix(.074, .040, smooth(d, 8, 44)) if d < 44 else mix(.040, -.128 - .012 * math.sin(d * .21), smooth(d, 44, 66))
+
+def flow(u, v):
+    a = (2 * v - 1) * math.pi
+    if u == 1:
+        return Vector((0, .1375, .008))
+    y = mix(fall(a), .1252, math.sin(u * math.pi / 2))
+    # A shallow parting, and waves that deepen towards the tips.
+    part = .0050 * math.exp(-((a / .10) ** 2)) * smooth(y, .06, .09)
+    volume = .0085 + .0085 * smooth(abs(math.degrees(a)), 62, 120) + .0026 * math.sin(a * 9 + y * 48) * (1 - smooth(y, .04, .11)) - part
+    base = player.scalp(a, max(y, -.035), mix(.004, volume, smooth(u, 0, .12)))
+    # Below the ears the hair hangs straight and closes in at the tips.
+    drop = min(0, y + .035)
+    return Vector((base.x * (1 + drop * 2.0), base.y + drop, base.z + .010 * smooth(-drop, 0, .10)))
+
+
 def hair():
     edge = lambda a: HAIRLINE(abs(math.degrees(a)))
     crop = lambda a, y: .0062 + .0046 * smooth(y, .03, .10) + .0014 * math.sin(a * 7 + y * 90) * (y < .11)
     yield piece(scalp_shell(7, 20, edge, crop), HAIR)
-
-    # Long hair: parted at the front, over the ears and down to the collar.
-    def fall(a):
-        d = abs(math.degrees(a))
-        return mix(.074, .040, smooth(d, 8, 44)) if d < 44 else mix(.040, -.128 - .012 * math.sin(d * .21), smooth(d, 44, 66))
-
-    def flow(u, v):
-        a = (2 * v - 1) * math.pi
-        if u == 1:
-            return Vector((0, .1375, .008))
-        y = mix(fall(a), .1252, math.sin(u * math.pi / 2))
-        # A shallow parting, and waves that deepen towards the tips.
-        part = .0050 * math.exp(-((a / .10) ** 2)) * smooth(y, .06, .09)
-        volume = .0085 + .0085 * smooth(abs(math.degrees(a)), 62, 120) + .0026 * math.sin(a * 9 + y * 48) * (1 - smooth(y, .04, .11)) - part
-        base = player.scalp(a, max(y, -.035), mix(.004, volume, smooth(u, 0, .12)))
-        # Below the ears the hair hangs straight and closes in at the tips.
-        drop = min(0, y + .035)
-        return Vector((base.x * (1 + drop * 2.0), base.y + drop, base.z + .010 * smooth(-drop, 0, .10)))
 
     yield piece(surface(9, 20, flow, lambda u, v: .70 + .32 * u + .13 * math.sin(v * 69), (0, 1, 0)), LONG)
     bun = kit.ellipsoid("bun", "x", (0, .062, .118), (.034, .032, .030), 9, 6)
@@ -396,6 +397,51 @@ def extras():
         yield piece(kit.rounded_box("phone", "x", centre, size, .003 if part == PHONE else 0, 1), part)
 
 
+def distant():
+    """The same person at about a sixth of the triangles, for beyond 28 m.
+
+    Part names, joints and bend bands match, so one shader poses both."""
+    rows = [TORSO[i] for i in (1, 4, 6, 7, 9, 11, 13)]
+    shell = piece(loft(rows, 8), COAT, tone=coat_tone)
+    shell.data.materials.append(kit.material(f"{CHEST}_0_0"))
+    for polygon in shell.data.polygons:
+        if 3 * 8 <= polygon.index < 4 * 8:
+            polygon.material_index = 1
+    yield shell
+    yield piece(loft([(1.47, .066, .058, .006), (1.585, .050, .050, .002)], 5, caps=(False, False)), SKIN)
+    yield piece(loft([(1.490, .094, .070, .008), (1.530, .062, .058, .005)], 6, caps=(False, False)), COLLAR)
+    ys = (-.108, -.088, -.062, -.037, -.015, .010, .045, .124)
+    turns = [t - .5 * math.sin(t) for t in (2 * math.pi * k / 10 - math.pi for k in range(10))]
+    vertices = [skull(a, y) for y in ys for a in turns]
+    faces = [(i * 10 + k, i * 10 + (k + 1) % 10, i * 10 + 10 + (k + 1) % 10, i * 10 + 10 + k) for i in range(7) for k in range(10)]
+    head = kit.make_object("head", (vertices, faces), ["x"])
+    if sum(p.normal.dot(p.center) for p in head.data.polygons) < 0:
+        head.data.flip_normals()
+    shades = [tuple(max(.55, c) for c in player.tone(a, skull(a, y))) for y in ys for a in turns]
+    yield piece(lift_head(kit.shade(player.paint(head, shades), 180)), SKIN)
+    edge = lambda a: HAIRLINE(abs(math.degrees(a)))
+    yield piece(scalp_shell(3, 9, edge, lambda a, y: .0105), HAIR)
+    yield piece(surface(4, 10, flow, lambda u, v: .74 + .28 * u, (0, 1, 0)), LONG)
+    yield piece(lift_head(kit.ellipsoid("bun", "x", (0, .062, .118), (.034, .032, .030), 5, 4)), BUN)
+    beard = lambda u, v: player.scalp(math.radians((2 * v - 1) * 80), mix(-.107, mix(-.064, -.020, abs(2 * v - 1)), u), .003)
+    yield piece(surface(1, 6, beard), BEARD)
+    rim = lambda a: mix(.050, .030, smooth(abs(math.degrees(a)), 40, 150))
+    yield piece(scalp_shell(3, 8, rim, lambda a, y: .0165, .0140), HAT)
+    peak = lambda u, v: player.scalp(math.radians((2 * v - 1) * 58), .051, .0135) + Vector((0, -.012 * u, -.072 * math.cos((2 * v - 1) * 1.29) * u))
+    yield piece(surface(1, 3, peak, None, (0, 1, 0)), HAT)
+    yield piece(loft([(1.06, .105, .045, .153), (1.24, .119, .058, .162), (1.42, .060, .030, .146)], 6), BAG)
+    for side in (-1, 1):
+        x, reach = side * .088, side * .193
+        leg_rows = [(.985, .066, .080), (.80, .080, .080), (.60, .064, .065), (.505, .059, .063), (.42, .058, .061), (.25, .051, .052), (.07, .050, .058)]
+        yield piece(loft([(y, w, d, 0, x, 2) for y, w, d in leg_rows], 6), TROUSERS, 2, side)
+        yield piece(kit.rounded_box("shoe", "x", (x, .052, -.050), (.082, .062, .235), 0), SHOES, 2, side)
+        yield piece(kit.rounded_box("sole", "x", (x, .012, -.050), (.092, .024, .250), 0), SOLE, 2, side)
+        at = lambda rows: [(y, w, d, 0, reach + side * dx, 2) for y, w, d, dx in rows]
+        yield piece(loft(at([(1.442, .026, .036, -.040), (1.38, .049, .056, -.012), (1.19, .048, .052, .007)]), 6), COAT, 4, side)
+        yield piece(loft(at([(1.21, .043, .046, .006), (1.11, .043, .046, .012), (1.03, .042, .045, .016), (.85, .025, .027, .031)]), 6), FOREARM, 4, side)
+        yield piece(kit.rounded_box("hand", "x", (side * .229, .772, -.004), (.026, .165, .062), 0), SKIN, 4, side)
+
+
 def build():
     palm = player.hand(ratio=.0085)
     parts = [*torso(), *face(), *hair(), *extras()]
@@ -407,6 +453,8 @@ def build():
 
 if __name__ == "__main__":
     out, shot = sys.argv[sys.argv.index("--") + 1:][:2]
+    kit.reset()
+    kit.export(out.replace("crowd.json", "crowd-far.json"), list(distant()), colours=True)
     kit.reset()
     objects = build()
     kit.export(out, objects, colours=True)

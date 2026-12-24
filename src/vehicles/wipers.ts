@@ -63,9 +63,17 @@ export function createWipers() {
     }
     for (const side of [-0.73, 0.07]) {
       const angle = -1.42 + 1.5 * beat;
-      if (type === "bus") arm(side * hx, 1.3, -hz - 0.145, 0, angle, hx * 0.78);
+      if (type === "bus") arm(side * hx, 1.22, -hz - 0.075, 0, angle, hx * 0.78);
       else if (type === "van")
-        arm(side * hx, 1.07, -hz + 0.132, Math.atan2(0.47, 0.86), angle, hx * 0.73);
+        arm(
+          side * hx,
+          1.2,
+          // The screen bows back towards the pillars.
+          -hz + (side < -0.5 ? 0.7 : 0.585),
+          Math.atan2(0.6, 0.78),
+          angle,
+          hx * 0.73,
+        );
       else
         arm(
           side * hx,

@@ -380,3 +380,15 @@ when the checkout moved.
 Checks: lint, formatting, build, 1,392 unit tests and 11 Chromium E2E tests passed. The
 fixture smoke rendered 1,676 frames in 30 s. The Lisbon and Bica smokes on Metal each
 rendered 1,800, with no console or page errors.
+
+### Crowd, van and bus
+
+Pedestrians, the delivery van and the city bus now come from `tools/blender` as well.
+People vary by hairstyle, beard, glasses, cap, bag, sleeves and build, chosen from the
+existing per-person data. Vans and buses have cut arches, real glazing, an interior and
+a driver. The bus has two sets of doors on the kerb side and a destination sign.
+
+The first version of the crowd broke the Low triangle limit in `hud-driving` (848,874
+of 800,000). People beyond 28 m now use a 916 triangle figure. On `praca-overview`
+the cost is 871,305 triangles on High and 483,953 on Low, down from 1,174,411 and
+627,361 with the earlier crowd.

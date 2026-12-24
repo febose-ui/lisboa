@@ -18,8 +18,9 @@ import { createPedestrianGeometry, createPedestrianMaterial } from "./model";
 export { createPedestrianGeometry } from "./model";
 
 /**
- * One batched draw call for a bounded crowd of animated original low-poly humans. Agents in
- * the `ride` activity (inside a tram or funicular) are hidden until they alight.
+ * A bounded crowd of animated original low-poly humans: one draw for people near
+ * the camera and one for the simpler figures beyond them. Agents in the `ride`
+ * activity (inside a tram or funicular) are hidden until they alight.
  */
 export interface PedestrianVisual {
   readonly state: PedestrianState;
@@ -39,6 +40,8 @@ export interface PedestrianSource {
 export interface PedestrianBatchOptions {
   /** Hard instance cap; defaults to 128 like the simulation. */
   readonly capacity?: number;
+  /** Beyond this distance from the camera people use the simpler figure. */
+  readonly detailDistance?: number;
   /** Hide instances farther than this from the optional focus point. */
   readonly cullDistance?: number;
   readonly yOffset?: number;
@@ -61,6 +64,10 @@ export interface PedestrianBatchMetrics {
 }
 
 export interface PedestrianBatch {
+  /**
+   * The near layer, with the distant layer as its child. Its instance matrices
+   * list everyone, near first, for overlays such as contact shadows.
+   */
   readonly object3D: InstancedMesh;
   readonly capacity: number;
   readonly baseTriangles: number;
@@ -102,61 +109,96 @@ export function createPedestrianBatch(
   const yOffset = options.yOffset ?? 0;
   const baseScale = Math.max(0.1, options.scale ?? 1);
   const palette = (options.colors ?? PEDESTRIAN_PALETTE).map((color) => new Color(color));
-  const geometry = createPedestrianGeometry();
   const material = createPedestrianMaterial();
-  const motion = new InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(
-    DynamicDrawUsage,
-  );
-  const legs = new InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(
-    DynamicDrawUsage,
-  );
-  geometry.setAttribute("pedLegs", legs);
-  const styles = new InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(
-    DynamicDrawUsage,
-  );
-  const poses = new InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(
-    DynamicDrawUsage,
-  );
-  geometry.setAttribute("pedMotion", motion);
-  geometry.setAttribute("pedPose", poses);
-  geometry.setAttribute("pedStyle", styles);
-  const mesh = new InstancedMesh(geometry, material, capacity);
-  mesh.name = "pedestrians:instanced";
-  mesh.instanceMatrix.setUsage(DynamicDrawUsage);
-  mesh.castShadow = options.castShadow ?? false;
-  mesh.receiveShadow = options.receiveShadow ?? false;
-  mesh.frustumCulled = false;
-  mesh.count = 0;
-
-  const baseTriangles =
-    geometry.getIndex() !== null
-      ? (geometry.getIndex()?.count ?? 0) / 3
-      : (geometry.getAttribute("position")?.count ?? 0) / 3;
-  const helper = new Object3D();
-  const frustum = new Frustum();
-  const bounds = new Sphere(undefined, 1.28 * baseScale);
-  const viewProjection = new Matrix4();
-  let instances = 0;
-  const near: PedestrianVisual[] = [],
-    distant: PedestrianVisual[] = [];
-  let casterCount = 0;
+  const detailDistance = options.detailDistance ?? 28;
+  let depth: MeshDepthMaterial | undefined;
   if (options.shadowRange) {
-    const depth = new MeshDepthMaterial({ depthPacking: RGBADepthPacking });
+    depth = new MeshDepthMaterial({ depthPacking: RGBADepthPacking });
     const pose = material.onBeforeCompile;
     depth.onBeforeCompile = (shader, renderer) => {
       const fragment = shader.fragmentShader;
       pose.call(material, shader, renderer);
       shader.fragmentShader = fragment;
     };
-    mesh.customDepthMaterial = depth;
-    // Keep near casters in a contiguous prefix of the same animated buffers.
-    mesh.onBeforeShadow = () => {
-      mesh.count = casterCount;
-    };
-    mesh.onAfterShadow = () => {
-      mesh.count = instances;
-    };
   }
+
+  /** One level of detail with its own per-person attributes. */
+  function createLayer(detail: "near" | "far") {
+    const geometry = createPedestrianGeometry(detail);
+    const attribute = () =>
+      new InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(DynamicDrawUsage);
+    const motion = attribute(),
+      legs = attribute(),
+      styles = attribute(),
+      poses = attribute();
+    geometry.setAttribute("pedLegs", legs);
+    geometry.setAttribute("pedMotion", motion);
+    geometry.setAttribute("pedPose", poses);
+    geometry.setAttribute("pedStyle", styles);
+    const mesh = new InstancedMesh(geometry, material, capacity);
+    mesh.name = detail === "near" ? "pedestrians:instanced" : "pedestrians:distant";
+    mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+    mesh.castShadow = options.castShadow ?? false;
+    mesh.receiveShadow = options.receiveShadow ?? false;
+    mesh.frustumCulled = false;
+    mesh.count = 0;
+    const layer = {
+      mesh,
+      motion,
+      legs,
+      styles,
+      poses,
+      triangles: (geometry.getIndex()?.count ?? geometry.getAttribute("position").count) / 3,
+      instances: 0,
+      casters: 0,
+      upload(matrices: number) {
+        for (const [buffer, count] of [
+          [motion, layer.instances],
+          [legs, layer.instances],
+          [styles, layer.instances],
+          [poses, layer.instances],
+          [mesh.instanceMatrix, matrices],
+          [mesh.instanceColor, layer.instances],
+        ] as const) {
+          if (!buffer || count === 0) continue;
+          buffer.clearUpdateRanges();
+          buffer.addUpdateRange(0, count * buffer.itemSize);
+          buffer.needsUpdate = true;
+        }
+      },
+      dispose() {
+        mesh.dispose();
+        geometry.dispose();
+      },
+    };
+    if (depth) {
+      mesh.customDepthMaterial = depth;
+      // Keep casters in a contiguous prefix of the same animated buffers.
+      mesh.onBeforeShadow = () => {
+        mesh.count = layer.casters;
+      };
+      mesh.onAfterShadow = () => {
+        mesh.count = layer.instances;
+      };
+    }
+    return layer;
+  }
+  const close = createLayer("near");
+  const remote = createLayer("far");
+  const mesh = close.mesh;
+  mesh.add(remote.mesh);
+  const baseTriangles = close.triangles;
+  const helper = new Object3D();
+  const frustum = new Frustum();
+  const bounds = new Sphere(undefined, 1.28 * baseScale);
+  const viewProjection = new Matrix4();
+  let instances = 0;
+  const lists = {
+    closeCasters: [] as PedestrianVisual[],
+    close: [] as PedestrianVisual[],
+    remoteCasters: [] as PedestrianVisual[],
+    remote: [] as PedestrianVisual[],
+  };
   let visible = true;
   let frame = 0;
   const cycles = new Map<
@@ -165,10 +207,10 @@ export function createPedestrianBatch(
   >();
 
   const metrics = (): PedestrianBatchMetrics => ({
-    drawCalls: instances > 0 && visible ? 1 : 0,
+    drawCalls: visible ? Number(close.instances > 0) + Number(remote.instances > 0) : 0,
     instances,
     capacity,
-    triangles: Math.round(baseTriangles) * instances,
+    triangles: close.triangles * close.instances + remote.triangles * remote.instances,
     trianglesPerInstance: Math.round(baseTriangles),
   });
 
@@ -180,42 +222,56 @@ export function createPedestrianBatch(
       const dt = Math.max(0, Math.min(0.1, deltaSeconds));
       frame++;
       if (!visible) {
-        mesh.count = 0;
+        for (const layer of [close, remote]) layer.mesh.count = layer.instances = 0;
         instances = 0;
         return metrics();
       }
       const range = options.shadowRange?.() ?? 0;
       const origin = camera?.position ?? focus;
-      if (options.shadowRange) mesh.castShadow = range > 0 && !!origin;
-      const cullOffscreen = camera && (!mesh.castShadow || !!options.shadowRange);
+      const casting = options.shadowRange ? range > 0 && !!origin : (options.castShadow ?? false);
+      const cullOffscreen = camera && (!casting || !!options.shadowRange);
       if (cullOffscreen) {
         camera.updateMatrixWorld();
         frustum.setFromProjectionMatrix(
           viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
         );
       }
-      near.length = distant.length = 0;
+      for (const list of Object.values(lists)) list.length = 0;
       for (const pedestrian of source.agents()) {
         const state = pedestrian.state;
         if (state.activity === "ride") continue;
         const { x, y, z } = state.position;
         if (focus && (x - focus.x) ** 2 + (z - focus.z) ** 2 > cullDistanceSquared) continue;
+        // Without a camera there is no viewpoint to simplify for.
+        const simple =
+          camera !== undefined &&
+          (x - camera.position.x) ** 2 +
+            (y - camera.position.y) ** 2 +
+            (z - camera.position.z) ** 2 >
+            detailDistance * detailDistance;
         if (range > 0 && origin && (x - origin.x) ** 2 + (z - origin.z) ** 2 <= range * range) {
-          near.push(pedestrian);
+          (simple ? lists.remoteCasters : lists.closeCasters).push(pedestrian);
           continue;
         }
         if (cullOffscreen) {
           bounds.center.set(x, y + yOffset + 0.85 * baseScale, z);
           if (!frustum.intersectsSphere(bounds)) continue;
         }
-        distant.push(pedestrian);
+        (simple ? lists.remote : lists.close).push(pedestrian);
       }
-      casterCount = Math.min(capacity, near.length);
-      if (options.shadowRange) mesh.castShadow = casterCount > 0;
-      let used = 0;
-      const total = Math.min(capacity, near.length + distant.length);
+      const detailed = lists.closeCasters.length + lists.close.length;
+      close.instances = Math.min(capacity, detailed);
+      close.casters = Math.min(capacity, lists.closeCasters.length);
+      const order = lists.closeCasters.concat(lists.close, lists.remoteCasters, lists.remote);
+      const total = Math.min(capacity, order.length);
+      remote.instances = total - close.instances;
+      remote.casters = Math.min(remote.instances, lists.remoteCasters.length);
+      if (options.shadowRange)
+        for (const layer of [close, remote]) layer.mesh.castShadow = layer.casters > 0;
       for (let i = 0; i < total; i++) {
-        const pedestrian = (i < near.length ? near[i] : distant[i - near.length])!;
+        const pedestrian = order[i]!;
+        const layer = i < close.instances ? close : remote;
+        const used = i - (layer === close ? 0 : close.instances);
         const state = pedestrian.state;
         const { x, z } = state.position;
         const hash = hashId(state.id);
@@ -242,7 +298,7 @@ export function createPedestrianBatch(
         cycle.phase = (cycle.phase + distance / (stride * scale)) % 1;
         const gait = sampleGait(cycle.phase, stride, run);
         const walking = state.activity === "stumble" ? 0 : amount;
-        legs.setXYZW(
+        layer.legs.setXYZW(
           used,
           gait.left.hip * walking,
           gait.left.knee * walking,
@@ -250,12 +306,18 @@ export function createPedestrianBatch(
           gait.right.knee * walking,
         );
         const idle = Math.sin(cycle.breath);
-        if (state.activity === "stumble") motion.setXYZW(used, idle, 0.06, -1.35, -0.035);
+        if (state.activity === "stumble") layer.motion.setXYZW(used, idle, 0.06, -1.35, -0.035);
         else
-          motion.setXYZW(used, idle + (gait.swing - idle) * amount, amount, run, gait.bob * amount);
+          layer.motion.setXYZW(
+            used,
+            idle + (gait.swing - idle) * amount,
+            amount,
+            run,
+            gait.bob * amount,
+          );
         const pose = pedestrian.pose;
 
-        styles.setXYZW(
+        layer.styles.setXYZW(
           used,
           ((hash >>> 5) & 31) / 31,
           ((hash >>> 11) & 31) / 31,
@@ -266,14 +328,15 @@ export function createPedestrianBatch(
         helper.rotation.set(0, state.heading, 0);
         helper.scale.set(scale * build, scale, scale);
         helper.updateMatrix();
-        mesh.setMatrixAt(used, helper.matrix);
+        mesh.setMatrixAt(i, helper.matrix);
+        if (layer === remote) remote.mesh.setMatrixAt(used, helper.matrix);
         const holding =
           state.activity !== "stumble" &&
           !pose?.sit &&
           !pose?.photo &&
           !pose?.phone &&
           options.holdUmbrella?.(hash, helper.matrix);
-        poses.setXYZW(
+        layer.poses.setXYZW(
           used,
           pose?.sit ?? 0,
           holding ? -1 : (pose?.talk ?? 0),
@@ -281,27 +344,13 @@ export function createPedestrianBatch(
           pose?.phone ?? 0,
         );
         const tint = palette[hash % palette.length] ?? palette[0];
-        if (tint) mesh.setColorAt(used, tint);
-        used += 1;
+        if (tint) layer.mesh.setColorAt(used, tint);
       }
       for (const [id, cycle] of cycles) if (cycle.frame !== frame) cycles.delete(id);
-      mesh.count = used;
-      instances = used;
-      if (used > 0) {
-        for (const attribute of [
-          motion,
-          legs,
-          styles,
-          poses,
-          mesh.instanceMatrix,
-          mesh.instanceColor,
-        ]) {
-          if (!attribute) continue;
-          attribute.clearUpdateRanges();
-          attribute.addUpdateRange(0, used * attribute.itemSize);
-          attribute.needsUpdate = true;
-        }
-      }
+      instances = total;
+      for (const layer of [close, remote]) layer.mesh.count = layer.instances;
+      close.upload(total);
+      remote.upload(remote.instances);
       return metrics();
     },
     metrics,
@@ -311,9 +360,9 @@ export function createPedestrianBatch(
     },
     dispose() {
       mesh.removeFromParent();
-      mesh.customDepthMaterial?.dispose();
-      mesh.dispose();
-      geometry.dispose();
+      depth?.dispose();
+      close.dispose();
+      remote.dispose();
       material.dispose();
     },
   };

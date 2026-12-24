@@ -1,7 +1,8 @@
 import { BufferGeometry, Float32BufferAttribute, MeshLambertMaterial } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import crowd from "../../art/crowd.json";
-import { artGeometry } from "../../art/mesh";
+import distant from "../../art/crowd-far.json";
+import { artGeometry, type ArtFile } from "../../art/mesh";
 
 /** Heights the pose shader bends around: hips for legs, shoulders for arms. */
 const PIVOT: Readonly<Record<number, number>> = { 0: 0, 2: 0.93, 4: 1.42 };
@@ -21,12 +22,13 @@ const PIVOT: Readonly<Record<number, number>> = { 0: 0, 2: 0.93, 4: 1.42 };
  * - phone parts 9…11 stay small and close to the origin: the shader re-anchors them
  *   to the right palm only while the photo pose is up.
  */
-export function createPedestrianGeometry(): BufferGeometry {
-  const parts = Object.keys(crowd.parts).map((key) => {
+export function createPedestrianGeometry(detail: "near" | "far" = "near"): BufferGeometry {
+  const art: ArtFile = detail === "near" ? crowd : distant;
+  const parts = Object.keys(art.parts).map((key) => {
     const [part, joint, side] = key.split("_").map(Number) as [number, number, number];
     const pivot = PIVOT[joint];
     if (pivot === undefined) throw new Error(`Unknown crowd joint in ${key}`);
-    const source = artGeometry(crowd, key);
+    const source = artGeometry(art, key);
     source.deleteAttribute("uv");
     const count = source.getAttribute("position").count;
     const joints = new Float32Array(count * 3);

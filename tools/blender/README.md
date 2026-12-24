@@ -10,15 +10,17 @@ node tools/blender/build.mjs hatchback --preview   # one asset, with Cycles prev
 
 Built with Blender 5.3.1. Set `BLENDER` if the executable is not on `PATH`.
 
-| Script         | Output                       | Used by                                                         |
-| -------------- | ---------------------------- | --------------------------------------------------------------- |
-| `hatchback.py` | `hatchback.json`             | The player's private car (`src/vehicles/compact.ts`)            |
-| `traffic.py`   | `traffic-*.json`             | Traffic, taxi and police shells (`src/vehicles/body.ts`)        |
-| `player.py`    | `player.json`                | Head, eyes, hair and hands (`src/player/appearance.ts`)         |
-| `terrace.py`   | `terrace.json`               | Café tables in the streets and the Praça                        |
-| `torreao.py`   | `torreao.json`               | Both river pavilions (`src/world/landmarks/lisbon/torreoes.ts`) |
-| `coachwork.py` | shared car cage and glazing  | `hatchback.py`, `traffic.py`                                    |
-| `kit.py`       | shared mesh, export, preview | every script                                                    |
+| Script          | Output                         | Used by                                                         |
+| --------------- | ------------------------------ | --------------------------------------------------------------- |
+| `hatchback.py`  | `hatchback.json`               | The player's private car (`src/vehicles/compact.ts`)            |
+| `traffic.py`    | `traffic-*.json`               | Traffic, taxi and police shells (`src/vehicles/body.ts`)        |
+| `commercial.py` | `van.json`, `bus.json`         | Delivery van and city bus (`src/vehicles/body.ts`)              |
+| `crowd.py`      | `crowd.json`, `crowd-far.json` | Every pedestrian variant (`src/ai/peds/model.ts`)               |
+| `player.py`     | `player.json`                  | Head, eyes, hair and hands (`src/player/appearance.ts`)         |
+| `terrace.py`    | `terrace.json`                 | Café tables in the streets and the Praça                        |
+| `torreao.py`    | `torreao.json`                 | Both river pavilions (`src/world/landmarks/lisbon/torreoes.ts`) |
+| `coachwork.py`  | shared car cage and glazing    | `hatchback.py`, `traffic.py`, `commercial.py`                   |
+| `kit.py`        | shared mesh, export, preview   | every script                                                    |
 
 Conventions:
 

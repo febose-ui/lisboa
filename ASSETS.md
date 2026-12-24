@@ -215,3 +215,7 @@ tables and the Praça do Comércio pavilions. No scans, base meshes, manufacture
 photographs or downloaded models were used. The number plate is set in Blender's bundled
 default font and baked to triangles. The pavilions stand on OpenStreetMap ways 96315907 and
 96313047, under the existing map attribution.
+
+The crowd figures, delivery van and city bus added on December 24 are original scripted
+Blender geometry under the same terms. The bus colours and destination text are generic;
+no operator livery, logo or timetable was copied.

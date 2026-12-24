@@ -25,22 +25,13 @@ function paint(): SculptedPaint {
   ) as unknown as SculptedPaint;
 }
 
-function extent(group: THREE.Group, name: string) {
-  const box = new THREE.Box3();
-  group.traverse((object) => {
-    if (object instanceof THREE.Mesh && (object.material as THREE.Material).name === name) {
-      object.geometry.computeBoundingBox();
-      box.union(object.geometry.boundingBox!);
-    }
-  });
-  return box;
-}
-
 describe("sculpted car bodies", () => {
   for (const [type, style] of [
     ["hatchback", "hatchback"],
     ["hatchback", "classic"],
     ["taxi", "sedan"],
+    ["van", "van"],
+    ["bus", "bus"],
   ] as const) {
     it(`leaves every ${style} lamp visible on the rounded skin`, () => {
       const { group, headlights, taillights } = buildSculptedBody(
@@ -77,22 +68,6 @@ describe("sculpted car bodies", () => {
         expect(shown / (position.count / 3)).toBeGreaterThan(0.95);
         expect(right - left).toBeGreaterThan(1);
       }
-    });
-  }
-
-  for (const [type, style] of [
-    ["van", "van"],
-    ["bus", "bus"],
-  ] as const) {
-    it(`puts the ${style} lamps on the bevelled body skin, not inside it`, () => {
-      const { group } = buildSculptedBody(vehicleSpec(type), style, paint());
-      const body = extent(group, "body");
-      const tail = extent(group, "taillight");
-      const head = extent(group, "headlight");
-      // Forward is -Z: headlamps must reach the nose and tail lamps the tail.
-      expect(tail.max.z).toBeGreaterThanOrEqual(body.max.z - 0.01);
-      expect(head.min.z).toBeLessThanOrEqual(body.min.z + 0.01);
-      expect(tail.max.x - tail.min.x).toBeGreaterThan(1);
     });
   }
 
@@ -139,14 +114,31 @@ describe("sculpted car bodies", () => {
     }
   });
 
-  it("brings commercial glazing out beyond the bevelled shell", () => {
-    for (const type of ["bus", "van"] as const) {
+  it("shows commercial glazing and a driver from outside", () => {
+    for (const [type, eye, rear] of [
+      ["van", 1.55, 1.5],
+      ["bus", 1.85, 1.85],
+    ] as const) {
       const spec = vehicleSpec(type);
-      const { group } = buildSculptedBody(spec, type, paint());
-      const glass = extent(group, "glass");
-      expect(glass.max.z).toBeGreaterThan(extent(group, "body").max.z);
-      const front = type === "bus" ? -spec.halfExtents.z - 0.09 : -spec.halfExtents.z + 0.18;
-      expect(glass.min.z).toBeLessThan(front);
+      const { group, cabin } = buildSculptedBody(spec, type, paint());
+      group.updateMatrixWorld(true);
+      const wheel = spec.wheels[0]!;
+      const ground = wheel.y - spec.suspension.restLength - wheel.radius;
+      for (const [height, end, x] of [
+        [eye, -1, -0.35],
+        [rear, 1, 0.4],
+      ] as const) {
+        const hit = new THREE.Raycaster(
+          new THREE.Vector3(x, ground + height, end * 12),
+          new THREE.Vector3(0, 0, -end),
+        ).intersectObject(group)[0]!;
+        expect(((hit.object as THREE.Mesh).material as THREE.Material).name, type).toBe("glass");
+      }
+      // The driver sits on the left, inside the shell.
+      const seated = new THREE.Box3().setFromObject(cabin!);
+      expect(seated.max.x).toBeLessThan(0);
+      expect(seated.min.x).toBeGreaterThan(-spec.halfExtents.x);
+      expect(seated.max.y).toBeLessThan(ground + (type === "van" ? 1.95 : 2.8));
     }
   });
 
