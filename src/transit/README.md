@@ -98,6 +98,14 @@ generated from cached OpenStreetMap data by `tools/osm/build-lisbon-lines.mjs`:
 Each line's cars keep their own mapped track or lane when they turn back at a
 terminus, and riders board or leave only while the doors are open at a stop.
 
+`sculpted.ts` fetches a Blender model the first time one of its vehicles comes
+near and shares one bake between all its cars. The procedural models stay as the
+stand-in until then, and as the fallback when a file cannot be loaded.
+
+Heights come from `createStreetGround` (`src/game/street-ground.ts`), not from
+the bare terrain: graded streets can stand 2 m above it. After changing the route,
+run `tools/osm/build-lisbon-lines.mjs` and then `tools/osm/build-tram-blocks.mjs`.
+
 ## Fixtures
 
 `src/transit/fixtures.ts` is original CC0 synthetic data:
@@ -148,10 +156,3 @@ npm run lint
   physical cab. The lead wires it to the W09 vehicle/physics layer.
 - Boarding is immediate per actor id; queueing, fares and door animation are
   gameplay/UI concerns.
-  `sculpted.ts` fetches a Blender model the first time one of its vehicles comes
-  near and shares one bake between all its cars. The procedural models stay as the
-  stand-in until then, and as the fallback when a file cannot be loaded.
-
-Heights come from `createStreetGround` (`src/game/street-ground.ts`), not from
-the bare terrain: graded streets can stand 2 m above it. After changing the route,
-run `tools/osm/build-lisbon-lines.mjs` and then `tools/osm/build-tram-blocks.mjs`.

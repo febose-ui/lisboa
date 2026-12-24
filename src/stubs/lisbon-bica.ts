@@ -86,7 +86,8 @@ export function createBica(
   const follower = createTransitFollower({ route });
   follower.step(1 / 60);
   let holdAtStart = startNearby;
-  const rails = bicaRails(scene, terrain, line.points);
+  // The rails surface where the car waits, not across the traffic in the square.
+  const rails = bicaRails(scene, terrain, trimLine(line, HILL_START_M - 4, 0).points);
   const geometry = buildBicaGeometry();
   const material = new MeshStandardMaterial({ vertexColors: true, roughness: 0.66 });
   const cabin = new Group();
