@@ -219,3 +219,7 @@ default font and baked to triangles. The pavilions stand on OpenStreetMap ways 9
 The crowd figures, delivery van and city bus added on December 24 are original scripted
 Blender geometry under the same terms. The bus colours and destination text are generic;
 no operator livery, logo or timetable was copied.
+
+The scooter, tuk-tuk, riders and Belém Tower models are original scripted Blender geometry
+under the same terms. The tower stands on OpenStreetMap way 24341353 and its footbridge on
+way 118490306. Its heights and carving are an interpretation, not a survey.

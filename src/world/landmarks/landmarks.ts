@@ -46,7 +46,6 @@ export function buildLisbonLandmarks(options: LisbonLandmarksOptions = {}): Buil
     const belem = buildTorreDeBelem({
       sampler: options.sampler,
       groundY: options.belemGroundY,
-      detail,
     });
     group.add(belem.group);
     landmarks.push(belem);

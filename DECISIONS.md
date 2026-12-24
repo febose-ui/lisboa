@@ -533,3 +533,9 @@ R12.1 asks for a ≥ 50 % cut in edge-pixel flicker, versus the R0 SMAA image, i
 - **Decision.** People within 28 m of the camera use the full figure; the rest use a 916 triangle one with the same part names, joints and bend bands, so one shader poses both.
 - **Cost.** One extra draw call. The near layer's instance matrices still list everyone, near first, because contact shadows read that buffer.
 - **Scope.** The split needs a camera. Callers that pass only a focus point get full figures.
+
+## 2026-12-24 · Belém Tower follows its mapped axis
+
+- **Decision.** The model uses the survey's local axes: +X over the river, tower at −X. The wall line sits just inside OSM way 24341353, and the door is where way 118490306 arrives.
+- **Why.** The previous model put the bastion on the outline's short axis, so the footbridge met a blank corner.
+- **Limits kept.** One draw call and under 20,000 triangles.

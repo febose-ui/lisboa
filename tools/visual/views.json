@@ -875,5 +875,27 @@
     "eye": [-5.2, 1.6, 36.4],
     "look": [-8.2, 0.95, 33],
     "vehicle": "tuktuk"
+  },
+  {
+    "name": "belem-tower-close",
+    "kind": "scene",
+    "x": -6856,
+    "z": 1727,
+    "heading": 2.2,
+    "hour": 16.5,
+    "weather": "clear",
+    "eye": [-6868, 3.4, 1737],
+    "look": [-6907, 11.5, 1757]
+  },
+  {
+    "name": "belem-river",
+    "kind": "scene",
+    "x": -6856,
+    "z": 1727,
+    "heading": 2.2,
+    "hour": 16.5,
+    "weather": "clear",
+    "eye": [-6944, 7, 1812],
+    "look": [-6910, 12, 1762]
   }
 ]

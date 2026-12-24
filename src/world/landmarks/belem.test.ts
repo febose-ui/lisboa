@@ -79,21 +79,38 @@ describe("Torre de Belém", () => {
     disposeLandmark(built);
   });
 
-  it("has a crenellated bastion and a tower body above it", () => {
+  it("runs the bastion over the river with the tower at the landward end", () => {
     const built = buildTorreDeBelem({ survey });
     built.group.position.set(0, 0, 0);
     built.group.rotation.y = 0;
     built.group.updateMatrixWorld(true);
-    const ray = new THREE.Raycaster();
-    const forward = new THREE.Vector3(0, 0, 1);
-    // Bastion parapet: the river face is solid at 8 m.
-    ray.set(new THREE.Vector3(0, 8.4, 40), forward.clone().negate());
-    expect(ray.intersectObject(built.group, true).length).toBeGreaterThan(0);
-    // Above the parapet the ray crosses the bastion deck and lands on the tower.
-    ray.set(new THREE.Vector3(0, 9.6, 40), forward.clone().negate());
-    const deckHits = ray.intersectObject(built.group, true);
-    expect(deckHits.length).toBeGreaterThan(0);
-    expect(deckHits[0]?.distance).toBeGreaterThan(30);
+    const first = (from: [number, number, number], to: [number, number, number]) =>
+      new THREE.Raycaster(new THREE.Vector3(...from), new THREE.Vector3(...to)).intersectObject(
+        built.group,
+        true,
+      )[0];
+    // From the river the bastion wall comes first, near the outline's far end.
+    expect(first([60, 6, 0.3], [-1, 0, 0])!.point.x).toBeGreaterThan(18);
+    // Above its turrets the same sightline crosses the terrace to the tower.
+    const tower = first([60, 16.6, -3], [-1, 0, 0])!.point.x;
+    expect(tower).toBeLessThan(-7);
+    expect(tower).toBeGreaterThan(-10);
+    // The terrace is open to the sky, well below the tower's walk.
+    expect(first([13, 40, 0], [0, -1, 0])!.point.y).toBeCloseTo(7.73, 1);
+    expect(first([-14, 40, 4], [0, -1, 0])!.point.y).toBeGreaterThan(21);
+    disposeLandmark(built);
+  });
+
+  it("puts the bastion door where the mapped footbridge arrives", () => {
+    const built = buildTorreDeBelem({ survey, foundationDepth: 1.8 });
+    const last = new THREE.Vector3(-6899.347, GROUND_Y + 1.4, 1754.98);
+    const { right } = localBasis(survey.yaw);
+    const inward = new THREE.Vector3(right.x, 0, right.z);
+    // Walk in from the landing: the opening is set back behind the wall line.
+    const start = last.clone().addScaledVector(inward, -2);
+    const hit = new THREE.Raycaster(start, inward).intersectObject(built.group, true)[0]!;
+    expect(hit.distance).toBeGreaterThan(2.2);
+    expect(hit.distance).toBeLessThan(3.4);
     disposeLandmark(built);
   });
 

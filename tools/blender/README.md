@@ -16,6 +16,8 @@ Built with Blender 5.3.1. Set `BLENDER` if the executable is not on `PATH`.
 | `traffic.py`    | `traffic-*.json`               | Traffic, taxi and police shells (`src/vehicles/body.ts`)        |
 | `commercial.py` | `van.json`, `bus.json`         | Delivery van and city bus (`src/vehicles/body.ts`)              |
 | `crowd.py`      | `crowd.json`, `crowd-far.json` | Every pedestrian variant (`src/ai/peds/model.ts`)               |
+| `two_three.py`  | `scooter.json`, `tuktuk.json`  | Scooter, tuk-tuk and their riders (`src/vehicles/visual.ts`)    |
+| `belem.py`      | `belem.json`                   | Belém Tower (`src/world/landmarks/belem.ts`)                    |
 | `player.py`     | `player.json`                  | Head, eyes, hair and hands (`src/player/appearance.ts`)         |
 | `terrace.py`    | `terrace.json`                 | Café tables in the streets and the Praça                        |
 | `torreao.py`    | `torreao.json`                 | Both river pavilions (`src/world/landmarks/lisbon/torreoes.ts`) |
@@ -26,6 +28,8 @@ Conventions:
 
 - Model in game space: X right, Y up, forward −Z, metres.
 - Material names are the part keys that the TypeScript maps to live materials.
+- A name may be `group:paint`, as in `front:chrome`. Groups are fitted separately, so a
+  fork can steer and a rider can get off.
 - Meshes must face outwards. Cycles previews are double-sided, the game is not.
   Cars also need a downward face, because shadows are cast from back faces.
 - Positions are quantised to 0.1 mm, or 1 mm for models over 3.2 m.

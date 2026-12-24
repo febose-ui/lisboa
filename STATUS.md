@@ -392,3 +392,19 @@ The first version of the crowd broke the Low triangle limit in `hud-driving` (84
 of 800,000). People beyond 28 m now use a 916 triangle figure. On `praca-overview`
 the cost is 871,305 triangles on High and 483,953 on Low, down from 1,174,411 and
 627,361 with the earlier crowd.
+
+### Scooter, tuk-tuk and Belém Tower
+
+The scooter and tuk-tuk come from `tools/blender/two_three.py`. Forks and mudguards
+steer with the front wheel. Touring tuk-tuks in traffic carry a driver and two
+passengers, and the player's own is empty until they get on.
+
+Belém Tower was rebuilt on its mapped plan. The earlier model had the bastion and tower
+turned a quarter turn from the OSM outline. The bastion now runs out over the river, the
+tower stands at the landward end and the mapped footbridge reaches the bastion door. The
+model is 19,709 triangles in one draw, inside the existing 20,000 limit. A low stone
+landing covers one dry terrain sample beside the wall. That landing is not surveyed.
+
+These checks ran on battery with Low Power Mode on. Under it the build that had held
+60 fps (`4b1f1a5`) dropped to 54–56 fps on `hero-car-three-quarter`, the same as the new
+build, so frame timing needs repeating on mains power.

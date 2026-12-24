@@ -184,3 +184,5 @@
 - Sol (2026-12-23) merged the full overnight line into main as 09b4221, then added the Blender pipeline and models (03cd7ba, aabc748). 1,392 unit tests, 11 E2E tests and three smokes passed. Open at the time: crowd figures, van and bus bodies, the Belém Tower model and the R-phase items in HANDOFF.md.
 
 - Sol (2026-12-24) remodelled the crowd (f9067fa), van and bus in Blender and added a distant crowd figure. Open: scooters and tuk-tuks, the Belém Tower model and the R-phase items in HANDOFF.md.
+
+- Sol (2026-12-24) rebuilt the scooter and tuk-tuk (4e29aec) and Belém Tower on its mapped plan. Open: the statue's side groups, repeat frame timing on mains power, and the R-phase items in HANDOFF.md.
