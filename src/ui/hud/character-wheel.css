@@ -108,7 +108,8 @@ body.touch #character-switch {
   position: absolute;
   z-index: 3;
   right: calc(10px + env(safe-area-inset-right));
-  bottom: calc(300px + env(safe-area-inset-bottom));
+  /* Above the three rows of weapon buttons. */
+  bottom: calc(352px + env(safe-area-inset-bottom));
   min-width: 44px;
   min-height: 44px;
   padding: 0.6rem 0.9rem;

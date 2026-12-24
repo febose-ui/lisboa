@@ -103,6 +103,9 @@ lead wires the world.
 
 `GameplaySaveV1` (`schemaVersion: 1`, schema in `gameplay-save.schema.json`):
 
+An optional `characters` block holds who is being played and where Rui, Amélia and Inês are, with
+the last car each one used. `characters.ts` owns those rules; saves without the block still load.
+
 ```json
 {
   "schemaVersion": 1,

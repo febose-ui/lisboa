@@ -122,7 +122,7 @@ export function createWeaponHud(game: HTMLElement, { tr, keys, onCommand }: HudO
           aim: tr("Aim", "Apontar"),
           fire: tr("Fire", "Disparar"),
           reload: tr("Reload", "Recarregar"),
-          switch: tr("Change", "Trocar"),
+          switch: tr("Other weapon", "Outra arma"),
         };
         for (const [command, button] of buttons) {
           button.textContent = labels[command];

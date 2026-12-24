@@ -335,7 +335,7 @@ export class AudioSystem {
       kind,
       pan: this.spatialCue(position).pan,
       distance: Math.hypot(position.x - x, position.z - z),
-      gain: 0.42,
+      gain: 0.34,
     });
   }
 
