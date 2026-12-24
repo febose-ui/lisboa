@@ -1,3 +1,4 @@
+import { isRoadworksDeck } from "../terrain/roadworks";
 import { stairCount } from "./stairs";
 import {
   BufferGeometry,
@@ -249,7 +250,7 @@ function createEdgeSurface(
     deckShift,
     terrainAt: (x, z, fallback) => terrain.at(x, z, fallback),
     yAt: (x, z, distance) => {
-      if (edge.bridge || edge.id.startsWith("ramp:"))
+      if (edge.bridge || edge.id.startsWith("ramp:") || isRoadworksDeck(edge))
         return path.at(distance).y + deckShift + offset;
       return terrain.at(x, z, path.at(distance).y) + offset;
     },
@@ -726,10 +727,11 @@ export function buildRoadMeshes(chunk: WorldChunk, options: RoadMeshOptions): Ro
         );
     }
     if (
-      !edge.tunnel &&
-      sourceWay &&
-      options.gradeCheckedElevatedWays?.has(sourceWay) &&
-      (edge.bridge || edge.id.startsWith("ramp:"))
+      isRoadworksDeck(edge) ||
+      (!edge.tunnel &&
+        sourceWay &&
+        options.gradeCheckedElevatedWays?.has(sourceWay) &&
+        (edge.bridge || edge.id.startsWith("ramp:")))
     ) {
       elevatedPositions.push(...surfaceData.positions.slice(firstCoordinate));
     }

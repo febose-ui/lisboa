@@ -1,0 +1,134 @@
+import { describe, expect, it } from "vitest";
+import type { ChunkId } from "../../contracts";
+import { encodeRoadworks, parseRoadworks } from "./roadworks";
+
+function paeth(values: Int16Array, index: number, size: number): number {
+  const column = index % size;
+  const west = column ? values[index - 1]! : 0;
+  if (index < size) return west;
+  const north = values[index - size]!;
+  if (!column) return north;
+  const northwest = values[index - size - 1]!;
+  const estimate = west + north - northwest;
+  const westGap = Math.abs(estimate - west);
+  const northGap = Math.abs(estimate - north);
+  const cornerGap = Math.abs(estimate - northwest);
+  return westGap <= northGap && westGap <= cornerGap
+    ? west
+    : northGap <= cornerGap
+      ? north
+      : northwest;
+}
+
+/** The previous Paeth format, kept here to prove old files still load. */
+function legacyPaethFile(
+  tiles: readonly {
+    id: ChunkId;
+    changes: Int16Array;
+    decks: readonly { road: number; from: number; to: number }[];
+  }[],
+): Uint8Array {
+  const bytes: number[] = [];
+  const signed = (value: number) => {
+    let rest = value < 0 ? -value * 2 - 1 : value * 2;
+    while (rest > 127) {
+      bytes.push((rest % 128) | 128);
+      rest = Math.floor(rest / 128);
+    }
+    bytes.push(rest);
+  };
+  const bodies = tiles.map(({ changes, decks }) => {
+    const start = bytes.length;
+    const size = Math.sqrt(changes.length);
+    signed(size);
+    changes.forEach((change, index) => signed(change - paeth(changes, index, size)));
+    signed(decks.length);
+    for (const { road, from, to } of decks) {
+      signed(road);
+      signed(Math.round(from * 100));
+      signed(Math.round((to - from) * 100));
+    }
+    return bytes.slice(start);
+  });
+  const header = 8 + tiles.length * 8;
+  const out = new Uint8Array(header + bodies.reduce((sum, body) => sum + body.length, 0));
+  const view = new DataView(out.buffer);
+  view.setUint32(0, 0x3257524c, true);
+  view.setUint32(4, tiles.length, true);
+  let at = header;
+  tiles.forEach(({ id }, index) => {
+    const [x, z] = id.split(",").map(Number) as [number, number];
+    view.setInt16(8 + index * 8, x, true);
+    view.setInt16(10 + index * 8, z, true);
+    view.setUint32(12 + index * 8, at, true);
+    out.set(bodies[index]!, at);
+    at += bodies[index]!.length;
+  });
+  return out;
+}
+
+describe("roadworks encoding", () => {
+  it("round-trips graded heights and deck profiles", async () => {
+    const size = 5;
+    const changes = new Int16Array(size * size);
+    for (let index = 0; index < changes.length; index += 1) {
+      changes[index] = index % 3 === 0 ? (index % 7) * 12 - 30 : 0;
+    }
+    const encoded = encodeRoadworks([
+      {
+        id: "0,0" as ChunkId,
+        changes,
+        decks: [{ road: 2, from: 1.25, to: 2.5 }],
+      },
+    ]);
+    const parsed = await parseRoadworks(encoded);
+    const tile = parsed.tile("0,0" as ChunkId);
+    expect(tile?.changes).toEqual(changes);
+    expect(tile?.decks).toEqual([{ road: 2, from: 1.25, to: 2.5 }]);
+    expect(parsed.tile("1,0" as ChunkId)).toBeUndefined();
+  });
+
+  it("round-trips several tiles with large and negative changes", async () => {
+    const tiles = [
+      {
+        id: "-3,7" as ChunkId,
+        changes: Int16Array.from({ length: 51 * 51 }, (_, index) =>
+          index % 5 === 0 ? ((index * 37) % 400) - 200 : 0,
+        ),
+        decks: [{ road: 0, from: -2.5, to: 3.75 }],
+      },
+      {
+        id: "12,-4" as ChunkId,
+        changes: Int16Array.from({ length: 51 * 51 }, (_, index) =>
+          index % 11 === 0 ? 1200 : index % 17 === 0 ? -900 : 0,
+        ),
+        decks: [],
+      },
+    ];
+    const parsed = await parseRoadworks(encodeRoadworks(tiles));
+    for (const tile of tiles) {
+      const decoded = parsed.tile(tile.id);
+      expect(decoded?.changes).toEqual(tile.changes);
+      expect(decoded?.decks).toEqual(tile.decks);
+    }
+  });
+
+  it("reuses decoded lattices when a resident tile changes LOD", async () => {
+    const changes = Int16Array.from({ length: 51 * 51 }, (_, index) => (index % 3) * 10);
+    const parsed = await parseRoadworks(
+      encodeRoadworks([{ id: "2,2" as ChunkId, changes, decks: [{ road: 1, from: 0, to: 1 }] }]),
+    );
+    const first = parsed.tile("2,2" as ChunkId);
+    expect(parsed.tile("2,2" as ChunkId)).toBe(first);
+  });
+
+  it("still reads the previous Paeth file format", async () => {
+    const changes = Int16Array.from({ length: 25 }, (_, index) => (index % 4) * 15 - 20);
+    const bytes = legacyPaethFile([
+      { id: "4,-2" as ChunkId, changes, decks: [{ road: 1, from: 0.5, to: 1.75 }] },
+    ]);
+    const parsed = await parseRoadworks(bytes);
+    expect(parsed.tile("4,-2" as ChunkId)?.changes).toEqual(changes);
+    expect(parsed.tile("4,-2" as ChunkId)?.decks).toEqual([{ road: 1, from: 0.5, to: 1.75 }]);
+  });
+});

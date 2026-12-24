@@ -94,6 +94,26 @@ describe("ChunkStreamer", () => {
     expect(streamer.loaded.get("3,3")!.lod).toBe(1);
   });
 
+  it("pumps work queued after an empty drain started", async () => {
+    const probe = instrumented();
+    const streamer = streamerWith(probe.loader);
+    const away = streamer.update({ x: 5000, z: 5000 });
+    const nearby = streamer.update({ x: 625, z: 625 });
+    await Promise.all([away, nearby]);
+    expect(streamer.loaded.size).toBe(9);
+  });
+
+  it("reorders the pending queue when the focus moves closer to other tiles", async () => {
+    const probe = instrumented(5);
+    const streamer = streamerWith(probe.loader, { concurrency: 1 });
+    const first = streamer.update({ x: 625, z: 625 });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const second = streamer.update({ x: 375, z: 625 });
+    await Promise.all([first, second]);
+    expect(streamer.loaded.size).toBe(9);
+    expect(probe.stats().peakInFlight).toBe(1);
+  });
+
   it("evicts everything once the focus leaves the unload radius", async () => {
     const probe = instrumented();
     const streamer = streamerWith(probe.loader);
@@ -320,6 +340,20 @@ describe("fetch loader", () => {
     const missing = JSON.parse(build.manifestText);
     missing.chunks[0].lods[0] = null;
     expect(() => parseChunkManifest(missing)).toThrow();
+  });
+
+  it("rejects manifest and chunk bounds that are not finite ordered rectangles", () => {
+    const inverted = JSON.parse(build.manifestText);
+    inverted.bounds = { minX: 10, minZ: 0, maxX: 10, maxZ: 10 };
+    expect(() => parseChunkManifest(inverted)).toThrow(/bounds/);
+
+    const nonFinite = JSON.parse(build.manifestText);
+    nonFinite.bounds.maxX = null;
+    expect(() => parseChunkManifest(nonFinite)).toThrow(/bounds/);
+
+    const chunk = JSON.parse(build.manifestText);
+    chunk.chunks[0].bounds = { minX: 0, minZ: 0, maxX: 250 };
+    expect(() => parseChunkManifest(chunk)).toThrow(/bounds/);
   });
 });
 

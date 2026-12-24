@@ -1,9 +1,27 @@
 import {
   CONTRACT_VERSION,
   type AssetRef,
+  type BoundsXZ,
   type ChunkManifest,
   type WorldLod,
 } from "../../contracts";
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function isBounds(value: unknown): value is BoundsXZ {
+  if (!value || typeof value !== "object") return false;
+  const bounds = value as Partial<BoundsXZ>;
+  return (
+    isFiniteNumber(bounds.minX) &&
+    isFiniteNumber(bounds.maxX) &&
+    isFiniteNumber(bounds.minZ) &&
+    isFiniteNumber(bounds.maxZ) &&
+    bounds.minX < bounds.maxX &&
+    bounds.minZ < bounds.maxZ
+  );
+}
 
 function isAssetRef(value: unknown): value is AssetRef {
   if (!value || typeof value !== "object") return false;
@@ -28,6 +46,7 @@ export function parseChunkManifest(value: unknown): ChunkManifest {
   if (!candidate.bounds || typeof candidate.bounds !== "object") {
     throw new Error("Chunk manifest bounds are missing");
   }
+  if (!isBounds(candidate.bounds)) throw new Error("Chunk manifest bounds are invalid");
   if (!Array.isArray(candidate.chunks) || candidate.chunks.length === 0) {
     throw new Error("Chunk manifest has no chunks");
   }
@@ -39,6 +58,7 @@ export function parseChunkManifest(value: unknown): ChunkManifest {
     if (!entry || typeof entry.id !== "string" || !/^-?\d+,-?\d+$/.test(entry.id)) {
       throw new Error("Chunk manifest has an invalid chunk id");
     }
+    if (!isBounds(entry.bounds)) throw new Error(`Chunk ${entry.id} has invalid bounds`);
     if (!Array.isArray(entry.lods) || entry.lods.length !== 3) {
       throw new Error(`Chunk ${entry.id} must publish three LOD slots`);
     }

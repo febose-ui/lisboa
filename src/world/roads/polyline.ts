@@ -54,8 +54,10 @@ function tangentsAt(points: readonly Vec3[]): { x: number; z: number }[] {
       const neighbour = index === 0 ? next : previous;
       dx = neighbour.x - current.x;
       dz = neighbour.z - current.z;
-      const fallbackLength = Math.hypot(dx, dz) || 1;
-      tangents.push({ x: dx / fallbackLength, z: dz / fallbackLength });
+      const fallbackLength = Math.hypot(dx, dz);
+      tangents.push(
+        fallbackLength > 1e-9 ? { x: dx / fallbackLength, z: dz / fallbackLength } : { x: 0, z: 1 },
+      );
       continue;
     }
     tangents.push({ x: dx / length, z: dz / length });

@@ -61,6 +61,7 @@ import { createStreetLife } from "./lisbon-streets";
 import { createLisbonStonework } from "./lisbon-stonework";
 import type { createStreetPhysics } from "./lisbon-motion";
 import { createLisbonDetails, prepareLisbonLandmarkChunk, scenicStarts } from "./lisbon-landmarks";
+import { gradeChunk, loadRoadworks } from "./lisbon-roadworks";
 import { setFoliageWind, windStrength } from "../world/props/foliage-material";
 import { slidingFlashGate } from "../world/env/lightning";
 import { MAX_FLASHES_PER_SECOND, reducedFlashing } from "../game/photosensitivity";
@@ -103,6 +104,11 @@ export async function createStreamedScene(
   const roadGraphUrl = new URL(manifest.roadGraphUrl, resolvedManifestUrl).href;
   const streetInventoryReady = real ? loadStreetInventory(resolvedManifestUrl) : undefined;
   const pracaPavingReady = real ? loadPracaPaving(resolvedManifestUrl) : undefined;
+  // `?roadworks=0` keeps the surveyed ground, for comparisons.
+  const roadworksReady =
+    real && new URLSearchParams(location.search).get("roadworks") !== "0"
+      ? loadRoadworks(resolvedManifestUrl)
+      : undefined;
   const roadMetadata = {
     restrictedWays: new Set<string>(),
     gradeCheckedElevatedWays: new Set<string>(),
@@ -133,9 +139,10 @@ export async function createStreamedScene(
       roadMetadata.turns = metadata.turns ?? [];
     }
   }
-  const [streetInventory, pracaPaving] = await Promise.all([
+  const [streetInventory, pracaPaving, roadworks] = await Promise.all([
     streetInventoryReady,
     pracaPavingReady,
+    roadworksReady,
   ]);
   const tileInventory = new WeakMap<WorldChunk, StreetInventoryTile>();
   const workerLoader = real ? createWorkerChunkLoader(resolvedManifestUrl.href) : undefined;
@@ -151,7 +158,7 @@ export async function createStreamedScene(
             streetInventory?.getTile(entry.id, signal),
           ]);
           const chunk = addPracaPaving(
-            prepareLandmarkChunk(prepareLisbonLandmarkChunk(original)),
+            prepareLandmarkChunk(gradeChunk(prepareLisbonLandmarkChunk(original), roadworks)),
             pracaPaving,
           );
           if (inventory) tileInventory.set(chunk, inventory);

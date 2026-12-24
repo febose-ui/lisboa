@@ -227,7 +227,7 @@ function rectForAxis(points: readonly Vec2[], rawAxis: Vec2): AlignedRect | unde
 }
 
 /** Minimum-area enclosing rectangle, with `axis` oriented along the long side. */
-function minimumAreaRectangle(points: readonly Vec2[]): AlignedRect | undefined {
+export function minimumAreaRectangle(points: readonly Vec2[]): AlignedRect | undefined {
   const hull = convexHull(points);
   if (hull.length < 3) return undefined;
   let best: AlignedRect | undefined;
