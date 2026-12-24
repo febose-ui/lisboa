@@ -3,9 +3,18 @@ import type { Vec2, Vec3 } from "../contracts";
 import type { HeatTuning } from "./heat";
 import type { WantedState } from "./wanted";
 
-export const CRIMES = { speeding: 0.09, assault: 0.18, theft: 0.26, collision: 0.34 };
+export const CRIMES = {
+  speeding: 0.09,
+  gunfire: 0.12,
+  assault: 0.18,
+  theft: 0.26,
+  collision: 0.34,
+};
 export type Crime = keyof typeof CRIMES;
 export type SightProbe = (origin: Vec3, direction: Vec3, distance: number) => number | undefined;
+
+/** A gunshot is heard round corners: metres to a passer-by and to a patrol. */
+export const GUNFIRE_HEARD_M = { civilian: 60, police: 130 };
 
 const distanceTo = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
 
@@ -90,14 +99,23 @@ export function createPoliceResponse({ wanted, traffic, probe, civilians, heat }
   }
 
   function report(kind: Crime, at: Vec3, vehicles = traffic.snapshots) {
+    const heard = kind === "gunfire";
     const policeWitness = vehicles.some(
-      ({ type, position }) => type === "police" && canWitness(position, at, 55, probe),
+      ({ type, position }) =>
+        type === "police" &&
+        (heard
+          ? distanceTo(position, at) < GUNFIRE_HEARD_M.police
+          : canWitness(position, at, 55, probe)),
     );
     if (!policeWitness) {
       if (kind === "speeding") return false;
       let witnessed = false;
       for (const civilian of civilians()) {
-        if (canWitness(civilian, at, 28, probe)) {
+        if (
+          heard
+            ? distanceTo(civilian, at) < GUNFIRE_HEARD_M.civilian
+            : canWitness(civilian, at, 28, probe)
+        ) {
           witnessed = true;
           break;
         }

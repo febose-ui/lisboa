@@ -7,6 +7,7 @@ import type {
   WeatherState,
 } from "../contracts";
 import { createMixer, DEFAULT_MIX, type SoundMix } from "./mixer";
+import { playGunshot, type GunshotKind } from "./gunshot";
 import { DispatchReceiver, type DispatchLine } from "./dispatch";
 import { Ambience } from "./ambience";
 import { EngineAudio } from "./engine-audio";
@@ -323,6 +324,19 @@ export class AudioSystem {
     if (!graph) return;
     const { pan, gain } = this.spatialCue(position);
     graph.ambience.bell(graph.context.currentTime + 0.01, pan, gain);
+  }
+
+  /** One synthesised shot on the street bus, panned and dulled by distance. */
+  gunshot(position: Vec3, kind: GunshotKind): void {
+    const graph = this.graph;
+    if (!graph || this.lifecycle.state !== "running") return;
+    const { x, z } = this.listener;
+    playGunshot(graph.context, graph.mixer.street, {
+      kind,
+      pan: this.spatialCue(position).pan,
+      distance: Math.hypot(position.x - x, position.z - z),
+      gain: 0.42,
+    });
   }
 
   private spatialCue(position: Vec3) {

@@ -3,7 +3,6 @@
   "$id": "urn:lisboa:gameplay-save:v1",
   "title": "LISBOA gameplay save",
   "type": "object",
-  "additionalProperties": false,
   "required": [
     "schemaVersion",
     "savedAt",
@@ -70,9 +69,91 @@
       "propertyNames": { "minLength": 1, "maxLength": 64 },
       "additionalProperties": { "type": "number" }
     },
+    "characters": {
+      "type": "object",
+      "required": ["activeId", "characters"],
+      "properties": {
+        "activeId": { "enum": ["rui", "amelia", "ines"] },
+        "characters": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["id", "position", "heading", "vehicleId", "inVehicle"],
+            "properties": {
+              "id": { "enum": ["rui", "amelia", "ines"] },
+              "position": {
+                "type": "object",
+                "required": ["x", "y", "z"],
+                "properties": {
+                  "x": { "type": "number" },
+                  "y": { "type": "number" },
+                  "z": { "type": "number" }
+                }
+              },
+              "heading": { "type": "number" },
+              "vehicleId": { "type": ["string", "null"], "minLength": 1 },
+              "inVehicle": { "type": "boolean" }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": { "inVehicle": { "const": true } },
+                  "required": ["inVehicle"]
+                },
+                "then": { "properties": { "vehicleId": { "type": "string", "minLength": 1 } } }
+              }
+            ]
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "activeId": { "const": "rui" } }, "required": ["activeId"] },
+          "then": {
+            "properties": {
+              "characters": {
+                "contains": {
+                  "type": "object",
+                  "properties": { "id": { "const": "rui" } },
+                  "required": ["id"]
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "activeId": { "const": "amelia" } }, "required": ["activeId"] },
+          "then": {
+            "properties": {
+              "characters": {
+                "contains": {
+                  "type": "object",
+                  "properties": { "id": { "const": "amelia" } },
+                  "required": ["id"]
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "activeId": { "const": "ines" } }, "required": ["activeId"] },
+          "then": {
+            "properties": {
+              "characters": {
+                "contains": {
+                  "type": "object",
+                  "properties": { "id": { "const": "ines" } },
+                  "required": ["id"]
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
     "wanted": {
       "type": "object",
-      "additionalProperties": false,
       "required": ["heat", "secondsSinceCrime", "incidents"],
       "properties": {
         "heat": { "type": "number", "minimum": 0, "maximum": 1 },
