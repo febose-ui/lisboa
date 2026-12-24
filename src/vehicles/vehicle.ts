@@ -469,7 +469,9 @@ export class RapierVehicle implements VehicleHandle {
           ? "right"
           : "left";
     const severity = clamp01((change - 4) / 27);
-    this.dents[side] = clamp01(this.dents[side] + severity * 1.65);
+    // A flat landing hurts the car but does not push in a panel.
+    if (Math.hypot(along, across) > 0.25)
+      this.dents[side] = clamp01(this.dents[side] + severity * 1.65);
     this.damage(severity);
     this.events.emit("vehicle:impact", {
       vehicleId: this.id,

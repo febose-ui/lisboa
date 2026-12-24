@@ -57,7 +57,14 @@ constructor indexes junctions and lights once (`buildSignalPlan`).
   Cars slow to 6 m/s within 14 m of a junction (except on roundabout rings).
 - **Following.** Per lane and direction, the nearest leader gives a bumper gap. The follower
   caps speed at `sqrt(2 * decel * freeGap)` and matches a close leader's speed. There is no
-  lane changing or cross-edge leader tracking yet.
+  lane changing yet.
+- **Route.** Streets arrive in pieces a few metres long, so each car chooses its next streets up to
+  45 m ahead. Signals, the car in front and people or trams in the street are looked up along
+  that route, round corners as well. A patrol under orders decides at every junction instead.
+- **Giving way.** Cars stop for people, trams, funicular cars, parked cars and the player on
+  their route, and pass someone beside the lane at 3.5 m/s at most. After six seconds a car noses
+  past a pedestrian who stays put. It waits for a tram as long as the tram stands: trams dwell
+  25 s at a terminus and creep through AI cars themselves, so nothing can lock up.
 - **Signals.** Lights are grouped per junction and phase-ordered by id. Each phase is 9 s green,
   3 s amber and 1 s all-red (configurable). A junction that lists several lights alternates
   them; a junction with a single light keeps the approach green most of the cycle because the

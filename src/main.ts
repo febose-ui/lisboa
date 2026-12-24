@@ -21,6 +21,7 @@ import { createRadarBlips } from "./game/police-radar";
 import { autopilotCommand } from "./game/autopilot";
 import { installQA } from "./game/qa";
 import { interiorActions, SAFEHOUSE_DECAY } from "./gameplay/interiors";
+import { nearestPatrol } from "./gameplay/police";
 import type { PlayerInput, PlayerState } from "./contracts";
 import { createObstacleBuffer } from "./game/traffic-obstacles";
 import { renderPlayerPose } from "./game/render-motion";
@@ -811,15 +812,10 @@ async function boot() {
     let detaining = 0;
     let arrestNear = Infinity;
     if (police && missions && !play.ride && !play.ridingBica && !outcomes.pending && !indoors) {
-      let nearestPoliceM = Infinity;
-      let policeSpeedMps = 0;
-      for (const unit of traffic?.snapshots ?? []) {
-        if (unit.type !== "police") continue;
-        const distance = Math.hypot(unit.position.x - p.x, unit.position.z - p.z);
-        if (distance >= nearestPoliceM) continue;
-        nearestPoliceM = distance;
-        policeSpeedMps = Math.abs(unit.speedMps);
-      }
+      const { distanceM: nearestPoliceM, speedMps: policeSpeedMps } = nearestPatrol(
+        traffic?.snapshots ?? [],
+        p,
+      );
       const held = arrest.update(frameSeconds, {
         level: police.state.level,
         nearestPoliceM,

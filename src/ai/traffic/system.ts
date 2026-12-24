@@ -40,8 +40,26 @@ const TRAFFIC_HALF_WIDTH_M: Readonly<Record<VehicleType, number>> = {
   police: 0.88,
 };
 
-/** Lane pose `distanceM` along the path, carried straight on past its end. */
-function laneAhead(path: LanePath, distanceM: number) {
+/** A street the car has already decided to turn into. */
+interface NextLane {
+  readonly edge: RoadEdge;
+  readonly direction: TrafficDirection;
+  readonly lane: number;
+  readonly path: LanePath;
+}
+
+/** Lane pose `ahead` metres along the car's route, straight on past its end. */
+function routeAhead(
+  member: { path: LanePath; distanceM: number; route: NextLane[] },
+  ahead: number,
+) {
+  let path = member.path;
+  let distanceM = member.distanceM + ahead;
+  for (const next of member.route) {
+    if (distanceM <= path.lengthM) break;
+    distanceM -= path.lengthM;
+    path = next.path;
+  }
   if (distanceM <= path.lengthM) {
     const sample = sampleLane(path, distanceM);
     return { x: sample.position.x, z: sample.position.z, heading: sample.heading };
@@ -72,7 +90,7 @@ import {
 
 /** Deterministic PRNG (mulberry32). Exported so tests can reproduce a run exactly. */
 export function createSeededRandom(seed: number): () => number {
-  let state = seed >>> 0 || 1;
+  let state = seed >>> 0;
   return () => {
     state = (state + 0x6d2b79f5) >>> 0;
     let t = state;
@@ -99,6 +117,14 @@ interface TrafficMember {
   hornCooldown: number;
   readonly impatient: boolean;
   stuckSeconds: number;
+  /**
+   * Where the car goes after `path`, chosen before it gets there: streets come
+   * in pieces a few metres long, so signals, queues and people are often on the
+   * next one. Empty for a patrol under orders, which decides at every junction.
+   */
+  readonly route: NextLane[];
+  /** Time spent held up by someone on foot who stays in the way. */
+  personSeconds: number;
   policeOrder?: PoliceOrder;
   /** Explicit spawns are not recycled by the density target; they are still bounded by focus. */
   manual: boolean;
@@ -164,6 +190,11 @@ function directionFromNode(
 }
 
 const NODE_ADVANCE_DISTANCE_M = 1.2;
+/** How far ahead a car knows its route, in metres. */
+const ROUTE_REACH_M = 45;
+/** After waiting this long for someone who stays put, a car noses past them. */
+const PATIENCE_SECONDS = 6;
+const CREEP_MPS = 2.4;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -186,6 +217,8 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     edge.oneway === "both" ? options.directionalLanes?.(edge) : undefined;
   let signalPlan: SignalPlan = buildSignalPlan(graph, config.signalTiming);
   const members = new Map<string, TrafficMember>();
+  /** Rebuilt once per update instead of on every read of `state`. */
+  let snapshots: TrafficVehicleSnapshot[] | undefined;
   let idCounter = 0;
   let densityMultiplier = 1;
   let spawnCooldown = 0;
@@ -250,9 +283,12 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
       hornCooldown: 0,
       impatient: idCounter % 4 === 1,
       stuckSeconds: 0,
+      route: [],
+      personSeconds: 0,
       manual,
     };
     members.set(id, member);
+    snapshots = undefined;
     return id;
   }
 
@@ -260,6 +296,7 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     const member = members.get(id);
     if (!member) return false;
     members.delete(id);
+    snapshots = undefined;
     vehicles.despawn(id);
     return true;
   }
@@ -297,27 +334,29 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     return result;
   }
 
-  function policeCanUse(member: TrafficMember, edge: RoadEdge): boolean {
+  function policeCanUse(member: TrafficMember, current: RoadEdge, edge: RoadEdge): boolean {
     return (
       edge.class === "pedestrian" &&
       member.type === "police" &&
-      (member.policeOrder !== undefined || member.edge.class === "pedestrian")
+      (member.policeOrder !== undefined || current.class === "pedestrian")
     );
   }
 
+  /** Picks a way on for `member` from the end of `current` at `nodeId`. */
   function chooseNextEdge(
     member: TrafficMember,
+    current: RoadEdge,
+    nodeId: string,
   ): { edge: RoadEdge; direction: TrafficDirection } | undefined {
-    const nodeId = member.exitNodeId;
     const emergency = member.type === "police" && member.policeOrder !== undefined;
     let candidates = graph
       .outgoing(nodeId)
-      .filter((edge) => isDrivableRoad(edge.class) || policeCanUse(member, edge));
+      .filter((edge) => isDrivableRoad(edge.class) || policeCanUse(member, current, edge));
     if (emergency) {
       const seen = new Set(candidates.map(({ id }) => id));
       for (const edge of graph.edges.values()) {
         if (seen.has(edge.id) || (edge.from !== nodeId && edge.to !== nodeId)) continue;
-        if (!isDrivableRoad(edge.class) && !policeCanUse(member, edge)) continue;
+        if (!isDrivableRoad(edge.class) && !policeCanUse(member, current, edge)) continue;
         candidates.push(edge);
         seen.add(edge.id);
       }
@@ -350,15 +389,15 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
         }
       }
     }
-    const withoutUturn = candidates.filter((edge) => edge.id !== member.edge.id);
+    const withoutUturn = candidates.filter((edge) => edge.id !== current.id);
     if (withoutUturn.length > 0) candidates = withoutUturn;
-    const sameLayer = candidates.filter((edge) => edge.layer === member.edge.layer);
+    const sameLayer = candidates.filter((edge) => edge.layer === current.layer);
     if (sameLayer.length > 0) candidates = sameLayer;
 
     if (isRoundaboutNode(signalPlan, nodeId)) {
       const ring = candidates.filter((edge) => isRingEdge(edge));
       const exits = candidates.filter((edge) => !isRingEdge(edge));
-      if (isRingEdge(member.edge)) {
+      if (isRingEdge(current)) {
         if (exits.length > 0 && random() < 0.5) candidates = exits;
         else if (ring.length > 0) candidates = ring;
       } else if (ring.length > 0) {
@@ -366,7 +405,7 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
       }
     }
 
-    const weighted = weightCandidates(candidates, member.edge, member.type);
+    const weighted = weightCandidates(candidates, current, member.type);
     const pick = weighted[Math.min(weighted.length - 1, Math.floor(random() * weighted.length))];
     if (!pick) return undefined;
     const direction = directionFromNode(pick, nodeId, emergency);
@@ -374,8 +413,41 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     return { edge: pick, direction };
   }
 
+  const exitOf = ({ edge, direction }: Pick<NextLane, "edge" | "direction">) =>
+    direction === "forward" ? edge.to : edge.from;
+
+  function nextLane(member: TrafficMember): NextLane | undefined {
+    const from = member.route.at(-1) ?? member;
+    const next = chooseNextEdge(member, from.edge, exitOf(from));
+    if (!next) return undefined;
+    const mapped = directionalLanes(next.edge);
+    const laneCount = laneCountFor(next.edge, next.direction, mapped);
+    const lane = laneCount > 0 ? Math.floor(random() * laneCount) : 0;
+    const path = createLanePath(next.edge, next.direction, lane, config.laneWidthM, mapped);
+    return { ...next, lane, path };
+  }
+
+  /** Extends the route to `ROUTE_REACH_M` ahead, dropping streets that have streamed out. */
+  function planAhead(member: TrafficMember): void {
+    const { route } = member;
+    if (member.policeOrder) {
+      route.length = 0;
+      return;
+    }
+    const gone = route.findIndex(({ edge }) => graph.edges.get(edge.id) !== edge);
+    if (gone >= 0) route.length = gone;
+    let covered = member.path.lengthM - member.distanceM;
+    for (const { path } of route) covered += path.lengthM;
+    while (covered < ROUTE_REACH_M && route.length < 16) {
+      const next = nextLane(member);
+      if (!next) return;
+      route.push(next);
+      covered += next.path.lengthM;
+    }
+  }
+
   function advanceMember(member: TrafficMember): void {
-    const next = chooseNextEdge(member);
+    const next = member.route.shift() ?? nextLane(member);
     if (!next) {
       removeMember(member.id);
       return;
@@ -383,11 +455,9 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     const leftover = Math.max(0, member.distanceM - member.path.lengthM);
     member.edge = next.edge;
     member.direction = next.direction;
-    const mapped = directionalLanes(next.edge);
-    const laneCount = laneCountFor(next.edge, next.direction, mapped);
-    member.lane = laneCount > 0 ? Math.floor(random() * laneCount) : 0;
-    member.path = createLanePath(next.edge, next.direction, member.lane, config.laneWidthM, mapped);
-    member.exitNodeId = next.direction === "forward" ? next.edge.to : next.edge.from;
+    member.lane = next.lane;
+    member.path = next.path;
+    member.exitNodeId = exitOf(next);
     member.distanceM = clamp(leftover, 0, Math.max(0, member.path.lengthM - 0.01));
   }
 
@@ -403,7 +473,7 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
   function drivableSeed(focus: Vec2): RoadNode | undefined {
     const nearest = graph.nearestNode(focus, config.spawnRadiusM + 120);
     if (!nearest) return undefined;
-    if (graph.outgoing(nearest.id).some((edge) => isDrivableRoad(edge.class))) return nearest;
+    if (incidentTo(nearest.id).length > 0) return nearest;
     if (
       seedCache &&
       seedCache.graphNodes === graph.nodes.size &&
@@ -415,12 +485,30 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     for (const node of graph.nodes.values()) {
       const distance = xzDistance(node.position, focus);
       if (distance >= bestDistance) continue;
-      if (!graph.outgoing(node.id).some((edge) => isDrivableRoad(edge.class))) continue;
+      if (!incidentTo(node.id).length) continue;
       best = node;
       bestDistance = distance;
     }
     seedCache = { x: focus.x, z: focus.z, graphNodes: graph.nodes.size, node: best };
     return best;
+  }
+
+  let incidentEdges: { of: RoadGraph["edges"]; byNode: Map<string, RoadEdge[]> } | undefined;
+  /** Drivable streets touching a node, including one-way streets that only enter it. */
+  function incidentTo(nodeId: string): readonly RoadEdge[] {
+    if (incidentEdges?.of !== graph.edges) {
+      const byNode = new Map<string, RoadEdge[]>();
+      for (const edge of graph.edges.values()) {
+        if (!isDrivableRoad(edge.class)) continue;
+        for (const id of edge.from === edge.to ? [edge.from] : [edge.from, edge.to]) {
+          const list = byNode.get(id);
+          if (list) list.push(edge);
+          else byNode.set(id, [edge]);
+        }
+      }
+      incidentEdges = { of: graph.edges, byNode };
+    }
+    return incidentEdges.byNode.get(nodeId) ?? [];
   }
 
   function collectSpawnCandidates(focus: Vec2, includePassingRoads = false): SpawnCandidate[] {
@@ -433,8 +521,7 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     for (let head = 0; head < queue.length && visited.size < nodeLimit; head += 1) {
       const node = queue[head];
       if (!node) continue;
-      for (const edge of graph.outgoing(node.id)) {
-        if (!isDrivableRoad(edge.class)) continue;
+      for (const edge of incidentTo(node.id)) {
         edgeIds.set(edge.id, edge);
         const otherId = edge.from === node.id ? edge.to : edge.from;
         if (visited.has(otherId)) continue;
@@ -450,10 +537,11 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
 
     const candidates: SpawnCandidate[] = [];
     for (const edge of [...edgeIds.values()].sort(byId)) {
-      const distance = edgeDistanceToPoint(edge, focus);
+      if (edgeDistanceToPoint(edge, focus) > config.spawnRadiusM) continue;
+      // A long street may pass the player and still have room at its far end.
       if (
-        (!includePassingRoads && distance < config.spawnClearanceM) ||
-        distance > config.spawnRadiusM
+        !includePassingRoads &&
+        edge.points.every((point) => xzDistance(point, focus) < config.spawnClearanceM)
       )
         continue;
       const mapped = directionalLanes(edge);
@@ -608,6 +696,7 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
   function controlMember(
     member: TrafficMember,
     laneMembers: readonly TrafficMember[],
+    byLane: ReadonlyMap<string, readonly TrafficMember[]>,
     elapsedSeconds: number,
     weatherFactor: number,
     deltaSeconds: number,
@@ -618,6 +707,7 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     const order = member.policeOrder;
     if (state.driverId !== null) return;
 
+    planAhead(member);
     const remaining = Math.max(0, member.path.lengthM - member.distanceM);
     const speed = Math.max(0, state.speedMps);
     const contraflow = !allowedDirections(member.edge).includes(member.direction);
@@ -635,7 +725,7 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
         at: (ahead) =>
           ahead <= 0
             ? { x: state.position.x, z: state.position.z, heading: state.heading }
-            : laneAhead(member.path, member.distanceM + ahead),
+            : routeAhead(member, ahead),
       },
     );
     let desired = hazard.closeBehind ? cruise * 1.14 : cruise;
@@ -658,12 +748,22 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
       desired = Math.min(desired, 6);
     }
 
-    const leader = leaderFor(member, laneMembers);
+    // The car in front, on this piece of street or further along the route.
+    let leader = leaderFor(member, laneMembers);
+    let leaderAhead = leader ? leader.distanceM - member.distanceM : 0;
+    let start = remaining;
+    for (const next of leader ? [] : member.route) {
+      if (start > ROUTE_REACH_M) break;
+      for (const other of byLane.get(laneKey(next.edge.id, next.direction, next.lane)) ?? [])
+        if (other !== member && (!leader || start + other.distanceM < leaderAhead)) {
+          leader = other;
+          leaderAhead = start + other.distanceM;
+        }
+      if (leader) break;
+      start += next.path.lengthM;
+    }
     if (leader) {
-      const gap =
-        leader.distanceM -
-        member.distanceM -
-        0.5 * (vehicleProfile(leader.type).lengthM + profile.lengthM);
+      const gap = leaderAhead - 0.5 * (vehicleProfile(leader.type).lengthM + profile.lengthM);
       if (gap < 50) {
         limit(
           followingSpeedMps(Math.max(0, gap - config.minGapM), config.followDecelMps2),
@@ -673,11 +773,20 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
       }
     }
 
-    const aspect = approachAspect(signalPlan, member.exitNodeId, member.edge.id, elapsedSeconds);
-    if (!order?.contact && aspect !== "green" && remaining < config.signalLookaheadM) {
-      if (aspect === "red" || remaining > 6) {
-        limit(stopSpeedMps(Math.max(0, remaining - 1.5), config.followDecelMps2), "signal");
+    // The first signal on the route that is not green.
+    let toSignal = remaining;
+    let approach: Pick<NextLane, "edge" | "direction"> = member;
+    for (let index = 0; !order?.contact && toSignal < config.signalLookaheadM; index += 1) {
+      const aspect = approachAspect(signalPlan, exitOf(approach), approach.edge.id, elapsedSeconds);
+      if (aspect !== "green") {
+        if (aspect === "red" || toSignal > 6)
+          limit(stopSpeedMps(Math.max(0, toSignal - 1.5), config.followDecelMps2), "signal");
+        break;
       }
+      const next = member.route[index];
+      if (!next) break;
+      toSignal += next.path.lengthM;
+      approach = next;
     }
 
     if (isRoundaboutNode(signalPlan, member.exitNodeId)) {
@@ -689,7 +798,20 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     }
 
     const beingBlocked = hazard.pace < desired && hazard.brakeFor !== undefined;
-    limit(hazard.pace, "hazard");
+    // Someone who stays put gets nudged: a car nosing forward makes people step
+    // aside. The player, trams and parked cars are always waited for.
+    const waitsForPerson =
+      hazard.pace < 0.6 && speed < 0.6 && hazard.brakeFor?.kind === "pedestrian";
+    if (waitsForPerson || (hazard.person && member.personSeconds > PATIENCE_SECONDS))
+      member.personSeconds += deltaSeconds;
+    else if (!hazard.person) member.personSeconds = 0;
+    limit(
+      member.personSeconds > PATIENCE_SECONDS && hazard.brakeFor?.kind === "pedestrian"
+        ? Math.max(hazard.pace, CREEP_MPS)
+        : hazard.pace,
+      "hazard",
+    );
+    limit(hazard.caution, "hazard");
     if (
       order?.mode === "intercept" &&
       order.contact &&
@@ -872,6 +994,7 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
       }
     }
 
+    snapshots = undefined;
     const byLane = new Map<string, TrafficMember[]>();
     for (const member of members.values()) {
       const key = laneKey(member.edge.id, member.direction, member.lane);
@@ -884,15 +1007,16 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
       const member = members.get(id);
       if (!member) continue;
       const laneMembers = byLane.get(laneKey(member.edge.id, member.direction, member.lane)) ?? [];
-      controlMember(member, laneMembers, elapsedSeconds, weatherFactor, delta, obstacles);
+      controlMember(member, laneMembers, byLane, elapsedSeconds, weatherFactor, delta, obstacles);
     }
+    snapshots = undefined;
 
     return report(spawned, despawned);
   }
 
   return {
     get state(): TrafficState {
-      const snapshots = [...members.values()].sort(byId).map(snapshot);
+      snapshots ??= [...members.values()].sort(byId).map(snapshot);
       return {
         vehicles: snapshots,
         activeCount: snapshots.length,
@@ -906,12 +1030,14 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     setPoliceOrder(id, order) {
       const member = members.get(id);
       if (member?.type === "police") member.policeOrder = order;
+      snapshots = undefined;
     },
     releasePolice(id) {
       const member = members.get(id);
       if (!member || member.type !== "police") return;
       member.policeOrder = undefined;
       member.manual = false;
+      snapshots = undefined;
     },
     hasPoliceOrder: (id) => members.get(id)?.policeOrder !== undefined,
     refreshSignals() {
@@ -941,6 +1067,7 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
       return removeMember(id);
     },
     release(id: string): boolean {
+      snapshots = undefined;
       return !disposed && members.delete(id);
     },
     setDensityMultiplier(multiplier: number): void {

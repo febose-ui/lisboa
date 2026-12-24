@@ -3,6 +3,7 @@ import type { Vec2, Vec3 } from "../contracts";
 import { vehicleHitSpeed } from "../game/vehicle-hit";
 import type { VehicleHandle } from "../vehicles";
 import { createPedestrianBatch } from "../ai/peds";
+import { REACH_HEIGHT_M } from "../gameplay/police";
 import {
   createOfficerSquad,
   type Officer,
@@ -45,6 +46,7 @@ export function createLisbonOfficers(scene: Scene, options: SquadOptions = {}) {
     for (const officer of squad.officers) {
       const { state } = officer;
       if (state.activity === "stumble") continue;
+      if (Math.abs(state.position.y - suspect.y) > REACH_HEIGHT_M) continue;
       const distance = Math.hypot(state.position.x - suspect.x, state.position.z - suspect.z);
       if (distance >= distanceM) continue;
       distanceM = distance;

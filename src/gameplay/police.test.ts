@@ -8,7 +8,7 @@ import {
   createGridGraphData,
 } from "../ai/traffic/fixtures";
 import type { TrafficVehicleSnapshot } from "../ai/traffic";
-import { canWitness, createPoliceResponse } from "./police";
+import { canWitness, createPoliceResponse, nearestPatrol } from "./police";
 import { createWantedSystem } from "./wanted";
 
 const subject = { position: { x: 0, y: 1, z: 0 }, driving: true, speedMps: 0, heading: 0 };
@@ -160,5 +160,22 @@ describe("police response", () => {
     expect(traffic.state.vehicles[0]).toMatchObject({ id, speedMps: 0, policeMode: "blockade" });
     traffic.releasePolice(id!);
     expect(traffic.state.vehicles[0]?.policeMode).toBeUndefined();
+  });
+});
+
+describe("patrol within reach", () => {
+  it("skips the car under the viaduct for the one on the suspect's own street", () => {
+    const at = (type: "police" | "taxi", x: number, y: number, speedMps: number) => ({
+      type,
+      position: { x, y, z: 0 },
+      speedMps,
+    });
+    const suspect = { x: 0, y: 14, z: 0 };
+    const below = at("police", 1, 0, 0);
+    expect(nearestPatrol([below, at("taxi", 2, 14, 0)], suspect).distanceM).toBe(Infinity);
+    expect(nearestPatrol([below, at("police", 9, 13, -4)], suspect)).toEqual({
+      distanceM: 9,
+      speedMps: 4,
+    });
   });
 });

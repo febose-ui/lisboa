@@ -52,6 +52,19 @@ describe("vehicle quaternion helpers", () => {
     }
   });
 
+  it("recovers the yaw while the car points straight up or down", () => {
+    const half = Math.SQRT1_2;
+    for (const angle of [-2.4, -0.3, 0, 0.73, 2.2])
+      for (const pitch of [half, -half]) {
+        const { y, w } = quaternionFromYaw(angle);
+        // Yaw times a quarter turn about X.
+        const rotation = { x: w * pitch, y: y * half, z: -y * pitch, w: w * half };
+        const forward = forwardFromRotation(rotation);
+        expect(Math.hypot(forward.x, forward.z)).toBeLessThan(1e-6);
+        expect(headingFromRotation(rotation)).toBeCloseTo(angle, 9);
+      }
+  });
+
   it("keeps up and right orthogonal to forward", () => {
     const rotation = quaternionFromYaw(0.73);
     const forward = forwardFromRotation(rotation);

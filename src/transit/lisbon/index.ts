@@ -124,7 +124,9 @@ const FUNICULAR = { halfLength: 4.4, halfWidth: 1.1, halfHeight: 1.5 };
 
 /**
  * Ferry crossings: dock positions sit off the mapped terminal buildings in
- * open water; `land` is where foot passengers step ashore.
+ * open water; `land` is where foot passengers step ashore. Barreiro and
+ * Trafaria lie outside the streamed world, so those ferries follow the real
+ * bearing and turn back in open water.
  */
 const FERRY_ROUTES = [
   {
@@ -147,9 +149,9 @@ const FERRY_ROUTES = [
     label: "Ferry Terreiro do Paço – Barreiro",
     points: [
       { x: 300, z: 140 },
-      { x: 520, z: 520 },
-      { x: 1000, z: 1100 },
-      { x: 1430, z: 1700 },
+      { x: 650, z: 590 },
+      { x: 1000, z: 1030 },
+      { x: 1340, z: 1473 },
     ],
     stations: [
       { id: "terreiro-do-paco", name: "Terreiro do Paço", land: { x: 325, z: 70 } },
@@ -162,9 +164,8 @@ const FERRY_ROUTES = [
     label: "Ferry Belém – Trafaria",
     points: [
       { x: -5395, z: 1460 },
-      { x: -5380, z: 2000 },
-      { x: -5330, z: 2600 },
-      { x: -5300, z: 3060 },
+      { x: -6072, z: 1978 },
+      { x: -6749, z: 2495 },
     ],
     stations: [
       { id: "belem", name: "Belém", land: { x: -5404, z: 1408 } },

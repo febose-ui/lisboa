@@ -1,4 +1,5 @@
 import type { PedestrianActivity, Vec2, Vec3 } from "../contracts";
+import { REACH_HEIGHT_M } from "./police";
 
 /**
  * Officers who leave a stopped patrol car and run the suspect down on foot.
@@ -52,6 +53,8 @@ export interface OfficerHit {
 export const OFFICER_RUN_MPS = 4.6;
 /** Officers leave a car that has stopped within this distance of the suspect. */
 export const DEPLOY_RANGE_M = 48;
+/** Steeper streets than this over the deployment range do not exist in Lisbon. */
+const DEPLOY_HEIGHT_M = 9;
 const GIVE_UP_M = 85;
 const STEER_INTERVAL_S = 0.25;
 const STEER_TURNS = [1.15, 1.45, 1.75, 2.05, 2.35];
@@ -258,6 +261,8 @@ export function createOfficerSquad(options: SquadOptions = {}) {
         if (deployed.has(unit.id) || officers.size >= maxOfficers) continue;
         const distance = Math.hypot(unit.position.x - suspect.x, unit.position.z - suspect.z);
         if (Math.abs(unit.speedMps) > 1 || distance > DEPLOY_RANGE_M) continue;
+        // Nobody gets out under a viaduct to chase someone standing on it.
+        if (Math.abs(unit.position.y - suspect.y) > DEPLOY_HEIGHT_M) continue;
         let created = false;
         for (const side of [-1, 1]) {
           if (officers.size >= maxOfficers) break;
@@ -322,7 +327,8 @@ export function createOfficerSquad(options: SquadOptions = {}) {
           continue;
         }
 
-        if (state.activity !== "stumble") closest = Math.min(closest, distance);
+        if (Math.abs(suspect.y - state.position.y) <= REACH_HEIGHT_M)
+          closest = Math.min(closest, distance);
         officer.steer -= delta;
         officer.routeAge += delta;
         if (officer.steer <= 0) {

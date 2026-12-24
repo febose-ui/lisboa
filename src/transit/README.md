@@ -90,8 +90,8 @@ generated from cached OpenStreetMap data by `tools/osm/build-lisbon-lines.mjs`:
 - Elevador da Glória: way/1378927509, two cars on the Restauradores ↔ São Pedro
   de Alcântara shuttle.
 - Elevador do Lavra: way/1378960265 from the mapped halt at Largo da Anunciada
-  up to Rua Câmara Pestana (52E), 176.4 m, two cars sharing the Glória car
-  sculpt (`src/assets/models/lavra.glb`, rebuilt by `tools/blender/funicular.py`).
+  up to Rua Câmara Pestana (52E), 176.4 m, two cars with their own
+  sculpt (`src/assets/models/lavra.glb`, rebuilt by `tools/blender/glb/build.py`).
 - Tagus ferries: Cais do Sodré ↔ Cacilhas, Terreiro do Paço ↔ Barreiro (the
   crossing ends in open water inside the world) and Belém ↔ Trafaria (likewise).
 
@@ -148,3 +148,10 @@ npm run lint
   physical cab. The lead wires it to the W09 vehicle/physics layer.
 - Boarding is immediate per actor id; queueing, fares and door animation are
   gameplay/UI concerns.
+  `sculpted.ts` fetches a Blender model the first time one of its vehicles comes
+  near and shares one bake between all its cars. The procedural models stay as the
+  stand-in until then, and as the fallback when a file cannot be loaded.
+
+Heights come from `createStreetGround` (`src/game/street-ground.ts`), not from
+the bare terrain: graded streets can stand 2 m above it. After changing the route,
+run `tools/osm/build-lisbon-lines.mjs` and then `tools/osm/build-tram-blocks.mjs`.

@@ -34,6 +34,26 @@ export function canWitness(origin: Vec3, subject: Vec3, radius: number, probe: S
   );
 }
 
+/** Police further above or below than this are on another street, such as under a viaduct. */
+export const REACH_HEIGHT_M = 3;
+
+/** The patrol car closest to `point` on the same level, and how fast it moves. */
+export function nearestPatrol(
+  vehicles: readonly Pick<TrafficVehicleSnapshot, "type" | "position" | "speedMps">[],
+  point: Vec3,
+) {
+  let distanceM = Infinity;
+  let speedMps = 0;
+  for (const { type, position, speedMps: speed } of vehicles) {
+    if (type !== "police" || Math.abs(position.y - point.y) > REACH_HEIGHT_M) continue;
+    const distance = distanceTo(position, point);
+    if (distance >= distanceM) continue;
+    distanceM = distance;
+    speedMps = Math.abs(speed);
+  }
+  return { distanceM, speedMps };
+}
+
 interface PoliceTraffic {
   readonly snapshots: readonly TrafficVehicleSnapshot[];
   dispatchPolice(focus: Vec2, blockadeAt?: Vec2): string | undefined;

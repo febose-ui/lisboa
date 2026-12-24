@@ -509,6 +509,18 @@ describe("hatchback drive fixture", () => {
     expect(drive.vehicle.state.speedMps).toBeGreaterThan(6);
   });
 
+  it("takes damage from a flat landing without denting a panel", () => {
+    const events = createTestBus();
+    const drive = rig({ events });
+    const hits: number[] = [];
+    events.on("vehicle:impact", ({ severity }) => hits.push(severity));
+    drive.vehicle.reset({ x: 0, y: 9, z: 0 }, 0);
+    stepRig(drive, 200);
+    expect(hits.length).toBeGreaterThan(0);
+    expect(drive.vehicle.state.integrity).toBeLessThan(1);
+    expect(drive.vehicle.dents).toEqual({ front: 0, rear: 0, left: 0, right: 0 });
+  });
+
   it("balances the two-wheel scooter through a turn", () => {
     const drive = rig({
       spawn: { id: "scooter", type: "motorbike", position: { x: 0, y: 0, z: 0 }, heading: 0 },
