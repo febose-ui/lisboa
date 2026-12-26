@@ -25,7 +25,9 @@ export function buildMapPanel() {
   resetViewButton.dataset.i18n = "resetView";
   const closeMapButton = uiButton("", "close-map", "lisboa-btn lisboa-btn-primary");
   closeMapButton.dataset.i18n = "close";
-  mapActions.append(zoomOut, zoomIn, resetViewButton, closeMapButton);
+  const travel = uiButton("", "travel", "lisboa-btn");
+  travel.hidden = true;
+  mapActions.append(zoomOut, zoomIn, resetViewButton, travel, closeMapButton);
   mapHeader.append(mapHeading, mapActions);
   const mapStage = el("div", "lisboa-map-stage");
   const mapCanvas = el("canvas", "lisboa-map-canvas");
@@ -47,6 +49,7 @@ export function buildMapPanel() {
   mapPanel.append(mapHeader, mapStage, mapFoot);
   mapOverlay.append(mapPanel);
   return {
+    travel,
     mapOverlay,
     mapPanel,
     mapStage,

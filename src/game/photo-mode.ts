@@ -1,8 +1,32 @@
 import { translate } from "../ui/strings";
+import { cycleFocus, keyboardFocus } from "../ui/dialog-focus";
 import { Vector3 } from "three";
 import { gameplayCode } from "../player/controls";
 import type { Vec3 } from "../contracts";
 import type { GameRuntime } from "./runtime";
+
+export const PHOTO_FILTERS = {
+  none: "none",
+  vivid: "saturate(1.45) contrast(1.08)",
+  sepia: "sepia(0.85) contrast(1.05) brightness(1.02)",
+  noir: "grayscale(1) contrast(1.22) brightness(1.02)",
+} as const;
+
+export const PHOTO_PRESETS = { morning: 8, afternoon: 15, sunset: 20.5, night: 23 } as const;
+
+type PhotoFilter = keyof typeof PHOTO_FILTERS;
+
+function filteredPhoto(source: HTMLCanvasElement, filter: PhotoFilter) {
+  if (filter === "none") return source;
+  const canvas = document.createElement("canvas");
+  canvas.width = source.width;
+  canvas.height = source.height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx || !("filter" in ctx)) return;
+  ctx.filter = PHOTO_FILTERS[filter];
+  ctx.drawImage(source, 0, 0);
+  return canvas;
+}
 
 export const PHOTO_CAMERA_LIMITS = {
   minPitch: -1.35,
@@ -108,13 +132,26 @@ export function createPhotoMode(runtime: GameRuntime, options: PhotoModeOptions 
   const { camera, play, game, renderer, terrain, streamer, clock, tr, flash, real } = runtime;
   const root = document.createElement("section");
   root.className = "photo-mode";
+  root.tabIndex = -1;
+  let priorFocus: HTMLElement | null = null;
   root.hidden = true;
   root.innerHTML = `
-    <div class="photo-mode-panel" role="group" aria-label="Photo mode controls">
+    <div class="photo-mode-panel" role="dialog" aria-labelledby="photo-title">
       <header>
-        <h2 data-copy="title"></h2>
+        <h2 id="photo-title" data-copy="title"></h2>
         <button type="button" data-action="exit" aria-label="Exit photo mode">×</button>
       </header>
+      <label><span data-copy="filter"></span><select data-control="filter">
+        ${Object.keys(PHOTO_FILTERS)
+          .map((key) => `<option value="${key}" data-copy="${key}"></option>`)
+          .join("")}
+      </select></label>
+      <label><span data-copy="preset"></span><select data-control="preset">
+        <option value="" data-copy="custom"></option>
+        ${Object.keys(PHOTO_PRESETS)
+          .map((key) => `<option value="${key}" data-copy="${key}"></option>`)
+          .join("")}
+      </select></label>
       <label><span data-copy="time"></span><input data-control="time" type="range" min="0" max="23.75" step="0.25"><output data-output="time"></output></label>
       <label><span data-copy="weather"></span><select data-control="weather">
         <option value="auto" data-copy="weatherAuto"></option>
@@ -142,6 +179,8 @@ export function createPhotoMode(runtime: GameRuntime, options: PhotoModeOptions 
   const panel = root.querySelector<HTMLElement>(".photo-mode-panel")!;
   const status = root.querySelector<HTMLOutputElement>(".photo-mode-status")!;
   const timeInput = root.querySelector<HTMLInputElement>('[data-control="time"]')!;
+  const filterInput = root.querySelector<HTMLSelectElement>('[data-control="filter"]')!;
+  const presetInput = root.querySelector<HTMLSelectElement>('[data-control="preset"]')!;
   const weatherInput = root.querySelector<HTMLSelectElement>('[data-control="weather"]')!;
   const focusInput = root.querySelector<HTMLInputElement>('[data-control="focus"]')!;
   const apertureInput = root.querySelector<HTMLInputElement>('[data-control="aperture"]')!;
@@ -166,10 +205,32 @@ export function createPhotoMode(runtime: GameRuntime, options: PhotoModeOptions 
   let active = false;
   let interfaceVisible = true;
   let priorOverride: typeof play.cameraOverride;
+  let filter: PhotoFilter = "none";
+  let prior: { hour: number; weather?: string; wetness?: number; filter: string } | undefined;
+  let capturing = false;
+
+  function setFilter(value: string) {
+    if (!Object.hasOwn(PHOTO_FILTERS, value) || !active) return;
+    filter = value as PhotoFilter;
+    filterInput.value = filter;
+    renderer.domElement.style.filter =
+      filter === "none" ? (prior?.filter ?? "") : PHOTO_FILTERS[filter];
+  }
 
   function localize() {
     const copy: Record<string, [string, string]> = {
       title: ["Photo mode", "Modo fotografia"],
+      filter: ["Filter", "Filtro"],
+      none: ["Original", "Original"],
+      vivid: ["Vivid", "Vívido"],
+      noir: ["Noir", "Preto e branco"],
+      sepia: ["Sepia", "Sépia"],
+      preset: ["Light", "Luz"],
+      custom: ["Custom", "Manual"],
+      morning: ["Morning", "Manhã"],
+      afternoon: ["Afternoon", "Tarde"],
+      sunset: ["Sunset", "Pôr do sol"],
+      night: ["Night", "Noite"],
       time: ["Time", "Hora"],
       weather: ["Weather", "Tempo"],
       weatherAuto: ["Automatic", "Automático"],
@@ -186,10 +247,15 @@ export function createPhotoMode(runtime: GameRuntime, options: PhotoModeOptions 
       captureScale: ["Capture resolution", "Resolução da captura"],
       capture: ["Capture", "Capturar"],
       hide: ["Hide interface", "Ocultar interface"],
-      help: [
-        "WASD fly · drag to look · E/Q rise/fall · Shift fast · C capture · H hide UI · O or Esc exit",
-        "WASD voar · arrastar para olhar · E/Q subir/descer · Shift rápido · C capturar · H ocultar UI · O ou Esc sair",
-      ],
+      help: document.body.classList.contains("touch")
+        ? [
+            "Fly with the stick. Drag the street to look around. Tap Panel to show or hide these controls.",
+            "Use o manípulo para voar. Arraste a rua para olhar em redor. Toque em Painel para mostrar ou ocultar os comandos.",
+          ]
+        : [
+            "WASD fly · drag to look · E/Q rise/fall · Shift fast · C capture · H hide UI · O or Esc exit",
+            "WASD voar · arrastar para olhar · E/Q subir/descer · Shift rápido · C capturar · H ocultar UI · O ou Esc sair",
+          ],
     };
     for (const element of root.querySelectorAll<HTMLElement>("[data-copy]")) {
       const text = copy[element.dataset.copy ?? ""];
@@ -229,6 +295,8 @@ export function createPhotoMode(runtime: GameRuntime, options: PhotoModeOptions 
 
   function syncControls() {
     timeInput.value = clock.state.timeOfDay.toFixed(2);
+    presetInput.value =
+      Object.entries(PHOTO_PRESETS).find(([, hour]) => hour === clock.state.timeOfDay)?.[0] ?? "";
     timeOutput.value = hourText(clock.state.timeOfDay);
     weatherInput.value = options.weather?.mode ?? "auto";
     focusInput.value = String(Math.round(focusDistance));
@@ -284,7 +352,15 @@ export function createPhotoMode(runtime: GameRuntime, options: PhotoModeOptions 
 
   function enter() {
     if (!real || active) return false;
+    priorFocus = keyboardFocus();
     active = true;
+    prior = {
+      hour: clock.state.timeOfDay,
+      weather: options.weather?.mode,
+      wetness: runtime.world?.environment?.state.wetness,
+      filter: renderer.domElement.style.filter,
+    };
+    setFilter(filter);
     priorOverride = play.cameraOverride;
     if (camera.position.lengthSq() < 0.01) {
       const actor = runtime.player.state;
@@ -314,6 +390,7 @@ export function createPhotoMode(runtime: GameRuntime, options: PhotoModeOptions 
     syncCameraOverride();
     game.dataset.photoMode = "true";
     setInterfaceVisible(true);
+    root.focus({ preventScroll: true });
     flash(tr("Photo mode · O exit", "Modo fotografia · O sair"));
     return true;
   }
@@ -321,6 +398,13 @@ export function createPhotoMode(runtime: GameRuntime, options: PhotoModeOptions 
   function exit() {
     if (!active) return false;
     active = false;
+    if (prior) {
+      renderer.domElement.style.filter = prior.filter;
+      clock.setTimeOfDay(prior.hour);
+      if (prior.weather) options.weather?.setMode(prior.weather);
+      if (prior.wetness !== undefined) runtime.world?.environment?.setWetness(prior.wetness);
+      prior = undefined;
+    }
     options.post?.setExposureLock(false);
     root.querySelector<HTMLInputElement>('[data-control="exposureLock"]')!.checked = false;
     velocity.set(0, 0, 0);
@@ -328,6 +412,8 @@ export function createPhotoMode(runtime: GameRuntime, options: PhotoModeOptions 
     priorOverride = undefined;
     game.dataset.photoMode = "false";
     root.hidden = true;
+    if (priorFocus?.isConnected) priorFocus.focus({ preventScroll: true });
+    priorFocus = null;
     applyDepthOfField();
     return true;
   }
@@ -368,32 +454,41 @@ export function createPhotoMode(runtime: GameRuntime, options: PhotoModeOptions 
   }
 
   function capture() {
-    if (!active) return false;
+    if (!active || capturing) return false;
     syncCameraOverride();
     const restoreCaptureSize = options.prepareCapture?.(captureScale) ?? (() => {});
-    options.captureFrame?.();
-    let restored = false;
-    const restore = () => {
-      if (restored) return;
-      restored = true;
-      restoreCaptureSize();
+    capturing = true;
+    const failure = () => {
+      capturing = false;
+      status.value = tr("Could not save photo", "Não foi possível guardar a fotografia");
     };
-    renderer.domElement.toBlob((blob) => {
-      try {
-        if (!blob) return;
+    try {
+      options.captureFrame?.();
+      const picture = filteredPhoto(renderer.domElement, filter);
+      if (!picture) {
+        failure();
+        return false;
+      }
+      picture.toBlob((blob) => {
+        if (!blob) return failure();
+        capturing = false;
         const url = URL.createObjectURL(blob);
         const link = document.createElement("a");
         const stamp = new Date().toISOString().replace(/[:.]/g, "-");
         link.href = url;
         link.download = `lisboa-photo-${stamp}.png`;
         link.click();
+        game.dispatchEvent(new Event("lisboa:photo"));
         setTimeout(() => URL.revokeObjectURL(url), 5000);
-      } finally {
-        restore();
-      }
-    }, "image/png");
-    status.value = tr("Photo captured", "Fotografia capturada");
-    return true;
+        status.value = tr("Photo captured", "Fotografia capturada");
+      }, "image/png");
+      return true;
+    } catch {
+      failure();
+      return false;
+    } finally {
+      restoreCaptureSize();
+    }
   }
 
   root.addEventListener("input", (event) => {
@@ -411,6 +506,11 @@ export function createPhotoMode(runtime: GameRuntime, options: PhotoModeOptions 
     }
   });
   weatherInput.addEventListener("change", () => setWeather(weatherInput.value));
+  filterInput.addEventListener("change", () => setFilter(filterInput.value));
+  presetInput.addEventListener("change", () => {
+    if (Object.hasOwn(PHOTO_PRESETS, presetInput.value))
+      setHour(PHOTO_PRESETS[presetInput.value as keyof typeof PHOTO_PRESETS]);
+  });
   root.addEventListener("click", (event) => {
     const action = event.target instanceof Element ? event.target.closest("[data-action]") : null;
     switch (action?.getAttribute("data-action")) {
@@ -428,8 +528,19 @@ export function createPhotoMode(runtime: GameRuntime, options: PhotoModeOptions 
   window.addEventListener(
     "keydown",
     (event) => {
-      if (!active || event.repeat) return;
+      if (!active) return;
       const code = gameplayCode(event.code);
+      if (event.code === "Tab") {
+        event.stopImmediatePropagation();
+        if (!interfaceVisible) setInterfaceVisible(true);
+        cycleFocus(root, event);
+        return;
+      }
+      if (["KeyM", "KeyP", "KeyJ", "KeyT"].includes(code)) {
+        event.stopImmediatePropagation();
+        return;
+      }
+      if (event.repeat) return;
       if (code === "Escape" || code === "KeyO") {
         exit();
         event.preventDefault();
@@ -454,6 +565,7 @@ export function createPhotoMode(runtime: GameRuntime, options: PhotoModeOptions 
     view,
     capture,
     setHour,
+    setFilter,
     setWeather,
     setDepthOfField,
     setFov,
@@ -468,6 +580,7 @@ export function createPhotoMode(runtime: GameRuntime, options: PhotoModeOptions 
       return {
         active,
         interfaceVisible,
+        filter,
         position: {
           x: +position.x.toFixed(3),
           y: +position.y.toFixed(3),

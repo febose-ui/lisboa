@@ -578,6 +578,8 @@ body {
 
 .photo-mode-panel {
   box-sizing: border-box;
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
   width: min(22rem, calc(100vw - 2rem));
   padding: 0.9rem 1rem 1rem;
   border-left: 3px solid #efbc82;
@@ -612,7 +614,13 @@ body {
 
 .photo-mode-panel input[type="range"] {
   width: 100%;
+  min-width: 0;
   accent-color: #efbc82;
+}
+
+.photo-mode-panel select {
+  grid-column: 2 / -1;
+  min-width: 0;
 }
 
 .photo-mode-panel select,

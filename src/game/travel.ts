@@ -48,7 +48,7 @@ export function createTravel(runtime: GameRuntime) {
   async function travelToWaypoint() {
     const waypoint = roadMap?.waypoint;
     if (play.travelling || play.ridingBica || play.ride) return;
-    if (runtime.visit?.state.active) {
+    if (runtime.visit?.state.active || runtime.interiors?.inside) {
       flash(tr("Return to the street before travelling", "Volte à rua antes de viajar"));
       return;
     }
@@ -57,6 +57,7 @@ export function createTravel(runtime: GameRuntime) {
       return;
     }
     play.travelling = true;
+    roadMap?.close();
     const veil = coverTravel(runtime);
     let arrived = false;
     flash(tr("Travelling…", "A viajar…"));

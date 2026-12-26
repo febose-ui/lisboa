@@ -32,6 +32,7 @@ import { gpsCardText } from "./hud/gps-card";
 import { buildMapPanel } from "./map/panel-dom";
 import { buildPhoneShell } from "./phone/shell";
 import { buildPauseDialog } from "./pause/dialog";
+import { cycleFocus, keyboardFocus } from "./dialog-focus";
 import { buildSheet } from "./settings/sheet-dom";
 import { MAP_THEMES, MapPainter, type MapTheme } from "./map-painter";
 import {
@@ -117,6 +118,7 @@ export interface MapUiOptions {
   readonly maxSnapDistanceM?: number;
   readonly onPauseChange?: (paused: boolean) => void;
   readonly onRouteChange?: (plan: RoutePlan | null) => void;
+  readonly onTravel?: () => void;
   readonly captureSize?: number;
   readonly publishDiagnostics?: boolean;
   readonly minimapId?: string;
@@ -273,6 +275,7 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
 
   const {
     mapOverlay,
+    travel,
     mapPanel,
     mapStage,
     mapCanvas,
@@ -285,7 +288,7 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
 
   const { phoneOverlay, phone, phoneClock, phoneTabs, phoneBody } = buildPhoneShell();
 
-  const { pauseOverlay, pauseHint } = buildPauseDialog();
+  const { pauseOverlay, pauseHint, pauseDialog } = buildPauseDialog();
 
   const { sheetOverlay, sheetDialog, sheetTitle, sheetBody } = buildSheet();
 
@@ -380,6 +383,8 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
   }
 
   function updateHud(): void {
+    travel.hidden = !options.onTravel || route?.status !== "ok";
+    setText(travel, locale === "pt-PT" ? "Viajar" : "Travel");
     setText(speedValue, formatSpeed(player?.speedMps ?? 0, locale, settings.units));
     setText(speedUnit, settings.units === "imperial" ? t("unitsMph") : t("driving"));
     setText(clockPill, formatClock(clockHours));
@@ -417,13 +422,32 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
     updateMinimapMeta();
   }
 
+  let focusedPanel: HTMLElement | null = null;
+  let priorFocus: HTMLElement | null = null;
   function syncPanels(): void {
+    const next = sheet
+      ? sheetDialog
+      : phoneOpen
+        ? phone
+        : mapOpen
+          ? mapPanel
+          : paused
+            ? pauseDialog
+            : null;
+    if (next && !focusedPanel) priorFocus = keyboardFocus();
     mapOverlay.hidden = !mapOpen;
     phoneOverlay.hidden = !phoneOpen;
     pauseOverlay.hidden = !(paused && !mapOpen && !phoneOpen && sheet === null);
     sheetOverlay.hidden = sheet === null;
     root.dataset.paused = String(paused);
     root.dataset.map = mapOpen ? "open" : "closed";
+    if (focusedPanel === next) return;
+    focusedPanel = next;
+    if (next) next.focus({ preventScroll: true });
+    else {
+      if (priorFocus?.isConnected) priorFocus.focus({ preventScroll: true });
+      priorFocus = null;
+    }
   }
 
   // ----------------------------------------------------------- geography ---
@@ -557,8 +581,8 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
       sheet = null;
       renderSheet();
       requestAnimationFrame(() => {
+        if (!mapOpen) return;
         if (!zoom.ready) resetView();
-        mapPanel.focus({ preventScroll: true });
         scheduleDraw();
       });
     }
@@ -575,7 +599,6 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
       sheet = null;
       renderSheet();
       renderPhone();
-      phone.focus({ preventScroll: true });
     }
     syncPanels();
     scheduleDraw();
@@ -586,7 +609,6 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
     if (next) {
       phoneOpen = false;
       renderSheet();
-      requestAnimationFrame(() => sheetDialog.focus({ preventScroll: true }));
     } else {
       renderSheet();
     }
@@ -682,6 +704,9 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
         scheduleDraw();
         return;
       }
+      case "travel":
+        if (mapOpen && route?.status === "ok") options.onTravel?.();
+        break;
       case "close-map":
         setMapOpen(false);
         break;
@@ -718,6 +743,9 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
         if (isPhoneTab(tab)) {
           phoneTab = tab;
           renderPhone();
+          phoneTabs
+            .querySelector<HTMLElement>('[aria-selected="true"]')
+            ?.focus({ preventScroll: true });
         }
         break;
       }
@@ -811,6 +839,7 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
   );
 
   const onKeyDown = (event: KeyboardEvent): void => {
+    if (event.code === "Tab" && focusedPanel) return cycleFocus(focusedPanel, event);
     const code = gameplayCode(event.code);
     const target = event.target;
     if (
@@ -834,6 +863,7 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
     }
     if (code === "Escape") {
       event.preventDefault();
+      if (event.repeat) return;
       if (sheet) setSheetOpen(null);
       else if (phoneOpen) setPhoneOpen(false);
       else if (mapOpen) setMapOpen(false);

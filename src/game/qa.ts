@@ -108,6 +108,7 @@ export function installQA(
       view: (eye: [number, number, number], look: [number, number, number]) =>
         photoMode?.view(eye, look),
       setHour: (hour: number) => photoMode?.setHour(hour),
+      setFilter: (filter: string) => photoMode?.setFilter(filter),
       setWeather: (mode: string) => photoMode?.setWeather(mode),
       setDepthOfField: (settings: { focus?: number; aperture?: number }) =>
         photoMode?.setDepthOfField(settings),

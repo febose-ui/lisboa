@@ -184,7 +184,8 @@ export function createLisbonRoadMap(
 ) {
   let ui: MapUiHandle | undefined;
   let phoneActions: (() => readonly PhoneAction[]) | undefined;
-  let busy = false;
+  let travel: (() => void) | undefined;
+  let pending: { phone: boolean } | undefined;
   let delivery = false;
   let position = start;
   let heading = startHeading;
@@ -195,12 +196,13 @@ export function createLisbonRoadMap(
   button.hidden = false;
 
   const open = async (phone = false) => {
-    if (busy) return;
+    if (pending) return;
     if (ui) {
       ui.openMap(ui.element.dataset.map !== "open");
       return;
     }
-    busy = true;
+    const request = { phone };
+    pending = request;
     button.disabled = true;
     button.textContent = language === "pt-PT" ? "A carregar o mapa…" : "Loading map…";
     try {
@@ -216,7 +218,9 @@ export function createLisbonRoadMap(
             ]),
           }
         : metadata;
-      const graph = withMotorRouting(await loadGraph(graphUrl, almada), routing);
+      const loaded = await loadGraph(graphUrl, almada);
+      if (pending !== request) return;
+      const graph = withMotorRouting(loaded, routing);
       const destination = stops[2];
       const recordA5 = (route: MapUiHandle["route"]) => {
         let a5 = 0;
@@ -262,17 +266,21 @@ export function createLisbonRoadMap(
         turnPolicy: metadata.turns.length ? turnPolicy(metadata.turns) : undefined,
         onPauseChange,
         onRouteChange: recordA5,
+        onTravel: travel,
       });
       recordA5(ui.route);
       if (phone) ui.openPhone(true);
       else ui.openMap(true);
       button.textContent = language === "pt-PT" ? "Mapa" : "Map";
     } catch (error) {
+      if (pending !== request) return;
       console.warn("Could not load Lisbon road map", error);
       button.textContent = language === "pt-PT" ? "Tentar o mapa novamente" : "Retry map";
     } finally {
-      busy = false;
-      button.disabled = false;
+      if (pending === request) {
+        pending = undefined;
+        button.disabled = false;
+      }
     }
   };
   button.addEventListener("click", () => {
@@ -292,6 +300,9 @@ export function createLisbonRoadMap(
 
   return {
     toggle: () => open(),
+    setTravel(action: () => void) {
+      travel = action;
+    },
     setPhoneActions(actions: () => readonly PhoneAction[]) {
       phoneActions = actions;
     },
@@ -300,7 +311,10 @@ export function createLisbonRoadMap(
       ui?.openMap(true);
     },
     get phoneOpen() {
-      return Boolean(ui?.element.querySelector(".lisboa-modal:not([hidden]) .lisboa-phone"));
+      return (
+        pending?.phone ??
+        Boolean(ui?.element.querySelector(".lisboa-modal:not([hidden]) .lisboa-phone"))
+      );
     },
     setLanguage(next: GameLanguage) {
       language = next;
@@ -312,7 +326,7 @@ export function createLisbonRoadMap(
     },
     get keyboardOwned() {
       return (
-        busy ||
+        Boolean(pending) ||
         Boolean(ui?.isPaused()) ||
         Boolean(ui?.element.querySelector("[role=dialog]:not([hidden], [hidden] *)"))
       );
@@ -321,9 +335,14 @@ export function createLisbonRoadMap(
       return Boolean(ui);
     },
     get open() {
-      return ui?.element.dataset.map === "open";
+      return pending ? !pending.phone : ui?.element.dataset.map === "open";
     },
     close() {
+      if (pending) {
+        pending = undefined;
+        button.disabled = false;
+        button.textContent = language === "pt-PT" ? "Mapa" : "Map";
+      }
       ui?.openPhone(false);
       ui?.openMap(false);
     },

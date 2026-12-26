@@ -5,6 +5,7 @@ export function buildPauseDialog() {
   const pauseOverlay = el("div", "lisboa-modal");
   pauseOverlay.hidden = true;
   const pauseDialog = el("section", "lisboa-dialog lisboa-pause");
+  pauseDialog.tabIndex = -1;
   pauseDialog.setAttribute("role", "dialog");
   pauseDialog.setAttribute("aria-modal", "true");
   const pauseKicker = el("p", "lisboa-kicker", "LISBOA");
@@ -26,5 +27,5 @@ export function buildPauseDialog() {
   pauseHint.dataset.i18n = "hint";
   pauseDialog.append(pauseKicker, pauseTitle, pauseSubtitle, pauseMenu, pauseHint);
   pauseOverlay.append(pauseDialog);
-  return { pauseOverlay, pauseHint };
+  return { pauseOverlay, pauseHint, pauseDialog };
 }
