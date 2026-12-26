@@ -33,6 +33,80 @@ async function until(predicate: () => boolean, label: string): Promise<void> {
   throw new Error(`Timed out waiting for ${label}`);
 }
 
+class InterruptibleContext extends FakeContext {
+  readonly listeners = new Set<() => void>();
+  failResume = false;
+
+  override async resume(): Promise<void> {
+    this.resumes += 1;
+    if (this.failResume) throw new Error("interrupted");
+    this.state = "running";
+    this.emit();
+  }
+
+  override async suspend(): Promise<void> {
+    this.suspends += 1;
+    this.state = "suspended";
+    this.emit();
+  }
+
+  addEventListener(_type: "statechange", listener: () => void): void {
+    this.listeners.add(listener);
+  }
+
+  removeEventListener(_type: "statechange", listener: () => void): void {
+    this.listeners.delete(listener);
+  }
+
+  emit(): void {
+    for (const listener of this.listeners) listener();
+  }
+}
+
+class SlowContext extends FakeContext {
+  auto = true;
+  private finishResume: (() => void) | null = null;
+  private finishSuspend: (() => void) | null = null;
+
+  override resume(): Promise<void> {
+    this.resumes += 1;
+    if (this.auto) {
+      this.state = "running";
+      return Promise.resolve();
+    }
+    return new Promise((resolve) => {
+      this.finishResume = () => {
+        this.state = "running";
+        resolve();
+      };
+    });
+  }
+
+  override suspend(): Promise<void> {
+    this.suspends += 1;
+    if (this.auto) {
+      this.state = "suspended";
+      return Promise.resolve();
+    }
+    return new Promise((resolve) => {
+      this.finishSuspend = () => {
+        this.state = "suspended";
+        resolve();
+      };
+    });
+  }
+
+  completeResume(): void {
+    this.finishResume?.();
+    this.finishResume = null;
+  }
+
+  completeSuspend(): void {
+    this.finishSuspend?.();
+    this.finishSuspend = null;
+  }
+}
+
 describe("AudioLifecycle", () => {
   it("creates no context before a gesture and unlocks once", async () => {
     const target = new EventTarget();
@@ -161,5 +235,113 @@ describe("AudioLifecycle", () => {
 
     expect(await lifecycle.unlock()).toBe(false);
     expect(attempts).toBe(2);
+  });
+
+  it("resumes an interrupted context on unlock and recovers on the next gesture", async () => {
+    const target = new EventTarget();
+    const context = new InterruptibleContext();
+    context.state = "interrupted";
+    const lifecycle = new AudioLifecycle({
+      createContext: () => context,
+      gestureTarget: target,
+    });
+    expect(await lifecycle.unlock()).toBe(true);
+    expect(lifecycle.state).toBe("running");
+    expect(context.resumes).toBe(1);
+
+    // iOS interrupts the context (call, Siri): the browser refuses an
+    // automatic resume, so the lifecycle parks in paused and retries on a gesture.
+    context.state = "interrupted";
+    context.failResume = true;
+    context.emit();
+    await until(() => lifecycle.state === "paused", "paused after interruption");
+    expect(lifecycle.context).toBe(context);
+
+    context.failResume = false;
+    target.dispatchEvent(new Event("pointerdown"));
+    await until(() => lifecycle.state === "running", "running after gesture");
+    expect(context.resumes).toBe(3);
+    expect(context.state).toBe("running");
+  });
+
+  it("resume during a pending suspend ends running and pause during a pending resume ends paused", async () => {
+    const context = new SlowContext();
+    const lifecycle = new AudioLifecycle({
+      createContext: () => context,
+      gestureTarget: null,
+      autoUnlock: false,
+    });
+    expect(await lifecycle.unlock()).toBe(true);
+    context.auto = false;
+
+    const pausing = lifecycle.pause();
+    const resuming = lifecycle.resume();
+    context.completeSuspend();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    context.completeResume();
+    await Promise.all([pausing, resuming]);
+    expect(lifecycle.state).toBe("running");
+    expect(context.state).toBe("running");
+
+    const pausingNow = lifecycle.pause();
+    context.completeSuspend();
+    expect(await pausingNow).toBe(true);
+    expect(lifecycle.state).toBe("paused");
+
+    const resumingAgain = lifecycle.resume();
+    const pausingAgain = lifecycle.pause();
+    context.completeResume();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    context.completeSuspend();
+    await Promise.all([resumingAgain, pausingAgain]);
+    expect(lifecycle.state).toBe("paused");
+    expect(context.state).toBe("suspended");
+  });
+
+  it("unlock after pause resumes the same context", async () => {
+    const context = new FakeContext();
+    const lifecycle = new AudioLifecycle({
+      createContext: () => context,
+      gestureTarget: null,
+      autoUnlock: false,
+    });
+    expect(await lifecycle.unlock()).toBe(true);
+    expect(await lifecycle.pause()).toBe(true);
+    expect(lifecycle.state).toBe("paused");
+    expect(await lifecycle.unlock()).toBe(true);
+    expect(lifecycle.state).toBe("running");
+    expect(context.resumes).toBe(2);
+    expect(context.suspends).toBe(1);
+  });
+
+  it("cannot be resurrected by a pending pause or resume after dispose", async () => {
+    for (const pending of ["pause", "resume"] as const) {
+      const context = new SlowContext();
+      const lifecycle = new AudioLifecycle({
+        createContext: () => context,
+        gestureTarget: null,
+        autoUnlock: false,
+      });
+      expect(await lifecycle.unlock()).toBe(true);
+      context.auto = false;
+      if (pending === "resume") {
+        const pausing = lifecycle.pause();
+        context.completeSuspend();
+        expect(await pausing).toBe(true);
+      }
+      const operation = pending === "pause" ? lifecycle.pause() : lifecycle.resume();
+      void operation;
+      await lifecycle.dispose();
+      expect(lifecycle.state, pending).toBe("disposed");
+      if (pending === "pause") context.completeSuspend();
+      else context.completeResume();
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      expect(lifecycle.state, pending).toBe("disposed");
+      expect(lifecycle.context, pending).toBeNull();
+      expect(await lifecycle.unlock(), pending).toBe(false);
+      expect(await lifecycle.resume(), pending).toBe(false);
+      expect(await lifecycle.pause(), pending).toBe(false);
+      expect(lifecycle.state, pending).toBe("disposed");
+    }
   });
 });

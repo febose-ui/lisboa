@@ -31,6 +31,13 @@ export interface RadioProgramOptions {
   readonly startAt?: number;
   readonly seed?: string | number;
   readonly format?: RadioFormat;
+  readonly rotation?: RadioRotation;
+}
+
+/** Where a station had got to, kept while the player listens to another one. */
+export interface RadioRotation {
+  readonly cycleIndex: number;
+  readonly songIndex: number;
 }
 
 interface Song {
@@ -44,7 +51,9 @@ interface RadioFormat {
   readonly name: string;
   readonly frequencyMhz: number;
   readonly tagline: string;
-  readonly arrangement: "synth" | "fado" | "club" | "tide" | "swing";
+  readonly arrangement: "synth" | "fado" | "club" | "tide" | "swing" | "serao" | "festa";
+  /** Output gain that levels the stations against each other (offline renders). */
+  readonly level: number;
   readonly songs: readonly Song[];
   readonly dj: readonly string[];
 }
@@ -112,6 +121,7 @@ export const RADIO_FORMATS = [
     frequencyMhz: 98.6,
     tagline: "A voz do rio",
     arrangement: "synth",
+    level: 0.82,
     songs: SONGS,
     dj: DJ_LINES,
   },
@@ -121,6 +131,7 @@ export const RADIO_FORMATS = [
     frequencyMhz: 91.3,
     tagline: "Guitarras da cidade",
     arrangement: "fado",
+    level: 1.22,
     songs: [
       { title: "Janela na Mouraria", bpm: 76, seedSalt: "janela" },
       { title: "Depois da Chuva", bpm: 82, seedSalt: "chuva" },
@@ -134,6 +145,7 @@ export const RADIO_FORMATS = [
     frequencyMhz: 104.2,
     tagline: "A cidade depois das duas",
     arrangement: "club",
+    level: 0.88,
     songs: [
       { title: "Túnel Azul", bpm: 126, seedSalt: "tunel" },
       { title: "Última Volta", bpm: 132, seedSalt: "volta" },
@@ -147,6 +159,7 @@ export const RADIO_FORMATS = [
     frequencyMhz: 87.9,
     tagline: "O som da vazante",
     arrangement: "tide",
+    level: 0.82,
     songs: [
       { title: "Farol de Papel", bpm: 64, seedSalt: "farol" },
       { title: "Espelho de Água", bpm: 72, seedSalt: "espelho" },
@@ -160,6 +173,7 @@ export const RADIO_FORMATS = [
     frequencyMhz: 101.5,
     tagline: "A festa no largo",
     arrangement: "swing",
+    level: 1.16,
     songs: [
       { title: "Mesa para Cinco", bpm: 110, seedSalt: "mesa" },
       { title: "Sábado no Mercado", bpm: 117, seedSalt: "mercado" },
@@ -170,6 +184,50 @@ export const RADIO_FORMATS = [
 ] as const satisfies readonly RadioFormat[];
 
 export const RADIO_STATION = RADIO_FORMATS[0];
+
+export const RADIO_LINEUP = [
+  ...RADIO_FORMATS,
+  {
+    id: "fanal",
+    name: "Rádio Fanal",
+    frequencyMhz: 95.7,
+    tagline: "Luz do Tejo",
+    arrangement: "serao",
+    level: 1.12,
+    songs: [
+      { title: "Saudade do Cais", bpm: 68, seedSalt: "saudade" },
+      { title: "Gaivota de Prata", bpm: 72, seedSalt: "gaivota" },
+      { title: "Rua da Bica", bpm: 64, seedSalt: "bica" },
+      { title: "Canto do Tejo", bpm: 70, seedSalt: "canto" },
+      { title: "Noite de Fado", bpm: 62, seedSalt: "noite-fado" },
+      { title: "Linha do Horizonte", bpm: 74, seedSalt: "horizonte" },
+    ],
+    dj: [
+      "Serão Fanal. A luz do Tejo, em noventa e cinco ponto sete.",
+      "Uma guitarra na janela e a cidade a ouvir.",
+    ],
+  },
+  {
+    id: "tasca",
+    name: "Rádio Tasca",
+    frequencyMhz: 102.8,
+    tagline: "Casa cheia, som aberto",
+    arrangement: "festa",
+    level: 1.65,
+    songs: [
+      { title: "Baile na Praça", bpm: 124, seedSalt: "baile" },
+      { title: "Arraial do Bairro", bpm: 128, seedSalt: "arraial" },
+      { title: "Sardinha Assada", bpm: 132, seedSalt: "sardinha" },
+      { title: "Dança do Rossio", bpm: 120, seedSalt: "rossio" },
+      { title: "Festa da Graça", bpm: 126, seedSalt: "graca" },
+      { title: "Marcha de Santo António", bpm: 134, seedSalt: "marcha" },
+    ],
+    dj: [
+      "Cento e dois ponto oito. Está aberto o Baile da Tasca!",
+      "Dos becos aos largos, toda a gente a dançar.",
+    ],
+  },
+] as const satisfies readonly RadioFormat[];
 
 /** A-minor-with-raised-sixth pad progression, four bars. */
 const PROGRESSIONS: readonly (readonly number[])[] = [
@@ -270,6 +328,57 @@ function buildQuayNotes(
   return notes.sort((a, b) => a.at - b.at);
 }
 
+function buildNeighbourhoodNotes(
+  start: number,
+  bars: number,
+  beat: number,
+  random: RandomSource,
+  festa: boolean,
+) {
+  const notes: RadioNote[] = [];
+  const changes = festa
+    ? [
+        [43, 59, 62, 67],
+        [38, 57, 62, 66],
+        [45, 57, 61, 64],
+        [38, 57, 60, 66],
+      ]
+    : [
+        [40, 55, 59, 66],
+        [36, 55, 59, 64],
+        [45, 57, 60, 64],
+        [35, 54, 57, 63],
+      ];
+  for (let bar = 0; bar < bars; bar++) {
+    const chord = changes[bar % changes.length]!;
+    const hit = (voice: RadioVoice, midi: number, offset: number, length: number, gain: number) => {
+      notes.push({
+        at: start + (bar * 4 + offset) * beat,
+        duration: beat * length,
+        voice,
+        midi,
+        gain,
+      });
+    };
+    for (const t of [0, 2]) {
+      hit("bass", chord[0]! + (t === 2 ? 7 : 0), t, festa ? 0.6 : 1.4, festa ? 0.105 : 0.075);
+      if (festa) {
+        hit("kick", 36, t, 0.35, 0.14);
+        hit("snare", 38, t + 1, 0.25, 0.07);
+        for (const pitch of chord.slice(1)) hit("pluck", pitch, t + 0.5, 0.4, 0.09);
+        hit("lead", random.pick(chord.slice(1)) + 12, t + 1, 0.55, 0.065);
+        hit("lead", chord[2]! + 12, t + 1.65, 0.3, 0.055);
+      } else {
+        for (const [i, pitch] of [1, 3, 2, 1, 2, 3].entries()) {
+          hit("pluck", chord[pitch]!, t + i / 3, 0.72, i === 0 ? 0.16 : 0.1);
+        }
+        if (bar % 2 === t / 2) hit("bell", random.pick(chord.slice(1)) + 12, t + 1.25, 0.7, 0.05);
+      }
+    }
+  }
+  return notes.sort((a, b) => a.at - b.at);
+}
+
 function buildSongNotes(
   startsAt: number,
   endsAt: number,
@@ -282,6 +391,8 @@ function buildSongNotes(
   const bar = beat * 4;
   const bars = Math.max(1, Math.floor(duration / bar + 1e-8));
   if (arrangement === "fado") return buildFadoNotes(startsAt, bars, beat, random);
+  if (arrangement === "serao" || arrangement === "festa")
+    return buildNeighbourhoodNotes(startsAt, bars, beat, random, arrangement === "festa");
   if (arrangement === "tide" || arrangement === "swing")
     return buildQuayNotes(startsAt, bars, beat, random, arrangement === "swing");
   const club = arrangement === "club";
@@ -374,14 +485,14 @@ function buildAdNotes(
       midi,
       duration: 0.9,
       voice: "bell",
-      gain: 0.08,
+      gain: 0.21,
     });
   });
   const beat = 0.5;
   for (let at = startsAt; at < endsAt - 0.2; at += beat * 2) {
-    notes.push({ at, midi: 45, duration: 1.4, voice: "pad", gain: 0.022 });
+    notes.push({ at, midi: 45, duration: 1.4, voice: "pad", gain: 0.085 });
   }
-  return notes;
+  return notes.sort((a, b) => a.at - b.at);
 }
 
 function buildDjNotes(
@@ -397,13 +508,13 @@ function buildDjNotes(
       midi,
       duration: 0.75,
       voice: "bell",
-      gain: 0.075,
+      gain: 0.19,
     });
   });
   for (let at = startsAt; at < endsAt - 0.1; at += 1.6) {
-    notes.push({ at, midi: 52, duration: 2.2, voice: "pad", gain: 0.02 });
+    notes.push({ at, midi: 52, duration: 2.2, voice: "pad", gain: 0.075 });
   }
-  return notes;
+  return notes.sort((a, b) => a.at - b.at);
 }
 
 /**
@@ -418,20 +529,28 @@ export class RadioProgram {
   private cursor: number;
   private cycleIndex = 0;
   private songIndex = 0;
+  private adOrder: number[] = [];
 
   constructor(options: RadioProgramOptions = {}) {
     this.format = options.format ?? RADIO_STATION;
     this.seed = options.seed ?? this.format.id;
     this.random = createRandom(this.seed);
     this.cursor = options.startAt ?? 0;
+    this.cycleIndex = options.rotation?.cycleIndex ?? 0;
+    this.songIndex = options.rotation?.songIndex ?? 0;
   }
 
   /** Restart the rotation at a new context time (used when a station starts). */
-  reset(startAt: number): void {
+  reset(startAt: number, rotation?: RadioRotation): void {
     this.random = createRandom(this.seed);
     this.cursor = startAt;
-    this.cycleIndex = 0;
-    this.songIndex = 0;
+    this.cycleIndex = rotation?.cycleIndex ?? 0;
+    this.songIndex = rotation?.songIndex ?? 0;
+    this.adOrder = [];
+  }
+
+  get rotation(): RadioRotation {
+    return { cycleIndex: this.cycleIndex, songIndex: this.songIndex };
   }
 
   get nextStart(): number {
@@ -485,7 +604,15 @@ export class RadioProgram {
     }
 
     if (kind === "ad") {
-      const ad = ADS[Math.floor(this.random.next() * ADS.length)] ?? ADS[0]!;
+      // Deal the adverts like a shuffled pack, so none repeats until all have aired.
+      if (this.adOrder.length === 0) {
+        this.adOrder = ADS.map((_, index) => index);
+        for (let index = this.adOrder.length - 1; index > 0; index -= 1) {
+          const other = Math.floor(this.random.next() * (index + 1));
+          [this.adOrder[index], this.adOrder[other]] = [this.adOrder[other]!, this.adOrder[index]!];
+        }
+      }
+      const ad = ADS[this.adOrder.pop() ?? 0] ?? ADS[0]!;
       const endsAt = startsAt + this.random.between(13, 18);
       this.cursor = endsAt;
       return {

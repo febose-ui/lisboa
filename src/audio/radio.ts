@@ -1,5 +1,5 @@
-import type { RadioNote, RadioSegment } from "./radio-program";
-import { RADIO_FORMATS, RadioProgram } from "./radio-program";
+import type { RadioNote, RadioRotation, RadioSegment } from "./radio-program";
+import { audibleNote, RADIO_LINEUP, RadioProgram } from "./radio-program";
 import { clamp, clamp01, midiToFrequency } from "./random";
 import { createNoiseBuffer } from "./synth";
 
@@ -14,6 +14,8 @@ export interface RadioStation {
   readonly frequencyMhz: number;
   readonly tagline: string;
   readonly nowPlaying: RadioSegment | null;
+  /** Programme position, for stations that carry on after a retune. */
+  readonly rotation?: RadioRotation;
   onProgram(listener: (segment: RadioSegment) => void): () => void;
   start(context: BaseAudioContext, destination: AudioNode, startAt: number): void;
   update(now: number): void;
@@ -26,7 +28,7 @@ export interface RadioStationFactory {
   readonly name: string;
   readonly frequencyMhz: number;
   readonly tagline: string;
-  create(): RadioStation;
+  create(rotation?: RadioRotation): RadioStation;
 }
 
 function sustainEnvelope(
@@ -59,6 +61,7 @@ class SynthStation implements RadioStation {
   private readonly program: RadioProgram;
   private readonly listeners = new Set<(segment: RadioSegment) => void>();
   private readonly activeSources = new Set<AudioScheduledSourceNode>();
+  private readonly cleanup: AudioNode[] = [];
   private context: BaseAudioContext | null = null;
   private output: GainNode | null = null;
   private delay: DelayNode | null = null;
@@ -70,12 +73,19 @@ class SynthStation implements RadioStation {
   private disposed = false;
   private playing = false;
 
-  constructor(format: (typeof RADIO_FORMATS)[number]) {
+  constructor(
+    private readonly format: (typeof RADIO_LINEUP)[number],
+    private readonly initialRotation?: RadioRotation,
+  ) {
     this.id = format.id;
     this.name = format.name;
     this.frequencyMhz = format.frequencyMhz;
     this.tagline = format.tagline;
-    this.program = new RadioProgram({ format });
+    this.program = new RadioProgram({ format, rotation: initialRotation });
+  }
+
+  get rotation(): RadioRotation {
+    return this.program.rotation;
   }
 
   get nowPlaying(): RadioSegment | null {
@@ -90,10 +100,10 @@ class SynthStation implements RadioStation {
   start(context: BaseAudioContext, destination: AudioNode, startAt: number): void {
     if (this.disposed || this.context) return;
     this.context = context;
-    this.program.reset(startAt);
+    this.program.reset(startAt, this.initialRotation);
     this.lastScheduledAt = startAt;
     const output = context.createGain();
-    output.gain.value = 0.9;
+    output.gain.value = this.format.level;
     const compressor = context.createDynamicsCompressor();
     compressor.threshold.value = -20;
     compressor.knee.value = 18;
@@ -102,6 +112,7 @@ class SynthStation implements RadioStation {
     compressor.release.value = 0.18;
     output.connect(compressor).connect(destination);
     this.output = output;
+    this.cleanup.push(output, compressor);
 
     const delay = context.createDelay(1);
     delay.delayTime.value = 0.29;
@@ -116,6 +127,7 @@ class SynthStation implements RadioStation {
     delay.connect(wet).connect(output);
     this.delay = delay;
     this.delaySend = send;
+    this.cleanup.push(delay, feedback, wet, send);
 
     const bed = context.createBufferSource();
     bed.buffer = createNoiseBuffer(context, 3, "pink", `${this.id}-vinyl`);
@@ -128,6 +140,7 @@ class SynthStation implements RadioStation {
     bed.connect(bedFilter).connect(bedGain).connect(output);
     bed.start(startAt);
     this.bedSource = bed;
+    this.cleanup.push(bed, bedFilter, bedGain);
     this.playing = true;
     this.update(startAt);
   }
@@ -136,12 +149,13 @@ class SynthStation implements RadioStation {
     if (!this.playing || this.disposed || !this.context) return;
     for (const segment of this.program.segmentsUntil(now, 2.5)) this.segments.push(segment);
     const horizon = now + 1.2;
-    if (this.lastScheduledAt < now - 2) this.lastScheduledAt = now;
     for (const segment of this.segments) {
       for (const note of segment.notes) {
         if (note.at < this.lastScheduledAt) continue;
         if (note.at > horizon) break;
-        this.schedule(note);
+        if (note.at >= now - 0.05) this.schedule(note);
+        // After a stall, start what would still be ringing and drop the rest.
+        else if (note.at + note.duration > now + 0.05) this.schedule(audibleNote(note, now + 0.02));
       }
     }
     this.lastScheduledAt = Math.max(this.lastScheduledAt, horizon);
@@ -333,21 +347,22 @@ class SynthStation implements RadioStation {
     this.disposed = true;
     this.stop();
     this.listeners.clear();
-    this.output?.disconnect();
-    this.delay?.disconnect();
-    this.delaySend?.disconnect();
+    for (const node of this.cleanup) node.disconnect();
+    this.cleanup.length = 0;
     this.output = null;
+    this.delay = null;
+    this.delaySend = null;
     this.context = null;
   }
 }
 
 /** Factory intended for `RadioDeck.register`. */
-export const RADIO_STATIONS = RADIO_FORMATS.map((format): RadioStationFactory => ({
+export const RADIO_STATIONS = RADIO_LINEUP.map((format): RadioStationFactory => ({
   id: format.id,
   name: format.name,
   frequencyMhz: format.frequencyMhz,
   tagline: format.tagline,
-  create: () => new SynthStation(format),
+  create: (rotation) => new SynthStation(format, rotation),
 }));
 export const VAGA_STATION = RADIO_STATIONS[0]!;
 
@@ -382,6 +397,7 @@ export class RadioDeck {
   private slots: Slot[] = [];
   private active: Slot | null = null;
   private readonly listeners = new Set<(segment: RadioSegment) => void>();
+  private readonly rotations = new Map<string, RadioRotation>();
   private readonly fadeSeconds: number;
   private volumeValue: number;
   private disposed = false;
@@ -427,7 +443,7 @@ export class RadioDeck {
     if (!factory) return false;
     const now = this.context.currentTime;
     if (this.active) this.fadeOut(this.active, now);
-    const station = factory.create();
+    const station = factory.create(this.rotations.get(id));
     const gain = this.context.createGain();
     gain.gain.setValueAtTime(0, now);
     this.fade(gain.gain, now, true, 1);
@@ -493,6 +509,9 @@ export class RadioDeck {
 
   private fadeOut(slot: Slot, now: number): void {
     slot.unsubscribe();
+    // A station nobody heard, skipped while the clock stood still, keeps its place.
+    const { rotation } = slot.station;
+    if (rotation && now > slot.startedAt) this.rotations.set(slot.station.id, rotation);
     // In the pause menu the AudioContext clock stands still. Discard
     // unheard stations immediately if the player browses the dial.
     if (now === slot.startedAt) {

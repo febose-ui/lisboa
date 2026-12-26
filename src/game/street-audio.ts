@@ -1,3 +1,5 @@
+import { districtAt } from "../world/districts";
+import { createAudioCues } from "./audio-cues";
 import type { GameRuntime } from "./runtime";
 import type { MovingSound } from "../audio";
 import type { Vec3 } from "../contracts";
@@ -33,7 +35,9 @@ function nearestSound<T extends { readonly position: Vec3 }>(
 /** The slower shore, patrol and tram queries are shared across audio frames. */
 export function createStreetAudio(runtime: GameRuntime) {
   const { world, audio, traffic } = runtime;
+  const cues = createAudioCues(runtime);
   let nextSoundUpdate = -1;
+  let district: string | undefined;
   let soundShore: Vec3 | null = null;
   let soundSiren: MovingSound | undefined;
   let soundTram: MovingSound | undefined;
@@ -48,13 +52,21 @@ export function createStreetAudio(runtime: GameRuntime) {
     get tram() {
       return soundTram;
     },
+    get ride() {
+      return cues.ride;
+    },
+    get district() {
+      return district;
+    },
     sample(
       now: number,
       p: Vec3,
       transitTraffic: readonly { position: Vec3; velocity: Vec3; station?: string }[],
     ) {
+      cues.update(now, p);
       if (audio?.enabled && now >= nextSoundUpdate) {
         nextSoundUpdate = now + 190;
+        district = districtAt(p).id;
         const shore = world?.environment?.shoreField;
         soundShore = null;
         if (shore) {

@@ -149,7 +149,8 @@ export class Ambience {
     for (const mix of mixes) {
       const voice = this.layers.get(mix.id);
       if (!voice) continue;
-      voice.gain.gain.setTargetAtTime(clamp01(mix.gain), now, 0.35);
+      const trim = mix.id === "rain" ? 0.46 : 1;
+      voice.gain.gain.setTargetAtTime(clamp01(mix.gain) * trim, now, 0.35);
     }
     for (const cue of this.planner.cues(now, horizon, context)) this.scheduleCue(cue, now);
   }
@@ -184,7 +185,7 @@ export class Ambience {
     oscillator.frequency.exponentialRampToValueAtTime(base * 1.9, at + cue.duration * 0.35);
     oscillator.frequency.exponentialRampToValueAtTime(base * 0.72, at + cue.duration);
     const envelope = this.context.createGain();
-    applyEnvelope(envelope.gain, at, 0.16, 0.02, cue.duration);
+    applyEnvelope(envelope.gain, at, 0.7, 0.02, cue.duration);
     oscillator.connect(envelope).connect(out.input);
     oscillator.start(at);
     oscillator.stop(at + cue.duration + 0.08);
@@ -196,18 +197,20 @@ export class Ambience {
     raspFilter.frequency.value = 2600;
     raspFilter.Q.value = 3;
     const raspGain = this.context.createGain();
-    applyEnvelope(raspGain.gain, at, 0.035, 0.01, cue.duration * 0.8);
+    applyEnvelope(raspGain.gain, at, 0.15, 0.01, cue.duration * 0.8);
     rasp.connect(raspFilter).connect(raspGain).connect(out.input);
     rasp.start(at, 0, cue.duration + 0.1);
   }
 
   private tram(cue: AmbienceCue, at: number): void {
     const out = createCueOutput(this.context, this.bus, cue);
+    // The ramps below replace the attenuation createCueOutput set, so keep it here.
+    const level = cue.gain / (1 + cue.distance / 55);
     out.output.pan.setValueAtTime(cue.pan - 0.45, at);
     out.output.pan.linearRampToValueAtTime(cue.pan + 0.45, at + cue.duration);
     out.gain.gain.setValueAtTime(0.0001, at);
-    out.gain.gain.linearRampToValueAtTime(cue.gain * 0.4, at + cue.duration * 0.3);
-    out.gain.gain.linearRampToValueAtTime(cue.gain * 0.34, at + cue.duration * 0.7);
+    out.gain.gain.linearRampToValueAtTime(level * 0.9, at + cue.duration * 0.3);
+    out.gain.gain.linearRampToValueAtTime(level * 0.76, at + cue.duration * 0.7);
     out.gain.gain.linearRampToValueAtTime(0.0001, at + cue.duration);
 
     const rumble = this.context.createBufferSource();
@@ -301,7 +304,7 @@ export class Ambience {
         oscillator.type = "sawtooth";
         oscillator.frequency.value = frequency;
         const gain = this.context.createGain();
-        applyEnvelope(gain.gain, at, 0.11, 0.5, 1.6);
+        applyEnvelope(gain.gain, at, 0.55, 0.5, 1.6);
         oscillator.connect(gain).connect(filter);
         oscillator.start(at);
         oscillator.stop(at + 2.2);
@@ -315,7 +318,7 @@ export class Ambience {
         filter.type = "lowpass";
         filter.frequency.value = 1400;
         const gain = this.context.createGain();
-        applyEnvelope(gain.gain, at, 0.07, 0.01, 0.3);
+        applyEnvelope(gain.gain, at, 0.4, 0.01, 0.3);
         oscillator.connect(filter).connect(gain).connect(out.input);
         oscillator.start(at);
         oscillator.stop(at + 0.45);
@@ -331,13 +334,13 @@ export class Ambience {
     const formantA = this.context.createBiquadFilter();
     formantA.type = "bandpass";
     formantA.frequency.value = 520 + (cue.pan + 1) * 90;
-    formantA.Q.value = 4;
+    formantA.Q.value = 1.6;
     const formantB = this.context.createBiquadFilter();
     formantB.type = "bandpass";
     formantB.frequency.value = 1180 + (1 - cue.pan) * 180;
-    formantB.Q.value = 6;
+    formantB.Q.value = 2.2;
     const envelope = this.context.createGain();
-    applyEnvelope(envelope.gain, at, 0.2, 0.04, cue.duration);
+    applyEnvelope(envelope.gain, at, 5.6, 0.04, cue.duration);
     source.connect(formantA).connect(envelope);
     source.connect(formantB).connect(envelope);
     envelope.connect(out.input);
@@ -348,6 +351,10 @@ export class Ambience {
     const midi = cue.midi ?? 62;
     const frequency = midiToFrequency(midi);
     const out = createCueOutput(this.context, this.bus, cue);
+    if (cue.variant === "guitar") {
+      this.guitar(out, frequency, Math.min(cue.duration, 1.1), at);
+      return;
+    }
     const isBass = cue.variant === "bass";
     const duration = isBass ? cue.duration : Math.min(cue.duration, 1.2);
     const oscillator = this.context.createOscillator();
@@ -358,7 +365,7 @@ export class Ambience {
     filter.frequency.value = isBass ? 500 : 1900;
     filter.Q.value = 1.4;
     const gain = this.context.createGain();
-    applyEnvelope(gain.gain, at, isBass ? 0.3 : 0.22, 0.006, duration);
+    applyEnvelope(gain.gain, at, isBass ? 0.7 : 0.75, 0.006, duration);
     oscillator.connect(filter).connect(gain).connect(out.input);
     oscillator.start(at);
     oscillator.stop(at + duration + 0.1);
@@ -368,10 +375,40 @@ export class Ambience {
       overtone.type = "sawtooth";
       overtone.frequency.value = frequency * 2.005;
       const overtoneGain = this.context.createGain();
-      applyEnvelope(overtoneGain.gain, at, 0.05, 0.004, duration * 0.6);
+      applyEnvelope(overtoneGain.gain, at, 0.13, 0.004, duration * 0.6);
       overtone.connect(overtoneGain).connect(out.input);
       overtone.start(at);
       overtone.stop(at + duration);
+    }
+    out.output.connect(this.send);
+  }
+
+  /** Portuguese guitar: a bright double course with a quick decay. */
+  private guitar(
+    out: ReturnType<typeof createCueOutput>,
+    frequency: number,
+    duration: number,
+    at: number,
+  ): void {
+    const filter = this.context.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.value = Math.min(5200, frequency * 7);
+    filter.Q.value = 1.2;
+    const gain = this.context.createGain();
+    applyEnvelope(gain.gain, at, 0.75, 0.005, duration);
+    filter.connect(gain).connect(out.input);
+    for (const [type, ratio, level] of [
+      ["triangle", 1, 1],
+      ["sawtooth", 2.004, 0.25],
+    ] as const) {
+      const oscillator = this.context.createOscillator();
+      oscillator.type = type;
+      oscillator.frequency.value = frequency * ratio;
+      const course = this.context.createGain();
+      course.gain.value = level;
+      oscillator.connect(course).connect(filter);
+      oscillator.start(at);
+      oscillator.stop(at + duration + 0.08);
     }
     out.output.connect(this.send);
   }

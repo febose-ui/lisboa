@@ -64,10 +64,11 @@ level follows the fraction of wheels bearing on stone and drops during a skid.
 Rádio Vaga 98.6 plays synth music, Rádio Mirante 91.3 plays acoustic fado-inspired
 instrumentals and Linha Noite 104.2 plays club tracks. Costa Lenta 87.9 pairs
 bells with suspended ninths. Pátio 101.5 adds a walking bass and triplet swing.
+Rádio Fanal 95.7 and Rádio Tasca 102.8 complete the playable `RADIO_LINEUP`.
 The names, music, DJ copy
 and programme metadata are generated from each station's authored playlist.
 
-The audio system registers all five `RadioStationFactory` instances at unlock.
+The audio system registers all seven `RadioStationFactory` instances at unlock.
 `RadioDeck` uses equal-power crossfades, cycles with `next()`, and forwards program text.
 Each station creates nodes in `start`, schedules ahead in `update` and releases
 its voices in `dispose`.
@@ -76,7 +77,7 @@ its voices in `dispose`.
 
 The master fader follows the General setting. The Audio tab adds independent
 controls for engine, street, ambience, radio and police radio. Set them before
-or after unlocking. In Baixa the market bed thickens by day. Turn in an Alfama
+or after unlocking. In Baixa the market bed thickens by day. Turn at night in an Alfama
 lane to hear a guitar from one of five fixed windows. Along the river the wind
 follows the distance to the nearest streamed water.
 
@@ -94,6 +95,11 @@ releases the old station after its fade. The ambience planner emits at most
 shoreline, police and tram sources about five times per second while sound is on.
 
 ## Tests
+
+With the preview port free, run `LISBOA_PORT=5291 node scripts/verify-audio.mjs .cache/audio.json`
+for an offline Web Audio analysis in Chromium. This includes levels and gaps for
+all seven programmes, transitions, the siren's stereo image, individual cues,
+footsteps, ride motors and a simultaneous loud-source test.
 
 `npm test` covers the gearbox mapping and hysteresis, day/night/weather layer
 mix, deterministic cue scheduling, program rotation and note bounds, plus the

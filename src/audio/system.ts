@@ -6,8 +6,9 @@ import type {
   VehicleState,
   WeatherState,
 } from "../contracts";
-import { createMixer, DEFAULT_MIX, type SoundMix } from "./mixer";
 import { playGunshot, type GunshotKind } from "./gunshot";
+import { createMasterChain, createMixer, DEFAULT_MIX, type SoundMix } from "./mixer";
+import { playCue, type AudioCueName, type CueOptions } from "./cues";
 import { DispatchReceiver, type DispatchLine } from "./dispatch";
 import { Ambience } from "./ambience";
 import { EngineAudio } from "./engine-audio";
@@ -39,7 +40,7 @@ export interface AudioSystemOptions {
 interface AudioGraph {
   readonly context: AudioContext;
   readonly master: GainNode;
-  readonly compressor: DynamicsCompressorNode;
+  readonly chain: ReturnType<typeof createMasterChain>;
   readonly analyser: AnalyserNode;
   readonly analysisSink: GainNode;
   readonly ambience: Ambience;
@@ -88,6 +89,7 @@ export class AudioSystem {
   private engineThrottle: number | null = null;
   private telemetry: EngineTelemetry = idleEngineTelemetry();
   private disposed = false;
+  private raining: boolean | null = null;
 
   constructor(options: AudioSystemOptions) {
     this.events = options.events;
@@ -125,13 +127,16 @@ export class AudioSystem {
         if (this.playerVehicleId !== null && state.id !== this.playerVehicleId) return;
         this.vehicleState = state;
       }),
-      bus.on("vehicle:enter", ({ vehicleId }) => {
+      bus.on("vehicle:enter", ({ actorId, vehicleId }) => {
+        // Somebody else getting in is not the player driving.
+        if (actorId !== "player") return;
         this.playerVehicleId = vehicleId;
         this.inVehicle = true;
         if (this.vehicleState?.id !== vehicleId) this.vehicleState = null;
         this.applyRadioVolume();
       }),
-      bus.on("vehicle:exit", ({ vehicleId }) => {
+      bus.on("vehicle:exit", ({ actorId, vehicleId }) => {
+        if (actorId !== "player") return;
         if (this.playerVehicleId !== null && vehicleId !== this.playerVehicleId) return;
         this.playerVehicleId = null;
         this.inVehicle = false;
@@ -162,15 +167,8 @@ export class AudioSystem {
   private buildGraph(options: AudioSystemOptions): void {
     const context = this.lifecycle.context as AudioContext | null;
     if (!context) return;
-    const master = context.createGain();
-    master.gain.value = this.masterVolume;
-    const compressor = context.createDynamicsCompressor();
-    compressor.threshold.value = -14;
-    compressor.knee.value = 20;
-    compressor.ratio.value = 3;
-    compressor.attack.value = 0.006;
-    compressor.release.value = 0.24;
-    master.connect(compressor).connect(context.destination);
+    const chain = createMasterChain(context, this.masterVolume);
+    const master = chain.input;
 
     const analyser = context.createAnalyser();
     analyser.fftSize = 1024;
@@ -197,7 +195,7 @@ export class AudioSystem {
     this.graph = {
       context,
       master,
-      compressor,
+      chain,
       analyser,
       analysisSink,
       ambience,
@@ -228,8 +226,7 @@ export class AudioSystem {
     graph.deck.dispose();
     graph.dispatch.dispose();
     graph.mixer.dispose();
-    graph.master.disconnect();
-    graph.compressor.disconnect();
+    graph.chain.dispose();
     graph.analyser.disconnect();
     graph.analysisSink.disconnect();
   }
@@ -306,6 +303,24 @@ export class AudioSystem {
     return this.graph?.deck.play(id) ?? false;
   }
 
+  /**
+   * A short feedback cue: mission chimes, doors, the shutter. With a position
+   * it belongs to the street bus and is panned and attenuated from the
+   * listener. Cues are dropped while paused or locked, so none fire on resume.
+   */
+  cue(name: AudioCueName, options: CueOptions & { readonly position?: Vec3 } = {}): void {
+    const graph = this.graph;
+    if (!graph || this.lifecycle.state !== "running") return;
+    const { position, ...rest } = options;
+    if (!position) return playCue(graph.context, graph.master, name, rest);
+    const { pan, gain } = this.spatialCue(position);
+    playCue(graph.context, graph.mixer.street, name, {
+      ...rest,
+      pan,
+      gain: (rest.gain ?? 1) * Math.min(1, gain * 1.4),
+    });
+  }
+
   /** Manually trigger the player horn; W09 can call this from its horn input. */
   honk(position?: Vec3): void {
     const graph = this.graph;
@@ -368,7 +383,7 @@ export class AudioSystem {
   setVehicle(state: VehicleState | null): void {
     this.vehicleState = state;
     this.playerVehicleId = state?.id ?? null;
-    this.inVehicle = state ? state.driverId !== null : false;
+    this.inVehicle = state ? state.driverId === "player" : false;
     this.applyRadioVolume();
   }
 
@@ -406,9 +421,22 @@ export class AudioSystem {
       shore: street?.shore,
       crowdDensity: street?.crowdDensity,
       buskerDistance: street?.buskerDistance,
+      district: street?.district,
     });
+    this.weatherCue(this.clockState.weather);
 
     graph.deck.update(now);
+  }
+
+  /** The first drops, and the last ones, when a front passes over. */
+  private weatherCue({ precipitation }: WeatherState): void {
+    const raining = precipitation > (this.raining ? 0.12 : 0.3);
+    if (this.raining === raining) return;
+    const first = this.raining === null;
+    this.raining = raining;
+    if (first) return;
+    this.cue(raining ? "rain-start" : "rain-stop");
+    if (raining) this.cue("wind-gust", { gain: 0.6 });
   }
 
   async dispose(): Promise<void> {
