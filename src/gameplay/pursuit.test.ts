@@ -87,6 +87,29 @@ function secondsToClear(run: ReturnType<typeof chase>, subject: ReturnType<typeo
 }
 
 describe("scripted pursuit (R7 C10)", () => {
+  it("reacts to changes in mission heat between patrol scans", () => {
+    const run = chase();
+    const tick = () => run.police.update(1 / 60, car(-20), () => undefined);
+    expect(tick()).toBe(false);
+    run.wanted.report(0.5);
+    expect(run.police.state.level).toBe(3);
+    expect(tick()).toBe(true);
+    expect(run.police.state.units).toHaveLength(3);
+    run.wanted.report(0.45);
+    expect(run.police.state.level).toBe(5);
+    run.wanted.clear();
+    expect(run.police.state).toEqual({
+      level: 0,
+      observed: false,
+      search: undefined,
+      units: [],
+    });
+    expect(tick()).toBe(false);
+    run.wanted.report(0.1);
+    expect(tick()).toBe(true);
+    expect(run.police.state.units).toHaveLength(1);
+  });
+
   it("reaches four stars in the Baixa, holds them in sight and escapes through Alfama", () => {
     const run = chase();
     let reports = 0;

@@ -109,7 +109,7 @@ export function createPoliceResponse({ wanted, traffic, probe, civilians, heat }
   let responseTimer = 0;
   let speedingTimer = 0;
   let waitForDispatch = 0;
-  let level = 0;
+  let responseLevel = 0;
   let search = 1;
   const dispatched = new Set<string>();
   const assignments = new Map<string, PoliceOrder>();
@@ -150,7 +150,7 @@ export function createPoliceResponse({ wanted, traffic, probe, civilians, heat }
       if (!witnessed) return false;
     }
     const previousLevel = wanted.wanted.level;
-    level = wanted.reportCrime(heat ? heat.crime(at, CRIMES[kind]) : CRIMES[kind]).level;
+    wanted.reportCrime(heat ? heat.crime(at, CRIMES[kind]) : CRIMES[kind]);
     lastKnown = at;
     responseTimer = 8;
     if (previousLevel === 0) waitForDispatch = 0;
@@ -169,12 +169,10 @@ export function createPoliceResponse({ wanted, traffic, probe, civilians, heat }
       responseTimer = Math.max(0, responseTimer - delta);
       waitForDispatch = Math.max(0, waitForDispatch - delta);
       speedingTimer = Math.max(0, speedingTimer - delta);
-      if (observationTimer > 0) return observed;
+      if (observationTimer > 0 && responseLevel === wanted.wanted.level) return observed;
       observationTimer = 0.2;
       if (wanted.wanted.level === 0 && !subject.driving && assignments.size === 0) {
-        // Cleared on foot (a night's sleep, a hospital stay): drop the cached
-        // level too, or the HUD keeps showing the old stars.
-        level = 0;
+        responseLevel = 0;
         lastKnown = undefined;
         observed = false;
         return false;
@@ -190,7 +188,8 @@ export function createPoliceResponse({ wanted, traffic, probe, civilians, heat }
         report("speeding", subject.position, vehicles)
       )
         speedingTimer = 4;
-      level = wanted.wanted.level;
+      const level = wanted.wanted.level;
+      responseLevel = level;
       if (!level) {
         for (const id of assignments.keys()) dismiss(id);
         lastKnown = undefined;
@@ -269,14 +268,15 @@ export function createPoliceResponse({ wanted, traffic, probe, civilians, heat }
       return observed;
     },
     get state() {
+      const level = wanted.wanted.level;
       return {
         level,
-        observed,
+        observed: level > 0 && observed,
         search:
           level && lastKnown
             ? { center: lastKnown, radius: (52 + level * 17) * search }
             : undefined,
-        units: [...assignments].map(([id, order]) => ({ id, mode: order.mode })),
+        units: level ? [...assignments].map(([id, order]) => ({ id, mode: order.mode })) : [],
       };
     },
   };

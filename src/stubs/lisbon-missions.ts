@@ -337,7 +337,7 @@ export function createLisbonMissions(
       updateBrief();
     },
     get wanted() {
-      return system.snapshot.wanted;
+      return system.wanted;
     },
     get snapshot() {
       return system.snapshot;

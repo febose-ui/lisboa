@@ -98,6 +98,7 @@ export interface GameplaySystemOptions {
 
 export interface GameplaySystem extends MissionSystem {
   readonly snapshot: GameplaySnapshot;
+  readonly wanted: WantedState;
   readonly activeMission: Mission | undefined;
   readonly currentObjective: MissionObjective | undefined;
   readonly missions: readonly Mission[];
@@ -432,6 +433,9 @@ export function createGameplaySystem(options: GameplaySystemOptions = {}): Gamep
     },
     get snapshot() {
       return snapshot();
+    },
+    get wanted() {
+      return wanted.state;
     },
     get activeMission() {
       return active;
