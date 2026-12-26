@@ -11,6 +11,52 @@ function service() {
   });
 }
 
+describe("stop placement on grades", () => {
+  it("places both Glória cars and the passenger on the new grade without another tick", () => {
+    const height = (x: number, z: number) => 9 - x * 0.18 + 0.00002 * z * z;
+    const transit = createLisbonTransit(new Scene(), {
+      getHeightAt: height,
+      raycastGround: () => undefined,
+    });
+    const bottom = transit.advanceToStop("gloria", "restauradores")!;
+    expect(transit.boardable(bottom.position)?.board()).toBeDefined();
+    const top = transit.advanceToStop("gloria", "sao-pedro")!;
+    const { x, z } = top.position;
+    const dx = Math.sin(top.heading) * 1.75;
+    const dz = Math.cos(top.heading) * 1.75;
+    const front = height(x - dx, z - dz);
+    const back = height(x + dx, z + dz);
+    const y = (front + back) / 2 + 0.1;
+    expect(top.position.y).toBeCloseTo(y, 9);
+    expect(transit.ride()?.position.y).toBeCloseTo(y + 1, 9);
+    expect(transit.ride()?.pitch).toBeCloseTo(Math.atan2(front - back, 3.5), 9);
+    for (const { car, group, y } of transit.lines.find((line) => line.key === "gloria")!.vehicles)
+      expect(group.position.toArray()).toEqual([car.x, y, car.z]);
+    const backDown = transit.advanceToStop("gloria", "restauradores")!;
+    expect(backDown.position.y).toBeCloseTo(bottom.position.y!, 9);
+    transit.dispose();
+  });
+
+  it("distinguishes unloaded street height from sea level and repositions after streaming", () => {
+    let loaded = true;
+    const transit = createLisbonTransit(new Scene(), {
+      getHeightAt: () => (loaded ? 0 : undefined),
+      raycastGround: () => undefined,
+    });
+    const bottom = transit.advanceToStop("lavra", "anunciada")!;
+    expect(bottom.position.y).toBe(0.1);
+    expect(transit.boardable(bottom.position)?.board()).toBeDefined();
+    loaded = false;
+    const top = transit.advanceToStop("lavra", "camara-pestana")!;
+    expect(top.position.y).toBeUndefined();
+    expect(transit.funicularVehicles().some((car) => car.id.startsWith("lavra"))).toBe(false);
+    loaded = true;
+    expect(transit.placeRiddenStop()?.position).toEqual({ ...top.position, y: 0.1 });
+    expect(transit.ride()?.canAlight).toBe(true);
+    transit.dispose();
+  });
+});
+
 describe("Tagus passenger landings", () => {
   it.each([
     ["ferry-barreiro", "terreiro-do-paco", "barreiro", "Terreiro do Paço"],

@@ -699,15 +699,16 @@ export function installQA(
     },
     /** Waits for real transit stops without waiting for the trip in wall-clock time. */
     async advanceTransit(line: string, stop: string, destination?: string) {
-      if (play.travelling) return undefined;
-      const reached = transit?.advanceToStop(line, stop, destination);
+      if (play.travelling || !transit) return undefined;
+      const reached = transit.advanceToStop(line, stop, destination);
       if (!reached || !play.ride) return reached;
       play.travelling = true;
       try {
-        play.ride = transit?.ride();
         await streamer.update(reached.position);
-        play.lastStreamFocus = reached.position;
-        return reached;
+        const placed = transit.placeRiddenStop();
+        play.ride = transit.ride();
+        if (play.ride) play.lastStreamFocus = play.ride.position;
+        return placed;
       } finally {
         play.travelling = false;
       }

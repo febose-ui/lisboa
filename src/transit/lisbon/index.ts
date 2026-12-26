@@ -522,6 +522,7 @@ export function createLisbonTransit(
 
   // ---- Per-frame -----------------------------------------------------------
   let ride: { line: Line; vehicle: Vehicle } | undefined;
+  let vehicleFocus: Vec2 | undefined;
   let waterSeconds = 0;
   const bellListeners: ((position: Vec3, line: string) => void)[] = [];
   const bells = new Map<LineCar, number>();
@@ -579,6 +580,22 @@ export function createLisbonTransit(
       vehicle.body = undefined;
     }
     vehicle.body?.set({ x: car.x, y: vehicle.y + 0.15, z: car.z }, car.heading, vehicle.pitch);
+    return vehicle.y;
+  }
+
+  function placeAtStop(line: Line, stopped: Vehicle) {
+    const { car } = stopped;
+    const focus = ride ? car : (vehicleFocus ?? car);
+    let y: number | undefined;
+    for (const vehicle of line.vehicles) {
+      const height = placeVehicle(line, vehicle, focus);
+      if (vehicle === stopped) y = height;
+    }
+    return {
+      position: { x: car.x, y, z: car.z },
+      landing: car.station && line.landing?.get(car.station.id),
+      heading: car.heading,
+    };
   }
 
   // The ship stops offshore. Measure passenger access from the quay, independently
@@ -616,6 +633,7 @@ export function createLisbonTransit(
       traffic: readonly Vec2[] = [],
       surfaceSeconds = waterSeconds + seconds,
     ) {
+      vehicleFocus = focus;
       waterSeconds = surfaceSeconds;
       wakeAssets.foam.offset.y = (-waterSeconds * 0.86) % 1;
       materials.wake.opacity = 0.93 - 0.58 * lamps;
@@ -723,17 +741,13 @@ export function createLisbonTransit(
           ({ car }) =>
             car.station?.id === stopId && (!destination || headsign(line, car)?.id === destination),
         );
-        if (stopped) {
-          const { car } = stopped;
-          return {
-            position: { x: car.x, y: stopped.y, z: car.z },
-            landing: line.landing?.get(stopId),
-            heading: car.heading,
-          };
-        }
+        if (stopped) return placeAtStop(line, stopped);
         line.service.step(0.1);
       }
       return undefined;
+    },
+    placeRiddenStop() {
+      return ride?.vehicle.car.station ? placeAtStop(ride.line, ride.vehicle) : undefined;
     },
     /** Street-running trams, including boarding state and their traffic footprint. */
     streetVehicles: (visibleOnly = true) => onStreet(tram, visibleOnly),
