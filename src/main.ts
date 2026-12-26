@@ -20,6 +20,7 @@ import { createVehicleInteraction } from "./game/vehicle-interaction";
 import { createRadarBlips } from "./game/police-radar";
 import { autopilotCommand } from "./game/autopilot";
 import { installQA } from "./game/qa";
+import { holdTravelFrame } from "./game/travel-reveal";
 import { interiorActions, SAFEHOUSE_DECAY } from "./gameplay/interiors";
 import { nearestPatrol } from "./gameplay/police";
 import type { PlayerInput, PlayerState } from "./contracts";
@@ -268,7 +269,7 @@ async function boot() {
       void travelToWaypoint();
       return;
     }
-    if (roadMap?.keyboardOwned) return;
+    if (roadMap?.keyboardOwned || play.travelling) return;
     if (event.target instanceof Element && event.target.closest("input, select, textarea, summary"))
       return;
     keys.add(code);
@@ -406,7 +407,7 @@ async function boot() {
   const obstacleBuffer = createObstacleBuffer();
   const profile = renderProfile(renderer);
   function frame(now: number) {
-    if (display.preparingGraphics) {
+    if (display.preparingGraphics || holdTravelFrame(runtime)) {
       elapsed = now;
       return;
     }
@@ -468,12 +469,14 @@ async function boot() {
         crowd?.crossers(),
       );
     if (real && motorPool && motors) spawnRanks(actorPosition());
+    const vehicleFocus = actorPosition();
     for (const { handle } of owned.values()) {
       const at = handle.state.position;
-      const focus = actorPosition();
       handle.setActive(
         !characters?.changing &&
-          ((handle === play.motor && driving) || Math.hypot(at.x - focus.x, at.z - focus.z) < 280),
+          ((handle === play.motor && driving) ||
+            (Math.hypot(at.x - vehicleFocus.x, at.z - vehicleFocus.z) < 280 &&
+              terrain.getHeightAt(at.x, at.z) !== undefined)),
       );
     }
     let steer = photoActive ? 0 : (input?.right ?? pressed("KeyD") - pressed("KeyA"));

@@ -1,5 +1,25 @@
-import { expect, it } from "vitest";
-import { revealTracker } from "./travel-reveal";
+import { expect, it, vi } from "vitest";
+import type { GameRuntime } from "./runtime";
+import { holdTravelFrame, revealTracker } from "./travel-reveal";
+
+it("holds the old scene during travel and assembles one site per tick before drawing", () => {
+  const play = { travelling: true, revealing: false, lastStreamFocus: { x: -11, y: 3, z: 34 } };
+  const landmarks = { pendingFrames: 2, update: vi.fn(() => landmarks.pendingFrames--) };
+  const runtime = { play, landmarks } as unknown as GameRuntime;
+  expect(holdTravelFrame(runtime)).toBe(true);
+  expect(landmarks.update).not.toHaveBeenCalled();
+  play.lastStreamFocus = { x: -974, y: 35, z: -210 };
+  play.revealing = true;
+  expect(holdTravelFrame(runtime)).toBe(true);
+  expect(landmarks.update).toHaveBeenCalledExactlyOnceWith(play.lastStreamFocus, 0);
+  expect(holdTravelFrame(runtime)).toBe(true);
+  expect(holdTravelFrame(runtime)).toBe(false);
+  expect(landmarks.update).toHaveBeenCalledTimes(2);
+  play.revealing = play.travelling = false;
+  landmarks.pendingFrames = 1;
+  expect(holdTravelFrame(runtime)).toBe(false);
+  expect(landmarks.update).toHaveBeenCalledTimes(2);
+});
 
 it("requires a quiet queue and three complete intervals after a slow frame", () => {
   const sample = revealTracker(16.8);

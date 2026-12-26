@@ -31,10 +31,18 @@ export function streamingProgress({
   return { ...state, pendingFrames, queued: state.queued + pendingFrames };
 }
 
+export function holdTravelFrame({ play, landmarks }: Pick<GameRuntime, "play" | "landmarks">) {
+  if (!play.travelling) return false;
+  if (!play.revealing) return true;
+  if (!landmarks?.pendingFrames) return false;
+  landmarks.update(play.lastStreamFocus, 0);
+  return true;
+}
+
 /** Cover chunk replacement, then allow the new camera to exercise actual
  * shader variants and texture uploads before fading back to the world. */
 export function coverTravel(runtime: GameRuntime) {
-  const { game, crowd } = runtime;
+  const { game, crowd, play } = runtime;
   const veil = document.createElement("div");
   veil.className = "travel-veil";
   veil.setAttribute("aria-hidden", "true");
@@ -42,10 +50,12 @@ export function coverTravel(runtime: GameRuntime) {
   delete game.dataset.travelReveal;
   return {
     cancel() {
+      play.revealing = false;
       veil.remove();
     },
     async reveal() {
       crowd?.refreshAtLanding();
+      play.revealing = true;
       const targetMs = game.dataset.frameCap === "30" ? 33.6 : 16.8;
       const stable = revealTracker(targetMs);
       // A paused or suspended renderer must not strand the player behind a veil.
@@ -64,6 +74,7 @@ export function coverTravel(runtime: GameRuntime) {
         };
         handle = requestAnimationFrame(tick);
       });
+      play.revealing = false;
       game.dataset.travelReveal = ready ? "stable" : "timeout";
       veil.classList.add("arrived");
       window.setTimeout(() => veil.remove(), 220);

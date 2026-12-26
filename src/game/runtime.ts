@@ -407,6 +407,7 @@ export async function createRuntime(options: BootOptions) {
     ridingBica: false,
     ride: undefined as TransitRide | undefined,
     travelling: false,
+    revealing: false,
     lastStreamFocus: player.state.position,
     autopilot: undefined as Autopilot | undefined,
     cameraOverride: undefined as
