@@ -90,6 +90,7 @@ export interface FireResult {
 
 export interface WeaponStep {
   readonly reloaded: boolean;
+  readonly shot?: WeaponShot;
 }
 
 export interface WeaponSystem {
@@ -103,7 +104,7 @@ export interface WeaponSystem {
   setAiming(aiming: boolean): void;
   fire(): FireResult;
   reload(): boolean;
-  step(deltaSeconds: number): WeaponStep;
+  step(deltaSeconds: number, triggerHeld?: boolean): WeaponStep;
   refill(): void;
   reset(): void;
 }
@@ -237,10 +238,11 @@ export function createWeaponSystem(initial: WeaponId = "brisa"): WeaponSystem {
     return startReload();
   }
 
-  function step(deltaSeconds: number): WeaponStep {
+  function step(deltaSeconds: number, triggerHeld = false): WeaponStep {
     if (!Number.isFinite(deltaSeconds) || deltaSeconds <= 0) return { reloaded: false };
     const dt = deltaSeconds;
     const spec = specFor(active);
+    const remaining = Math.max(cooldown, reloadRemaining);
     cooldown = Math.max(0, cooldown - dt);
     recoil = Math.max(0, recoil - spec.recoilRecoveryPerSecond * dt);
     const targetAim = aiming ? 1 : 0;
@@ -253,6 +255,13 @@ export function createWeaponSystem(initial: WeaponId = "brisa"): WeaponSystem {
         ammo = { ...ammo, [active]: spec.magazineSize };
         reloads += 1;
         reloaded = true;
+      }
+    }
+    if (triggerHeld && spec.automatic && drawn && !reloading && !cooldown) {
+      const { shot } = fire();
+      if (shot) {
+        if (remaining > 0) cooldown = Math.max(0, cooldown - (dt - remaining));
+        return { reloaded, shot };
       }
     }
     return { reloaded };

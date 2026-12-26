@@ -297,8 +297,10 @@ export async function createWeapons(
       const down = walker?.motion.action === "knockdown";
       if (down && system.state.drawn) stow();
       system.setAiming(held.mouseAim || held.touchAim);
-      system.step(delta);
-      if (system.spec.automatic && (held.mouseFire || held.touchFire)) fire();
+      const heldFire =
+        (held.mouseFire || held.touchFire) && !walker?.motion.action && !walker?.motion.climbing;
+      const { shot } = system.step(delta, heldFire);
+      if (shot) shoot(shot);
       const state = system.state;
       stayUp = Math.max(0, stayUp - delta);
       const up = state.drawn && !state.reloading && (state.aiming || stayUp > 0);
