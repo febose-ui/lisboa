@@ -9,6 +9,20 @@ function distance(a: { x: number; z: number }, b: { x: number; z: number }): num
 }
 
 describe("PedestrianSystem", () => {
+  it("follows the live street between navigation nodes and while waiting for a deck", () => {
+    let lift = 0;
+    const height = (x: number, z: number) => lift + Math.sin(x) + Math.cos(z);
+    const system = createPedestrianSystem({ navData: fixture.navData, groundHeight: height });
+    const person = system.spawn(fixture.spawnPoints[0]!);
+    person.setDestination(fixture.spawnPoints.at(-1)!.position);
+    for (const offset of [0, 0.56, 1.42, 0]) {
+      lift = offset;
+      system.update(0.12);
+      const { x, y, z } = person.state.position;
+      expect(y).toBeCloseTo(height(x, z));
+    }
+  });
+
   it("walks a local path and stops at the destination", () => {
     const system = createPedestrianSystem({ navData: fixture.navData, maxPedestrians: 8 });
     const start = fixture.spawnPoints[0]!;

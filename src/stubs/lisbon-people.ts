@@ -309,6 +309,7 @@ export function createLisbonCrowd(
             const tag = `${chunk.id}-${nextPedestrianId++}`;
             const crowd = createPedestrianSystem({
               navData,
+              groundHeight: (x, z) => terrain.getHeightAt(x, z),
               maxPedestrians: capacityPerTile,
               spawnIdPrefix: tag,
               canCross: (point) =>

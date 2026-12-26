@@ -15,6 +15,7 @@ export interface PedestrianSystemOptions {
   readonly navData?: NavData;
   /** Pre-built graph, takes precedence over `navData`. */
   readonly nav?: LocalNavGraph;
+  readonly groundHeight?: (x: number, z: number) => number | undefined;
   readonly maxPedestrians?: number;
   readonly seed?: number;
   readonly walkSpeedMps?: number;
@@ -159,6 +160,7 @@ class LocalPedestrian implements Pedestrian {
   private readonly wanderIdleSeconds: number;
   private readonly canCross: NonNullable<PedestrianSystemOptions["canCross"]>;
   private readonly obstacles: () => readonly PedestrianObstacle[];
+  private readonly groundHeight: PedestrianSystemOptions["groundHeight"];
   private pathsRequested = 0;
   private blockedSeconds = 0;
 
@@ -174,6 +176,7 @@ class LocalPedestrian implements Pedestrian {
       readonly wanderIdleSeconds: number;
       readonly canCross: NonNullable<PedestrianSystemOptions["canCross"]>;
       readonly obstacles?: () => readonly PedestrianObstacle[];
+      readonly groundHeight: PedestrianSystemOptions["groundHeight"];
     },
   ) {
     this.id = spawn.id;
@@ -186,6 +189,7 @@ class LocalPedestrian implements Pedestrian {
     this.wanderIdleSeconds = options.wanderIdleSeconds;
     this.canCross = options.canCross;
     this.obstacles = options.obstacles ?? (() => []);
+    this.groundHeight = options.groundHeight;
     this.current = {
       id: spawn.id,
       position: { x: spawn.position.x, y: spawn.position.y, z: spawn.position.z },
@@ -299,6 +303,16 @@ class LocalPedestrian implements Pedestrian {
     const before = this.current.position;
     this.advance(deltaSeconds);
     if (this.riding) return;
+    this.avoidObstacles(before, deltaSeconds);
+    if (this.groundHeight) {
+      const { x, y, z } = this.current.position;
+      const ground = this.groundHeight(x, z);
+      if (ground !== undefined && ground !== y)
+        this.current = { ...this.current, position: { x, y: ground, z } };
+    }
+  }
+
+  private avoidObstacles(before: Vec3, deltaSeconds: number) {
     const obstacles = this.obstacles();
     if (!obstacles.length) return;
     const clear = clearOfObstacles(this.current.position, obstacles);
@@ -563,6 +577,7 @@ export function createPedestrianSystem(
       wanderIdleSeconds,
       canCross,
       obstacles: currentObstacles,
+      groundHeight: options.groundHeight,
     });
     agentsById.set(agent.id, agent);
     return agent;
