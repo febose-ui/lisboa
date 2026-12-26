@@ -21,6 +21,10 @@ export const AUDIO_CUES = [
   "photo",
   "reload",
   "empty",
+  "bullet-metal",
+  "glass-crack",
+  "glass-break",
+  "tyre-burst",
   "rain-start",
   "rain-stop",
   "wind-gust",
@@ -454,6 +458,111 @@ export function playCue(
         peak: 0.22 * gain,
         attack: 0.002,
         decay: 0.022,
+      });
+      break;
+    case "bullet-metal":
+      // A dull panel thud under a short bright ping.
+      burst(context, level, {
+        at,
+        color: "white",
+        filterType: "bandpass",
+        frequency: 3100,
+        endFrequency: 1700,
+        q: 2.6,
+        peak: 0.8 * gain,
+        attack: 0.001,
+        decay: 0.045,
+        offset: 0.33,
+      });
+      for (const [frequency, peak, decay] of [
+        [1730, 0.17, 0.16],
+        [2610, 0.1, 0.11],
+        [210, 0.42, 0.07],
+      ] as const)
+        tone(context, level, {
+          at,
+          frequency,
+          endFrequency: frequency * 0.93,
+          type: "triangle",
+          peak: peak * gain,
+          attack: 0.001,
+          decay,
+        });
+      break;
+    case "glass-crack":
+      for (const [delay, frequency, peak] of [
+        [0, 4300, 0.8],
+        [0.026, 5600, 0.42],
+        [0.061, 5000, 0.24],
+      ] as const)
+        burst(context, level, {
+          at: at + delay,
+          color: "white",
+          filterType: "bandpass",
+          frequency,
+          q: 3.2,
+          peak: peak * gain,
+          attack: 0.001,
+          decay: 0.035,
+          offset: 0.1 + delay * 7,
+        });
+      break;
+    case "glass-break":
+      burst(context, level, {
+        at,
+        color: "white",
+        filterType: "highpass",
+        frequency: 2600,
+        q: 0.7,
+        peak: 0.62 * gain,
+        attack: 0.001,
+        decay: 0.17,
+        offset: 0.22,
+      });
+      // Fragments landing, thinning out as they settle.
+      for (let i = 0; i < 9; i++)
+        tone(context, level, {
+          at: at + 0.05 + 0.055 * i + 0.012 * ((i * 7) % 4),
+          frequency: 2300 + ((i * 977) % 2900),
+          type: "sine",
+          peak: 0.17 * (1 - i / 11) * gain,
+          attack: 0.001,
+          decay: 0.075,
+        });
+      break;
+    case "tyre-burst":
+      tone(context, level, {
+        at,
+        frequency: 190,
+        endFrequency: 52,
+        type: "sine",
+        peak: 0.75 * gain,
+        attack: 0.002,
+        decay: 0.13,
+      });
+      burst(context, level, {
+        at,
+        color: "pink",
+        filterType: "lowpass",
+        frequency: 2400,
+        endFrequency: 500,
+        peak: 0.8 * gain,
+        attack: 0.001,
+        decay: 0.12,
+        offset: 0.4,
+      });
+      // The rest of the air.
+      burst(context, level, {
+        at: at + 0.07,
+        color: "white",
+        filterType: "bandpass",
+        frequency: 3600,
+        endFrequency: 1500,
+        q: 0.9,
+        peak: 0.2 * gain,
+        attack: 0.03,
+        decay: 0.62,
+        offset: 0.1,
       });
       break;
     case "rain-start":

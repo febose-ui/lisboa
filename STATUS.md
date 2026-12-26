@@ -483,3 +483,34 @@ The full playthrough, 30-minute soak and teleport stress test remain to run.
 Do not infer memory stability from the short captures. Further work includes
 vehicle part damage from gunfire, character benefits, rendering and street
 detail, handling, traffic, chapters and longer profiling runs.
+
+## 26 December · Vehicle damage and regression
+
+On `lisboa/continue-20261226`, the baseline at `8d33215` passed lint,
+formatting, build and all 25 Chromium tests. The first unit run passed
+1,665 with one missing DEM skip. Linking the cached DEM and rerunning its
+file passed all seven cases. Baseline 30 s smokes: 443/49/96 frames.
+
+Shots now hit the visible vehicle parts. Tyres lose grip, lamps go dark,
+side glass breaks and windscreens crack. Engine hits can disable the car.
+Garages repair damage without repainting when the police are not after you.
+The workshop at Pinturas Martim charged €60, kept the paint, restored
+integrity and cleared all marks and the flat. A live headlamp strike cut
+the projected beam by half; repair restored it. Dispatch no longer hides
+the captions for the sound of breaking glass or a tyre bursting.
+
+The starter at Praça had four tyre contacts. Its body centre was at 3.31 m
+with the road at 2.743 m, consistent with the 0.58 m ride height, not a
+floating car. This does not rule out another site. Switching actual tabs in
+Chromium under Xvfb paused the shared audio context, resumed the same radio
+station on return and stayed paused when the phone was open.
+
+Lint, formatting, build, 1,686 unit tests in 281 files and 26 Chromium tests
+passed with no skips. Fixture, Lisbon and Bica passed at 394/38/69 frames
+in 30 s with no console or page errors. Frame counts were below the earlier
+run on this software renderer; they do not establish hardware performance.
+At 1440×900, Low vehicle views peaked at 135 draws and 488,251 triangles,
+including the `?models=0` comparison. Checked day and night on Low and High.
+The matched side view with sculpts changed from 116 draws and 454,404
+triangles to 117 and 454,170 after damage. No browser errors; SwiftShader
+reported readback stalls during captures.

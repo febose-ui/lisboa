@@ -157,6 +157,7 @@ export function createNeighbourhood(
       Boolean((owned.get(old.id)?.visual ?? runtime.traffic?.visual(old.id))?.sedan) === saved.sedan
     ) {
       old.setEngineTune(saved.tuned);
+      old.repair();
       old.reset(position, heading);
       selectMotor(old);
       play.motorVisual?.setPaint?.(saved.colour);

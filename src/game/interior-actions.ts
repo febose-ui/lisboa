@@ -1,5 +1,7 @@
 import type { GameRuntime } from "./runtime";
 import type { Vec3 } from "../contracts";
+import { repairCost } from "../gameplay/garages";
+import { needsRepair } from "./vehicle-gunfire";
 import {
   entryRefusal,
   interiorActions,
@@ -46,6 +48,7 @@ export function createInteriorActions(
         observed,
         wantedLevel: police?.state.level ?? 0,
         moneyEur: missions.snapshot.moneyEur,
+        damaged: Boolean(play.motor && needsRepair(play.motor, play.motorVisual)),
       },
       play.motorVisual?.paintColour?.(),
     );
@@ -60,23 +63,36 @@ export function createInteriorActions(
     if (event.kind === "none") return;
     const name = event.garage.name;
     if (event.kind === "hint") {
-      const cost = event.garage.costEur;
+      const wanted = (police?.state.level ?? 0) > 0;
+      const cost = wanted ? event.garage.costEur : repairCost(event.garage);
       flash(
         event.reason === "watched"
           ? tr(`${name}: not while the police can see you`, `${name}: não com a polícia a ver`)
           : event.reason === "money"
-            ? tr(`${name}: a repaint costs €${cost}`, `${name}: a pintura custa ${cost} €`)
+            ? wanted
+              ? tr(`${name}: a repaint costs €${cost}`, `${name}: a pintura custa ${cost} €`)
+              : tr(`${name}: repairs cost €${cost}`, `${name}: a reparação custa ${cost} €`)
             : event.reason === "slow"
               ? tr(`${name}: stop in the doorway`, `${name}: pare à porta`)
               : tr(
-                  `${name} · repaints for cars the police are after`,
-                  `${name} · pinta carros procurados pela polícia`,
+                  `${name} · repairs, and repaints for cars the police are after`,
+                  `${name} · repara carros e pinta os que a polícia procura`,
                 ),
       );
     } else if (event.kind === "working") {
       const percent = Math.round(event.progress * 100);
-      flash(tr(`${name}: repainting… ${percent}%`, `${name}: a pintar… ${percent}%`));
+      flash(
+        police?.state.level
+          ? tr(`${name}: repainting… ${percent}%`, `${name}: a pintar… ${percent}%`)
+          : tr(`${name}: repairing… ${percent}%`, `${name}: a reparar… ${percent}%`),
+      );
+    } else if (event.kind === "repaired") {
+      missions.charge(event.costEur);
+      play.motor?.repair();
+      missions.autosave();
+      flash(tr(`Repaired · −€${event.costEur}`, `Reparado · −${event.costEur} €`));
     } else {
+      play.motor?.repair();
       missions.charge(event.costEur);
       missions.clearWanted();
       play.motorVisual?.setPaint?.(event.colour);

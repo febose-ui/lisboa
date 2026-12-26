@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   createGarageService,
   pickRespray,
+  repairCost,
   RESPRAY_SECONDS,
   type Garage,
   type GarageFrame,
@@ -53,6 +54,21 @@ describe("repaint garages (R7 C10)", () => {
     expect(reason({ speedMps: 6 })).toBe("slow");
     expect(reason({ driving: false })).toBe("none");
     expect(reason({ position: { x: 20, z: 0 } })).toBe("none");
+  });
+
+  it("repairs a damaged car for less when nobody is after it, watched or not", () => {
+    const service = createGarageService([garage]);
+    const damaged = frame({ wantedLevel: 0, damaged: true, observed: true });
+    expect(service.update(0.5, damaged).kind).toBe("working");
+    expect(service.update(RESPRAY_SECONDS, damaged)).toEqual({
+      kind: "repaired",
+      garage,
+      costEur: repairCost(garage),
+    });
+    expect(repairCost(garage)).toBeLessThan(garage.costEur);
+    expect(service.update(1, damaged).kind).toBe("none");
+    const broke = createGarageService([garage]).update(1, { ...damaged, moneyEur: 5 });
+    expect(broke).toMatchObject({ kind: "hint", reason: "money" });
   });
 
   it("restarts the job if the car is seen half-way through", () => {

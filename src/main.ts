@@ -682,7 +682,12 @@ async function boot() {
         : 0;
       const tyreSlip =
         driving && grounded
-          ? Math.min(1, sideSpeed / 4 + (handbrake ? speed / 10 : braking ? speed / 50 : 0))
+          ? Math.min(
+              1,
+              sideSpeed / 4 +
+                (handbrake ? speed / 10 : braking ? speed / 50 : 0) +
+                (play.motor?.flats.some(Boolean) ? Math.min(0.35, speed / 30) : 0),
+            )
           : 0;
       let stoneWheels = 0;
       if (driving && grounded && motorPose && speed > 0.3) {
@@ -759,11 +764,12 @@ async function boot() {
     interiors?.step(frameSeconds, daylightNow, visit?.state.fade);
     const lamps = Math.min(1, Math.max(weatherCycle.visibilityLights(), (0.5 - daylightNow) / 0.3));
     motors?.setVehicleEnvironment(scene.environment);
-    motors?.setVehicleReflections(0.12 + 0.88 * daylightNow, world?.environment?.state.wetness);
+    const night = world?.environment?.state.night ?? 0;
+    motors?.setVehicleReflections(1 + 1.4 * night ** 4, world?.environment?.state.wetness);
     const headlamps =
       play.headlampMode === "on" ? 1 : play.headlampMode === "off" || !driving ? 0 : lamps;
     const lighting = world?.lighting;
-    const beam = indoors ? 0 : headlamps;
+    const beam = indoors ? 0 : headlamps * (play.motorVisual?.beamStrength ?? 1);
     if (play.motor)
       lighting?.headlights(
         play.motor.pose.position,

@@ -4,6 +4,7 @@ import type { Vec3 } from "../contracts";
 import { HIRE_RANKS } from "../gameplay/lisbon-jobs";
 import { fitRankSpot } from "../stubs/lisbon-ranks";
 import { insideBuilding } from "./placement";
+import { flatTyreNote } from "./vehicle-gunfire";
 import { parked } from "./runtime";
 export function createVehicleInteraction(runtime: GameRuntime) {
   const {
@@ -100,7 +101,8 @@ export function createVehicleInteraction(runtime: GameRuntime) {
           position: next.state.position,
         });
       selectMotor(next);
-      flash(runtime.tr(next.spec.label, VEHICLES_PT[next.spec.type]));
+      const { tr } = runtime;
+      flash(tr(next.spec.label, VEHICLES_PT[next.spec.type]) + flatTyreNote(next, tr));
       return;
     }
     const v = play.vehicle.state.position;

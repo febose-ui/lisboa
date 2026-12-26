@@ -40,6 +40,8 @@ export interface GarageFrame {
   readonly observed: boolean;
   readonly wantedLevel: number;
   readonly moneyEur: number;
+  /** The car has dents, flat tyres or bullet holes worth fixing. */
+  readonly damaged?: boolean;
 }
 
 export type GarageEvent =
@@ -51,7 +53,13 @@ export type GarageEvent =
       readonly garage: Garage;
       readonly colour: number;
       readonly costEur: number;
-    };
+    }
+  | { readonly kind: "repaired"; readonly garage: Garage; readonly costEur: number };
+
+/** Putting a car right without new paint costs this share of a repaint. */
+const REPAIR_SHARE = 0.4;
+export const repairCost = (garage: Pick<Garage, "costEur">) =>
+  Math.round(garage.costEur * REPAIR_SHARE);
 
 export type GarageHint = "watched" | "money" | "clean" | "slow";
 
@@ -141,9 +149,11 @@ export function createGarageService(garages: readonly Garage[] | (() => readonly
         progress = 0;
         return { kind: "hint", garage, reason };
       };
-      if (frame.wantedLevel <= 0) return hint("clean");
-      if (frame.observed) return hint("watched");
-      if (frame.moneyEur < garage.costEur) return hint("money");
+      const repairOnly = frame.wantedLevel <= 0;
+      if (repairOnly && !frame.damaged) return hint("clean");
+      if (frame.observed && !repairOnly) return hint("watched");
+      const costEur = repairOnly ? repairCost(garage) : garage.costEur;
+      if (frame.moneyEur < costEur) return hint("money");
       if (Math.abs(frame.speedMps) > 2.5) return hint("slow");
       if (working !== garage) {
         working = garage;
@@ -156,6 +166,7 @@ export function createGarageService(garages: readonly Garage[] | (() => readonly
       progress = 0;
       done = garage;
       jobs++;
+      if (repairOnly) return { kind: "repaired", garage, costEur };
       const colour = pickRespray(jobs * 3 + garage.id.length, currentColour);
       return { kind: "resprayed", garage, colour, costEur: garage.costEur };
     },

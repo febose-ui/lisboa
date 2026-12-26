@@ -4,6 +4,7 @@
 
 | Owner | Time | Scope |
 | --- | --- | --- |
+| Cloud continuation lead | 2026-12-26 08:45 | Whole game on `lisboa/continue-20261226` only: simulation, visuals, Blender source and exports, QA, tooling and documentation |
 | Revolution lead r27-gh | 2026-12-14 03:43 | r27-gh worktree only, rendering, UI, camera, QA, tooling (play, perf, visual) and documentation |
 | Revolution lead r26 | 2026-12-13 09:35 | r26 only, rendering, UI, camera, QA, tooling and documentation |
 | Visual overhaul lead (`overnight/gta-lisbon-dec13-r25`) | 2026-12-13 07:45 | this worktree only, rendering, graphics, UI, visual QA, tooling and docs |
@@ -21,6 +22,8 @@
 | Overnight lead (R7, `overnight/gta-lisbon-dec11-r7`) | 2026-12-11 10:39 | R7 worktree only, C1–C14 review fixes, gameplay, entry point, QA and milestone docs |
 
 ## Handoff log
+
+- Continuation lead (2026-12-26 11:40, `lisboa/continue-20261226`): added vehicle part damage, original Blender impact art and audio, puncture physics, police and traffic responses, and garage repairs. Native Chromium tab switching paused and resumed the audio context correctly. Lint, format, build, 1,686/1,686 unit cases and 26/26 Chromium cases passed. Fixture/Lisbon/Bica 394/38/69 frames on SwiftShader, no browser errors. See STATUS.md for comparisons. Next: the reproduced dead-end wall strike at Travessa do Cabral and bus grounding on the Avenida slope, then cold streaming and sustained runs.
 
 - Cloud lead (2026-12-26 07:34, `lisboa/8h-loop-20261225`): closing the eight-hour branch claim. Checked production Praça and photo mode on Low through Ultra, plus night bridge and ship views. No resource budget misses or browser errors; software-only timing. Verified seven English station labels, audio pause/resume, Travel to Rossio and a HUD-free sepia PNG. Headless freeze did not emit a visibility change, so background tab audio remains unverified. The extended runs and later gameplay passes remain open.
 

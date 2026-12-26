@@ -1,5 +1,13 @@
 # LISBOA assets and source data
 
+## Vehicle and street impacts · 26 December 2026
+
+`tools/blender/gunfire.py` generates the three original vertex-coloured
+patches in `src/art/gunfire.json`: a torn metal lip (99 triangles), a laminated
+glass star (91) and a stone chip (77). No photographs, scans, textures or
+third-party geometry. The panel strike, fracture, falling glass and tyre
+sounds in `src/audio/cues.ts` are original Web Audio synthesis.
+
 ## Ball practice and sound · 26 December 2026
 
 `tools/blender/glb/bola.py` generates the original panelled ball and wrist reel in

@@ -15,6 +15,7 @@ import {
   type Scene,
 } from "three";
 import art from "../art/weapons.json";
+import gunfire from "../art/gunfire.json";
 import { artGeometry } from "../art/mesh";
 import { markMoving } from "../rendering/motion-vectors";
 import type { PlayerRigParts } from "../player/rig";
@@ -37,6 +38,10 @@ interface Particle {
   gravity: number;
 }
 
+/** Chips stay in the masonry until this many newer ones, or this far away. */
+const MAX_CHIPS = 48;
+const CHIP_REACH_M = 140;
+const UP = new Vector3(0, 1, 0);
 const FORWARD = new Vector3(0, 0, -1);
 const matrix = new Matrix4();
 const turn = new Quaternion();
@@ -127,6 +132,25 @@ export function createWeaponView(scene: Scene, random: () => number = Math.rando
     ),
     1.8,
   );
+  const chips = new InstancedMesh(
+    artGeometry(gunfire, "stone"),
+    new MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.95,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    }),
+    MAX_CHIPS,
+  );
+  chips.name = "bullet-chips";
+  chips.count = 0;
+  chips.visible = false;
+  chips.receiveShadow = true;
+  chips.frustumCulled = false;
+  scene.add(chips);
+  let nextChip = 0;
+  const lastChip = new Vector3();
   const jitter = (reach: number) => (random() * 2 - 1) * reach;
   const muzzle = new Vector3();
 
@@ -182,7 +206,60 @@ export function createWeaponView(scene: Scene, random: () => number = Math.rando
         });
       }
     },
-    impact(at: Vector3, normal: Vector3) {
+    /** A scab knocked out of a wall or the paving. */
+    chip(at: Vector3, normal: Vector3) {
+      if (chips.count && at.distanceTo(lastChip) > CHIP_REACH_M) chips.count = nextChip = 0;
+      lastChip.copy(at);
+      turn.setFromUnitVectors(UP, normal);
+      turn.multiply(new Quaternion().setFromAxisAngle(UP, random() * Math.PI * 2));
+      scale.setScalar(0.8 + random() * 0.7);
+      chips.setMatrixAt(nextChip, matrix.compose(at, turn, scale));
+      chips.instanceMatrix.needsUpdate = true;
+      nextChip = (nextChip + 1) % MAX_CHIPS;
+      chips.count = Math.min(MAX_CHIPS, chips.count + 1);
+      chips.visible = true;
+    },
+    /** Glass or lens fragments falling out of a frame. */
+    shards(at: Vector3, normal: Vector3, count: number, spread: number) {
+      for (let i = 0; i < count; i++) {
+        const velocity = normal
+          .clone()
+          .multiplyScalar(0.4 + random() * 1.5)
+          .add(new Vector3(jitter(1.1), random() * 1.1, jitter(1.1)));
+        const life = 0.35 + random() * 0.35;
+        streaks.add({
+          position: at
+            .clone()
+            .add(new Vector3(jitter(spread), jitter(spread * 0.6), jitter(spread))),
+          velocity,
+          direction: new Vector3(jitter(1), jitter(1), jitter(1) + 0.01).normalize(),
+          size: new Vector3(0.012 + random() * 0.016, 0.004, 0.012 + random() * 0.022),
+          colour: new Color(0xbfe3dc).multiplyScalar(0.55),
+          life,
+          span: life,
+          gravity: 9.8,
+        });
+      }
+    },
+    /** Air and rubber dust leaving a tyre. */
+    blast(at: Vector3, normal: Vector3) {
+      for (let i = 0; i < 4; i++)
+        puffs.add({
+          position: at.clone().addScaledVector(normal, 0.05),
+          velocity: normal
+            .clone()
+            .multiplyScalar(0.8 + random())
+            .add(new Vector3(jitter(0.5), random() * 0.4, jitter(0.5))),
+          direction: normal.clone(),
+          size: new Vector3(0.08, 0.08, 0.08),
+          colour: new Color(0x8f8b84),
+          life: 0.6,
+          span: 0.6,
+          gravity: 0,
+        });
+    },
+    /** `dusty` surfaces throw powder as well as sparks. */
+    impact(at: Vector3, normal: Vector3, dusty = true) {
       for (let i = 0; i < 6; i++) {
         const velocity = normal
           .clone()
@@ -200,6 +277,7 @@ export function createWeaponView(scene: Scene, random: () => number = Math.rando
           gravity: 9.8,
         });
       }
+      if (!dusty) return;
       puffs.add({
         position: at.clone().addScaledVector(normal, 0.06),
         velocity: normal

@@ -44,25 +44,29 @@ export function createLisbonAudio(events: EventBus, clock: GameClock, game: HTML
   caption.hidden = true;
   caption.setAttribute("role", "status");
   game.append(caption);
-  let captionTimer: number | undefined;
+  const dispatchLine = document.createElement("div");
+  const streetLine = document.createElement("div");
+  caption.append(dispatchLine, streetLine);
+  const timers = new Map<HTMLElement, number>();
+  const clearLine = (line: HTMLElement) => {
+    window.clearTimeout(timers.get(line));
+    timers.delete(line);
+    line.textContent = "";
+    caption.hidden = timers.size === 0;
+    caption.dataset.dispatch = String(timers.has(dispatchLine));
+  };
   const say = (text: string, dispatch = false) => {
-    if (
-      !captions ||
-      paused ||
-      (!dispatch && !caption.hidden && caption.dataset.dispatch === "true")
-    )
-      return;
-    if (!caption.hidden && text === caption.textContent) return;
-    caption.dataset.dispatch = String(dispatch);
-    caption.hidden = false;
-    caption.textContent = text;
-    window.clearTimeout(captionTimer);
-    captionTimer = window.setTimeout(
-      () => {
-        caption.hidden = true;
-      },
-      dispatch ? 3600 : 1550,
+    if (!captions || paused) return;
+    const line = dispatch ? dispatchLine : streetLine;
+    if (line.textContent === text) return;
+    window.clearTimeout(timers.get(line));
+    line.textContent = text;
+    timers.set(
+      line,
+      window.setTimeout(() => clearLine(line), dispatch ? 3600 : 1550),
     );
+    caption.hidden = false;
+    caption.dataset.dispatch = String(timers.has(dispatchLine));
   };
   let listener: Vec3 = { x: 0, y: 0, z: 0 };
   const nearby = (p: Vec3) => Math.hypot(listener.x - p.x, listener.z - p.z) < 45;
@@ -112,7 +116,7 @@ export function createLisbonAudio(events: EventBus, clock: GameClock, game: HTML
   });
   window.addEventListener("pagehide", (event) => {
     if (!event.persisted) {
-      window.clearTimeout(captionTimer);
+      for (const line of timers.keys()) clearLine(line);
       removeMove();
       removeImpact();
       void audio.dispose();
@@ -173,7 +177,7 @@ export function createLisbonAudio(events: EventBus, clock: GameClock, game: HTML
     },
     setMix(mix: SoundMix & { radioVolume: number; captions: boolean }) {
       captions = mix.captions;
-      if (!captions) caption.hidden = true;
+      if (!captions) for (const line of timers.keys()) clearLine(line);
       radioVolume = mix.radioVolume;
       audio.setMix(mix);
       if (radioOn) audio.setRadioVolume(radioVolume);
@@ -210,8 +214,15 @@ export function createLisbonAudio(events: EventBus, clock: GameClock, game: HTML
       if (nearby(position)) say(language === "pt-PT" ? "[Campainha do elétrico]" : "[Tram bell]");
       if (enabled && !silent()) audio.bell(position);
     },
-    gunshot(position: Vec3, kind: GunshotKind) {
-      if (nearby(position)) say(language === "pt-PT" ? "[Tiro]" : "[Gunshot]");
+    gunshot(position: Vec3, kind: GunshotKind, damage?: "shatter" | "burst") {
+      if (nearby(position)) {
+        const pt = language === "pt-PT";
+        if (damage === "shatter")
+          say(pt ? "[Tiro · vidro a partir-se]" : "[Gunshot · glass breaks]");
+        else if (damage === "burst")
+          say(pt ? "[Tiro · pneu a rebentar]" : "[Gunshot · tyre bursts]");
+        else say(pt ? "[Tiro]" : "[Gunshot]");
+      }
       if (enabled && !silent()) audio.gunshot(position, kind);
     },
     update(

@@ -3,7 +3,21 @@ import { bootCity, frames, hasCity } from "./support/city";
 import { watchErrors } from "./support/game";
 
 interface WeaponsQA {
+  readonly car: {
+    id: string;
+    x: number;
+    y: number;
+    z: number;
+    heading: number;
+    integrity: number;
+    flats: boolean[];
+    damage: { marks: number; broken: number; cracked: number };
+  };
+  readonly player: { position: { x: number; y: number; z: number } };
+  view(eye: number[] | null, look?: number[]): Promise<void>;
+  repairCar(): void;
   readonly weapons: {
+    readonly state: { cooldown: number };
     readonly stats: Record<"shots" | "flashes" | "impacts" | "startled" | "reported", number>;
     readonly lastShot?: { readonly weapon: string; readonly distance: number };
     toggle(id: string): boolean;
@@ -74,6 +88,66 @@ test("draws, aims, fires, reloads, changes and puts away on foot", async ({ page
   await page.keyboard.press("KeyQ");
   await expect(game).toHaveAttribute("data-player-action", "punch");
   await clearWanted(page);
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+test("breaks the starter's side glass, marks the door and drives on a puncture", async ({
+  page,
+}) => {
+  const errors = watchErrors(page);
+  await bootCity(page);
+  const game = page.locator("#game");
+  const car = () =>
+    page.evaluate(() => (window as unknown as { __lisboaQA: WeaponsQA }).__lisboaQA.car);
+  const shoot = async (x: number, y: number, z: number) => {
+    await page.evaluate(
+      async ([dx, dy, dz]: [number, number, number]) => {
+        const qa = (window as unknown as { __lisboaQA: WeaponsQA }).__lisboaQA;
+        const { position: p } = qa.player;
+        const { x, y, z, heading } = qa.car;
+        const c = Math.cos(heading);
+        const s = Math.sin(heading);
+        await qa.view([p.x, p.y + 1.35, p.z], [x + dx * c + dz * s, y + dy, z - dx * s + dz * c]);
+      },
+      [x, y, z] as [number, number, number],
+    );
+    await frames(page);
+    await page.waitForFunction(
+      () =>
+        (window as unknown as { __lisboaQA: WeaponsQA }).__lisboaQA.weapons.state.cooldown === 0,
+    );
+    await page.keyboard.press("KeyU");
+    await frames(page);
+  };
+  await page.keyboard.press("Digit1");
+  await page.keyboard.down("KeyY");
+  await expect(game).toHaveAttribute("data-aiming", "true");
+  await shoot(-0.68, 0.48, -0.2);
+  expect((await car()).damage.broken).toBe(1);
+  await shoot(-0.8, 0, 0.1);
+  expect((await car()).damage.marks).toBe(1);
+  await shoot(-0.82, -0.48, 1.22);
+  expect((await car()).flats).toEqual([false, false, true, false]);
+  expect((await car()).integrity).toBeLessThan(1);
+  await page.keyboard.up("KeyY");
+  await page.keyboard.press("KeyQ");
+  await page.evaluate(() => (window as unknown as { __lisboaQA: WeaponsQA }).__lisboaQA.view(null));
+  await clearWanted(page);
+  await page.keyboard.press("KeyE");
+  await expect(game).toHaveAttribute("data-mode", "vehicle");
+  await page.keyboard.down("KeyW");
+  await frames(page, 5);
+  await page.keyboard.up("KeyW");
+  expect((await car()).flats[2]).toBe(true);
+  await page.evaluate(() =>
+    (window as unknown as { __lisboaQA: WeaponsQA }).__lisboaQA.repairCar(),
+  );
+  await frames(page);
+  expect(await car()).toMatchObject({
+    integrity: 1,
+    flats: [false, false, false, false],
+    damage: { marks: 0, broken: 0, cracked: 0 },
+  });
   expect(errors, errors.join("\n")).toEqual([]);
 });
 

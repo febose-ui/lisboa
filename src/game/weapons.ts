@@ -8,6 +8,7 @@ import { firstBody, spreadDirection, strafe } from "../weapons/aim";
 import { createWeaponView } from "../weapons/view";
 import { createFlashLimiter, reducedFlashing } from "./photosensitivity";
 import type { GameRuntime } from "./runtime";
+import { createVehicleGunfire } from "./vehicle-gunfire";
 
 /** How far a shot sends people running, and how often it can do so. */
 const STARTLE_M = 34;
@@ -42,8 +43,10 @@ export async function createWeapons(
     officers,
     police,
     events,
+    traffic,
   } = runtime;
-  const { Ray } = await import("@dimforge/rapier3d");
+  const { Ray, QueryFilterFlags } = await import("@dimforge/rapier3d");
+  const cars = createVehicleGunfire(runtime);
   const system = createWeaponSystem();
   const view = createWeaponView(scene);
   const canvas = renderer.domElement;
@@ -62,13 +65,21 @@ export async function createWeapons(
   let raise = 0;
   let stayUp = 0;
   let sinceReport = Infinity;
+  let sinceVandalism = Infinity;
   let hintLeft = HINT_SECONDS;
   let clock = 0;
   let requestingLock = false;
   let backward = false;
   let reloading = false;
   let lastShot:
-    { weapon: WeaponId; hit: boolean; distance: number; struck: string | undefined } | undefined;
+    | {
+        weapon: WeaponId;
+        hit: boolean;
+        distance: number;
+        struck: string | undefined;
+        part: string | undefined;
+      }
+    | undefined;
   const eye = new Vector3();
   const look = new Vector3();
   const aimPoint = new Vector3();
@@ -111,11 +122,17 @@ export async function createWeapons(
     return true;
   }
 
-  /** What a ray from `from` meets first: a wall, the ground, a car or a person. */
-  function cast(from: Vec3, along: Vec3, range: number) {
+  /**
+   * What a ray from `from` meets first: a wall, the ground, a car or a person.
+   * A `rough` ray takes each car as a box, which is enough to point a weapon.
+   */
+  function cast(from: Vec3, along: Vec3, range: number, rough = false) {
     const ray = new Ray(from, along);
-    const solid = physics.castRayAndGetNormal(ray, range, true);
-    const distance = solid?.timeOfImpact ?? range;
+    // The only dynamic bodies are cars, which are met by their drawn shape.
+    const solid = physics.castRayAndGetNormal(ray, range, true, QueryFilterFlags.EXCLUDE_DYNAMIC);
+    const wall = solid?.timeOfImpact ?? range;
+    const car = rough ? undefined : cars.find(from, along, wall);
+    const distance = (rough ? cars.distance(from, along, wall) : car?.strike.distance) ?? wall;
     function* people() {
       for (const { state } of officers?.officers ?? [])
         if (state.activity !== "stumble")
@@ -127,13 +144,15 @@ export async function createWeapons(
     const person = firstBody(from, along, distance, people());
     return {
       distance: person?.distance ?? distance,
-      normal: person ? undefined : solid?.normal,
+      normal: person || car ? undefined : solid?.normal,
+      fixed: !solid?.collider.parent()?.isKinematic(),
       person: person?.body,
+      car: person ? undefined : car,
     };
   }
 
   /** The view ray starts level with the player, so nothing behind them is in the way. */
-  function findAim(view: Vec3, range: number) {
+  function findAim(view: Vec3, range: number, rough = false) {
     camera.getWorldPosition(eye);
     const p = player.state.position;
     const skip = Math.max(
@@ -141,7 +160,7 @@ export async function createWeapons(
       (p.x - eye.x) * view.x + (p.y + 1.4 - eye.y) * view.y + (p.z - eye.z) * view.z + 0.35,
     );
     const from = eye.clone().addScaledVector(look.set(view.x, view.y, view.z), skip);
-    return from.addScaledVector(look, cast(from, view, range).distance);
+    return from.addScaledVector(look, cast(from, view, range, rough).distance);
   }
 
   function shoot(shot: WeaponShot) {
@@ -154,6 +173,7 @@ export async function createWeapons(
     direction.subVectors(goal, from).normalize();
     const hit = cast(from, direction, spec.rangeM);
     const landed = hit.distance < spec.rangeM;
+    let sound: "shatter" | "burst" | undefined;
     const end = from.clone().addScaledVector(direction, hit.distance);
     const muzzle = view.muzzle(shot.weapon);
     view.tracer(muzzle, end, spec.tracerColor);
@@ -175,18 +195,35 @@ export async function createWeapons(
         events.emit("pedestrian:struck", struck);
         stats.struck++;
       }
+    } else if (hit.car) {
+      const { strike, vehicle } = hit.car;
+      const own = vehicle === play.motor;
+      const effect = cars.hit(hit.car, spec);
+      if (effect === "shatter" || effect === "burst") sound = effect;
+      if (effect === "sparks") view.impact(strike.point, strike.normal, false);
+      else if (effect === "crack") view.shards(strike.point, strike.normal, 5, 0.04);
+      else if (effect === "shatter") view.shards(strike.point, strike.normal, 22, 0.3);
+      else if (effect === "burst") view.blast(strike.point, strike.normal);
+      stats.impacts++;
+      if (!own && sinceVandalism >= REPORT_SECONDS) {
+        sinceVandalism = 0;
+        police?.report(vehicle.type === "police" ? "assault" : "vandalism", p);
+      }
     } else if (hit.normal) {
-      view.impact(end, normal.set(hit.normal.x, hit.normal.y, hit.normal.z));
+      normal.set(hit.normal.x, hit.normal.y, hit.normal.z);
+      view.impact(end, normal);
+      if (hit.fixed) view.chip(end, normal);
       stats.impacts++;
     }
     if (chase && document.documentElement.dataset.cameraShake !== "false")
       chase.look((Math.random() * 2 - 1) * shot.recoilKick * 0.2, -shot.recoilKick * 0.32);
-    audio?.gunshot({ x: p.x, y: p.y + 1.4, z: p.z }, shot.weapon);
+    audio?.gunshot({ x: p.x, y: p.y + 1.4, z: p.z }, shot.weapon, sound);
     // A burst is one incident: the crowd and the police react about once a second.
     if (sinceReport >= REPORT_SECONDS) {
       sinceReport = 0;
       if (police?.report("gunfire", p)) stats.reported++;
       stats.startled += crowd?.startle(p, STARTLE_M) ?? 0;
+      traffic?.startle(p, STARTLE_M);
     }
     stats.shots++;
     stayUp = STAY_UP_SECONDS;
@@ -194,7 +231,8 @@ export async function createWeapons(
       weapon: shot.weapon,
       hit: landed,
       distance: hit.distance,
-      struck: hit.person?.id,
+      struck: hit.person?.id ?? hit.car?.vehicle.id,
+      part: hit.car?.strike.part,
     };
   }
 
@@ -255,7 +293,7 @@ export async function createWeapons(
       return system.state;
     },
     get stats() {
-      return { ...stats };
+      return { ...stats, cars: { ...cars.stats } };
     },
     get lastShot() {
       return lastShot;
@@ -319,6 +357,7 @@ export async function createWeapons(
       active = true;
       clock += delta;
       sinceReport += delta;
+      sinceVandalism += delta;
       const down = walker?.motion.action === "knockdown";
       if (down && system.state.drawn) stow();
       system.setAiming(held.mouseAim || held.touchAim || held.keyAim);
@@ -346,7 +385,7 @@ export async function createWeapons(
         rig.parts.hips.rotation.y = step.twist;
         rig.parts.torso.rotation.y = rig.parts.torso.rotation.y * 0.4 - step.twist;
         const p = rig.group.position;
-        aimPoint.copy(findAim(camera.getWorldDirection(look), WEAPONS[state.active].rangeM));
+        aimPoint.copy(findAim(camera.getWorldDirection(look), WEAPONS[state.active].rangeM, true));
         direction.set(aimPoint.x - p.x, aimPoint.y - (p.y + 1.35), aimPoint.z - p.z);
         // Too close to line up on: point where the camera looks instead.
         if (direction.lengthSq() < 1.5) camera.getWorldDirection(direction);

@@ -18,6 +18,8 @@ export interface WeaponSpec {
   readonly recoilKick: number;
   readonly recoilRecoveryPerSecond: number;
   readonly rangeM: number;
+  /** Integrity a hit on plain bodywork takes off a car. */
+  readonly panelDamage: number;
   readonly automatic: boolean;
   readonly tracerColor: number;
   readonly muzzleColor: number;
@@ -35,6 +37,7 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponSpec>> = {
     recoilKick: 0.035,
     recoilRecoveryPerSecond: 1.6,
     rangeM: 90,
+    panelDamage: 0.02,
     automatic: false,
     tracerColor: 0xffd27a,
     muzzleColor: 0xffe2a8,
@@ -50,6 +53,7 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponSpec>> = {
     recoilKick: 0.05,
     recoilRecoveryPerSecond: 1.9,
     rangeM: 120,
+    panelDamage: 0.026,
     automatic: true,
     tracerColor: 0x8fe8ff,
     muzzleColor: 0xc8f4ff,
