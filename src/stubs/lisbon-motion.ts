@@ -9,9 +9,57 @@ export function createStreetPhysics(
   const tiles = new Map<ChunkId, ReturnType<typeof world.createCollider>[]>();
   const statics = new Map<string, ReturnType<typeof world.createCollider>[]>();
   const walls = new Set<number>();
+  const fixedWalls = new Map<number, Box3>();
   const decks = new Map<number, Box3>();
   const identity = { x: 0, y: 0, z: 0, w: 1 };
   const isWall = (collider: { handle: number }) => walls.has(collider.handle);
+
+  function rotationAt(yaw: number, pitch: number) {
+    const cy = Math.cos(yaw / 2);
+    const sy = Math.sin(yaw / 2);
+    const cp = Math.cos(pitch / 2);
+    const sp = Math.sin(pitch / 2);
+    return { x: cy * sp, y: sy * cp, z: -sy * sp, w: cy * cp };
+  }
+
+  function rememberWall(
+    collider: { handle: number },
+    geometry: BufferGeometry,
+    transform?: Matrix4,
+  ) {
+    walls.add(collider.handle);
+    if (!geometry.boundingBox) geometry.computeBoundingBox();
+    const bounds = geometry.boundingBox;
+    if (bounds)
+      fixedWalls.set(collider.handle, transform ? bounds.clone().applyMatrix4(transform) : bounds);
+  }
+
+  function laneOpen(points: readonly Vec3[], halfWidth: number) {
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1]!;
+      const b = points[i]!;
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const length = Math.hypot(dx, dz);
+      if (length < 0.001) continue;
+      const centre = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 + 0.85, z: (a.z + b.z) / 2 };
+      const rotation = rotationAt(Math.atan2(-dx, -dz), Math.atan2(b.y - a.y, length));
+      const box = new rapier.Cuboid(halfWidth, 0.6, Math.hypot(length, b.y - a.y) / 2);
+      const rx = Math.abs(dx) / 2 + halfWidth + 0.6;
+      const rz = Math.abs(dz) / 2 + halfWidth + 0.6;
+      for (const [handle, { min, max }] of fixedWalls) {
+        if (
+          centre.x + rx < min.x ||
+          centre.x - rx > max.x ||
+          centre.z + rz < min.z ||
+          centre.z - rz > max.z
+        )
+          continue;
+        if (world.getCollider(handle).intersectsShape(box, centre, rotation)) return false;
+      }
+    }
+    return true;
+  }
 
   function rememberDeck(collider: { handle: number }, geometry: BufferGeometry) {
     if (!geometry.boundingBox) geometry.computeBoundingBox();
@@ -56,6 +104,7 @@ export function createStreetPhysics(
   }
 
   return {
+    laneOpen,
     add(
       id: ChunkId,
       ground: BufferGeometry,
@@ -74,7 +123,7 @@ export function createStreetPhysics(
       for (const wallsGeometry of [buildings, buildingImpostors]) {
         if (!wallsGeometry?.getAttribute("position").count) continue;
         const collider = addMesh(wallsGeometry);
-        walls.add(collider.handle);
+        rememberWall(collider, wallsGeometry);
         colliders.push(collider);
       }
       for (const landmark of landmarks) {
@@ -83,7 +132,7 @@ export function createStreetPhysics(
           if (!(object instanceof Mesh) || !object.geometry.getAttribute("position").count) return;
           if (landmark.name === "arco-da-rua-augusta" && object.name !== "arco:mass") return;
           const collider = addMesh(object.geometry, undefined, object.matrixWorld);
-          walls.add(collider.handle);
+          rememberWall(collider, object.geometry, object.matrixWorld);
           colliders.push(collider);
         });
       }
@@ -96,7 +145,7 @@ export function createStreetPhysics(
     ) {
       const colliders = parts.map(({ geometry, kind }) => {
         const collider = addMesh(geometry);
-        if (kind === "wall") walls.add(collider.handle);
+        if (kind === "wall") rememberWall(collider, geometry);
         if (kind === "deck") rememberDeck(collider, geometry);
         return collider;
       });
@@ -117,12 +166,7 @@ export function createStreetPhysics(
       return {
         /** Base centre position and yaw about +Y (pitch optional, about local X). */
         set(position: Vec3, yaw: number, pitch = 0) {
-          const cy = Math.cos(yaw / 2);
-          const sy = Math.sin(yaw / 2);
-          const cp = Math.cos(pitch / 2);
-          const sp = Math.sin(pitch / 2);
-          // q = yaw(Y) * pitch(X)
-          const rotation = { x: cy * sp, y: sy * cp, z: -sy * sp, w: cy * cp };
+          const rotation = rotationAt(yaw, pitch);
           if (!placed) {
             body.setTranslation(position, true);
             body.setRotation(rotation, true);
@@ -141,6 +185,7 @@ export function createStreetPhysics(
     removeStatic(key: string) {
       for (const collider of statics.get(key) ?? []) {
         walls.delete(collider.handle);
+        fixedWalls.delete(collider.handle);
         decks.delete(collider.handle);
         world.removeCollider(collider, true);
       }
@@ -149,6 +194,7 @@ export function createStreetPhysics(
     remove(id: ChunkId) {
       for (const collider of tiles.get(id) ?? []) {
         walls.delete(collider.handle);
+        fixedWalls.delete(collider.handle);
         decks.delete(collider.handle);
         world.removeCollider(collider, true);
       }

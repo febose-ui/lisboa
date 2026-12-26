@@ -1,5 +1,15 @@
 import type { RoadClass, RoadEdge, VehicleType, WeatherState } from "../../contracts";
 
+export const TRAFFIC_HALF_WIDTH_M: Readonly<Record<VehicleType, number>> = {
+  hatchback: 0.84,
+  taxi: 0.86,
+  van: 1,
+  motorbike: 0.32,
+  tuktuk: 0.68,
+  bus: 1.25,
+  police: 0.88,
+};
+
 const KPH_TO_MPS = 1 / 3.6;
 
 /**

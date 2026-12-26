@@ -6,6 +6,7 @@ import {
   mapTrafficJunctions,
   type SignalFace,
   type TrafficObstacle,
+  type TrafficSystemOptions,
 } from "../ai/traffic";
 import type {
   ChunkStreamer,
@@ -41,6 +42,7 @@ export function createLisbonTraffic(
   closedRoad = false,
   streetLight?: (p: Vec3) => number,
   density = () => 1,
+  laneOpen?: TrafficSystemOptions["laneOpen"],
 ) {
   const lod = createTrafficLod(scene);
   window.addEventListener("pagehide", (event) => {
@@ -76,6 +78,8 @@ export function createLisbonTraffic(
   };
   const traffic = createTrafficSystem({
     graph,
+    laneOpen,
+    laneHeight: (x, z) => terrain.getHeightAt(x, z),
     clock,
     chooseType: (position, roll, edge) =>
       lisbonTrafficType(

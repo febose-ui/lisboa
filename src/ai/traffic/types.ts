@@ -127,6 +127,8 @@ export interface TrafficSystemOptions {
   readonly graph: RoadGraph;
   /** Optional directional lane counts. Return undefined when a mapped split is unavailable. */
   readonly directionalLanes?: (edge: RoadEdge) => DirectionalLaneCounts | undefined;
+  readonly laneOpen?: (points: readonly Vec3[], halfWidth: number) => boolean;
+  readonly laneHeight?: (x: number, z: number) => number | undefined;
   /** Vehicle factory and registry owned by the game. */
   readonly vehicles: VehicleSystem;
   /** Shared clock. Traffic reads `state`; the caller owns ticking. */

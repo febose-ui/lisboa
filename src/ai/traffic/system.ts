@@ -10,6 +10,7 @@ import {
 } from "./lane";
 import {
   TRAFFIC_TYPE_MIX,
+  TRAFFIC_HALF_WIDTH_M,
   cruiseSpeedMps,
   densityForTimeOfDay,
   followingSpeedMps,
@@ -28,17 +29,22 @@ import {
   type SignalPlan,
 } from "./signals";
 import { assessTrafficHazards } from "./reactions";
-
-/** Half body widths for the hazard sweep, matching the vehicle specs. */
-const TRAFFIC_HALF_WIDTH_M: Readonly<Record<VehicleType, number>> = {
-  hatchback: 0.84,
-  taxi: 0.86,
-  van: 1,
-  motorbike: 0.32,
-  tuktuk: 0.68,
-  bus: 1.25,
-  police: 0.88,
-};
+import { createThroughRoutes } from "./through-routes";
+import {
+  DEFAULT_TRAFFIC_CONFIG,
+  type TrafficConfig,
+  type PoliceOrder,
+  type TrafficDirection,
+  type TrafficObstacle,
+  type TrafficReaction,
+  type TrafficSpawnRequest,
+  type TrafficState,
+  type TrafficSystem,
+  type TrafficSystemOptions,
+  type TrafficUpdateReport,
+  type TrafficVehicleSnapshot,
+  type TrafficWaitReason,
+} from "./types";
 
 /** A street the car has already decided to turn into. */
 interface NextLane {
@@ -72,21 +78,41 @@ function routeAhead(
     heading: end.heading,
   };
 }
-import {
-  DEFAULT_TRAFFIC_CONFIG,
-  type TrafficConfig,
-  type PoliceOrder,
-  type TrafficDirection,
-  type TrafficObstacle,
-  type TrafficReaction,
-  type TrafficSpawnRequest,
-  type TrafficState,
-  type TrafficSystem,
-  type TrafficSystemOptions,
-  type TrafficUpdateReport,
-  type TrafficVehicleSnapshot,
-  type TrafficWaitReason,
-} from "./types";
+
+function cornerSpeed(member: TrafficMember, heading: number, length: number) {
+  let distance = member.path.lengthM - member.distanceM;
+  let cap = Infinity;
+  const limit = (angle: number, ahead: number) => {
+    const turn = Math.abs(wrapAngle(angle - heading));
+    if (turn < 0.35) return;
+    const pace = Math.max(3.6, 5.5 / turn);
+    const braking = Math.max(0, ahead - length * 0.7);
+    cap = Math.min(cap, Math.sqrt(pace * pace + 5 * braking + 3 * Math.min(braking, 12)));
+  };
+  limit(sampleLane(member.path, member.distanceM).heading, 0);
+  for (const next of member.route) {
+    if (distance > ROUTE_REACH_M) break;
+    limit(sampleLane(next.path, 0).heading, distance);
+    distance += next.path.lengthM;
+  }
+  return cap;
+}
+
+function steeringTarget(member: TrafficMember, remaining: number, lookahead: number) {
+  if (!member.route.length) return routeAhead(member, Math.min(remaining, lookahead));
+  let path = member.path;
+  let cut = 0;
+  for (const next of member.route) {
+    if (remaining >= lookahead) break;
+    const end = sampleLane(path, path.lengthM);
+    const start = sampleLane(next.path, 0);
+    const angle = wrapAngle(end.heading - start.heading);
+    cut += (path.offsetM + next.path.offsetM) * Math.tan(angle / 2);
+    path = next.path;
+    remaining += path.lengthM;
+  }
+  return routeAhead(member, lookahead + clamp(cut, 0, 3.5));
+}
 
 /** Drivers hurry this much over their usual pace, for this long, after a shot. */
 const ALARM_PACE = 1.5;
@@ -226,6 +252,15 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
   const idPrefix = options.idPrefix ?? "traffic";
   const directionalLanes = (edge: RoadEdge) =>
     edge.oneway === "both" ? options.directionalLanes?.(edge) : undefined;
+  const through =
+    options.laneOpen &&
+    createThroughRoutes(
+      graph,
+      config.laneWidthM,
+      directionalLanes,
+      options.laneOpen,
+      options.laneHeight,
+    );
   let signalPlan: SignalPlan = buildSignalPlan(graph, config.signalTiming);
   const members = new Map<string, TrafficMember>();
   /** Rebuilt once per update instead of on every read of `state`. */
@@ -358,9 +393,10 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
   /** Picks a way on for `member` from the end of `current` at `nodeId`. */
   function chooseNextEdge(
     member: TrafficMember,
-    current: RoadEdge,
+    from: NextLane,
     nodeId: string,
-  ): { edge: RoadEdge; direction: TrafficDirection } | undefined {
+  ): { edge: RoadEdge; direction: TrafficDirection; path?: LanePath } | undefined {
+    const current = from.edge;
     const emergency = member.type === "police" && member.policeOrder !== undefined;
     let candidates = graph
       .outgoing(nodeId)
@@ -402,6 +438,12 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
         }
       }
     }
+    const turns =
+      !emergency && through
+        ? through.choices(from.path, nodeId, candidates, member.type)
+        : undefined;
+    if (turns) candidates = [...turns.keys()];
+    if (!candidates.length) return undefined;
     const withoutUturn = candidates.filter((edge) => edge.id !== current.id);
     if (withoutUturn.length > 0) candidates = withoutUturn;
     const sameLayer = candidates.filter((edge) => edge.layer === current.layer);
@@ -423,7 +465,7 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     if (!pick) return undefined;
     const direction = directionFromNode(pick, nodeId, emergency);
     if (!direction) return undefined;
-    return { edge: pick, direction };
+    return { edge: pick, direction, path: turns?.get(pick) };
   }
 
   const exitOf = ({ edge, direction }: Pick<NextLane, "edge" | "direction">) =>
@@ -431,11 +473,12 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
 
   function nextLane(member: TrafficMember): NextLane | undefined {
     const from = member.route.at(-1) ?? member;
-    const next = chooseNextEdge(member, from.edge, exitOf(from));
+    const next = chooseNextEdge(member, from, exitOf(from));
     if (!next) return undefined;
+    if (next.path) return { ...next, lane: next.path.lane, path: next.path };
     const mapped = directionalLanes(next.edge);
     const laneCount = laneCountFor(next.edge, next.direction, mapped);
-    const lane = laneCount > 0 ? Math.floor(random() * laneCount) : 0;
+    const lane = Math.max(0, Math.min(from.lane, laneCount - 1));
     const path = createLanePath(next.edge, next.direction, lane, config.laneWidthM, mapped);
     return { ...next, lane, path };
   }
@@ -601,6 +644,16 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
         options.chooseType?.(sample.position, roll, candidate.edge) ??
         TRAFFIC_TYPE_MIX[Math.floor(roll * TRAFFIC_TYPE_MIX.length)] ??
         "hatchback";
+      if (through && !through.permits(candidate.edge, candidate.direction, candidate.lane, type))
+        continue;
+      if (
+        [...members.values()].some(
+          ({ vehicle, type: other }) =>
+            xzDistance(vehicle.state.position, sample.position) <
+            (vehicleProfile(type).lengthM + vehicleProfile(other).lengthM) / 2 + 1,
+        )
+      )
+        continue;
       const id = createMember(
         candidate.edge,
         candidate.direction,
@@ -758,6 +811,7 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     if (order) desired = order.mode === "search" ? cruise * 0.75 : Math.max(12, cruise * 1.4);
     if (emergencyStreet) desired = Math.min(desired, 5.2 * weatherFactor);
     if (contraflow) desired = Math.min(desired, 5.6 * weatherFactor);
+    if (!order) desired = Math.min(desired, cornerSpeed(member, state.heading, profile.lengthM));
     let reason: TrafficWaitReason = "none";
     const limit = (value: number, why: TrafficWaitReason) => {
       if (value < desired - 1e-6) {
@@ -878,9 +932,15 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     member.targetSpeedMps = desired;
     member.waitReason = reason !== "none" && desired < cruise - 0.15 ? reason : "none";
 
-    const lookahead = Math.min(18, config.lookaheadBaseM + speed * config.lookaheadPerSpeed);
-    const targetDistance = Math.min(member.path.lengthM - 0.05, member.distanceM + lookahead);
-    const target = sampleLane(member.path, Math.max(0, targetDistance));
+    const steeringReach = member.type === "van" ? 1.8 : 1.5;
+    const lookahead = Math.min(
+      18,
+      Math.max(
+        profile.lengthM * steeringReach,
+        config.lookaheadBaseM + speed * config.lookaheadPerSpeed,
+      ),
+    );
+    const target = steeringTarget(member, remaining, lookahead);
     const sideShift = beingBlocked && remaining > 8 ? hazard.swerve : 0;
     const targetX = order ? order.position.x - state.position.x : 0;
     const targetZ = order ? order.position.z - state.position.z : 0;
@@ -891,11 +951,13 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
       Math.hypot(targetX, targetZ) < 19 &&
       Math.abs(wrapAngle(targetHeading - state.heading)) < 0.5;
     const desiredHeading = Math.atan2(
-      -(target.position.x + Math.cos(target.heading) * sideShift - state.position.x),
-      -(target.position.z - Math.sin(target.heading) * sideShift - state.position.z),
+      -(target.x + Math.cos(target.heading) * sideShift - state.position.x),
+      -(target.z - Math.sin(target.heading) * sideShift - state.position.z),
     );
     const steering = clamp(
-      -wrapAngle((ram ? targetHeading : desiredHeading) - state.heading) * config.steerGain,
+      -wrapAngle((ram ? targetHeading : desiredHeading) - state.heading) *
+        config.steerGain *
+        (member.type === "van" ? 1.35 : 1),
       -1,
       1,
     );
@@ -920,7 +982,18 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
       member.distanceM,
       Math.min(member.path.lengthM, projection.distanceM),
     );
-    if (member.distanceM >= member.path.lengthM - NODE_ADVANCE_DISTANCE_M) advanceMember(member);
+    const next = member.route[0];
+    const leaving =
+      next && reason === "none" && remaining < lookahead && Math.abs(projection.lateralM) > 0.5
+        ? projectOnLane(next.path, vehicle.state.position)
+        : undefined;
+    if (
+      member.distanceM >= member.path.lengthM - NODE_ADVANCE_DISTANCE_M ||
+      (leaving &&
+        leaving.distanceM > 0 &&
+        Math.abs(leaving.lateralM) < Math.abs(projection.lateralM))
+    )
+      advanceMember(member);
 
     const actualSpeed = Math.abs(vehicle.state.speedMps);
     if (desired > 1 && actualSpeed < 0.15) member.stuckSeconds += deltaSeconds;

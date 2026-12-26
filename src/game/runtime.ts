@@ -313,6 +313,7 @@ export async function createRuntime(options: BootOptions) {
           search.has("qa") && search.get("traffic") === "0",
           world?.lighting?.sample,
           () => world?.graphics.trafficDensity ?? 1,
+          contacts?.laneOpen,
         ),
       ),
     real
