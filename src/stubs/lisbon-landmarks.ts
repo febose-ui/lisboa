@@ -1,6 +1,12 @@
 import { buildingsAcrossRoads } from "../game/road-clearance";
 import { Box3, Group, LOD, Mesh, MathUtils, type Object3D, type Scene } from "three";
-import { loadSculpts, setSculptDetail } from "../world/landmarks/lisbon/sculpts";
+import {
+  loadSculpts,
+  readySculpts,
+  sculptsEnabled,
+  setSculptDetail,
+  type Sculpts,
+} from "../world/landmarks/lisbon/sculpts";
 import { lodEvents, reportLodSwitch } from "../rendering/lod-events";
 import {
   chunkIdAt,
@@ -61,6 +67,13 @@ const modelIds = new Set<string>([
 // arch itself include the structure, so lower the passage and feather into the street.
 const archPavementY = 4.3;
 const belemPlatformY = 1.2;
+
+function archShapes(parts?: Sculpts) {
+  const near = parts?.get("arch");
+  const middle = parts?.get("arch-1");
+  const far = parts?.get("arch-2");
+  return near && middle && far ? [near, middle, far] : undefined;
+}
 
 /** Free-standing arcade columns per tile, built as piers rather than houses. */
 const tilePillars = new Map<ChunkId, GeoArea[]>();
@@ -143,6 +156,7 @@ export function createLisbonDetails(
 ) {
   let archDetail: LOD | undefined;
   let archScale = 0;
+  let revision = 0;
   const lampModels = streetInventoryAvailable ? createInventoryLamps() : undefined;
   const treeLibrary = createVegetationLibrary();
   type LampBatch = NonNullable<ReturnType<NonNullable<typeof lampModels>["build"]>>;
@@ -186,11 +200,16 @@ export function createLisbonDetails(
   /** QA: pin every tile's tree LOD (R8.4 cross-fade inspection). */
   let pinnedTreeLod: 0 | 1 | 2 | undefined;
   return {
+    get revision() {
+      return revision;
+    },
     attach(chunk: WorldChunk, inventory?: StreetInventoryTile, walls?: readonly Wall[]) {
       const group = new Group();
+      const cached =
+        chunk.id === archTile && sculptsEnabled() ? archShapes(readySculpts("arch")) : undefined;
       const landmark =
         chunk.id === archTile
-          ? buildArcoDaRuaAugusta({ groundY: archPavementY })
+          ? buildArcoDaRuaAugusta({ groundY: archPavementY, detail: cached ? "collision" : "full" })
           : chunk.id === belemTile
             ? buildTorreDeBelem({ groundY: belemPlatformY, foundationDepth: 1.8 })
             : undefined;
@@ -205,29 +224,31 @@ export function createLisbonDetails(
         floodShaded(carved, true);
         stone.emissiveIntensity = carved.emissiveIntensity = 0;
         if (chunk.id === archTile) {
-          void loadSculpts("arch").then((parts) => {
-            if (!parts || tiles.get(archTile)?.landmark !== landmark) return;
-            const shapes = ["arch", "arch-1", "arch-2"].map((key) => parts.get(key));
-            if (!shapes.every(Boolean)) return;
+          const place = (shapes: NonNullable<typeof cached>) => {
             const lod = new LOD();
             lod.name = "arco:sculpt";
             const distances = [0, 48, 110];
             lod.userData.distances = distances;
             shapes.forEach((shape, i) => {
-              const mesh = new Mesh(shape!, carved);
+              const mesh = new Mesh(shape, carved);
               mesh.name = `arco:level-${i}`;
               mesh.castShadow = hardware;
               mesh.receiveShadow = true;
               lod.addLevel(mesh, distances[i]!, 0.08);
             });
-            lod.position.copy(landmark.group.position);
-            lod.quaternion.copy(landmark.group.quaternion);
             archScale = lodScale();
             setSculptDetail(lod, archScale);
-            group.add(lod);
+            for (const child of landmark.group.children) child.visible = false;
+            landmark.group.add(lod);
             archDetail = lod;
-            landmark.group.visible = false;
-          });
+            revision++;
+          };
+          if (cached) place(cached);
+          else
+            void loadSculpts("arch").then((parts) => {
+              const shapes = archShapes(parts);
+              if (shapes && tiles.get(archTile)?.landmark === landmark) place(shapes);
+            });
         }
       }
       const statue =
@@ -325,10 +346,7 @@ export function createLisbonDetails(
       const tile = tiles.get(id);
       if (!tile) return;
       scene.remove(tile.group);
-      if (id === archTile && archDetail) {
-        for (const { object } of archDetail.levels) (object as Mesh).geometry.dispose();
-        archDetail = undefined;
-      }
+      if (id === archTile) archDetail = undefined;
       if (tile.landmark) disposeLandmark(tile.landmark);
       tile.statue?.dispose();
       tile.piers?.dispose();

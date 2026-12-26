@@ -709,10 +709,10 @@ export async function createStreamedScene(
       return buildingStyle.night.value;
     },
     get revision() {
-      return revision;
+      return revision + (details?.revision ?? 0);
     },
     get shadowRevision() {
-      return shadowRevision;
+      return shadowRevision + (details?.revision ?? 0);
     },
     get workerDecoding() {
       return workerLoader?.active ?? false;

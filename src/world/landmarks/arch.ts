@@ -28,7 +28,7 @@ export interface ArcoDaRuaAugustaOptions {
   readonly sampler?: TerrainSampler;
   readonly groundY?: number;
   /** `reduced` drops lettering and sculpture detail for a distant LOD. */
-  readonly detail?: "full" | "reduced";
+  readonly detail?: "full" | "reduced" | "collision";
 }
 
 export interface LandmarkMeshStats extends MeshCounts {
@@ -536,13 +536,39 @@ export function buildArcoDaRuaAugusta(options: ArcoDaRuaAugustaOptions = {}): Bu
   const massGeometry = new THREE.ExtrudeGeometry(shape, {
     depth: dims.blockDepth,
     bevelEnabled: false,
-    curveSegments: detail === "full" ? 24 : 12,
+    curveSegments: detail === "reduced" ? 12 : 24,
   });
   const mass = new THREE.Mesh(massGeometry, [materials.stone, materials.shadow]);
   mass.name = "arco:mass";
   mass.position.z = dims.backZ;
   group.add(mass);
 
+  if (detail !== "collision") {
+    const carvedGeometry = buildCarving(dims, detail);
+    if (carvedGeometry) {
+      const carved = new THREE.Mesh(carvedGeometry, materials.carved);
+      carved.name = "arco:carved";
+      group.add(carved);
+    }
+  }
+  const counts = countMeshes(group);
+  const stats: LandmarkMeshStats = { ...counts, buildMs: performance.now() - started };
+  enableShadows(group);
+  group.position.set(survey.centre.x, survey.groundY, survey.centre.z);
+  group.rotation.y = survey.yaw;
+  group.updateMatrixWorld(true);
+
+  return {
+    id: survey.id,
+    name: survey.name,
+    group,
+    survey,
+    materials,
+    stats,
+  };
+}
+
+function buildCarving(dims: ArchDimensions, detail: "full" | "reduced") {
   const stone = new CarvedStone();
   const front = dims.frontZ;
 
@@ -786,28 +812,7 @@ export function buildArcoDaRuaAugusta(options: ArcoDaRuaAugustaOptions = {}): Bu
     );
   }
 
-  const carvedGeometry = stone.build();
-  if (carvedGeometry) {
-    const carved = new THREE.Mesh(carvedGeometry, materials.carved);
-    carved.name = "arco:carved";
-    group.add(carved);
-  }
-
-  const counts = countMeshes(group);
-  const stats: LandmarkMeshStats = { ...counts, buildMs: performance.now() - started };
-  enableShadows(group);
-  group.position.set(survey.centre.x, survey.groundY, survey.centre.z);
-  group.rotation.y = survey.yaw;
-  group.updateMatrixWorld(true);
-
-  return {
-    id: survey.id,
-    name: survey.name,
-    group,
-    survey,
-    materials,
-    stats,
-  };
+  return stone.build();
 }
 
 export function disposeLandmark(built: BuiltLandmark): void {
