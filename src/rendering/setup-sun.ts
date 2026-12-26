@@ -44,7 +44,8 @@ export function createSunController(runtime: GameRuntime, initial: ResolvedPrese
     }
     if (!rig || !world?.environment) return;
     const sun = world.environment.sunLight;
-    if (rig.update(world.environment.state.sunDirection, sun.color, sun.intensity, world.revision))
+    const revision = world.revision + (runtime.landmarks?.revision ?? 0);
+    if (rig.update(world.environment.state.sunDirection, sun.color, sun.intensity, revision))
       renderer.shadowMap.needsUpdate = true;
     sun.intensity = 0;
     sun.castShadow = false;

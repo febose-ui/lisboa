@@ -1,5 +1,5 @@
 import { inspectPrograms } from "../rendering/program-registry";
-import { coverTravel } from "./travel-reveal";
+import { coverTravel, streamingProgress } from "./travel-reveal";
 import { proceduralTextureInventory } from "../rendering/texture-factory";
 import { renderProfile } from "../rendering/render-profile";
 import { SKY_BALANCE } from "../rendering/sky-irradiance";
@@ -147,9 +147,7 @@ export function installQA(
     },
     /** Streaming queue/in-flight counters used by visual capture settle detection. */
     get streaming() {
-      return "diagnostics" in streamer
-        ? streamer.diagnostics
-        : { inFlight: 0, queued: 0, loaded: streamer.loaded.size };
+      return streamingProgress(runtime);
     },
     /** Renderer memory, program and render-pass counters for performance captures. */
     resetProfile() {

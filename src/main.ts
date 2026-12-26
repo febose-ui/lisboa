@@ -576,7 +576,7 @@ async function boot() {
       world?.updateSignals(traffic.signalFace, focus);
       lastSignalTime = clock.state.elapsedSeconds;
     }
-    landmarks?.update(focus, frameSeconds);
+    landmarks?.update(play.travelling ? play.lastStreamFocus : focus, frameSeconds);
     // Miradouro lamps and the floodlit Santa Justa iron follow the street lamps.
     // Same ramp as the street lamps below (floodlightLevel in the landmark kit).
     landmarks?.setNight(
@@ -1133,17 +1133,18 @@ async function boot() {
       environment?.daylight ?? 1,
       environment?.sunDirection,
     );
+    const shadowRevision = (world?.shadowRevision ?? 0) + (landmarks?.revision ?? 0);
     if (
       renderer.shadowMap.enabled &&
       !sunController.active &&
       world &&
       now - lastShadowUpdateAt > 32 &&
-      (world.shadowRevision !== lastShadowRevision ||
+      (shadowRevision !== lastShadowRevision ||
         camera.position.distanceToSquared(lastShadowFocus) > 0.5 ** 2 ||
         Math.abs(clock.state.timeOfDay - lastShadowHour) > 0.015)
     ) {
       renderer.shadowMap.needsUpdate = true;
-      lastShadowRevision = world.shadowRevision;
+      lastShadowRevision = shadowRevision;
       lastShadowUpdateAt = now;
       lastShadowFocus.copy(camera.position);
       lastShadowHour = clock.state.timeOfDay;

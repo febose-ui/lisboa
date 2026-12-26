@@ -116,7 +116,6 @@ export function groundLanding(
       y = elevated.height;
     if (!anchor || (anchor.x - x) ** 2 + (anchor.z - z) ** 2 > 24 ** 2) {
       anchor = p;
-      landmarks?.refresh(p);
       const focus = new Vector3(x, y, z);
       world?.details?.updateVegetation(p);
       // visitStreetProps expands the eye-to-target span by 14 m. Cover 40 m

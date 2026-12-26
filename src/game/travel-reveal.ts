@@ -18,9 +18,23 @@ export function revealTracker(targetMs: number) {
   };
 }
 
+export function streamingProgress({
+  streamer,
+  landmarks,
+}: Pick<GameRuntime, "streamer" | "landmarks">) {
+  const state = (streamer as Partial<StreamingChunkStreamer>).diagnostics ?? {
+    inFlight: 0,
+    queued: 0,
+    loaded: streamer.loaded.size,
+  };
+  const pendingFrames = landmarks?.pendingFrames ?? 0;
+  return { ...state, pendingFrames, queued: state.queued + pendingFrames };
+}
+
 /** Cover chunk replacement, then allow the new camera to exercise actual
  * shader variants and texture uploads before fading back to the world. */
-export function coverTravel({ game, streamer, crowd }: GameRuntime) {
+export function coverTravel(runtime: GameRuntime) {
+  const { game, crowd } = runtime;
   const veil = document.createElement("div");
   veil.className = "travel-veil";
   veil.setAttribute("aria-hidden", "true");
@@ -42,8 +56,8 @@ export function coverTravel({ game, streamer, crowd }: GameRuntime) {
           resolve(false);
         }, 3000);
         const tick = (now: number) => {
-          const state = (streamer as Partial<StreamingChunkStreamer>).diagnostics;
-          if (stable(game.dataset.frame, now, !state || (!state.inFlight && !state.queued))) {
+          const state = streamingProgress(runtime);
+          if (stable(game.dataset.frame, now, !state.inFlight && !state.queued)) {
             window.clearTimeout(timeout);
             resolve(true);
           } else handle = requestAnimationFrame(tick);

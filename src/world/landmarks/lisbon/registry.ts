@@ -24,6 +24,7 @@ import {
   sculptSource,
   sculptsEnabled,
   setSculptDetail,
+  type SculptSource,
 } from "./sculpts";
 import type { InteriorAnchor } from "./interiors";
 import {
@@ -154,6 +155,8 @@ interface Built {
   readonly walls?: THREE.BufferGeometry;
   readonly deck?: THREE.BufferGeometry;
   readonly ground?: THREE.BufferGeometry;
+  finish?(): void;
+  upgrade?(source: SculptSource): void;
   update?(seconds: number, focus: Vec2, scale: number): void;
   /** Miradouros: where the panorama camera stands and which way it looks. */
   readonly eye?: { x: number; y: number; z: number };
@@ -367,9 +370,14 @@ export function createLisbonLandmarkSet(
   const live = new Map<string, Built>();
   const mapped = new Map<string, { definition: LandmarkDefinition; count: number }>();
   const waiting = new Map<string, number>();
+  const staged = new Map<
+    string,
+    { definition: LandmarkDefinition; bounds: THREE.Box3; finish: () => void }
+  >();
   let detail = options.lodScale?.() ?? 1;
   let ridingLift = false;
   let timer = Infinity;
+  let revision = 0;
 
   function registerSites() {
     for (const [id, point] of captured.stations) {
@@ -414,7 +422,7 @@ export function createLisbonLandmarkSet(
           build: () =>
             ship
               ? buildShip(areas, materials, source("harbour"), terrain)
-              : buildConstructionSite(areas, terrain, materials, source("harbour")),
+              : buildConstructionSite(areas, terrain, materials, source("harbour"), true),
         };
         if (known) {
           definitions[definitions.indexOf(known.definition)] = definition;
@@ -475,6 +483,12 @@ export function createLisbonLandmarkSet(
     return anchors;
   }
 
+  function configure(group: THREE.Group) {
+    setSculptDetail(group, detail);
+    if (!options.shadows) group.traverse((object) => (object.castShadow = false));
+    reflectInRiver(group);
+  }
+
   function load(definition: LandmarkDefinition) {
     const built = definition.build();
     if (!built) return;
@@ -484,11 +498,13 @@ export function createLisbonLandmarkSet(
       waiting.set(definition.key, performance.now() + 30_000);
       void loadSculpts(model);
     }
-    setSculptDetail(built.group, detail);
-    built.group.traverse((object) => {
-      if (!options.shadows) object.castShadow = false;
-    });
-    reflectInRiver(built.group);
+    if (built.finish && built.walls?.boundingBox)
+      staged.set(definition.key, {
+        definition,
+        bounds: built.walls.boundingBox,
+        finish: built.finish,
+      });
+    configure(built.group);
     scene.add(built.group);
     const parts: StaticColliderPart[] = [];
     if (built.walls?.getAttribute("position")?.count)
@@ -497,18 +513,71 @@ export function createLisbonLandmarkSet(
     if (built.ground) parts.push({ geometry: built.ground, kind: "ground" });
     if (parts.length) physics?.addStatic(definition.key, parts);
     live.set(definition.key, built);
+    revision++;
     cachedAnchors = undefined;
   }
 
   function unload(key: string) {
     waiting.delete(key);
+    staged.delete(key);
     const built = live.get(key);
     if (!built) return;
     scene.remove(built.group);
     physics?.removeStatic(key);
     built.dispose();
     live.delete(key);
+    revision++;
     cachedAnchors = undefined;
+  }
+
+  function advance(focus: Vec2) {
+    let closest = Infinity;
+    let next: { key: string; finish: () => void } | undefined;
+    for (const [key, { definition, finish, bounds }] of staged) {
+      if (
+        definition.distance(focus) > definition.buildRadius + 400 ||
+        definition.requires?.some((id) => !streamer.loaded.has(id))
+      ) {
+        unload(key);
+        continue;
+      }
+      const dx = Math.max(0, bounds.min.x - focus.x, focus.x - bounds.max.x);
+      const dz = Math.max(0, bounds.min.z - focus.z, focus.z - bounds.max.z);
+      const distance = dx * dx + dz * dz;
+      if (distance < closest) {
+        closest = distance;
+        next = { key, finish };
+      }
+    }
+    if (next) {
+      staged.delete(next.key);
+      next.finish();
+      revision++;
+      return;
+    }
+    for (const [key, retryAt] of waiting) {
+      if (key === "santa-justa" && ridingLift) continue;
+      const definition = definitions.find((d) => d.key === key);
+      if (!definition?.model || definition.requires?.some((id) => !streamer.loaded.has(id)))
+        continue;
+      const parts = readySculpts(definition.model);
+      const built = live.get(key);
+      if (retryAt !== 0 && parts && built?.upgrade) {
+        built.upgrade(sculptSource(parts));
+        configure(built.group);
+        revision++;
+        waiting.delete(key);
+        return;
+      }
+      if (parts || retryAt === 0) {
+        load(definition);
+        return;
+      }
+      if (performance.now() > retryAt) {
+        waiting.set(key, performance.now() + 30_000);
+        void loadSculpts(definition.model);
+      }
+    }
   }
 
   function refresh(focus: Vec2) {
@@ -518,7 +587,8 @@ export function createLisbonLandmarkSet(
       if (definition.key === "santa-justa" && ridingLift) continue;
       const distance = definition.distance(focus);
       const loaded = live.has(definition.key);
-      if (!loaded && distance < definition.buildRadius) {
+      const splitSite = waiting.get(definition.key) === 0 && live.get(definition.key)?.upgrade;
+      if ((!loaded || splitSite) && distance < definition.buildRadius) {
         if (definition.requires?.some((id) => !streamer.loaded.has(id))) continue;
         load(definition);
       } else if (loaded && distance > definition.buildRadius + 400) unload(definition.key);
@@ -539,24 +609,10 @@ export function createLisbonLandmarkSet(
         detail = scale;
         for (const built of live.values()) setSculptDetail(built.group, detail);
       }
-      for (const [key, retryAt] of waiting) {
-        if (key === "santa-justa" && ridingLift) continue;
-        const definition = definitions.find((d) => d.key === key);
-        if (!definition?.model || definition.requires?.some((id) => !streamer.loaded.has(id)))
-          continue;
-        if (readySculpts(definition.model) || retryAt === 0) {
-          load(definition);
-          break;
-        }
-        if (performance.now() > retryAt) {
-          waiting.set(key, performance.now() + 30_000);
-          void loadSculpts(definition.model);
-        }
-      }
-      for (const built of live.values()) built.update?.(seconds, focus, detail);
       timer += seconds;
-      if (timer < 0.5) return;
-      refresh(focus);
+      if (timer >= 0.5) refresh(focus);
+      advance(focus);
+      for (const built of live.values()) built.update?.(seconds, focus, detail);
     },
     /** Nearest landmark label within `radius`, for the HUD location line. */
     nearest(focus: Vec2, radius = 250) {
@@ -571,6 +627,12 @@ export function createLisbonLandmarkSet(
     },
     get loaded() {
       return [...live.keys()];
+    },
+    get pendingFrames() {
+      return staged.size;
+    },
+    get revision() {
+      return revision;
     },
     /** A loaded miradouro within `radius` of `p`, with its panorama pose. */
     viewpoint(p: Vec2, radius = 22) {
