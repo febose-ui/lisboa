@@ -1,4 +1,5 @@
 import type { WeaponSpec, WeaponState } from "../../weapons/state";
+import { padName, weaponPadName } from "../../player/controls";
 import "./weapon-hud.css";
 
 export type WeaponCommand = "draw" | "aim" | "fire" | "reload" | "switch";
@@ -66,11 +67,13 @@ export function createWeaponHud(game: HTMLElement, { tr, keys, onCommand }: HudO
   return {
     /** `active` is false whenever the player could not use a weapon at all. */
     render(state: WeaponState, spec: WeaponSpec, active: boolean, hintVisible: boolean) {
-      const touch = coarse.matches || document.body.classList.contains("touch");
+      const pad = game.dataset.gamepad === "true";
+      const touch = !pad && (coarse.matches || document.body.classList.contains("touch"));
       const rounds = state.ammo[state.active];
       const mode = state.reloading ? "reloading" : state.drawn ? "ready" : "stowed";
       const key = [
         active,
+        pad,
         touch,
         mode,
         state.active,
@@ -83,6 +86,7 @@ export function createWeaponHud(game: HTMLElement, { tr, keys, onCommand }: HudO
       if (key === drawn) return;
       drawn = key;
       const { dataset } = game;
+      dataset.weaponControls = String(active);
       dataset.weapon = state.active;
       dataset.ammo = String(rounds);
       dataset.weaponState = mode;
@@ -109,10 +113,15 @@ export function createWeaponHud(game: HTMLElement, { tr, keys, onCommand }: HudO
         hint.hidden = touch || !hintVisible;
         if (!hint.hidden) {
           const { reload: r, stow } = keys();
-          hint.textContent = tr(
-            `Left click fire · Right click aim\n${r} reload · ${stow} put away`,
-            `Clique esquerdo disparar · Clique direito apontar\n${r} recarregar · ${stow} guardar`,
-          );
+          hint.textContent = pad
+            ? tr(
+                `${weaponPadName("KeyU")} fire · ${weaponPadName("KeyY")} aim\n${weaponPadName("KeyR")} reload · ${padName("KeyQ")} put away`,
+                `${weaponPadName("KeyU")} disparar · ${weaponPadName("KeyY")} apontar\n${weaponPadName("KeyR")} recarregar · ${padName("KeyQ")} guardar`,
+              )
+            : tr(
+                `Left click fire · Right click aim\n${r} reload · ${stow} put away`,
+                `Clique esquerdo disparar · Clique direito apontar\n${r} recarregar · ${stow} guardar`,
+              );
         }
       }
       if (!dock.hidden) {

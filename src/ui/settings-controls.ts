@@ -5,7 +5,7 @@ import {
   allowedKey,
   assignBinding,
   keyName,
-  padName,
+  weaponPadName,
   type Bindings,
   type Control,
 } from "../player/controls";
@@ -183,7 +183,7 @@ export function settingsControls(panel: HTMLElement, save: (bindings: Bindings) 
           ? SETTINGS_COPY[device === "keyboard" ? "captureKey" : "captureButton"][index]
           : device === "keyboard"
             ? keyName(key, pt, bindings)
-            : padName(key, bindings);
+            : weaponPadName(key, bindings);
         button.setAttribute(
           "aria-label",
           `${label.textContent} · ${SETTINGS_COPY[device][index]} · ${button.textContent}`,

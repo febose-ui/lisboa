@@ -3,7 +3,7 @@ import { renderProfile } from "./rendering/render-profile";
 import { accessibility, createHoldLatch } from "./game/accessibility";
 import { translate as localize } from "./ui/strings";
 import { VEHICLES_PT } from "./ui/play-labels";
-import { gameplayCode, controlHints } from "./player/controls";
+import { gameplayCode, controlHints, padName, weaponPadName } from "./player/controls";
 import { createWeatherCycle } from "./game/weather-cycle";
 import { configureTimeMode } from "./game/time-mode";
 import { nearestRoad } from "./game/placement";
@@ -36,6 +36,7 @@ import { createGameCamera } from "./game/game-camera";
 import { createPhotoMode } from "./game/photo-mode";
 import { createSunController } from "./rendering/setup-sun";
 import { createStreetAudio } from "./game/street-audio";
+import { pedalLoad } from "./audio/engine-model";
 import "./ui/design/fonts.css";
 import "./ui/design/tokens.css";
 import "./style.css";
@@ -146,6 +147,7 @@ async function boot() {
     atBica,
   } = runtime;
   const { restoreMissionCheckpoint, travelToWaypoint } = createTravel(runtime);
+  roadMap?.setTravel(() => void travelToWaypoint());
   const {
     selectMotor,
     nearestEnterable,
@@ -171,7 +173,10 @@ async function boot() {
             selectMotor,
             menuActive: () => Boolean(menu.shell?.active),
             away: () => aerial || Boolean(photoMode?.active || viewCamera.panorama),
-            onLeave: () => weapons?.holster(),
+            onLeave() {
+              weapons?.holster();
+              practice?.stow();
+            },
           },
         )
       : undefined;
@@ -194,6 +199,7 @@ async function boot() {
   const clearance = createDrivingView(runtime);
   const viewCamera = createGameCamera(runtime);
   const streetAudio = createStreetAudio(runtime);
+  const practice = real ? (await import("./game/practice")).createPractice(runtime) : undefined;
   const weapons =
     real && rig
       ? await createWeapons({ ...runtime, rig }, () => Boolean(menu.shell?.active))
@@ -232,6 +238,23 @@ async function boot() {
   const pressed = (code: string) => Number(keys.has(code));
   let cabView = false;
   const hudContext = createHudContext(runtime, () => actorPosition());
+  if (
+    real &&
+    inputSource &&
+    (navigator.maxTouchPoints > 0 || matchMedia("(any-pointer: coarse)").matches)
+  ) {
+    const { createTouchControls } = await import("./ui/touch-controls");
+    createTouchControls({
+      host: game,
+      surface: renderer.domElement,
+      blocked: () => Boolean(roadMap?.keyboardOwned || inputSource.paused),
+      onLook(dx, dy) {
+        const mapper = inputSource.mapper;
+        const scale = mapper.mapping.sensitivity * 2;
+        mapper.addLook(dx * scale, dy * scale);
+      },
+    });
+  }
   const actorPosition = () =>
     play.ride?.position ??
     (play.vehicle.state.driverId === "player"
@@ -242,7 +265,6 @@ async function boot() {
     const code = gameplayCode(event.code);
     // T on the open map travels to the waypoint that was just clicked.
     if (code === "KeyT" && !event.repeat && roadMap?.open && roadMap.waypoint) {
-      roadMap.close();
       void travelToWaypoint();
       return;
     }
@@ -262,10 +284,11 @@ async function boot() {
       photoMode.enter();
       return;
     }
-    if (code === "KeyV" && !event.repeat) toggleCamera();
     if (event.repeat) return;
     if (inputSource?.paused) return;
+    if (code === "KeyV") toggleCamera();
     if (interiorKey(code) || weapons?.key(code)) return;
+    if (practice?.key(code, !weapons?.state.drawn && !aerial && !viewCamera.panorama)) return;
     if (code === "KeyH" && play.vehicle.state.driverId === "player") audio?.honk();
     if (code === "KeyG") play.ride?.cab?.toggle();
     if (code === "KeyH" && play.ride?.cab?.driving) play.ride.cab.bell();
@@ -392,6 +415,7 @@ async function boot() {
     const frameSeconds = Math.min(frameMs / 1000, 0.1);
     elapsed = now;
     shell?.pollGamepad();
+    audio?.setHeld(Boolean(roadMap?.keyboardOwned));
     if (roadMap?.keyboardOwned) {
       keys.clear();
       inputSource?.mapper.clearHeld();
@@ -501,6 +525,7 @@ async function boot() {
       if (walking) {
         previousWalker = player.state;
         player.step(step);
+        if (!photoActive) practice?.step();
         latestWalker = player.state;
       } else {
         previousWalker = latestWalker = undefined;
@@ -623,6 +648,14 @@ async function boot() {
         walking && !visiting && !photoActive && !aerial && !viewCamera.panorama && !play.travelling,
       );
       characters?.update(frameSeconds);
+      practice?.draw(
+        walking &&
+          !visiting &&
+          !play.travelling &&
+          !aerial &&
+          !viewCamera.panorama &&
+          !weapons?.state.drawn,
+      );
     }
     const v = play.vehicle.state;
     car.position.set(v.position.x, groundHeight(v.position), v.position.z);
@@ -664,20 +697,34 @@ async function boot() {
         }
       }
       const foot = walking ? walker?.motion : undefined;
-      audio.update(frameSeconds, p, actor.heading, driving ? Math.abs(forward) : null, {
-        tyreSlip,
-        stoneContact: stoneWheels / (motorPose?.wheels.length || 1),
-        shore: streetAudio.shore,
-        crowdDensity: indoors ? 0 : crowd?.streetDemand(p),
-        buskerDistance: indoors ? undefined : crowd?.buskers.nearest(p)?.distance,
-        siren: streetAudio.siren,
-        tram: streetAudio.tram,
-        walk: foot && {
-          speedMps: foot.speed,
-          grounded: foot.grounded && foot.action !== "knockdown",
-          surface: foot.grounded && foot.speed >= 0.7 ? (world?.footSurface(p) ?? "soft") : "soft",
+      audio.update(
+        frameSeconds,
+        p,
+        actor.heading,
+        driving ? pedalLoad(forward, v.speedMps) : null,
+        {
+          tyreSlip,
+          stoneContact: stoneWheels / (motorPose?.wheels.length || 1),
+          shore: streetAudio.shore,
+          crowdDensity: indoors ? 0 : crowd?.streetDemand(p),
+          buskerDistance: indoors || visiting ? undefined : crowd?.buskers.nearest(p)?.distance,
+          siren: streetAudio.siren,
+          tram: streetAudio.tram,
+          ride: streetAudio.ride,
+          district: indoors || visiting ? "interior" : streetAudio.district,
+          walk: foot && {
+            speedMps: foot.speed,
+            gait: animator?.state,
+            grounded: foot.grounded && foot.action !== "knockdown",
+            surface:
+              visit?.state.state === "inside"
+                ? "interior"
+                : foot.grounded && foot.speed >= 0.7
+                  ? (world?.footSurface(p) ?? "soft")
+                  : "soft",
+          },
         },
-      });
+      );
     }
     if (play.motor && motorPose && motors && play.motorVisual) {
       motors.syncVehicleVisual(play.motorVisual, motorPose);
@@ -1025,7 +1072,21 @@ async function boot() {
       driving,
       urgentControl || Boolean(nearby) || defaultHints !== controlText,
     );
-    controlText = controlHints(controlText, language === "pt-PT");
+    if (practice?.active)
+      controlText = tr("Q kick · X recall · G put away", "Q chutar · X recolher · G guardar");
+    if (
+      game!.dataset.gamepad &&
+      controlText === defaultHints &&
+      !nearby &&
+      walking &&
+      !visiting &&
+      !weapons?.state.drawn
+    ) {
+      controlText = tr(
+        `Left stick walk · ${padName("Space")} jump · ${weaponPadName("Digit1")} pistol · ${weaponPadName("Digit2")} carbine`,
+        `Manípulo esquerdo andar · ${padName("Space")} saltar · ${weaponPadName("Digit1")} pistola · ${weaponPadName("Digit2")} carabina`,
+      );
+    } else controlText = controlHints(controlText, language === "pt-PT");
     if (now < noticeUntil && !play.ridingBica && !pursuitHud) controlText = notice;
     if (detaining > 0.12)
       controlText = driving

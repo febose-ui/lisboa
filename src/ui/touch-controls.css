@@ -1,0 +1,221 @@
+body.touch #game canvas {
+  touch-action: none;
+}
+body.touch #controls,
+body.touch #game[data-touch-blocked] :is(#weapon-dock, .chapter-prompt, #character-switch),
+body.touch
+  #game[data-wheel="open"]
+  :is(#weapon-hud, #weapon-reticle, #weapon-dock, .chapter-prompt) {
+  display: none;
+}
+#touch-actions,
+#touch-stick,
+#touch-tools {
+  position: absolute;
+  z-index: 6;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#touch-stick:not([hidden]) {
+  display: grid;
+  place-items: center;
+  bottom: var(--lb-safe-bottom);
+  left: var(--lb-safe-left);
+  width: clamp(96px, 29vw, 118px);
+  aspect-ratio: 1;
+  border: 2px solid rgb(255 245 218 / 68%);
+  border-radius: 50%;
+  background: radial-gradient(circle, #0c2238a6 48%, #1029385c 50%);
+  box-shadow: inset 0 0 0 6px #07182045;
+  touch-action: none;
+}
+#touch-stick i {
+  width: 40%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #f3e5c8;
+  box-shadow: 0 3px 9px #041b284d;
+  pointer-events: none;
+}
+#touch-actions:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  bottom: var(--lb-safe-bottom);
+  right: var(--lb-safe-right);
+  max-width: min(14rem, 58vw);
+  justify-content: flex-end;
+}
+#touch-actions button,
+#touch-tools > summary,
+#touch-tools [data-code] {
+  min-width: 44px;
+  min-height: 44px;
+  color: var(--lb-text-strong);
+  font: 600 14px var(--lb-font-ui);
+  border-radius: 18px;
+  background: rgb(7 22 31 / 94%);
+  border: 1px solid #fff0;
+  box-shadow:
+    0 0 0 1px #e9ede14a,
+    0 3px 7px #041b2838;
+  padding: 0 0.65rem;
+  touch-action: none;
+}
+#touch-actions button:active,
+#touch-tools [data-code]:active {
+  background: var(--lb-teal-600);
+}
+#touch-actions button[data-code="KeyF"] {
+  background: #f2c567;
+  color: #132836;
+}
+#touch-tools {
+  right: var(--lb-safe-right);
+  top: var(--lb-safe-top);
+  z-index: 10;
+}
+#touch-tools > summary {
+  display: grid;
+  place-items: center;
+  list-style: none;
+  letter-spacing: 2px;
+  padding: 0;
+}
+#touch-tools > div {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.5rem);
+  padding: 0.8rem;
+  border-radius: 1rem;
+  background: #0b2534f7;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.5rem;
+  max-height: calc(100dvh - 106px);
+  overflow: auto;
+  width: min(18rem, calc(100vw - 4rem));
+}
+#touch-tools .hud-secondary {
+  grid-column: 1 / -1;
+  position: static;
+  max-width: 100%;
+}
+body.touch #game .game-onboarding {
+  top: calc(var(--lb-safe-top) + 62px);
+  left: var(--lb-safe-left);
+  max-width: calc(100vw - var(--lb-safe-left) - var(--lb-safe-right));
+  padding: 0.5rem 0.75rem 0.75rem;
+  max-height: calc(100dvh - 410px);
+  overflow: auto;
+}
+body.touch #game .game-onboarding button {
+  min-height: 44px;
+}
+body.touch #game:has(.game-onboarding:not([hidden])) .location {
+  display: none;
+}
+body.touch #game:is([data-weapon-state="ready"], [data-weapon-state="reloading"]) .game-onboarding {
+  visibility: hidden;
+}
+body.touch #game #character-switch {
+  top: var(--lb-safe-top);
+  right: calc(var(--lb-safe-right) + 54px);
+  bottom: auto;
+}
+body.touch #game #weapon-dock:not([hidden]) {
+  bottom: calc(var(--lb-safe-bottom) + 106px);
+  right: var(--lb-safe-right);
+  max-width: min(54vw, 200px);
+  gap: 6px;
+}
+body.touch #weapon-dock button {
+  padding: 0 0.56rem;
+  touch-action: none;
+}
+body.touch #game #weapon-hud:not([hidden]) {
+  top: calc(var(--lb-safe-top) + 54px);
+  right: var(--lb-safe-right);
+  bottom: auto;
+  padding: 0.45rem 0.65rem;
+}
+body.touch #game .chapter-prompt:not([hidden]) {
+  pointer-events: auto;
+  touch-action: manipulation;
+  bottom: calc(var(--lb-safe-bottom) + 266px);
+  width: max-content;
+  max-width: calc(100vw - 3rem);
+  min-height: 44px;
+  box-sizing: border-box;
+  line-height: 1.5;
+  border-radius: var(--lb-radius-m);
+}
+body.touch .drive-radar {
+  --diameter: 100px;
+  grid-template-columns: minmax(0, 1fr);
+  bottom: calc(var(--lb-safe-bottom) + 130px);
+}
+body.touch .drive-attribution {
+  justify-self: start;
+}
+body.touch #game .mission-current {
+  bottom: calc(var(--lb-safe-bottom) + 266px);
+}
+body.touch #game:has(.chapter-prompt:not([hidden])) .mission-current {
+  visibility: hidden;
+}
+body.touch:has(#game[data-photo-mode="true"]) .drive-attribution {
+  left: auto;
+  right: var(--lb-safe-right);
+  bottom: calc(var(--lb-safe-bottom) + 52px);
+}
+body.touch .drive-speed {
+  bottom: calc(var(--lb-safe-bottom) + 115px);
+}
+body.touch #game[data-photo-mode="true"] :is(#touch-stick, #touch-actions) {
+  visibility: visible !important;
+}
+body.touch .photo-mode-panel {
+  overflow: auto;
+  max-height: calc(100dvh - 178px);
+}
+body.touch .photo-mode-panel :is(button, select) {
+  min-height: 44px;
+}
+@media (max-height: 510px) and (min-width: 540px) {
+  body.touch #game .game-onboarding {
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: calc(100vw - 340px);
+    max-height: calc(100dvh - 185px);
+  }
+  body.touch #game .chapter-prompt:not([hidden]) {
+    bottom: var(--lb-safe-bottom);
+    max-width: calc(100vw - 450px);
+    left: 43%;
+  }
+  body.touch #game .mission-current {
+    left: calc(var(--lb-safe-left) + 136px);
+    right: calc(var(--lb-safe-right) + 230px);
+    bottom: var(--lb-safe-bottom);
+  }
+  body.touch #game #weapon-dock:not([hidden]) {
+    bottom: calc(var(--lb-safe-bottom) + 58px);
+  }
+  body.touch .drive-radar {
+    --diameter: 82px;
+    bottom: calc(var(--lb-safe-bottom) + 128px);
+  }
+  body.touch #game .location:not([hidden]) {
+    display: none;
+  }
+  body.touch .photo-mode-panel {
+    max-height: calc(100dvh - 112px);
+  }
+}
+@media (max-width: 374px) {
+  body.touch #game .hud button,
+  body.touch #game #character-switch {
+    padding-inline: 0.55rem;
+  }
+}

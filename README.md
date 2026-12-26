@@ -13,10 +13,11 @@ with `npm run world:almada` while online.
 
 ```sh
 npm ci
+export LISBOA_PORT=5291
 npm run dev
 ```
 
-Open [LISBOA](http://127.0.0.1:5173/). Press **Enter** for New game. Choose the recommended
+Open [LISBOA](http://127.0.0.1:5291/) and press **Enter** for New game. Choose the recommended
 quality on first launch or use Settings to select Fast, Balanced or Cinematic. For offline
 play, build once with the generated packs in place. Stop the development server before
 using the production preview. Both use the same fixed loopback address.
@@ -35,18 +36,30 @@ Save data and settings stay in this browser profile and origin.
   **Space** jumps or brakes. **E** enters or exits a nearby vehicle. **B** rights it.
 - **F** opens a door, boards transit or collects an azulejo. **C** takes a job photo.
   **O** opens cinematic photo mode: fly with WASD/E/Q, drag to look, adjust time, weather,
-  focus, depth of field and lens, hide the interface with **H**, capture with **C**, exit with
-  **O** or **Esc**.
+  focus, depth of field and lens. Choose a lighting preset or filter, hide the interface
+  with **H**, save a PNG with **C** and exit with **O** or **Esc**. The time and weather
+  return to their previous settings.
   Board from the quay at Cais do Sodré or Cacilhas to cross the Tagus. The ferries from
   Terreiro do Paço and Belém make scenic round trips with no intermediate landing.
   On foot **Q** punches and **X** takes cover. On a tram or ferry **Q** toggles the cab or bow view.
+  Use **F** at the Lavra, Glória and Bica stops, on the 28E, by Santa Justa's lift
+  and at the Jerónimos and São Jorge entrances. Return to a room's door to leave.
+- Tap **Tab** to cycle Rui, Amélia and Inês, or hold it and choose with the arrows.
+  **1** and **2** draw the pistol and carbine. Right mouse aims, left fires, **R**
+  reloads and **Q** puts the weapon away. With free hands **G** brings out a practice
+  ball, **Q** kicks it and **X** recalls it. Press **G** again to put it away.
+- On a standard controller, use the left stick to walk and right stick to look.
+  On foot, D-pad left/right select weapons. When armed, **LT** aims, **RT** fires,
+  **X** reloads and **LB** holsters. Dedicated bindings in Controls take priority.
+- On touch screens, move with the left stick and drag the street to look around.
+  Tap the noticeboard prompt to open it. **•••** opens the phone, camera and other tools.
 - **Esc** opens missions, saves, sound, controls and accessibility. **J** opens a nearby job
   marker. Returning to a completed chapter lets you replay without earning its reward twice.
 - **P** opens the phone for contacts, location pins, jobs, car registration, paint and delivery.
   Visit a shop and use the numbered actions. The mechanic sells and tunes cars.
 - **M** opens the map. Click a street and use **T** to travel. **V** switches to the city view.
   GPS covers the Lisbon graph and the A2 corridor in the Almada extension.
-- Enable sound in the menu. **R** cycles five original stations, **H** honks and **L** cycles
+- Enable sound and radio in the menu. With the weapon stowed **R** cycles seven original stations, **H** honks and **L** cycles
   the headlights. Weather and daylight change automatically. Manual presets last this session.
 
 Balanced and Fast can adjust the 3D resolution after sustained frame pressure on a hardware GPU.
@@ -74,13 +87,14 @@ node scripts/compress-lisbon-map.mjs \
   .cache/lisbon/normalized-world.json \
   .cache/lisbon/road-fidelity.json
 npm run world:almada
+npm run world:roadworks
 npm run chunks:build
 npm run dev
 ```
 
-Open `http://127.0.0.1:5173/?world=lisbon` to enter the city directly. Run `npm run smoke -- --lisbon` with the dev server stopped, or point the smoke test at a running local preview via `LISBOA_SMOKE_ORIGIN=http://127.0.0.1:5173`. Generated files under `public/lisbon` are local data products. The map uses OpenStreetMap roads and footprints and Copernicus GLO-30 elevation. The facades, roof finishes, sky and river shading are original procedural previews. See [geodata sources and terms](tools/osm/README.md).
+Open `http://127.0.0.1:5291/?world=lisbon` to enter the city directly. Run `npm run smoke -- --lisbon` with the dev server stopped, or point the smoke test at a running local preview via `LISBOA_SMOKE_ORIGIN=http://127.0.0.1:5291`. Generated files under `public/lisbon` are local data products. The map uses OpenStreetMap roads and footprints and Copernicus GLO-30 elevation. The facades, roof finishes, sky and river shading are original procedural previews. See [geodata sources and terms](tools/osm/README.md).
 
-Open `http://127.0.0.1:5173/?world=lisbon&spot=bica` to start at Largo do Calhariz. Press F beside the funicular to board and F at the next open stop to get off. The simulated ride uses the mapped outdoor track to the lower station portal and samples city terrain for height. `npm run smoke -- --bica` exercises boarding, the ride and arrival at the lower stop. [OpenStreetMap track](https://www.openstreetmap.org/way/1378977865)
+Open `http://127.0.0.1:5291/?world=lisbon&spot=bica` to start at Largo do Calhariz. Press F beside the funicular to board and F at the next open stop to get off. The simulated ride uses the mapped outdoor track to the lower station portal and samples city terrain for height. `npm run smoke -- --bica` exercises boarding, the ride and arrival at the lower stop. [OpenStreetMap track](https://www.openstreetmap.org/way/1378977865)
 
 Visit the landmarks and forest with `?world=lisbon&spot=arch`, `?world=lisbon&spot=alfama`, `?world=lisbon&spot=belem` or `?world=lisbon&spot=monsanto`. The Rua Augusta model has a walk-through arch. Praça do Comércio uses its mapped paving boundary. Building facades and window lighting are original procedural details over OSM geometry.
 
@@ -104,6 +118,10 @@ See [tools/blender/README.md](tools/blender/README.md).
 
 ## Project checks
 
+Local checks on this branch use `LISBOA_PORT=5291`. Export it in each new shell.
+Stop any running preview before the browser tests, smokes or audio check: each
+starts its own server. Generate the city and road grading before testing Lisbon.
+
 ```sh
 npm run lint
 npm run format:check
@@ -111,9 +129,13 @@ npm run build
 npm test
 npx playwright install chromium
 npm run smoke
+npm run smoke -- --lisbon
+npm run smoke -- --bica
+npm run test:e2e
+node scripts/verify-audio.mjs .cache/audio.json
 ```
 
-The smoke check starts its own Vite server on port 5173 and runs Chromium headlessly for 30 seconds. Stop any running preview before checks that start their own server. See [SPEC.md](SPEC.md) for milestones, [STATUS.md](STATUS.md) for the current build state, [DECISIONS.md](DECISIONS.md) for shared decisions and [ASSETS.md](ASSETS.md) for source credits.
+The smoke check starts its own Vite server on port 5291 and runs Chromium headlessly for 30 seconds. Stop any running preview before checks that start their own server. See [SPEC.md](SPEC.md) for milestones, [STATUS.md](STATUS.md) for the current build state, [DECISIONS.md](DECISIONS.md) for shared decisions and [ASSETS.md](ASSETS.md) for source credits.
 
 ## Streamed terrain preview
 
@@ -122,11 +144,11 @@ npm run chunks:build -- --fixture
 npm run dev
 ```
 
-Open `http://127.0.0.1:5173/?world=streamed` to walk or drive over the streamed fixture. The preview draws each loaded tile's terrain, marked roads and grey building masses. Use `npm run smoke -- --streamed` with the dev server stopped to verify streamed mode. To check a running preview, set `LISBOA_SMOKE_ORIGIN=http://127.0.0.1:5173` on the smoke command.
+Open `http://127.0.0.1:5291/?world=streamed` to walk or drive over the streamed fixture. The preview draws each loaded tile's terrain, marked roads and grey building masses. Use `npm run smoke -- --streamed` with the dev server stopped to verify streamed mode. To check a running preview, set `LISBOA_SMOKE_ORIGIN=http://127.0.0.1:5291` on the smoke command.
 
 To try a normalized geodata export, replace `--fixture` with `--input path/to/normalized-world.json`. The output under `public/world` is generated locally.
 
-With Vite running, open `http://127.0.0.1:5173/demo/terrain.html` to view the Monsanto and Alfama elevation fixtures and switch terrain LOD.
+With Vite running, open `http://127.0.0.1:5291/demo/terrain.html` to view the Monsanto and Alfama elevation fixtures and switch terrain LOD.
 
 ## QA and performance
 
@@ -138,7 +160,7 @@ checks use QA staging, a scheduled ferry advance, a closed-road autopilot drive 
 ten-minute real-time city tour. Any failed stage sets a failing exit status.
 
 `npm run capture -- test-results/lisboa.webm` records a 60-second pass over the Praça
-from the game canvas, with no desktop or page overlay. With port 5173 free it uses
+from the game canvas, with no desktop or page overlay. With the preview port free it uses
 the latest production build. FFmpeg, when installed, adds seeking and attribution
 metadata without re-encoding. The fallback is Chromium’s live WebM stream.
 

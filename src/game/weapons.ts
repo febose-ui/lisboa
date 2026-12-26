@@ -1,6 +1,6 @@
 import { Vector3 } from "three";
 import type { Vec3 } from "../contracts";
-import { keyName } from "../player/controls";
+import { gameplayCode, keyName } from "../player/controls";
 import type { PlayerRig } from "../player/rig";
 import { createWeaponHud, type WeaponCommand } from "../ui/hud/weapon-hud";
 import { createWeaponSystem, WEAPONS, type WeaponId, type WeaponShot } from "../weapons";
@@ -48,7 +48,14 @@ export async function createWeapons(
   const view = createWeaponView(scene);
   const canvas = renderer.domElement;
   const flashes = createFlashLimiter();
-  const held = { mouseFire: false, mouseAim: false, touchFire: false, touchAim: false };
+  const held = {
+    mouseFire: false,
+    mouseAim: false,
+    touchFire: false,
+    touchAim: false,
+    keyFire: false,
+    keyAim: false,
+  };
   const stats = { shots: 0, flashes: 0, impacts: 0, struck: 0, startled: 0, reported: 0 };
   let active = false;
   let drawn = 0;
@@ -59,6 +66,7 @@ export async function createWeapons(
   let clock = 0;
   let requestingLock = false;
   let backward = false;
+  let reloading = false;
   let lastShot:
     { weapon: WeaponId; hit: boolean; distance: number; struck: string | undefined } | undefined;
   const eye = new Vector3();
@@ -69,6 +77,7 @@ export async function createWeapons(
 
   function release() {
     held.mouseFire = held.mouseAim = held.touchFire = held.touchAim = false;
+    held.keyAim = held.keyFire = false;
     releasePointer();
     stayUp = 0;
   }
@@ -96,6 +105,7 @@ export async function createWeapons(
     const { drawn: out, active: current } = system.state;
     if (out && current === id) return stow();
     if (walker?.motion.action === "cover") walker.toggleCover();
+    hintLeft = HINT_SECONDS;
     if (current === id) system.draw();
     else system.select(id);
     return true;
@@ -229,6 +239,11 @@ export async function createWeapons(
     if (event.button === 2) held.mouseAim = false;
     releasePointer();
   });
+  window.addEventListener("keyup", (event) => {
+    const code = gameplayCode(event.code);
+    if (code === "KeyU") held.keyFire = false;
+    if (code === "KeyY") held.keyAim = false;
+  });
   window.addEventListener("blur", release);
   document.addEventListener("pointerlockchange", releasePointer);
   document.addEventListener("visibilitychange", () => {
@@ -257,6 +272,15 @@ export async function createWeapons(
         return true;
       }
       if (!system.state.drawn) return false;
+      if (code === "KeyU") {
+        held.keyFire = true;
+        fire();
+        return true;
+      }
+      if (code === "KeyY") {
+        held.keyAim = true;
+        return true;
+      }
       if (code === "KeyR") {
         system.reload();
         return true;
@@ -278,6 +302,7 @@ export async function createWeapons(
         stow();
         active = false;
         drawn = raise = 0;
+        reloading = false;
         play.aimHeld = false;
         walker?.setFacing(null);
         view.hide();
@@ -296,15 +321,19 @@ export async function createWeapons(
       sinceReport += delta;
       const down = walker?.motion.action === "knockdown";
       if (down && system.state.drawn) stow();
-      system.setAiming(held.mouseAim || held.touchAim);
+      system.setAiming(held.mouseAim || held.touchAim || held.keyAim);
       const heldFire =
-        (held.mouseFire || held.touchFire) && !walker?.motion.action && !walker?.motion.climbing;
+        (held.mouseFire || held.touchFire || held.keyFire) &&
+        !walker?.motion.action &&
+        !walker?.motion.climbing;
       const { shot } = system.step(delta, heldFire);
       if (shot) shoot(shot);
       const state = system.state;
+      if (state.reloading && !reloading) audio?.cue("reload");
+      reloading = state.reloading;
       stayUp = Math.max(0, stayUp - delta);
       const up = state.drawn && !state.reloading && (state.aiming || stayUp > 0);
-      play.aimHeld = held.touchAim && state.drawn;
+      play.aimHeld = (held.touchAim || held.keyAim) && state.drawn;
       drawn += (Number(state.drawn) - drawn) * (1 - Math.exp(-16 * delta));
       if (Math.abs(Number(state.drawn) - drawn) < 0.02) drawn = Number(state.drawn);
       raise += (Number(up) - raise) * (1 - Math.exp(-18 * delta));

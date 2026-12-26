@@ -35,8 +35,38 @@ export const LESSONS = {
   ],
 } as const satisfies Record<Lesson, readonly [string, string]>;
 
-export function lessonHint(lesson: Lesson, language: GameLanguage, inCar = false) {
+const touchLessons = {
+  walk: [
+    "Use the left stick to reach Inês at the arch. Drag the street to look around.",
+    "Use o manípulo esquerdo para chegar à Inês no arco. Arraste a rua para olhar em volta.",
+  ],
+  enter: [
+    "Find the turquoise hatchback by the arcade and tap Car.",
+    "Procure o carro azul-turquesa junto às arcadas e toque em Carro.",
+  ],
+  drive: [
+    "Push the stick up to drive and sideways to steer. Follow the yellow marker.",
+    "Empurre o manípulo para cima para acelerar e para os lados para virar. Siga a marca amarela.",
+  ],
+  brake: [
+    "Hold Brake to stop. Tap Horn to warn pedestrians.",
+    "Mantenha Travar premido para parar. Toque em Buzina para avisar os peões.",
+  ],
+  menus: [
+    "Tap Map, select Chiado print shop and follow the route or tap Travel. Tap Pause for the menu.",
+    "Toque em Mapa e escolha Tipografia do Chiado. Siga a rota ou toque em Viajar. Pausa abre o menu.",
+  ],
+} as const satisfies Record<Lesson, readonly [string, string]>;
+
+export function lessonHint(lesson: Lesson, language: GameLanguage, inCar = false, touch = false) {
   const pt = language === "pt-PT";
+  if (touch) {
+    if (lesson === "walk" && inCar)
+      return pt
+        ? "Toque em Sair e recolha o envelope da Inês junto ao arco."
+        : "Tap Exit and collect Inês’s envelope on foot by the arch.";
+    return touchLessons[lesson][pt ? 1 : 0];
+  }
   const message =
     lesson === "walk" && inCar
       ? pt
@@ -135,7 +165,9 @@ export function createOnboarding(game: HTMLElement, startMission: () => boolean)
     const index = language === "pt-PT" ? 1 : 0;
     heading.textContent = index ? "Entrega ao Amanhecer" : "Dispatch at Dawn";
     skip.textContent = index ? "Saltar" : "Skip";
-    hint.textContent = lesson ? lessonHint(lesson, language, inCar) : "";
+    hint.textContent = lesson
+      ? lessonHint(lesson, language, inCar, document.body.classList.contains("touch"))
+      : "";
   }
   function finish() {
     lesson = undefined;

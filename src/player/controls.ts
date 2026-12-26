@@ -17,9 +17,11 @@ export const ACTIONS = {
   KeyC: ["Take photo", "Tirar fotografia", null],
   KeyO: ["Photo mode", "Modo fotografia", null],
   KeyH: ["Horn", "Buzina", 10],
-  KeyG: ["Take / return tram controls", "Assumir / devolver comandos do elétrico", null],
+  KeyG: ["Practice ball / tram controls", "Bola de treino / comandos do elétrico", null],
   KeyL: ["Headlights", "Faróis", null],
   KeyR: ["Reload weapon / next station", "Recarregar a arma / próxima estação", null],
+  KeyU: ["Fire weapon", "Disparar", null],
+  KeyY: ["Aim weapon", "Apontar", null],
   KeyV: ["City / street view", "Vista da cidade / de rua", 8],
   KeyB: ["Reset car", "Endireitar o carro", null],
   KeyX: ["Cover / look back", "Abrigo / olhar atrás", 11],
@@ -100,7 +102,9 @@ function withNewActions(value?: Partial<Bindings>): Partial<Bindings> | undefine
     const used = new Set<unknown>(Object.values(table));
     const next: Record<string, T> = { ...table };
     for (const key of missing) {
-      const choice = [defaults[key], ...spare()].find((input) => !used.has(input));
+      const choice = [defaults[key], ...spare()].find(
+        (input) => input === null || !used.has(input),
+      );
       if (choice === undefined) continue;
       next[key] = choice;
       if (choice !== null) used.add(choice);
@@ -166,6 +170,10 @@ export function useBindings(bindings: Bindings) {
 }
 useBindings(DEFAULT_BINDINGS);
 
+export function boundKey(action: Control) {
+  return active.keyboard[action];
+}
+
 export function gameplayCode(physicalCode: string) {
   return physical.get(physicalCode) ?? (Object.hasOwn(ACTIONS, physicalCode) ? "" : physicalCode);
 }
@@ -186,6 +194,33 @@ export function keyName(key: Control, pt = false, bindings = active) {
 export function padName(key: Control, bindings = active) {
   const n = bindings.gamepad[key];
   return n === null ? "—" : (PAD_LABELS[n] ?? "#" + (n + 1));
+}
+
+const weaponButtons = {
+  Digit1: "ArrowLeft",
+  Digit2: "ArrowRight",
+  KeyU: "KeyW",
+  KeyY: "KeyS",
+  KeyR: "KeyE",
+} as const;
+type WeaponControl = keyof typeof weaponButtons;
+type WeaponContext = "on-foot" | "armed";
+const contextualButtons = new Map<Control, WeaponControl>(
+  (Object.keys(weaponButtons) as WeaponControl[]).map((key) => [weaponButtons[key], key]),
+);
+
+export function weaponPadName(key: Control, bindings = active) {
+  const alternate = Object.hasOwn(weaponButtons, key)
+    ? weaponButtons[key as WeaponControl]
+    : undefined;
+  return padName(alternate && bindings.gamepad[key] === null ? alternate : key, bindings);
+}
+
+function padAction(key: Control, bindings: Bindings, context?: WeaponContext): Control {
+  if (!context) return key;
+  const action = contextualButtons.get(key);
+  if (!action || bindings.gamepad[action] !== null) return key;
+  return context === "armed" || action === "Digit1" || action === "Digit2" ? action : key;
 }
 
 /** Hints are authored with canonical shortcuts. Restrict substitution to the
@@ -222,14 +257,26 @@ export function controlHints(text: string, pt: boolean) {
 export class PadCommands {
   private held = new Set<number>();
   private down = new Map<number, string>();
-  read(buttons: readonly { pressed: boolean }[], enabled: boolean, bindings: Bindings) {
+  read(
+    buttons: readonly { pressed: boolean }[],
+    enabled: boolean,
+    bindings: Bindings,
+    context?: WeaponContext,
+  ) {
     const next = new Set<number>();
     buttons.forEach((button, id) => {
       if (button.pressed) next.add(id);
     });
     const edges: { type: "keydown" | "keyup"; code: string }[] = [];
     for (const [id, code] of this.down) {
-      if (enabled && next.has(id)) continue;
+      const key = CONTROLS.find((k) => bindings.gamepad[k] === id);
+      if (
+        enabled &&
+        next.has(id) &&
+        key &&
+        bindings.keyboard[padAction(key, bindings, context)] === code
+      )
+        continue;
       this.down.delete(id);
       edges.push({ type: "keyup", code });
     }
@@ -237,7 +284,7 @@ export class PadCommands {
       for (const key of CONTROLS) {
         const id = bindings.gamepad[key];
         if (id === null || !next.has(id) || this.held.has(id)) continue;
-        const code = bindings.keyboard[key];
+        const code = bindings.keyboard[padAction(key, bindings, context)];
         this.down.set(id, code);
         edges.push({ type: "keydown", code });
       }

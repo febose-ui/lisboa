@@ -125,6 +125,8 @@ export function createCharacterWheel(game: HTMLElement, options: WheelOptions) {
   }
   function close() {
     if (!isOpen) return;
+    heldSince = 0;
+    window.clearTimeout(holdTimer);
     isOpen = false;
     wheel.hidden = true;
     game.dataset.wheel = "closed";
@@ -157,7 +159,8 @@ export function createCharacterWheel(game: HTMLElement, options: WheelOptions) {
       return;
     }
     if (code !== "Tab" || event.altKey || event.metaKey || event.ctrlKey) return;
-    if (game.dataset.state !== "ready" || options.covered()) return;
+    if (game.dataset.state !== "ready" || game.dataset.photoMode === "true" || options.covered())
+      return;
     if (event.target instanceof Element && event.target.closest("input, select, textarea, summary"))
       return;
     event.preventDefault();

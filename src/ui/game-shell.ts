@@ -1,4 +1,5 @@
 import { STRINGS } from "./strings";
+import { keyboardFocus } from "./dialog-focus";
 import { gameplayCode, PadCommands } from "../player/controls";
 import { settingsControls, settingsNav, settingsPanels, SETTINGS_COPY } from "./settings-controls";
 import "./settings-controls.css";
@@ -180,6 +181,11 @@ export function createGameShell(options: Options) {
   }
   let settings = options.initial;
   const padCommands = new PadCommands();
+  const useKeyboard = (event: Event) => {
+    if (event.isTrusted && options.game.dataset.gamepad) delete options.game.dataset.gamepad;
+  };
+  window.addEventListener("keydown", useKeyboard, true);
+  window.addEventListener("pointerdown", useKeyboard, true);
   const remap = settingsControls(panel, (bindings) => {
     settings = { ...settings, bindings };
     saveSettings();
@@ -232,8 +238,7 @@ export function createGameShell(options: Options) {
   }
 
   function show(next?: Screen) {
-    if (!screen && next && document.activeElement instanceof HTMLElement)
-      priorFocus = document.activeElement;
+    if (!screen && next) priorFocus = keyboardFocus();
     remap.cancel();
     screen = next;
     dialog.scrollTop = 0;
@@ -251,7 +256,7 @@ export function createGameShell(options: Options) {
     }
     options.onPause(Boolean(screen));
     if (screen) focusable()[0]?.focus({ preventScroll: true });
-    else priorFocus?.focus({ preventScroll: true });
+    else if (priorFocus?.isConnected) priorFocus.focus({ preventScroll: true });
   }
 
   function back() {
@@ -359,6 +364,7 @@ export function createGameShell(options: Options) {
   window.addEventListener(
     "keydown",
     (event) => {
+      if (options.game.dataset.photoMode === "true") return;
       if (screen === "settings" && remap.key(event)) {
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -370,10 +376,10 @@ export function createGameShell(options: Options) {
       const backKey = screen ? event.code === "Escape" : code === "Escape";
       const confirm =
         event.code === "Enter" || event.code === "NumpadEnter" || event.code === "Space";
-      if ((backKey || (screen === "pause" && !confirm && code === "Escape")) && !event.repeat) {
+      if (backKey || (screen === "pause" && !confirm && code === "Escape")) {
         event.preventDefault();
         event.stopImmediatePropagation();
-        back();
+        if (!event.repeat) back();
       } else if (
         screen &&
         (code === "KeyM" || code === "KeyT" || code === "KeyP" || code === "KeyJ")
@@ -426,7 +432,28 @@ export function createGameShell(options: Options) {
       const captured = screen === "settings" && remap.pad(buttons);
       const wasPlaying = !screen;
       const closing = wasPlaying && actions.includes("back") && options.closeMap();
-      for (const edge of padCommands.read(buttons, wasPlaying && !closing, settings.bindings)) {
+      const { dataset } = options.game;
+      if (!gamepad && dataset.gamepad) delete dataset.gamepad;
+      if (
+        gamepad &&
+        !dataset.gamepad &&
+        (buttons.some((b) => b.pressed) || gamepad.axes.some((axis) => Math.abs(axis) > 0.25))
+      )
+        dataset.gamepad = "true";
+      const context =
+        dataset.weaponControls === "true" &&
+        dataset.wheel !== "open" &&
+        dataset.photoMode !== "true"
+          ? dataset.weaponState === "stowed"
+            ? "on-foot"
+            : "armed"
+          : undefined;
+      for (const edge of padCommands.read(
+        buttons,
+        wasPlaying && !closing,
+        settings.bindings,
+        context,
+      )) {
         window.dispatchEvent(new KeyboardEvent(edge.type, { code: edge.code, cancelable: true }));
       }
       if (wasPlaying || captured) return;
