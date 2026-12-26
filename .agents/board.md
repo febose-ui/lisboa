@@ -4,6 +4,7 @@
 
 | Owner | Time | Scope |
 | --- | --- | --- |
+| Cloud lead (`lisboa/8h-loop-20261225`) | 2026-12-25 23:35 | This branch only: whole game, port integration, Blender, tooling, tests and documentation |
 | Revolution lead r27-gh | 2026-12-14 03:43 | r27-gh worktree only, rendering, UI, camera, QA, tooling (play, perf, visual) and documentation |
 | Revolution lead r26 | 2026-12-13 09:35 | r26 only, rendering, UI, camera, QA, tooling and documentation |
 | Visual overhaul lead (`overnight/gta-lisbon-dec13-r25`) | 2026-12-13 07:45 | this worktree only, rendering, graphics, UI, visual QA, tooling and docs |
@@ -21,6 +22,8 @@
 | Overnight lead (R7, `overnight/gta-lisbon-dec11-r7`) | 2026-12-11 10:39 | R7 worktree only, C1–C14 review fixes, gameplay, entry point, QA and milestone docs |
 
 ## Handoff log
+
+- Cloud lead (2026-12-26 01:09, `lisboa/8h-loop-20261225`): built the 2,132-tile Lisbon pack, fixed pointer capture blocking Pause after weapon draw and slow-frame passenger transit timing. Lint, formatting, build, 1,506 unit tests, 18 Playwright tests and fixture/Lisbon/Bica smokes passed on port 5291. SwiftShader timings are not GPU benchmarks. Next: integrate the transit port.
 
 - Visual overhaul lead (2026-12-13 06:53) continued through `cce5f54`: full unit suite 1090/1090 passed, GPU Lisbon smoke passed 1800 frames/30s with zero errors, near cascade shadow detail tightened, and flat roof membranes weathered. Next judge facade repetition and atmospheric perspective; detailed local notes are in `.cache/visual-overhaul-state.md`.
 
