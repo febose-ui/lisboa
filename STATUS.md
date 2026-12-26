@@ -572,3 +572,52 @@ short runs do not establish sustained memory stability or hardware speed.
 Lint, formatting, build, 1,702 unit cases in 286 files and all 26 Chromium
 cases passed without skips. Fixture, Lisbon and Bica passed at 500/48/93
 frames in 30 seconds without console or page errors.
+
+## Cross-city travel, pursuit and transit checks · 26 December 2026
+
+Leaving Praça on foot could drop the parked hatchback from 3.31 to −12.54 m
+while the game still drew the old square. Recovery then moved it 55.1 m on
+return. Two live circuits including night storms now leave it within 0.13 m
+of its starting position. After another six walking jumps, the player could
+enter the same car, reach 7.88 m/s, brake and exit without damage or recovery.
+
+Six matched Low trips (Alfama, northern sites, Belém, Bica, Praça and a
+map-button trip) took 65.52 → 26.16 seconds in total on SwiftShader. During
+tile replacement, old-scene submissions fell from 17–23 per trip to zero.
+Same landing points and final worksite sets; no unfinished frames at reveal
+instead of four in the north and two in Bica. This does not establish smooth
+presentation: the software renderer still triggers the reveal timeout.
+
+The second pursuit reproduced a three-star display when the wanted system
+already held five. Four report and clear cycles now agree with the current
+level immediately, with the HUD following on the next frame. On a Glória
+round trip the service clock's returned stop height was off by about 38 m
+each way; both now agree with the car and front/back street samples.
+
+The initial 30-minute Low soak at d63586c completed 22 transfers, Alfama,
+28E and the ferry, but not the coastal drive or full day. It failed timing
+and first-return resource limits: 114 → 245 geometries and 34 → 41 textures;
+heap 151.19 → 161.22 MiB. In a separate five-circuit fixed-state check the
+same Praça view held 197 geometries, 34 textures and 789 GL buffers on every
+return. Live laps include additional cars, signs, tile and transit models.
+The fixed-state result does not supersede the soak. The initial playthrough
+passed interiors, ferry and the ten-minute district run, not tutorial, chase
+or coastal drive. The starter had run 25 m at the wall-clock timeout; the
+coastal car had moved 10.6 m with all tyres down but was still closest to
+route point zero.
+
+Lint, formatting, build, 1,706 units in 286 files, 27 Chromium cases without
+skips or retries and all three smokes passed. Fixture/Lisbon/Bica recorded
+633/66/104 frames in 30 seconds and no console or page errors. Low diagnostic
+captures were within draw and triangle budgets; software timings are not
+reference GPU results.
+
+The unchanged High travel stress test still failed on SwiftShader. Median
+arrival across 34 jumps dropped from 21.24 to 4.59 s, maximum 31.26 to
+5.46 s. No unfinished sites or chunks on return, wrong travel modes or
+browser errors. All 34 reveals timed out. One Cais stop had no visible
+sample; the other 33 recorded 73 visible intervals, all over 50 ms. The
+second playthrough passed four of six, now including five stars, three
+responders, an escape in Alfama and a second pursuit cleared by a paid
+repaint. The tutorial and coastal drive again exceeded their wall-clock
+limits. The latter was accelerating at 10.65 m/s on all four tyres.
