@@ -33,6 +33,7 @@ export interface VehicleVisual {
   readonly sedan?: boolean;
   readonly group: THREE.Group;
   readonly wheels: readonly VehicleVisualWheel[];
+  readonly lamps: readonly [THREE.MeshStandardMaterial, THREE.MeshStandardMaterial];
   /** Lamp glow: 0 off, 1 dipped beam. Brake lamps brighten with `braking`. */
   setLights(headlights: number, braking?: boolean, street?: number): void;
   readonly beamStrength: number;
@@ -97,6 +98,14 @@ function reflective<T extends THREE.MeshStandardMaterial>(material: T, scale = 1
   applyStreetLights?.(material);
   reflectiveMaterials.add(material);
   return material;
+}
+
+export function createDistantPaint() {
+  const paint = reflective(
+    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.08 }),
+  );
+  paint.addEventListener("dispose", () => reflectiveMaterials.delete(paint));
+  return paint;
 }
 
 export interface VehicleVisualOptions {
@@ -586,6 +595,7 @@ export function createVehicleVisual(
   return {
     group,
     wheels,
+    lamps: [paint.headlight, paint.taillight],
     sedan,
     updateDamage(vehicle: VehicleHandle, delta: number) {
       if (vehicle.repairs !== repairs) {

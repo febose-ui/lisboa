@@ -284,11 +284,11 @@ export function createLisbonTraffic(
         const vehicle = vehicles.get(id);
         if (!vehicle || vehicle === current) continue;
         syncVehicleVisual(visual, vehicle.pose);
-        lod.update(visual, visual.group.position.distanceToSquared(focus), lamps);
-        visual.setLights(lamps, false, streetLight?.(vehicle.state.position));
+        const { position, speedMps, integrity } = vehicle.state;
+        lod.update(visual, visual.group.position.distanceToSquared(focus), lamps, integrity < 0.4);
+        visual.setLights(lamps, false, streetLight?.(position));
         visual.setBeacon?.(traffic.hasPoliceOrder(id) ? clock.state.elapsedSeconds : undefined);
         visual.updateDamage(vehicle, delta);
-        const { position, speedMps } = vehicle.state;
         if (!released.has(id)) positions.push(position);
         if (Math.abs(speedMps) > 2) hazards.push(position);
         boxes.push({

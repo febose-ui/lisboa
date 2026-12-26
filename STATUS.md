@@ -644,3 +644,23 @@ Lint, format, build, 1,710 unit cases in 287 files and all 27 Chromium
 cases passed. Fixture/Lisbon/Bica smokes ran 462/48/79 frames in 30 s
 without console or page errors. The seven Low diagnostic views peaked
 at 133 draws and 488,251 triangles. SwiftShader ran at 1.42–2.00 fps.
+
+## Traffic lights and rain · 26 December 2026
+
+The 30-minute Low run on 7137b30 still failed on SwiftShader. It missed
+22 arrival stability checks, timed out on the outward drive, did not
+complete the return or the day, and failed frame, GPU, program and
+resource checks. It also hit 353 draws in rain (limit 350). A separate
+wet drive reached 352, including 247 for ten traffic rigs.
+
+After retaining the distance models when lights are on, the same six cars
+at a pinned camera cost 70 instead of 206 Low scene draws by night and
+58 by day. Night triangles fell from 137,866 to 127,978. On High at
+night the scene went from 279 draws and 195,384 triangles to 93 draws
+and 172,449 triangles. The separate Low street drive peaked at 227
+draws in 661 samples, with varying traffic. This does not establish a
+30-minute pass or hardware frame rates.
+
+Lint, format, build, 1,716 unit cases in 287 files and all 27 Chromium
+cases passed. Fixture/Lisbon/Bica smokes ran 571/63/97 frames in 30 s
+with no browser errors.

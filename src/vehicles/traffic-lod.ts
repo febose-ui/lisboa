@@ -5,32 +5,36 @@ import {
   Float32BufferAttribute,
   Group,
   Mesh,
-  MeshLambertMaterial,
   MeshStandardMaterial,
+  Uint8BufferAttribute,
   type Scene,
 } from "three";
 import type { VehicleType } from "../contracts";
-import type { VehicleVisual } from "./visual";
+import { createDistantPaint, type VehicleVisual } from "./visual";
 
 /**
  * Bake the undeformed body and cheap round tyres once per traffic model.
- * One diffuse draw replaces the paint, glass, wheel rims and spokes beyond
- * street-detail range. Retain the live rig for close approaches and theft.
+ * One painted shell at distance, plus the car's own lamps when illuminated.
+ * Retain the live rig for close approaches and theft.
  */
 export function bakeTrafficBody(visual: VehicleVisual) {
   const positions: number[] = [],
     normals: number[] = [],
-    colors: number[] = [];
+    colors: number[] = [],
+    uvs: number[] = [];
+  const lenses = visual.lamps.map(() => [] as BufferGeometry[]);
   const wheels = new Set(visual.wheels.map((w) => w.pivot));
   function append(g: BufferGeometry, colour: Color) {
     const p = g.getAttribute("position"),
       n = g.getAttribute("normal"),
-      index = g.index;
+      index = g.index,
+      uv = g.getAttribute("uv");
     for (let i = 0; i < (index?.count ?? p.count); i++) {
       const v = index ? index.getX(i) : i;
       positions.push(p.getX(v), p.getY(v), p.getZ(v));
       normals.push(n.getX(v), n.getY(v), n.getZ(v));
       colors.push(colour.r, colour.g, colour.b);
+      uvs.push(uv ? Math.round(uv.getX(v) * 255) : 0, uv ? Math.round(uv.getY(v) * 255) : 0);
     }
   }
   // Called at spawn before the first pose. All transforms are car-local.
@@ -40,6 +44,11 @@ export function bakeTrafficBody(visual: VehicleVisual) {
     part.traverseVisible((mesh) => {
       if (!(mesh instanceof Mesh) || !(mesh.material instanceof MeshStandardMaterial)) return;
       const geometry = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
+      const lens = lenses[visual.lamps.indexOf(mesh.material)];
+      if (lens) {
+        lens.push(geometry);
+        return;
+      }
       append(geometry, mesh.material.color);
       geometry.dispose();
     });
@@ -54,17 +63,28 @@ export function bakeTrafficBody(visual: VehicleVisual) {
     tyre.dispose();
   }
   const geometry = new BufferGeometry();
+  geometry.addGroup(0, positions.length / 3, 0);
+  for (const [index, parts] of lenses.entries()) {
+    if (!parts.length) continue;
+    const start = positions.length / 3;
+    for (const part of parts) {
+      append(part, visual.lamps[index]!.color);
+      part.dispose();
+    }
+    geometry.addGroup(start, positions.length / 3 - start, index + 1);
+  }
   geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
   geometry.setAttribute("normal", new Float32BufferAttribute(normals, 3));
   geometry.setAttribute("color", new Float32BufferAttribute(colors, 3));
+  geometry.setAttribute("uv", new Uint8BufferAttribute(uvs, 2, true));
   geometry.computeBoundingSphere();
   return geometry;
 }
 
 export function createTrafficLod(scene: Scene) {
   const models = new Map<string, BufferGeometry>();
-  const low = new Map<VehicleVisual, Mesh>();
-  const material = new MeshLambertMaterial({ vertexColors: true });
+  const material = createDistantPaint();
+  const low = new Map<VehicleVisual, { mesh: Mesh; lit: MeshStandardMaterial[] }>();
   return {
     add(type: VehicleType, visual: VehicleVisual) {
       // Police beacons, individual riders and cargo remain animated.
@@ -81,28 +101,34 @@ export function createTrafficLod(scene: Scene) {
       mesh.name = "distant-" + type;
       mesh.visible = false;
       scene.add(mesh);
-      low.set(visual, mesh);
+      low.set(visual, { mesh, lit: [material, ...visual.lamps] });
     },
-    update(visual: VehicleVisual, distanceSquared: number, lamps: number) {
-      const mesh = low.get(visual);
-      if (!mesh) return;
-      // Preserve the actual night lights. Use hysteresis when cars meet.
-      mesh.visible = lamps < 0.05 && distanceSquared > (mesh.visible ? 48 : 56) ** 2;
+    update(visual: VehicleVisual, distanceSquared: number, lamps: number, smoking = false) {
+      const proxy = low.get(visual);
+      if (!proxy) return;
+      const { mesh, lit } = proxy;
+      const illuminated = lamps >= 0.05;
+      const range = (illuminated ? 74 : 56) - (mesh.visible ? 8 : 0);
+      mesh.visible = distanceSquared > range ** 2 && !smoking && !visual.bulletDamage.broken;
       visual.group.visible = !mesh.visible;
       if (mesh.visible) {
+        mesh.material = illuminated ? lit : material;
         mesh.position.copy(visual.group.position);
         mesh.quaternion.copy(visual.group.quaternion);
       }
     },
     remove(visual: VehicleVisual) {
-      const mesh = low.get(visual);
-      if (!mesh) return;
-      scene.remove(mesh);
+      const proxy = low.get(visual);
+      if (!proxy) return;
+      scene.remove(proxy.mesh);
       visual.group.visible = true;
       low.delete(visual);
     },
     dispose() {
-      for (const mesh of low.values()) scene.remove(mesh);
+      for (const [visual, { mesh }] of low) {
+        scene.remove(mesh);
+        visual.group.visible = true;
+      }
       low.clear();
       for (const geometry of models.values()) geometry.dispose();
       models.clear();
