@@ -34,7 +34,7 @@ def paints():
         "yellow": m("body", "#e8a913", 0.32),
         "white": m("cream", "#eeeae0", 0.42),
         "dark": m("frame", "#26241f", 0.7),
-        "wood": m("wood", "#7d4c2c", 0.55),
+        "wood": m("cabin-wood", "#7d4c2c", 0.55),
         "glass": m("glass", "#1c2a30", 0.06),
         "pane": m("pane", "#22313a", 0.1),
         "chrome": m("chrome", "#c9ccd0", 0.2, 0.9),
@@ -107,8 +107,17 @@ def end_wall(p, y, e, fine):
         tail = lathe("tail", [(0, 0.04), (0.035, 0.032), (0.045, 0.0)], p["red"], 14, "Y", sharp=60)
         items.append(kit.transform(tail, Matrix.Translation((s * 0.7, face, 0.27)) @ turn))
     upright = Matrix.Rotation(math.pi if e > 0 else 0, 4, "Z") @ Matrix.Rotation(math.pi / 2, 4, "X")
-    items.append(box("board", (0.94, 0.03, 0.17), (0, y + e * 0.052, HEAD - 0.05), p["ink"], 0.006, 1))
-    items.append(kit.text("name", LABEL, 0.14, p["white"], Matrix.Translation((0, y + e * 0.0685, HEAD - 0.05)) @ upright, 0.001))
+    items.append(box("surround", (1.01, 0.045, 0.215), (0, y + e * 0.06, HEAD - 0.05), p["brass"], 0.012, 2))
+    items.append(box("board", (0.978, 0.022, 0.19), (0, y + e * 0.084, HEAD - 0.05), p["ink"], 0.008, 1))
+    items.append(kit.text("name", LABEL, 0.158, p["lamp"], Matrix.Translation((0, y + e * 0.1, HEAD - 0.05)) @ upright, 0.002))
+    for s in (-1, 1):
+        pin = lathe("pin", [(0.012, 0), (0.012, 0.009), (0, 0.012)], p["brass"], 8, "Y")
+        items.append(kit.transform(pin, Matrix.Translation((s * 0.455, y + e * 0.094, HEAD - 0.05)) @ turn))
+        for z in (0.29, 0.63):
+            items.append(tube("grab", [(s * 0.96, face, z), (s * 0.96, face + e * 0.06, z)], [0.014] * 2, p["brass"], 6))
+        items.append(tube("rail", [(s * 0.96, face + e * 0.06, 0.26), (s * 0.96, face + e * 0.06, 0.66)], [0.016] * 2, p["brass"], 8))
+    items.append(tube("wiper-arm", [(0, face, SILL), (e * 0.22, face, 1.35)], [0.012, 0.009], p["dark"], 6))
+    items.append(tube("blade", [(e * 0.22, face + e * 0.01, 1.06), (e * 0.22, face + e * 0.01, 1.64)], [0.013] * 2, p["dark"], 6))
     items.append(kit.text("number", "1", 0.17, p["white"], Matrix.Translation((-e * 0.55, face + e * 0.002, 0.5)) @ upright, 0.001))
     items.append(box("desk", (0.34, 0.2, 0.72), (0.3, y - e * 0.2, 0.36), p["dark"], 0.03))
     items.append(lathe("handle", [(0, 0.03), (0.09, 0.03), (0.1, 0.015), (0.09, 0), (0, 0)], p["brass"], 16, "Z", (0.3, y - e * 0.2, 0.75)))
@@ -261,6 +270,13 @@ def build(name, out, preview=None):
             cabin.data.transform(place.inverted())
             cabin.matrix_world = place
             models.append(cabin)
+    if preview:
+        for item in models:
+            item.hide_render = item.name.endswith("-far")
+        kit.preview(f"{preview}/{name}-side.png", (0, 0, 1.7), (7.4, 8, 3.2), 44, (1000, 640), 12, (50, 0, 145))
+        for sign, tag in ((-1, "upper"), (1, "lower")):
+            kit.preview(f"{preview}/{name}-{tag}.png", (0, sign * 3.05, FLOOR + HEAD - 0.05 + sign * 0.16),
+                        (0.3, sign * 5.8, 2.65), 55, (760, 390), 10, (45, 0, 180 if sign > 0 else 0))
     kit.export(f"{out}/{name}.glb", models)
 
 

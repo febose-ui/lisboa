@@ -26,6 +26,26 @@ function model(name: TransitModel, cabins = 0) {
 const settle = () => new Promise((resolve) => setTimeout(resolve));
 
 describe("Blender transit models", () => {
+  it("updates the LOD boundary of an existing car when the live preset changes", async () => {
+    let scale = 0.68;
+    const library = createSculptLibrary({ shadows: false, lodScale: () => scale }, async (id) =>
+      model(id),
+    );
+    library.car("tram");
+    await settle();
+    const car = library.car("tram")!;
+    const camera = new THREE.PerspectiveCamera();
+    camera.position.z = 60;
+    camera.updateMatrixWorld();
+    car.object.update(camera);
+    expect(car.object.getCurrentLevel()).toBe(1);
+    scale = 1;
+    car.level(0);
+    car.object.update(camera);
+    expect(car.object.getCurrentLevel()).toBe(0);
+    library.dispose();
+  });
+
   it("keeps the stand-in until the file arrives, then shares one bake between cars", async () => {
     const load = vi.fn(async (name: TransitModel) => model(name) as THREE.Object3D);
     const library = createSculptLibrary({ shadows: true, lodScale: () => 0.5 }, load);

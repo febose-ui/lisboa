@@ -47,6 +47,8 @@ export const cityModel = (name: CityModel): Object3D | undefined => ready.get(na
  * the next request tries again.
  */
 export function loadCityModel(name: CityModel): Promise<Object3D | undefined> {
+  if (typeof location !== "undefined" && new URLSearchParams(location.search).get("models") === "0")
+    return Promise.resolve(undefined);
   const known = pending.get(name);
   if (known) return known;
   const loading = import("three/examples/jsm/loaders/GLTFLoader.js")

@@ -108,7 +108,7 @@ def tram_end(p, e, fine):
     if not fine:
         items.append(box("lamp", (0.26, 0.05, 0.26), (0, y + e * 0.05, 1.14), p["lamp"]))
         return items
-    items.append(kit.text("route", "28E", 0.17, p["ink"], Matrix.Translation((0, y + e * 0.1175, 2.8)) @ upright, 0.001))
+    items.append(kit.text("route", "28E", 0.205, p["ink"], Matrix.Translation((0, y + e * 0.123, 2.8)) @ upright, 0.002))
     items.append(kit.text("number", "28", 0.17, p["ink"], Matrix.Translation((-e * 0.33, y + e * 0.022, 1.14)) @ upright, 0.001))
     place = Matrix.Translation((0, y + e * 0.01, 1.14)) @ turn
     items += [
@@ -127,6 +127,12 @@ def tram_end(p, e, fine):
         items.append(tube("tray", [(-0.62, y + e * (0.2 - i * 0.06), 0.2 + i * 0.026), (0.62, y + e * (0.2 - i * 0.06), 0.2 + i * 0.026)], [0.013] * 2, p["dark"], 6))
     items.append(box("coupler", (0.16, 0.3, 0.12), (0, y + e * 0.12, 0.6), p["steel"], 0.02))
     items.append(tube("wiper", [(-0.02, y + e * 0.03, 1.6), (0.2, y + e * 0.035, 2.0)], [0.009] * 2, p["dark"], 6))
+    items.append(tube("blade", [(0.2, y + e * 0.05, 1.74), (0.2, y + e * 0.05, 2.23)], [0.012] * 2, p["dark"], 6))
+    for s in (-1, 1):
+        arm = [(s * 1.05, e * 3.52, 2.27), (s * 1.28, e * 3.67, 2.3), (s * 1.32, e * 3.72, 2.14)]
+        items.append(tube("mirror-arm", arm, [0.016] * 3, p["dark"], 7))
+        items.append(box("mirror-backing", (0.15, 0.05, 0.24), (s * 1.32, e * 3.72, 2.04), p["dark"], 0.022, 2))
+        items.append(box("mirror", (0.13, 0.008, 0.215), (s * 1.32, e * 3.692, 2.04), p["chrome"], 0.003, 1))
     # The driver's stand: controller, brake wheel and a stool.
     items.append(box("controller", (0.34, 0.26, 0.66), (-e * 0.3, y - e * 0.34, FLOOR + 0.33), p["dark"], 0.04))
     items.append(lathe("handle", [(0, 0.03), (0.1, 0.03), (0.11, 0.015), (0.1, 0), (0, 0)], p["brass"], 18, "Z", (-e * 0.3, y - e * 0.34, FLOOR + 0.68)))
@@ -229,6 +235,8 @@ def tram_roof(p, fine):
         items.append(tube("walk", [(s * 0.62, -2.6, top - 0.02), (s * 0.62, 2.6, top - 0.02)], [0.02] * 2, p["roof"], 6))
     for y in (-2.3, 1.5, 2.6):
         items.append(box("vent", (0.3, 0.42, 0.13), (0, y, top + 0.05), p["roof"], 0.04))
+        for offset in (-0.12, -0.04, 0.04, 0.12):
+            items.append(box("louvre", (0.22, 0.03, 0.012), (0, y + offset, top + 0.116), p["dark"]))
     return items
 
 
@@ -396,6 +404,19 @@ def ferry(p, fine):
         return items
     items.append(box("radar", (1.3, 0.12, 0.1), (0, 3.4, bridge + 2.75), p["white"], 0.03))
     items.append(tube("radar-post", [(0, 3.4, bridge + 2.2), (0, 3.4, bridge + 2.72)], [0.06] * 2, p["white"], 8))
+    for s in (-1, 1):
+        x, y = s * 1.02, 17.55
+        base = sheer(y)
+        items.append(box("windlass-bed", (0.92, 0.88, 0.12), (x, y, base + 0.065), p["dark"], 0.045, 2))
+        items.append(lathe("warping-head", [(0.32, 0.11), (0.32, 0.19), (0.22, 0.23), (0.18, 0.46),
+                                             (0.25, 0.53), (0.25, 0.6), (0.21, 0.635), (0, 0.635)],
+                           p["steel"], 18, "Z", (x, y, base)))
+        coil = [(x + 0.227 * math.cos(t), y + 0.227 * math.sin(t), base + 0.255 + t * 0.009)
+                for t in (i * math.pi / 9 for i in range(55))]
+        items.append(tube("mooring-line", coil, [0.026] * len(coil), p["lining"], 6, up=(0, 0, 1)))
+        items.append(kit.text("hull-name", "MARÉ CLARA", 0.35, p["ink"],
+                              Matrix.Translation((s * 3.523, 0.4, upper + 0.45)) @
+                              Matrix.Rotation(s * math.pi / 2, 4, "Z") @ Matrix.Rotation(math.pi / 2, 4, "X"), 0.003))
     # Open decks: astern of the upper saloon and beside it.
     items += railing(p, [(3.6, -7.9), (4.05, -14.6), (-4.05, -14.6), (-3.6, -7.9)], upper)
     for s in (-1, 1):
@@ -442,11 +463,13 @@ def build(name, out, preview=None):
     if preview:
         models[0].hide_render = False
         views = {
-            "tram": [("a", (0, 0, 1.6), (6.5, 9.5, 2.6)), ("b", (0, 0, 1.6), (9.5, -1, 1.9))],
+            "tram": [("a", (0, 0, 2.3), (7.5, 12.5, 4.6)), ("b", (0, 0, 2.6), (12, -1, 3.8))],
             "ferry": [("a", (0, 0, 3), (26, 40, 11)), ("b", (0, -4, 3), (30, -30, 14))],
         }[name]
         for tag, target, eye in views:
             kit.preview(f"{preview}/{name}-{tag}.png", target, eye, 42, (1100, 700), 16, (50, 0, 60))
+        if name == "ferry":
+            kit.preview(f"{preview}/ferry-bow.png", (0, 17.5, 2.4), (2.8, 14, 5.8), 36, (900, 560), 12, (45, 0, 30))
         models[0].hide_render = True
     kit.export(f"{out}/{name}.glb", models)
 

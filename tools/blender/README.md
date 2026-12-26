@@ -44,5 +44,5 @@ Conventions:
 `src/assets/city-models.ts` loads on first use:
 
 ```sh
-blender --background --python tools/blender/glb/build.py -- lavra
+blender --background --factory-startup --python tools/blender/glb/build.py -- bica gloria lavra tram ferry --preview .cache/art
 ```

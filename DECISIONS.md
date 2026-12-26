@@ -545,3 +545,10 @@ R12.1 asks for a ≥ 50 % cut in edge-pixel flicker, versus the R0 SMAA image, i
 - **Decision.** `tools/blender/statue.py` melts overlapping solids into single skins, bakes occlusion and weathering into vertex colours, and exports a full sculpt (about 62,000 triangles) and a light one (about 8,600). The game swaps at 75 m. Each is two draw calls, stone and bronze.
 - **Composition.** It follows the real monument: limestone flank groups, the horse to the west and the elephant to the east, with the king facing the river. Poses and carving are an original interpretation, not a survey. The groups were bronze before.
 - **Collision.** Physics uses plain blocks for the steps, plinths, shaft and groups instead of the sculpted skin.
+
+## 2026-12-26 · Transit detail and street height
+
+- Keep simple colliders independent of the rolling stock. At each axle sample the graded street plus the rail head, not the interpolated terrain at the ends of the body. Pitch the chassis with those contacts and keep the three cabin floors upright.
+- Glória and Lavra use 3.15 m physical half-lengths, but keep the 4.4 m approach envelope for road traffic. Check oriented rail footprints during fast travel and resets even before physics has streamed the destination. A small paint-coloured fill after dusk keeps the livery visible outside streetlamp pools without adding lights or draws.
+- Load each GLB on approach, share baked surfaces and materials between cars, and retain the procedural model while waiting, on failure or under `?models=0`. Swap to the lighter cast at 55 m for the funiculars, 70 m for the tram and 260 m for the ferry, scaled by the live preset with 6% hysteresis.
+- The detailed/distant triangle counts are Bica 26,708/1,188, Glória 26,908/1,188, Lavra 26,700/1,188, 28E 33,164/1,688 and ferry 45,266/1,998. `src/transit/lisbon/exports.test.ts` parses the committed files and checks both levels.

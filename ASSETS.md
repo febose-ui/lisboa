@@ -1,5 +1,20 @@
 # LISBOA assets and source data
 
+## Rail and ferry vehicles · 26 December 2026
+
+The yellow 28E, Bica, Glória, Lavra and the fictional **Maré Clara** ferry are original
+scripted Blender models. `tools/blender/glb/funicular.py` builds each three-compartment
+car with separate cabin pivots, glazed doors, brass-framed illuminated name boards,
+wipers and grab rails. `tools/blender/glb/transit.py` builds the tram with its route
+blind, mirrors, roof vents and collector, and the ferry with its open deck, mooring
+heads and coiled lines. These are interpretations, not operator assets or surveys.
+The GLBs under `src/assets/models` include baked vertex occlusion and separate distant
+meshes. No external model, photograph or texture was used.
+
+The 28E and Lavra alignments and stops are derived from © OpenStreetMap contributors
+under ODbL 1.0. See [the transit source notes](src/transit/README.md) for the source
+identifiers, derivation and limits of the simulated services.
+
 The game models, textures, facade patterns, vehicle and character geometry, atmospheric effects, audio synthesis and radio programme are original to LISBOA. The city renderer combines those assets with the following geographic data.
 
 | Source                                                                                                  | Used for                                                                                                                                                                                            | Terms                                                                                                                                       |
