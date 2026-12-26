@@ -45,4 +45,11 @@ Conventions:
 
 ```sh
 blender --background --factory-startup --python tools/blender/glb/build.py -- bica gloria lavra tram ferry --preview .cache/art
+blender --background --factory-startup --python tools/blender/glb/build.py -- santa-justa harbour fittings --preview .cache/art
 ```
+
+| GLB script        | Output            | Used by                                         |
+| ----------------- | ----------------- | ----------------------------------------------- |
+| `glb/skyline.py`  | `santa-justa.glb` | Santa Justa tower, walkway and cabin            |
+| `glb/harbour.py`  | `harbour.glb`     | Frigate, submarine, dock and construction sites |
+| `glb/fittings.py` | `fittings.glb`    | Jerónimos, São Jorge and filling station signs  |

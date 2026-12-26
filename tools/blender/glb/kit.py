@@ -669,7 +669,7 @@ def export(path, items):
         print(f"[asset] {path.split('/')[-1]} {item.name}: {triangles(item)} triangles")
 
 
-def preview(path, target=(0, 0, 0.6), eye=(4, -6, 2.4), lens=50, size=(1280, 800), samples=24, sun=(50, 0, 40)):
+def preview(path, target=(0, 0, 0.6), eye=(4, -6, 2.4), lens=50, size=(1280, 800), samples=24, sun=(50, 0, 40), baked=False):
     """Quick studio render for reviewing a model."""
     scene = bpy.context.scene
     camera = bpy.data.objects.new("preview-camera", bpy.data.cameras.new("preview-camera"))
@@ -693,9 +693,23 @@ def preview(path, target=(0, 0, 0.6), eye=(4, -6, 2.4), lens=50, size=(1280, 800
     scene.cycles.use_denoising = True
     scene.view_settings.view_transform = "AgX"
     scene.render.filepath = path
-    bpy.ops.render.render(write_still=True)
-    for item in (camera, lamp):
-        bpy.data.objects.remove(item)
+    layer = bpy.context.view_layer
+    previous = layer.material_override
+    if baked:
+        shaded = material("preview-baked-tint")
+        nodes = shaded.node_tree.nodes
+        colour = nodes.new("ShaderNodeVertexColor")
+        colour.layer_name = "ao"
+        shaded.node_tree.links.new(colour.outputs[0], nodes["Principled BSDF"].inputs["Base Color"])
+        layer.material_override = shaded
+    try:
+        bpy.ops.render.render(write_still=True)
+    finally:
+        layer.material_override = previous
+        if baked:
+            bpy.data.materials.remove(shaded)
+        for item in (camera, lamp):
+            bpy.data.objects.remove(item)
 
 
 def rng(seed):

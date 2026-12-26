@@ -14,6 +14,7 @@ sys.path.insert(0, str(HERE))
 
 import arch  # noqa: E402
 import columns  # noqa: E402
+import fittings
 import funicular  # noqa: E402
 import harbour  # noqa: E402
 import skyline  # noqa: E402
@@ -33,5 +34,6 @@ builders = {}
 for table in (funicular.FUNICULAR, columns.COLUMNS, arch.ARCH, transit.TRANSIT, skyline.SKYLINE, harbour.HARBOUR):
     builders.update(table)
 builders["street"] = street.build
+builders["fittings"] = fittings.build
 for name in arguments or builders:
     builders[name](name, str(out), preview)

@@ -1,5 +1,21 @@
 # LISBOA assets and source data
 
+## Lisbon landmarks and interiors · 26 December 2026
+
+Original geometry authored in the project's scripted Blender pipeline, not surveys,
+scans or manufacturer models. `tools/blender/glb/skyline.py` builds the Santa Justa
+tower and its moving wood-panelled cabin. `harbour.py` builds the frigate Dom Fernando
+II e Glória, the Barracuda submarine, their fitted museum docks and the tower crane.
+`fittings.py` builds the gilded reredos for Jerónimos, the armoured display and bound
+chest for São Jorge, and a two-sided filling station sign. The GLBs are `santa-justa`,
+`harbour` and `fittings` under `src/assets/models`. Colours and occlusion are baked.
+
+The original `arch`, `columns`, `bridge`, `castle`, `jeronimos`, `padrao` and
+`cristo-rei` GLBs now decorate their mapped sites. The visitable rooms are fictional.
+Ship ways 155449351 and 232222207, construction footprints, station names and locations
+are from © OpenStreetMap contributors (ODbL 1.0), on the existing Copernicus terrain.
+Names are plain text; no company marks, art or third-party textures were imported.
+
 ## Rail and ferry vehicles · 26 December 2026
 
 The yellow 28E, Bica, Glória, Lavra and the fictional **Maré Clara** ferry are original

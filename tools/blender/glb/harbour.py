@@ -345,8 +345,14 @@ def frigate_deck():
         items.append(block((1.8, 0.16, 0.16), (x, y + 2.4, f_top(y) + 0.45), "#5a4b36"))
     # Gun breeches visible at the ports would be hidden; add a stern ensign staff.
     items.append(rod([(0, -32.2, 5.2), (0, -34.0, 8.4)], 0.06, "#4c3d2c"))
-    items.append(block((0.05, 2.2, 1.35), (0, -35.1, 7.6), "#1d6a4c"))
-    items.append(block((0.05, 1.0, 1.35), (0, -33.5, 7.6), "#b23a34"))
+    def flag(u, v):
+        return (0.35 * math.sin(u * 9) * u, -34.0 + 0.8 * v - 3.6 * u, 8.4 - 1.45 * v - 0.35 * u)
+
+    for i in range(10):
+        a, b = i / 10, (i + 1) / 10
+        verts = [flag(a, 0), flag(b, 0), flag(b, 1), flag(a, 1)]
+        verts.extend([(x - 0.012, y, z) for x, y, z in verts])
+        items.append(tinted(kit.from_data("ensign", verts, [(0, 1, 2, 3), (7, 6, 5, 4)], paint(), False), "#1d6a4c" if i < 4 else "#b23a34"))
     return items
 
 
@@ -518,6 +524,13 @@ def sub_fittings():
         items.append(rod([(p[0], p[1], p[2] - 0.38) for p in posts], 0.028, "#3a4144", 5))
     # A small gangway boarding platform abreast the sail.
     items.append(block((1.7, 2.4, 0.14), (2.15, -1.5, 2.45), "#6f6653", 0.04))
+    for y in (-2.55, -0.45):
+        items.append(rod([(1.55, y, 3.78), (2.9, y, 3.45), (2.9, y, 2.51)], 0.042, "#939797"))
+    for y in (-9, 13):
+        for side in (-1, 1):
+            for i in range(8):
+                points = [(side * 1.61, y + 0.31 * math.cos(a * math.pi / 16), 3.45 + 0.31 * math.sin(a * math.pi / 16)) for a in range(i * 4, i * 4 + 5)]
+                items.append(rod(points, 0.067, "#ee632d" if i % 2 else "#f1e6cd", 6))
     return items
 
 
@@ -620,6 +633,10 @@ def crane_jib():
     items.append(rod([(0, 26.2, 30.75), (0, 26.2, 11.4)], 0.035, "#2e3234", 4))
     items.append(rod([(0.12, 26.2, 30.75), (0.12, 26.2, 11.4)], 0.03, "#2e3234", 4))
     items.append(block((0.62, 0.48, 0.78), (0, 26.2, 11.05), yellow, 0.06))
+    for side in (-1, 1):
+        for x in (-0.16, 0.1):
+            items.append(block((0.085, 0.016, 0.55), (x, 26.2 + side * 0.244, 11.05), "#262724", turn=Matrix.Rotation(0.35, 4, "Y")))
+        items.append(rod([(side * 0.92, -9.6, 31.35), (side * 0.92, -9.6, 32.45), (side * 0.92, -6.1, 32.45), (side * 0.92, -6.1, 31.35)], 0.042, yellow))
     items.append(block((0.46, 0.3, 0.16), (0, 26.2, 11.44), dark, 0.03))
     hook = [(0, 26.2, 10.66), (0.22, 26.2, 10.42), (0.26, 26.2, 10.12), (0.12, 26.2, 9.86), (-0.08, 26.2, 9.84)]
     items.append(rod(hook, 0.07, "#2e3234", 6))
@@ -646,11 +663,31 @@ def guindaste():
     return crane_mast() + crane_top() + crane_jib()
 
 
+def doca():
+    items = []
+    for side in (-1, 1):
+        x = side * 6
+        items.append(block((0.56, 64.56, 4.4), (x, 0, -1.86), "#82796b"))
+        items.append(block((11.44, 0.56, 4.4), (0, side * 32, -1.86), "#857f75"))
+        items.append(block((0.68, 64.68, 0.2), (x, 0, 0.44), "#e4d7bf"))
+        items.append(block((11.32, 0.68, 0.2), (0, side * 32, 0.44), "#e4d7bf"))
+        for y in range(-30, 31, 10):
+            items.append(block((0.36, 0.45, 4.2), (x + side * 0.3, y, -1.65), "#a69e8e"))
+            items.append(block((0.18, 0.2, 0.83), (x, y, 0.94), "#254052"))
+        for z in (0.91, 1.36):
+            items.append(block((0.08, 60.1, 0.08), (x, 0, z), "#304458"))
+        for x in (-4, 4):
+            items.append(block((0.3, 0.3, 0.42), (x, side * 32, 0.75), DARK))
+            items.append(block((0.53, 0.36, 0.09), (x, side * 32, 0.96), YELLOW))
+    return items
+
+
 # name: (builder, reach, longest edge, far triangles, smallest far piece, ground, relight)
 MODELS = {
-    "fragata": (fragata, 5.5, 5.0, 3400, 1.05, None, 5.5),
-    "submarino": (submarino, 4.0, 4.0, 2300, 0.85, None, 4.5),
-    "guindaste": (guindaste, 3.0, 4.0, 1700, 1.15, 0.0, 6.0),
+    "fragata": (fragata, 5.5, 5.0, 2900, 1.05, None, 5.5),
+    "submarino": (submarino, 4.0, 4.0, 2000, 0.85, None, 4.5),
+    "guindaste": (guindaste, 3.0, 4.0, 1500, 1.15, 0.0, 6.0),
+    "doca": (doca, 2, 70, 100, 1, None, 70),
 }
 
 
@@ -673,7 +710,7 @@ def build(name, out, preview=None):
             size = max(high[i] - low[i] for i in range(3))
             middle = [(a + b) / 2 for a, b in zip(low, high)]
             eye = (middle[0] + size * 0.95, middle[1] + size * 0.85, middle[2] + size * 0.28)
-            kit.preview(f"{preview}/{part}.png", middle, eye, 42, (900, 760), 12, (48, 0, 140))
+            kit.preview(f"{preview}/{part}.png", middle, eye, 39, (900, 760), 12, (48, 0, 140), baked=True)
         models.append(whole)
         if far:
             models.append(

@@ -405,19 +405,34 @@ def santa_justa():
 
 def lift_cabin():
     """Panelled wood with brass and glass; origin on its floor."""
-    items = [block((2.9, 2.5, 0.16), (0, 0, 0.08), "#4b2f1c"), block((3.0, 2.6, 0.2), (0, 0, 2.95), "#5e3b22", 0.04)]
+    brass = "#cca65f"
+    items = [block((2.9, 2.5, 0.16), (0, 0, -0.08), "#4b2f1c"), block((3.0, 2.6, 0.2), (0, 0, 2.95), "#5e3b22", 0.04)]
+    for i in range(-5, 6):
+        items.append(block((0.24, 2.35, 0.012), (i * 0.245, 0, 0.006), "#875333" if i % 2 else "#97623e"))
+    items.append(tinted(lathe("ceiling-rose", [(0, 0), (0.28, 0), (0.34, 0.06), (0.34, 0.09), (0, 0.09)], stone(), 16, "Z", (0, 0, 2.76)), brass))
+    items.append(tinted(lathe("opal", [(0, 0), (0.12, 0.025), (0.18, 0.09), (0.18, 0.14), (0, 0.14)], stone(), 16, "Z", (0, 0, 2.62)), "#fff1cd"))
     for sx in (-1, 1):
         items.append(block((0.1, 2.5, 1.1), (sx * 1.4, 0, 0.6), "#6e4426", 0.02))
-        items.append(block((0.05, 2.3, 1.5), (sx * 1.39, 0, 1.95), "#8fa6ad"))
+        items.append(rod([(sx * 1.36, -1.05, 1.08), (sx * 1.25, -1.05, 1.08), (sx * 1.25, 1.05, 1.08), (sx * 1.36, 1.05, 1.08)], 0.03, brass, 8))
+        for y in (-0.8, 0, 0.8):
+            items.append(block((0.14, 0.66, 0.79), (sx * 1.4, y, 0.57), "#9d673b", 0.035))
+            items.append(block((0.15, 0.52, 0.64), (sx * 1.4, y, 0.57), "#59341f", 0.025))
+            items.append(block((0.14, 0.72, 0.11), (sx * 1.4, y, 2.68), brass, 0.012))
         for y in (-1.2, -0.4, 0.4, 1.2):
             items.append(block((0.13, 0.09, 2.8), (sx * 1.41, y, 1.5), "#5e3b22", 0.02))
     for sy in (-1, 1):
         for x in (-1.0, 1.0):
             items.append(block((0.8, 0.1, 1.1), (x, sy * 1.22, 0.6), "#6e4426", 0.02))
-            items.append(block((0.7, 0.05, 1.5), (x, sy * 1.21, 1.95), "#8fa6ad"))
+            items.append(block((0.78, 0.14, 0.07), (x, sy * 1.22, 1.16), brass, 0.012))
+            items.append(block((0.65, 0.13, 0.76), (x, sy * 1.22, 0.57), "#985c35", 0.025))
         for x in (-1.4, -0.6, 0.6, 1.4):
             items.append(block((0.09, 0.13, 2.8), (x, sy * 1.22, 1.5), "#5e3b22", 0.02))
-        items.append(block((1.1, 0.04, 2.5), (0, sy * 1.2, 1.4), "#a58a52"))
+        for h in (0.11, 1.12, 2.32, 2.72):
+            items.append(block((1.22, 0.07, 0.07), (0, sy * 1.2, h), brass))
+        for i in range(-3, 4):
+            x = i * 0.156
+            items.append(rod([(x, sy * 1.2, 0.1), (x, sy * 1.2, 2.32)], 0.016, DARK, 5))
+            items.append(rod([(x - 0.078, sy * 1.2, 2.32), (x, sy * 1.2, 2.66), (x + 0.078, sy * 1.2, 2.32)], 0.018, brass, 5))
     return items
 
 
@@ -1206,7 +1221,7 @@ def build(name, out, preview=None):
             middle = [(a + b) / 2 for a, b in zip(low, high)]
             south = -1 if part == "padrao" else 1
             eye = (middle[0] + size * 0.95, middle[1] + south * size * 1.15, middle[2] + size * 0.05)
-            kit.preview(f"{preview}/{part}.png", middle, eye, 42, (720, 900), 12, (48, 0, 150 if south > 0 else 20))
+            kit.preview(f"{preview}/{part}.png", middle, eye, 35, (720, 900), 12, (48, 0, 150 if south > 0 else 20), baked=True)
         models.append(whole)
         if far:
             models.append(
