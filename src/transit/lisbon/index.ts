@@ -33,6 +33,7 @@ export interface TransitRide {
   readonly label: string;
   readonly position: Vec3;
   readonly heading: number;
+  readonly pitch: number;
   readonly speedMps: number;
   /** True while the doors are open at a stop with somewhere to step off. */
   readonly canAlight: boolean;
@@ -121,7 +122,7 @@ const SCULPT_LOAD_M = { tram: 260, funicular: 260, ferry: 700 };
 /** Lateral offset of each Glória car from the mapped centreline, metres. */
 const GLORIA_LANE = 1.15;
 /** The Glória and the Lavra run the same size of car. */
-const FUNICULAR = { halfLength: 4.4, halfWidth: 1.1, halfHeight: 1.5 };
+const FUNICULAR = { halfLength: 3.15, halfWidth: 1.1, halfHeight: 1.5 };
 
 /**
  * Ferry crossings: dock positions sit off the mapped terminal buildings in
@@ -386,7 +387,7 @@ export function createLisbonTransit(
     const overheadKit = new MeshKit();
     let missing = 0;
     const radius = RAIL_RADIUS_M;
-    const stepM = 3;
+    const stepM = 1.5;
     for (const { path, offset } of railTracks) {
       for (let s = 0; s < path.length; s += stepM) {
         const a = path.at(s);
@@ -405,25 +406,27 @@ export function createLisbonTransit(
             continue;
           }
           const w = 0.05;
-          const nx = -a.tz * w;
-          const nz = a.tx * w;
+          const nx = a.tz * w;
+          const nz = -a.tx * w;
+          const endX = b.tz * w;
+          const endZ = -b.tx * w;
           const lift = 0.1;
           positions.push(
             ax - nx,
             ay + lift,
             az - nz,
-            bx - nx,
+            bx - endX,
             by + lift,
-            bz - nz,
-            bx + nx,
+            bz - endZ,
+            bx + endX,
             by + lift,
-            bz + nz,
+            bz + endZ,
             ax - nx,
             ay + lift,
             az - nz,
-            bx + nx,
+            bx + endX,
             by + lift,
-            bz + nz,
+            bz + endZ,
             ax + nx,
             ay + lift,
             az + nz,
@@ -502,7 +505,6 @@ export function createLisbonTransit(
       }
     }
 
-    // Two-sided strips: wind each quad both ways so it faces up regardless.
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
     // Rails lie in the street, so they are lit as if level.
@@ -517,7 +519,6 @@ export function createLisbonTransit(
     railMissing = missing;
     railDecks = terrain.deckCount?.(focus, radius) ?? 0;
   }
-  materials.rail.side = THREE.DoubleSide;
 
   // ---- Per-frame -----------------------------------------------------------
   let ride: { line: Line; vehicle: Vehicle } | undefined;
@@ -547,12 +548,13 @@ export function createLisbonTransit(
         vehicle.body = undefined;
         return;
       }
-      const fx = -Math.sin(car.heading) * line.halfLength * 0.8;
-      const fz = -Math.cos(car.heading) * line.halfLength * 0.8;
+      const axleReach = line.kind === "tram" ? 1.3 : 1.75;
+      const fx = -Math.sin(car.heading) * axleReach;
+      const fz = -Math.cos(car.heading) * axleReach;
       const front = terrain.getHeightAt(car.x + fx, car.z + fz) ?? ground;
       const back = terrain.getHeightAt(car.x - fx, car.z - fz) ?? ground;
-      vehicle.y = ground + 0.02;
-      vehicle.pitch = Math.atan2(front - back, line.halfLength * 1.6);
+      vehicle.y = (front + back) / 2 + 0.1;
+      vehicle.pitch = Math.atan2(front - back, axleReach * 2);
     }
     group.visible = near < drawDistance;
     if (!vehicle.sculpt && near < SCULPT_LOAD_M[line.kind]) {
@@ -736,7 +738,10 @@ export function createLisbonTransit(
     /** Street-running trams, including boarding state and their traffic footprint. */
     streetVehicles: (visibleOnly = true) => onStreet(tram, visibleOnly),
     /** Funicular cars, which cross streets that AI traffic also uses. */
-    funicularVehicles: () => [...onStreet(gloria, true), ...onStreet(lavra, true)],
+    funicularVehicles: (visibleOnly = true) => [
+      ...onStreet(gloria, visibleOnly),
+      ...onStreet(lavra, visibleOnly),
+    ],
     dispose() {
       for (const line of linesList) for (const v of line.vehicles) v.body?.remove();
       scene.remove(root);
@@ -767,7 +772,7 @@ export function createLisbonTransit(
           z: -Math.cos(car.heading) * car.speed,
         },
         kind: "tram" as const,
-        halfLength: line.halfLength,
+        halfLength: line.kind === "funicular" ? 4.4 : line.halfLength,
         halfWidth: line.halfWidth,
         station: car.station?.id,
         heading: car.heading,
@@ -809,6 +814,7 @@ export function createLisbonTransit(
       label: line.label,
       position: { x: car.x, y: vehicle.y + deckY, z: car.z },
       heading: car.heading,
+      pitch: vehicle.pitch,
       speedMps: car.speed,
       canAlight: canStepOff(line, car),
       roundTrip,

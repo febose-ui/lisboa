@@ -91,7 +91,7 @@ export async function createRuntime(options: BootOptions) {
   const [crowd, bica] = real
     ? await Promise.all([
         import("../stubs/lisbon-people").then(({ createLisbonCrowd }) =>
-          createLisbonCrowd(scene, streamer, terrain, clock, world?.roadMetadata.mappedWidths, {
+          createLisbonCrowd(scene, streamer, street, clock, world?.roadMetadata.mappedWidths, {
             physics: contacts,
             water: (x, z) => world?.environment?.shoreField?.isWater(x, z),
             waterLevel: () => world?.environment?.state.waterLevel ?? 0,
@@ -106,6 +106,7 @@ export async function createRuntime(options: BootOptions) {
           return (
             line &&
             createBica(scene, street, line, bicaStart, {
+              physics: contacts,
               shadows: !software,
               lodScale: () => world?.graphics.lodMultiplier ?? 1,
             })
@@ -118,7 +119,7 @@ export async function createRuntime(options: BootOptions) {
     scenic?.position ??
     (atBica ? atBica.start : real ? { x: -11, y: 0, z: 34 } : { x: 118, y: 0, z: 113 });
   const heading =
-    scenic?.heading ?? (atBica ? atBica.state.heading + 0.42 : real ? 0.135 : -Math.PI / 2);
+    scenic?.heading ?? (atBica ? atBica.state.heading + 0.12 : real ? 0.135 : -Math.PI / 2);
   await streamer.update(spawn);
   loadingStage(62, "Preparing nearby streets…", "A preparar as ruas próximas…");
   if (streamed && streamer.loaded.size === 0) throw new Error("No streamed tiles near the spawn");
@@ -198,19 +199,25 @@ export async function createRuntime(options: BootOptions) {
       crowd?.honk(source.state.position);
     },
   });
-  const carStart = real
-    ? {
-        x: spawn.x + 2.8 * Math.cos(heading) - 0.6 * Math.sin(heading),
-        y: spawn.y,
-        z: spawn.z - 2.8 * Math.sin(heading) - 0.6 * Math.cos(heading),
-      }
-    : { x: spawn.x + 2, y: spawn.y, z: spawn.z - 2 };
+  const carStart = atBica
+    ? { x: -820, y: 0, z: -350, heading: -1.74 }
+    : real
+      ? {
+          x: spawn.x + 2.8 * Math.cos(heading) - 0.6 * Math.sin(heading),
+          y: spawn.y,
+          z: spawn.z - 2.8 * Math.sin(heading) - 0.6 * Math.cos(heading),
+        }
+      : { x: spawn.x + 2, y: spawn.y, z: spawn.z - 2 };
   const previewModel = real && search.get("qa") === "1" ? search.get("vehicle") : null;
   const vehicleOptions = {
     id: "prototype-car",
     type: motors?.VEHICLE_TYPES.find((type) => type === previewModel) ?? ("hatchback" as const),
-    position: { ...carStart, y: groundHeight(carStart) },
-    heading,
+    position: {
+      x: carStart.x,
+      y: street.getHeightAt(carStart.x, carStart.z) ?? carStart.y,
+      z: carStart.z,
+    },
+    heading: carStart.heading ?? heading,
   };
   const starter = motorPool?.spawn(vehicleOptions);
   const motor = starter;

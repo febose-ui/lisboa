@@ -16,6 +16,25 @@ const line = {
 const street = { getHeightAt: (_x: number, z: number) => 60 - z * 0.16, deckCount: () => 0 };
 
 describe("Ascensor da Bica", () => {
+  it("keeps the camera and collision box clear of the square with or without a sculpt", () => {
+    const scene = new Scene();
+    const body = { set: vi.fn(), remove: vi.fn() };
+    const bica = createBica(scene, street, line, true, {
+      physics: { addKinematicBox: () => body },
+    });
+    expect(bica.nearby(bica.start)).toBe(true);
+    expect(bica.start.z).toBeLessThan(bica.state.position.z - 3.1);
+    bica.step(0, bica.start);
+    const rails = scene.getObjectByName("Bica grooved steel rails") as import("three").Mesh;
+    rails.geometry.computeBoundingBox();
+    expect(rails.geometry.boundingBox!.min.z).toBeCloseTo(4.9);
+    const [position, , grade] = body.set.mock.calls[0]!;
+    expect(position.y).toBeCloseTo(street.getHeightAt(0, 8) + 0.1);
+    expect(grade).toBeCloseTo(-Math.atan(0.16));
+    bica.step(0.1, { x: 500, y: 0, z: 0 });
+    expect(body.remove).toHaveBeenCalledOnce();
+  });
+
   it("trims both ends of the track and keeps what lies between", () => {
     expect(trimLine(line, 8, 5).points).toEqual([
       { x: 0, z: 8 },

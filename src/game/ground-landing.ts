@@ -71,6 +71,11 @@ export function groundLanding(
     : { x: 0.46, y: 0.93, z: 0.46 };
   const margin = dimensions ? Math.max(1.6, half.x) : 0.46;
   const start = safeGroundPoint(chunks, point, heading, margin);
+  const railCars = [
+    ...(runtime.transit?.streetVehicles(false) ?? []),
+    ...(runtime.transit?.funicularVehicles(false) ?? []),
+    ...(runtime.bica?.obstacles ?? []),
+  ];
   let anchor: Vec2 | undefined;
   let props: Box3[] = [];
   // A fixed 1.6 m radial margin rejects every car on the narrow approach
@@ -131,6 +136,20 @@ export function groundLanding(
         return;
     }
     if (props.some((box) => overlapsProp(position, yaw, half, box))) return;
+    for (const car of railCars) {
+      const dx = x - car.position.x;
+      const dz = z - car.position.z;
+      if (Math.hypot(dx, dz) > car.halfLength + car.halfWidth + half.x + half.z) continue;
+      const angle = car.heading ?? 0;
+      const s = Math.sin(angle),
+        c = Math.cos(angle);
+      const local = { x: dx * c - dz * s, y: 0, z: dx * s + dz * c };
+      const bounds = new Box3(
+        new Vector3(-car.halfWidth, 0, -car.halfLength),
+        new Vector3(car.halfWidth, 3, car.halfLength),
+      );
+      if (overlapsProp(local, yaw - angle, half, bounds)) return;
+    }
     if (contacts?.overlapsLandmark(position, yaw, half)) return;
     return { position, heading: yaw, snapped: x !== point.x || z !== point.z };
   }

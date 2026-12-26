@@ -16,7 +16,7 @@ export function buildFunicularGeometry(color = "#f0b323") {
   }
   glow.box(0, 1.6, -4.25, 0.3, 0.12, 0.03, 0, "#fff4cf");
   glow.box(0, 1.6, 4.25, 0.3, 0.12, 0.03, 0, "#fff4cf");
-  return { body: kit.build(), lights: glow.build() };
+  return { body: kit.build().scale(1, 1, 0.73), lights: glow.build().scale(1, 1, 0.73) };
 }
 
 /** Short Bica car with a stepped roof, cream stiles and recessed windows. */

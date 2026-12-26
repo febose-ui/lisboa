@@ -345,8 +345,15 @@ export function createGameCamera(runtime: GameRuntime) {
       const dx = -Math.sin(play.ride.heading);
       const dz = -Math.cos(play.ride.heading);
       // Far enough back for the cab pillars to frame the street.
-      camera.position.set(p.x + dx * 3.45, p.y + 1.15, p.z + dz * 3.45);
-      camera.lookAt(p.x + dx * 35, p.y + 0.85, p.z + dz * 35);
+      const { pitch } = play.ride;
+      const reach = 3.45 * Math.cos(pitch) - 2.07 * Math.sin(pitch);
+      const rise = 3.45 * Math.sin(pitch) + 2.07 * Math.cos(pitch);
+      camera.position.set(p.x + dx * reach, p.y - 1 + rise, p.z + dz * reach);
+      camera.lookAt(
+        camera.position.x + dx * 35,
+        camera.position.y + 35 * Math.tan(pitch - 0.035),
+        camera.position.z + dz * 35,
+      );
     } else if (chase && walking && !aerial) {
       chase.headBob = !reduced && document.documentElement.dataset.headBob === "true";
       chase.setAim(aiming || play.aimHeld);

@@ -20,6 +20,24 @@ describe("vehicle and walker landing clearance", () => {
     post.translate(new Vector3(0, 4, 0));
     expect(overlapsProp(base, Math.PI / 2, car, post)).toBe(false);
   });
+  it("keeps arrivals clear of a stopped tram before its collider streams in", () => {
+    const runtime = {
+      streamer: { loaded: new Map() },
+      terrain: { getHeightAt: () => 55 },
+      play: {},
+      transit: {
+        streetVehicles: (visible: boolean) =>
+          visible
+            ? []
+            : [{ position: base, heading: Math.PI / 2, halfLength: 4.3, halfWidth: 1.12 }],
+        funicularVehicles: () => [],
+      },
+    } as unknown as GameRuntime;
+    const safe = groundLanding(runtime, { x: 0, z: -1.2 }, Math.PI / 2, false)!;
+    expect(safe.snapped).toBe(true);
+    expect(Math.abs(safe.position.z)).toBeGreaterThan(1.58);
+    expect(groundLanding(runtime, { x: 0, z: -2 }, 0, false)?.snapped).toBe(false);
+  });
   it("allows clearance beneath the canopy but rejects the trunk, respecting parent transforms and inactive slots", () => {
     const trees = new InstancedMesh(new BoxGeometry(10, 12, 10), undefined, 2);
     trees.name = "vegetation:jacaranda";

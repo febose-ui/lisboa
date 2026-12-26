@@ -748,6 +748,7 @@ async function boot() {
         roadTraffic?.positions ?? [],
         clock.state.elapsedSeconds,
       );
+      if (play.ride) play.ride = transit.ride();
     }
     const observed = police?.update(
       frameSeconds,
@@ -996,9 +997,10 @@ async function boot() {
 
     if (viewCamera.panorama && (forward !== 0 || (steer !== 0 && !walking) || driving))
       viewCamera.cancelPanorama();
+    const cameraActor = play.ride ?? (play.ridingBica ? bicaState : undefined) ?? actor;
     const cameraShortened = viewCamera.update({
-      p,
-      heading: actor.heading,
+      p: cameraActor.position,
+      heading: cameraActor.heading,
       speedMps: v.speedMps,
       driving,
       walking,

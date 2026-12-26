@@ -4,6 +4,7 @@ import { Group, Mesh, MeshStandardMaterial, type Scene } from "three";
 import type { TrafficObstacle } from "../ai/traffic";
 import type { GeoLine, Vec2, Vec3 } from "../contracts";
 import type { StreetGround } from "../game/street-ground";
+import type { KinematicHost } from "../transit/lisbon";
 import { createTransitFollower, routeFromGeoLine, type TransitDirection } from "../transit";
 import { buildBicaGeometry } from "../transit/lisbon/models";
 import { createSculptLibrary, type SculptedCar } from "../transit/lisbon/sculpted";
@@ -58,7 +59,7 @@ export function createBica(
   terrain: Pick<StreetGround, "getHeightAt" | "deckCount">,
   line: GeoLine,
   startNearby: boolean,
-  options: { shadows?: boolean; lodScale?: () => number } = {},
+  options: { shadows?: boolean; lodScale?: () => number; physics?: KinematicHost | undefined } = {},
 ) {
   const route = routeFromGeoLine(trimLine(line, HILL_START_M, PORTAL_ROOM_M), {
     id: "bica",
@@ -88,7 +89,7 @@ export function createBica(
   follower.step(1 / 60);
   let holdAtStart = startNearby;
   // The rails surface where the car waits, not across the traffic in the square.
-  const rails = bicaRails(scene, terrain, trimLine(line, HILL_START_M - 4, 0).points);
+  const rails = bicaRails(scene, terrain, trimLine(line, HILL_START_M - HALF_LENGTH_M, 0).points);
   const geometry = buildBicaGeometry();
   const material = new MeshStandardMaterial({ vertexColors: true, roughness: 0.66 });
   const cabin = new Group();
@@ -104,9 +105,11 @@ export function createBica(
     ...(options.lodScale ? { lodScale: options.lodScale } : {}),
   });
   let sculpt: SculptedCar | undefined;
+  let body: ReturnType<KinematicHost["addKinematicBox"]> | undefined;
   window.addEventListener("pagehide", (event) => {
     if (event.persisted) return;
     rails.dispose();
+    body?.remove();
     sculpts.dispose();
     geometry.dispose();
     material.dispose();
@@ -130,13 +133,12 @@ export function createBica(
       return follower.state;
     },
     get start() {
-      const { position, heading, direction } = follower.state;
-      const kerb = platform(position, heading, direction);
+      const { position, heading } = follower.state;
       // Begin behind the car so the view opens down the tracks, inside boarding range.
       return {
-        x: kerb.x + Math.sin(heading) * 3.4,
-        y: kerb.y,
-        z: kerb.z + Math.cos(heading) * 3.4,
+        x: position.x + Math.sin(heading) * 4.3 + Math.cos(heading) * 0.95,
+        y: position.y,
+        z: position.z + Math.cos(heading) * 4.3 - Math.sin(heading) * 0.95,
       };
     },
     nearby({ x, z }: Vec3) {
@@ -167,6 +169,10 @@ export function createBica(
       const height = terrain.getHeightAt(position.x, position.z);
       const away = Math.hypot(focus.x - position.x, focus.z - position.z);
       cabin.visible = height !== undefined && away < 400;
+      if (body && (!cabin.visible || away >= SCULPT_LOAD_M)) {
+        body.remove();
+        body = undefined;
+      }
       if (height === undefined || !cabin.visible) return;
       const yaw = downhill(heading, direction);
       cabin.position.set(position.x, height, position.z);
@@ -175,7 +181,6 @@ export function createBica(
         sculpt = sculpts.car("bica");
         if (sculpt) cabin.remove(standIn).add(sculpt.object);
       }
-      if (!sculpt) return;
       // Sit on the hillside: pitch by the ground under the two axles.
       const under = (sign: number) =>
         terrain.getHeightAt(
@@ -186,7 +191,10 @@ export function createBica(
       const back = under(-1);
       cabin.position.y = (front + back) / 2 + RAIL_TOP_M;
       cabin.rotation.x = Math.atan2(front - back, AXLE_REACH_M * 2);
-      sculpt.level(cabin.rotation.x);
+      sculpt?.level(cabin.rotation.x);
+      if (options.physics && !body && away < SCULPT_LOAD_M)
+        body = options.physics.addKinematicBox(HALF_WIDTH_M, 1.45, HALF_LENGTH_M);
+      body?.set(cabin.position, yaw, cabin.rotation.x);
     },
     board() {
       if (!follower.board("player")) return false;
