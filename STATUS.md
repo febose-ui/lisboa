@@ -621,3 +621,26 @@ second playthrough passed four of six, now including five stars, three
 responders, an escape in Alfama and a second pursuit cleared by a paid
 repaint. The tutorial and coastal drive again exceeded their wall-clock
 limits. The latter was accelerating at 10.65 m/s on all four tyres.
+
+## Coastal drive · 26 December 2026
+
+The QA driver used to brake as soon as the penultimate vertex was closest.
+On the return trip it braked 49 m from the end and stopped 29.22 m short.
+It also cut across long bends in Belém. It now projects onto the current
+street, looks ahead in metres and brakes for bends and the actual end of
+the route. Player handling, route points and test limits are unchanged.
+
+In a separate closed-road Chromium diagnostic, the same 6,548 m route ran
+both ways with the real vehicle, Rapier and streamed Lisbon tiles. Inputs
+and physics ran at 60 Hz in batches, waiting for tiles between batches;
+this is not a wall-clock benchmark. At 10 Hz sampling, peak lateral error
+from the requested lane fell from 23.42/17.15 m outbound/return to
+2.40/2.24 m. Both reached the last point and stopped within 1.30 m of
+its centre with a 1.20 m lane offset. No damage or recoveries. One of
+8,683 samples lost all tyre contacts near (−1908, 259). The Belém bend
+also showed small gaps between successive lengths of kerb and asphalt.
+
+Lint, format, build, 1,710 unit cases in 287 files and all 27 Chromium
+cases passed. Fixture/Lisbon/Bica smokes ran 462/48/79 frames in 30 s
+without console or page errors. The seven Low diagnostic views peaked
+at 133 draws and 488,251 triangles. SwiftShader ran at 1.42–2.00 fps.
