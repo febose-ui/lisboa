@@ -5,9 +5,11 @@ import { reflectInRiver } from "../../rendering/river-reflection";
 import { markMoving } from "../../rendering/motion-vectors";
 import { FERRY_HALF_LENGTH, FERRY_HALF_WIDTH, buildFerryGeometry } from "./ferry-model";
 import { MeshKit } from "../../world/landmarks/lisbon/kit";
+import { createSculptLibrary, type SculptedCar, type TransitModel } from "./sculpted";
 import { buildWake, positionWake } from "./ferry-wake";
 import * as THREE from "three";
-import type { TerrainSampler, Vec2, Vec3 } from "../../contracts";
+import type { StreetGround } from "../../game/street-ground";
+import type { Vec2, Vec3, TerrainSampler } from "../../contracts";
 import lines from "./lines.json";
 import trackBlocks from "./tram-blocks.json";
 import {
@@ -32,7 +34,7 @@ export interface TransitRide {
   readonly position: Vec3;
   readonly heading: number;
   readonly speedMps: number;
-  /** True when the vehicle is stopped at a usable exit. */
+  /** True while the doors are open at a stop with somewhere to step off. */
   readonly canAlight: boolean;
   /** A scenic trip returns to the departure pier without an intermediate landing. */
   readonly roundTrip: boolean;
@@ -58,6 +60,9 @@ interface Vehicle {
   readonly car: LineCar;
   arc?: { mesh: THREE.Mesh; phase: number };
   readonly group: THREE.Group;
+  /** The procedural model, shown until the Blender one has arrived. */
+  readonly standIn: readonly THREE.Object3D[];
+  sculpt?: SculptedCar;
   ferry?: { wake: THREE.Mesh; body: THREE.Mesh; lights: THREE.Mesh };
   body?: ReturnType<KinematicHost["addKinematicBox"]>;
   y: number;
@@ -68,6 +73,7 @@ interface Line {
   readonly key: string;
   readonly label: string;
   readonly kind: "tram" | "funicular" | "ferry";
+  readonly model: TransitModel;
   readonly service: LineService;
   readonly vehicles: Vehicle[];
   readonly halfLength: number;
@@ -104,14 +110,24 @@ export function tramService(tramPath = polylinePath(TRAM_28E.points)) {
 }
 
 export const GLORIA = lines.gloria;
+export const LAVRA = lines.lavra;
 export const FERRY_TERMINALS = lines.terminals;
 export const MIRADOUROS = lines.miradouros;
 
 const WATER_Y = 0.2;
+const RAIL_RADIUS_M = 420;
+/** A vehicle this near fetches its Blender model. */
+const SCULPT_LOAD_M = { tram: 260, funicular: 260, ferry: 700 };
+/** Lateral offset of each Glória car from the mapped centreline, metres. */
+const GLORIA_LANE = 1.15;
+/** The Glória and the Lavra run the same size of car. */
+const FUNICULAR = { halfLength: 4.4, halfWidth: 1.1, halfHeight: 1.5 };
 
 /**
  * Ferry crossings: dock positions sit off the mapped terminal buildings in
- * open water; `land` is where foot passengers step ashore.
+ * open water; `land` is where foot passengers step ashore. Barreiro and
+ * Trafaria lie outside the streamed world, so those ferries follow the real
+ * bearing and turn back in open water.
  */
 const FERRY_ROUTES = [
   {
@@ -134,9 +150,9 @@ const FERRY_ROUTES = [
     label: "Ferry Terreiro do Paço – Barreiro",
     points: [
       { x: 300, z: 140 },
-      { x: 520, z: 520 },
-      { x: 1000, z: 1100 },
-      { x: 1430, z: 1700 },
+      { x: 650, z: 590 },
+      { x: 1000, z: 1030 },
+      { x: 1340, z: 1473 },
     ],
     stations: [
       { id: "terreiro-do-paco", name: "Terreiro do Paço", land: { x: 325, z: 70 } },
@@ -149,9 +165,8 @@ const FERRY_ROUTES = [
     label: "Ferry Belém – Trafaria",
     points: [
       { x: -5395, z: 1460 },
-      { x: -5380, z: 2000 },
-      { x: -5330, z: 2600 },
-      { x: -5300, z: 3060 },
+      { x: -6072, z: 1978 },
+      { x: -6749, z: 2495 },
     ],
     stations: [
       { id: "belem", name: "Belém", land: { x: -5404, z: 1408 } },
@@ -163,10 +178,18 @@ const FERRY_ROUTES = [
 
 export function createLisbonTransit(
   scene: THREE.Scene,
-  terrain: TerrainSampler,
+  terrain: TerrainSampler & Partial<Pick<StreetGround, "deckCount">>,
   physics?: KinematicHost,
-  options: { shadows?: boolean } = {},
+  options: {
+    shadows?: boolean;
+    /** Graphics preset multiplier on the distances where detail drops. */
+    lodScale?: () => number;
+  } = {},
 ) {
+  const sculpts = createSculptLibrary({
+    shadows: Boolean(options.shadows),
+    ...(options.lodScale ? { lodScale: options.lodScale } : {}),
+  });
   const materials = createTransitMaterials();
   const tramGeometry = buildTramGeometry();
   const ferryGeometry = buildFerryGeometry();
@@ -190,11 +213,12 @@ export function createLisbonTransit(
     const lights = new THREE.Mesh(geometry.lights, materials.lights);
     group.add(body, lights);
     if (geometry.glazing) group.add(new THREE.Mesh(geometry.glazing, materials.tramGlass));
+    const standIn = [...group.children];
     group.visible = false;
     group.rotation.order = "YXZ";
     markMoving(group);
     root.add(group);
-    return { group, body, lights };
+    return { group, body, lights, standIn };
   }
 
   const tramPath = polylinePath(TRAM_28E.points);
@@ -208,6 +232,7 @@ export function createLisbonTransit(
     key: "tram-28e",
     label: "Tram 28E",
     kind: "tram",
+    model: "tram",
     halfLength: TRAM_HALF_LENGTH,
     halfWidth: TRAM_HALF_WIDTH,
     halfHeight: 1.6,
@@ -216,7 +241,7 @@ export function createLisbonTransit(
   };
   const sparkGeometry = buildContactArc();
   for (const car of tram.service.cars) {
-    const { group } = vehicleGroup(tramGeometry);
+    const { group, standIn } = vehicleGroup(tramGeometry);
     const mesh = new THREE.Mesh(sparkGeometry, materials.lights);
     mesh.position.set(0, 5.55, 3.9);
     mesh.visible = false;
@@ -224,42 +249,62 @@ export function createLisbonTransit(
     tram.vehicles.push({
       car,
       group,
+      standIn,
       arc: { mesh, phase: tram.vehicles.length * 1.713 },
       y: 0,
       pitch: 0,
     });
   }
 
-  const gloriaPath = polylinePath(GLORIA.points);
-  const gloria: Line = {
-    key: "gloria",
-    label: "Elevador da Glória",
-    kind: "funicular",
-    halfLength: 4.4,
-    halfWidth: 1.1,
-    halfHeight: 1.5,
-    service: createLineService({
-      path: gloriaPath,
-      stations: [
-        { id: "restauradores", name: "Restauradores", distance: 0 },
-        { id: "sao-pedro", name: "São Pedro de Alcântara", distance: gloriaPath.length },
-      ],
+  /** The Glória and the Lavra are two-car shuttles that pass halfway. */
+  function funicular(
+    key: "gloria" | "lavra",
+    label: string,
+    path: ReturnType<typeof polylinePath>,
+    stations: readonly LineStation[],
+    laneOffset: number,
+  ): Line {
+    const service = createLineService({
+      path,
+      stations,
       cars: [
-        { id: "gloria-1", distance: 0, direction: 1 },
-        { id: "gloria-2", distance: gloriaPath.length, direction: -1 },
+        { id: `${key}-1`, distance: 0, direction: 1 },
+        { id: `${key}-2`, distance: path.length, direction: -1 },
       ],
       cruiseMps: 3,
       accelMps2: 0.4,
       decelMps2: 0.6,
       dwellSeconds: 30,
       terminalDwellSeconds: 30,
-      laneOffset: 1.15,
+      laneOffset,
       stopGap: 6,
-    }),
-    vehicles: [],
-  };
-  for (const car of gloria.service.cars)
-    gloria.vehicles.push({ car, group: vehicleGroup(funicularGeometry).group, y: 0, pitch: 0 });
+      trackHalfWidth: FUNICULAR.halfWidth + 0.5,
+    });
+    const vehicles = service.cars.map((car): Vehicle => {
+      const { group, standIn } = vehicleGroup(funicularGeometry);
+      return { car, group, standIn, y: 0, pitch: 0 };
+    });
+    return { key, label, kind: "funicular", model: key, ...FUNICULAR, service, vehicles };
+  }
+  const gloriaPath = polylinePath(GLORIA.points);
+  const gloria = funicular(
+    "gloria",
+    "Elevador da Glória",
+    gloriaPath,
+    [
+      { id: "restauradores", name: "Restauradores", distance: 0 },
+      { id: "sao-pedro", name: "São Pedro de Alcântara", distance: gloriaPath.length },
+    ],
+    GLORIA_LANE,
+  );
+  const lavraPath = polylinePath(LAVRA.points);
+  const lavra = funicular(
+    "lavra",
+    "Elevador do Lavra",
+    lavraPath,
+    LAVRA.stations,
+    LAVRA.laneOffset,
+  );
 
   const ferries: Line[] = FERRY_ROUTES.map((route) => {
     const path = polylinePath(route.points);
@@ -276,6 +321,7 @@ export function createLisbonTransit(
       key: route.key,
       label: route.label,
       kind: "ferry",
+      model: "ferry",
       halfLength: FERRY_HALF_LENGTH,
       halfWidth: FERRY_HALF_WIDTH,
       halfHeight: 2,
@@ -295,16 +341,23 @@ export function createLisbonTransit(
       vehicles: [],
     };
     for (const car of line.service.cars) {
-      const { group, body, lights } = vehicleGroup(ferryGeometry);
+      const { group, body, lights, standIn } = vehicleGroup(ferryGeometry);
       reflectInRiver(group);
       const wake = new THREE.Mesh(wakeAssets.geometry, materials.wake);
       group.add(wake);
-      line.vehicles.push({ car, group, ferry: { wake, body, lights }, y: WATER_Y, pitch: 0 });
+      line.vehicles.push({
+        car,
+        group,
+        standIn,
+        ferry: { wake, body, lights },
+        y: WATER_Y,
+        pitch: 0,
+      });
     }
     return line;
   });
 
-  const linesList = [tram, gloria, ...ferries];
+  const linesList = [tram, gloria, lavra, ...ferries];
 
   // ---- Rails around the focus ---------------------------------------------
   const rails = new THREE.Mesh(new THREE.BufferGeometry(), materials.rail);
@@ -318,19 +371,23 @@ export function createLisbonTransit(
   let railFocus: Vec2 | undefined;
   let railTimer = 0;
   let railMissing = 0;
+  let railDecks = 0;
+
+  const railTracks = [
+    { path: tramPath, offset: 0 },
+    { path: gloriaPath, offset: GLORIA_LANE },
+    { path: gloriaPath, offset: -GLORIA_LANE },
+    { path: lavraPath, offset: LAVRA.laneOffset },
+    { path: lavraPath, offset: -LAVRA.laneOffset },
+  ];
 
   function buildRails(focus: Vec2) {
     const positions: number[] = [];
     const overheadKit = new MeshKit();
     let missing = 0;
-    const radius = 420;
-    const tracks: { path: ReturnType<typeof polylinePath>; offset: number }[] = [
-      { path: tramPath, offset: 0 },
-      { path: gloriaPath, offset: 1.15 },
-      { path: gloriaPath, offset: -1.15 },
-    ];
-    for (const { path, offset } of tracks) {
-      const stepM = 3;
+    const radius = RAIL_RADIUS_M;
+    const stepM = 3;
+    for (const { path, offset } of railTracks) {
       for (let s = 0; s < path.length; s += stepM) {
         const a = path.at(s);
         if (Math.abs(a.x - focus.x) > radius || Math.abs(a.z - focus.z) > radius) continue;
@@ -448,24 +505,24 @@ export function createLisbonTransit(
     // Two-sided strips: wind each quad both ways so it faces up regardless.
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-    geometry.computeVertexNormals();
-    const normals = geometry.getAttribute("normal");
-    for (let i = 0; i < normals.count; i++) {
-      if (normals.getY(i) < 0) normals.setXYZ(i, 0, 1, 0);
-    }
+    // Rails lie in the street, so they are lit as if level.
+    const normals = new Float32Array(positions.length);
+    for (let i = 1; i < normals.length; i += 3) normals[i] = 1;
+    geometry.setAttribute("normal", new THREE.BufferAttribute(normals, 3));
     rails.geometry.dispose();
     rails.geometry = geometry;
     overhead.geometry.dispose();
     overhead.geometry = overheadKit.build();
     railFocus = focus;
     railMissing = missing;
+    railDecks = terrain.deckCount?.(focus, radius) ?? 0;
   }
   materials.rail.side = THREE.DoubleSide;
 
   // ---- Per-frame -----------------------------------------------------------
   let ride: { line: Line; vehicle: Vehicle } | undefined;
   let waterSeconds = 0;
-  const bellListeners: ((position: Vec3) => void)[] = [];
+  const bellListeners: ((position: Vec3, line: string) => void)[] = [];
   const bells = new Map<LineCar, number>();
 
   function placeVehicle(line: Line, vehicle: Vehicle, focus: Vec2) {
@@ -498,8 +555,20 @@ export function createLisbonTransit(
       vehicle.pitch = Math.atan2(front - back, line.halfLength * 1.6);
     }
     group.visible = near < drawDistance;
+    if (!vehicle.sculpt && near < SCULPT_LOAD_M[line.kind]) {
+      vehicle.sculpt = sculpts.car(line.model);
+      if (vehicle.sculpt) {
+        group.remove(...vehicle.standIn);
+        if (line.kind === "ferry") reflectInRiver(vehicle.sculpt.object);
+        group.add(vehicle.sculpt.object);
+      }
+    }
     group.position.set(car.x, vehicle.y, car.z);
-    group.rotation.set(vehicle.pitch, car.heading, 0);
+    // A funicular never turns round: its -Z end always points downhill.
+    const uphill = line.kind === "funicular" && car.direction > 0;
+    const pitch = uphill ? -vehicle.pitch : vehicle.pitch;
+    group.rotation.set(pitch, car.heading + (uphill ? Math.PI : 0), 0);
+    vehicle.sculpt?.level(pitch);
     const wantsBody = physics && near < 260 && line.kind !== "ferry";
     if (wantsBody && !vehicle.body)
       vehicle.body = physics.addKinematicBox(line.halfWidth, line.halfHeight, line.halfLength);
@@ -528,7 +597,8 @@ export function createLisbonTransit(
     get riding() {
       return ride !== undefined;
     },
-    onBell(listener: (position: Vec3) => void) {
+    /** `line` is the label of the service whose car rang. */
+    onBell(listener: (position: Vec3, line: string) => void) {
       bellListeners.push(listener);
     },
     /**
@@ -548,11 +618,18 @@ export function createLisbonTransit(
       wakeAssets.foam.offset.y = (-waterSeconds * 0.86) % 1;
       materials.wake.opacity = 0.93 - 0.58 * lamps;
       materials.lights.emissiveIntensity = 0.15 + lamps * 2.2;
+      sculpts.setLamps(lamps);
       for (const line of linesList) {
-        advanceService(seconds, (step) => {
-          if (line.kind === "ferry") line.service.step(step);
-          else line.service.step(step, obstacles, traffic);
-        });
+        // The service integrates at most 0.1 s at a time: split longer frames so
+        // that the timetable never falls behind the game clock.
+        advanceService(
+          seconds,
+          (step) => {
+            if (line.kind === "ferry") line.service.step(step);
+            else line.service.step(step, obstacles, traffic);
+          },
+          1,
+        );
         for (const vehicle of line.vehicles) {
           placeVehicle(line, vehicle, focus);
           if (vehicle.arc) {
@@ -572,7 +649,7 @@ export function createLisbonTransit(
             bells.set(vehicle.car, vehicle.car.bells);
             if (Math.hypot(vehicle.car.x - focus.x, vehicle.car.z - focus.z) < 80)
               for (const listener of bellListeners)
-                listener({ x: vehicle.car.x, y: vehicle.y, z: vehicle.car.z });
+                listener({ x: vehicle.car.x, y: vehicle.y, z: vehicle.car.z }, line.label);
           }
         }
       }
@@ -580,7 +657,8 @@ export function createLisbonTransit(
       if (
         !railFocus ||
         Math.hypot(focus.x - railFocus.x, focus.z - railFocus.z) > 120 ||
-        (railMissing > 0 && railTimer > 1.5)
+        (railTimer > 1.5 &&
+          (railMissing > 0 || (terrain.deckCount?.(railFocus, RAIL_RADIUS_M) ?? 0) !== railDecks))
       ) {
         railTimer = 0;
         buildRails({ x: focus.x, z: focus.z });
@@ -597,9 +675,11 @@ export function createLisbonTransit(
         if (line.kind === "ferry" && pier?.line !== line) continue;
         for (const vehicle of line.vehicles) {
           const { car } = vehicle;
-          if (car.speed >= 0.3) continue;
+          // Nobody boards a car held up mid-street, between stops, or a ferry
+          // standing off where there is no quay.
+          if (!canStepOff(line, car)) continue;
           if (line.kind === "ferry") {
-            if (!car.station || car.station.id !== pier?.id) continue;
+            if (car.station?.id !== pier?.id) continue;
             // A berthed hull can pass within the broad quay-access radius.
             // Never offer boarding to a point that is physically inside it.
             const dx = p.x - car.x;
@@ -654,27 +734,13 @@ export function createLisbonTransit(
       return undefined;
     },
     /** Street-running trams, including boarding state and their traffic footprint. */
-    streetVehicles(visibleOnly = true) {
-      return tram.vehicles
-        .filter((vehicle) => !visibleOnly || vehicle.group.visible)
-        .map(({ car, y }) => ({
-          id: car.id,
-          position: { x: car.x, y, z: car.z },
-          velocity: {
-            x: -Math.sin(car.heading) * car.speed,
-            y: 0,
-            z: -Math.cos(car.heading) * car.speed,
-          },
-          kind: "tram" as const,
-          halfLength: tram.halfLength,
-          halfWidth: tram.halfWidth,
-          station: car.station?.id,
-          heading: car.heading,
-        }));
-    },
+    streetVehicles: (visibleOnly = true) => onStreet(tram, visibleOnly),
+    /** Funicular cars, which cross streets that AI traffic also uses. */
+    funicularVehicles: () => [...onStreet(gloria, true), ...onStreet(lavra, true)],
     dispose() {
       for (const line of linesList) for (const v of line.vehicles) v.body?.remove();
       scene.remove(root);
+      sculpts.dispose();
       sparkGeometry.dispose();
       tramGeometry.glazing.dispose();
       wakeAssets.geometry.dispose();
@@ -688,6 +754,31 @@ export function createLisbonTransit(
       for (const m of Object.values(materials)) m.dispose();
     },
   };
+
+  function onStreet(line: Line, visibleOnly: boolean) {
+    return line.vehicles
+      .filter((vehicle) => !visibleOnly || vehicle.group.visible)
+      .map(({ car, y }) => ({
+        id: car.id,
+        position: { x: car.x, y, z: car.z },
+        velocity: {
+          x: -Math.sin(car.heading) * car.speed,
+          y: 0,
+          z: -Math.cos(car.heading) * car.speed,
+        },
+        kind: "tram" as const,
+        halfLength: line.halfLength,
+        halfWidth: line.halfWidth,
+        station: car.station?.id,
+        heading: car.heading,
+      }));
+  }
+
+  /** Doors open at a stop and, for a ferry, a quay to step onto. */
+  function canStepOff(line: Line, car: LineCar) {
+    if (!car.doorOpen || car.speed >= 0.3) return false;
+    return line.kind !== "ferry" || (!!car.station && !!line.landing?.has(car.station.id));
+  }
 
   /** The terminal a car is heading for, as on its destination board. */
   function headsign(line: Line, car: LineCar) {
@@ -719,7 +810,7 @@ export function createLisbonTransit(
       position: { x: car.x, y: vehicle.y + deckY, z: car.z },
       heading: car.heading,
       speedMps: car.speed,
-      canAlight: car.speed < 0.3 && (line.kind !== "ferry" || !!landing()),
+      canAlight: canStepOff(line, car),
       roundTrip,
       nextStop: roundTrip
         ? stations.find((s) => line.landing?.has(s.id))?.name
@@ -754,7 +845,7 @@ export function createLisbonTransit(
             }
           : undefined,
       alight: () => {
-        if (car.speed >= 0.3) return undefined;
+        if (!canStepOff(line, car)) return undefined;
         if (line.kind === "ferry") {
           const land = landing();
           if (!land) return undefined;
@@ -770,8 +861,10 @@ export function createLisbonTransit(
           car.station = undefined;
           car.doorOpen = false;
         }
-        // Step off on the kerb side (right of travel).
-        const side = line.halfWidth + 1.3;
+        // Step off on the kerb side. A funicular car keeps its own track both
+        // ways, so its kerb is on the left when it comes back.
+        const outside = car.lane === 0 ? 1 : Math.sign(car.lane) * car.direction;
+        const side = (line.halfWidth + 1.3) * outside;
         const rx = Math.cos(car.heading) * side;
         const rz = -Math.sin(car.heading) * side;
         const x = car.x + rx;
@@ -785,4 +878,5 @@ export function createLisbonTransit(
     };
   }
 }
+
 export type LisbonTransit = ReturnType<typeof createLisbonTransit>;

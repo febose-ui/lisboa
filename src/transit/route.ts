@@ -83,12 +83,16 @@ function resolveStops(
     let distanceM = input.distanceM ?? fallback;
     if (!Number.isFinite(distanceM)) distanceM = fallback;
     distanceM = Math.min(Math.max(distanceM, 0), length);
+    const dwellSeconds =
+      input.dwellSeconds !== undefined && Number.isFinite(input.dwellSeconds)
+        ? Math.max(0, input.dwellSeconds)
+        : undefined;
     stops.push({
       id: input.id,
       name: input.name || input.id,
       distanceM,
       boardable: input.boardable ?? true,
-      ...(input.dwellSeconds !== undefined ? { dwellSeconds: input.dwellSeconds } : {}),
+      ...(dwellSeconds !== undefined ? { dwellSeconds } : {}),
     });
   }
   stops.sort((a, b) => a.distanceM - b.distanceM || a.id.localeCompare(b.id));

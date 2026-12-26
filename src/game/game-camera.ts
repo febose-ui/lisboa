@@ -339,12 +339,13 @@ export function createGameCamera(runtime: GameRuntime) {
       // Clear the forward glazing and look past the guard rail to the far bank.
       const dx = -Math.sin(heading),
         dz = -Math.cos(heading);
-      camera.position.set(p.x + dx * 16.15 - dz * 1.38, p.y + 0.64, p.z + dz * 16.15 + dx * 1.38);
+      camera.position.set(p.x + dx * 16.15 - dz * 1.38, p.y + 1, p.z + dz * 16.15 + dx * 1.38);
       camera.lookAt(p.x + dx * 60, p.y - 4.9, p.z + dz * 60);
     } else if (cabView && play.ride?.kind === "tram" && !aerial) {
       const dx = -Math.sin(play.ride.heading);
       const dz = -Math.cos(play.ride.heading);
-      camera.position.set(p.x + dx * 4.2, p.y + 1.15, p.z + dz * 4.2);
+      // Far enough back for the cab pillars to frame the street.
+      camera.position.set(p.x + dx * 3.45, p.y + 1.15, p.z + dz * 3.45);
       camera.lookAt(p.x + dx * 35, p.y + 0.85, p.z + dz * 35);
     } else if (chase && walking && !aerial) {
       chase.headBob = !reduced && document.documentElement.dataset.headBob === "true";

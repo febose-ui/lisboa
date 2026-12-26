@@ -1,5 +1,5 @@
 import type { VehicleState } from "../../contracts";
-import { stopSpeedMps } from "./model";
+import { stopSpeedMps, wrapAngle } from "./model";
 import type { TrafficObstacle } from "./types";
 
 /** Where a traffic car's centre will be `ahead` metres further along its lane. */
@@ -12,6 +12,12 @@ export interface HazardSweep {
 const SWEEP_STEP_M = 1.5;
 const SWEEP_SIDE_CLEAR_M = 0.35;
 const SWEEP_END_CLEAR_M = 0.6;
+/** Someone on foot this close beside the car's path may be about to step out. */
+const KERB_CAUTION_M = 0.75;
+/** Fastest a car passes them, in metres per second. */
+const KERB_PACE_MPS = 3.5;
+/** The route has turned off the car's present heading, in radians. */
+const TURNED_OFF = 0.6;
 
 /**
  * How far the car can follow its lane before its body meets the obstacle's
@@ -72,6 +78,10 @@ export function assessTrafficHazards(
   let pace = Infinity;
   let side = 0;
   let closeBehind = false;
+  /** Slowing for people beside the lane, who are not in the way yet. */
+  let caution = Infinity;
+  /** Someone on foot is in the way, whether or not something else is nearer. */
+  let person = false;
   for (const obstacle of obstacles) {
     if (Math.abs(obstacle.position.y - car.position.y) > 2.8) continue;
     const dx = obstacle.position.x - car.position.x;
@@ -94,7 +104,9 @@ export function assessTrafficHazards(
     if (
       ahead >= -0.5 &&
       ahead <= search &&
-      Math.min(Math.abs(across), Math.abs(predicted)) <= obstacle.halfWidth + 0.95
+      Math.min(Math.abs(across), Math.abs(predicted)) <= obstacle.halfWidth + 0.95 &&
+      // Straight on is no longer where the car is going.
+      !(sweep && Math.abs(wrapAngle(sweep.at(ahead).heading - car.heading)) > TURNED_OFF)
     )
       gap = Math.max(0, ahead - length / 2 - obstacle.halfLength - 1.6);
     if (sweep && dx * dx + dz * dz < (search + 12) * (search + 12)) {
@@ -104,7 +116,17 @@ export function assessTrafficHazards(
         gap = gap === undefined ? swept : Math.min(gap, swept);
       }
     }
-    if (gap === undefined) continue;
+    const onFoot = obstacle.halfLength < 0.5;
+    if (gap === undefined) {
+      if (!sweep || !onFoot || dx * dx + dz * dz > (search + 4) * (search + 4)) continue;
+      const wide = { ...sweep, halfWidth: sweep.halfWidth + KERB_CAUTION_M };
+      const near = sweepContact(wide, length, obstacle, search, car.speedMps);
+      // Beside the car already: driving on is what clears them.
+      if (near === undefined || near === 0) continue;
+      caution = Math.min(caution, Math.max(KERB_PACE_MPS, stopSpeedMps(near - 1, 2.6)));
+      continue;
+    }
+    person ||= obstacle.kind === "pedestrian";
     const limit = stopSpeedMps(gap, 4.1) + Math.max(0, projectedSpeed) * 0.85;
     if (limit >= pace) continue;
     pace = limit;
@@ -113,5 +135,5 @@ export function assessTrafficHazards(
   }
   const swerve =
     brakeFor?.kind === "player" && pace < 4.5 && Math.abs(side) > 0.3 ? -Math.sign(side) * 0.8 : 0;
-  return { pace, brakeFor, swerve, closeBehind };
+  return { pace, brakeFor, swerve, closeBehind, caution, person };
 }

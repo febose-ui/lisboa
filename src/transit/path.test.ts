@@ -20,6 +20,22 @@ describe("transit path", () => {
     expect(path.at(500).distance).toBeCloseTo(70, 6);
   });
 
+  it("uses the active segment direction as tangent through a corner", () => {
+    const corner = createTransitPath([
+      { x: 0, y: 0, z: 0 },
+      { x: 0, y: 0, z: 10 },
+      { x: 10, y: 0, z: 10 },
+    ]);
+    const before = corner.at(9.99);
+    expect(before.tangentX).toBeCloseTo(0, 6);
+    expect(before.tangentZ).toBeCloseTo(1, 6);
+    const after = corner.at(10.01);
+    expect(after.tangentX).toBeCloseTo(1, 6);
+    expect(after.tangentZ).toBeCloseTo(0, 6);
+    expect(after.normalX).toBeCloseTo(0, 6);
+    expect(after.normalZ).toBeCloseTo(1, 6);
+  });
+
   it("recovers the nearest centreline distance for off-path points", () => {
     const nearest = path.nearest({ x: 20, z: 40 });
     expect(nearest.distanceTo).toBeCloseTo(8, 5);

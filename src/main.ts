@@ -21,6 +21,7 @@ import { createRadarBlips } from "./game/police-radar";
 import { autopilotCommand } from "./game/autopilot";
 import { installQA } from "./game/qa";
 import { interiorActions, SAFEHOUSE_DECAY } from "./gameplay/interiors";
+import { nearestPatrol } from "./gameplay/police";
 import type { PlayerInput, PlayerState } from "./contracts";
 import { createObstacleBuffer } from "./game/traffic-obstacles";
 import { renderPlayerPose } from "./game/render-motion";
@@ -437,7 +438,10 @@ async function boot() {
     const walking = !driving && !play.ridingBica && !play.ride && !indoors;
     const transitTraffic = transit?.streetVehicles() ?? [];
     if (!play.qaFrozen && accumulator >= step)
-      obstacleBuffer.prepare(transitTraffic, crowd?.crossers());
+      obstacleBuffer.prepare(
+        [...transitTraffic, ...(transit?.funicularVehicles() ?? []), ...(bica?.obstacles ?? [])],
+        crowd?.crossers(),
+      );
     if (real && motorPool && motors) spawnRanks(actorPosition());
     for (const { handle } of owned.values()) {
       const at = handle.state.position;
@@ -810,15 +814,10 @@ async function boot() {
     let detaining = 0;
     let arrestNear = Infinity;
     if (police && missions && !play.ride && !play.ridingBica && !outcomes.pending && !indoors) {
-      let nearestPoliceM = Infinity;
-      let policeSpeedMps = 0;
-      for (const unit of traffic?.snapshots ?? []) {
-        if (unit.type !== "police") continue;
-        const distance = Math.hypot(unit.position.x - p.x, unit.position.z - p.z);
-        if (distance >= nearestPoliceM) continue;
-        nearestPoliceM = distance;
-        policeSpeedMps = Math.abs(unit.speedMps);
-      }
+      const { distanceM: nearestPoliceM, speedMps: policeSpeedMps } = nearestPatrol(
+        traffic?.snapshots ?? [],
+        p,
+      );
       const held = arrest.update(frameSeconds, {
         level: police.state.level,
         nearestPoliceM,
@@ -856,7 +855,7 @@ async function boot() {
         notice: now < noticeUntil ? notice : undefined,
       });
     }
-    bica?.step(play.ridingBica ? passengerSeconds : serviceSeconds, p);
+    bica?.step(play.ridingBica ? passengerSeconds : serviceSeconds, p, lamps);
     const bicaState = bica?.state;
     crowd?.update(
       play.qaFrozen ? 0 : frameSeconds,

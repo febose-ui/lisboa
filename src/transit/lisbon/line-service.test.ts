@@ -18,6 +18,51 @@ function run(service: ReturnType<typeof createLineService>, seconds: number, obs
 }
 
 describe("line service", () => {
+  it("accepts an empty alignment without throwing", () => {
+    const empty = polylinePath([]);
+    expect(empty.length).toBe(0);
+    expect(empty.at(0)).toEqual({ x: 0, z: 0, tx: 0, tz: 0 });
+    expect(empty.at(25)).toEqual({ x: 0, z: 0, tx: 0, tz: 0 });
+  });
+
+  it("handles trailing duplicate vertices and non-finite distances", () => {
+    const duplicated = polylinePath([
+      { x: 0, z: 0 },
+      { x: 10, z: 0 },
+      { x: 10, z: 0 },
+    ]);
+    expect(duplicated.length).toBeCloseTo(10, 6);
+    expect(duplicated.at(10)).toEqual({ x: 10, z: 0, tx: 1, tz: 0 });
+    expect(duplicated.at(Number.NaN)).toEqual({ x: 0, z: 0, tx: 1, tz: 0 });
+    expect(duplicated.at(Number.POSITIVE_INFINITY)).toEqual({ x: 10, z: 0, tx: 1, tz: 0 });
+  });
+
+  it("reverses at a terminus even when the terminal dwell is zero", () => {
+    const service = createLineService({
+      path,
+      stations: [stations[0]!, stations[2]!],
+      cars: [{ id: "t", distance: 580, direction: 1 }],
+      cruiseMps: 8,
+      dwellSeconds: 2,
+      terminalDwellSeconds: 0,
+    });
+    const car = service.cars[0]!;
+    let reached = false;
+    let reversed = false;
+    for (let t = 0; t < 20; t += 0.05) {
+      service.step(0.05);
+      if (car.distance >= 599.5) reached = true;
+      if (reached && car.direction === -1) {
+        reversed = true;
+        break;
+      }
+    }
+    expect(reversed).toBe(true);
+    const at = car.distance;
+    for (let t = 0; t < 5; t += 0.05) service.step(0.05);
+    expect(car.distance).toBeLessThan(at - 5);
+  });
+
   it("serves every station, dwells and reverses at the terminus", () => {
     const service = createLineService({
       path,
@@ -98,6 +143,43 @@ describe("line service", () => {
     expect(oncoming.distance).toBeLessThan(200);
     // Opposite lanes sit on either side of the centreline.
     expect(Math.sign(lead.x)).toBe(-Math.sign(oncoming.x));
+  });
+
+  it("keeps each shuttle car on its own lane when it turns back", () => {
+    const service = createLineService({
+      path,
+      stations: [stations[0]!, stations[2]!],
+      cars: [
+        { id: "up", distance: 0, direction: 1 },
+        { id: "down", distance: 600, direction: -1 },
+      ],
+      cruiseMps: 8,
+      dwellSeconds: 2,
+      terminalDwellSeconds: 2,
+      laneOffset: 2,
+    });
+    const [up, down] = service.cars as [LineCar, LineCar];
+    const sides = { up: Math.sign(up.x), down: Math.sign(down.x) };
+    expect(Math.abs(up.x)).toBeCloseTo(2, 5);
+    expect(Math.abs(down.x)).toBeCloseTo(2, 5);
+    expect(sides.up).toBe(-sides.down);
+    let reversals = 0;
+    for (let t = 0, last = up.direction; t < 500; t += 0.05) {
+      const before = { x: up.x, z: up.z, downX: down.x };
+      service.step(0.05);
+      if (up.direction !== last) {
+        reversals++;
+        last = up.direction;
+      }
+      // No sideways hop at the termini: the car stays on its own rail.
+      expect(Math.abs(up.x - before.x)).toBeLessThan(0.2);
+      expect(Math.abs(down.x - before.downX)).toBeLessThan(0.2);
+      expect(Math.sign(up.x)).toBe(sides.up);
+      expect(Math.sign(down.x)).toBe(sides.down);
+      expect(Math.abs(up.x)).toBeCloseTo(2, 5);
+      expect(Math.abs(down.x)).toBeCloseTo(2, 5);
+    }
+    expect(reversals).toBeGreaterThan(2);
   });
 
   it("is deterministic", () => {
@@ -220,6 +302,20 @@ describe("driving a tram from the cab", () => {
     expect(car.doorOpen).toBe(true);
   });
 
+  it("treats S as a brake only and opens doors only at a platform", () => {
+    const service = make();
+    const car = service.cars[0]!;
+    car.manual = 1;
+    while (car.distance < 120) service.step(0.1);
+    car.manual = -1;
+    for (let i = 0; i < 200; i++) service.step(0.1);
+    expect(car.speed).toBe(0);
+    expect(car.distance).toBeGreaterThan(110);
+    expect(car.distance).toBeLessThan(200);
+    expect(car.station).toBeUndefined();
+    expect(car.doorOpen).toBe(false);
+  });
+
   it("keeps the safety interlock: the cab cannot run into the player", () => {
     const service = make();
     const car = service.cars[0]! as LineCar;
@@ -256,6 +352,24 @@ describe("driving a tram from the cab", () => {
     rival.manual = 1;
     for (let i = 0; i < 250; i++) service.step(0.1);
     expect(driver.distance).toBeGreaterThan(160);
+  });
+
+  it("closes the doors and clears the stop when the cab hands back to the timetable", () => {
+    const service = make();
+    const car = service.cars[0]!;
+    car.manual = 0;
+    service.step(0.05);
+    expect(car.station?.id).toBe("a");
+    expect(car.doorOpen).toBe(true);
+    car.manual = undefined;
+    // The tram departs, then stops mid-track behind a hard obstacle.
+    const blocked = { x: 0, z: -100 };
+    for (let i = 0; i < 600; i++) service.step(0.05, [blocked]);
+    expect(car.distance).toBeGreaterThan(50);
+    expect(car.distance).toBeLessThan(100);
+    expect(car.speed).toBeLessThan(0.2);
+    expect(car.station).toBeUndefined();
+    expect(car.doorOpen).toBe(false);
   });
 
   it("hands back to the timetable, which carries on to the next stop", () => {

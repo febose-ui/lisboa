@@ -8,8 +8,8 @@ import type { Vec2 } from "../../contracts";
  * Each car runs to the next station in its direction, dwells, and reverses at
  * the termini. Cars brake for anything standing on their track ahead (the
  * player, a parked car, traffic, the next car in the same direction) and ring
- * the bell while held up. Cars in opposite directions run on the two sides of
- * the centreline (`laneOffset`) and do not block each other.
+ * the bell while held up. Cars that start in opposite directions run on the
+ * two sides of the centreline (`laneOffset`) and do not block each other.
  */
 export interface LinePath {
   readonly length: number;
@@ -50,7 +50,11 @@ export interface LineServiceOptions {
   readonly decelMps2?: number;
   readonly dwellSeconds?: number;
   readonly terminalDwellSeconds?: number;
-  /** Lateral offset to the right of travel, metres. */
+  /**
+   * Lateral offset of a car's own lane, metres to the right of its first
+   * direction of travel. It keeps that lane when it turns back, so a funicular
+   * stays on its rails instead of hopping across to the other track.
+   */
   readonly laneOffset?: number;
   /** Half the vehicle length plus a margin: how far before an obstacle it stops. */
   readonly stopGap?: number;
@@ -82,6 +86,8 @@ export interface LineCar {
   bells: number;
   manual: number | undefined;
   bellTimer: number;
+  /** The car's fixed lane: signed metres to the right of the path direction. */
+  readonly lane: number;
   x: number;
   z: number;
   heading: number;
@@ -123,6 +129,7 @@ export function createLineService(options: LineServiceOptions) {
     bells: 0,
     manual: undefined,
     bellTimer: 0,
+    lane: laneOffset * (loop ? 1 : init.direction),
     x: 0,
     z: 0,
     heading: 0,
@@ -132,9 +139,9 @@ export function createLineService(options: LineServiceOptions) {
     const p = path.at(car.distance);
     const tx = p.tx * car.direction;
     const tz = p.tz * car.direction;
-    // Right of travel in game axes (X east, Z south) is (−tz, tx).
-    car.x = p.x - tz * laneOffset;
-    car.z = p.z + tx * laneOffset;
+    // Right of the path in game axes (X east, Z south) is (−tz, tx).
+    car.x = p.x - p.tz * car.lane;
+    car.z = p.z + p.tx * car.lane;
     car.heading = Math.atan2(-tx, -tz);
   }
   for (const car of cars) place(car);
@@ -181,6 +188,20 @@ export function createLineService(options: LineServiceOptions) {
   const isTerminal = (station: LineStation) =>
     station.terminal ?? (!loop && (station === first || station === last));
 
+  // A car that starts at a station has its doors open there from the first frame.
+  for (const car of cars) {
+    const station = stations.find((stop) => Math.abs(stop.distance - car.distance) < 0.5);
+    if (station) arrive(car, station);
+  }
+  function arrive(car: LineCar, station: LineStation) {
+    car.distance = station.distance;
+    car.speed = 0;
+    car.station = station;
+    car.doorOpen = true;
+    car.dwell = isTerminal(station) ? terminalDwellSeconds : dwellSeconds;
+  }
+
+  const nearby: Vec2[] = [];
   /** Free distance ahead of `car` before something on its track. */
   function clearance(car: LineCar, obstacles: readonly Vec2[], lookahead: number) {
     let free = Infinity;
@@ -192,7 +213,15 @@ export function createLineService(options: LineServiceOptions) {
         : (other.distance - car.distance) * car.direction;
       if (ahead > 0 && ahead < lookahead) free = Math.min(free, ahead - stopGap * 2);
     }
-    if (!obstacles.length) return free;
+    // Only what the car could reach within the lookahead needs the track samples.
+    const reach = lookahead + 8;
+    nearby.length = 0;
+    for (const o of obstacles) {
+      const dx = o.x - car.x;
+      const dz = o.z - car.z;
+      if (dx * dx + dz * dz <= reach * reach) nearby.push(o);
+    }
+    if (!nearby.length) return free;
     // Sample the track ahead every 2 m and test obstacles against the lane.
     const step = 2;
     for (let d = 0; d <= lookahead; d += step) {
@@ -201,9 +230,9 @@ export function createLineService(options: LineServiceOptions) {
       const p = path.at(s);
       const tx = p.tx * car.direction;
       const tz = p.tz * car.direction;
-      const lx = p.x - tz * laneOffset;
-      const lz = p.z + tx * laneOffset;
-      for (const o of obstacles) {
+      const lx = p.x - p.tz * car.lane;
+      const lz = p.z + p.tx * car.lane;
+      for (const o of nearby) {
         const dx = o.x - lx;
         const dz = o.z - lz;
         if (Math.abs(dx) > 6 || Math.abs(dz) > 6) continue;
@@ -236,6 +265,9 @@ export function createLineService(options: LineServiceOptions) {
         car.dwell -= dt;
         car.speed = 0;
         if (car.dwell > 0) continue;
+      }
+      // Also after a zero dwell, or when the cab was handed back at a platform.
+      if (car.doorOpen || car.station) {
         car.doorOpen = false;
         if (car.station) {
           const end =
@@ -258,7 +290,7 @@ export function createLineService(options: LineServiceOptions) {
       const yielding = car.creep <= 0 && soft.length ? clearance(car, soft, lookahead) : Infinity;
       const free = Math.min(hard, yielding);
       if (yielding < hard && yielding < 1 && car.speed < 0.2) car.heldBySoft += dt;
-      else if (yielding >= hard) car.heldBySoft = 0;
+      else car.heldBySoft = 0;
       if (car.heldBySoft > 3) {
         car.heldBySoft = 0;
         car.creep = 15;
@@ -277,11 +309,7 @@ export function createLineService(options: LineServiceOptions) {
         ? wrap(car.distance + move)
         : Math.min(length, Math.max(0, car.distance + move * car.direction));
       if (target && (!signals || toStop <= free) && toStop - move < 0.35 && car.speed < 0.6) {
-        car.distance = target.distance;
-        car.speed = 0;
-        car.station = target;
-        car.doorOpen = true;
-        car.dwell = isTerminal(target) ? terminalDwellSeconds : dwellSeconds;
+        arrive(car, target);
       }
       if (car.blocked && car.speed < 0.5) {
         car.bellTimer -= dt;
@@ -351,17 +379,28 @@ export type LineService = ReturnType<typeof createLineService>;
 /** A polyline as a `LinePath`, with binary-searched distance lookups. */
 export function polylinePath(points: readonly Vec2[]): LinePath & { points: readonly Vec2[] } {
   const cumulative = [0];
+  /** Unit direction of each segment; a repeated vertex borrows its neighbour's. */
+  const directions: { tx: number; tz: number }[] = [];
   for (let i = 1; i < points.length; i++) {
     const a = points[i - 1]!;
     const b = points[i]!;
-    cumulative.push(cumulative[i - 1]! + Math.hypot(b.x - a.x, b.z - a.z));
+    const span = Math.hypot(b.x - a.x, b.z - a.z);
+    cumulative.push(cumulative[i - 1]! + span);
+    directions.push(
+      span > 1e-9
+        ? { tx: (b.x - a.x) / span, tz: (b.z - a.z) / span }
+        : (directions.at(-1) ?? { tx: 0, tz: 0 }),
+    );
   }
+  for (let i = directions.length - 2; i >= 0; i--)
+    if (!directions[i]!.tx && !directions[i]!.tz) directions[i] = directions[i + 1]!;
   const length = cumulative.at(-1) ?? 0;
   return {
     points,
     length,
     at(distance: number) {
-      const s = Math.min(length, Math.max(0, distance));
+      if (!points.length) return { x: 0, z: 0, tx: 0, tz: 0 };
+      const s = Number.isNaN(distance) ? 0 : Math.min(length, Math.max(0, distance));
       let lo = 0;
       let hi = cumulative.length - 1;
       while (hi - lo > 1) {
@@ -373,13 +412,8 @@ export function polylinePath(points: readonly Vec2[]): LinePath & { points: read
       const b = points[hi] ?? a;
       const span = cumulative[hi]! - cumulative[lo]! || 1;
       const t = (s - cumulative[lo]!) / span;
-      const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
-      return {
-        x: a.x + (b.x - a.x) * t,
-        z: a.z + (b.z - a.z) * t,
-        tx: (b.x - a.x) / l,
-        tz: (b.z - a.z) / l,
-      };
+      const { tx, tz } = directions[lo] ?? { tx: 0, tz: 0 };
+      return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, tx, tz };
     },
   };
 }

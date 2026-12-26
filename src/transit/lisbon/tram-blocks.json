@@ -1,94 +1,64 @@
 {
   "attribution": "© OpenStreetMap contributors, ODbL 1.0. Derived by tools/osm/build-lisbon-lines.mjs.",
   "blocks": [
-    { "start": 2114.5, "end": 2567, "otherStart": 2114.5, "otherEnd": 2567 },
-    { "start": 5596, "end": 5616.5, "otherStart": 5596, "otherEnd": 5616.5 },
-    { "start": 5039.5, "end": 5286, "otherStart": 5918.5, "otherEnd": 6172.5 },
-    { "start": 4763.5, "end": 4964.5, "otherStart": 6243.5, "otherEnd": 6455 },
-    { "start": 4619.5, "end": 4682.5, "otherStart": 6536.5, "otherEnd": 6587 },
-    { "start": 4477, "end": 4486, "otherStart": 6734.5, "otherEnd": 6736.5 },
-    { "start": 4347.5, "end": 4413, "otherStart": 6793.5, "otherEnd": 6855 },
-    { "start": 4194, "end": 4273, "otherStart": 6938, "otherEnd": 7011 },
-    { "start": 4092, "end": 4106, "otherStart": 7115.5, "otherEnd": 7120.5 },
-    { "start": 5605.5, "end": 5632.5, "otherStart": 9838, "otherEnd": 9878 },
-    { "start": 5631, "end": 5696.5, "otherStart": 9859, "otherEnd": 9942 },
-    { "start": 5695, "end": 5760.5, "otherStart": 9923, "otherEnd": 10006 },
-    { "start": 5759, "end": 5824.5, "otherStart": 9987, "otherEnd": 10070 },
-    { "start": 5823, "end": 5888.5, "otherStart": 10051, "otherEnd": 10134 },
-    { "start": 5887, "end": 5952.5, "otherStart": 10115, "otherEnd": 10198 },
-    { "start": 5951, "end": 6016.5, "otherStart": 10178.5, "otherEnd": 10262 },
-    { "start": 6015, "end": 6080.5, "otherStart": 10242.5, "otherEnd": 10326 },
-    { "start": 6079, "end": 6144.5, "otherStart": 10306.5, "otherEnd": 10390 },
-    { "start": 6143, "end": 6208.5, "otherStart": 10370.5, "otherEnd": 10454 },
-    { "start": 6207, "end": 6272.5, "otherStart": 10435, "otherEnd": 10518.5 },
-    { "start": 6271, "end": 6336.5, "otherStart": 10498.5, "otherEnd": 10582 },
-    { "start": 6335, "end": 6400.5, "otherStart": 10562.5, "otherEnd": 10646 },
-    { "start": 6399, "end": 6464.5, "otherStart": 10627, "otherEnd": 10710 },
-    { "start": 6463, "end": 6528.5, "otherStart": 10691, "otherEnd": 10774 },
-    { "start": 6527, "end": 6592.5, "otherStart": 10755, "otherEnd": 10838 },
-    { "start": 6591, "end": 6656.5, "otherStart": 10818.5, "otherEnd": 10902 },
-    { "start": 6655, "end": 6720.5, "otherStart": 10882.5, "otherEnd": 10966 },
-    { "start": 6719, "end": 6784.5, "otherStart": 10947, "otherEnd": 11030 },
-    { "start": 6783, "end": 6848.5, "otherStart": 11011, "otherEnd": 11094.5 },
-    { "start": 6847, "end": 6912.5, "otherStart": 11074.5, "otherEnd": 11158 },
-    { "start": 6911, "end": 6976.5, "otherStart": 11139, "otherEnd": 11222.5 },
-    { "start": 6975, "end": 7040.5, "otherStart": 11202.5, "otherEnd": 11286 },
-    { "start": 7039, "end": 7104.5, "otherStart": 11267, "otherEnd": 11350 },
-    { "start": 7103, "end": 7127.5, "otherStart": 11331, "otherEnd": 11366 },
-    { "start": 5039, "end": 5286, "otherStart": 10155, "otherEnd": 10409 },
+    { "start": 6671, "end": 6673.5, "otherStart": 8096.5, "otherEnd": 8107.5 },
     {
-      "start": 4763.5,
-      "end": 4964.5,
-      "otherStart": 10480,
-      "otherEnd": 10691.5
+      "start": 6210.5,
+      "end": 6213.5,
+      "otherStart": 8536.5,
+      "otherEnd": 8548.5
+    },
+    { "start": 5912.5, "end": 5948.5, "otherStart": 8712.5, "otherEnd": 8747 },
+    { "start": 5561.5, "end": 5748, "otherStart": 8914.5, "otherEnd": 9099 },
+    { "start": 5354, "end": 5530, "otherStart": 9138, "otherEnd": 9308.5 },
+    { "start": 5225, "end": 5246.5, "otherStart": 9403.5, "otherEnd": 9437 },
+    { "start": 4631.5, "end": 4878.5, "otherStart": 9772.5, "otherEnd": 10027 },
+    {
+      "start": 4355.5,
+      "end": 4556.5,
+      "otherStart": 10098,
+      "otherEnd": 10305.5
+    },
+    { "start": 4255.5, "end": 4274.5, "otherStart": 10391, "otherEnd": 10405 },
+    {
+      "start": 4211.5,
+      "end": 4223,
+      "otherStart": 10437.5,
+      "otherEnd": 10441.5
+    },
+    { "start": 4069.5, "end": 4078, "otherStart": 10589, "otherEnd": 10591 },
+    {
+      "start": 3939.5,
+      "end": 4005,
+      "otherStart": 10647.5,
+      "otherEnd": 10709.5
+    },
+    { "start": 3786, "end": 3865, "otherStart": 10792.5, "otherEnd": 10865.5 },
+    { "start": 3267.5, "end": 3334, "otherStart": 11333, "otherEnd": 11381.5 },
+    { "start": 3110.5, "end": 3142, "otherStart": 11520, "otherEnd": 11546.5 },
+    { "start": 2735, "end": 2771.5, "otherStart": 11855, "otherEnd": 11891.5 },
+    {
+      "start": 2617.5,
+      "end": 2623.5,
+      "otherStart": 11987.5,
+      "otherEnd": 12003
     },
     {
-      "start": 4619.5,
-      "end": 4683,
-      "otherStart": 10773.5,
-      "otherEnd": 10823.5
+      "start": 2539,
+      "end": 2547.5,
+      "otherStart": 12061.5,
+      "otherEnd": 12063.5
     },
-    { "start": 4468, "end": 4478.5, "otherStart": 10967, "otherEnd": 10973 },
-    { "start": 4347.5, "end": 4413, "otherStart": 11030, "otherEnd": 11091.5 },
-    { "start": 4194, "end": 4273, "otherStart": 11175, "otherEnd": 11248 },
+    { "start": 1633.5, "end": 1658, "otherStart": 12769.5, "otherEnd": 12795 },
+    { "start": 1527, "end": 1531, "otherStart": 12898.5, "otherEnd": 12911 },
     {
-      "start": 3675.5,
-      "end": 3745.5,
-      "otherStart": 11715.5,
-      "otherEnd": 11763.5
+      "start": 1299,
+      "end": 1315.5,
+      "otherStart": 13115.5,
+      "otherEnd": 13138.5
     },
-    { "start": 3518.5, "end": 3550, "otherStart": 11902, "otherEnd": 11928.5 },
-    { "start": 3144, "end": 3179.5, "otherStart": 12237.5, "otherEnd": 12272 },
-    { "start": 12270, "end": 12420, "otherStart": 12270, "otherEnd": 12420 },
-    { "start": 3025, "end": 3031.5, "otherStart": 12499.5, "otherEnd": 12516 },
-    {
-      "start": 2946.5,
-      "end": 2955.5,
-      "otherStart": 12573.5,
-      "otherEnd": 12576
-    },
-    {
-      "start": 2164.5,
-      "end": 2528.5,
-      "otherStart": 13001,
-      "otherEnd": 13195.5
-    },
-    { "start": 1620.5, "end": 1645, "otherStart": 13282, "otherEnd": 13307.5 },
-    { "start": 1514, "end": 1518, "otherStart": 13411, "otherEnd": 13423 },
-    {
-      "start": 1285.5,
-      "end": 1302,
-      "otherStart": 13621.5,
-      "otherEnd": 13642.5
-    },
-    { "start": 940, "end": 979, "otherStart": 13952, "otherEnd": 13993 },
-    {
-      "start": 13962.5,
-      "end": 14006,
-      "otherStart": 13962.5,
-      "otherEnd": 14006
-    },
-    { "start": 507.5, "end": 550.5, "otherStart": 14388, "otherEnd": 14441.5 },
-    { "start": 68, "end": 75, "otherStart": 14875.5, "otherEnd": 14882 }
+    { "start": 973.5, "end": 992, "otherStart": 13437, "otherEnd": 13455.5 },
+    { "start": 520.5, "end": 564, "otherStart": 13856, "otherEnd": 13909 },
+    { "start": 81.5, "end": 88, "otherStart": 14343, "otherEnd": 14350 }
   ]
 }

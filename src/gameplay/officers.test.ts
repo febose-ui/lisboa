@@ -40,6 +40,17 @@ describe("officer squad", () => {
     }
   });
 
+  it("neither leaves the car for nor catches a suspect on the viaduct overhead", () => {
+    const above = { x: 0, y: 14, z: 0 };
+    const squad = createOfficerSquad();
+    expect(run(squad, 2, { level: 2, suspect: above, units: [stoppedUnit] })).toBe(Infinity);
+    expect(squad.count).toBe(0);
+    // Already on foot when the suspect gets onto the deck: in range on the map, not in reach.
+    run(squad, 7);
+    expect(squad.count).toBe(2);
+    expect(run(squad, 1, { level: 2, suspect: above, units: [stoppedUnit] })).toBe(Infinity);
+  });
+
   it("sidesteps a building footprint between the car and the suspect", () => {
     // A wall block from x 10–20, z −6–6 stands on the direct line.
     const blocked = ({ x, z }: { x: number; z: number }) => x > 10 && x < 20 && Math.abs(z) < 6;

@@ -136,7 +136,7 @@ export const LISBON_STORY = [
         tramStop("se"),
         32,
         text("Stay on the 28E until the Sé", "Fique no 28E até à Sé"),
-        { requirement: "tram", timeout: 390 },
+        { requirement: "tram", timeout: 450 },
       ),
       stage(
         "key",

@@ -92,6 +92,27 @@ describe("PedestrianSystem", () => {
     expect(pedestrian.state.heading).toBeLessThan(0);
   });
 
+  it("stops moving when a destination cannot be reached", () => {
+    const system = createPedestrianSystem({
+      navData: {
+        nodes: [
+          { id: "a", position: { x: 0, y: 0, z: 0 } },
+          { id: "b", position: { x: 10, y: 0, z: 0 } },
+          { id: "island", position: { x: 500, y: 0, z: 500 } },
+        ],
+        links: [{ from: "a", to: "b" }],
+      },
+      maxPedestrians: 2,
+    });
+    const person = system.spawn({ id: "lost", position: { x: 0, y: 0, z: 0 }, heading: 0 });
+    person.setDestination({ x: 10, y: 0, z: 0 });
+    person.step(0.2);
+    expect(Math.hypot(person.state.velocity.x, person.state.velocity.z)).toBeGreaterThan(0);
+    person.setDestination({ x: 500, y: 0, z: 500 });
+    expect(person.state.activity).toBe("idle");
+    expect(person.state.velocity).toEqual({ x: 0, y: 0, z: 0 });
+  });
+
   it("reacts away from a startle point and records hazard reactions", () => {
     const system = createPedestrianSystem({
       navData: fixture.navData,

@@ -26,6 +26,8 @@ describe("28E shared rails", () => {
       expect(block.otherEnd).toBeLessThan(path.length - 32);
     }
   });
+  /** The single track by the Sé, passed in both directions. */
+  const sharp = data.blocks.find(({ start }) => start > 3700 && start < 3860)!;
   it("holds an opposing tram even when it would normally creep through a traffic jam", () => {
     const service = createLineService({
       path,
@@ -33,8 +35,8 @@ describe("28E shared rails", () => {
       blocks: data.blocks,
       stations: [],
       cars: [
-        { id: "occupied", direction: 1, distance: 4234 },
-        { id: "approach", direction: 1, distance: 6910 },
+        { id: "occupied", direction: 1, distance: (sharp.start + sharp.end) / 2 },
+        { id: "approach", direction: 1, distance: sharp.otherStart - 28 },
       ],
       cruiseMps: 6.5,
     });
@@ -43,9 +45,9 @@ describe("28E shared rails", () => {
     approach!.creep = 60;
     for (let t = 0; t < 340; t++) service.step(0.1);
     expect(approach!.blocked).toBe(true);
-    expect(approach!.distance).toBeLessThan(6938);
+    expect(approach!.distance).toBeLessThan(sharp.otherStart);
     for (let t = 0; t < 300; t++) service.step(0.1);
-    expect(approach!.distance).toBeGreaterThan(6938);
+    expect(approach!.distance).toBeGreaterThan(sharp.otherStart);
   });
   function audit(steps: number, obstructed: boolean) {
     const service = tramService(path);
@@ -55,7 +57,8 @@ describe("28E shared rails", () => {
         obstructed && tick % 7000 < 1200
           ? [path.at(6000 + ((1800 * Math.floor(tick / 7000)) % 8000))]
           : [];
-      const traffic = obstructed && tick % 1000 < 200 ? [path.at(4234)] : [];
+      const traffic =
+        obstructed && tick % 1000 < 200 ? [path.at((sharp.start + sharp.end) / 2)] : [];
       service.step(0.1, parked, traffic);
       for (const run of runs) {
         const { car } = run;
@@ -68,12 +71,13 @@ describe("28E shared rails", () => {
     }
     return Math.min(...runs.map((run) => run.metres)) / path.length;
   }
-  it("completes a circuit without contact, including the original conflict at 325 s", () => {
-    expect(audit(32000, false)).toBeGreaterThan(1);
+  it("completes a circuit without contact while serving all 69 stops", () => {
+    // A lap takes about an hour now that the trams call at every mapped stop.
+    expect(audit(36000, false)).toBeGreaterThan(1);
   });
   if (process.env.LISBOA_TRANSIT_SOAK)
     it("keeps all six trams moving during long shared-track runs", { timeout: 60000 }, () => {
-      expect(audit(108000, false)).toBeGreaterThan(3.9);
-      expect(audit(216000, true)).toBeGreaterThan(7);
+      expect(audit(108000, false)).toBeGreaterThan(3.1);
+      expect(audit(216000, true)).toBeGreaterThan(5.8);
     });
 });

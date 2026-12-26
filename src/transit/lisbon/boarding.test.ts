@@ -1,6 +1,8 @@
 import { Scene } from "three";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createLisbonTransit } from "./index";
+
+vi.mock("../../assets/city-models", () => ({ loadCityModel: async () => undefined }));
 
 function service() {
   return createLisbonTransit(new Scene(), {

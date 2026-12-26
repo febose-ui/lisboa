@@ -1,6 +1,8 @@
 import { Mesh, Scene } from "three";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createLisbonTransit, TRAM_28E } from "./index";
+
+vi.mock("../../assets/city-models", () => ({ loadCityModel: async () => undefined }));
 
 describe("28E overhead equipment", () => {
   it("builds contact wire and support poles around the visible track", () => {
