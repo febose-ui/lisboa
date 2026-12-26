@@ -514,3 +514,24 @@ including the `?models=0` comparison. Checked day and night on Low and High.
 The matched side view with sculpts changed from 116 draws and 454,404
 triangles to 117 and 454,170 after damage. No browser errors; SwiftShader
 reported readback stalls during captures.
+
+## 26 December · Through traffic on narrow streets
+
+In Chromium at the same two landings, 132 frames per site, count a car as
+stalled for a sample if its speed is below 0.15 m/s, its target above 1 m/s
+and its wait reason `none`. Calhariz went from 459/924 to 0/924 samples,
+Glória from 132/1,181 to 4/1,181. The four were all first samples of new
+cars that pulled away. No repeat of the overturned car at Restauradores.
+Low at 1440×900 peaked at 147 draws and 303,425 triangles across the
+captured views. No console or page errors. SwiftShader reported readback
+warnings and 1.08–1.62 fps, not a hardware performance pass.
+
+Replayed each district for 90 seconds at 60 Hz with ten seeds, real graded
+tiles, walls, vehicles and signals, without the player or transit. Sampled
+at 10 Hz, 106 cars at Calhariz and 39 at Glória stayed below 0.15 m/s for
+at least three seconds with a target above 1 m/s before the fix. None did
+afterwards. Average populations stayed within 0.02 vehicles of baseline.
+The extra route checks cost CPU: traffic update p99 went from 0.28 to
+0.40 ms and 0.36 to 0.50 ms respectively. Cold first steps reached 16.8 ms.
+The slowest update took 64.3 ms including 63.8 ms of Node garbage collection
+while retaining traces. These checks cover two districts, not all of Lisbon.
