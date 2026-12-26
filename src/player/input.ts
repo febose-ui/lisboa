@@ -148,6 +148,10 @@ export class PlayerInputMapper {
   /** Drops every held key and look delta without changing pause state. */
   clearHeld(): void {
     this.keys.clear();
+    this.clearLook();
+  }
+
+  clearLook(): void {
     this.lookX = 0;
     this.lookY = 0;
   }
@@ -408,7 +412,7 @@ export class PlayerInputSource {
 
   private readonly handlePointerLockChange = (): void => {
     this.dragging = false;
-    this.mapper.clearHeld();
+    this.mapper.clearLook();
   };
 
   private togglePause(): void {

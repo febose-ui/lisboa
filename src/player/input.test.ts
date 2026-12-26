@@ -23,6 +23,14 @@ const neutral = {
 };
 
 describe("PlayerInputMapper", () => {
+  it("discards mouse deltas without stopping a strafe when aim captures the pointer", () => {
+    const input = new PlayerInputMapper();
+    input.keyDown("KeyD");
+    input.addLook(0.4, -0.2);
+    input.clearLook();
+    expect(input.read(1 / 60)).toMatchObject({ right: 1, lookX: 0, lookY: 0 });
+  });
+
   it("maps WASD to forward and right axes", () => {
     const input = new PlayerInputMapper();
     input.keyDown("KeyW");

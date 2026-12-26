@@ -57,7 +57,7 @@ export async function createWeapons(
   let sinceReport = Infinity;
   let hintLeft = HINT_SECONDS;
   let clock = 0;
-  let locked = false;
+  let requestingLock = false;
   let backward = false;
   let lastShot:
     { weapon: WeaponId; hit: boolean; distance: number; struck: string | undefined } | undefined;
@@ -69,23 +69,25 @@ export async function createWeapons(
 
   function release() {
     held.mouseFire = held.mouseAim = held.touchFire = held.touchAim = false;
+    releasePointer();
     stayUp = 0;
   }
   function lock() {
-    if (document.pointerLockElement === canvas || !canvas.requestPointerLock) return;
+    if (requestingLock || document.pointerLockElement || !canvas.requestPointerLock) return;
     // Refused without a gesture, or straight after Escape: dragging still looks.
-    void Promise.resolve(canvas.requestPointerLock()).then(
-      () => (locked = true),
-      () => undefined,
-    );
+    requestingLock = true;
+    void Promise.resolve(canvas.requestPointerLock())
+      .catch(() => undefined)
+      .finally(() => {
+        requestingLock = false;
+      });
   }
-  function unlock() {
-    if (locked && document.pointerLockElement === canvas) document.exitPointerLock();
-    locked = false;
+  function releasePointer() {
+    if (!held.mouseAim && !held.mouseFire && document.pointerLockElement === canvas)
+      document.exitPointerLock();
   }
   function stow() {
     release();
-    unlock();
     return system.stow();
   }
   /** Draws `id`, or puts it away when it is already in hand. */
@@ -216,16 +218,19 @@ export async function createWeapons(
   canvas.addEventListener("mousedown", (event) => {
     if (!active || !system.state.drawn || menuActive()) return;
     if (event.button === 0) {
-      lock();
       held.mouseFire = true;
       fire();
     } else if (event.button === 2) held.mouseAim = true;
+    else return;
+    lock();
   });
   window.addEventListener("mouseup", (event) => {
     if (event.button === 0) held.mouseFire = false;
     if (event.button === 2) held.mouseAim = false;
+    releasePointer();
   });
   window.addEventListener("blur", release);
+  document.addEventListener("pointerlockchange", releasePointer);
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) release();
   });
@@ -248,7 +253,7 @@ export async function createWeapons(
     key(code: string) {
       if (!active) return false;
       if (code === "Digit1" || code === "Digit2") {
-        if (toggle(code === "Digit1" ? "brisa" : "nortada") && system.state.drawn) lock();
+        toggle(code === "Digit1" ? "brisa" : "nortada");
         return true;
       }
       if (!system.state.drawn) return false;
