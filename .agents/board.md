@@ -4,7 +4,6 @@
 
 | Owner | Time | Scope |
 | --- | --- | --- |
-| Cloud lead (`lisboa/8h-loop-20261225`) | 2026-12-25 23:35 | This branch only: whole game, port integration, Blender, tooling, tests and documentation |
 | Revolution lead r27-gh | 2026-12-14 03:43 | r27-gh worktree only, rendering, UI, camera, QA, tooling (play, perf, visual) and documentation |
 | Revolution lead r26 | 2026-12-13 09:35 | r26 only, rendering, UI, camera, QA, tooling and documentation |
 | Visual overhaul lead (`overnight/gta-lisbon-dec13-r25`) | 2026-12-13 07:45 | this worktree only, rendering, graphics, UI, visual QA, tooling and docs |
@@ -22,6 +21,10 @@
 | Overnight lead (R7, `overnight/gta-lisbon-dec11-r7`) | 2026-12-11 10:39 | R7 worktree only, C1–C14 review fixes, gameplay, entry point, QA and milestone docs |
 
 ## Handoff log
+
+- Cloud lead (2026-12-26 07:34, `lisboa/8h-loop-20261225`): closing the eight-hour branch claim. Checked production Praça and photo mode on Low through Ultra, plus night bridge and ship views. No resource budget misses or browser errors; software-only timing. Verified seven English station labels, audio pause/resume, Travel to Rossio and a HUD-free sepia PNG. Headless freeze did not emit a visibility change, so background tab audio remains unverified. The extended runs and later gameplay passes remain open.
+
+- Cloud lead (2026-12-26 07:22, `lisboa/8h-loop-20261225` through d0f4d75): integrated landmark and audio/UI work with transit and combine. Walked Jerónimos and São Jorge, rode Santa Justa both ways, checked 62/62 barriers, both bridge lanes and 79 sign placements. Reworked docks, lift, room fittings and ball in Blender. Also repaired slow automatic fire, phone and controller bindings, photo exports, river recovery, wheel focus and cancellation while the phone loads. The seven-station offline analyser passed with no clipped samples. Lint, format, build and 1,666 tests passed. Chromium 24/25 on the full run; fixed focus and reran all three touch cases successfully. Fixture/Lisbon/Bica passed 425/44/75 frames on SwiftShader. No skipped tests. Still open: narrow-lane stalls, cold streaming spikes, extended play/soak/teleport and physical GPU measurements. See STATUS.md for scope.
 
 - Cloud lead (2026-12-26 03:12, `lisboa/8h-loop-20261225`): integrated transit through 649b536 with slow-frame timing, corrected pedestrian, rail and camera placement, Bica collision, five original Blender rolling-stock refinements and live LOD. Lint, formatting, build, 1,569 unit tests, 19 Chromium tests and three smokes (447/37/67 frames in 30 s) passed. Inspected 40 day/night model/fallback views, live rides, traffic and three fixed views. Open: some cars on narrow streets stay slow with no AI wait reason before recycling; investigate physical clearance and high deck transitions in the traffic pass. Next: landmark registration, interiors and harbour.
 

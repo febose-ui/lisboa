@@ -430,3 +430,56 @@ reruns or missed only by a single frame; `wanted-stars` missed once and `photo-m
 twice. Alternating three runs with the build before the statue gave the same drops on
 `photo-mode-ui` (old 60, 51, 48 fps; new 59, 60, 48), so the statue is not the cause.
 Repeat the sweep on an idle machine. Ultra is untested.
+
+## 26 December · Cloud integration branch
+
+`lisboa/8h-loop-20261225` starts at `combine` (7374bd3). It integrates transit
+through 649b536 and ports the landmark and sound work from fa7571f and 4c1d188
+alongside the local characters, weapons, terrain grading, vehicles, story, Belém
+Tower, D. José I and river pavilions. It does not change `combine` or `main`.
+
+- Rebuilt 2,132 Lisbon tiles and the roadworks grid locally. Rode the 28E,
+  Lavra, Glória and the Cacilhas ferry. Bica boarding, travel and exit run in
+  the smoke test. Corrected rail height, pedestrian support and cab framing.
+- Walked into Jerónimos and São Jorge and rode Santa Justa in both directions.
+  Compared Low and High day and night with and without GLBs. Checked both
+  lanes of the 3.26 km bridge at 10 m intervals, 62 worksites, two museum ships,
+  seven column monuments and 79 fuel sign placements. A 435-chunk probe
+  released every landmark collider on unload, with and without the sculpts.
+- The seven radio stations measured −23.60 to −22.75 dBFS in Chromium.
+  The offline stress mix peaked at −3.17 dBFS with zero clipped samples.
+  Checked foot and riding cues, Alfama night ambience, remapped touch walking,
+  a virtual standard controller and the pixels of a downloaded Noir photo.
+- The first combined regression passed lint, formatting, build and all 1,666
+  unit tests in 279 files. The three 30-second smokes rendered 425 fixture,
+  44 Lisbon and 75 Bica frames with no console or page errors. The first
+  Chromium run passed 24 of 25, with only touch wheel focus restoration failing.
+  The touch overlay was hiding the Switch button during focus restoration.
+  After keeping it focusable, all three touch cases passed on rerun, including
+  Escape followed by opening the wheel again and switching to Inês. Lint,
+  formatting, build and all 1,666 unit tests passed again. The remaining 22
+  browser cases and the smokes were not repeated after this touch-only fix.
+- These are Linux **SwiftShader** results, not hardware timings. Local cold
+  refresh p95 fell from 161 to 140 ms with sculpts, but the worst load still
+  took 240 ms. Recheck streaming near the pavilions and large worksites, traffic
+  stalls near Calhariz and Glória, and sustained GPU and memory budgets on
+  reference hardware. The starter car's body origin was 0.579 m above the road
+  with all four wheels supported; that does not identify the earlier reported car.
+
+The production Praça and photo-mode captures on each preset reported the
+requested quality, zero browser errors and no resource or texture policy misses.
+These are two views, not a citywide sweep. SwiftShader used 910×569 on Low and
+Medium and 960×540 on High and Ultra. GPU timings were unavailable. **None of
+these runs establishes a pass on the reference frame budget.**
+
+| Preset | Draws (Praça / photo) | Triangles (Praça / photo) | Peak texture MiB | Software fps (Praça / photo) |
+| ------ | --------------------- | ------------------------- | ---------------- | ---------------------------- |
+| Low    | 127 / 135             | 418,005 / 486,406         | 24.95            | 1.89 / 0.88                  |
+| Medium | 143 / 149             | 429,037 / 495,600         | 37.83            | 1.19 / 0.79                  |
+| High   | 175 / 182             | 512,790 / 586,597         | 44.84            | 1.08 / 0.60                  |
+| Ultra  | 175 / 181             | 509,693 / 589,350         | 44.84            | 1.09 / 0.60                  |
+
+The full playthrough, 30-minute soak and teleport stress test remain to run.
+Do not infer memory stability from the short captures. Further work includes
+vehicle part damage from gunfire, character benefits, rendering and street
+detail, handling, traffic, chapters and longer profiling runs.
