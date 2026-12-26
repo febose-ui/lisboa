@@ -535,3 +535,40 @@ The extra route checks cost CPU: traffic update p99 went from 0.28 to
 0.40 ms and 0.36 to 0.50 ms respectively. Cold first steps reached 16.8 ms.
 The slowest update took 64.3 ms including 63.8 ms of Node garbage collection
 while retaining traces. These checks cover two districts, not all of Lisbon.
+
+## 26 December · Cold landmark loading
+
+Repeated the same five arrivals in Chromium at 1440×900 Low with traffic
+off. Times below are instrumented CPU work, not whole frames. Compared with
+`3d6bca9`, the first Praça landmark refresh fell from 134 to 31.7 ms.
+Individual river pavilions took 4.8–5.5 ms instead of 48.1–56.2 ms. The
+first refresh at each construction cluster took 26.8/23.2/26 ms instead of
+66.9/81.5/75.6 ms. During QA travel the pinned camera no longer evicted
+the new sites. At most one building frame finished per tick instead of
+twelve. Its assembly took up to 18.3 ms. All five views settled with the
+same landmark IDs and no pending tiles or frames, also with `?models=0`.
+
+Across 83 tile installs including startup, p95/peak went from 66.6/118.1
+to 47.8/102.9 ms. Across 39 GLB bakes p95 fell from 17 to 8.9 ms but the
+peak rose from 27.9 to 31 ms. The 435-tile offline route with Rapier went
+from 139.9/240.1 to 34.8/176.7 ms for synchronous landmark refreshes;
+the deferred work separately took 3.7/13.5 ms. Fallback refreshes took
+49.7/211.3 ms and deferred work 4/48.7 ms. Large spikes remain, notably
+at first load and around the bridge. End-to-end arrivals including the
+fixed camera still took 6–12 seconds on this machine.
+
+On all 62 sites, 111,771 paired Rapier probes agreed with the old fences,
+including 57,508 contacts. All 385,010 fallback triangles matched by
+position, normal and colour. The complete and distant model counts were
+unchanged. The two art decoders matched all 158 JSON parts byte for byte.
+Across 17 GLBs, the new bake matched the previous geometry, colours and
+bounds on 397 surfaces. No stranded colliders after leaving the route.
+
+The Low captures peaked at 135 draws and 488,251 triangles across both
+paths. No page or console errors. SwiftShader showed readback warnings,
+1.49–2.67 fps, p95/p99 of 400–717 ms and 98–164 MiB of JS heap. These
+short runs do not establish sustained memory stability or hardware speed.
+
+Lint, formatting, build, 1,702 unit cases in 286 files and all 26 Chromium
+cases passed without skips. Fixture, Lisbon and Bica passed at 500/48/93
+frames in 30 seconds without console or page errors.
