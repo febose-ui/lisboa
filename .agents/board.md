@@ -23,6 +23,8 @@
 
 ## Handoff log
 
+- Cloud lead (2026-12-26 03:12, `lisboa/8h-loop-20261225`): integrated transit through 649b536 with slow-frame timing, corrected pedestrian, rail and camera placement, Bica collision, five original Blender rolling-stock refinements and live LOD. Lint, formatting, build, 1,569 unit tests, 19 Chromium tests and three smokes (447/37/67 frames in 30 s) passed. Inspected 40 day/night model/fallback views, live rides, traffic and three fixed views. Open: some cars on narrow streets stay slow with no AI wait reason before recycling; investigate physical clearance and high deck transitions in the traffic pass. Next: landmark registration, interiors and harbour.
+
 - Cloud lead (2026-12-26 01:09, `lisboa/8h-loop-20261225`): built the 2,132-tile Lisbon pack, fixed pointer capture blocking Pause after weapon draw and slow-frame passenger transit timing. Lint, formatting, build, 1,506 unit tests, 18 Playwright tests and fixture/Lisbon/Bica smokes passed on port 5291. SwiftShader timings are not GPU benchmarks. Next: integrate the transit port.
 
 - Visual overhaul lead (2026-12-13 06:53) continued through `cce5f54`: full unit suite 1090/1090 passed, GPU Lisbon smoke passed 1800 frames/30s with zero errors, near cascade shadow detail tightened, and flat roof membranes weathered. Next judge facade repetition and atmospheric perspective; detailed local notes are in `.cache/visual-overhaul-state.md`.
