@@ -21,6 +21,7 @@ Built with Blender 5.3.1. Set `BLENDER` if the executable is not on `PATH`.
 | `player.py`     | `player.json`                  | Head, eyes, hair and hands (`src/player/appearance.ts`)         |
 | `cast.py`       | `cast.json`                    | Amélia and Inês: heads, hair, cap (`src/player/looks.ts`)       |
 | `weapons.py`    | `weapons.json`                 | Brisa P-9 and Nortada C-4 (`src/weapons/view.ts`)               |
+| `gunfire.py`    | `gunfire.json`                 | Crumpled metal, starred glass and chipped stone at bullet hits  |
 | `terrace.py`    | `terrace.json`                 | Café tables in the streets and the Praça                        |
 | `statue.py`     | `statue.json`                  | D. José I monument (`src/stubs/lisbon-statue.ts`)               |
 | `torreao.py`    | `torreao.json`                 | Both river pavilions (`src/world/landmarks/lisbon/torreoes.ts`) |

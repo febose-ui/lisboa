@@ -23,6 +23,7 @@ import type {
   VehicleWorldLike,
   WheelControllerLike,
 } from "./physics";
+import { FLAT_TYRE } from "./gunfire";
 import {
   brakedWheelTotal,
   drivenWheelTotal,
@@ -72,6 +73,12 @@ export interface VehicleHandle extends Vehicle {
   readonly horn: boolean;
   readonly disposed: boolean;
   readonly dents: Readonly<Record<ImpactSide, number>>;
+  /** Which tyres have burst, by wheel index. */
+  readonly flats: readonly boolean[];
+  /** Counts repairs, so a drawn car knows when to look new again. */
+  readonly repairs: number;
+  /** Lets the air out of one tyre. False when it is already flat. */
+  burstTyre(index: number): boolean;
   setActive(active: boolean): void;
   setEngineTune(tuned: boolean): void;
   /** Reduces integrity by `amount`; returns the new 0..1 value. */
@@ -131,6 +138,8 @@ export class RapierVehicle implements VehicleHandle {
   private readonly stateEventInterval: number;
   private readonly gripAt?: VehicleInternals["gripAt"];
   readonly dents = { front: 0, rear: 0, left: 0, right: 0 };
+  readonly flats: boolean[];
+  repairs = 0;
 
   private inputs: VehicleInputs = NEUTRAL_INPUTS;
   private driverId: string | null = null;
@@ -152,6 +161,7 @@ export class RapierVehicle implements VehicleHandle {
   constructor(spawn: VehicleSpawn, spec: VehicleSpec, internals: VehicleInternals) {
     this.spawnId = spawn.id;
     this.spec = spec;
+    this.flats = spec.wheels.map(() => false);
     this.world = internals.world;
     this.physics = internals.physics;
     this.events = internals.events;
@@ -409,7 +419,22 @@ export class RapierVehicle implements VehicleHandle {
     if (this.disposedFlag) return;
     this.integrity = 1;
     this.dents.front = this.dents.rear = this.dents.left = this.dents.right = 0;
+    this.repairs++;
+    for (const [index, wheel] of this.spec.wheels.entries()) {
+      this.flats[index] = false;
+      this.controller.setWheelRadius(index, wheel.radius);
+    }
     this.emitState();
+  }
+
+  burstTyre(index: number): boolean {
+    const wheel = this.spec.wheels[index];
+    if (this.disposedFlag || !wheel || this.flats[index]) return false;
+    this.flats[index] = true;
+    this.controller.setWheelRadius(index, wheel.radius * FLAT_TYRE.radius);
+    this.body.wakeUp();
+    this.emitState();
+    return true;
   }
 
   reset(position: Vec3, heading: number, speedMps = 0): void {
@@ -500,7 +525,8 @@ export class RapierVehicle implements VehicleHandle {
       const contact = this.controller.wheelIsInContact(index)
         ? this.controller.wheelContactPoint(index)
         : null;
-      const grip = contact
+      const flat = this.flats[index];
+      const road = contact
         ? clamp(
             finite(
               this.gripAt?.(contact, this.controller.wheelGroundObject?.(index)?.handle) ?? 1,
@@ -510,7 +536,9 @@ export class RapierVehicle implements VehicleHandle {
             1.25,
           )
         : 1;
+      const grip = road * (flat ? FLAT_TYRE.grip : 1);
       let wheelBrake = brakeImpulse * brakeShare;
+      if (flat) wheelBrake += frameScale * this.spec.brakeImpulse * FLAT_TYRE.drag;
       const lockedRear = handbrake && wheel.z > 0 && rearBrakeTotal > 0;
       if (lockedRear) {
         wheelBrake += frameScale * this.spec.handbrakeImpulse * (wheel.brake / rearBrakeTotal);

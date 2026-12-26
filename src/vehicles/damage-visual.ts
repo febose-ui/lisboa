@@ -1,7 +1,26 @@
 import * as THREE from "three";
 import type { VehicleHandle } from "./vehicle";
 
-type Dents = VehicleHandle["dents"];
+export type Dents = VehicleHandle["dents"];
+
+/** Moves a chassis-space point with the crumpled panel around it. */
+export function dentPoint(
+  point: THREE.Vector3,
+  dents: Dents,
+  halfWidth: number,
+  halfLength: number,
+) {
+  const x = point.x / halfWidth;
+  const z = point.z / halfLength;
+  const end = THREE.MathUtils.smoothstep(Math.abs(z), 0.4, 1);
+  const flank = THREE.MathUtils.smoothstep(Math.abs(x), 0.55, 1) * (1 - 0.65 * end);
+  const frontRear = end * (z < 0 ? dents.front : dents.rear);
+  const side = flank * (x < 0 ? dents.left : dents.right);
+  point.z *= 1 - 0.19 * frontRear;
+  point.x *= 1 - 0.23 * side;
+  point.y += (frontRear + side) * (0.03 + 0.09 * Math.sin(x * 8 + z * 3));
+  return point;
+}
 
 /** Evaluate the radial puff in sprite space, independent of the city renderer.
  * The angle changes between puffs so overlapping wisps do not line up. */
@@ -38,6 +57,7 @@ export function createDamageVisual(
   body: THREE.Object3D,
   halfWidth: number,
   halfLength: number,
+  onDent?: (dents: Dents) => void,
 ) {
   const last = { front: 0, rear: 0, left: 0, right: 0 };
   const originals = new Map<THREE.Mesh, Float32Array>();
@@ -52,7 +72,7 @@ export function createDamageVisual(
     root.updateWorldMatrix(true, true);
     const rootInverse = root.matrixWorld.clone().invert();
     body.traverse((object) => {
-      if (!(object instanceof THREE.Mesh)) return;
+      if (!(object instanceof THREE.Mesh) || object.userData.sharedVertices) return;
       const position = object.geometry.getAttribute("position");
       if (!(position instanceof THREE.BufferAttribute)) return;
       let original = originals.get(object);
@@ -63,24 +83,24 @@ export function createDamageVisual(
       basis.multiplyMatrices(rootInverse, object.matrixWorld);
       inverse.copy(basis).invert();
       for (let i = 0; i < position.count; i++) {
-        point.fromArray(original, i * 3).applyMatrix4(basis);
-        const x = point.x / halfWidth;
-        const z = point.z / halfLength;
-        const end = THREE.MathUtils.smoothstep(Math.abs(z), 0.4, 1);
-        const flank = THREE.MathUtils.smoothstep(Math.abs(x), 0.55, 1) * (1 - 0.65 * end);
-        const frontRear = end * (z < 0 ? dents.front : dents.rear);
-        const side = flank * (x < 0 ? dents.left : dents.right);
-        point.z *= 1 - 0.19 * frontRear;
-        point.x *= 1 - 0.23 * side;
-        point.y += (frontRear + side) * (0.03 + 0.09 * Math.sin(x * 8 + z * 3));
-        point.applyMatrix4(inverse);
+        dentPoint(
+          point.fromArray(original, i * 3).applyMatrix4(basis),
+          dents,
+          halfWidth,
+          halfLength,
+        ).applyMatrix4(inverse);
         position.setXYZ(i, point.x, point.y, point.z);
       }
       position.needsUpdate = true;
+      // Panes shot out are left off the index but still need their normals.
+      const { index } = object.geometry;
+      object.geometry.setIndex(null);
       object.geometry.computeVertexNormals();
+      object.geometry.setIndex(index);
       object.geometry.computeBoundingSphere();
     });
     Object.assign(last, dents);
+    onDent?.(dents);
   }
 
   return {
@@ -101,7 +121,13 @@ export function createDamageVisual(
           puffs.push({ sprite, origin: new THREE.Vector3(), age: 2 });
         }
         const puff = puffs[cursor++ % puffs.length]!;
-        puff.origin.copy(root.localToWorld(point.set(0, 0.25, -halfLength * 0.66)));
+        const engine =
+          vehicle.type === "motorbike"
+            ? 0
+            : vehicle.type === "bus" || vehicle.type === "tuktuk"
+              ? 0.8
+              : -0.66;
+        puff.origin.copy(root.localToWorld(point.set(0, 0.25, halfLength * engine)));
         puff.sprite.material.color.set(integrity === 0 ? 0x272424 : 0x645e58);
         puff.age = 0;
         nextPuff = integrity === 0 ? 0.22 : 0.34;

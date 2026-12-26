@@ -11,7 +11,9 @@ import {
   type BodyStyle,
   type SculptedBody,
 } from "./body";
+import { createBulletVisual, type BulletResult, type BulletStrike } from "./bullet-visual";
 import { createDamageVisual } from "./damage-visual";
+import { overEngine } from "./gunfire";
 import { vehicleSpec, type VehicleSpec, type VehicleWheelSpec } from "./specs";
 import type { VehicleHandle, VehiclePose } from "./vehicle";
 
@@ -33,6 +35,7 @@ export interface VehicleVisual {
   readonly wheels: readonly VehicleVisualWheel[];
   /** Lamp glow: 0 off, 1 dipped beam. Brake lamps brighten with `braking`. */
   setLights(headlights: number, braking?: boolean, street?: number): void;
+  readonly beamStrength: number;
   setBeacon?(time: number | undefined): void;
   /** Show or hide the seated cabin occupants. */
   setDriverVisible?(visible: boolean): void;
@@ -41,6 +44,17 @@ export interface VehicleVisual {
   /** Current body colour as 0xRRGGBB. */
   paintColour?(): number;
   updateDamage(vehicle: VehicleHandle, delta: number): void;
+  /** Where a world-space ray meets the drawn car. */
+  strike(ray: THREE.Ray, range: number): BulletStrike | undefined;
+  /** Distance to the box round the car, for aiming at it every frame. */
+  boxDistance(ray: THREE.Ray, range: number): number | undefined;
+  /** Marks, cracks or breaks what a strike met. */
+  bulletHit(strike: BulletStrike): BulletResult;
+  readonly bulletDamage: {
+    readonly marks: number;
+    readonly broken: number;
+    readonly cracked: number;
+  };
   dispose(): void;
 }
 
@@ -485,6 +499,7 @@ export function createVehicleVisual(
       );
   };
   let playerRider: THREE.Group | undefined;
+  const riders: THREE.Material[] = isCycle(type) ? [paint.skin] : [];
   let body: SculptedBody | undefined;
   let beacon: VehicleVisual["setBeacon"];
   const shell = new THREE.Group();
@@ -493,6 +508,7 @@ export function createVehicleVisual(
     fitArt(shell, spec, { ...paint }, art, { group: "shell" });
     if (options.rider) {
       const riding = riderPaints(paint, options.rider);
+      riders.push(riding.jacket, riding.helmet);
       fitArt(shell, spec, riding, art, { group: "rider" });
       // Traffic tuk-tuks are out on a tour. A parked or player's one is empty.
       if (type === "tuktuk") fitArt(shell, spec, riding, art, { group: "guests" });
@@ -539,19 +555,57 @@ export function createVehicleVisual(
     group.add(visual.pivot);
     return visual;
   });
+  const bullets = createBulletVisual(
+    group,
+    wheels,
+    spec.halfExtents,
+    {
+      glass: paint.glass,
+      lamps: [paint.headlight, paint.taillight],
+      housings: [paint.chrome, paint.trim],
+      tyre: paint.tire,
+      people: riders,
+      soft: [paint.occupant],
+    },
+    (point) => overEngine(spec, point),
+    (mesh) => {
+      mesh.layers.enable(VEHICLE_MOTION_LAYER);
+      reflective(mesh.material as THREE.MeshStandardMaterial, 0.85);
+    },
+  );
   const damage = createDamageVisual(
     group,
     body?.group ?? shell,
     spec.halfExtents.x,
     spec.halfExtents.z,
+    bullets.dent,
   );
+  let repairs = 0;
   // Vehicles move through the world, so temporal AA needs their own motion.
   group.traverse((child) => child.layers.enable(VEHICLE_MOTION_LAYER));
   return {
     group,
     wheels,
     sedan,
-    updateDamage: damage.update,
+    updateDamage(vehicle: VehicleHandle, delta: number) {
+      if (vehicle.repairs !== repairs) {
+        repairs = vehicle.repairs;
+        bullets.repair();
+      }
+      for (const [index, wheel] of wheels.entries())
+        // The carcass spreads under the rim; the road hides what sinks into it.
+        wheel.spin.scale.x = vehicle.flats[index] ? 1.16 : 1;
+      damage.update(vehicle, delta);
+    },
+    strike: bullets.strike,
+    get beamStrength() {
+      return bullets.beamStrength;
+    },
+    boxDistance: bullets.boxDistance,
+    bulletHit: bullets.hit,
+    get bulletDamage() {
+      return bullets.state;
+    },
     setBeacon: beacon,
     setDriverVisible(visible: boolean) {
       if (body?.cabin) body.cabin.visible = visible;
@@ -559,6 +613,7 @@ export function createVehicleVisual(
         playerRider = new THREE.Group();
         playerRider.name = "vehicle:rider";
         const riding = riderPaints(paint, { jacket: 0x64705c, helmet: 0xf0e3c9 });
+        riders.push(riding.jacket, riding.helmet);
         fitArt(playerRider, spec, riding, CYCLE_ART[type], { group: "rider" });
         mergeByMaterial(playerRider);
         playerRider.traverse((object) => {

@@ -81,6 +81,7 @@ export interface WheelControllerLike {
   setWheelEngineForce(index: number, force: number): void;
   setWheelBrake(index: number, impulse: number): void;
   setWheelSteering(index: number, angle: number): void;
+  setWheelRadius(index: number, radius: number): void;
   setWheelSuspensionStiffness(index: number, stiffness: number): void;
   setWheelSuspensionCompression(index: number, damping: number): void;
   setWheelSuspensionRelaxation(index: number, damping: number): void;
