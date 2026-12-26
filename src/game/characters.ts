@@ -91,7 +91,7 @@ export function createCharacters(runtime: GameRuntime & { cast: PlayerCast }, ho
       car,
       position: car
         ? (play.motor?.pose.groundPosition ?? car.state.position)
-        : player.state.position,
+        : (runtime.visit?.exit ?? player.state.position),
       heading: car ? car.state.heading : player.state.heading,
     };
   }
@@ -114,6 +114,7 @@ export function createCharacters(runtime: GameRuntime & { cast: PlayerCast }, ho
       play.ridingBica ||
       play.autopilot ||
       interiors?.inside ||
+      runtime.visit?.state.active ||
       interiors?.busy ||
       walker?.motion.climbing ||
       walker?.motion.action === "knockdown" ||

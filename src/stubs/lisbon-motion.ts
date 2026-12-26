@@ -189,8 +189,18 @@ export function createStreetPhysics(
       return world.castRay(ray, distance, true, undefined, undefined, undefined, undefined, isWall)
         ?.timeOfImpact;
     },
-    character(sampler: TerrainSampler): CharacterPhysics {
-      const terrain = createTerrainPhysics(sampler, { elevatedSupport: deckSupport });
+    character(
+      sampler: TerrainSampler,
+      floor?: (x: number, z: number) => number | undefined,
+    ): CharacterPhysics {
+      const terrain = createTerrainPhysics(sampler, {
+        elevatedSupport(x, z, feetY) {
+          const height = floor?.(x, z);
+          return height === undefined
+            ? deckSupport(x, z, feetY)
+            : { height, normal: { x: 0, y: 1, z: 0 } };
+        },
+      });
       const capsule = new rapier.Capsule(0.57, 0.32);
       function wallRay(from: Vec3, direction: Vec3, distance: number) {
         return world.castRayAndGetNormal(

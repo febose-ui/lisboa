@@ -3,6 +3,7 @@ import { migrateGraphicsQuality } from "./graphics-presets";
 import { cycleRate } from "./weather-cycle";
 import { SpotLight } from "three";
 import type { TransitRide } from "../transit/lisbon";
+import type { createLandmarkVisit } from "./landmark-visit";
 import type { Autopilot } from "./autopilot";
 import type { MissionFrame } from "../gameplay/lisbon-story";
 import { insideBuilding } from "./placement";
@@ -135,11 +136,12 @@ export async function createRuntime(options: BootOptions) {
     pitch: atBica || spot === "monsanto" ? 0.26 : 0.12,
     distance: atBica ? 3.8 : undefined,
   });
+  let visit: ReturnType<typeof createLandmarkVisit> | undefined;
   const walker = walkers?.createPlayerController({
     position: spawn,
     heading,
     terrain,
-    physics: contacts?.character(terrain),
+    physics: contacts?.character(terrain, (x, z) => visit?.state.groundHeight(x, z)),
     movementYaw: () => chase?.yaw ?? heading,
     events,
   });
@@ -258,9 +260,24 @@ export async function createRuntime(options: BootOptions) {
           {
             shadows: !software,
             almada: world.sources.some((s) => s.name === "OpenStreetMap Almada"),
+            lodScale: () => world.graphics.lodMultiplier,
           },
         )
       : undefined;
+  if (landmarks) {
+    visit = (await import("./landmark-visit")).createLandmarkVisit(
+      scene,
+      landmarks,
+      contacts,
+      (position, yaw, snap) => {
+        player.teleport(position, yaw);
+        if (chase && snap) {
+          chase.yaw = yaw;
+          chase.snap(player.state);
+        }
+      },
+    );
+  }
   const transit =
     real && world
       ? (await import("../transit/lisbon")).createLisbonTransit(scene, street, contacts, {
@@ -402,6 +419,7 @@ export async function createRuntime(options: BootOptions) {
   };
   return {
     play,
+    visit,
     game,
     real,
     streamed,

@@ -251,6 +251,7 @@ export function installQA(
     async teleport(x: number, z: number, heading = 0, drive = false, speedMps = 0) {
       if (![x, z, heading, speedMps].every(Number.isFinite))
         throw new Error("teleport needs finite x, z");
+      runtime.visit?.leave();
       const veil = coverTravel(runtime);
       play.travelling = true;
       try {
@@ -581,6 +582,13 @@ export function installQA(
     },
     get landmarks() {
       return landmarks?.loaded ?? [];
+    },
+    get visit() {
+      return {
+        ...runtime.visit?.state.snapshot,
+        anchors: landmarks?.interiorAnchors() ?? [],
+        prompt: runtime.visit?.state.nearby(player.state.position),
+      };
     },
     /** Loaded road edges within `radius` of a point, with their serialized heights. */
     roadsNear(x: number, z: number, radius = 30) {

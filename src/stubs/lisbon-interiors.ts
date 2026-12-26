@@ -361,9 +361,9 @@ export function createInteriors({
     blink(onBlack: () => void) {
       return fade.start(onBlack);
     },
-    step(deltaSeconds: number, daylight: number) {
+    step(deltaSeconds: number, daylight: number, visitFade = 0) {
       fade.step(deltaSeconds);
-      const opacity = fade.opacity;
+      const opacity = Math.max(fade.opacity, visitFade);
       curtain.style.display = opacity > 0 ? "block" : "none";
       curtain.style.opacity = opacity.toFixed(3);
       inside?.set.setDaylight(daylight);

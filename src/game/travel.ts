@@ -8,6 +8,7 @@ export function createTravel(runtime: GameRuntime) {
   const { play, streamer, landmarks, player, chase, roadMap, flash, tr, terrain, game } = runtime;
   async function restoreMissionCheckpoint(frame: MissionFrame) {
     if (play.travelling || play.ride || play.ridingBica) return false;
+    runtime.visit?.leave();
     play.travelling = true;
     try {
       await streamer.update(frame.position);
@@ -47,6 +48,10 @@ export function createTravel(runtime: GameRuntime) {
   async function travelToWaypoint() {
     const waypoint = roadMap?.waypoint;
     if (play.travelling || play.ridingBica || play.ride) return;
+    if (runtime.visit?.state.active) {
+      flash(tr("Return to the street before travelling", "Volte à rua antes de viajar"));
+      return;
+    }
     if (!waypoint) {
       flash(actionPrompt("waypoint", tr));
       return;

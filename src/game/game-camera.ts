@@ -328,6 +328,9 @@ export function createGameCamera(runtime: GameRuntime) {
     } else if (play.cameraOverride) {
       camera.position.set(...play.cameraOverride.eye);
       camera.lookAt(...play.cameraOverride.look);
+    } else if (runtime.visit?.moving) {
+      camera.position.set(p.x - 0.15, p.y + 1.62, p.z + 0.46);
+      camera.lookAt(p.x + 20, p.y - 2.3, p.z + 2.4);
     } else if (indoors) {
       camera.position.copy(indoors.set.camera.eye);
       camera.lookAt(indoors.set.camera.look);
@@ -461,7 +464,7 @@ export function createGameCamera(runtime: GameRuntime) {
     if (!walking) aiming = false;
     const mode = panorama
       ? "panorama"
-      : play.cameraOverride
+      : play.cameraOverride || runtime.visit?.moving
         ? "override"
         : indoors
           ? "indoors"

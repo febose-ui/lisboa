@@ -169,6 +169,11 @@ export function createInteriorActions(
   }
   /** F at a door goes in; inside, F leaves and 1 or 2 picks an action. True when the key was used. */
   function interiorKey(code: string) {
+    const visit = runtime.visit;
+    if (visit?.state.active) {
+      if (code === "KeyF") visit.interact(player.state.position, player.state.heading);
+      return code !== "KeyR" && code !== "KeyZ";
+    }
     if (!interiors) return false;
     const inside = interiors.inside;
     if (interiors.busy) return Boolean(inside) || code === "KeyF";
@@ -183,6 +188,8 @@ export function createInteriorActions(
     }
     if (code !== "KeyF" || play.vehicle.state.driverId || play.ride || play.ridingBica)
       return false;
+    if (!play.travelling && visit?.interact(player.state.position, player.state.heading))
+      return true;
     const place = interiors.nearby(player.state.position);
     if (!place) return false;
     enterPlace(place);

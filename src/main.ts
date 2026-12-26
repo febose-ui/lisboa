@@ -112,6 +112,7 @@ async function boot() {
     inputSource,
     world,
     landmarks,
+    visit,
     owned,
     traffic,
     headlampBeam,
@@ -435,7 +436,7 @@ async function boot() {
       photoActive ? 0 : (input?.forward ?? pressed("KeyW") - pressed("KeyS")),
     );
     const indoors = interiors?.inside;
-    const walking = !driving && !play.ridingBica && !play.ride && !indoors;
+    const walking = !driving && !play.ridingBica && !play.ride && !indoors && !visit?.state.busy;
     const transitTraffic = transit?.streetVehicles() ?? [];
     if (!play.qaFrozen && accumulator >= step)
       obstacleBuffer.prepare(
@@ -529,7 +530,9 @@ async function boot() {
     }
     if (play.qaFrozen) accumulator = 0;
 
-    watchdog(frameSeconds, driving);
+    if (!play.qaFrozen && !photoActive) visit?.update(frameSeconds, player.state.position);
+    const visiting = Boolean(visit?.state.active);
+    if (!visiting) watchdog(frameSeconds, driving);
     hudContext.district(frameSeconds);
     const actor = play.ride
       ? play.ride
@@ -617,7 +620,7 @@ async function boot() {
       }
       weapons?.update(
         frameSeconds,
-        walking && !photoActive && !aerial && !viewCamera.panorama && !play.travelling,
+        walking && !visiting && !photoActive && !aerial && !viewCamera.panorama && !play.travelling,
       );
       characters?.update(frameSeconds);
     }
@@ -706,7 +709,7 @@ async function boot() {
         ? starter?.state.position
         : undefined;
     const daylightNow = world?.environment?.state.daylight ?? 1;
-    interiors?.step(frameSeconds, daylightNow);
+    interiors?.step(frameSeconds, daylightNow, visit?.state.fade);
     const lamps = Math.min(1, Math.max(weatherCycle.visibilityLights(), (0.5 - daylightNow) / 0.3));
     motors?.setVehicleEnvironment(scene.environment);
     motors?.setVehicleReflections(0.12 + 0.88 * daylightNow, world?.environment?.state.wetness);
@@ -759,7 +762,7 @@ async function boot() {
         driving,
         // Among the passengers of a tram, a patrol cannot pick the suspect out.
         // Indoors nobody can see the player at all (R7 C12).
-        hidden: play.ride?.kind === "tram" || Boolean(indoors),
+        hidden: play.ride?.kind === "tram" || Boolean(indoors) || visiting,
       },
       () => {
         const limit = nearestRoad(streamer.loaded.values(), p, { maxDistance: 12 })?.edge.speedKph;
@@ -778,7 +781,7 @@ async function boot() {
       p,
     );
     const heatTuning = districtHeat?.tuning(p);
-    if (missions) {
+    if (missions && !visiting) {
       missions.step(
         frameSeconds,
         {
@@ -814,7 +817,15 @@ async function boot() {
     }
     let detaining = 0;
     let arrestNear = Infinity;
-    if (police && missions && !play.ride && !play.ridingBica && !outcomes.pending && !indoors) {
+    if (
+      police &&
+      missions &&
+      !play.ride &&
+      !play.ridingBica &&
+      !outcomes.pending &&
+      !indoors &&
+      !visiting
+    ) {
       const { distanceM: nearestPoliceM, speedMps: policeSpeedMps } = nearestPatrol(
         traffic?.snapshots ?? [],
         p,
@@ -980,6 +991,33 @@ async function boot() {
               ...interiorActions(indoors.place.kind).map(({ label }) => label[language]),
               tr("F leave", "F sair"),
             ].join(" · ");
+    const visitPrompt = walking && visit?.state.nearby(p);
+    if (visitPrompt) {
+      const name = landmarks?.interiorAnchors().find((a) => a.id === visitPrompt.id)?.name;
+      switch (visitPrompt.action) {
+        case "enter":
+          controlText = tr(`F enter ${name}`, `F entrar · ${name}`);
+          break;
+        case "exit":
+          controlText = tr("F return to the street", "F voltar à rua");
+          break;
+        case "ride-up":
+          controlText = tr("F ride Santa Justa up", "F subir no Elevador de Santa Justa");
+          break;
+        case "ride-down":
+          controlText = tr("F ride back down", "F descer no elevador");
+          break;
+      }
+    } else if (visit?.moving) {
+      controlText =
+        visit.state.state === "lift-riding"
+          ? tr("Santa Justa · Going up", "Santa Justa · A subir")
+          : tr("Santa Justa · Going down", "Santa Justa · A descer");
+    } else if (visiting)
+      controlText = tr(
+        "WASD walk · Return to the door to leave",
+        "WASD andar · Volte à porta para sair",
+      );
     const urgentControl =
       now < noticeUntil || detaining > 0.12 || Boolean(door) || Boolean(indoors);
     controls!.hidden = !hudContext.showHints(
@@ -1014,7 +1052,7 @@ async function boot() {
       frameSeconds,
       frames,
     });
-    if (!indoors && !aerial && !play.cameraOverride) missions?.frameStory(camera);
+    if (!indoors && !visiting && !aerial && !play.cameraOverride) missions?.frameStory(camera);
     const minutes = Math.floor(clock.state.timeOfDay * 60);
     if (minutes !== lastMinutes) {
       syncTimeMode();
@@ -1110,6 +1148,7 @@ async function boot() {
       game!.dataset.windowGlow = (windowGlow ?? 0).toFixed(2);
     }
     if (landmarks) game!.dataset.landmarks = landmarks.loaded.join(",");
+    if (visit && game!.dataset.visit !== visit.state.state) game!.dataset.visit = visit.state.state;
     if (details) {
       game!.dataset.arch = details.arch?.toFixed(2) ?? "";
       game!.dataset.belem = details.belem?.toFixed(2) ?? "";
