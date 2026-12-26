@@ -13,11 +13,21 @@ export interface ArtFile {
   readonly parts: Readonly<Record<string, ArtPart>>;
 }
 
+const fromBase64 = (Uint8Array as { fromBase64?: (encoded: string) => Uint8Array<ArrayBuffer> })
+  .fromBase64;
+
 function bytes(encoded: string): ArrayBuffer {
+  if (fromBase64) return fromBase64(encoded).buffer;
   const text = atob(encoded);
   const out = new Uint8Array(text.length);
   for (let i = 0; i < text.length; i++) out[i] = text.charCodeAt(i);
   return out.buffer;
+}
+
+function expand(source: Int16Array | Int8Array | Uint8Array, scale: number) {
+  const values = new Float32Array(source.length);
+  for (let i = 0; i < source.length; i++) values[i] = source[i]! * scale;
+  return values;
 }
 
 /** Decode to floats so damage, merging and skinning can edit the vertices. */
@@ -25,14 +35,14 @@ export function artGeometry(file: ArtFile, key: string): BufferGeometry {
   const part = file.parts[key];
   if (!part) throw new Error(`Missing art part ${key}`);
   const geometry = new BufferGeometry();
-  const position = Float32Array.from(new Int16Array(bytes(part.position)), (v) => v * file.unit);
-  const normal = Float32Array.from(new Int8Array(bytes(part.normal)), (v) => v / 127);
+  const position = expand(new Int16Array(bytes(part.position)), file.unit);
+  const normal = expand(new Int8Array(bytes(part.normal)), 1 / 127);
   geometry.setAttribute("position", new BufferAttribute(position, 3));
   geometry.setAttribute("normal", new BufferAttribute(normal, 3));
-  const uv = Float32Array.from(new Uint8Array(bytes(part.uv)), (v) => v / 255);
+  const uv = expand(new Uint8Array(bytes(part.uv)), 1 / 255);
   geometry.setAttribute("uv", new BufferAttribute(uv, 2));
   if (part.color) {
-    const color = Float32Array.from(new Uint8Array(bytes(part.color)), (v) => v / 255);
+    const color = expand(new Uint8Array(bytes(part.color)), 1 / 255);
     geometry.setAttribute("color", new BufferAttribute(color, 3));
   }
   geometry.setIndex(new BufferAttribute(new Uint16Array(bytes(part.index)), 1));

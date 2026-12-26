@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { setStaticBounds } from "../../assets/static-bounds";
 
 /**
  * Carved-stone helpers for W06.
@@ -105,7 +105,6 @@ function transformMatrix(transform: PartTransform): THREE.Matrix4 {
  */
 export class CarvedStone {
   private readonly parts: CarvedPart[] = [];
-  private readonly color = new THREE.Color();
   /** Deterministic per-part variation, in HSL lightness units. */
   private readonly variation: number;
 
@@ -287,32 +286,40 @@ export class CarvedStone {
 
   build(): THREE.BufferGeometry | undefined {
     if (this.parts.length === 0) return undefined;
-    const prepared: THREE.BufferGeometry[] = [];
-    for (const [partIndex, part] of this.parts.entries()) {
-      let geometry = part.geometry;
-      geometry = geometry.index ? geometry.toNonIndexed() : geometry.clone();
-      geometry.applyMatrix4(part.matrix);
-      geometry.deleteAttribute("uv");
-      geometry.deleteAttribute("uv1");
-      geometry.deleteAttribute("uv2");
-      geometry.deleteAttribute("tangent");
-      const count = geometry.getAttribute("position").count;
-      const colors = new Float32Array(count * 3);
-      const color = this.color.copy(part.color);
+    const vertices = this.parts.reduce(
+      (sum, { geometry }) =>
+        sum + (geometry.index?.count ?? geometry.getAttribute("position").count),
+      0,
+    );
+    const positions = new Float32Array(vertices * 3);
+    const normals = new Float32Array(vertices * 3);
+    const colors = new Float32Array(vertices * 3);
+    const normalMatrix = new THREE.Matrix3();
+    const point = new THREE.Vector3();
+    let cursor = 0;
+    for (const [partIndex, { geometry, matrix, color }] of this.parts.entries()) {
+      const position = geometry.getAttribute("position");
+      const normal = geometry.getAttribute("normal");
+      const count = geometry.index?.count ?? position.count;
+      normalMatrix.getNormalMatrix(matrix);
       for (let index = 0; index < count; index++) {
+        const vertex = geometry.index?.getX(index) ?? index;
+        point.fromBufferAttribute(position, vertex).applyMatrix4(matrix).toArray(positions, cursor);
+        point
+          .fromBufferAttribute(normal, vertex)
+          .applyNormalMatrix(normalMatrix)
+          .toArray(normals, cursor);
         const shade = 1 + this.hashShade(partIndex, index);
-        colors[index * 3] = color.r * shade;
-        colors[index * 3 + 1] = color.g * shade;
-        colors[index * 3 + 2] = color.b * shade;
+        colors[cursor++] = color.r * shade;
+        colors[cursor++] = color.g * shade;
+        colors[cursor++] = color.b * shade;
       }
-      geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-      prepared.push(geometry);
     }
-    const merged = mergeGeometries(prepared, false);
-    for (const geometry of prepared) geometry.dispose();
-    if (!merged) return undefined;
-    merged.computeBoundingBox();
-    merged.computeBoundingSphere();
+    const merged = new THREE.BufferGeometry();
+    merged.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    merged.setAttribute("normal", new THREE.BufferAttribute(normals, 3));
+    merged.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    setStaticBounds(merged);
     merged.name = "carved-stone";
     return merged;
   }

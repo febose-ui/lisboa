@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { Vector3, type BufferGeometry } from "three";
 import { artGeometry, mirrorX } from "./mesh";
 import player from "./player.json";
+import torreao from "./torreao.json";
 
 function agreement(geometry: BufferGeometry) {
   const position = geometry.getAttribute("position");
@@ -30,4 +31,21 @@ it("keeps winding and normals together through export and reflection", () => {
 
 it("rejects a part the file does not contain", () => {
   expect(() => artGeometry(player, "wing")).toThrow("Missing art part wing");
+});
+
+it("decodes independent, editable vertex and index buffers even for repeated pavilions", () => {
+  const west = artGeometry(torreao, "stone");
+  const east = artGeometry(torreao, "stone");
+  for (const name of ["position", "normal", "color", "uv"]) {
+    const left = west.getAttribute(name);
+    const right = east.getAttribute(name);
+    expect(left.array).toBeInstanceOf(Float32Array);
+    expect(left.getX(0)).toBe(right.getX(0));
+    left.setX(0, left.getX(0) + 1);
+    expect(left.getX(0)).not.toBe(right.getX(0));
+  }
+  west.index!.setX(0, west.index!.getX(0) + 1);
+  expect(west.index!.getX(0)).not.toBe(east.index!.getX(0));
+  west.dispose();
+  east.dispose();
 });

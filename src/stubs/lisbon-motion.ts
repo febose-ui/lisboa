@@ -87,7 +87,7 @@ export function createStreetPhysics(
   }
 
   function addMesh(geometry: BufferGeometry, indexCount?: number, transform?: Matrix4) {
-    const vertices = Float32Array.from(geometry.getAttribute("position").array);
+    const vertices = new Float32Array(geometry.getAttribute("position").array);
     if (transform) {
       const point = new Vector3();
       for (let i = 0; i < vertices.length; i += 3) {
@@ -96,8 +96,9 @@ export function createStreetPhysics(
     }
     const index = geometry.getIndex();
     const triangles = index
-      ? Uint32Array.from(index.array.subarray(0, indexCount ?? index.count))
-      : Uint32Array.from({ length: vertices.length / 3 }, (_, i) => i);
+      ? new Uint32Array(index.array.subarray(0, indexCount ?? index.count))
+      : new Uint32Array(vertices.length / 3);
+    if (!index) for (let i = 0; i < triangles.length; i++) triangles[i] = i;
     return world.createCollider(
       rapier.ColliderDesc.trimesh(vertices, triangles, rapier.TriMeshFlags.FIX_INTERNAL_EDGES),
     );

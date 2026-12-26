@@ -1,14 +1,14 @@
 import {
   Color,
-  Float32BufferAttribute,
+  BufferAttribute,
+  BufferGeometry,
   Mesh,
-  type BufferAttribute,
-  type BufferGeometry,
   type InterleavedBufferAttribute,
   type MeshStandardMaterial,
   type Object3D,
 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { setStaticBounds } from "./static-bounds";
 
 export interface Surface {
   readonly geometry: BufferGeometry;
@@ -23,6 +23,24 @@ export interface SurfaceSlot<Slot extends string> {
 }
 
 type Attribute = BufferAttribute | InterleavedBufferAttribute;
+
+function mergeParts(parts: BufferGeometry[]) {
+  const vertices = parts.reduce((count, part) => count + part.getAttribute("position").count, 0);
+  const corners = parts.reduce((count, part) => count + (part.index?.count ?? 0), 0);
+  if (!corners) return mergeGeometries(parts, false);
+  const indices = vertices > 65535 ? new Uint32Array(corners) : new Uint16Array(corners);
+  let offset = 0;
+  let cursor = 0;
+  for (const part of parts) {
+    const index = part.index;
+    if (!index) return null;
+    for (let i = 0; i < index.count; i++) indices[cursor++] = offset + index.getX(i);
+    offset += part.getAttribute("position").count;
+    part.setIndex(null);
+  }
+  const merged = parts.length === 1 ? parts[0] : mergeGeometries(parts, false);
+  return merged?.setIndex(new BufferAttribute(indices, 1));
+}
 
 /**
  * Collapses a Blender model into one geometry per shading slot.
@@ -42,8 +60,15 @@ export function bakeSurfaces<Slot extends string>(
     if (!(object instanceof Mesh)) return;
     const material = object.material as MeshStandardMaterial;
     const { slot, repaint = false } = slotOf(material.name);
-    const source = (object.geometry as BufferGeometry).clone().applyMatrix4(object.matrixWorld);
-    const occlusion = source.getAttribute("color") as Attribute | undefined;
+    const original = object.geometry as BufferGeometry;
+    const source = new BufferGeometry();
+    for (const name of ["position", "normal", ...extras]) {
+      const attribute = original.getAttribute(name);
+      if (attribute) source.setAttribute(name, attribute.clone());
+    }
+    source.applyMatrix4(object.matrixWorld);
+    source.setIndex(original.index);
+    const occlusion = original.getAttribute("color") as Attribute | undefined;
     const count = source.getAttribute("position").count;
     const colors = new Float32Array(count * 3);
     const { r, g, b } = repaint ? { r: 1, g: 1, b: 1 } : material.color;
@@ -52,22 +77,16 @@ export function bakeSurfaces<Slot extends string>(
       colors[index * 3 + 1] = g * (occlusion?.getY(index) ?? 1);
       colors[index * 3 + 2] = b * (occlusion?.getZ(index) ?? 1);
     }
-    source.setAttribute("color", new Float32BufferAttribute(colors, 3));
-    const keep = new Set(["position", "normal", "color", ...extras]);
-    for (const name of Object.keys(source.attributes)) {
-      if (!keep.has(name)) source.deleteAttribute(name);
-    }
+    source.setAttribute("color", new BufferAttribute(colors, 3));
     const group = groups.get(slot);
     if (group) group.parts.push(source);
     else groups.set(slot, { parts: [source], color: material.color.clone() });
   });
   const surfaces = new Map<Slot, Surface>();
   for (const [slot, { parts, color }] of groups) {
-    const geometry = mergeGeometries(parts, false);
-    for (const part of parts) part.dispose();
+    const geometry = mergeParts(parts);
     if (!geometry) throw new Error(`Model surfaces for "${slot}" could not be merged`);
-    geometry.computeBoundingBox();
-    geometry.computeBoundingSphere();
+    setStaticBounds(geometry);
     surfaces.set(slot, { geometry, color });
   }
   return surfaces;

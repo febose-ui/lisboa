@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { setStaticBounds } from "../../../assets/static-bounds";
 import type { Vec2 } from "../../../contracts";
 import { applySkyView } from "../../../rendering/sky-view";
 
@@ -278,8 +279,7 @@ export class MeshKit {
     geometry.setAttribute("position", this.positions.attribute(detail?.positions));
     geometry.setAttribute("normal", this.normals.attribute(detail?.normals));
     geometry.setAttribute("color", this.colors.attribute(detail?.colors));
-    geometry.computeBoundingSphere();
-    geometry.computeBoundingBox();
+    setStaticBounds(geometry);
     return geometry;
   }
 }
