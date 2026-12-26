@@ -20,7 +20,8 @@ export function createRecovery(runtime: GameRuntime) {
     walker,
   } = runtime;
   let safeVehicle: { id: string; position: Vec3; heading: number; onDeck: boolean } | undefined;
-  let safePlayer = player.state.position;
+  const marks: { position: Vec3; heading: number }[] = [];
+  const distance = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.z - b.z);
 
   function recoverThroughSpawn(reset: (position: Vec3, heading: number) => void, vehicle: boolean) {
     if (play.travelling) return;
@@ -81,9 +82,10 @@ export function createRecovery(runtime: GameRuntime) {
     if (safe) reset(safe.position, safe.heading);
     else recoverThroughSpawn(reset, true);
   }
-  function recoverPlayer(message: string) {
+  function recoverPlayer(message: string, water: boolean) {
     const p = player.state.position;
     const reset = (position: Vec3, yaw: number) => {
+      marks.length = 0;
       player.teleport(position, yaw);
       if (chase) {
         chase.yaw = yaw;
@@ -92,16 +94,26 @@ export function createRecovery(runtime: GameRuntime) {
       recoveries++;
       flash(message);
     };
-    const deck = contacts?.deckSupport(safePlayer.x, safePlayer.z, safePlayer.y);
-    if (deck && Math.hypot(safePlayer.x - p.x, safePlayer.z - p.z) < 18) {
-      reset({ ...safePlayer, y: deck.height }, player.state.heading);
-      return;
+    for (const { position, heading } of water ? marks : marks.slice(-1)) {
+      if (distance(position, p) >= 18 || terrain.getHeightAt(position.x, position.z) === undefined)
+        continue;
+      const deck = contacts?.deckSupport(position.x, position.z, position.y);
+      if (deck && Math.abs(deck.height - position.y) < 0.5) {
+        const support = { ...position, y: deck.height };
+        if (!submerged(support, 0)) return reset(support, heading);
+      }
+      if (water) {
+        const landing = groundLanding(runtime, position, heading, false);
+        if (landing && !landing.snapped && !submerged(landing.position, 0))
+          return reset(landing.position, landing.heading);
+      }
     }
     const spot =
       nearestRoad(streamer.loaded.values(), p, { groundOnly: true, maxDistance: 300 }) ??
-      safePlayer;
+      marks.at(-1)?.position ??
+      spawn;
     const safe = groundLanding(runtime, spot, player.state.heading, false);
-    if (!safe) recoverThroughSpawn(reset, false);
+    if (!safe || submerged(safe.position, 0)) recoverThroughSpawn(reset, false);
     else reset(safe.position, safe.heading);
   }
   let recoveries = 0;
@@ -119,6 +131,7 @@ export function createRecovery(runtime: GameRuntime) {
   /** Catches the car or the player under the terrain or inside a building footprint. */
   function watchdog(seconds: number, driving: boolean) {
     watchdogTimer += seconds;
+    if (driving || play.travelling || play.ridingBica || play.ride) marks.length = 0;
     if (watchdogTimer < 0.5 || play.travelling || play.ridingBica || play.ride || !streamed) return;
     watchdogTimer = 0;
     const pose = play.motor?.pose;
@@ -182,9 +195,16 @@ export function createRecovery(runtime: GameRuntime) {
       const ground = terrain.getHeightAt(p.x, p.z);
       const inWall =
         ground !== undefined && p.y < ground + 4 && insideBuilding(streamer.loaded.values(), p);
-      if (inWall || submerged(p, 0.25) || p.y < (ground ?? -10) - 5)
-        recoverPlayer(tr("Back on the street", "De volta à rua"));
-      else if (walker.motion.grounded && ground !== undefined) safePlayer = p;
+      const water = submerged(p, 0.25);
+      if (inWall || water || p.y < (ground ?? -10) - 5)
+        recoverPlayer(tr("Back on the street", "De volta à rua"), water);
+      else if (walker.motion.grounded && ground !== undefined && !submerged(p, 0)) {
+        const last = marks.at(-1);
+        if (last && distance(last.position, p) < 1.5) return;
+        if (last && distance(last.position, p) >= 18) marks.length = 0;
+        marks.push({ position: { ...p }, heading: player.state.heading });
+        if (marks.length > 3) marks.shift();
+      }
     }
   }
   /** Rights the car in place, as when it has rolled onto its roof or side. */
