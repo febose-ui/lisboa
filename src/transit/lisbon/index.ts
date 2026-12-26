@@ -1,4 +1,5 @@
 import { reducedFlashing } from "../../game/photosensitivity";
+import { advanceService } from "../service-clock";
 import { buildContactArc, contactArc } from "./tram-model";
 import { reflectInRiver } from "../../rendering/river-reflection";
 import { markMoving } from "../../rendering/motion-vectors";
@@ -548,8 +549,10 @@ export function createLisbonTransit(
       materials.wake.opacity = 0.93 - 0.58 * lamps;
       materials.lights.emissiveIntensity = 0.15 + lamps * 2.2;
       for (const line of linesList) {
-        if (line.kind === "ferry") line.service.step(seconds);
-        else line.service.step(seconds, obstacles, traffic);
+        advanceService(seconds, (step) => {
+          if (line.kind === "ferry") line.service.step(step);
+          else line.service.step(step, obstacles, traffic);
+        });
         for (const vehicle of line.vehicles) {
           placeVehicle(line, vehicle, focus);
           if (vehicle.arc) {

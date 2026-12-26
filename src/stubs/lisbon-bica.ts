@@ -1,4 +1,5 @@
 import { bicaRails } from "../transit/lisbon/bica-rails";
+import { advanceService } from "../transit/service-clock";
 import { Mesh, MeshStandardMaterial, type Scene } from "three";
 import type { GeoLine, TerrainSampler, Vec3 } from "../contracts";
 import { createTransitFollower, routeFromGeoLine } from "../transit";
@@ -88,7 +89,7 @@ export function createBica(
     },
     step(deltaSeconds: number, focus: Vec3) {
       rails.update(focus);
-      if (!holdAtStart && deltaSeconds > 0) follower.step(deltaSeconds);
+      if (!holdAtStart) advanceService(deltaSeconds, follower.step);
       const { position, heading } = follower.state;
       const height = terrain.getHeightAt(position.x, position.z);
       cabin.visible =

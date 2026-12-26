@@ -731,11 +731,13 @@ async function boot() {
     if (headlampBeam) headlampBeam.intensity = 9 * beam;
     const roadTraffic = traffic?.draw(lamps, frameSeconds, focus, play.motor);
     weatherCycle.wipers(driving && !indoors);
+    const serviceSeconds = play.qaFrozen ? 0 : frameSeconds;
+    const passengerSeconds = play.qaFrozen ? 0 : frameMs / 1000;
     if (transit) {
       const blockers = [play.vehicle.state.position];
       if (walking) blockers.push(player.state.position);
       transit.update(
-        play.qaFrozen ? 0 : frameSeconds,
+        play.ride && !play.ride.cab?.driving ? passengerSeconds : serviceSeconds,
         p,
         blockers,
         lamps,
@@ -854,7 +856,7 @@ async function boot() {
         notice: now < noticeUntil ? notice : undefined,
       });
     }
-    bica?.step(play.qaFrozen ? 0 : frameSeconds, p);
+    bica?.step(play.ridingBica ? passengerSeconds : serviceSeconds, p);
     const bicaState = bica?.state;
     crowd?.update(
       play.qaFrozen ? 0 : frameSeconds,
