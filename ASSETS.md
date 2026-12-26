@@ -1,5 +1,16 @@
 # LISBOA assets and source data
 
+## Ball practice and sound · 26 December 2026
+
+`tools/blender/glb/bola.py` generates the original panelled ball and wrist reel in
+`src/assets/models/bola.glb` in Blender. The model uses vertex colours and baked
+occlusion. The tether follows a simulated arc. The fallback uses a locally drawn
+panel texture. No third-party models, textures or recordings are involved.
+
+Rádio Fanal 95.7 and Rádio Tasca 102.8 extend the five original stations with
+procedurally composed programmes. Short action cues, surface footsteps and ride
+motors are original Web Audio synthesis, not recordings of Lisbon.
+
 ## Lisbon landmarks and interiors · 26 December 2026
 
 Original geometry authored in the project's scripted Blender pipeline, not surveys,

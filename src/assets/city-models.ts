@@ -1,6 +1,7 @@
 import type { Object3D } from "three";
 import archUrl from "./models/arch.glb?url";
 import bicaUrl from "./models/bica.glb?url";
+import bolaUrl from "./models/bola.glb?url";
 import bridgeUrl from "./models/bridge.glb?url";
 import castleUrl from "./models/castle.glb?url";
 import columnsUrl from "./models/columns.glb?url";
@@ -19,6 +20,7 @@ import tramUrl from "./models/tram.glb?url";
 const URLS = {
   arch: archUrl,
   bica: bicaUrl,
+  bola: bolaUrl,
   bridge: bridgeUrl,
   castle: castleUrl,
   columns: columnsUrl,

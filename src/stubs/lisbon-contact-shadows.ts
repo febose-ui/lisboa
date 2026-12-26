@@ -6,7 +6,7 @@ import type { VehiclePose } from "../vehicles";
 const UP = new THREE.Vector3(0, 1, 0);
 
 /** Small, surface-aligned ambient shadows that stay with the active character and car. */
-function shadowMaterial() {
+export function contactFalloff() {
   const size = 32;
   const rgba = new Uint8Array(size * size * 4);
   for (let row = 0; row < size; row++) {
@@ -19,12 +19,16 @@ function shadowMaterial() {
       rgba.fill(value, (row * size + col) * 4, (row * size + col + 1) * 4);
     }
   }
-  const texture = makeDataTexture(
+  return makeDataTexture(
     { name: `contact-shadow`, role: "data", sampling: "linear" },
     rgba,
     size,
     size,
   );
+}
+
+function shadowMaterial() {
+  const texture = contactFalloff();
   const geometry = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   const material = new THREE.MeshBasicMaterial({
     color: "#171b1d",

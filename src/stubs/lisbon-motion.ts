@@ -184,6 +184,26 @@ export function createStreetPhysics(
       }
       return false;
     },
+    ballSweep(radius: number) {
+      const shape = new rapier.Ball(radius);
+      const blocksBall = (collider: import("@dimforge/rapier3d").Collider) =>
+        isWall(collider) || decks.has(collider.handle) || !!collider.parent()?.isDynamic();
+      return (from: Vec3, delta: Vec3) =>
+        world.castShape(
+          from,
+          identity,
+          delta,
+          shape,
+          0.005,
+          1,
+          false,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          blocksBall,
+        );
+    },
     obstacleProbe(origin: Vec3, direction: Vec3, distance: number) {
       const ray = new rapier.Ray(origin, direction);
       return world.castRay(ray, distance, true, undefined, undefined, undefined, undefined, isWall)
