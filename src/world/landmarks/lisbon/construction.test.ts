@@ -43,6 +43,34 @@ const craneParts = () =>
   );
 
 describe("building sites", () => {
+  it("drops subpixel fittings in the same draw without changing the fence colliders", () => {
+    const site = buildConstructionSite(
+      [square(0, 0, 20, { "building:levels": "6" })],
+      flat(3),
+      createKitMaterials(),
+      sculptSource(craneParts()),
+    )!;
+    const geometry = (site.group.getObjectByName("construction:way/777:site") as THREE.Mesh)
+      .geometry;
+    const count = geometry.getAttribute("position").count;
+    const fence = site.walls.getAttribute("position").count;
+    const edge = geometry.boundingBox!.max.x;
+    const at = (distance: number, scale = 1) => {
+      site.update(0.1, { x: edge + distance, z: 0 }, scale);
+      return geometry.drawRange.count;
+    };
+    const distant = at(130);
+    expect(distant).toBeGreaterThan(0);
+    expect(distant).toBeLessThan(count / 2);
+    expect(at(115)).toBe(distant);
+    expect(at(105)).toBe(count);
+    expect(at(115)).toBe(count);
+    expect(at(100, 0.68)).toBe(distant);
+    expect(at(50, 0.68)).toBe(count);
+    expect(site.walls.getAttribute("position").count).toBe(fence);
+    expect(site.walls.drawRange.count).toBe(Infinity);
+    site.dispose();
+  });
   it("encloses a small curved site even when every mapped edge is shorter than a metre", () => {
     const outer = Array.from({ length: 20 }, (_, i) => ({
       x: 382.8 + 2 * Math.sin((Math.PI * i) / 10),

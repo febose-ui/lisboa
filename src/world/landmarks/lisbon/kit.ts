@@ -2,6 +2,29 @@ import * as THREE from "three";
 import type { Vec2 } from "../../../contracts";
 import { applySkyView } from "../../../rendering/sky-view";
 
+class Triplets {
+  private values = new Float32Array(0);
+  length = 0;
+
+  push(x: number, y: number, z: number) {
+    if (this.length === this.values.length) {
+      const expanded = new Float32Array(this.length * 2 || 288);
+      expanded.set(this.values);
+      this.values = expanded;
+    }
+    this.values[this.length++] = x;
+    this.values[this.length++] = y;
+    this.values[this.length++] = z;
+  }
+
+  attribute(detail?: Triplets) {
+    const values = new Float32Array(this.length + (detail?.length ?? 0));
+    values.set(this.values.subarray(0, this.length));
+    if (detail) values.set(detail.values.subarray(0, detail.length), this.length);
+    return new THREE.BufferAttribute(values, 3);
+  }
+}
+
 /**
  * A tiny vertex-coloured mesh writer for the Lisbon landmark models.
  *
@@ -11,10 +34,11 @@ import { applySkyView } from "../../../rendering/sky-view";
  * costs one or two draw calls. No textures, no external assets.
  */
 export class MeshKit {
-  private readonly positions: number[] = [];
-  private readonly normals: number[] = [];
-  private readonly colors: number[] = [];
+  private readonly positions = new Triplets();
+  private readonly normals = new Triplets();
+  private readonly colors = new Triplets();
   private readonly color = new THREE.Color();
+  private lastColor?: string | number;
   private readonly a = new THREE.Vector3();
   private readonly b = new THREE.Vector3();
   private readonly c = new THREE.Vector3();
@@ -42,9 +66,14 @@ export class MeshKit {
     this.b.set(bx, by, bz);
     this.c.set(cx, cy, cz);
     this.n.subVectors(this.b, this.a).cross(this.d.subVectors(this.c, this.a)).normalize();
-    this.color.set(color);
-    for (const v of [this.a, this.b, this.c]) {
-      this.positions.push(v.x, v.y, v.z);
+    if (color !== this.lastColor) {
+      this.color.set(color);
+      this.lastColor = typeof color === "object" ? undefined : color;
+    }
+    this.positions.push(ax, ay, az);
+    this.positions.push(bx, by, bz);
+    this.positions.push(cx, cy, cz);
+    for (let i = 0; i < 3; i++) {
       this.normals.push(this.n.x, this.n.y, this.n.z);
       this.colors.push(this.color.r, this.color.g, this.color.b);
     }
@@ -244,11 +273,11 @@ export class MeshKit {
     }
   }
 
-  build(): THREE.BufferGeometry {
+  build(detail?: MeshKit): THREE.BufferGeometry {
     const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute("position", new THREE.Float32BufferAttribute(this.positions, 3));
-    geometry.setAttribute("normal", new THREE.Float32BufferAttribute(this.normals, 3));
-    geometry.setAttribute("color", new THREE.Float32BufferAttribute(this.colors, 3));
+    geometry.setAttribute("position", this.positions.attribute(detail?.positions));
+    geometry.setAttribute("normal", this.normals.attribute(detail?.normals));
+    geometry.setAttribute("color", this.colors.attribute(detail?.colors));
     geometry.computeBoundingSphere();
     geometry.computeBoundingBox();
     return geometry;
@@ -294,6 +323,7 @@ export function centroid(ring: readonly Vec2[]): Vec2 {
 export function floodlitMaterial(
   parameters: THREE.MeshStandardMaterialParameters,
   light: THREE.ColorRepresentation = "#ffd2a0",
+  finish: "stone" | "paint" = "stone",
 ) {
   const material = new THREE.MeshStandardMaterial({
     vertexColors: true,
@@ -301,7 +331,7 @@ export function floodlitMaterial(
     emissive: light,
     emissiveIntensity: 0,
   });
-  return floodShaded(material, true);
+  return floodShaded(material, true, finish);
 }
 
 /**
@@ -311,13 +341,19 @@ export function floodlitMaterial(
  * rest, so the masses keep their form at night. With `byVertex` the emissive is
  * also tinted by the vertex colour.
  */
-export function floodShaded(material: THREE.MeshStandardMaterial, byVertex: boolean) {
+export function floodShaded(
+  material: THREE.MeshStandardMaterial,
+  byVertex: boolean,
+  finish: "stone" | "paint" = "stone",
+) {
+  const tint =
+    finish === "paint" ? "mix(vColor.rgb, sqrt(max(vColor.rgb, vec3(0.0))), 0.65)" : "vColor.rgb";
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vFloodNormal;")
       .replace(
-        "#include <beginnormal_vertex>",
-        "#include <beginnormal_vertex>\nvFloodNormal = normalize(mat3(modelMatrix) * objectNormal);",
+        "#include <defaultnormal_vertex>",
+        "#include <defaultnormal_vertex>\nvFloodNormal = transformNormalByInverseViewMatrix(transformedNormal, viewMatrix);",
       );
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vFloodNormal;")
@@ -326,10 +362,10 @@ export function floodShaded(material: THREE.MeshStandardMaterial, byVertex: bool
         `vec3 floodN = normalize(vFloodNormal);
         float floodSide = 1.0 - abs(floodN.y) * 0.7;
         float floodBearing = 0.72 + 0.28 * dot(normalize(floodN.xz + vec2(1e-4)), vec2(-0.6, 0.8));
-        vec3 totalEmissiveRadiance = emissive * floodSide * floodBearing${byVertex ? " * vColor.rgb" : ""};`,
+        vec3 totalEmissiveRadiance = emissive * floodSide * floodBearing${byVertex ? " * " + tint : ""};`,
       );
   };
-  material.customProgramCacheKey = () => `lisboa-flood-v2-${byVertex ? 1 : 0}`;
+  material.customProgramCacheKey = () => `lisboa-flood-v3-${byVertex ? finish : "plain"}`;
   return material;
 }
 
@@ -381,7 +417,7 @@ export function createKitMaterials() {
     ),
     floodlit: floodlitMaterial({ roughness: 0.88, side: THREE.DoubleSide }),
     // The 25 de Abril's towers: the same shader with a paler, weaker light.
-    paintwork: floodlitMaterial({ roughness: 0.72, side: THREE.DoubleSide }, "#ffe0c4"),
+    paintwork: floodlitMaterial({ roughness: 0.72, side: THREE.DoubleSide }, "#ffe0c4", "paint"),
     // Lit shop windows: warm, but well under the lanterns so they do not bloom.
     shop,
     glow: new THREE.MeshStandardMaterial({

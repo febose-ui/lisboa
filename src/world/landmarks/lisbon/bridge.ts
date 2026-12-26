@@ -220,7 +220,12 @@ export function bridgeAlignment(southEndY = 71.88, almada = true): BridgeAlignme
   const frame = (s: number) => {
     const clamped = Math.min(length, Math.max(0, s));
     let i = 1;
-    while (i < stations.length - 1 && stations[i]! < clamped) i++;
+    let end = stations.length - 1;
+    while (i < end) {
+      const middle = (i + end) >>> 1;
+      if (stations[middle]! < clamped) i = middle + 1;
+      else end = middle;
+    }
     const a = points[i - 1]!;
     const b = points[i]!;
     const segment = stations[i]! - stations[i - 1]! || 1;

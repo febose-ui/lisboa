@@ -33,6 +33,7 @@ const MIN_FRAME_AREA = 24;
 export interface BuiltSite {
   readonly group: THREE.Group;
   readonly walls: THREE.BufferGeometry;
+  update(seconds: number, focus: Vec2, scale: number): void;
   dispose(): void;
 }
 
@@ -176,6 +177,7 @@ function planCrane(
 }
 
 function addHoarding(
+  structure: MeshKit,
   kit: MeshKit,
   walls: MeshKit,
   ring: readonly Vec2[],
@@ -206,7 +208,7 @@ function addHoarding(
       const gate = k === gateBay;
       const colour = gate ? "#5d696d" : HOARDING[(seed + i * 3 + k * 2) % HOARDING.length]!;
       const band = gate ? "#8e989a" : "#e4e0d4";
-      for (const target of [kit, walls])
+      for (const target of [structure, walls])
         target.box(px, baseY + 0.6, pz, 0.075, 1.85, bayLength / 2 + 0.02, yaw, colour);
       kit.box(
         px + n.x * 0.085,
@@ -244,6 +246,7 @@ function addHoarding(
 }
 
 function addFrame(
+  structure: MeshKit,
   kit: MeshKit,
   ring: readonly Vec2[],
   holes: readonly (readonly Vec2[])[],
@@ -260,13 +263,13 @@ function addFrame(
   for (let level = 1; level <= storeys; level++) {
     const y = baseY + level * storeyHeight;
     const colour = CONCRETE[(level + seed) % CONCRETE.length]!;
-    kit.prism(ring, y, y + 0.24, colour, colour, holes);
+    structure.prism(ring, y, y + 0.24, colour, colour, holes);
   }
   const columnColour = CONCRETE[(seed + 1) % CONCRETE.length]!;
   const column = (x: number, z: number, yaw: number, extra = 0.98) => {
     const top = baseY + storeys * storeyHeight + extra;
     const bottom = baseY - 0.6;
-    kit.box(x, (top + bottom) / 2, z, 0.21, (top - bottom) / 2, 0.21, yaw, columnColour);
+    structure.box(x, (top + bottom) / 2, z, 0.21, (top - bottom) / 2, 0.21, yaw, columnColour);
     kit.box(x, top + 0.44, z, 0.035, 0.46, 0.035, 0, REBAR);
     kit.box(x, top + 0.44, z, 0.046, 0.46, 0.046, Math.PI / 2, REBAR);
   };
@@ -341,7 +344,7 @@ function addFrame(
       const x = a.x + (b.x - a.x) * t - n.x * 0.17;
       const z = a.z + (b.z - a.z) * t - n.z * 0.17;
       const wallHeight = 1.4 + rand() * 1.05;
-      kit.box(
+      structure.box(
         x,
         floor + wallHeight / 2,
         z,
@@ -376,7 +379,16 @@ function addFrame(
     const x = a.x + (b.x - a.x) * t - n.x * 0.18;
     const z = a.z + (b.z - a.z) * t - n.z * 0.18;
     const height = 0.75 + rand() * 0.55;
-    kit.box(x, topSlab + 0.24 + height / 2, z, 0.11, height / 2, (length * share) / 2, yaw, BLOCK);
+    structure.box(
+      x,
+      topSlab + 0.24 + height / 2,
+      z,
+      0.11,
+      height / 2,
+      (length * share) / 2,
+      yaw,
+      BLOCK,
+    );
     kit.box(x, topSlab + 0.24 + height + 0.22, z, 0.032, 0.22, 0.032, yaw, REBAR);
   }
   let edgeIndex = 0;
@@ -476,7 +488,7 @@ function addFrame(
     const tB = t0 + ((t1 - t0) * (k + 1)) / bays;
     const low = baseY + (storeys > 2 ? (storeys - 2) * storeyHeight + 0.3 : 0);
     const mid = pointAt((tA + tB) / 2, outer + 0.03);
-    kit.box(
+    structure.box(
       mid.x,
       (low + scaffoldTop) / 2,
       mid.z,
@@ -579,7 +591,8 @@ export function buildConstructionSite(
     Math.abs(signedArea(main.ring)) >= MIN_FRAME_AREA
       ? planCrane(main.ring, main.plan, seed, random(seed ^ 0x9e3779b9))
       : undefined;
-  const kit = new MeshKit();
+  const structure = new MeshKit();
+  const detail = new MeshKit();
   const walls = new MeshKit();
   for (const { area, ring, plan } of pieces) {
     let longest = 0;
@@ -593,15 +606,29 @@ export function buildConstructionSite(
         gateEdge = i;
       }
     }
-    addHoarding(kit, walls, ring, baseY, seed, gateEdge);
+    addHoarding(structure, detail, walls, ring, baseY, seed, gateEdge);
     if (Math.abs(signedArea(ring)) < MIN_FRAME_AREA) continue;
-    addFrame(kit, ring, area.footprint.holes, baseY, plan, crane, random(seed + 17), seed);
+    addFrame(
+      structure,
+      detail,
+      ring,
+      area.footprint.holes,
+      baseY,
+      plan,
+      crane,
+      random(seed + 17),
+      seed,
+    );
   }
   const sculptedCrane = !!(crane && sculpts?.has("guindaste"));
-  if (crane && !sculptedCrane) addFallbackCrane(kit, crane, baseY);
+  if (crane && !sculptedCrane) addFallbackCrane(structure, crane, baseY);
   const group = new THREE.Group();
   group.name = `construction:${main.area.id}`;
-  const geometry = kit.build();
+  const geometry = structure.build(detail);
+  const distant = structure.vertexCount;
+  const complete = geometry.getAttribute("position").count;
+  const bounds = geometry.boundingBox!;
+  let near = true;
   group.add(kitMesh(geometry, materials.matte, `construction:${main.area.id}:site`));
   if (crane && sculptedCrane && sculpts) {
     const model = sculpts.model("guindaste", materials.paintwork, 220);
@@ -614,6 +641,15 @@ export function buildConstructionSite(
   return {
     group,
     walls: wallGeometry,
+    update(_seconds, focus, scale) {
+      const dx = Math.max(0, bounds.min.x - focus.x, focus.x - bounds.max.x);
+      const dz = Math.max(0, bounds.min.z - focus.z, focus.z - bounds.max.z);
+      const threshold = (near ? 120 : 108) * scale;
+      const next = dx * dx + dz * dz < threshold * threshold;
+      if (near === next) return;
+      near = next;
+      geometry.setDrawRange(0, near ? complete : distant);
+    },
     dispose() {
       geometry.dispose();
       wallGeometry.dispose();

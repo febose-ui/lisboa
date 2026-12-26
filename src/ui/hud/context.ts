@@ -16,10 +16,8 @@ export function createHudContext(
   return {
     district(dt: number) {
       if (!real || !streamed || !label || !location) return;
-      if (!play.qaFrozen) {
-        next -= dt;
-        linger -= dt;
-      }
+      next -= dt;
+      if (!play.qaFrozen) linger -= dt;
       if (next <= 0) {
         next = 0.5;
         const actor = position();
@@ -28,7 +26,7 @@ export function createHudContext(
         const text =
           where === "Almada"
             ? "Almada"
-            : `${where}, ${where === "Cristo Rei" ? "Almada" : "Lisboa"}`;
+            : `${where}, ${district.id === "almada" || where === "Cristo Rei" ? "Almada" : "Lisboa"}`;
         if (label.textContent !== text || game.dataset.district !== district.id) {
           label.textContent = text;
           game.dataset.district = district.id;

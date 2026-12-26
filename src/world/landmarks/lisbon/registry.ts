@@ -154,7 +154,7 @@ interface Built {
   readonly walls?: THREE.BufferGeometry;
   readonly deck?: THREE.BufferGeometry;
   readonly ground?: THREE.BufferGeometry;
-  update?(seconds: number): void;
+  update?(seconds: number, focus: Vec2, scale: number): void;
   /** Miradouros: where the panorama camera stands and which way it looks. */
   readonly eye?: { x: number; y: number; z: number };
   readonly heading?: number;
@@ -553,7 +553,7 @@ export function createLisbonLandmarkSet(
           void loadSculpts(definition.model);
         }
       }
-      for (const built of live.values()) built.update?.(seconds);
+      for (const built of live.values()) built.update?.(seconds, focus, detail);
       timer += seconds;
       if (timer < 0.5) return;
       refresh(focus);
@@ -587,7 +587,7 @@ export function createLisbonLandmarkSet(
       // Sky-bounce fill by day; warm floodlights on the iron after dark.
       materials.iron.emissive.copy(IRON_DAY_FILL).lerp(IRON_FLOODLIT, Math.min(1, glow));
       materials.floodlit.emissiveIntensity = glow * 0.3;
-      materials.paintwork.emissiveIntensity = glow * 0.18;
+      materials.paintwork.emissiveIntensity = glow * 0.28;
       materials.shop.emissiveIntensity = glow * 0.32;
       materials.recessShop.emissiveIntensity = glow * 0.32;
     },
