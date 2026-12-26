@@ -350,6 +350,45 @@ describe("police pursuit control", () => {
 });
 
 describe("traffic density and lifecycle", () => {
+  it("lets civilian drivers flee a nearby shot or a direct hit but leaves patrols on duty", () => {
+    const { system, clock } = fixtureSystem("straight", { config: { maxVehicles: 0 } });
+    const car = system.spawn({ edgeId: "straight:road", type: "taxi", distanceM: 90 })!;
+    const patrol = system.spawn({ edgeId: "straight:road", type: "police", distanceM: 20 })!;
+    const focus = { x: 0, z: -90 };
+    const driver = () => system.state.vehicles.find(({ id }) => car === id)!;
+    step(system, clock, 0.1, focus);
+    const cruise = driver().targetSpeedMps;
+    expect(system.startle({ x: 0, z: 0 }, 34)).toBe(0);
+    expect(system.startle(focus, 100)).toBe(1);
+    expect(system.alarm(patrol)).toBe(false);
+    step(system, clock, 0.1, focus);
+    expect(driver().reaction).toBe("flee");
+    expect(driver().targetSpeedMps).toBeGreaterThan(cruise);
+    step(system, clock, 9, focus);
+    expect(driver().reaction).toBe("normal");
+    expect(system.alarm(car)).toBe(true);
+    step(system, clock, 0.1, focus);
+    expect(driver().reaction).toBe("flee");
+  });
+
+  it("keeps a disabled car stopped past the stuck timeout until the player moves away", () => {
+    const { system, clock, vehicles } = fixtureSystem("straight", { config: { maxVehicles: 0 } });
+    const id = system.spawn({ edgeId: "straight:road", type: "taxi", distanceM: 70 })!;
+    const taxi = vehicles.get(id)!;
+    const focus = taxi.state.position;
+    step(system, clock, 1, focus);
+    Object.assign(taxi.state, { integrity: 0 });
+    step(system, clock, 30, focus);
+    expect(system.state.vehicles[0]).toMatchObject({
+      id,
+      waitReason: "disabled",
+      targetSpeedMps: 0,
+      speedMps: 0,
+    });
+    step(system, clock, 0.1, { x: focus.x + 85, z: focus.z });
+    expect(vehicles.get(id)).toBeUndefined();
+  });
+
   it("scales the population with the shared clock and stays within bounds", () => {
     const { system, clock } = fixtureSystem("grid", {
       seed: 11,

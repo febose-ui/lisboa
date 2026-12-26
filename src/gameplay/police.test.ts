@@ -34,6 +34,36 @@ function patrol(id: string, z: number): TrafficVehicleSnapshot {
 }
 
 describe("police response", () => {
+  it("adds witnessed vehicle damage to gunfire heat and replaces disabled pursuit cars", () => {
+    const heat = createWantedSystem({ cooloffSeconds: 14, decayPerSecond: 0.02 });
+    const snapshots = [patrol("near", 5), patrol("far", 22)];
+    const response = createPoliceResponse({
+      wanted: {
+        get wanted() {
+          return heat.state;
+        },
+        reportCrime: heat.report,
+      },
+      traffic: {
+        snapshots,
+        dispatchPolice: () => undefined,
+        setPoliceOrder: () => undefined,
+        releasePolice: () => undefined,
+      },
+      probe: () => undefined,
+      civilians: () => [],
+    });
+    expect(response.report("vandalism", subject.position)).toBe(true);
+    response.update(0.25, subject, () => undefined);
+    expect(response.state.units[0]?.id).toBe("near");
+    snapshots[0] = { ...snapshots[0]!, waitReason: "disabled" };
+    expect(response.report("gunfire", subject.position)).toBe(true);
+    expect(heat.state.heat).toBeCloseTo(0.22);
+    response.update(0.25, subject, () => undefined);
+    expect(response.state.units.map(({ id }) => id)).toEqual(["far"]);
+    expect(nearestPatrol(snapshots, subject.position).distanceM).toBe(22);
+  });
+
   it("uses distance, level and walls to decide whether a crime has a witness", () => {
     const suspect = { x: 8, y: 0, z: 8 };
     const nearby = { x: 3, y: 1, z: 6 };

@@ -177,6 +177,8 @@ export function createLisbonTraffic(
     dispatchPolice: closedRoad ? () => undefined : traffic.dispatchPolice,
     setPoliceOrder: traffic.setPoliceOrder,
     releasePolice: traffic.releasePolice,
+    startle: traffic.startle,
+    alarm: traffic.alarm,
     step(
       delta: number,
       focus: Vec3,

@@ -5,6 +5,7 @@ import type { WantedState } from "./wanted";
 
 export const CRIMES = {
   speeding: 0.09,
+  vandalism: 0.1,
   gunfire: 0.12,
   assault: 0.18,
   theft: 0.26,
@@ -39,13 +40,19 @@ export const REACH_HEIGHT_M = 3;
 
 /** The patrol car closest to `point` on the same level, and how fast it moves. */
 export function nearestPatrol(
-  vehicles: readonly Pick<TrafficVehicleSnapshot, "type" | "position" | "speedMps">[],
+  vehicles: readonly (Pick<TrafficVehicleSnapshot, "type" | "position" | "speedMps"> &
+    Partial<Pick<TrafficVehicleSnapshot, "waitReason">>)[],
   point: Vec3,
 ) {
   let distanceM = Infinity;
   let speedMps = 0;
-  for (const { type, position, speedMps: speed } of vehicles) {
-    if (type !== "police" || Math.abs(position.y - point.y) > REACH_HEIGHT_M) continue;
+  for (const { type, position, speedMps: speed, waitReason } of vehicles) {
+    if (
+      type !== "police" ||
+      waitReason === "disabled" ||
+      Math.abs(position.y - point.y) > REACH_HEIGHT_M
+    )
+      continue;
     const distance = distanceTo(position, point);
     if (distance >= distanceM) continue;
     distanceM = distance;
@@ -196,7 +203,9 @@ export function createPoliceResponse({ wanted, traffic, probe, civilians, heat }
         waitForDispatch = 0;
       }
 
-      const police = vehicles.filter(({ type }) => type === "police");
+      const police = vehicles.filter(
+        ({ type, waitReason }) => type === "police" && waitReason !== "disabled",
+      );
       const alive = new Set(police.map(({ id }) => id));
       for (const id of assignments.keys()) {
         if (!alive.has(id)) dismiss(id);

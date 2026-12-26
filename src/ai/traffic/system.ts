@@ -88,6 +88,13 @@ import {
   type TrafficWaitReason,
 } from "./types";
 
+/** Drivers hurry this much over their usual pace, for this long, after a shot. */
+const ALARM_PACE = 1.5;
+const ALARM_SECONDS = 9;
+/** A dead car is cleared once the player is this far off, or after this long. */
+const WRECK_CLEAR_M = 70;
+const WRECK_SECONDS = 150;
+
 /** Deterministic PRNG (mulberry32). Exported so tests can reproduce a run exactly. */
 export function createSeededRandom(seed: number): () => number {
   let state = seed >>> 0;
@@ -117,6 +124,10 @@ interface TrafficMember {
   hornCooldown: number;
   readonly impatient: boolean;
   stuckSeconds: number;
+  /** Time left getting away from gunfire. */
+  alarmSeconds: number;
+  /** How long the engine has been dead. */
+  disabledSeconds: number;
   /**
    * Where the car goes after `path`, chosen before it gets there: streets come
    * in pieces a few metres long, so signals, queues and people are often on the
@@ -283,6 +294,8 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
       hornCooldown: 0,
       impatient: idCounter % 4 === 1,
       stuckSeconds: 0,
+      alarmSeconds: 0,
+      disabledSeconds: 0,
       route: [],
       personSeconds: 0,
       manual,
@@ -706,6 +719,19 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     const state = vehicle.state;
     const order = member.policeOrder;
     if (state.driverId !== null) return;
+    if (state.integrity === 0) {
+      member.stuckSeconds = 0;
+      member.disabledSeconds += deltaSeconds;
+      member.targetSpeedMps = 0;
+      member.waitReason = "disabled";
+      member.reaction = "normal";
+      vehicle.setInputs({ throttle: 0, steering: 0, brake: 0.6, handbrake: true, horn: false });
+      vehicle.step(deltaSeconds);
+      return;
+    }
+    member.disabledSeconds = 0;
+    member.alarmSeconds = Math.max(0, member.alarmSeconds - deltaSeconds);
+    const alarmed = member.alarmSeconds > 0 && !order;
 
     planAhead(member);
     const remaining = Math.max(0, member.path.lengthM - member.distanceM);
@@ -728,7 +754,7 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
             : routeAhead(member, ahead),
       },
     );
-    let desired = hazard.closeBehind ? cruise * 1.14 : cruise;
+    let desired = alarmed ? cruise * ALARM_PACE : hazard.closeBehind ? cruise * 1.14 : cruise;
     if (order) desired = order.mode === "search" ? cruise * 0.75 : Math.max(12, cruise * 1.4);
     if (emergencyStreet) desired = Math.min(desired, 5.2 * weatherFactor);
     if (contraflow) desired = Math.min(desired, 5.6 * weatherFactor);
@@ -846,7 +872,7 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
         ? hazard.swerve !== 0
           ? "swerve"
           : "yield"
-        : hazard.closeBehind
+        : hazard.closeBehind || alarmed
           ? "flee"
           : "normal";
     member.targetSpeedMps = desired;
@@ -961,7 +987,10 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
       const surplus = ordered
         .filter(
           (member) =>
-            !member.manual && !removals.has(member.id) && member.vehicle.state.driverId === null,
+            !member.manual &&
+            !removals.has(member.id) &&
+            member.vehicle.state.driverId === null &&
+            member.vehicle.state.integrity > 0,
         )
         .sort((a, b) => {
           const distance =
@@ -977,7 +1006,16 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
       }
     }
     for (const member of ordered) {
-      if (member.stuckSeconds > config.stuckSeconds) removals.add(member.id);
+      if (member.vehicle.state.integrity > 0) {
+        if (member.stuckSeconds > config.stuckSeconds) removals.add(member.id);
+        continue;
+      }
+      if (
+        member.disabledSeconds > config.stuckSeconds &&
+        (member.disabledSeconds > WRECK_SECONDS ||
+          xzDistance(member.vehicle.state.position, focus) > WRECK_CLEAR_M)
+      )
+        removals.add(member.id);
     }
     for (const id of [...removals].slice(0, config.despawnsPerUpdate)) {
       if (removeMember(id)) despawned += 1;
@@ -1061,6 +1099,22 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
         request.type ?? "hatchback",
         true,
       );
+    },
+    startle(at, radiusM) {
+      let count = 0;
+      for (const member of members.values()) {
+        if (member.type === "police" || xzDistance(member.vehicle.state.position, at) > radiusM)
+          continue;
+        member.alarmSeconds = ALARM_SECONDS;
+        count++;
+      }
+      return count;
+    },
+    alarm(id) {
+      const member = members.get(id);
+      if (!member || member.type === "police") return false;
+      member.alarmSeconds = ALARM_SECONDS;
+      return true;
     },
     remove(id: string): boolean {
       if (disposed) return false;

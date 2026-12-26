@@ -20,7 +20,7 @@ export interface DirectionalLaneCounts {
 
 /** Why a vehicle is not at its cruise speed this tick. */
 export type TrafficWaitReason =
-  "none" | "leader" | "signal" | "roundabout" | "intersection" | "hazard";
+  "none" | "leader" | "signal" | "roundabout" | "intersection" | "hazard" | "disabled";
 export type TrafficReaction = "normal" | "yield" | "swerve" | "flee" | "angry";
 
 export interface TrafficObstacle {
@@ -227,6 +227,10 @@ export interface TrafficSystem {
   setPoliceOrder(id: string, order: PoliceOrder | undefined): void;
   releasePolice(id: string): void;
   hasPoliceOrder(id: string): boolean;
+  /** Shots nearby: every driver within `radiusM` gets away as fast as the street allows. */
+  startle(at: Vec2, radiusM: number): number;
+  /** The same for one car that has been hit. */
+  alarm(id: string): boolean;
   /** Removes a traffic vehicle by id. Returns false when this system does not own it. */
   remove(id: string): boolean;
   /** Stops routing a vehicle and leaves its existing body under caller control. */
