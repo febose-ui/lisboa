@@ -1,5 +1,6 @@
 import { buildingsAcrossRoads } from "../game/road-clearance";
-import { Box3, Group, MathUtils, type Object3D, type Scene } from "three";
+import { Box3, Group, LOD, Mesh, MathUtils, type Object3D, type Scene } from "three";
+import { loadSculpts, setSculptDetail } from "../world/landmarks/lisbon/sculpts";
 import { lodEvents, reportLodSwitch } from "../rendering/lod-events";
 import {
   chunkIdAt,
@@ -138,7 +139,10 @@ export function createLisbonDetails(
   streamer: ChunkStreamer,
   streetInventoryAvailable: boolean,
   hardware: boolean,
+  lodScale: () => number = () => 1,
 ) {
+  let archDetail: LOD | undefined;
+  let archScale = 0;
   const lampModels = streetInventoryAvailable ? createInventoryLamps() : undefined;
   const treeLibrary = createVegetationLibrary();
   type LampBatch = NonNullable<ReturnType<NonNullable<typeof lampModels>["build"]>>;
@@ -200,6 +204,31 @@ export function createLisbonDetails(
         floodShaded(stone, false);
         floodShaded(carved, true);
         stone.emissiveIntensity = carved.emissiveIntensity = 0;
+        if (chunk.id === archTile) {
+          void loadSculpts("arch").then((parts) => {
+            if (!parts || tiles.get(archTile)?.landmark !== landmark) return;
+            const shapes = ["arch", "arch-1", "arch-2"].map((key) => parts.get(key));
+            if (!shapes.every(Boolean)) return;
+            const lod = new LOD();
+            lod.name = "arco:sculpt";
+            const distances = [0, 48, 110];
+            lod.userData.distances = distances;
+            shapes.forEach((shape, i) => {
+              const mesh = new Mesh(shape!, carved);
+              mesh.name = `arco:level-${i}`;
+              mesh.castShadow = hardware;
+              mesh.receiveShadow = true;
+              lod.addLevel(mesh, distances[i]!, 0.08);
+            });
+            lod.position.copy(landmark.group.position);
+            lod.quaternion.copy(landmark.group.quaternion);
+            archScale = lodScale();
+            setSculptDetail(lod, archScale);
+            group.add(lod);
+            archDetail = lod;
+            landmark.group.visible = false;
+          });
+        }
       }
       const statue =
         chunk.id === statueTile
@@ -296,6 +325,10 @@ export function createLisbonDetails(
       const tile = tiles.get(id);
       if (!tile) return;
       scene.remove(tile.group);
+      if (id === archTile && archDetail) {
+        for (const { object } of archDetail.levels) (object as Mesh).geometry.dispose();
+        archDetail = undefined;
+      }
       if (tile.landmark) disposeLandmark(tile.landmark);
       tile.statue?.dispose();
       tile.piers?.dispose();
@@ -360,6 +393,10 @@ export function createLisbonDetails(
       }
     },
     update(daylight: number) {
+      if (archDetail && archScale !== lodScale()) {
+        archScale = lodScale();
+        setSculptDetail(archDetail, archScale);
+      }
       lampGlow = 1 - daylight;
       lampModels?.setGlow(lampGlow);
       const praca = tiles.get(archTile);

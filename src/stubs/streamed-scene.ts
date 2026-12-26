@@ -169,7 +169,14 @@ export async function createStreamedScene(
   });
   const terrain = createTerrainSampler(streamer.loaded);
   const details = real
-    ? createLisbonDetails(scene, terrain, streamer, !!streetInventory, renderer.shadowMap.enabled)
+    ? createLisbonDetails(
+        scene,
+        terrain,
+        streamer,
+        !!streetInventory,
+        renderer.shadowMap.enabled,
+        () => GRAPHICS_PRESETS[quality].lodMultiplier,
+      )
     : undefined;
   const groundDetail = real ? createTerrainDetailTexture() : undefined;
   const settParallax = { value: GRAPHICS_PRESETS[quality].settParallax };
