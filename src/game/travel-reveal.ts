@@ -2,19 +2,56 @@ import type { StreamingChunkStreamer } from "../world/streaming/streamer";
 import "./travel-reveal.css";
 import type { GameRuntime } from "./runtime";
 
-/** Count only new submitted game frames. A paused game can still receive RAFs. */
-export function revealTracker(targetMs: number) {
+/** Intervals between newly submitted frames while nothing is loading. A paused
+ * game can still receive RAFs, so repeated frame numbers are not counted. */
+function frameIntervals(length: number) {
   let previous: string | undefined;
   let previousTime = 0;
-  let settled = 0;
+  const intervals: number[] = [];
   return (frame: string | undefined, now: number, ready: boolean) => {
-    if (!ready) settled = 0;
-    if (!frame || frame === previous) return false;
+    if (!ready) intervals.length = 0;
+    if (!frame || frame === previous) return undefined;
     const delta = now - previousTime;
-    settled = previous && ready && delta > 0 && delta <= targetMs ? settled + 1 : 0;
+    if (previous && ready && delta > 0) intervals.push(delta);
+    else intervals.length = 0;
+    if (intervals.length > length) intervals.shift();
     previous = frame;
     previousTime = now;
-    return settled >= 3;
+    return intervals;
+  };
+}
+
+/**
+ * True once three intervals in a row hold the target rate. Some browsers round
+ * their frame clock to whole milliseconds, so 60 Hz arrives as 16, 17, 17. A
+ * whole interval may run a millisecond over if the three together keep the rate.
+ */
+export function revealTracker(targetMs: number) {
+  const sample = frameIntervals(3);
+  return (frame: string | undefined, now: number, ready: boolean) => {
+    const intervals = sample(frame, now, ready);
+    return (
+      intervals?.length === 3 &&
+      intervals.every((delta) => delta <= targetMs + (Number.isInteger(delta) ? 1 : 0)) &&
+      intervals[0]! + intervals[1]! + intervals[2]! <= targetMs * 3
+    );
+  };
+}
+
+/**
+ * True once a machine that cannot hold the target rate has stopped stalling: it
+ * would show the same frames after the full timeout as it does now.
+ */
+export function steadyTracker(minimumMs = 600) {
+  const sample = frameIntervals(6);
+  let since: number | undefined;
+  return (frame: string | undefined, now: number, ready: boolean) => {
+    if (!ready) since = undefined;
+    else since ??= now;
+    const intervals = sample(frame, now, ready);
+    if (intervals?.length !== 6 || since === undefined || now - since < minimumMs) return false;
+    const mean = intervals.reduce((sum, delta) => sum + delta, 0) / 6;
+    return intervals.every((delta) => delta <= mean * 1.5);
   };
 }
 
@@ -58,24 +95,28 @@ export function coverTravel(runtime: GameRuntime) {
       play.revealing = true;
       const targetMs = game.dataset.frameCap === "30" ? 33.6 : 16.8;
       const stable = revealTracker(targetMs);
+      const steady = steadyTracker();
       // A paused or suspended renderer must not strand the player behind a veil.
-      const ready = await new Promise<boolean>((resolve) => {
+      const result = await new Promise<"stable" | "steady" | "timeout">((resolve) => {
         let handle = 0;
         const timeout = window.setTimeout(() => {
           cancelAnimationFrame(handle);
-          resolve(false);
+          resolve("timeout");
         }, 3000);
         const tick = (now: number) => {
           const state = streamingProgress(runtime);
-          if (stable(game.dataset.frame, now, !state.inFlight && !state.queued)) {
+          const ready = !state.inFlight && !state.queued;
+          const paced = steady(game.dataset.frame, now, ready);
+          const settled = stable(game.dataset.frame, now, ready) ? "stable" : paced && "steady";
+          if (settled) {
             window.clearTimeout(timeout);
-            resolve(true);
+            resolve(settled);
           } else handle = requestAnimationFrame(tick);
         };
         handle = requestAnimationFrame(tick);
       });
       play.revealing = false;
-      game.dataset.travelReveal = ready ? "stable" : "timeout";
+      game.dataset.travelReveal = result;
       veil.classList.add("arrived");
       window.setTimeout(() => veil.remove(), 220);
     },
