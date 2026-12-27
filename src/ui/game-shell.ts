@@ -1,4 +1,5 @@
 import { STRINGS } from "./strings";
+import { PROGRESS_KEYS } from "../game/progress";
 import { keyboardFocus } from "./dialog-focus";
 import { boundKey, browserShortcut, gameplayCode, PadCommands } from "../player/controls";
 import { fillHowToPlay } from "./how-to-play";
@@ -14,7 +15,8 @@ import {
 } from "./game-settings";
 import type { GeoSource } from "../contracts";
 
-type Screen = "title" | "pause" | "settings" | "credits" | "missions" | "help" | "restart";
+type Screen =
+  "title" | "pause" | "settings" | "credits" | "missions" | "help" | "restart" | "erase";
 type Copy = readonly [en: string, pt: string];
 
 export const WORDS: Readonly<Record<string, Copy>> = {
@@ -40,6 +42,16 @@ export const WORDS: Readonly<Record<string, Copy>> = {
     "Um novo jogo substitui a gravação automática. Uma gravação feita em Missões é mantida.",
   ],
   restartConfirm: ["Start again", "Começar de novo"],
+  erase: ["Erase all progress?", "Apagar todo o progresso?"],
+  eraseWarning: [
+    "You will lose all mission, character and collection progress. The game will restart. This cannot be undone.",
+    "Perderá todo o progresso das missões, das personagens e das coleções. O jogo será reiniciado. Esta ação é irreversível.",
+  ],
+  eraseError: [
+    "Could not erase progress. Check browser storage permissions.",
+    "Não foi possível apagar o progresso. Verifique as permissões de armazenamento do navegador.",
+  ],
+  cancel: ["Cancel", "Cancelar"],
   timeOfDay: CITY_CHOICES["time-mode"].label,
   weather: CITY_CHOICES["weather-mode"].label,
   viewpoint: ["Camera view", "Vista"],
@@ -134,6 +146,15 @@ export function createGameShell(options: Options) {
         <div class="game-menu-actions">
           <button type="button" data-action="back" data-copy="back"></button>
           <button type="button" data-action="restart" data-copy="restartConfirm"></button>
+        </div>
+      </section>
+      <section data-view="erase" hidden>
+        <h2 data-copy="erase"></h2>
+        <p data-copy="eraseWarning"></p>
+        <p role="alert" data-copy="eraseError" hidden></p>
+        <div class="game-menu-actions">
+          <button type="button" data-action="back" data-copy="cancel"></button>
+          <button type="button" data-action="confirm-reset" data-copy="resetSave"></button>
         </div>
       </section>
       <section data-view="help" hidden>
@@ -346,7 +367,10 @@ export function createGameShell(options: Options) {
 
   function back() {
     if (screen === "missions") show("pause");
-    else if (screen === "restart") show("title");
+    else if (screen === "erase") {
+      show("settings");
+      panel.querySelector<HTMLButtonElement>('[data-action="reset-save"]')!.focus();
+    } else if (screen === "restart") show("title");
     else if (screen === "settings" || screen === "credits" || screen === "help") show(menuReturn);
     else if (screen === "pause") show();
     else if (!screen && !options.closeMap()) show("pause");
@@ -364,6 +388,19 @@ export function createGameShell(options: Options) {
     }
     const target = event.target instanceof Element ? event.target.closest("[data-action]") : null;
     switch (target?.getAttribute("data-action")) {
+      case "reset-save":
+        panel.querySelector<HTMLElement>('[data-copy="eraseError"]')!.hidden = true;
+        show("erase");
+        break;
+      case "confirm-reset":
+        if (screen !== "erase") break;
+        try {
+          for (const key of Object.values(PROGRESS_KEYS)) localStorage.removeItem(key);
+          location.reload();
+        } catch {
+          panel.querySelector<HTMLElement>('[data-copy="eraseError"]')!.hidden = false;
+        }
+        break;
       case "missions":
         show("missions");
         break;

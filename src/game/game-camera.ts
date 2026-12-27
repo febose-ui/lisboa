@@ -114,14 +114,14 @@ export function createGameCamera(runtime: GameRuntime) {
     panorama = { name: view.name, eye: view.eye, heading: view.heading, t: 0 };
     let found: string[] = [];
     try {
-      found = JSON.parse(localStorage.getItem("lisboa:miradouros") ?? "[]") as string[];
+      found = JSON.parse(localStorage.getItem(PROGRESS_KEYS.viewpoints) ?? "[]") as string[];
     } catch {
       found = [];
     }
     if (!found.includes(view.id)) {
       found.push(view.id);
       try {
-        localStorage.setItem("lisboa:miradouros", JSON.stringify(found));
+        localStorage.setItem(PROGRESS_KEYS.viewpoints, JSON.stringify(found));
       } catch {
         // Private mode: discovery just is not remembered.
       }
@@ -534,3 +534,4 @@ export function createGameCamera(runtime: GameRuntime) {
     },
   };
 }
+import { PROGRESS_KEYS } from "./progress";

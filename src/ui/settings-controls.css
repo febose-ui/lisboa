@@ -92,6 +92,15 @@
   font-size: 0.88rem;
   line-height: 1.55;
 }
+.game-menu [data-view="erase"] p {
+  max-width: 42ch;
+  line-height: 1.55;
+  margin: 0 0 1.5rem;
+}
+.game-menu :is([data-action="reset-save"], [data-action="confirm-reset"]) {
+  border-color: #e4877a;
+  color: #ffc7b6;
+}
 .game-menu .settings-scales label {
   min-height: 2.8rem;
 }

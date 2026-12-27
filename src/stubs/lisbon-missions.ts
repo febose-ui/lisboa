@@ -9,6 +9,7 @@ import type { EventBus, TerrainSampler, Vec3 } from "../contracts";
 import { createGameplaySystem, createMissionBriefs } from "../gameplay";
 import { createMissionSession } from "../gameplay/mission-session";
 import type { GameLanguage } from "../ui/game-settings";
+import { PROGRESS_KEYS } from "../game/progress";
 import { formatDistance } from "../ui/strings";
 import type { SpeedUnits } from "../ui/types";
 import {
@@ -156,8 +157,7 @@ export function createLisbonMissions(
   updateBrief();
   panel.hidden = false;
 
-  const storageKey = "lisboa-gameplay-v1";
-  const autosaveKey = "lisboa-autosave-v1";
+  const { manual: storageKey, automatic: autosaveKey } = PROGRESS_KEYS;
   let notice = "";
   let restoring = false;
   let currentFrame: MissionFrame | undefined;
