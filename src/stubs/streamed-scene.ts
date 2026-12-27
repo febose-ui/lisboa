@@ -1,4 +1,5 @@
 import { refreshTextureSampling } from "../rendering/texture-factory";
+import { createProgramRetention } from "../rendering/program-retention";
 import { reportLodSwitch } from "../rendering/lod-events";
 import { createStreetClusters } from "../rendering/street-clusters";
 import { reflectInRiver } from "../rendering/river-reflection";
@@ -85,6 +86,10 @@ export async function createStreamedScene(
   options: { quality?: ResolvedPreset } = {},
 ) {
   let quality = options.quality ?? "high";
+  // Reading each program's log waits for the driver on its first draw.
+  renderer.debug.checkShaderErrors =
+    import.meta.env.DEV || new URLSearchParams(location.search).has("qa");
+  const programs = createProgramRetention(renderer);
   const textureAnisotropy = GRAPHICS_PRESETS[quality].textures.anisotropy;
   configureTexturePolicy({
     anisotropy: renderer.shadowMap.enabled
@@ -511,6 +516,7 @@ export async function createStreamedScene(
 
   function updateDistantVisibility(camera: Camera) {
     if (!real) return;
+    programs.update();
     details?.updateVegetation(camera.position);
     if (details && environment)
       lighting?.update(
