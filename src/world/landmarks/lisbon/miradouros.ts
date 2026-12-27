@@ -259,7 +259,7 @@ export function buildMiradouro(
   if (panel) group.add(panel);
   if (backs) group.add(backs);
   // Just past the balustrade and a little above it, clear of the rooftops below.
-  const eye = at(8, 0);
+  const eye = at(8, site.id === "santa-catarina" ? -11 : 0);
   return {
     group,
     walls,

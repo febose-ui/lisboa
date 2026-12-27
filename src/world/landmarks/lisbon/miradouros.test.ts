@@ -40,6 +40,19 @@ describe("miradouros", () => {
     built.dispose();
   });
 
+  it("keeps both bridge towers clear of the Rua dos Cordoeiros corner from Santa Catarina", () => {
+    const site = lines.miradouros.find((m) => m.id === "santa-catarina")!;
+    const built = buildMiradouro(site, eastSlope, createKitMaterials());
+    const { x, z } = built.eye;
+    const corner = { x: -988.4, z: -187.6 };
+    for (const [tx, tz] of [
+      [-3618.85, 1504.98],
+      [-3448.09, 2503.42],
+    ] as const)
+      expect(z + ((corner.x - x) * (tz - z)) / (tx - x)).toBeGreaterThan(corner.z);
+    built.dispose();
+  });
+
   it("sit on the mapped viewpoint nodes", () => {
     const reference = {
       "santa-luzia": [38.7117382, -9.1301295],
