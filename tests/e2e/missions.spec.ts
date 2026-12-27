@@ -16,7 +16,11 @@ interface MissionsQA {
   readonly money: number;
   teleport(x: number, z: number, heading?: number, drive?: boolean): Promise<Vec3>;
   autopilot(path: readonly { x: number; z: number }[] | null, speed?: number): void;
-  advanceTransit(line: string, stop: string): Promise<{ position: Vec3; heading: number }>;
+  advanceTransit(
+    line: string,
+    stop: string,
+    destination?: string,
+  ): Promise<{ position: Vec3; heading: number }>;
   enterVehicle(id: string): boolean;
   addMoney(amount: number): number;
   injure(amount: number): number;
@@ -220,6 +224,7 @@ test("arrest and injury end a mission, cost money once and leave it to be retrie
     }
     await stepUntil(page, `document.querySelector("#game").dataset.outcome === "${kind}"`, 30);
     await expect(page.locator(".outcome-card")).toBeVisible();
+    const healthAtRelease = (await mission(page)).health;
     // Released outside a station or a hospital, both far from where it happened.
     await stepUntil(
       page,
@@ -232,12 +237,13 @@ test("arrest and injury end a mission, cost money once and leave it to be retrie
       "Mission failed · Retry from Missions in the menu",
     );
     const after = await mission(page);
-    expect(after.moneyEur, kind).toBeLessThan(before);
-    expect(after.health).toBe(100);
+    expect(after.moneyEur, kind).toBe(before - (kind === "hospital" ? 150 : 85));
+    expect(after.health).toBe(kind === "hospital" ? 100 : healthAtRelease);
     expect(after.wanted.level).toBe(0);
     await expect(game).toHaveAttribute("data-mode", "on-foot");
     await retry(page);
     expect((await mission(page)).moneyEur).toBe(after.moneyEur);
+    expect((await mission(page)).health).toBe(100);
     await click(page, "abandon");
     await step(page, 0.1);
   }
@@ -284,6 +290,8 @@ test("a mission keeps running behind a door, and loading or retrying comes back 
   );
   await retry(page);
   await stepUntil(page, outside, 10);
+  await step(page, 0.1);
+  await expect(page.locator(".drive-notice")).toContainText("Checkpoint restored");
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
@@ -314,7 +322,7 @@ test("a save is not loaded on board a tram, and says why", async ({ page }) => {
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
-test("every target can be stood on or driven to in the city", async ({ page }) => {
+test("every target has a landing, deck or ferry within reach in the city", async ({ page }) => {
   const errors = watchErrors(page);
   await play(page);
   const missed: string[] = [];
@@ -341,6 +349,7 @@ test("every target can be stood on or driven to in the city", async ({ page }) =
           name: `${mission.id}/${objective.id}`,
           position: objective.position,
           radius: objective.radiusM,
+          collectible: false,
           ...missionRule(mission.id, objective.id),
         })),
       ),
@@ -348,12 +357,14 @@ test("every target can be stood on or driven to in the city", async ({ page }) =
         name: id,
         position,
         radius: 2.1,
+        collectible: true,
         requirement: undefined,
         heightToleranceM: undefined,
       })),
     ];
   });
-  for (const { name, position, radius, requirement, heightToleranceM } of targets) {
+  const land = targets.filter(({ requirement }) => requirement !== "ferry");
+  for (const { name, position, radius, requirement, heightToleranceM, collectible } of land) {
     const { x, y, z } = position;
     if (heightToleranceM !== undefined) {
       await during(
@@ -378,7 +389,7 @@ test("every target can be stood on or driven to in the city", async ({ page }) =
     else {
       const off = Math.hypot(at.x - x, at.z - z);
       if (off > radius) missed.push(`${name}: ${off.toFixed(1)} m of ${radius}`);
-      else if (name.startsWith("azulejo-")) {
+      else if (collectible) {
         await step(page, 0.25);
         await page.keyboard.press("KeyF");
         await step(page, 0.1);
@@ -391,7 +402,32 @@ test("every target can be stood on or driven to in the city", async ({ page }) =
     }
     checked++;
   }
+  await teleport(page, -801, 326);
+  await click(page, "save");
+  await page.evaluate(() =>
+    (window as unknown as QAWindow).__lisboaQA.advanceTransit(
+      "ferry-cacilhas",
+      "cais-do-sodre",
+      "cacilhas",
+    ),
+  );
+  await stepUntil(page, "window.__lisboaQA.transit.offer?.includes('Cacilhas')", 5);
+  await page.keyboard.press("KeyF");
+  await stepUntil(page, "window.__lisboaQA.transit.ride?.label.includes('Ferry')", 5);
+  await click(page, "load");
+  await step(page, 0.1);
+  await expect(page.locator(".drive-notice")).toContainText("Get off before loading");
+  for (const { position, radius } of targets.filter(({ requirement }) => requirement === "ferry")) {
+    const ride = "window.__lisboaQA.transit.ride";
+    await stepUntil(
+      page,
+      `Math.hypot(${ride}.x - ${position.x}, ${ride}.z - ${position.z}) <= ${radius}`,
+      160,
+    );
+    checked++;
+  }
   console.log("Checked", checked, missed);
+  expect(checked).toBe(targets.length);
   expect(missed).toEqual([]);
   expect(errors, errors.join("\n")).toEqual([]);
 });

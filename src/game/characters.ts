@@ -266,6 +266,7 @@ export function createCharacters(runtime: GameRuntime & { cast: PlayerCast }, ho
 
   missions?.setCast({
     comeOut,
+    riding: () => Boolean(play.ride || play.ridingBica),
     save() {
       sync();
       return roster.save();

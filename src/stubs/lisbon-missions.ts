@@ -32,12 +32,10 @@ interface MissionCast {
   reset(): void;
   /** False while someone other than the story's lead is being played. */
   leads(): boolean;
+  riding(): boolean;
   /** Steps out of any interior, so a retry never leaves the view behind a door. */
   comeOut(): void;
 }
-
-const riding = ({ mode }: MissionFrame) =>
-  mode === "tram" || mode === "ferry" || mode === "transit";
 
 function tileMaterial() {
   const tile = document.createElement("canvas");
@@ -161,6 +159,12 @@ export function createLisbonMissions(
   let currentFrame: MissionFrame | undefined;
   let cast: MissionCast | undefined;
 
+  function riding() {
+    if (cast) return cast.riding();
+    const mode = currentFrame?.mode;
+    return mode === "tram" || mode === "ferry" || mode === "transit";
+  }
+
   /** The save as written to storage, with the three characters added. */
   function serialize() {
     const text = system.serializeSave();
@@ -168,7 +172,7 @@ export function createLisbonMissions(
   }
 
   function loadProgress(continueGame: boolean) {
-    if (currentFrame && riding(currentFrame)) {
+    if (riding()) {
       notice = tr("Get off before loading", "Saia do transporte antes de carregar");
       flash(notice);
       return false;
@@ -240,7 +244,8 @@ export function createLisbonMissions(
         if (moved && session.resume()) {
           board.reset();
           notice = tr("Checkpoint restored", "Ponto de controlo restaurado");
-        } else if (currentFrame && riding(currentFrame))
+          flash(notice);
+        } else if (riding())
           notice = tr("Leave transit before retrying", "Saia do transporte antes de repetir");
         else notice = tr("Try again in a moment", "Tente de novo dentro de momentos");
       })
