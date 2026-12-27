@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
-import type { ChunkId } from "../../contracts";
-import { encodeRoadworks, parseRoadworks } from "./roadworks";
+import type { ChunkId, RoadEdge } from "../../contracts";
+import {
+  encodeRoadworks,
+  isRoadworksDeck,
+  markRoadsBeyond,
+  markRoadworksDeck,
+  parseRoadworks,
+  roadsBeyond,
+} from "./roadworks";
 
 function paeth(values: Int16Array, index: number, size: number): number {
   const column = index % size;
@@ -130,5 +137,49 @@ describe("roadworks encoding", () => {
     const parsed = await parseRoadworks(bytes);
     expect(parsed.tile("4,-2" as ChunkId)?.changes).toEqual(changes);
     expect(parsed.tile("4,-2" as ChunkId)?.decks).toEqual([{ road: 1, from: 0.5, to: 1.75 }]);
+  });
+});
+
+describe("streets cut by a tile line", () => {
+  const piece = (id: string, x: number, bridge = false): RoadEdge => ({
+    ...{ id, from: `${id}a`, to: `${id}b`, class: "residential", lanes: 2, oneway: "both" },
+    points: [
+      { x, y: 4.25, z: -12.5 },
+      { x: x + 30, y: 5, z: -12.5 },
+    ],
+    speedKph: 30,
+    layer: 0,
+    bridge,
+    tunnel: false,
+  });
+
+  it("hands each tile its neighbour's pieces, decks included, and keeps old files readable", async () => {
+    const [ground, deck, bridge] = [
+      piece("way/1#0", 250),
+      markRoadworksDeck(piece("way/2#0", 250)),
+      piece("way/3#0", 250, true),
+    ];
+    const changes = new Int16Array(4);
+    const parsed = await parseRoadworks(
+      encodeRoadworks([
+        { id: "0,0", changes, decks: [], beyond: [ground, deck, bridge] },
+        { id: "1,0", changes: Int16Array.from([1, 2, 3, 4]), decks: [], beyond: [ground] },
+        { id: "2,0", changes: Int16Array.from([1, 2, 3, 4]), decks: [] },
+      ]),
+    );
+    const found = parsed.tile("0,0")!.beyond!;
+    expect(found).toEqual([ground, deck, bridge]);
+    expect(found.map(isRoadworksDeck)).toEqual([false, true, false]);
+    expect(parsed.tile("1,0")!.beyond![0]).toBe(found[0]);
+    expect(parsed.tile("1,0")!.changes).toEqual(Int16Array.from([1, 2, 3, 4]));
+    expect(parsed.tile("2,0")!.beyond).toBeUndefined();
+  });
+
+  it("follows the roads of a tile through later copies", () => {
+    const own = [piece("way/8#0", 200), piece("way/9#0", 210)];
+    const beside = [piece("way/1#0", 250)];
+    markRoadsBeyond(own, beside);
+    expect(roadsBeyond(own.slice(1))).toBe(beside);
+    expect(roadsBeyond([piece("way/8#0", 200)])).toEqual([]);
   });
 });

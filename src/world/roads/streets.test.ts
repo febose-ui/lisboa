@@ -1,7 +1,7 @@
 import type { BufferGeometry } from "three";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ChunkId, RoadEdge, TerrainSampler, Vec3, WorldChunk } from "../../contracts";
-import { markRoadworksDeck } from "../terrain/roadworks";
+import { markRoadsBeyond, markRoadworksDeck } from "../terrain/roadworks";
 import { buildRoadMeshes, type RoadMeshes, type RoadMeshOptions } from "./build";
 import { createConstantTerrainSampler, createFixtureTerrainSampler } from "./terrain";
 
@@ -29,11 +29,12 @@ function build(
   roads: RoadEdge[],
   terrain: TerrainSampler = createConstantTerrainSampler(0),
   options: Partial<RoadMeshOptions> = {},
+  bounds = { minX: 0, minZ: 0, maxX: 250, maxZ: 250 },
 ) {
   const chunk = {
     id: "0,0" as ChunkId,
     lod: 0,
-    bounds: { minX: 0, minZ: 0, maxX: 250, maxZ: 250 },
+    bounds,
     roads,
     buildings: [],
     water: [],
@@ -150,6 +151,56 @@ describe("joined streets", () => {
     );
     for (let x = 58; x <= 68; x += 0.5)
       expect(Math.max(...heightsAt(surface.geometry, x, 100.7))).toBeGreaterThan(crest(x));
+  });
+});
+
+describe("a junction beside a tile line", () => {
+  // The junction sits 1 m inside this tile. Most of its western street is the neighbour's.
+  const own = () => [
+    street("way/1#0", "n", "north", [at(1, 100), at(1, 20)]),
+    street("way/2#0", "n", "east", [at(1, 100), at(81, 100)]),
+    street("way/3#0", "n", "seam", [at(1, 100), at(0, 100)]),
+  ];
+  const west = () => [street("way/3#1", "seam", "west", [at(0, 100), at(-80, 100)])];
+  const beside = { minX: -250, minZ: 0, maxX: 0, maxZ: 250 };
+  const covered = (x: number, z: number) => heightsAt(built!.surface.geometry, x, z).length;
+
+  it("leaves the whole junction to one tile and starts the neighbour's street outside it", () => {
+    build(markRoadsBeyond(own(), west()) as RoadEdge[]);
+    for (const [x, z] of [
+      [0.63, 99.71],
+      [-2.03, 100.41],
+      [3.51, 98.63],
+      [-2.13, 97.77],
+    ] as const)
+      expect(covered(x, z)).toBe(1);
+    expect(kerbsAt(-2, 97)).toBe(0);
+    expect(covered(-20, 100.3)).toBe(0);
+    built!.dispose();
+    build(markRoadsBeyond(west(), own()) as RoadEdge[], undefined, {}, beside);
+    expect(covered(-20, 100.3)).toBe(1);
+    expect(covered(-2.03, 100.41)).toBe(0);
+    expect(covered(40, 100.3)).toBe(0);
+    for (let z = 98; z < 102; z += 0.25) expect(kerbsAt(-2, z)).toBe(0);
+  });
+
+  it("follows the finished street heights where the neighbour has not loaded", () => {
+    // 10% down towards the west; only this tile's ground is known.
+    const slope = (x: number) => 20 + x * 0.1;
+    const lift = (roads: RoadEdge[]) =>
+      roads.map((road) => ({ ...road, points: road.points.map((p) => at(p.x, p.z, slope(p.x))) }));
+    const terrain = createFixtureTerrainSampler(slope);
+    build(markRoadsBeyond(lift(own()), lift(west())) as RoadEdge[], {
+      ...terrain,
+      getHeightAt: (x, z) => (x >= 0 ? terrain.getHeightAt(x, z) : undefined),
+    });
+    const p = built!.surface.geometry.getAttribute("position");
+    let furthest = 0;
+    for (let i = 0; i < p.count; i += 1) {
+      furthest = Math.min(furthest, p.getX(i));
+      if (p.getX(i) < -3) expect(Math.abs(p.getY(i) - slope(p.getX(i)) - 0.06)).toBeLessThan(0.13);
+    }
+    expect(furthest).toBeLessThan(-4);
   });
 });
 

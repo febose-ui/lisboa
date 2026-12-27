@@ -1,4 +1,4 @@
-import { isRoadworksDeck } from "../terrain/roadworks";
+import { isRoadworksDeck, roadsBeyond } from "../terrain/roadworks";
 import { stairCount } from "./stairs";
 import {
   BufferGeometry,
@@ -453,6 +453,47 @@ function createStrip(
     startMesh,
     endMesh,
   };
+}
+
+/**
+ * The stretches of a street that this tile draws. A street that runs on into the next tile
+ * is worked out whole, so both tiles agree on it, and each then draws its own part.
+ */
+function ownParts(strip: Strip, beyond: ReadonlySet<RoadEdge>): Strip[] {
+  const { street, samples } = strip;
+  if (!beyond.size || !street.members.some((edge) => beyond.has(edge))) return [strip];
+  const nearest = ({ x, z }: Vec2) => {
+    let best = 0;
+    let gap = Infinity;
+    samples.forEach((sample, row) => {
+      const away = Math.hypot(sample.x - x, sample.z - z);
+      if (away < gap) [best, gap] = [row, away];
+    });
+    return best;
+  };
+  const parts: Strip[] = [];
+  let index = 0;
+  let from = 0;
+  street.members.forEach((edge, order) => {
+    const mine = !beyond.has(edge);
+    const before = street.members[order - 1];
+    const next = street.members[order + 1];
+    if (mine && (!before || beyond.has(before))) from = before ? nearest(street.points[index]!) : 0;
+    index += edge.points.length - 1;
+    if (!mine || (next && !beyond.has(next))) return;
+    const to = next ? nearest(street.points[index]!) : samples.length - 1;
+    if (to <= from) return;
+    parts.push({
+      ...strip,
+      samples: samples.slice(from, to + 1),
+      rowHalfs: strip.rowHalfs.slice(from, to + 1),
+      heights: strip.heights.slice(from, to + 1),
+      raised: strip.raised.slice(from, to + 1),
+      startMesh: samples[from]!.distance,
+      endMesh: samples[to]!.distance,
+    });
+  });
+  return parts;
 }
 
 function heightAcross(strip: Strip, row: number, offset: number): number {
@@ -1038,6 +1079,11 @@ function addIslands(
   }
 }
 
+/** Like `inBounds`, but a point on a shared line belongs to one tile only. */
+function holds({ minX, minZ, maxX, maxZ }: BoundsXZ, { x, z }: Vec2): boolean {
+  return x >= minX && x < maxX && z >= minZ && z < maxZ;
+}
+
 /**
  * Builds drivable road meshes for one chunk. The extract's short pieces are joined into
  * streets, which stop short of each junction so one surface can fill it. Ground roads
@@ -1048,7 +1094,6 @@ function addIslands(
 export function buildRoadMeshes(chunk: WorldChunk, options: RoadMeshOptions): RoadMeshes {
   const started = performance.now();
   const materials = options.materials ?? createRoadMaterials();
-  const terrain = createTerrainHeights(options.terrain, chunk.bounds);
   const surfaceData = new GeometryData();
   const elevatedPositions: number[] = [];
   const markingData = new GeometryData();
@@ -1057,13 +1102,16 @@ export function buildRoadMeshes(chunk: WorldChunk, options: RoadMeshOptions): Ro
   let minBridgeClearance = Number.POSITIVE_INFINITY;
 
   const open = chunk.roads.filter((edge) => !edge.tunnel || options.includeTunnels);
+  const known = new Set(open.map(({ id }) => id));
+  const beyond = new Set(roadsBeyond(chunk.roads).filter(({ id }) => !known.has(id)));
+  const terrain = createTerrainHeights(options.terrain, chunk.bounds, beyond.size > 0);
   const rings = options.graph ? findRoundaboutRings(options.graph) : inferRoundaboutRings(open);
   const ringEdgeIds = new Set(rings.flatMap((ring) => ring.edgeIds));
   const ringNodes = new Set(rings.flatMap((ring) => ring.nodeIds));
   const isStairs = (edge: RoadEdge) => stairCount(edge, createPath(edge.points)) > 0;
   const undivided = (way: string | undefined) => !!way && !!options.noLaneMarkings?.has(way);
   const network = buildStreetNetwork(
-    open,
+    beyond.size ? [...open, ...beyond] : open,
     (edge) => roadProfile(edge, options.mappedWidths?.get(sourceWayOf(edge) ?? "")),
     (edge) => `${undivided(sourceWayOf(edge))}|${isStairs(edge)}`,
   );
@@ -1121,7 +1169,8 @@ export function buildRoadMeshes(chunk: WorldChunk, options: RoadMeshOptions): Ro
       elevatedPositions.push(surfaceData.positions[at]!);
   };
 
-  for (const [street, strip] of strips) {
+  for (const strip of [...strips.values()].flatMap((strip) => ownParts(strip, beyond))) {
+    const { street } = strip;
     const first = surfaceData.positions.length;
     const marked = options.markings !== false && street.profile.marked;
     const dividers = !undivided(street.sourceWay);
@@ -1157,6 +1206,9 @@ export function buildRoadMeshes(chunk: WorldChunk, options: RoadMeshOptions): Ro
   const bounds = coverageBounds(chunk, 2);
   const coarse = (options.sampleStep ?? 6) > 8;
   for (const junction of network.junctions) {
+    // The tile that holds the junction draws it; the other only makes room.
+    const shared = junction.arms.some(({ street }) => street.members.some((e) => beyond.has(e)));
+    if (shared && !holds(chunk.bounds, junction.position)) continue;
     const first = surfaceData.positions.length;
     addJunction(junction, {
       surface: surfaceData,

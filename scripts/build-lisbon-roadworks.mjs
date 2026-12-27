@@ -61,10 +61,13 @@ const server = await createServer({
 });
 try {
   const { decodeWorldChunk } = await server.ssrLoadModule("/src/world/streaming/binary.ts");
-  const { roadProfile } = await server.ssrLoadModule("/src/world/roads/index.ts");
-  const sourceWayOf = (edge) => /^(?:ramp:)?(way\/\d+)/u.exec(edge.id)?.[1];
+  const { buildStreetNetwork, roadProfile, sourceWayOf } = await server.ssrLoadModule(
+    "/src/world/roads/index.ts",
+  );
   const { prepareLisbonLandmarkChunk } = await server.ssrLoadModule(args.prepare);
-  const { encodeRoadworks } = await server.ssrLoadModule("/src/world/terrain/roadworks.ts");
+  const { encodeRoadworks, markRoadworksDeck } = await server.ssrLoadModule(
+    "/src/world/terrain/roadworks.ts",
+  );
   const manifest = JSON.parse(readFileSync(join(args.world, "manifest.json"), "utf8"));
   const metadata = JSON.parse(readFileSync(join(args.world, "road-metadata.json"), "utf8"));
   const mappedWidths = new Map(metadata.mappedWidths);
@@ -770,6 +773,7 @@ try {
   }
   console.log(`${extremes.length} samples moved more than 5 m`);
   const deckHeights = new Map();
+  const deckEnds = new Map();
   for (const route of routes) {
     for (const { item, flip, first, last } of route.chain) {
       if (!item.deck) continue;
@@ -777,7 +781,77 @@ try {
       const list = deckHeights.get(item.tile) ?? [];
       if (!list.length) deckHeights.set(item.tile, list);
       list.push({ road: item.order, from: route.y[from], to: route.y[to] });
+      deckEnds.set(item, [route.y[from], route.y[to]]);
     }
+  }
+  const beyond = findCutJunctions();
+
+  /**
+   * Streets are cut where they cross a tile line. Near a junction that leaves one tile
+   * with the junction and its neighbour with a street that enters it, so neither could
+   * shape it alone. Lists, for every tile that touches one, the pieces it is missing.
+   */
+  function findCutJunctions() {
+    const REACH = 40;
+    const level = new Map();
+    for (const [{ edge }, ends] of deckEnds)
+      [edge.from, edge.to].forEach((node, i) => level.set(node, ends[i]));
+    const tileOf = new Map();
+    const finished = edges.map((item) => {
+      const { edge, tile } = item;
+      const ends = deckEnds.get(item);
+      const points = edge.points.map(({ x, z }, i) => ({
+        x,
+        z,
+        y: ends?.[i] ?? level.get(i ? edge.to : edge.from) ?? heightOn(graded, x, z),
+      }));
+      const next = { ...edge, points };
+      if (ends && !edge.bridge && !isRamp(edge)) markRoadworksDeck(next);
+      tileOf.set(next, tile);
+      return next;
+    });
+    const unmarked = new Set(metadata.noLaneMarkings);
+    const { junctions } = buildStreetNetwork(
+      finished,
+      (edge) => roadProfile(edge, mappedWidths.get(sourceWayOf(edge) ?? "")),
+      (edge) => String(unmarked.has(sourceWayOf(edge))),
+    );
+    const incident = new Map();
+    for (const edge of finished)
+      for (const node of [edge.from, edge.to]) {
+        const list = incident.get(node);
+        if (list) list.push(edge);
+        else incident.set(node, [edge]);
+      }
+    const needs = new Map();
+    let shared = 0;
+    for (const { arms, position } of junctions) {
+      if (!arms.some(({ street }) => street.profile.hasKerbs)) continue;
+      const touched = new Set([`${Math.floor(position.x / 250)},${Math.floor(position.z / 250)}`]);
+      const pieces = new Set();
+      for (const { street, end, trim } of arms) {
+        let along = 0;
+        for (const edge of end === "start" ? street.members : [...street.members].reverse()) {
+          if (along > REACH) break;
+          pieces.add(edge);
+          if (along <= trim) touched.add(tileOf.get(edge));
+          const [a, b] = edge.points;
+          along += Math.hypot(b.x - a.x, b.z - a.z);
+        }
+      }
+      if (touched.size < 2) continue;
+      shared += 1;
+      // Without a street's side turnings, a tile would take it to run straight on.
+      for (const { from, to } of [...pieces])
+        for (const node of [from, to]) for (const other of incident.get(node)) pieces.add(other);
+      for (const id of touched) {
+        const list = needs.get(id) ?? new Set();
+        needs.set(id, list);
+        for (const edge of pieces) if (tileOf.get(edge) !== id) list.add(edge);
+      }
+    }
+    console.log(`${shared} junctions reach across a tile line into ${needs.size} tiles`);
+    return needs;
   }
   const tiles = manifest.chunks.map(({ id, bounds: b }) => {
     const c0 = Math.round((b.minX - bounds.minX) / STEP);
@@ -790,7 +864,7 @@ try {
         const change = graded[at] - raw[at];
         changes[r * size + c] = Number.isNaN(change) ? 0 : Math.round(change * 100);
       }
-    return { id, changes, decks: deckHeights.get(id) ?? [] };
+    return { id, changes, decks: deckHeights.get(id) ?? [], beyond: [...(beyond.get(id) ?? [])] };
   });
   const packed = gzipSync(encodeRoadworks(tiles), { level: 9 });
   console.log(`${tiles.length} tiles, ${(packed.length / 1e6).toFixed(2)} MB`);

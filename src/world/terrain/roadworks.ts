@@ -11,6 +11,8 @@ export interface TileRoadworks {
   readonly changes: Int16Array;
   /** Finished heights at both ends of each ramp or deck, by position in `chunk.roads`. */
   readonly decks: readonly DeckHeights[];
+  /** Finished street pieces of neighbouring tiles that shape a junction near the tile line. */
+  readonly beyond?: readonly RoadEdge[];
 }
 
 export interface DeckHeights {
@@ -26,8 +28,11 @@ export interface Roadworks {
 const MAGIC = 0x3157524c;
 const MAGIC_PAETH = 0x3257524c;
 const MAGIC_RANGE = 0x3357524c;
+/** Closes a file that lists the streets cut by tile lines. Readers that predate it skip the list. */
+const MAGIC_CUTS = 0x5354554c;
 const graded = new WeakSet<WorldChunk>();
 const gradedDecks = new WeakSet<RoadEdge>();
+const cutStreets = new WeakMap<RoadEdge, readonly RoadEdge[]>();
 
 /** True when `applyRoadworks` gave this ground road smooth deck heights above the terrain. */
 export function isRoadworksDeck(edge: RoadEdge): boolean {
@@ -38,6 +43,98 @@ export function isRoadworksDeck(edge: RoadEdge): boolean {
 export function markRoadworksDeck<T extends RoadEdge>(edge: T): T {
   gradedDecks.add(edge);
   return edge;
+}
+
+/**
+ * Pieces just past the tile line that belong to junctions these roads take part in. Both
+ * tiles know the whole junction, so each can stop its streets in the same place.
+ */
+export function roadsBeyond(roads: readonly RoadEdge[]): readonly RoadEdge[] {
+  for (const edge of roads) {
+    const pieces = cutStreets.get(edge);
+    if (pieces) return pieces;
+  }
+  return [];
+}
+
+/** Attaches pieces for `roadsBeyond` (for tests and derived chunks). */
+export function markRoadsBeyond(
+  roads: readonly RoadEdge[],
+  beyond: readonly RoadEdge[],
+): readonly RoadEdge[] {
+  for (const edge of roads) cutStreets.set(edge, beyond);
+  return roads;
+}
+
+type CutPiece = readonly [
+  id: string,
+  from: string,
+  to: string,
+  kind: RoadEdge["class"],
+  lanes: number,
+  oneway: RoadEdge["oneway"],
+  layer: number,
+  /** 1 for a bridge and 2 for a street that carries its own graded surface. */
+  form: 0 | 1 | 2,
+  centimetres: readonly number[],
+];
+interface CutTable {
+  readonly pieces: readonly CutPiece[];
+  readonly tiles: Readonly<Record<string, readonly number[]>>;
+}
+
+function encodeCuts(
+  tiles: readonly (TileRoadworks & { readonly id: ChunkId })[],
+): Uint8Array | undefined {
+  const known = new Map<string, number>();
+  const pieces: CutPiece[] = [];
+  const lists: Record<string, number[]> = {};
+  for (const { id: tile, beyond } of tiles) {
+    if (!beyond?.length) continue;
+    lists[tile] = beyond.map((edge) => {
+      let at = known.get(edge.id);
+      if (at === undefined) {
+        known.set(edge.id, (at = pieces.length));
+        const { id, from, to, class: kind, lanes, oneway, layer, points } = edge;
+        const form = edge.bridge ? 1 : isRoadworksDeck(edge) ? 2 : 0;
+        const flat = points.flatMap(({ x, y, z }) => [x, y, z].map((v) => Math.round(v * 100)));
+        pieces.push([id, from, to, kind, lanes, oneway, layer, form, flat]);
+      }
+      return at;
+    });
+  }
+  return pieces.length
+    ? new TextEncoder().encode(JSON.stringify({ pieces, tiles: lists } satisfies CutTable))
+    : undefined;
+}
+
+function decodeCuts(
+  bytes: Uint8Array,
+  view: DataView,
+): (id: ChunkId) => readonly RoadEdge[] | undefined {
+  const end = bytes.length - 8;
+  if (end < 0 || view.getUint32(end + 4, true) !== MAGIC_CUTS) return () => undefined;
+  const text = new TextDecoder().decode(bytes.subarray(view.getUint32(end, true), end));
+  const table = JSON.parse(text) as CutTable;
+  const read = new Map<number, RoadEdge>();
+  return (tile) =>
+    table.tiles[tile]?.map((at) => {
+      const seen = read.get(at);
+      if (seen) return seen;
+      const [id, from, to, kind, lanes, oneway, layer, form, flat] = table.pieces[at]!;
+      const points: Vec3[] = [];
+      for (let i = 0; i < flat.length; i += 3)
+        points.push({ x: flat[i]! / 100, y: flat[i + 1]! / 100, z: flat[i + 2]! / 100 });
+      const edge: RoadEdge = {
+        ...{ id, from, to, points, lanes, oneway, layer, class: kind },
+        speedKph: 30,
+        bridge: form === 1,
+        tunnel: false,
+      };
+      if (form === 2) markRoadworksDeck(edge);
+      read.set(at, edge);
+      return edge;
+    });
 }
 
 class Writer {
@@ -282,7 +379,9 @@ function decodeChanges(decoder: RangeDecoder, size: number, initial: Uint16Array
 export function encodeRoadworks(
   tiles: readonly (TileRoadworks & { readonly id: ChunkId })[],
 ): Uint8Array {
-  const used = tiles.filter(({ changes, decks }) => decks.length || changes.some(Boolean));
+  const used = tiles.filter(
+    ({ changes, decks, beyond }) => decks.length || beyond?.length || changes.some(Boolean),
+  );
   const initial = trainModels(used);
   const bodies = used.map(({ changes, decks }) => {
     const out = new Writer();
@@ -298,7 +397,9 @@ export function encodeRoadworks(
     return Uint8Array.from([...out.bytes, ...encoded]);
   });
   const header = 8 + used.length * 8 + MODEL_TOTAL * 2;
-  const bytes = new Uint8Array(header + bodies.reduce((sum, { length }) => sum + length, 0) + 4);
+  const length = header + bodies.reduce((sum, { length }) => sum + length, 0) + 4;
+  const cuts = encodeCuts(used);
+  const bytes = new Uint8Array(length + (cuts ? cuts.length + 8 : 0));
   const view = new DataView(bytes.buffer);
   view.setUint32(0, MAGIC_RANGE, true);
   view.setUint32(4, used.length, true);
@@ -315,6 +416,11 @@ export function encodeRoadworks(
     bytes.set(bodies[index]!, at);
     at += bodies[index]!.length;
   });
+  if (cuts) {
+    bytes.set(cuts, length);
+    view.setUint32(bytes.length - 8, length, true);
+    view.setUint32(bytes.length - 4, MAGIC_CUTS, true);
+  }
   return bytes;
 }
 
@@ -373,6 +479,7 @@ export async function parseRoadworks(source: Uint8Array): Promise<Roadworks> {
     return value;
   };
   if (magic === MAGIC_RANGE) {
+    const beyondOf = decodeCuts(bytes, view);
     const initial = new Uint16Array(MODEL_TOTAL);
     let at = 8 + count * 8;
     for (let index = 0; index < MODEL_TOTAL; index += 1) {
@@ -393,7 +500,8 @@ export async function parseRoadworks(source: Uint8Array): Promise<Roadworks> {
           return { road, from, to: from + read.signed() / 100 };
         });
         const changes = decodeChanges(new RangeDecoder(bytes, read.at), size, initial);
-        return remember(id, { changes, decks });
+        const beyond = beyondOf(id);
+        return remember(id, { changes, decks, ...(beyond ? { beyond } : {}) });
       },
     };
   }
@@ -477,5 +585,6 @@ export function applyRoadworks(chunk: WorldChunk, roadworks: Roadworks): WorldCh
   });
   const next = { ...chunk, terrain: { ...chunk.terrain, heightmap }, roads };
   graded.add(next);
+  if (works.beyond) markRoadsBeyond(roads, works.beyond);
   return next;
 }
