@@ -197,6 +197,49 @@ body:has(.lisboa-live-map[data-map="open"]) .drive-hud {
   max-width: 48vw;
   width: max-content;
 }
+body:not(.touch) {
+  container: play / inline-size;
+}
+
+@container play (861px <= width < 60rem) {
+  #game[data-developer="false"] .mission-current {
+    left: auto;
+    right: var(--lb-safe-right);
+    max-width: 58vw;
+    transform: none;
+  }
+
+  #game[data-developer="false"] .game-onboarding {
+    top: calc(var(--lb-safe-top) + 3.75rem);
+    left: var(--lb-safe-left);
+    width: min(22rem, 55vw);
+    max-height: max(6rem, calc(100dvh - 5.75rem - 245px));
+    overflow: auto;
+  }
+
+  #game[data-developer="false"]:has(.game-onboarding:not([hidden])) :is(.location, .controls) {
+    display: none;
+  }
+
+  #game[data-developer="false"] .controls:not([hidden]) {
+    max-width: 53vw;
+  }
+
+  .drive-radar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .drive-attribution {
+    justify-self: start;
+  }
+
+  body:has(#game[data-developer="false"] .mission-current:not([hidden]))
+    .lisboa-live-map
+    .lisboa-gps {
+    top: calc(var(--lb-safe-top) + 4rem);
+  }
+}
+
 @media (max-width: 740px) {
   .drive-radar {
     --diameter: 112px;

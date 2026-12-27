@@ -48,6 +48,31 @@ test("a new game asks before it replaces the automatic save", async ({ page }) =
   await expect(page.locator("#game")).toHaveAttribute("data-screen", "play");
 });
 
+test("large high-contrast text leaves the lesson, objective and radar readable", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 640 });
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      "lisboa:settings",
+      JSON.stringify({ language: "pt-PT", highContrast: true, textScale: 1.5 }),
+    ),
+  );
+  await openTitle(page);
+  await startGame(page, true);
+  await page.evaluate(() => document.fonts.ready);
+  const objective = page.locator(".mission-current");
+  const lesson = page.locator(".game-onboarding");
+  const radar = page.locator(".drive-radar");
+  for (const item of [objective, lesson, radar]) await expect(item).toBeInViewport({ ratio: 1 });
+  const a = (await objective.boundingBox())!;
+  const b = (await lesson.boundingBox())!;
+  const c = (await radar.boundingBox())!;
+  expect(a.y + a.height).toBeLessThan(b.y);
+  expect(b.y + b.height).toBeLessThan(c.y);
+  expect(await objective.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
 test("settings are stored, applied at once and survive a reload", async ({ page }) => {
   const errors = watchTownErrors(page);
   await openTitle(page);
