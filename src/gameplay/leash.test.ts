@@ -79,6 +79,37 @@ it("sweeps the sphere against a thin Lisbon building collider", async () => {
     world.free();
   }
 });
+it("drops back to the feet when the grip is less than a ball radius from a wall", async () => {
+  await RAPIER.init();
+  const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+  try {
+    const street = createStreetPhysics(
+      RAPIER as unknown as typeof import("@dimforge/rapier3d"),
+      world as unknown as import("@dimforge/rapier3d").World,
+    );
+    street.add(
+      "0,0",
+      new PlaneGeometry(10, 10).rotateX(-Math.PI / 2),
+      6,
+      new BoxGeometry(8, 5, 0.02).translate(0, 1, -0.345),
+    );
+    world.step();
+    const ball = new Leash(() => 0, street.ballSweep(radius));
+    ball.reset(p, 0);
+    for (let i = 0; i < 60; i++) ball.step(p, 0);
+    expect(ball.state).toBe("Ready");
+    expect(ball.position.z).toBeGreaterThanOrEqual(-0.335 + radius - 0.001);
+    ball.kick(0);
+    expect(ball.state).toBe("In flight");
+    ball.recall();
+    for (let i = 0; i < 90; i++) ball.step(p, 0);
+    expect(ball.state).toBe("Ready");
+    expect(ball.velocity.y).toBe(0);
+    expect(ball.position.y).toBeCloseTo(radius);
+  } finally {
+    world.free();
+  }
+});
 it("keeps the visible ball and instanced cord synchronized over running frames", () => {
   const ball = start(),
     view = createLeashView(ball);

@@ -36,11 +36,14 @@ export class Leash {
     return Math.sin(Math.PI * Math.min(1, (24 - this.cooldown) / 20));
   }
   private grip(p: Vec3, h: number) {
-    this.anchor.set(
-      p.x + 0.42 * Math.cos(h) - 0.25 * Math.sin(h),
-      p.y + 0.99,
-      p.z - 0.42 * Math.sin(h) - 0.25 * Math.cos(h),
+    this.anchor.set(p.x, p.y + 0.99, p.z);
+    const arm = this.delta.set(
+      0.42 * Math.cos(h) - 0.25 * Math.sin(h),
+      0,
+      -0.42 * Math.sin(h) - 0.25 * Math.cos(h),
     );
+    const hit = this.sweep?.(this.anchor, arm);
+    this.anchor.addScaledVector(arm, hit ? Math.max(0, hit.time_of_impact - 0.02) : 1);
   }
   private rest(out: Vector3, p: Vec3, h: number) {
     return out.set(
@@ -88,6 +91,19 @@ export class Leash {
       this.impact = Math.max(this.impact, Math.min(1, -speed / 6));
     }
   }
+  private sweepBall(origin: Vector3, delta: Vector3) {
+    const hit = this.sweep?.(origin, delta);
+    if (!hit) return;
+    const normal = this.normal.copy(hit.normal1);
+    this.bounce(normal, 0.56);
+    let fraction = Math.max(0, hit.time_of_impact - 0.002);
+    if (delta.y < 0 && Math.abs(normal.y) < 0.2) {
+      delta.addScaledVector(normal, -(1 - fraction) * Math.min(0, delta.dot(normal)));
+      const slide = this.sweep?.(origin, delta);
+      fraction = slide ? Math.max(0, slide.time_of_impact - 0.002) : 1;
+    }
+    this.position.copy(origin).addScaledVector(delta, fraction);
+  }
   private resolve(p: Vec3) {
     const b = this.position,
       v = this.velocity,
@@ -101,11 +117,7 @@ export class Leash {
     }
     // Sweep from the grip so even a recall or a turn around a corner cannot thread through a wall.
     d.subVectors(b, this.anchor);
-    const hit = this.sweep?.(this.anchor, d);
-    if (hit) {
-      b.copy(this.anchor).addScaledVector(d, Math.max(0, hit.time_of_impact - 0.002));
-      this.bounce(this.normal.copy(hit.normal1), 0.56);
-    }
+    this.sweepBall(this.anchor, d);
     this.floor = this.height(b.x, b.z) ?? p.y;
     if (this.floor + radius > this.anchor.y || !Number.isFinite(this.floor)) {
       b.set(p.x, p.y + radius, p.z);
@@ -182,13 +194,7 @@ export class Leash {
     }
     // Sweep the actual path as well as the cord. These differ on lateral turns.
     const path = this.delta.subVectors(b, this.previousBall);
-    if (this.sweep && path.lengthSq() > 0.0001) {
-      const hit = this.sweep(this.previousBall, path);
-      if (hit) {
-        b.copy(this.previousBall).addScaledVector(path, Math.max(0, hit.time_of_impact - 0.002));
-        this.bounce(this.normal.copy(hit.normal1), 0.56);
-      }
-    }
+    if (path.lengthSq() > 0.0001) this.sweepBall(this.previousBall, path);
     this.resolve(p);
   }
 }
