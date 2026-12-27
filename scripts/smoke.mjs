@@ -82,10 +82,11 @@ try {
     ) {
       throw new Error("The real Lisbon scene is missing building data.");
     }
-    await page.waitForFunction(() => {
+    await page.waitForFunction((bica) => {
       const state = document.querySelector("#game")?.dataset;
-      return Number(state?.pedestrians) > 0 && Number(state?.pitchedRoofs) > 0;
-    });
+      const people = bica ? window.__lisboaQA.pedestrians.length : Number(state?.pedestrians);
+      return people > 0 && Number(state?.pitchedRoofs) > 0;
+    }, bica);
     if (!bica) {
       await page.waitForFunction(() => {
         const state = document.querySelector("#game")?.dataset;
