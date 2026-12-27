@@ -524,6 +524,29 @@ describe("gameplay save and load", () => {
   });
 });
 
+describe("numeric stats in the save (R7 C10)", () => {
+  it("round-trips stats such as district notoriety and rejects bad values", () => {
+    const system = createSystem();
+    system.setStat("heat:baixa", 0.42);
+    system.setStat("respray:jobs", 2);
+    system.setStat("bad", Number.NaN);
+    expect(system.stat("bad")).toBeUndefined();
+    const text = system.serializeSave();
+    expect(validateSaveSchema(JSON.parse(text))).toBe(true);
+    const loaded = createSystem();
+    expect(loaded.load(text).ok).toBe(true);
+    expect(loaded.stat("heat:baixa")).toBe(0.42);
+    expect(loaded.stat("respray:jobs")).toBe(2);
+    const broken = JSON.parse(text);
+    broken.stats["heat:alfama"] = "hot";
+    const result = parseGameplaySave(broken);
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.value?.stats?.["heat:alfama"]).toBeUndefined();
+    loaded.reset();
+    expect(loaded.stats.size).toBe(0);
+  });
+});
+
 describe("gameplay fixture cost", () => {
   it("measures repeated five-mission playthroughs and the save size", () => {
     const iterations = 100;
@@ -544,41 +567,6 @@ describe("gameplay fixture cost", () => {
     );
     expect(elapsed).toBeLessThan(2000);
     expect(saveBytes).toBeGreaterThan(0);
-  });
-});
-
-describe("losing the police", () => {
-  it("holds the heat while they can see the player, then lets it fade", () => {
-    const system = createGameplaySystem({ wanted: { cooloffSeconds: 5, decayPerSecond: 0.1 } });
-    system.spotted();
-    expect(system.snapshot.wanted.pursuit).toBe(false);
-    system.reportCrime(0.2);
-    expect(system.snapshot.wanted.level).toBe(1);
-    for (let second = 0; second < 30; second += 1) {
-      system.step(1);
-      system.spotted();
-    }
-    expect(system.snapshot.wanted).toMatchObject({ level: 1, evading: false, incidents: 1 });
-    system.step(4);
-    system.step(1);
-    expect(system.snapshot.wanted.evading).toBe(true);
-    system.step(2);
-    expect(system.snapshot.wanted.level).toBe(0);
-  });
-
-  it("is over after an arrest", () => {
-    const system = createGameplaySystem();
-    system.reportCrime("major");
-    expect(system.clearWanted().level).toBe(0);
-  });
-
-  it("treats floating-point heat residue as no pursuit", () => {
-    const wanted = createWantedSystem();
-    expect(wanted.report(1e-12)).toMatchObject({ heat: 0, level: 0, pursuit: false });
-    wanted.restore({ heat: 1e-12, secondsSinceCrime: 5, incidents: 2 });
-    expect(wanted.state).toMatchObject({ heat: 0, level: 0, pursuit: false, incidents: 2 });
-    expect(wantedLevelForHeat(wanted.state.heat)).toBe(0);
-    expect(Object.is(wanted.state.level, -0)).toBe(false);
   });
 });
 

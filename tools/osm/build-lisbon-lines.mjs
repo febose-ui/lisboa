@@ -183,7 +183,23 @@ function project(track, p) {
   return best;
 }
 
+/**
+ * Ids that missions, saves and QA scripts already use for these mapped stops.
+ * Every other stop takes a slug of its mapped name.
+ */
+const STOP_IDS = {
+  "Campo de Ourique (Prazeres)": "prazeres",
+  "Estrela (Basílica)": "estrela",
+  "Calçada da Estrela": "sao-bento",
+  "Rua dos Poiais de São Bento": "poiais",
+  "Calhariz (Bica)": "calhariz",
+  "Praça Luís de Camões": "camoes",
+  "Praça Luís de Camões (Bairro Alto)": "camoes",
+  "Rua da Conceição": "conceicao",
+  "Largo das Portas do Sol": "portas-do-sol",
+};
 const slug = (name) =>
+  STOP_IDS[name] ??
   name
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
@@ -262,9 +278,10 @@ const gloriaPoints = gloria.geometry.map((g) => geoToLocal(g.lat, g.lon));
 // first; the two halts are the mapped 52E stations, which sit at its ends.
 const LAVRA_WAY = "way/1378960265";
 const LAVRA_RETURN_WAY = "way/1378960266";
+// The map prefixes both names with "Lavra - ", which would repeat the line's name.
 const LAVRA_HALTS = [
-  { id: "anunciada", name: "Lavra - Largo da Anunciada", source: "node/2463373209" },
-  { id: "camara-pestana", name: "Lavra - Rua Câmara Pestana", source: "node/364000708" },
+  { id: "anunciada", name: "Largo da Anunciada", source: "node/2463373209" },
+  { id: "camara-pestana", name: "Rua Câmara Pestana", source: "node/364000708" },
 ];
 const lavraWay = byKey.get(LAVRA_WAY);
 if (!lavraWay?.geometry) throw new Error(`Lavra way ${LAVRA_WAY} missing from the cache`);

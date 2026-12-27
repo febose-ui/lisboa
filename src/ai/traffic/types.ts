@@ -1,13 +1,14 @@
-import type { SignalAspect } from "./signals";
 import type {
   GameClock,
   RoadEdge,
   RoadGraph,
+  RoadNode,
   Vec2,
   Vec3,
   VehicleSystem,
   VehicleType,
 } from "../../contracts";
+import type { SignalAspect } from "./signals";
 
 /** Travel direction relative to the serialized edge geometry. */
 export type TrafficDirection = "forward" | "reverse";
@@ -20,7 +21,21 @@ export interface DirectionalLaneCounts {
 
 /** Why a vehicle is not at its cruise speed this tick. */
 export type TrafficWaitReason =
-  "none" | "leader" | "signal" | "roundabout" | "intersection" | "obstacle" | "person" | "transit";
+  "none" | "leader" | "signal" | "roundabout" | "intersection" | "hazard" | "disabled";
+export type TrafficReaction = "normal" | "yield" | "swerve" | "flee" | "angry";
+
+export interface TrafficObstacle {
+  readonly position: Vec3;
+  readonly velocity: Vec3;
+  readonly kind: "player" | "tram" | "parked" | "pedestrian";
+  readonly halfLength: number;
+  readonly halfWidth: number;
+  /**
+   * Facing of the obstacle's long axis (heading 0 faces −Z). A car parked across a
+   * lane is long across it, not wide; without a heading the box is axis-free.
+   */
+  readonly heading?: number;
+}
 
 export interface SignalTiming {
   /** Green time per phase, in seconds. */
@@ -79,6 +94,8 @@ export interface TrafficConfig {
   /** Brake gain, per m/s of speed error. */
   readonly brakeGain: number;
   readonly signalTiming: SignalTiming;
+  /** Cool-off between additional spawns. Useful with a streamed graph. */
+  readonly spawnIntervalSeconds: number;
 }
 
 export const DEFAULT_TRAFFIC_CONFIG: TrafficConfig = {
@@ -103,63 +120,43 @@ export const DEFAULT_TRAFFIC_CONFIG: TrafficConfig = {
   throttleGain: 0.45,
   brakeGain: 1.2,
   signalTiming: DEFAULT_SIGNAL_TIMING,
+  spawnIntervalSeconds: 0,
 };
-
-/** Something on the road that traffic must not drive into. */
-export interface TrafficObstacle {
-  readonly position: Vec3;
-  readonly radiusM: number;
-  /**
-   * Someone walking. Cars stop for them only on their own route ahead, not
-   * beside it, and creep on if the person never moves. People just outside the
-   * lane edge are treated as about to step in: cars slow for them.
-   */
-  readonly person?: boolean;
-  /**
-   * A transit vehicle on the street (the 28E tram, a funicular car). Cars give
-   * way along their route with a larger margin and creep past once the transit
-   * vehicle has stayed in the way past their patience.
-   */
-  readonly transit?: boolean;
-}
-
-/** A signal at the end of one direction of a street. */
-export interface TrafficSignalAhead {
-  readonly aspect: SignalAspect;
-  /** Stop line, in metres before the end of the edge. */
-  readonly setbackM: number;
-}
 
 export interface TrafficSystemOptions {
   /** Navigation graph from the data pipeline. Traffic never mutates or fetches it. */
   readonly graph: RoadGraph;
   /** Optional directional lane counts. Return undefined when a mapped split is unavailable. */
   readonly directionalLanes?: (edge: RoadEdge) => DirectionalLaneCounts | undefined;
-  /** Width of one lane where the street is narrower than usual, in metres. */
-  readonly laneWidth?: (edge: RoadEdge) => number | undefined;
+  readonly laneOpen?: (points: readonly Vec3[], halfWidth: number) => boolean;
+  readonly laneHeight?: (x: number, z: number) => number | undefined;
+  /** True where a street carries on into a tile that is not loaded, so it is no dead end. */
+  readonly openEnd?: (node: RoadNode) => boolean;
+  /** True where the player would see a car appear or vanish. */
+  readonly visible?: (position: Vec3) => boolean;
+  /** Sets a car that has just appeared rolling at a speed, for roads too fast to start on. */
+  readonly launch?: (id: string, speedMps: number) => void;
   /** Vehicle factory and registry owned by the game. */
   readonly vehicles: VehicleSystem;
   /** Shared clock. Traffic reads `state`; the caller owns ticking. */
   readonly clock: GameClock;
-  /** People and cars outside the traffic system, read once per update. */
-  readonly obstacles?: () => readonly TrafficObstacle[];
-  /**
-   * Live signals from outside the graph, for streets that stream in and out.
-   * Read every update, so aspects and loaded streets may change at any time.
-   */
-  readonly signalAt?: (
-    edge: RoadEdge,
-    direction: TrafficDirection,
-  ) => TrafficSignalAhead | undefined;
-  /** Streets to stay out of in this direction, such as cul-de-sacs. */
-  readonly avoid?: (edge: RoadEdge, direction: TrafficDirection) => boolean;
-  /** True where the player would see a car appear or vanish. */
-  readonly visible?: (position: Vec3) => boolean;
   /** PRNG seed. The same seed and input sequence produce the same run. */
   readonly seed?: number;
   /** Prefix for generated vehicle ids, to keep them visible in diagnostics. */
   readonly idPrefix?: string;
   readonly config?: Partial<TrafficConfig>;
+  /**
+   * Picks the type of an automatic spawn at `position`, given a uniform `roll`
+   * in [0, 1). Lets a city weight its mix by district and hour. Without it the
+   * round-robin `TRAFFIC_TYPE_MIX` applies.
+   */
+  readonly chooseType?: (position: Vec2, roll: number, edge?: RoadEdge) => VehicleType;
+  /**
+   * Preference for a vehicle of `type` to turn into `edge` at a junction:
+   * 1 is neutral, larger favours it and 0 avoids it unless nothing else is
+   * open. Buses use it to keep to their real routes (R7 C9).
+   */
+  readonly routeWeight?: (type: VehicleType, edge: RoadEdge) => number;
 }
 
 export interface TrafficSpawnRequest {
@@ -168,6 +165,14 @@ export interface TrafficSpawnRequest {
   readonly lane?: number;
   readonly distanceM?: number;
   readonly type?: VehicleType;
+}
+
+export interface PoliceOrder {
+  readonly position: Vec2;
+  readonly mode: "pursuit" | "intercept" | "search" | "blockade";
+  readonly contact?: boolean;
+  /** Suspect speed when last seen; a slow suspect is approached and boxed in rather than rammed. */
+  readonly suspectSpeedMps?: number;
 }
 
 export interface TrafficVehicleSnapshot {
@@ -187,6 +192,8 @@ export interface TrafficVehicleSnapshot {
   readonly position: Vec3;
   readonly heading: number;
   readonly waitReason: TrafficWaitReason;
+  readonly reaction: TrafficReaction;
+  readonly policeMode?: PoliceOrder["mode"];
 }
 
 export interface TrafficState {
@@ -216,15 +223,26 @@ export interface TrafficUpdateReport {
 export interface TrafficSystem {
   readonly state: TrafficState;
   /** Advances signals, planning, control and despawn/respawn. `focus` is the player position. */
-  update(deltaSeconds: number, focus: Vec2): TrafficUpdateReport;
+  update(
+    deltaSeconds: number,
+    focus: Vec2,
+    obstacles?: readonly TrafficObstacle[],
+  ): TrafficUpdateReport;
+  refreshSignals(): void;
+  aspect(lightId: string): SignalAspect;
   /** Places a specific vehicle, for tests, missions or staged gameplay. */
   spawn(request: TrafficSpawnRequest): string | undefined;
+  dispatchPolice(focus: Vec2, blockadeAt?: Vec2): string | undefined;
+  setPoliceOrder(id: string, order: PoliceOrder | undefined): void;
+  releasePolice(id: string): void;
+  hasPoliceOrder(id: string): boolean;
+  /** Shots nearby: every driver within `radiusM` gets away as fast as the street allows. */
+  startle(at: Vec2, radiusM: number): number;
+  /** The same for one car that has been hit. */
+  alarm(id: string): boolean;
   /** Removes a traffic vehicle by id. Returns false when this system does not own it. */
   remove(id: string): boolean;
-  /**
-   * Stops driving a vehicle but leaves it on the road, for a player who takes
-   * it. The caller steps and despawns it from then on.
-   */
+  /** Stops routing a vehicle and leaves its existing body under caller control. */
   release(id: string): boolean;
   /** Manual demand multiplier applied on top of the time-of-day curve. */
   setDensityMultiplier(multiplier: number): void;

@@ -1,5 +1,5 @@
 import type { Vec3, WeatherState } from "../contracts";
-import { clamp01, createRandom, smoothstep } from "./random";
+import { clamp, clamp01, createRandom, smoothstep } from "./random";
 import type { RandomSource } from "./random";
 
 /**
@@ -21,12 +21,58 @@ export interface AmbienceContext {
   readonly weather: WeatherState;
   readonly inVehicle: boolean;
   readonly listener: Vec3;
-  /** District id from `src/world/districts.ts`; fado only plays in Alfama. */
-  readonly district?: string;
+  readonly heading?: number;
   /** Absolute speed, used for the wind layer. */
   readonly speedMps?: number;
-  /** Listener heading in radians about +Y (zero facing -Z), for panning cues. */
-  readonly heading?: number;
+  /** Nearest loaded river cell; null means the listener is inland. */
+  readonly shore?: Vec3 | null;
+  readonly crowdDensity?: number;
+  /** District id. Night fado belongs to Alfama; leave it out where districts are unknown. */
+  readonly district?: string;
+  /** Metres to the nearest street musician who is playing, if any is in earshot. */
+  readonly buskerDistance?: number;
+}
+
+// Fall off smoothly across district boundaries. Window positions stay fixed
+// as the player turns or walks past, unlike the diffuse night-time music.
+const WINDOWS = [
+  [544, -530],
+  [577, -421],
+  [417, -353],
+  [703, -415],
+  [337, -172],
+] as const;
+/** Stereo side of a world point for the way the listener faces. */
+function panTowards(x: number, z: number, { listener, heading = 0 }: AmbienceContext) {
+  const dx = x - listener.x,
+    dz = z - listener.z;
+  const distance = Math.hypot(dx, dz);
+  return distance < 0.1 ? 0 : (dx * Math.cos(heading) - dz * Math.sin(heading)) / distance;
+}
+
+export function alfamaWindow({ listener, heading = 0 }: AmbienceContext) {
+  let nearest = 78,
+    pan = 0;
+  if (listener.y > -100)
+    for (const [x, z] of WINDOWS) {
+      const dx = x - listener.x,
+        dz = z - listener.z;
+      const distance = Math.hypot(dx, dz, 6);
+      if (distance >= nearest) continue;
+      nearest = distance;
+      pan = (dx * Math.cos(heading) - dz * Math.sin(heading)) / distance;
+    }
+  return { distance: nearest, pan, gain: 1 - smoothstep(8, 78, nearest) };
+}
+function baixaMarket({ listener }: AmbienceContext) {
+  if (listener.y < -100) return 0;
+  return 1 - smoothstep(135, 335, Math.hypot(listener.x + 87, listener.z + 320));
+}
+
+/** How loud a street musician `distance` metres away is, 0–1 (R7 C9). */
+export function buskerLevel(distance: number | undefined) {
+  if (distance === undefined || !Number.isFinite(distance)) return 0;
+  return Math.pow(clamp01(1 - (distance - 3) / 42), 1.6);
 }
 
 export type AmbienceCueKind = "gull" | "tram-pass" | "horn" | "crowd-voice" | "fado-note";
@@ -62,13 +108,6 @@ export function dayFactor(hour: number): number {
   return smoothstep(6, 8, wrapped) * (1 - smoothstep(18, 20.5, wrapped));
 }
 
-/** Weather presets such as `kind: "rain"` arrive with precipitation 0; keep them wet. */
-export function precipitationOf(weather: WeatherState): number {
-  const precipitation = clamp01(weather.precipitation);
-  // Match the environment's rain preset so audio and visuals agree.
-  return weather.kind === "rain" ? Math.max(0.78, precipitation) : precipitation;
-}
-
 /** Alfama night curve, fully on between 22:00 and 04:00. */
 export function nightFactor(hour: number): number {
   const wrapped = ((hour % 24) + 24) % 24;
@@ -76,17 +115,17 @@ export function nightFactor(hour: number): number {
   return smoothstep(20, 22, shifted) * (1 - smoothstep(28, 30, shifted));
 }
 
-/** District-specific fado: only Alfama sings at night. */
+/** Fado drifts through Alfama after dark and nowhere else in the city. */
 export function fadoFactor(hour: number, district?: string): number {
-  return district === "alfama" ? nightFactor(hour) : 0;
+  return district === undefined || district === "alfama" ? nightFactor(hour) : 0;
 }
 
-/** Fado guitar chord shapes: Am, F, Dm, E, each with a plucked arpeggio. */
+/** Dm, Gm, Bb and Am under the melody, which stays in D natural minor. */
 const FADO_CHORDS = [
-  { bass: 45, arpeggio: [57, 60, 64, 69, 71, 69, 64, 60] },
-  { bass: 41, arpeggio: [53, 57, 60, 65, 69, 65, 60, 57] },
-  { bass: 38, arpeggio: [50, 53, 57, 62, 65, 62, 57, 53] },
-  { bass: 40, arpeggio: [52, 56, 59, 64, 68, 64, 59, 56] },
+  { bass: 50, arpeggio: [62, 65, 69, 74] },
+  { bass: 43, arpeggio: [62, 67, 70, 74] },
+  { bass: 46, arpeggio: [62, 65, 70, 74] },
+  { bass: 45, arpeggio: [60, 64, 69, 72] },
 ] as const;
 
 function rushFactor(hour: number): number {
@@ -107,26 +146,54 @@ function layerGain(
     fado: number;
   },
 ): number {
-  const rain = precipitationOf(context.weather);
+  const rain = clamp01(context.weather.precipitation);
   const fog = clamp01(context.weather.fog);
   const inside = context.inVehicle ? 0.42 : 1;
+  const river =
+    context.shore === undefined
+      ? 1
+      : context.shore
+        ? clamp01(
+            1 -
+              Math.hypot(
+                context.shore.x - context.listener.x,
+                context.shore.z - context.listener.z,
+              ) /
+                160,
+          )
+        : 0;
   switch (id) {
     case "river":
-      return clamp01((0.5 + 0.12 * (1 - values.day)) * inside);
+      return clamp01((0.5 + 0.12 * (1 - values.day)) * inside * river);
     case "street":
-      return clamp01((0.26 + values.traffic * 0.28) * inside);
+      return clamp01(
+        (0.26 + values.traffic * 0.28 + 0.15 * values.day * baixaMarket(context)) * inside,
+      );
     case "traffic":
       return clamp01((0.2 + values.traffic * 0.5) * (context.inVehicle ? 0.55 : 1));
     case "crowd":
-      return clamp01((0.1 + values.crowd * 0.6) * inside);
+      return clamp01(
+        (0.1 + values.crowd * 0.6 + 0.26 * values.day * baixaMarket(context)) *
+          inside *
+          (context.crowdDensity ?? 1),
+      );
     case "gulls":
-      return clamp01(values.gulls * (1 - fog * 0.6) * inside);
+      return clamp01(values.gulls * (1 - fog * 0.6) * inside * river);
     case "rain":
-      return clamp01(rain * 0.7 * inside);
+      return clamp01(rain * (context.inVehicle ? 0.4 : 1));
     case "wind":
-      return clamp01((0.06 + ((context.speedMps ?? 0) / 45) * 0.34 + rain * 0.1) * inside);
+      return clamp01(
+        0.06 + ((context.speedMps ?? 0) / 45) * 0.34 + rain * 0.1 + 0.21 * river * inside,
+      );
     case "fado":
-      return clamp01(values.fado * 0.85 * (context.inVehicle ? 0.5 : 1));
+      if (context.district !== undefined && !values.fado) return 0;
+      return clamp01(
+        Math.max(
+          values.fado * (context.shore === undefined ? 0.85 : context.district ? 0.6 : 0.22),
+          buskerLevel(context.buskerDistance) * 0.9,
+          alfamaWindow(context).gain * (0.74 + 0.24 * values.fado),
+        ) * (context.inVehicle ? 0.5 : 1),
+      );
   }
 }
 
@@ -140,7 +207,7 @@ export function ambienceLayerMixes(context: AmbienceContext): readonly AmbienceL
   const day = dayFactor(hour);
   const night = nightFactor(hour);
   const traffic = clamp01(
-    0.22 + day * 0.4 + rushFactor(hour) * 0.32 - precipitationOf(context.weather) * 0.12,
+    0.22 + day * 0.4 + rushFactor(hour) * 0.32 - context.weather.precipitation * 0.12,
   );
   const crowd = clamp01(0.12 + day * 0.3 + night * 0.5);
   const gulls = clamp01(day * 0.92);
@@ -201,9 +268,9 @@ export class AmbiencePlanner {
   }
 
   private advance(now: number): void {
-    // A gap longer than the lookahead (a stalled frame, or a suspended context)
+    // A gap longer than the lookahead (a stalled frame or a suspended context)
     // must not replay a burst of overdue cues when the schedule resumes.
-    const late = (at: number | null): boolean => at === null || at < now - 0.5;
+    const late = (at: number | null) => at === null || at < now - 0.5;
     if (late(this.nextGull)) this.nextGull = now + this.gull.between(0.5, 4);
     if (late(this.nextTram)) this.nextTram = now + this.tram.between(4, 14);
     if (late(this.nextHorn)) this.nextHorn = now + this.horn.between(2, 8);
@@ -234,7 +301,15 @@ export class AmbiencePlanner {
       while ((this.nextGull ?? Infinity) <= end && guard < 8) {
         const start = this.nextGull ?? now;
         const count = 1 + Math.floor(this.gull.next() * 3);
-        const pan = this.gull.between(-0.9, 0.9);
+        const spread = this.gull.between(-0.9, 0.9);
+        // Gulls work the river, so they call from its side of the street.
+        const pan = context.shore
+          ? clamp(
+              panTowards(context.shore.x, context.shore.z, context) * 0.75 + spread * 0.25,
+              -1,
+              1,
+            )
+          : spread;
         const distance = this.gull.between(45, 150);
         for (let index = 0; index < count; index += 1) {
           push({
@@ -253,7 +328,7 @@ export class AmbiencePlanner {
       this.nextGull = Math.max(this.nextGull ?? now, now + 2);
     }
 
-    if ((this.nextTram ?? Infinity) <= end) {
+    if (context.shore === undefined && (this.nextTram ?? Infinity) <= end) {
       const at = this.nextTram ?? now;
       push({
         kind: "tram-pass",
@@ -270,12 +345,12 @@ export class AmbiencePlanner {
 
     if (trafficGain > 0.22 && (this.nextHorn ?? Infinity) <= end) {
       const at = this.nextHorn ?? now;
-      const ferry = this.horn.chance(0.24);
+      const ferry = context.shore !== null && this.horn.chance(0.24);
       push({
         kind: "horn",
         at,
         duration: ferry ? 2.2 : 0.4,
-        gain: trafficGain * (ferry ? 0.9 : 0.8),
+        gain: trafficGain * (ferry ? 0.9 : 0.6),
         pan: this.horn.between(-0.8, 0.8),
         distance: ferry ? this.horn.between(160, 280) : this.horn.between(35, 90),
         variant: ferry ? "ferry" : "car",
@@ -293,43 +368,52 @@ export class AmbiencePlanner {
           kind: "crowd-voice",
           at,
           duration: this.crowd.between(0.18, 0.55),
-          gain: crowdGain * this.crowd.between(0.35, 0.75),
+          gain: crowdGain * this.crowd.between(0.3, 0.6),
           pan: this.crowd.between(-0.9, 0.9),
           distance: this.crowd.between(15, 55),
         });
-        this.nextCrowd = at + this.crowd.between(1.2, 4.2);
+        this.nextCrowd =
+          at +
+          this.crowd.between(1.2, 4.2) / (1 + baixaMarket(context) * dayFactor(context.timeOfDay));
         guard += 1;
       }
     }
 
     if (fadoGain > 0.03) {
+      const room = alfamaWindow(context);
+      const windowAudible = room.gain > Math.max(0.05, buskerLevel(context.buskerDistance));
+      const pan = windowAudible ? room.pan : 0.3;
       let guard = 0;
       while ((this.nextFado ?? Infinity) <= end && guard < 8) {
         const at = this.nextFado ?? now;
         const step = this.fadoStep;
         const motif = [62, 65, 69, 72, 70, 69, 67, 69, 62, 65, 69, 74, 72, 69, 67, 65];
         const midi = motif[step % motif.length] ?? 62;
-        const chord = FADO_CHORDS[Math.floor(step / 8) % FADO_CHORDS.length] ?? FADO_CHORDS[0]!;
         push({
           kind: "fado-note",
           at,
           duration: this.fado.between(0.9, 1.5),
-          gain: fadoGain * this.fado.between(0.32, 0.55),
-          pan: 0.3 + this.fado.between(-0.12, 0.12),
-          distance: this.fado.between(18, 42),
+          gain: fadoGain * this.fado.between(0.24, 0.42),
+          pan: windowAudible ? pan : pan + this.fado.between(-0.12, 0.12),
+          distance: windowAudible
+            ? room.distance
+            : context.buskerDistance !== undefined && buskerLevel(context.buskerDistance) > 0.05
+              ? Math.max(3, context.buskerDistance)
+              : this.fado.between(18, 42),
           midi,
           variant: "melody",
         });
+        const chord = FADO_CHORDS[Math.floor(step / 8) % FADO_CHORDS.length]!;
+        const guitarDistance = windowAudible ? room.distance : 24;
         if (step % 2 === 1) {
-          const arp = chord.arpeggio[Math.floor(step / 2) % chord.arpeggio.length] ?? 69;
           push({
             kind: "fado-note",
             at: at + 0.2,
-            duration: this.fado.between(0.4, 0.7),
-            gain: fadoGain * this.fado.between(0.2, 0.32),
-            pan: 0.42,
-            distance: this.fado.between(16, 30),
-            midi: arp,
+            duration: 0.6,
+            gain: fadoGain * this.fado.between(0.16, 0.26),
+            pan,
+            distance: guitarDistance,
+            midi: chord.arpeggio[Math.floor(step / 2) % chord.arpeggio.length]!,
             variant: "guitar",
           });
         }
@@ -338,21 +422,22 @@ export class AmbiencePlanner {
             kind: "fado-note",
             at,
             duration: 1.6,
-            gain: fadoGain * 0.4,
-            pan: 0.28,
-            distance: 24,
+            gain: fadoGain * 0.28,
+            pan,
+            distance: guitarDistance,
             midi: chord.bass,
             variant: "bass",
           });
-          for (let index = 0; index < 4; index += 1) {
+          // A slow strum, not a block chord.
+          for (const [index, midi] of chord.arpeggio.entries()) {
             push({
               kind: "fado-note",
-              at: at + 0.02 + index * 0.09,
+              at: at + 0.02 + index * 0.07,
               duration: 1.1,
-              gain: fadoGain * 0.22,
-              pan: 0.34,
-              distance: 24,
-              midi: chord.arpeggio[index] ?? 69,
+              gain: fadoGain * 0.15,
+              pan,
+              distance: guitarDistance,
+              midi,
               variant: "guitar",
             });
           }

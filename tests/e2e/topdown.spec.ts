@@ -1,28 +1,12 @@
 import { expect, test } from "@playwright/test";
-import { existsSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
-import { bootGame, dismissOnboarding, watchErrors } from "./support/game";
+import { openLisbonMap, watchErrors } from "./support/game";
 
-/**
- * Top-down capture check, gated on the W15/W13 integration hook.
- *
- * The full OSM comparison harness is `node tools/perf/topdown.mjs`; this test
- * only proves the capture interface returns a usable PNG once it exists. It
- * deliberately does not fetch OSM tiles: network access must not gate the
- * Playwright suite.
- */
 test("captures a top-down frame through the integration hook", async ({ page }, testInfo) => {
   test.setTimeout(120_000);
   const errors = watchErrors(page);
-  test.skip(
-    !existsSync(new URL("../../public/lisbon/road-graph.json.gz", import.meta.url)),
-    "Requires the local Lisbon build",
-  );
-  await bootGame(page, "/?world=lisbon");
-  await dismissOnboarding(page);
-  await page.keyboard.press("m");
-  await expect(page.locator(".lisboa-map-canvas")).toBeVisible({ timeout: 60000 });
+  await openLisbonMap(page);
 
   const dataUrl = await page.evaluate(async () => {
     const capture = window.__lisboaQA?.captureTopDown;

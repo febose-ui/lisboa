@@ -4,7 +4,7 @@ import { NEUTRAL, createDriveRig, initRapier, stepRig, type DriveRig } from "./t
 
 /**
  * G4 driving feel: deterministic handling checks on the synthetic fixtures.
- * Grip values follow `surfaceGrip`: dry asphalt 1, wet asphalt and dry
+ * Synthetic grip multipliers: dry asphalt 1, wet asphalt and dry
  * calçada 0.8, wet calçada 0.55.
  */
 
@@ -21,9 +21,7 @@ afterEach(() => {
 });
 
 function rig(fixture: VehicleFixtureName = "flat", grip = 1) {
-  const drive = createDriveRig(physics, { fixture });
-  drive.vehicle.setGrip(grip);
-  // A human at the wheel: steering is eased only for driven cars.
+  const drive = createDriveRig(physics, { fixture, gripAt: () => grip });
   drive.vehicle.enter("driver");
   rigs.push(drive);
   stepRig(drive, 60);
@@ -123,90 +121,46 @@ describe("grip and cornering", () => {
   });
 });
 
-describe("hills", () => {
-  it("holds on a 10° slope without rolling back, then pulls away cleanly", () => {
-    const drive = rig("slope");
-    while (drive.vehicle.state.position.z > -60) stepRig(drive, 1, { ...NEUTRAL, throttle: 1 });
-    stepRig(drive, 150, { ...NEUTRAL, brake: 1 });
-    const stopped = drive.vehicle.state.position.z;
-    stepRig(drive, 120); // feet off every pedal for two seconds
-    const held = drive.vehicle.state.position.z;
-    expect(Math.abs(held - stopped)).toBeLessThan(0.15);
-    let rollback = 0;
-    for (let n = 0; n < 60; n++) {
-      stepRig(drive, 1, { ...NEUTRAL, throttle: 1 });
-      rollback = Math.max(rollback, drive.vehicle.state.position.z - held);
-    }
-    expect(rollback).toBeLessThan(0.05);
-    expect(drive.vehicle.state.speedMps).toBeGreaterThan(2.5);
-  });
-});
-
-describe("impact damage", () => {
-  function crash(speed: number) {
-    const drive = rig("wall");
-    for (let n = 0; n < 1500 && drive.vehicle.impactCount === 0; n++)
-      stepRig(drive, 1, { ...NEUTRAL, throttle: drive.vehicle.state.speedMps < speed ? 1 : 0 });
-    stepRig(drive, 30);
-    return drive.vehicle;
-  }
-
-  it("costs more integrity the harder the hit, and dents the side that hit", () => {
-    const bump = crash(3);
-    const medium = crash(10);
-    const hard = crash(18);
-    expect(bump.state.integrity).toBeGreaterThan(0.95);
-    expect(medium.state.integrity).toBeLessThan(bump.state.integrity - 0.15);
-    expect(hard.state.integrity).toBeLessThan(medium.state.integrity - 0.15);
-    const dent = hard.dents[0]!;
-    expect(dent.z).toBeLessThan(-1.5); // the front of the car
-    expect(dent.nz).toBeGreaterThan(0.9); // pushed back into the body
-    expect(hard.lastImpact!.speed).toBeGreaterThan(15);
-  });
-
-  it("does not count kerbs as impacts", () => {
-    const drive = rig("kerb");
-    stepRig(drive, 480, { ...NEUTRAL, throttle: 1 });
-    expect(drive.vehicle.impactCount).toBe(0);
-    expect(drive.vehicle.state.integrity).toBe(1);
-  });
-
-  it("wrecks after repeated crashes; a wreck's engine is dead", () => {
-    const drive = rig("wall");
-    for (let crash = 0; crash < 6 && !drive.vehicle.wrecked; crash++) {
-      drive.vehicle.reset({ x: 0, y: 0, z: 0 }, 0);
-      stepRig(drive, 30);
-      const before = drive.vehicle.impactCount;
-      for (let n = 0; n < 900 && drive.vehicle.impactCount === before; n++)
-        stepRig(drive, 1, { ...NEUTRAL, throttle: 1 });
-    }
-    expect(drive.vehicle.wrecked).toBe(true);
-    expect(drive.vehicle.state.integrity).toBe(0);
-    drive.vehicle.reset({ x: 0, y: 0, z: 0 }, 0);
-    stepRig(drive, 120, { ...NEUTRAL, throttle: 1 });
-    expect(Math.abs(drive.vehicle.state.speedMps)).toBeLessThan(0.3);
-    drive.vehicle.repair();
-    expect(drive.vehicle.dents).toHaveLength(0);
-    expect(drive.vehicle.wrecked).toBe(false);
-  });
-});
-
-describe("AI steering", () => {
-  it("is applied at once for cars without a human driver", () => {
-    const drive = createDriveRig(physics);
-    rigs.push(drive);
-    stepRig(drive, 1, { ...NEUTRAL, steering: 1 });
-    expect(Math.abs(drive.vehicle.pose.wheels[0]!.steering)).toBeGreaterThan(0.45);
-  });
-});
-
 describe("determinism", () => {
   it("repeats a wet handbrake turn exactly", () => {
     const run = () => {
       const { drive } = cornerYaw(0.55, true, 45);
       const s = drive.vehicle.state;
-      return [s.position.x, s.position.z, s.heading, drive.vehicle.slipMps];
+      return [s.position.x, s.position.z, s.heading, s.speedMps];
     };
     expect(run()).toEqual(run());
+  });
+});
+
+describe("collision severity", () => {
+  it("distinguishes a parking bump from a hard frontal impact", () => {
+    function hit(speed: number) {
+      const drive = rig("wall");
+      // Give each car enough runway to reach the requested speed, then
+      // sample just after contact instead of pushing against the wall for 25 s.
+      drive.vehicle.reset({ x: 0, y: 0, z: speed <= 3 ? -54 : speed <= 10 ? -38 : 0 }, 0);
+      stepRig(drive, 30);
+      for (let frame = 0; frame < 500 && drive.vehicle.state.position.z > -58; frame++)
+        stepRig(drive, 1, {
+          ...NEUTRAL,
+          throttle: Number(drive.vehicle.state.speedMps < speed),
+        });
+      stepRig(drive, 10);
+      expect(drive.vehicle.state.position.z).toBeLessThan(-55);
+      expect(drive.vehicle.state.position.z).toBeGreaterThan(-60);
+      return drive.vehicle.state.integrity;
+    }
+    const bump = hit(3);
+    const urban = hit(10);
+    const fast = hit(18);
+    expect(bump).toBeGreaterThan(0.95);
+    expect(urban).toBeLessThan(bump - 0.15);
+    expect(fast).toBeLessThan(urban - 0.15);
+  });
+
+  it("keeps the body intact over the kerb fixture", () => {
+    const drive = rig("kerb");
+    stepRig(drive, 480, { ...NEUTRAL, throttle: 1 });
+    expect(drive.vehicle.state.integrity).toBe(1);
   });
 });

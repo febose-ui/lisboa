@@ -16,7 +16,7 @@ const audio = createAudioSystem({
 });
 
 // Once per rendered frame, after the simulation step:
-audio.update(deltaSeconds);
+audio.update(deltaSeconds, streetAudioFrame);
 
 // From the existing gesture handler, or rely on the automatic
 // pointerdown/keydown gate:
@@ -26,11 +26,10 @@ await audio.unlock();
 await audio.dispose();
 ```
 
-The system subscribes to `vehicle:state`, `vehicle:enter`, `vehicle:exit`,
+The system subscribes to `vehicle:state`, `vehicle:enter`, `vehicle:exit`, `vehicle:impact`,
 `player:move`, `clock:tick`, `weather:change` and `ui:pause` and unsubscribes on
-dispose. Only the player's own enter/exit moves the listener into the car; other
-characters parking or driving the same car are ignored. It is safe to construct
-before the first gesture: no `AudioContext` exists until `unlock()`.
+dispose. It is safe to construct before the first gesture: no `AudioContext`
+exists until `unlock()`.
 
 Useful extras for the lead / W09 / W13:
 
@@ -41,91 +40,70 @@ Useful extras for the lead / W09 / W13:
 - `audio.honk()` for the vehicle horn.
 - `audio.radio` / `audio.nowPlaying` for the UI; `radio.onProgram` reports the
   current song, ad or DJ link with its text.
-- `audio.setRadioStation("vaga")`, `audio.nextRadioStation()`,
+- `audio.setRadioEnabled(true)`, `audio.setRadioStation("mirante")`, `audio.nextRadioStation()`,
   `audio.setRadioVolume(0..1)`, `audio.setMasterVolume(0..1)`.
-- `audio.cue(name)` for short feedback sounds (`mission-start`, `mission-complete`,
-  `mission-failed`, `objective`, `busted`, `door`, `lift-doors`, `lift-ding`,
-  `tram-door`, `ui-click`, `ui-confirm`, `photo`, `reload`, `empty`,
-  `rain-start`, `rain-stop`, `wind-gust`), `audio.footstep(surface, options)` for
-  material footsteps (`calcada`, `asphalt`, `grass`, `interior`) and
-  `audio.setRideHum(kind | null, level)` for the lift/funicular/tram/ferry hum.
-  Cues are ignored while paused or locked so nothing fires on resume.
 
 ## Layers
 
-Continuous: Tagus wash, street hiss, traffic rumble, crowd murmur, rain, wind and
-a seeded fado layer that plays only in Alfama at night (district read from
-`src/world/districts.ts`). One-shots: gull clusters, tram pass with bell, car
-and ferry horns, crowd voices, fado melody, bass and guitar arpeggios.
-`ambience-plan.ts` owns the pure day/night/weather/vehicle/district mix and the
-deterministic cue cadence.
+The continuous bed mixes Tagus wash, street hiss, traffic rumble, crowd murmur,
+rain and wind. `ambience-plan.ts` owns the hour, weather, shoreline and vehicle
+mix and schedules gull clusters, horns, crowd voices and evening fado. The
+simulation frame supplies the closest audible siren and tram positions and
+the current footstep surface. Actual transit and AI events trigger bells and
+driver horns. Vehicle impacts and grounded steps have their own short voices.
 
 `engine-model.ts` maps speed and load to a six-speed automatic gearbox with
 hysteresis; `engine-audio.ts` turns rpm into firing frequency, two detuned saws,
 a sub, intake, exhaust, tyre and wind noise. Load, gear changes and shift dips
-are audible.
+are audible. Lateral slip and hard braking raise the tyre hiss and squeal.
+Mapped stone setts add a speed-dependent resonance from the tyre noise. Its
+level follows the fraction of wheels bearing on stone and drops during a skid.
 
-## Cues, footsteps and gating
+## Radio stations
 
-`cues.ts` holds the original one-shots and the ride hum. `FootstepPlanner` is a
-pure heel-strike detector over the animation cycle (no phantom first step, no
-burst after a teleport) and `resolveFootstepSurface` picks interior stone,
-mapped grass, calçada setts or asphalt from the loaded chunks, surface grid and
-interior state. `src/stubs/lisbon-audio.ts` wires all of it to the existing
-observables (mission events, interior and weapon data attributes, notices,
-buttons and the single audio block in `main.ts`), and pauses audio for the
-character wheel, fast travel, the full map and a hidden tab in addition to the
-pause menu. `AudioLifecycle` treats any non-running context (including iOS
-`interrupted`) as resumable on the next gesture and serialises pause/resume so a
-rapid toggle cannot leave sound playing while paused.
+Rádio Vaga 98.6 plays synth music, Rádio Mirante 91.3 plays acoustic fado-inspired
+instrumentals and Linha Noite 104.2 plays club tracks. Costa Lenta 87.9 pairs
+bells with suspended ninths. Pátio 101.5 adds a walking bass and triplet swing.
+Rádio Fanal 95.7 and Rádio Tasca 102.8 complete the playable `RADIO_LINEUP`.
+The names, music, DJ copy
+and programme metadata are generated from each station's authored playlist.
 
-## Measurement
+The audio system registers all seven `RadioStationFactory` instances at unlock.
+`RadioDeck` uses equal-power crossfades, cycles with `next()`, and forwards program text.
+Each station creates nodes in `start`, schedules ahead in `update` and releases
+its voices in `dispose`.
 
-`node scripts/verify-audio.mjs [out.json]` renders every sound offline through
-the real master gain, compressor and limiter in headless Chromium and prints
-RMS, peak, clipping, spectral centroid and band energy, station segment
-balance, crossfade continuity, ambience mixes, cue levels and footsteps as
-JSON. No ear audition is involved.
+## Sound settings and captions
 
-## Three original radio stations
+The master fader follows the General setting. The Audio tab adds independent
+controls for engine, street, ambience, radio and police radio. Set them before
+or after unlocking. In Baixa the market bed thickens by day. Turn at night in an Alfama
+lane to hear a guitar from one of five fixed windows. Along the river the wind
+follows the distance to the nearest streamed water.
 
-`radio.ts` defines `RadioStation` and `RadioStationFactory`. A station is a small
-port: create nodes in `start(context, destination, startAt)`, call `update(now)`
-to schedule ahead, report `nowPlaying` and release everything in `dispose()`.
-`RADIO_STATIONS` and `RADIO_STATION_FACTORIES` ship three fully procedural
-stations, all registered by `AudioSystem`:
-
-- `RADIO_STATION` / `VAGA_STATION` — Rádio Vaga 98.6, synthpop, "A voz do rio".
-- `FANAL_STATION_META` / `FANAL_STATION` — Rádio Fanal 104.2, slow fado with
-  Portuguese-guitar plucks, "Luz do Tejo".
-- `TASCA_STATION_META` / `TASCA_STATION` — Rádio Tasca 91.3, upbeat brass and
-  percussion, "Casa cheia, som aberto".
-
-Each has its own songs, fictional Portuguese ads, DJ lines and hosts.
-`RadioDeck` crossfades stations, cycles with `next()`, and forwards program text.
-A recorded CC0 station can use the same interface and a decoded buffer.
-
-## Siren
-
-`AudioSystem.setSiren(level)` feeds a two-tone `Siren`; `pursuitSirenLevel`
-turns wanted level and patrol positions into 0 (no chase) to 1 (car alongside).
+`dispatch.ts` renders six short original syllable scores with filtered noise
+and a pair of vowel resonances. These are stylised radio sounds. EN and PT-PT
+captions convey the complete lines even with audio muted. Accessibility also
+toggles captions for nearby tram bells, horns and vehicle impacts.
 
 ## Cost
 
-Static graph: about 46 nodes with the radio on foot, about 74 while driving
-(engine usually adds one panner, four oscillators, four noise loops and their
-filters/gains). One-shots add 2–6 nodes for well under a second. The radio
-schedules a 1.2 s lookahead, roughly 10–20 short-lived notes at a time. The
-ambience planner emits at most 48 cues per update, normally fewer than one cue
-per second. The only per-frame work is parameter smoothing on ~15 params, the
-Web Audio graph itself and one analyser read for the demo.
+Engine, siren, tram and ambience loops share a fixed graph. Footsteps and other
+short effects add temporary voices. The radio schedules a 1.2 s lookahead and
+releases the old station after its fade. The ambience planner emits at most
+48 cues per update and usually fewer than one per second. The game samples the
+shoreline, police and tram sources about five times per second while sound is on.
 
 ## Tests
 
+With the preview port free, run `LISBOA_PORT=5291 node scripts/verify-audio.mjs .cache/audio.json`
+for an offline Web Audio analysis in Chromium. This includes levels and gaps for
+all seven programmes, transitions, the siren's stereo image, individual cues,
+footsteps, ride motors and a simultaneous loud-source test.
+
 `npm test` covers the gearbox mapping and hysteresis, day/night/weather layer
-mix, Alfama night fado gating and cues, deterministic cue scheduling, all three
-station lineups and note bounds, station/deck lifecycle and retune resume, the siren tone, pan and
-release, all cue and footstep envelopes, footstep heel-strike detection and
-surface probes, ride hum, plus the gesture gate, pause/resume race, interrupted
-context recovery and disposal lifecycle. The audible
-check is `demo/audio.html` in `npm run dev`.
+mix, deterministic cue scheduling, program rotation and note bounds, plus the
+gesture gate, pause/resume and disposal lifecycle. Run `node tools/play/audio.mjs`
+against the dev server for live sound and station controls, plus offline rendering
+of each station and the street voices using Chromium Web Audio. The standalone
+audio demo is available at `demo/audio.html`.

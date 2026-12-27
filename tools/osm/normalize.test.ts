@@ -148,7 +148,8 @@ describe("OSM normalization", () => {
     expect(normalized.heightStats.maxMetres ?? 0).toBeGreaterThan(
       normalized.heightStats.minMetres ?? 0,
     );
-    for (const sample of world.heightmap.samples) expect(sample).not.toBeNull();
+    const firstMissingSample = world.heightmap.samples.findIndex((sample) => sample === null);
+    expect(firstMissingSample).toBe(-1);
   });
 
   it("resolves relation member geometry from separately fetched ways", () => {

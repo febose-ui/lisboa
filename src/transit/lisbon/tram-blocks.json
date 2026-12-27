@@ -1,0 +1,64 @@
+{
+  "attribution": "© OpenStreetMap contributors, ODbL 1.0. Derived by tools/osm/build-lisbon-lines.mjs.",
+  "blocks": [
+    { "start": 6671, "end": 6673.5, "otherStart": 8096.5, "otherEnd": 8107.5 },
+    {
+      "start": 6210.5,
+      "end": 6213.5,
+      "otherStart": 8536.5,
+      "otherEnd": 8548.5
+    },
+    { "start": 5912.5, "end": 5948.5, "otherStart": 8712.5, "otherEnd": 8747 },
+    { "start": 5561.5, "end": 5748, "otherStart": 8914.5, "otherEnd": 9099 },
+    { "start": 5354, "end": 5530, "otherStart": 9138, "otherEnd": 9308.5 },
+    { "start": 5225, "end": 5246.5, "otherStart": 9403.5, "otherEnd": 9437 },
+    { "start": 4631.5, "end": 4878.5, "otherStart": 9772.5, "otherEnd": 10027 },
+    {
+      "start": 4355.5,
+      "end": 4556.5,
+      "otherStart": 10098,
+      "otherEnd": 10305.5
+    },
+    { "start": 4255.5, "end": 4274.5, "otherStart": 10391, "otherEnd": 10405 },
+    {
+      "start": 4211.5,
+      "end": 4223,
+      "otherStart": 10437.5,
+      "otherEnd": 10441.5
+    },
+    { "start": 4069.5, "end": 4078, "otherStart": 10589, "otherEnd": 10591 },
+    {
+      "start": 3939.5,
+      "end": 4005,
+      "otherStart": 10647.5,
+      "otherEnd": 10709.5
+    },
+    { "start": 3786, "end": 3865, "otherStart": 10792.5, "otherEnd": 10865.5 },
+    { "start": 3267.5, "end": 3334, "otherStart": 11333, "otherEnd": 11381.5 },
+    { "start": 3110.5, "end": 3142, "otherStart": 11520, "otherEnd": 11546.5 },
+    { "start": 2735, "end": 2771.5, "otherStart": 11855, "otherEnd": 11891.5 },
+    {
+      "start": 2617.5,
+      "end": 2623.5,
+      "otherStart": 11987.5,
+      "otherEnd": 12003
+    },
+    {
+      "start": 2539,
+      "end": 2547.5,
+      "otherStart": 12061.5,
+      "otherEnd": 12063.5
+    },
+    { "start": 1633.5, "end": 1658, "otherStart": 12769.5, "otherEnd": 12795 },
+    { "start": 1527, "end": 1531, "otherStart": 12898.5, "otherEnd": 12911 },
+    {
+      "start": 1299,
+      "end": 1315.5,
+      "otherStart": 13115.5,
+      "otherEnd": 13138.5
+    },
+    { "start": 973.5, "end": 992, "otherStart": 13437, "otherEnd": 13455.5 },
+    { "start": 520.5, "end": 564, "otherStart": 13856, "otherEnd": 13909 },
+    { "start": 81.5, "end": 88, "otherStart": 14343, "otherEnd": 14350 }
+  ]
+}

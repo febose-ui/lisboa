@@ -1,11 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type { WorldChunk } from "../contracts";
 import {
   FootstepPlanner,
   RideHum,
   playCue,
   playFootstep,
-  resolveFootstepSurface,
   type AudioCueName,
   type FootstepSurface,
 } from "./cues";
@@ -193,81 +191,6 @@ describe("footsteps", () => {
     })[0];
     expect(runEvent?.run).toBe(true);
     expect(runEvent?.gain ?? 0).toBeGreaterThan(walkEvent?.gain ?? 0);
-  });
-});
-
-describe("surface probes", () => {
-  const edge = {
-    id: "way/1",
-    tags: {},
-    class: "residential",
-    lanes: 1,
-    oneway: "both",
-    speedKph: 30,
-    layer: 0,
-    bridge: false,
-    tunnel: false,
-    points: [
-      { x: 0, z: 0 },
-      { x: 20, z: 0 },
-    ],
-    nodeIds: [],
-  };
-  const chunk = (overrides: Partial<WorldChunk>): WorldChunk =>
-    ({
-      id: "0,0",
-      bounds: { minX: -50, minZ: -50, maxX: 50, maxZ: 50 },
-      lod: "near",
-      terrain: {} as WorldChunk["terrain"],
-      roads: [],
-      buildings: [],
-      props: [],
-      landuse: [],
-      water: [],
-      navData: {} as WorldChunk["navData"],
-      ...overrides,
-    }) as WorldChunk;
-
-  it("picks interior stone, mapped grass, asphalt and calçada", () => {
-    expect(resolveFootstepSurface({ position: { x: 0, y: 0, z: 0 }, interior: "inside" })).toBe(
-      "interior",
-    );
-    const park = chunk({
-      landuse: [
-        {
-          id: "way/9",
-          tags: { leisure: "park" },
-          footprint: {
-            outer: [
-              { x: 30, z: 30 },
-              { x: 45, z: 30 },
-              { x: 45, z: 45 },
-              { x: 30, z: 45 },
-            ],
-            holes: [],
-          },
-        },
-      ],
-    });
-    expect(
-      resolveFootstepSurface({
-        position: { x: 35, y: 0, z: 35 },
-        chunks: [park],
-      }),
-    ).toBe("grass");
-    expect(
-      resolveFootstepSurface({
-        position: { x: 1, y: 0, z: 0 },
-        chunks: [chunk({ roads: [edge as unknown as WorldChunk["roads"][number]] })],
-      }),
-    ).toBe("asphalt");
-    expect(
-      resolveFootstepSurface({
-        position: { x: 1, y: 0, z: 0 },
-        surfaces: { at: () => "stone" },
-      }),
-    ).toBe("calcada");
-    expect(resolveFootstepSurface({ position: { x: 100, y: 0, z: 100 } })).toBe("calcada");
   });
 });
 

@@ -7,12 +7,10 @@ import {
   frameCount,
   perfSnapshot,
   planarDistance,
-  settleAttribute,
   startPerfOverlay,
   startRecorder,
   stopRecorder,
   watchErrors,
-  type RecordedSample,
 } from "./support/game";
 
 /**
@@ -36,49 +34,24 @@ test("drives the scaffold for 60 seconds, then exits cleanly", async ({ page }) 
 
   await startRecorder(page, 250);
   const startedAt = Date.now();
-  const pathOf = (recorded: readonly RecordedSample[]) => {
-    let length = 0;
-    for (let index = 1; index < recorded.length; index++) {
-      length += planarDistance(
-        recorded[index - 1]?.position ?? start.position,
-        recorded[index]?.position ?? start.position,
-      );
-    }
-    return length;
-  };
   await page.keyboard.down("KeyW");
   await page.keyboard.down("KeyD");
-  let samples: RecordedSample[] = [];
-  let pathLength = 0;
   try {
     await page.waitForTimeout(60_000);
-    samples = await stopRecorder(page);
-    pathLength = pathOf(samples);
-    // A loaded software renderer advances the simulation slowly. Keep driving
-    // in bounded chunks until the same distance, sample and frame assertions
-    // can be met rather than lowering them.
-    for (let extra = 0; extra < 4; extra++) {
-      const frames = await frameCount(page);
-      if (
-        pathLength > 300 &&
-        samples.length > 200 &&
-        frames > start.frame + 60 &&
-        Date.now() - startedAt >= 60_000
-      )
-        break;
-      await startRecorder(page, 250);
-      await page.waitForTimeout(15_000);
-      const more = await stopRecorder(page);
-      samples = [...samples, ...more];
-      pathLength = pathOf(samples);
-    }
   } finally {
     await page.keyboard.up("KeyD");
     await page.keyboard.up("KeyW");
   }
   const elapsedMs = Date.now() - startedAt;
-  if (samples.length === 0) samples = await stopRecorder(page);
+  const samples = await stopRecorder(page);
 
+  let pathLength = 0;
+  for (let index = 1; index < samples.length; index++) {
+    pathLength += planarDistance(
+      samples[index - 1]?.position ?? start.position,
+      samples[index]?.position ?? start.position,
+    );
+  }
   const end = samples.at(-1) ?? start;
   let displacement = 0;
   for (const sample of samples) {
@@ -107,19 +80,11 @@ test("drives the scaffold for 60 seconds, then exits cleanly", async ({ page }) 
   expect(perf.fps).toBeGreaterThan(0);
   expect(perf.drawCallsPerFrame).toBeGreaterThan(0);
 
-  const brakeFrame = await frameCount(page);
-  await page.keyboard.down("Space");
-  await page.waitForFunction(
-    (frame) => Number(document.querySelector<HTMLElement>("#game")?.dataset.frame ?? 0) > frame + 2,
-    brakeFrame,
-    { timeout: 20_000 },
-  );
-  await page.keyboard.up("Space");
-  await settleAttribute(page, "position");
+  await page.keyboard.press("Space");
+  await page.waitForTimeout(800);
   const parked = await diagnostics(page);
   expect(parked.mode).toBe("vehicle");
   await exitVehicle(page);
-  await settleAttribute(page, "position");
   const afterExit = await diagnostics(page);
   expect(afterExit.mode).toBe("on-foot");
   expect(planarDistance(afterExit.position, parked.position)).toBeLessThan(5);

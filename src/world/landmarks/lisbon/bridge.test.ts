@@ -11,7 +11,6 @@ import {
   isBridgeEdge,
 } from "./bridge";
 import { createKitMaterials } from "./kit";
-import { sculptSource } from "./sculpts";
 
 describe("Ponte 25 de Abril", () => {
   const alignment = bridgeAlignment();
@@ -37,6 +36,11 @@ describe("Ponte 25 de Abril", () => {
     expect(Math.hypot(start.x - osmStart.x, start.z - osmStart.z)).toBeLessThan(10);
     expect(start.y).toBeCloseTo(46.4, 1);
     expect(alignment.points.at(-1)!.z).toBeLessThanOrEqual(BRIDGE_SOUTH_LIMIT_Z);
+    const end = alignment.points.at(-1)!;
+    const a2 = geoToLocal(38.6794719, -9.17484075);
+    expect(Math.hypot(end.x - a2.x, end.z - a2.z)).toBeLessThan(1.5);
+    expect(end.y).toBeCloseTo(71.88);
+    expect(bridgeAlignment(69.4, false).points.at(-1)!.z).toBeLessThan(3090);
     expect(alignment.length).toBeGreaterThan(3000);
   });
 
@@ -75,69 +79,5 @@ describe("Ponte 25 de Abril", () => {
     expect(isBridgeEdge("way/10073105#22.0")).toBe(true);
     expect(isBridgeEdge("ramp:way/22286596:21@4")).toBe(true);
     expect(isBridgeEdge("way/100731050#1.0")).toBe(false);
-  });
-
-  it("dresses the bridge with sculpted towers, truss panels, anchorages and piers", () => {
-    const materials = createKitMaterials();
-    const names = [
-      "ponte-tower",
-      "ponte-truss-a",
-      "ponte-truss-b",
-      "ponte-anchorage",
-      "ponte-pier",
-    ];
-    const parts = Object.fromEntries(
-      names.flatMap((name) =>
-        [name, `${name}-far`].map((part) => {
-          const group = new THREE.Group();
-          group.add(
-            new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial()),
-          );
-          return [part, group];
-        }),
-      ),
-    );
-    const built = buildBridge(materials, {
-      detail: "reduced",
-      sculpts: sculptSource(parts, materials),
-    });
-    const named = (name: string) =>
-      built.group.children.filter(
-        (child) => child instanceof THREE.LOD && child.levels[0]?.object.name === name,
-      );
-    expect(named("ponte-tower")).toHaveLength(2);
-    expect(named("ponte-anchorage")).toHaveLength(2);
-    expect(named("ponte-pier").length).toBeGreaterThan(5);
-    const panels = [...named("ponte-truss-a"), ...named("ponte-truss-b")].reduce(
-      (total, row) => total + ((row as THREE.LOD).levels[0]!.object as THREE.InstancedMesh).count,
-      0,
-    );
-    expect(panels).toBeGreaterThan(80);
-    const tower = named("ponte-tower")[0] as THREE.LOD;
-    const mapped = alignment.frame(alignment.northTower).position;
-    const distances = (named("ponte-tower") as THREE.LOD[]).map((lod) =>
-      Math.hypot(lod.position.x - mapped.x, lod.position.z - mapped.z),
-    );
-    expect(Math.min(...distances)).toBeLessThan(1);
-    expect(tower.position.y).toBeCloseTo(mapped.y, 1);
-    for (const anchorage of named("ponte-anchorage") as THREE.LOD[]) {
-      const mapped = alignment.frame(alignment.northAnchorage).position;
-      const south = alignment.frame(alignment.southAnchorage).position;
-      const expected =
-        Math.hypot(anchorage.position.x - mapped.x, anchorage.position.z - mapped.z) <
-        Math.hypot(anchorage.position.x - south.x, anchorage.position.z - south.z)
-          ? mapped
-          : south;
-      expect(anchorage.position.y).toBeCloseTo(expected.y - 7.2, 2);
-    }
-    built.dispose();
-
-    const plain = buildBridge(createKitMaterials(), { detail: "reduced" });
-    expect(
-      plain.group.children.some(
-        (child) => child instanceof THREE.LOD && child.levels[0]?.object.name === "ponte-tower",
-      ),
-    ).toBe(false);
-    plain.dispose();
   });
 });

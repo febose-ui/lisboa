@@ -1,0 +1,79 @@
+{
+  "command": "node tools/visual/light-audit.mjs .cache/r0/high",
+  "capture": "R0 audit 5a7779a Apple M4 ANGLE Metal Chromium 159.0.8154.6 High 1920x1080",
+  "units": "linear Rec.709 luminance after decoding display sRGB. Region format x y width height in pixels.",
+  "rows": [
+    {
+      "name": "praca-overview",
+      "boxes": {
+        "lit": [546, 704, 304, 30],
+        "shade": [144, 538, 18, 17],
+        "note": "Open paving and shaded arcade reveal. Different planes."
+      },
+      "lit": {
+        "mean": 0.34066918195965235,
+        "clipped": 0
+      },
+      "shade": {
+        "mean": 0.08376894801656283,
+        "clipped": 0
+      },
+      "ratio": 4.066771638248281,
+      "ev": 2.02388398130495
+    },
+    {
+      "name": "rua-augusta-day",
+      "boxes": {
+        "lit": [1090, 710, 105, 45],
+        "shade": [1440, 710, 105, 45],
+        "note": "Opposite sides of the paving at equal depth."
+      },
+      "lit": {
+        "mean": 0.1911275296389927,
+        "clipped": 0
+      },
+      "shade": {
+        "mean": 0.008171483679898542,
+        "clipped": 0
+      },
+      "ratio": 23.389574907817202,
+      "ev": 4.547793736656497
+    },
+    {
+      "name": "alfama-lane",
+      "boxes": {
+        "lit": [590, 660, 130, 50],
+        "shade": [744, 606, 24, 5],
+        "note": "No broad paving shadow at baseline. Narrow verge sample is provisional."
+      },
+      "lit": {
+        "mean": 0.3179715444269847,
+        "clipped": 0
+      },
+      "shade": {
+        "mean": 0.11218372942852368,
+        "clipped": 0
+      },
+      "ratio": 2.8343820092875047,
+      "ev": 1.503034213359553
+    },
+    {
+      "name": "graca-skyline",
+      "boxes": {
+        "lit": [683, 648, 52, 16],
+        "shade": [623, 676, 58, 14],
+        "note": "Terrace paving and shade below the retaining wall."
+      },
+      "lit": {
+        "mean": 0.16989772078398302,
+        "clipped": 0
+      },
+      "shade": {
+        "mean": 0.1036183317882734,
+        "clipped": 0
+      },
+      "ratio": 1.639649257538139,
+      "ev": 0.7133872364725944
+    }
+  ]
+}

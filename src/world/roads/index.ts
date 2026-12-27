@@ -9,12 +9,13 @@ export {
   validateRoadGraphData,
 } from "./graph";
 export type { BridgeApproachGap, RoadGraphDirection, RoadGraphIndex } from "./graph";
-export { buildRoadMeshes } from "./build";
+export { buildRoadMeshes, createRoadMaterials } from "./build";
 export type { RoadMeshMetrics, RoadMeshOptions, RoadMeshes } from "./build";
 export { laneBoundaries, isOneWay, roadProfile, traversesFrom } from "./profile";
 export type { RoadProfile, SurfaceKind } from "./profile";
-export { sourceWayOf } from "./network";
-export { findRoundaboutRings } from "./roundabouts";
+export { buildStreetNetwork, isElevated, sourceWayOf } from "./network";
+export type { Street, StreetJunction, StreetNetwork } from "./network";
+export { findRoundaboutRings, inferRoundaboutRings } from "./roundabouts";
 export type { RoundaboutRing } from "./roundabouts";
 export { validateLisbonLandmarks } from "./landmarks";
 export type {

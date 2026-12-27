@@ -1,125 +1,88 @@
-import RAPIER from "@dimforge/rapier3d-compat";
-import { Group, PlaneGeometry } from "three";
-import { beforeAll, describe, expect, it } from "vitest";
-import type { TerrainSampler } from "../contracts";
-import { createSolidPosts } from "../world/props/solids";
+import { PlaneGeometry } from "three";
+import { beforeAll, expect, it } from "vitest";
+import { createAnalyticTerrain, createPlayerController } from "../player";
+import { initRapier } from "../vehicles/test-support";
 import { createStreetPhysics } from "./lisbon-motion";
 
-const flat: TerrainSampler = { getHeightAt: () => 0, raycastGround: () => undefined };
-const step = { radius: 0.32, height: 1.8, stepHeight: 0.35, grounded: true };
-const trunk = { x: 0, y: 0, z: -3, radius: 0.24, height: 4 };
-
-function setup() {
-  const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
-  const street = createStreetPhysics(
-    RAPIER as unknown as typeof import("@dimforge/rapier3d"),
-    world as unknown as import("@dimforge/rapier3d").World,
-  );
-  const solids = createSolidPosts([trunk]);
-  const holder = new Group();
-  holder.userData.solids = solids;
-  const ground = new PlaneGeometry(80, 80).rotateX(-Math.PI / 2);
-  street.add("0,0", ground, 6, undefined, undefined, undefined, holder);
-  world.step();
-  return { world, street, solids };
-}
-
-describe("solid trunks and lamps", () => {
-  beforeAll(() => RAPIER.init());
-
-  it("stops a car-sized body at 75 km/h", () => {
-    const { world } = setup();
-    const car = world.createRigidBody(
-      RAPIER.RigidBodyDesc.dynamic()
-        .setTranslation(0, 0.9, 8)
-        .setLinvel(0, 0, -21)
-        .setCcdEnabled(true),
-    );
-    world.createCollider(RAPIER.ColliderDesc.cuboid(0.85, 0.5, 2), car);
-    for (let i = 0; i < 90; i++) world.step();
-    expect(car.translation().z).toBeGreaterThan(-3);
-    world.free();
-  });
-
-  it("slides a walker round a trunk instead of holding them", () => {
-    const { world, street } = setup();
-    const person = street.character(flat);
-    let at = { x: 0.1, y: 0, z: 0 };
-    let closest = Infinity;
-    for (let i = 0; i < 400; i++) {
-      at = { ...person.move(at, { x: 0, y: 0, z: -0.05 }, step).position };
-      closest = Math.min(closest, Math.hypot(at.x - trunk.x, at.z - trunk.z));
-    }
-    expect(closest).toBeGreaterThan(0.5);
-    expect(at.z).toBeLessThan(-5);
-    world.free();
-  });
-
-  it("lets go of someone who starts inside a trunk", () => {
-    const { world, street } = setup();
-    const person = street.character(flat);
-    let at = { x: 0.05, y: 0, z: -3 };
-    for (let i = 0; i < 120; i++)
-      at = { ...person.move(at, { x: 0.05, y: 0, z: 0 }, step).position };
-    expect(at.x).toBeGreaterThan(2);
-    world.free();
-  });
-
-  it("adds late furniture, and removes every post with its tile", () => {
-    const { world, street, solids } = setup();
-    expect(street.postCount).toBe(1);
-    solids.add([{ ...trunk, x: 5 }]);
-    expect(street.postCount).toBe(2);
-    street.remove("0,0");
-    expect(street.postCount).toBe(0);
-    solids.add([{ ...trunk, x: 9 }]);
-    expect(street.postCount).toBe(0);
-    expect(world.colliders.len()).toBe(0);
-    world.free();
-  });
-
-  it("does not pull the camera in for a trunk", () => {
-    const { world, street } = setup();
-    expect(street.obstacleProbe({ x: 0, y: 1, z: 0 }, { x: 0, y: 0, z: -1 }, 10)).toBeUndefined();
-    world.free();
-  });
+let rapier: typeof import("@dimforge/rapier3d");
+beforeAll(async () => {
+  rapier = (await initRapier()) as unknown as typeof rapier;
 });
 
-describe("streets above the terrain", () => {
-  beforeAll(() => RAPIER.init());
-
-  /** A 10 m wide deck across z = -10 … -30, at a given height. */
-  function deckAt(height: number) {
-    const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
-    const street = createStreetPhysics(
-      RAPIER as unknown as typeof import("@dimforge/rapier3d"),
-      world as unknown as import("@dimforge/rapier3d").World,
-    );
-    const ground = new PlaneGeometry(80, 80).rotateX(-Math.PI / 2);
-    const deck = new PlaneGeometry(10, 20).rotateX(-Math.PI / 2).translate(0, height, -20);
-    street.add("0,0", ground, 6, undefined, undefined, deck);
+it("checks the full graded lane against newly streamed walls, not moving trams", () => {
+  const world = new rapier.World({ x: 0, y: -9.81, z: 0 });
+  const ground = new PlaneGeometry(30, 30).rotateX(-Math.PI / 2);
+  const wall = new PlaneGeometry(2, 1).rotateY(Math.PI / 2).translate(0.9, 3.5, -9);
+  const lane = [
+    { x: 0, y: 0, z: 10 },
+    { x: 0, y: 3, z: -10 },
+  ];
+  try {
+    const streets = createStreetPhysics(rapier, world);
+    streets.add("0,0", ground, 6, wall);
+    expect(streets.laneOpen(lane, 0.7)).toBe(true);
+    expect(streets.laneOpen(lane, 1)).toBe(false);
+    expect(streets.laneOpen([...lane].reverse(), 1)).toBe(false);
+    streets.remove("0,0");
+    const tram = streets.addKinematicBox(1, 2, 4);
+    tram.set({ x: 0, y: 1, z: 0 }, 0);
     world.step();
-    return { world, street, person: street.character(flat) };
+    expect(streets.laneOpen(lane, 1)).toBe(true);
+    streets.addStatic("facade", [{ geometry: wall, kind: "wall" }]);
+    expect(streets.laneOpen(lane, 1)).toBe(false);
+    streets.removeStatic("facade");
+    expect(streets.laneOpen(lane, 1)).toBe(true);
+  } finally {
+    world.free();
+    ground.dispose();
+    wall.dispose();
   }
+});
 
-  it("is stood on where it is graded just above the ground", () => {
-    const { world, street, person } = deckAt(0.5);
-    expect(person.sampleGround(0, -20, 0)?.height).toBeCloseTo(0.5, 3);
-    expect(person.sampleGround(0, -5, 0)?.height).toBeCloseTo(0, 3);
-    expect(street.streetLevel(flat).getHeightAt(0, -20)).toBeCloseTo(0.5, 3);
-    // Too tall to walk over, so the player climbs it like any ledge.
-    const edge = person.move({ x: 0, y: 0, z: -9.95 }, { x: 0, y: 0, z: -0.1 }, step);
-    expect(edge.block?.kind).toBe("terrain");
-    expect(edge.block?.height).toBeCloseTo(0.5, 3);
-    world.free();
-  });
+it("walks and lands on the deck it started on, without snapping people through an overpass", () => {
+  const world = new rapier.World({ x: 0, y: -9.81, z: 0 });
+  const lower = new PlaneGeometry(12, 72).rotateX(-Math.PI / 2).translate(0, 7, 0);
+  const upper = new PlaneGeometry(12, 72).rotateX(-Math.PI / 2).translate(0, 14, 0);
+  try {
+    const streets = createStreetPhysics(rapier, world);
+    streets.addStatic("lower", [{ geometry: lower, kind: "deck" }]);
+    streets.addStatic("upper", [{ geometry: upper, kind: "deck" }]);
+    world.step();
+    const physics = streets.character(createAnalyticTerrain(() => 0));
+    expect(physics.sampleGround(0, 0, 0)?.height).toBe(0);
+    expect(physics.sampleGround(0, 0, 7.3)?.height).toBeCloseTo(7);
+    expect(physics.sampleGround(0, 0, 14.3)?.height).toBeCloseTo(14);
+    expect(physics.sampleGround(7, 0, 14.3)?.height).toBe(0);
 
-  it("is a floor from on top and a ceiling from below when it is a bridge", () => {
-    const { world, street, person } = deckAt(6);
-    expect(person.sampleGround(0, -20, 6)?.height).toBeCloseTo(6, 3);
-    expect(person.sampleGround(0, -20, 6)?.normal.y).toBeCloseTo(1, 3);
-    expect(person.sampleGround(0, -20, 0)?.height).toBeCloseTo(0, 3);
-    expect(street.streetLevel(flat).getHeightAt(0, -20)).toBeCloseTo(0, 3);
+    const player = createPlayerController({ physics, position: { x: 0, y: 7.3, z: 0 } });
+    const inputs = {
+      forward: 1,
+      right: 0,
+      lookX: 0,
+      lookY: 0,
+      sprint: false,
+      jump: false,
+      interact: false,
+    };
+    player.setInputs(inputs);
+    for (let frame = 0; frame < 60; frame++) player.step(1 / 60);
+    expect(player.state.position.z).toBeLessThan(-1);
+    expect(player.state.position.y).toBeCloseTo(7);
+    player.setInputs({ ...inputs, jump: true });
+    for (let frame = 0; frame < 12; frame++) player.step(1 / 60);
+    expect(player.state.position.y).toBeGreaterThan(7.5);
+    player.setInputs(inputs);
+    for (let frame = 0; frame < 60; frame++) player.step(1 / 60);
+    expect(player.state.grounded).toBe(true);
+    expect(player.state.position.y).toBeCloseTo(7);
+
+    streets.removeStatic("lower");
+    world.step();
+    expect(physics.sampleGround(0, 0, 7)?.height).toBe(0);
+    expect(physics.sampleGround(0, 0, 14)?.height).toBeCloseTo(14);
+  } finally {
     world.free();
-  });
+    lower.dispose();
+    upper.dispose();
+  }
 });

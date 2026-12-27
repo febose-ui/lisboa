@@ -1,86 +1,58 @@
+import { sampleGait } from "../../game/gait";
 import {
-  type Vector3,
-  SphereGeometry,
-  CylinderGeometry,
-  InstancedBufferAttribute,
-  BufferGeometry,
   Color,
   DynamicDrawUsage,
-  Float32BufferAttribute,
+  Frustum,
+  InstancedBufferAttribute,
   InstancedMesh,
-  MeshLambertMaterial,
+  Matrix4,
+  MeshDepthMaterial,
+  RGBADepthPacking,
   Object3D,
+  Sphere,
 } from "three";
-import { createWalkers, type WalkerOptions } from "./walkers";
-import type { Pedestrian, Vec2, Vec3, VehicleSpawn } from "../../contracts";
+import type { Camera } from "three";
+import type { PedestrianState, Vec2 } from "../../contracts";
+import { createPedestrianGeometry, createPedestrianMaterial } from "./model";
 
-// Offset a straight walking segment around the car without moving nav nodes.
-// The perpendicular distance is constant along the segment, so the chosen
-// side stays stable even when the walker crosses the car's centre line.
-export function skirtVehicle(point: Vector3, heading: number, car: VehicleSpawn, walker?: Vec3) {
-  const dx = point.x - car.position.x,
-    dz = point.z - car.position.z;
-  const nearCar = dx * dx + dz * dz <= 36 && Math.abs(point.y - car.position.y) <= 1.7;
-  const nearWalker =
-    walker &&
-    Math.abs(point.y - walker.y) < 1.7 &&
-    (point.x - walker.x) ** 2 + (point.z - walker.z) ** 2 < 25;
-  if (!nearCar && !nearWalker) return;
-  const sin = Math.sin(heading),
-    cos = Math.cos(heading);
-  const side = dx * cos - dz * sin;
-  const ahead = Math.abs(dx * sin + dz * cos);
-  const cross = Math.abs(Math.sin(heading - car.heading));
-  const along = Math.abs(Math.cos(heading - car.heading));
-  const clearance = 1.27 * along + 2.35 * cross;
-  const extent = 2.35 * along + 1.27 * cross;
-  const t = Math.max(0, Math.min(1, 1 - (ahead - extent) / 2.5));
-  let shift = !nearCar
-    ? 0
-    : (side < -0.001 ? -1 : 1) * Math.max(0, clearance - Math.abs(side)) * t * t * (3 - 2 * t);
-  if (nearWalker) {
-    const x = point.x - walker.x,
-      z = point.z - walker.z;
-    const lateral = x * cos - z * sin + shift;
-    const distance = Math.abs(x * sin + z * cos);
-    const blend = Math.max(0, Math.min(1, (2.25 - distance) / 1.4));
-    if (Math.abs(lateral) < 0.89 && blend > 0) {
-      // Prefer the nearer side unless it would put the walker back inside the car.
-      let direction = lateral < 0 ? -1 : 1;
-      if (
-        nearCar &&
-        ahead < extent + 0.5 &&
-        Math.abs(side + shift - lateral + direction * 0.89) < clearance
-      )
-        direction = -direction;
-      shift += (direction * 0.89 - lateral) * blend * blend * (3 - 2 * blend);
-    }
-  }
-  point.x += cos * shift;
-  point.z -= sin * shift;
-}
+export { createPedestrianGeometry } from "./model";
 
 /**
- * One batched draw call for a bounded crowd. Geometry is an original low-poly
- * figure with a per-instance stride and coat colour. Agents in
- * the `ride` activity (inside a tram or funicular) are hidden until they alight.
+ * A bounded crowd of animated original low-poly humans: one draw for people near
+ * the camera and one for the simpler figures beyond them. Agents in the `ride`
+ * activity (inside a tram or funicular) are hidden until they alight.
  */
-export interface PedestrianSource {
-  agents(): Iterable<Pedestrian>;
+export interface PedestrianVisual {
+  readonly state: PedestrianState;
+  /** Optional held pose: seated, talking gesture, phone or camera raised (each 0…1). */
+  readonly pose?: {
+    readonly sit: number;
+    readonly talk: number;
+    readonly photo: number;
+    readonly phone?: number;
+  };
 }
 
-export interface PedestrianBatchOptions extends WalkerOptions {
+export interface PedestrianSource {
+  agents(): Iterable<PedestrianVisual>;
+}
+
+export interface PedestrianBatchOptions {
   /** Hard instance cap; defaults to 128 like the simulation. */
   readonly capacity?: number;
+  /** Beyond this distance from the camera people use the simpler figure. */
+  readonly detailDistance?: number;
   /** Hide instances farther than this from the optional focus point. */
   readonly cullDistance?: number;
   readonly yOffset?: number;
   readonly scale?: number;
-  readonly onVisible?: (position: Vector3, heading: number) => void;
   readonly castShadow?: boolean;
+  readonly shadowRange?: () => number;
   readonly receiveShadow?: boolean;
   /** Original CC0 coat palette. */
   readonly colors?: readonly number[];
+  /** A weather layer may attach an umbrella to the right hand of a visible walker. */
+  readonly holdUmbrella?: (hash: number, transform: Matrix4) => boolean;
 }
 
 export interface PedestrianBatchMetrics {
@@ -91,95 +63,41 @@ export interface PedestrianBatchMetrics {
   readonly trianglesPerInstance: number;
 }
 
-export interface PedestrianBatch<T extends Object3D = InstancedMesh> {
-  readonly object3D: T;
+export interface PedestrianBatch {
+  /**
+   * The near layer, with the distant layer as its child. Its instance matrices
+   * list everyone, near first, for overlays such as contact shadows.
+   */
+  readonly object3D: InstancedMesh;
   readonly capacity: number;
   readonly baseTriangles: number;
-  update(
-    focus?: Vec2,
-    deltaSeconds?: number,
-    car?: VehicleSpawn,
-    walker?: Vec3,
-  ): PedestrianBatchMetrics;
+  update(focus?: Vec2, deltaSeconds?: number, camera?: Camera): PedestrianBatchMetrics;
   metrics(): PedestrianBatchMetrics;
   setVisible(visible: boolean): void;
   dispose(): void;
 }
 
+/**
+ * Coat and top colours, weighted like a Lisbon street rather than a uniform:
+ * mostly navy, black, greys, denim, cream and camel, with a few greens and
+ * only two warm reds (R7 C6: the old nine-colour set put a third of people in
+ * red).
+ */
 export const PEDESTRIAN_PALETTE = [
-  0x2f4858, 0x7a3b2e, 0xc9a227, 0x3c6e71, 0x8c5e58, 0xd9c5b2, 0x4c5b5e, 0xa44a3f, 0x5c6b73,
+  0x1f2a3a, 0x2b2b2e, 0x4a4f55, 0x8a8f94, 0xe7e3da, 0xcdbb9a, 0x9a8463, 0x3e5872, 0x6f8fae,
+  0x55603f, 0x2f5a57, 0xc9a227, 0x7d2f33, 0x9fb0a0, 0x5a3e36, 0xb46a55,
 ] as const;
 
-// Limb sign encodes the stride phase. The other attributes keep skin, hair,
-// shoes and trousers independent from the instanced jacket colour.
-export function createPedestrianGeometry(): BufferGeometry {
-  const vertices: number[] = [],
-    normals: number[] = [],
-    colors: number[] = [],
-    parts: number[] = [];
-  const tint = new Color();
-  function part(
-    x: number,
-    y: number,
-    z: number,
-    w: number,
-    h: number,
-    d: number,
-    paint: number,
-    limb = 0,
-    taper = 0,
-  ) {
-    const source = taper ? new CylinderGeometry(taper, 1, 2, 8) : new SphereGeometry(1, 8, 6);
-    source.scale(w, h, d).translate(x, y, z);
-    const flat = source.toNonIndexed(),
-      pos = flat.getAttribute("position"),
-      normal = flat.getAttribute("normal");
-    tint.setHex(paint || 0xffffff);
-    for (let i = 0; i < pos.count; i++) {
-      vertices.push(pos.getX(i), pos.getY(i), pos.getZ(i));
-      normals.push(normal.getX(i), normal.getY(i), normal.getZ(i));
-      colors.push(tint.r, tint.g, tint.b);
-      parts.push(limb, paint === 0 ? 1 : paint === skin ? 2 : 0);
-    }
-    flat.dispose();
-    source.dispose();
-  }
-  const skin = 0xe6a57a;
-  part(0, 1.12, 0, 0.175, 0.28, 0.124, 0, 0, 1.18);
-  part(0, 1.38, 0, 0.216, 0.09, 0.135, 0);
-  part(0, 0.87, 0, 0.18, 0.1, 0.124, 0x293950);
-  part(0, 1.48, 0, 0.065, 0.09, 0.063, skin, 0, 1);
-  part(0, 1.61, -0.012, 0.108, 0.14, 0.118, skin);
-  part(0, 1.68, 0.012, 0.117, 0.095, 0.123, 0x402c27);
-  part(0, 1.61, 0.062, 0.105, 0.094, 0.072, 0x402c27);
-  part(0, 1.6, -0.122, 0.023, 0.029, 0.026, skin);
-  part(0, 1.42, 0, 0.133, 0.05, 0.135, 0xffefd6);
-  for (const side of [-1, 1]) {
-    part(0.098 * side, 0.49, 0, 0.062, 0.395, 0.073, 0x30415a, side, 1.38);
-    part(0.098 * side, 0.075, -0.04, 0.077, 0.075, 0.144, 0x392b27, side);
-    part(0.098 * side, 0.029, -0.045, 0.078, 0.028, 0.141, 0xe9d8bd, side, 1);
-    part(0.236 * side, 1.16, 0, 0.05, 0.246, 0.055, 0, -2 * side, 1.29);
-    part(0.236 * side, 1.38, 0, 0.068, 0.071, 0.074, 0, -2 * side);
-    part(0.236 * side, 0.893, -0.012, 0.046, 0.078, 0.05, skin, -2 * side);
-    part(0.045 * side, 1.626, -0.118, 0.012, 0.014, 0.009, 0x392923);
-  }
-  const geometry = new BufferGeometry();
-  geometry.setAttribute("position", new Float32BufferAttribute(vertices, 3));
-  geometry.setAttribute("normal", new Float32BufferAttribute(normals, 3));
-  geometry.setAttribute("color", new Float32BufferAttribute(colors, 3));
-  geometry.setAttribute("part", new Float32BufferAttribute(parts, 2));
-  geometry.computeBoundingBox();
-  geometry.computeBoundingSphere();
-  return geometry;
-}
-
-export function hashId(id: string): number {
+function hashId(id: string): number {
   let hash = 2166136261;
   for (let index = 0; index < id.length; index += 1) {
     hash ^= id.charCodeAt(index);
     hash = Math.imul(hash, 16777619);
   }
-  return hash >>> 0;
+  // Mix the high bits too. Consecutive IDs otherwise share hair, hats and bags.
+  hash = Math.imul(hash ^ (hash >>> 16), 0x7feb352d);
+  hash = Math.imul(hash ^ (hash >>> 15), 0x846ca68b);
+  return (hash ^ (hash >>> 16)) >>> 0;
 }
 
 export function createPedestrianBatch(
@@ -187,72 +105,112 @@ export function createPedestrianBatch(
   options: PedestrianBatchOptions = {},
 ): PedestrianBatch {
   const capacity = Math.max(1, Math.floor(options.capacity ?? 128));
-  const cullDistance = options.cullDistance ?? Number.POSITIVE_INFINITY;
+  const cullDistanceSquared = (options.cullDistance ?? Infinity) ** 2;
   const yOffset = options.yOffset ?? 0;
   const baseScale = Math.max(0.1, options.scale ?? 1);
   const palette = (options.colors ?? PEDESTRIAN_PALETTE).map((color) => new Color(color));
-  const geometry = createPedestrianGeometry();
-  const gait = new InstancedBufferAttribute(new Float32Array(capacity * 2), 2).setUsage(
-    DynamicDrawUsage,
-  );
-  geometry.setAttribute("gait", gait);
-  const material = new MeshLambertMaterial({ vertexColors: true });
-  material.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        "#include <common>",
-        `#include <common>
-    attribute vec2 part;
-    attribute vec2 gait;`,
-      )
-      .replace(
-        "#include <color_vertex>",
-        `
-    vColor = vec4(color,1.);
-    #ifdef USE_INSTANCING_COLOR
-    if(part.y==1.0) vColor.rgb*=instanceColor;
-    #endif
-    if(part.y==2.0) vColor.rgb*=mix(vec3(.32,.23,.19),vec3(1.,.98,.93),gait.y);
-   `,
-      )
-      .replace(
-        "#include <begin_vertex>",
-        `#include <begin_vertex>
-    if(part.x!=0.){
-      float pivot=abs(part.x)>1.5?1.38:.875;
-      float angle=gait.x*sign(part.x);
-      float c=cos(angle),s=sin(angle);
-      transformed.yz=mat2(c,s,-s,c)*vec2(position.y-pivot,position.z)+vec2(pivot,0.);
-    }
-    transformed.y+=abs(gait.x)*.046;`,
-      );
-  };
-  const walkers = createWalkers(options);
-  material.name = "pedestrians:batch";
-  const mesh = new InstancedMesh(geometry, material, capacity);
-  mesh.name = "pedestrians:instanced";
-  mesh.instanceMatrix.setUsage(DynamicDrawUsage);
-  mesh.castShadow = options.castShadow ?? false;
-  mesh.receiveShadow = options.receiveShadow ?? false;
-  mesh.frustumCulled = false;
-  mesh.count = 0;
+  const material = createPedestrianMaterial();
+  const detailDistance = options.detailDistance ?? 28;
+  let depth: MeshDepthMaterial | undefined;
+  if (options.shadowRange) {
+    depth = new MeshDepthMaterial({ depthPacking: RGBADepthPacking });
+    const pose = material.onBeforeCompile;
+    depth.onBeforeCompile = (shader, renderer) => {
+      const fragment = shader.fragmentShader;
+      pose.call(material, shader, renderer);
+      shader.fragmentShader = fragment;
+    };
+  }
 
-  const baseTriangles =
-    geometry.getIndex() !== null
-      ? (geometry.getIndex()?.count ?? 0) / 3
-      : (geometry.getAttribute("position")?.count ?? 0) / 3;
+  /** One level of detail with its own per-person attributes. */
+  function createLayer(detail: "near" | "far") {
+    const geometry = createPedestrianGeometry(detail);
+    const attribute = () =>
+      new InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(DynamicDrawUsage);
+    const motion = attribute(),
+      legs = attribute(),
+      styles = attribute(),
+      poses = attribute();
+    geometry.setAttribute("pedLegs", legs);
+    geometry.setAttribute("pedMotion", motion);
+    geometry.setAttribute("pedPose", poses);
+    geometry.setAttribute("pedStyle", styles);
+    const mesh = new InstancedMesh(geometry, material, capacity);
+    mesh.name = detail === "near" ? "pedestrians:instanced" : "pedestrians:distant";
+    mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+    mesh.castShadow = options.castShadow ?? false;
+    mesh.receiveShadow = options.receiveShadow ?? false;
+    mesh.frustumCulled = false;
+    mesh.count = 0;
+    const layer = {
+      mesh,
+      motion,
+      legs,
+      styles,
+      poses,
+      triangles: (geometry.getIndex()?.count ?? geometry.getAttribute("position").count) / 3,
+      instances: 0,
+      casters: 0,
+      upload(matrices: number) {
+        for (const [buffer, count] of [
+          [motion, layer.instances],
+          [legs, layer.instances],
+          [styles, layer.instances],
+          [poses, layer.instances],
+          [mesh.instanceMatrix, matrices],
+          [mesh.instanceColor, layer.instances],
+        ] as const) {
+          if (!buffer || count === 0) continue;
+          buffer.clearUpdateRanges();
+          buffer.addUpdateRange(0, count * buffer.itemSize);
+          buffer.needsUpdate = true;
+        }
+      },
+      dispose() {
+        mesh.dispose();
+        geometry.dispose();
+      },
+    };
+    if (depth) {
+      mesh.customDepthMaterial = depth;
+      // Keep casters in a contiguous prefix of the same animated buffers.
+      mesh.onBeforeShadow = () => {
+        mesh.count = layer.casters;
+      };
+      mesh.onAfterShadow = () => {
+        mesh.count = layer.instances;
+      };
+    }
+    return layer;
+  }
+  const close = createLayer("near");
+  const remote = createLayer("far");
+  const mesh = close.mesh;
+  mesh.add(remote.mesh);
+  const baseTriangles = close.triangles;
   const helper = new Object3D();
-  const color = new Color();
-  const slotColor = new Int32Array(capacity).fill(-1);
-  let colorDirty = false;
+  const frustum = new Frustum();
+  const bounds = new Sphere(undefined, 1.28 * baseScale);
+  const viewProjection = new Matrix4();
   let instances = 0;
+  const lists = {
+    closeCasters: [] as PedestrianVisual[],
+    close: [] as PedestrianVisual[],
+    remoteCasters: [] as PedestrianVisual[],
+    remote: [] as PedestrianVisual[],
+  };
   let visible = true;
+  let frame = 0;
+  const cycles = new Map<
+    string,
+    { phase: number; speed: number; frame: number; x: number; z: number; breath: number }
+  >();
 
   const metrics = (): PedestrianBatchMetrics => ({
-    drawCalls: instances > 0 && visible ? 1 : 0,
+    drawCalls: visible ? Number(close.instances > 0) + Number(remote.instances > 0) : 0,
     instances,
     capacity,
-    triangles: Math.round(baseTriangles) * instances,
+    triangles: close.triangles * close.instances + remote.triangles * remote.instances,
     trianglesPerInstance: Math.round(baseTriangles),
   });
 
@@ -260,61 +218,139 @@ export function createPedestrianBatch(
     object3D: mesh,
     capacity,
     baseTriangles: Math.round(baseTriangles),
-    update(focus, deltaSeconds = 1 / 60, car?: VehicleSpawn, walker?: Vec3) {
+    update(focus, deltaSeconds = 1 / 60, camera) {
+      const dt = Math.max(0, Math.min(0.1, deltaSeconds));
+      frame++;
       if (!visible) {
-        mesh.count = 0;
+        for (const layer of [close, remote]) layer.mesh.count = layer.instances = 0;
         instances = 0;
         return metrics();
       }
-      walkers.begin();
-      let used = 0;
+      const range = options.shadowRange?.() ?? 0;
+      const origin = camera?.position ?? focus;
+      const casting = options.shadowRange ? range > 0 && !!origin : (options.castShadow ?? false);
+      const cullOffscreen = camera && (!casting || !!options.shadowRange);
+      if (cullOffscreen) {
+        camera.updateMatrixWorld();
+        frustum.setFromProjectionMatrix(
+          viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+        );
+      }
+      for (const list of Object.values(lists)) list.length = 0;
       for (const pedestrian of source.agents()) {
-        if (used >= capacity) break;
         const state = pedestrian.state;
         if (state.activity === "ride") continue;
-        if (focus && Number.isFinite(cullDistance)) {
-          const distance = Math.hypot(state.position.x - focus.x, state.position.z - focus.z);
-          if (distance > cullDistance) continue;
+        const { x, y, z } = state.position;
+        if (focus && (x - focus.x) ** 2 + (z - focus.z) ** 2 > cullDistanceSquared) continue;
+        // Without a camera there is no viewpoint to simplify for.
+        const simple =
+          camera !== undefined &&
+          (x - camera.position.x) ** 2 +
+            (y - camera.position.y) ** 2 +
+            (z - camera.position.z) ** 2 >
+            detailDistance * detailDistance;
+        if (range > 0 && origin && (x - origin.x) ** 2 + (z - origin.z) ** 2 <= range * range) {
+          (simple ? lists.remoteCasters : lists.closeCasters).push(pedestrian);
+          continue;
         }
-
-        const seed = hashId(state.id);
-        const scale = baseScale * (0.94 + (seed % 11) * 0.012);
-        const { position, heading, phase, speed } = walkers.follow(
-          state,
-          seed,
-          scale,
-          deltaSeconds,
+        if (cullOffscreen) {
+          bounds.center.set(x, y + yOffset + 0.85 * baseScale, z);
+          if (!frustum.intersectsSphere(bounds)) continue;
+        }
+        (simple ? lists.remote : lists.close).push(pedestrian);
+      }
+      const detailed = lists.closeCasters.length + lists.close.length;
+      close.instances = Math.min(capacity, detailed);
+      close.casters = Math.min(capacity, lists.closeCasters.length);
+      const order = lists.closeCasters.concat(lists.close, lists.remoteCasters, lists.remote);
+      const total = Math.min(capacity, order.length);
+      remote.instances = total - close.instances;
+      remote.casters = Math.min(remote.instances, lists.remoteCasters.length);
+      if (options.shadowRange)
+        for (const layer of [close, remote]) layer.mesh.castShadow = layer.casters > 0;
+      for (let i = 0; i < total; i++) {
+        const pedestrian = order[i]!;
+        const layer = i < close.instances ? close : remote;
+        const used = i - (layer === close ? 0 : close.instances);
+        const state = pedestrian.state;
+        const { x, z } = state.position;
+        const hash = hashId(state.id);
+        const scale = baseScale * (0.9 + (hash % 23) * 0.008);
+        const build = 0.85 + ((hash >>> 10) % 17) * 0.026;
+        let cycle = cycles.get(state.id);
+        if (!cycle) {
+          cycle = { phase: (hash % 360) / 360, speed: 0, frame, x, z, breath: hash % 31 };
+          cycles.set(state.id, cycle);
+        }
+        cycle.frame = frame;
+        const speed =
+          state.activity === "idle" ? 0 : Math.hypot(state.velocity.x, state.velocity.z);
+        cycle.speed += (speed - cycle.speed) * (1 - Math.exp(-9 * dt));
+        const run = Math.min(1, Math.max(0, (cycle.speed - 1.8) / 1.5));
+        const amount = Math.min(1, cycle.speed / 0.4);
+        // Use rendered displacement, including frames between simulation ticks.
+        // Changes in build or height must not change the world-space plant speed.
+        const distance = Math.min(0.7, Math.hypot(x - cycle.x, z - cycle.z));
+        cycle.x = x;
+        cycle.z = z;
+        cycle.breath += dt * (1.1 + (hash % 13) * 0.048);
+        const stride = 1.38 + run * 0.58;
+        cycle.phase = (cycle.phase + distance / (stride * scale)) % 1;
+        const gait = sampleGait(cycle.phase, stride, run);
+        const walking = state.activity === "stumble" ? 0 : amount;
+        layer.legs.setXYZW(
+          used,
+          gait.left.hip * walking,
+          gait.left.knee * walking,
+          gait.right.hip * walking,
+          gait.right.knee * walking,
         );
-        const stride = Math.min(1, speed * 0.85) * 0.45 * Math.cos(phase * Math.PI * 2);
-        gait.setXY(used, stride, (seed % 31) / 30);
-        helper.position.set(position.x, position.y + yOffset, position.z);
-        if (car) skirtVehicle(helper.position, heading, car, walker);
-        options.onVisible?.(helper.position, heading);
-        helper.rotation.set(0, heading, 0);
-        helper.scale.set(scale * (0.86 + (seed % 13) * 0.023), scale, scale);
+        const idle = Math.sin(cycle.breath);
+        if (state.activity === "stumble") layer.motion.setXYZW(used, idle, 0.06, -1.35, -0.035);
+        else
+          layer.motion.setXYZW(
+            used,
+            idle + (gait.swing - idle) * amount,
+            amount,
+            run,
+            gait.bob * amount,
+          );
+        const pose = pedestrian.pose;
+
+        layer.styles.setXYZW(
+          used,
+          ((hash >>> 5) & 31) / 31,
+          ((hash >>> 11) & 31) / 31,
+          ((hash >>> 18) & 31) / 31,
+          ((hash >>> 25) & 31) / 31,
+        );
+        helper.position.set(state.position.x, state.position.y + yOffset, state.position.z);
+        helper.rotation.set(0, state.heading, 0);
+        helper.scale.set(scale * build, scale, scale);
         helper.updateMatrix();
-        mesh.setMatrixAt(used, helper.matrix);
-        const tintIndex = seed % palette.length;
-        if (slotColor[used] !== tintIndex) {
-          slotColor[used] = tintIndex;
-          const tint = palette[tintIndex] ?? palette[0];
-          if (tint) {
-            color.copy(tint);
-            mesh.setColorAt(used, color);
-            colorDirty = true;
-          }
-        }
-        used += 1;
+        mesh.setMatrixAt(i, helper.matrix);
+        if (layer === remote) remote.mesh.setMatrixAt(used, helper.matrix);
+        const holding =
+          state.activity !== "stumble" &&
+          !pose?.sit &&
+          !pose?.photo &&
+          !pose?.phone &&
+          options.holdUmbrella?.(hash, helper.matrix);
+        layer.poses.setXYZW(
+          used,
+          pose?.sit ?? 0,
+          holding ? -1 : (pose?.talk ?? 0),
+          pose?.photo ?? 0,
+          pose?.phone ?? 0,
+        );
+        const tint = palette[hash % palette.length] ?? palette[0];
+        if (tint) layer.mesh.setColorAt(used, tint);
       }
-      walkers.sweep();
-      mesh.count = used;
-      instances = used;
-      gait.needsUpdate = true;
-      mesh.instanceMatrix.needsUpdate = true;
-      if (colorDirty && mesh.instanceColor) {
-        mesh.instanceColor.needsUpdate = true;
-        colorDirty = false;
-      }
+      for (const [id, cycle] of cycles) if (cycle.frame !== frame) cycles.delete(id);
+      instances = total;
+      for (const layer of [close, remote]) layer.mesh.count = layer.instances;
+      close.upload(total);
+      remote.upload(remote.instances);
       return metrics();
     },
     metrics,
@@ -324,8 +360,9 @@ export function createPedestrianBatch(
     },
     dispose() {
       mesh.removeFromParent();
-      mesh.dispose();
-      geometry.dispose();
+      depth?.dispose();
+      close.dispose();
+      remote.dispose();
       material.dispose();
     },
   };

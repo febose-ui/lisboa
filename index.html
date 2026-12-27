@@ -3,207 +3,108 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#102633" />
+    <meta name="theme-color" content="#071312" />
     <meta
       name="description"
-      content="Walk, drive and ride a funicular through a 3D Lisbon built from open map data."
+      content="An original driving and on-foot adventure through a 3D Lisbon built from open map data."
     />
+    <link rel="icon" href="data:," />
+    <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link
-      rel="icon"
-      type="image/svg+xml"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='7' fill='%23204b63'/%3E%3Cpath fill='%23f1dfb6' d='M20 2Q19 13 9 9Q13 19 2 20Q13 21 9 31Q19 27 20 38Q21 27 31 31Q27 21 38 20Q27 19 31 9Q21 13 20 2'/%3E%3Cpath fill='%232c6580' d='M20 10L25 20 20 30 15 20Z'/%3E%3Ccircle cx='20' cy='20' r='3' fill='%23ff985d'/%3E%3C/svg%3E"
+      rel="preload"
+      href="/fonts/fraunces-latin.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
     />
     <title>LISBOA</title>
   </head>
   <body>
-    <main id="game" aria-label="LISBOA game" data-i18n-aria="hudGameLabel">
+    <main id="game" aria-label="LISBOA game">
       <header class="hud">
-        <div class="city-title">
-          <svg width="35" height="35" viewBox="0 0 40 40" aria-hidden="true">
-            <rect width="40" height="40" rx="7" fill="#204b63" />
-            <path
-              fill="#f1dfb6"
-              d="M20 2Q19 13 9 9Q13 19 2 20Q13 21 9 31Q19 27 20 38Q21 27 31 31Q27 21 38 20Q27 19 31 9Q21 13 20 2"
-            />
-            <path fill="#2c6580" d="M20 10L25 20 20 30 15 20Z" />
-            <circle cx="20" cy="20" r="3" fill="#ff985d" />
-          </svg>
-          <div>
-            <h1>LISBOA</h1>
-            <div class="location">
-              <span>Training ground</span>
-            </div>
-          </div>
-          <output id="time" aria-label="Time" data-i18n-aria="hudTime">15:00</output>
+        <h1>LISBOA</h1>
+        <div class="location">
+          <span>Phase 0 · Test scene</span>
+          <output id="time">15:00</output>
         </div>
-      </header>
-      <nav class="hud-secondary" aria-label="Game tools" data-i18n-aria="hudGameTools">
         <button id="view-mode" type="button" aria-pressed="false" hidden>City view</button>
         <button id="road-map" type="button" hidden>Map</button>
-        <details name="tools" id="mission-panel" hidden>
-          <summary data-i18n="hudMissions">Missions</summary>
-          <div class="tray">
-            <h2 data-i18n="hudChooseMission">Choose a mission</h2>
-            <select
-              id="mission-list"
-              aria-label="Mission"
-              data-i18n-aria="hudMissionListLabel"
-            ></select>
-            <p id="mission-brief"></p>
-            <div
-              class="mission-actions"
-              role="group"
-              aria-label="Mission actions"
-              data-i18n-aria="hudMissionActions"
-            >
-              <button id="mission-start" type="button" data-i18n="hudStart">Start</button>
-              <button id="mission-abandon" type="button" hidden data-i18n="hudAbandon">
-                Abandon
-              </button>
-              <button id="mission-save" type="button" data-i18n="hudSave">Save</button>
-              <button id="mission-load" type="button" data-i18n="hudLoad">Load</button>
-            </div>
-            <output
-              id="mission-status"
-              aria-live="polite"
-              aria-label="Mission status"
-              data-i18n-aria="hudMissionStatus"
-            ></output>
+        <button id="game-pause" type="button" hidden>Pause</button>
+        <select id="time-mode" aria-label="Time of day" hidden>
+          <option value="8">Morning</option>
+          <option value="15" selected>Afternoon</option>
+          <option value="20.5">Sunset</option>
+          <option value="23">Night</option>
+        </select>
+        <select id="weather-mode" aria-label="Weather" hidden>
+          <option value="clear" selected>Clear</option>
+          <option value="cloudy">Cloudy</option>
+          <option value="rain">Rain</option>
+          <option value="fog">Fog</option>
+        </select>
+        <select id="graphics-mode" aria-label="Graphics" hidden>
+          <option value="ultra">Ultra</option>
+          <option value="high">High</option>
+          <option value="medium">Medium</option>
+          <option value="low">Low</option>
+        </select>
+      </header>
+      <div class="hud-secondary">
+        <details id="mission-panel" hidden>
+          <summary>Missions</summary>
+          <select id="mission-list" aria-label="Mission"></select>
+          <p id="mission-brief"></p>
+          <div>
+            <button id="mission-start" type="button">Start</button>
+            <button id="mission-abandon" type="button" hidden>Abandon</button>
+            <button id="mission-retry" type="button" hidden>Retry checkpoint</button>
+            <button id="mission-save" type="button">Save</button>
+            <button id="mission-load" type="button">Load</button>
           </div>
+          <output id="mission-status"></output>
+          <output id="mission-bank"></output>
         </details>
-        <div
-          id="sound-controls"
-          role="group"
-          aria-label="Sound and radio"
-          data-i18n-aria="hudSoundControls"
-          hidden
-        >
+        <div id="sound-controls" hidden>
           <button id="sound-toggle" type="button" aria-pressed="false" hidden>Enable sound</button>
           <button id="radio-toggle" type="button" aria-pressed="false" hidden>Radio off</button>
-          <output
-            id="radio-program"
-            hidden
-            aria-live="polite"
-            aria-label="Now playing"
-            data-i18n-aria="hudRadioProgram"
-          ></output>
+          <button id="radio-next" type="button" hidden>Next station</button>
+          <output id="radio-program" hidden></output>
         </div>
-        <button
-          id="photo-mode-toggle"
-          type="button"
-          aria-haspopup="dialog"
-          aria-expanded="false"
-          aria-keyshortcuts="F9"
-          aria-label="Photo mode"
-          data-i18n-aria="hudPhotoMode"
-          title="Photo mode (F9)"
-          data-i18n-title="photoModeTitle"
-          hidden
-        >
-          <span data-i18n="hudPhotoMode">Photo mode</span>
-        </button>
-        <button id="pause-toggle" type="button" data-i18n="hudPause">Pause</button>
-        <details id="settings" name="tools">
-          <summary data-i18n="settings">Settings</summary>
-          <div class="tray">
-            <h2 data-i18n="hudSceneSettings">Scene settings</h2>
-            <label>
-              <span data-i18n="settingsTime">Time of day</span>
-              <select id="time-mode" aria-label="Time of day" data-i18n-aria="settingsTime" hidden>
-                <option value="8" data-i18n="timeMorning">Morning</option>
-                <option value="15" selected data-i18n="timeAfternoon">Afternoon</option>
-                <option value="20.5" data-i18n="timeSunset">Sunset</option>
-                <option value="23" data-i18n="timeNight">Night</option>
-              </select>
-            </label>
-            <label>
-              <span data-i18n="settingsWeather">Weather</span>
-              <select
-                id="weather-mode"
-                aria-label="Weather"
-                data-i18n-aria="settingsWeather"
-                hidden
-              >
-                <option value="clear" selected data-i18n="weatherClear">Clear</option>
-                <option value="cloudy" data-i18n="weatherCloudy">Cloudy</option>
-                <option value="rain" data-i18n="weatherRain">Rain</option>
-                <option value="fog" data-i18n="weatherFog">Fog</option>
-              </select>
-            </label>
-            <label>
-              <span data-i18n="settingsGraphics">Graphics quality</span>
-              <select
-                id="graphics-mode"
-                aria-label="Graphics quality"
-                data-i18n-aria="settingsGraphics"
-                hidden
-              >
-                <option value="cinematic" data-i18n="graphicsCinematic">Cinematic</option>
-                <option value="balanced" data-i18n="graphicsBalanced">Balanced</option>
-                <option value="fast" data-i18n="graphicsFast">Fast</option>
-              </select>
-            </label>
-
-            <button id="clean-view" type="button" aria-pressed="false">
-              <span data-i18n="hudCleanView">Hide HUD</span> <kbd>F2</kbd>
-            </button>
-          </div>
+        <details id="credits" class="credits" hidden>
+          <summary>Map © OpenStreetMap contributors</summary>
+          <div id="credit-sources"></div>
         </details>
-      </nav>
-      <details id="credits" class="credits" hidden>
-        <summary data-i18n="hudCreditsSummary">Map © OpenStreetMap contributors</summary>
-        <div id="credit-static">
-          <p data-i18n="creditsOsmValue"></p>
-          <p data-i18n="creditsCopernicusValue"></p>
-          <p data-i18n="creditsOriginalValue"></p>
-        </div>
-        <div id="credit-sources"></div>
-      </details>
-
-      <aside id="objective" hidden aria-label="Objective" data-i18n-aria="hudObjective"></aside>
-      <output id="wanted" hidden></output>
-      <output id="speed" hidden aria-label="Speed" data-i18n-aria="hudSpeed"></output>
-      <div
-        id="controls"
-        class="controls"
-        role="group"
-        aria-label="Controls"
-        data-i18n-aria="controls"
-      >
-        WASD walk · Shift run · E enter car
       </div>
-      <div id="loading-screen" class="loading-screen">
-        <p id="loading" class="loading" role="status" aria-live="polite">Loading Lisboa…</p>
-        <div
-          class="loading-progress"
-          role="progressbar"
-          aria-valuemin="0"
-          aria-valuemax="100"
+      <p id="mission-current" class="mission-current" hidden></p>
+      <p id="controls" class="controls">WASD walk · Shift run · E enter car</p>
+      <div id="loading-shell" class="loading-shell" role="status">
+        <div class="loading-brand">LISBOA</div>
+        <progress
+          id="loading-progress"
           aria-label="Loading progress"
-          data-i18n-aria="loadingProgress"
-        >
-          <i></i>
-        </div>
-        <p id="loading-detail" class="loading-detail"></p>
-        <div class="loading-fallback" hidden>
-          <p data-i18n="loadingFallback"></p>
-          <p class="loading-fallback-hint" data-i18n="loadingFallbackHint"></p>
-          <a href="?world=fixture" data-i18n="loadingFallbackAction">Play the fixture world</a>
-        </div>
+          value="0"
+          max="100"
+        ></progress>
+        <p id="loading">Loading Lisbon…</p>
+        <p id="loading-tip" class="loading-tip"></p>
       </div>
     </main>
-    <button
-      id="street-map"
-      type="button"
-      aria-label="Open street map"
-      data-i18n-aria="hudOpenMap"
-      title="Open street map (M)"
-      data-i18n-title="hudOpenMapTitle"
-      hidden
-    >
-      <canvas width="320" height="320" data-role="minimap"></canvas>
-    </button>
-    <script type="module" src="/src/ui/hud.ts"></script>
-    <script type="module" src="/src/main.ts"></script>
+    <script>
+      function lisboaModuleFailed() {
+        const shell = document.getElementById("loading-shell");
+        if (shell.dataset.failed) return;
+        shell.dataset.failed = "true";
+        shell.setAttribute("role", "alert");
+        document.getElementById("loading").textContent =
+          "The game could not load. · Não foi possível carregar o jogo.";
+        const retry = document.createElement("button");
+        retry.type = "button";
+        retry.textContent = "Try again · Tentar novamente";
+        retry.addEventListener("click", () => location.reload());
+        shell.append(retry);
+        retry.focus();
+      }
+    </script>
+    <script type="module" src="/src/main.ts" onerror="lisboaModuleFailed()"></script>
   </body>
 </html>

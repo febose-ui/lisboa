@@ -1,253 +1,278 @@
-import { applyStaticLocale, currentLocale } from "./i18n";
-import {
-  dismissOnboarding,
-  getPreferences,
-  subscribePreferences,
-  type UiPreferences,
-} from "./preferences";
-import type { Locale } from "./strings";
-import type { UiStringKey } from "./strings";
+import type { Control } from "../player/controls";
+import { controlLabel, walkKeys } from "./how-to-play";
+import type { Vec2 } from "../contracts";
+import type { GameLanguage } from "./game-settings";
 
-export interface OnboardingTopic {
-  readonly id: string;
-  readonly badge: string;
-  readonly titleKey: UiStringKey;
-  readonly bodyKey: UiStringKey;
-}
+/**
+ * The first ten minutes (R7 C8). A new game starts "Dispatch at Dawn" at once
+ * and teaches inside it: walk across the square to Inês at the arch, take the
+ * car parked at the kerb in front of the arcade, drive to Chiado on the radar,
+ * brake, then where the map and pause menu are. Each card waits for the
+ * player to do the thing it teaches; Skip ends the lessons for good.
+ */
+export type Lesson = "walk" | "enter" | "drive" | "brake" | "menus";
 
-export const ONBOARDING_TOPICS: readonly OnboardingTopic[] = [
-  { id: "walk", badge: "WASD", titleKey: "onboardingWalkTitle", bodyKey: "onboardingWalkBody" },
-  { id: "drive", badge: "E", titleKey: "onboardingDriveTitle", bodyKey: "onboardingDriveBody" },
-  {
-    id: "missions",
-    badge: "★",
-    titleKey: "onboardingMissionsTitle",
-    bodyKey: "onboardingMissionsBody",
-  },
-  { id: "map", badge: "M", titleKey: "onboardingMapTitle", bodyKey: "onboardingMapBody" },
-  { id: "radio", badge: "FM", titleKey: "onboardingRadioTitle", bodyKey: "onboardingRadioBody" },
-  { id: "leash", badge: "G", titleKey: "onboardingLeashTitle", bodyKey: "onboardingLeashBody" },
-  { id: "photo", badge: "F9", titleKey: "onboardingPhotoTitle", bodyKey: "onboardingPhotoBody" },
-  { id: "pause", badge: "Esc", titleKey: "onboardingPauseTitle", bodyKey: "onboardingPauseBody" },
-];
+const LEARNED = "lisboa:first-drive";
+export const LESSONS = {
+  walk: [
+    "Inês is waiting by the arch with an envelope. Walk to the yellow marker with {move}. {look} to look around.",
+    "A Inês espera junto ao arco com um envelope. Vá até ao marcador amarelo com {move}. {look} para olhar em volta.",
+  ],
+  enter: [
+    "Chiado is up the hill to the west. Walk to your turquoise hatchback at the kerb by the arcade and press {KeyE}.",
+    "O Chiado fica na colina a oeste. Aproxime-se do carro azul-turquesa junto ao passeio em frente às arcadas e prima {KeyE}.",
+  ],
+  drive: [
+    "Accelerate with {KeyW} and steer with {steer}. Follow the yellow marker on the radar to the print shop.",
+    "Acelere com {KeyW} e vire com {steer}. Siga o marcador amarelo no radar até à tipografia.",
+  ],
+  brake: [
+    "Brake with {Space} or pull the handbrake with {ShiftLeft}. Sound the horn with {KeyH} to warn pedestrians.",
+    "Trave com {Space} ou puxe o travão de mão com {ShiftLeft}. Use a buzina com {KeyH} para avisar os peões.",
+  ],
+  menus: [
+    "Open the map with {KeyM} and select Chiado print shop. Follow the route or press {KeyT} to travel. Press {Escape} for the menu.",
+    "Abra o mapa com {KeyM} e escolha Tipografia do Chiado. Siga a rota ou prima {KeyT} para viajar. Prima {Escape} para ver o menu.",
+  ],
+} as const satisfies Record<Lesson, readonly [string, string]>;
 
-export function shouldShowOnboarding(preferences: UiPreferences): boolean {
-  return !preferences.onboardingDismissed;
-}
+const touchLessons = {
+  walk: [
+    "Use the left stick to walk to the yellow marker, where Inês is waiting by the arch. Drag the street to look around.",
+    "Use o manípulo esquerdo para ir até ao marcador amarelo, onde a Inês espera junto ao arco. Arraste a rua para olhar em volta.",
+  ],
+  enter: [
+    "Find the turquoise hatchback by the arcade and tap Car.",
+    "Procure o carro azul-turquesa junto às arcadas e toque em Carro.",
+  ],
+  drive: [
+    "Push the stick up to drive and sideways to steer. Follow the yellow marker.",
+    "Empurre o manípulo para cima para acelerar e para os lados para virar. Siga o marcador amarelo.",
+  ],
+  brake: [
+    "Hold Brake to stop. Tap Horn to warn pedestrians.",
+    "Mantenha Travar premido para parar. Toque em Buzina para avisar os peões.",
+  ],
+  menus: [
+    "Tap Map, select Chiado print shop and follow the route or tap Travel. Tap Pause for the menu.",
+    "Toque em Mapa e escolha Tipografia do Chiado. Siga a rota ou toque em Viajar. Pausa abre o menu.",
+  ],
+} as const satisfies Record<Lesson, readonly [string, string]>;
 
-export interface OnboardingOptions {
-  readonly host?: HTMLElement;
-  readonly locale?: () => Locale;
-  readonly onDismiss?: () => void;
-  readonly onOpenControls?: () => void;
-}
-
-export interface OnboardingHandle {
-  readonly element: HTMLElement;
-  show(force?: boolean): void;
-  dismiss(): void;
-  isOpen(): boolean;
-  dispose(): void;
-}
-
-export function createOnboarding(options: OnboardingOptions = {}): OnboardingHandle {
-  const host = options.host ?? document.body;
-  const locale = options.locale ?? currentLocale;
-  const root = document.createElement("div");
-  root.className = "onboarding";
-  root.hidden = true;
-  root.setAttribute("role", "dialog");
-  root.setAttribute("aria-modal", "true");
-  root.setAttribute("aria-labelledby", "onboarding-title");
-
-  const card = document.createElement("div");
-  card.className = "onboarding-card";
-  card.tabIndex = -1;
-
-  const header = document.createElement("header");
-  header.className = "onboarding-head";
-  const heading = document.createElement("div");
-  const kicker = document.createElement("p");
-  kicker.className = "onboarding-kicker";
-  kicker.textContent = "LISBOA";
-  const title = document.createElement("h2");
-  title.id = "onboarding-title";
-  title.dataset.i18n = "onboardingTitle";
-  const subtitle = document.createElement("p");
-  subtitle.className = "onboarding-subtitle";
-  subtitle.dataset.i18n = "onboardingSubtitle";
-  heading.append(kicker, title, subtitle);
-  const skip = document.createElement("button");
-  skip.type = "button";
-  skip.className = "onboarding-close";
-  skip.dataset.action = "skip";
-  skip.dataset.i18nAria = "onboardingSkip";
-  skip.textContent = "×";
-  header.append(heading, skip);
-
-  const topics = document.createElement("ul");
-  topics.className = "onboarding-topics";
-  for (const topic of ONBOARDING_TOPICS) {
-    const item = document.createElement("li");
-    item.dataset.topic = topic.id;
-    const badge = document.createElement("span");
-    badge.className = "onboarding-badge";
-    badge.setAttribute("aria-hidden", "true");
-    badge.textContent = topic.badge;
-    const copy = document.createElement("div");
-    const heading3 = document.createElement("h3");
-    heading3.dataset.i18n = topic.titleKey;
-    const body = document.createElement("p");
-    body.dataset.i18n = topic.bodyKey;
-    copy.append(heading3, body);
-    item.append(badge, copy);
-    topics.append(item);
+export function lessonHint(
+  lesson: Lesson,
+  language: GameLanguage,
+  inCar = false,
+  touch = false,
+  pad?: boolean,
+) {
+  const pt = language === "pt-PT";
+  if (touch) {
+    if (lesson === "walk" && inCar)
+      return pt
+        ? "Toque em Sair e recolha o envelope da Inês junto ao arco."
+        : "Tap Exit and collect Inês’s envelope on foot by the arch.";
+    return touchLessons[lesson][pt ? 1 : 0];
   }
-
-  const touchNote = document.createElement("p");
-  touchNote.className = "onboarding-touch";
-  touchNote.dataset.i18n = "onboardingTouchNote";
-
-  const actions = document.createElement("footer");
-  actions.className = "onboarding-actions";
-  const controlsButton = document.createElement("button");
-  controlsButton.type = "button";
-  controlsButton.className = "onboarding-btn ghost";
-  controlsButton.dataset.action = "controls";
-  controlsButton.dataset.i18n = "controls";
-  const gotIt = document.createElement("button");
-  gotIt.type = "button";
-  gotIt.className = "onboarding-btn primary";
-  gotIt.dataset.action = "dismiss";
-  gotIt.dataset.i18n = "onboardingGotIt";
-  actions.append(controlsButton, gotIt);
-
-  card.append(header, topics, touchNote, actions);
-  root.append(card);
-  host.append(root);
-
-  const applyLocale = (): void => applyStaticLocale(root, locale());
-  applyLocale();
-  const unsubscribe = subscribePreferences((preferences) => {
-    applyLocale();
-    if (preferences.locale) root.lang = preferences.locale;
+  const message =
+    lesson === "walk" && inCar
+      ? pt
+        ? "Prima {KeyE} para sair do carro e recolha o envelope da Inês junto ao arco."
+        : "Press {KeyE} to get out and collect Inês’s envelope on foot by the arch."
+      : LESSONS[lesson][pt ? 1 : 0];
+  return message.replace(/\{(\w+)\}/g, (_, name: Control | "move" | "look" | "steer") => {
+    if (name === "look")
+      return pad
+        ? pt
+          ? "Use o analógico da câmara"
+          : "Use the camera stick"
+        : pt
+          ? "Arraste o rato"
+          : "Drag the mouse";
+    if (pad && (name === "move" || name === "steer"))
+      return pt ? "o analógico de movimento" : "the movement stick";
+    if (name === "move") return walkKeys(pt);
+    if (name === "steer")
+      return (["KeyA", "KeyD"] as const)
+        .map((key) => controlLabel(key, pt, false))
+        .join(pt ? " e " : " and ");
+    if (pad !== undefined) return controlLabel(name, pt, pad);
+    const [key, button] = [controlLabel(name, pt, false), controlLabel(name, pt, true)];
+    return key === button ? key : `${key} ${pt ? "ou" : "or"} ${button}`;
   });
+}
 
-  let open = false;
-  let previousFocus: HTMLElement | null = null;
+/** How long the last card stays up once the player has read it. */
+const MENUS_SECONDS = 14;
 
-  const focusable = (): HTMLElement[] =>
-    [
-      ...card.querySelectorAll<HTMLElement>("button, a[href], input, select, textarea, [tabindex]"),
-    ].filter((node) => !node.hasAttribute("disabled") && node.tabIndex >= 0);
+export interface OnboardingFrame {
+  readonly position: Vec2;
+  readonly starter?: Vec2;
+  readonly viewHeading?: number;
+  readonly driving: boolean;
+  readonly speed: number;
+  readonly braking: boolean;
+  readonly missionActive: boolean;
+  /** Id of the current objective of the active mission, if any. */
+  readonly objectiveId?: string;
+  readonly hide: boolean;
+  readonly deltaSeconds?: number;
+}
 
-  const onKeyDown = (event: KeyboardEvent): void => {
-    if (!open) return;
-    if (event.key === "Tab") {
-      const items = focusable();
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      if (items.length === 0) {
-        card.focus({ preventScroll: true });
-        return;
-      }
-      const current = items.indexOf(document.activeElement as HTMLElement);
-      const next = event.shiftKey
-        ? current <= 0
-          ? items.length - 1
-          : current - 1
-        : current === -1 || current >= items.length - 1
-          ? 0
-          : current + 1;
-      items[next]!.focus({ preventScroll: true });
-      return;
+const DIRECTIONS = ["↑", "↖", "←", "↙", "↓", "↘", "→", "↗"] as const;
+
+/** While the radar marks the parked car, point towards it on the card
+ * relative to the current camera heading. */
+export function starterDirection({ position, starter, viewHeading = 0 }: OnboardingFrame) {
+  if (!starter) return "";
+  const dx = position.x - starter.x;
+  const dz = position.z - starter.z;
+  const octant = Math.round((Math.atan2(dx, dz) - viewHeading) / (Math.PI / 4));
+  return `${DIRECTIONS[((octant % 8) + 8) % 8]} ${Math.round(Math.hypot(dx, dz))} m`;
+}
+
+/** The next lesson after `lesson`, or the same one while it is not learned yet. */
+export function nextLesson(
+  lesson: Lesson,
+  frame: OnboardingFrame,
+  state: { braked: boolean; drivenSeconds: number },
+): Lesson | "done" {
+  if (!frame.missionActive) return "done";
+  if (frame.objectiveId === "envelope") return "walk";
+  switch (lesson) {
+    case "walk":
+      if (frame.driving) return "drive";
+      return "enter";
+    case "enter":
+      return frame.driving ? "drive" : "enter";
+    case "drive":
+      return frame.driving && frame.speed >= 4 && state.drivenSeconds > 3 ? "brake" : "drive";
+    case "brake":
+      return state.braked && frame.speed <= 1.5 ? "menus" : "brake";
+    case "menus":
+      return "menus";
+  }
+}
+
+export function createOnboarding(game: HTMLElement, startMission: () => boolean) {
+  const panel = document.createElement("section");
+  panel.className = "game-onboarding";
+  panel.hidden = true;
+  panel.innerHTML = `
+    <header>
+      <h2 id="onboarding-title"></h2>
+      <button type="button" class="onboarding-dismiss"></button>
+    </header>
+    <p aria-live="polite"></p>
+    <strong class="onboarding-car" hidden></strong>
+    <ol class="onboarding-steps" aria-hidden="true"><li></li><li></li><li></li><li></li><li></li></ol>`;
+  panel.setAttribute("aria-labelledby", "onboarding-title");
+  game.append(panel);
+  const heading = panel.querySelector("h2")!;
+  const skip = panel.querySelector<HTMLButtonElement>(".onboarding-dismiss")!;
+  const hint = panel.querySelector("p")!;
+  const car = panel.querySelector<HTMLElement>(".onboarding-car")!;
+  const steps = [...panel.querySelectorAll("li")];
+  const order: readonly Lesson[] = ["walk", "enter", "drive", "brake", "menus"];
+  let language: GameLanguage = "en";
+  let lesson: Lesson | undefined;
+  let braked = false;
+  let drivenSeconds = 0;
+  let menusSeconds = 0;
+  let completed = false;
+  let inCar = false;
+  let pad = false;
+
+  function localize() {
+    const index = language === "pt-PT" ? 1 : 0;
+    heading.textContent = index ? "Entrega ao Amanhecer" : "Dispatch at Dawn";
+    skip.textContent = index ? "Ignorar" : "Skip";
+    hint.textContent = lesson
+      ? lessonHint(lesson, language, inCar, document.body.classList.contains("touch"), pad)
+      : "";
+  }
+  function finish() {
+    lesson = undefined;
+    completed = true;
+    panel.hidden = true;
+    delete panel.dataset.lesson;
+    try {
+      localStorage.setItem(LEARNED, "1");
+    } catch {
+      /* Keep it dismissed for this session. */
     }
-    if (event.metaKey || event.ctrlKey || event.altKey) return;
-    if (["Shift", "Control", "Alt", "Meta", "CapsLock", "AltGraph"].includes(event.key)) return;
-    if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      dismiss();
-      return;
-    }
-    if (
-      event.target instanceof Element &&
-      event.target.closest("button") &&
-      (event.key === "Enter" || event.key === " ")
-    ) {
-      return;
-    }
-    dismiss();
-  };
-
-  const onPointerDown = (event: PointerEvent): void => {
-    if (!open) return;
-    if (event.target instanceof Node && card.contains(event.target)) return;
-    dismiss();
-  };
-
-  const attach = (): void => {
-    window.addEventListener("keydown", onKeyDown, true);
-    window.addEventListener("pointerdown", onPointerDown, true);
-  };
-  const detach = (): void => {
-    window.removeEventListener("keydown", onKeyDown, true);
-    window.removeEventListener("pointerdown", onPointerDown, true);
-  };
-
-  const dismiss = (): void => {
-    if (!open) return;
-    open = false;
-    root.hidden = true;
-    document.body.classList.remove("onboarding-open");
-    detach();
-    dismissOnboarding();
-    if (previousFocus && card.contains(document.activeElement)) {
-      previousFocus.focus({ preventScroll: true });
-    }
-    previousFocus = null;
-    options.onDismiss?.();
-  };
-
-  const show = (force = false): void => {
-    if (!force && !shouldShowOnboarding(getPreferences())) return;
-    if (open) return;
-    open = true;
-    previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    applyLocale();
-    root.hidden = false;
-    document.body.classList.add("onboarding-open");
-    attach();
-    requestAnimationFrame(() => {
-      if (open) gotIt.focus({ preventScroll: true });
+  }
+  function show(next: Lesson) {
+    lesson = next;
+    panel.dataset.lesson = next;
+    const at = order.indexOf(next);
+    steps.forEach((step, index) => {
+      step.dataset.state = index < at ? "done" : index === at ? "now" : "next";
     });
-  };
-
-  const onClick = (event: MouseEvent): void => {
-    const target =
-      event.target instanceof Element ? event.target.closest<HTMLElement>("[data-action]") : null;
-    if (!target) return;
-    const action = target.dataset.action;
-    if (action === "controls") {
-      dismiss();
-      options.onOpenControls?.();
-    } else if (action === "dismiss" || action === "skip") {
-      dismiss();
-    }
-  };
-  root.addEventListener("click", onClick);
+    localize();
+  }
+  skip.addEventListener("click", finish);
 
   return {
-    element: root,
-    show,
-    dismiss,
-    isOpen: () => open,
-    dispose() {
-      detach();
-      unsubscribe();
-      root.removeEventListener("click", onClick);
-      root.remove();
-      document.body.classList.remove("onboarding-open");
+    get lesson() {
+      return lesson;
+    },
+    setLanguage(value: GameLanguage) {
+      language = value;
+      localize();
+    },
+    /** A new game: start the first mission and, unless already learned, the lessons. */
+    start() {
+      if (!startMission()) return;
+      try {
+        completed ||= localStorage.getItem(LEARNED) === "1";
+      } catch {
+        /* Storage is optional. */
+      }
+      if (completed) return;
+      braked = false;
+      drivenSeconds = 0;
+      menusSeconds = 0;
+      show("walk");
+    },
+    dismiss: finish,
+    setCovered(covered: boolean) {
+      panel.hidden = covered || !lesson;
+    },
+    update(frame: OnboardingFrame) {
+      if (!lesson) return;
+      panel.hidden = frame.hide;
+      if (frame.hide) return;
+      const delta = frame.deltaSeconds ?? 1 / 60;
+      const usingPad = game.dataset.gamepad === "true";
+      if (inCar !== frame.driving || pad !== usingPad) {
+        inCar = frame.driving;
+        pad = usingPad;
+        localize();
+      }
+      if (frame.driving && frame.objectiveId !== "envelope" && frame.speed > 2)
+        drivenSeconds += delta;
+      if (lesson === "brake" && frame.braking) braked = true;
+      // The mission is over (done, failed or abandoned): no lesson outlives it.
+      const next = nextLesson(lesson, frame, { braked, drivenSeconds });
+      if (next === "done") {
+        finish();
+        return;
+      }
+      if (lesson === "menus" && next === "menus") {
+        menusSeconds += delta;
+        if (menusSeconds > MENUS_SECONDS) finish();
+        return;
+      }
+      if (next !== lesson) show(next);
+      const direction = lesson === "enter" ? starterDirection(frame) : "";
+      const label = direction
+        ? `${direction} · ${language === "pt-PT" ? "Carro azul-turquesa" : "Turquoise hatchback"}`
+        : "";
+      if (car.textContent !== label) {
+        car.hidden = !label;
+        car.textContent = label;
+      }
     },
   };
 }

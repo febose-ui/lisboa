@@ -151,6 +151,14 @@ export class EngineModel {
   }
 }
 
+/**
+ * Throttle for the engine voice from a signed pedal. Braking against the
+ * direction of travel is not acceleration, so it must not rev the engine.
+ */
+export function pedalLoad(pedal: number, speedMps: number): number {
+  return pedal * speedMps < -0.05 && Math.abs(speedMps) > 0.5 ? 0 : clamp01(Math.abs(pedal));
+}
+
 /** Deterministic, allocation-free telemetry for a stationary idle car. */
 export function idleEngineTelemetry(): EngineTelemetry {
   return {

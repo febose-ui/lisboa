@@ -6,14 +6,13 @@
 
 export const MAX_WANTED_LEVEL = 5;
 
-export type CrimeSeverity = "minor" | "standard" | "serious" | "major" | "weapon";
+export type CrimeSeverity = "minor" | "standard" | "serious" | "major";
 
 const CRIME_HEAT: Readonly<Record<CrimeSeverity, number>> = {
   minor: 0.08,
   standard: 0.22,
   serious: 0.45,
   major: 0.7,
-  weapon: 0.12,
 };
 
 export interface WantedSave {
@@ -42,12 +41,18 @@ export interface WantedOptions {
   readonly initial?: WantedSave;
 }
 
+/** Per-step adjustments, for example from the district the chase is in. */
+export interface WantedStepTuning {
+  /** Multiplier on the decay rate. */
+  readonly decay?: number;
+  /** Multiplier on the seconds unseen before heat decays. */
+  readonly cooloff?: number;
+}
+
 export interface WantedSystem {
   readonly state: WantedState;
   report(severity: CrimeSeverity | number): WantedState;
-  step(deltaSeconds: number): WantedState;
-  /** Someone who counts can see the player, so the cool-off starts over. */
-  spotted(): WantedState;
+  step(deltaSeconds: number, observed?: boolean, tuning?: WantedStepTuning): WantedState;
   clear(): WantedState;
   restore(save: WantedSave): void;
   save(): WantedSave;
@@ -58,20 +63,11 @@ export function wantedLevelForHeat(heat: number): number {
   return Math.min(MAX_WANTED_LEVEL, Math.ceil(Math.min(heat, 1) * MAX_WANTED_LEVEL - 1e-9));
 }
 
-/** Heat below this is a floating-point residue, not a pursuit. */
-const HEAT_EPSILON = 1e-9;
-
 function clampHeat(value: number): number {
-  const clamped = Math.min(1, Math.max(0, value));
-  return clamped < HEAT_EPSILON ? 0 : clamped;
+  return Math.min(1, Math.max(0, value));
 }
 
-/** Fast travel stays locked while any heat, including a foot chase, is active. */
-export function blocksFastTravel(state: Pick<WantedState, "level">): boolean {
-  return state.level > 0;
-}
-
-function derive(save: WantedSave, cooloffSeconds: number): WantedState {
+function derive(save: WantedSave, evading: boolean): WantedState {
   const heat = clampHeat(save.heat);
   const pursuit = heat > 0;
   return {
@@ -80,7 +76,7 @@ function derive(save: WantedSave, cooloffSeconds: number): WantedState {
     incidents: Math.max(0, Math.floor(save.incidents)),
     level: wantedLevelForHeat(heat),
     pursuit,
-    evading: pursuit && save.secondsSinceCrime >= cooloffSeconds,
+    evading: pursuit && evading,
   };
 }
 
@@ -92,7 +88,9 @@ export function createWantedSystem(options: WantedOptions = {}): WantedSystem {
     secondsSinceCrime: Math.max(0, options.initial?.secondsSinceCrime ?? 0),
     incidents: Math.max(0, Math.floor(options.initial?.incidents ?? 0)),
   };
-  let state = derive(save, cooloffSeconds);
+  let unseenSeconds = save.secondsSinceCrime;
+  let cooloff = cooloffSeconds;
+  let state = derive(save, unseenSeconds >= cooloff);
 
   function update(next: WantedSave): WantedState {
     save = {
@@ -100,7 +98,7 @@ export function createWantedSystem(options: WantedOptions = {}): WantedSystem {
       secondsSinceCrime: Math.max(0, next.secondsSinceCrime),
       incidents: Math.max(0, Math.floor(next.incidents)),
     };
-    state = derive(save, cooloffSeconds);
+    state = derive(save, unseenSeconds >= cooloff);
     return state;
   }
 
@@ -111,28 +109,38 @@ export function createWantedSystem(options: WantedOptions = {}): WantedSystem {
     report(severity) {
       const amount = typeof severity === "number" ? clampHeat(severity) : CRIME_HEAT[severity];
       if (!Number.isFinite(amount) || amount <= 0) return state;
+      unseenSeconds = 0;
       return update({
         heat: save.heat + amount,
         secondsSinceCrime: 0,
         incidents: save.incidents + 1,
       });
     },
-    step(deltaSeconds) {
+    step(deltaSeconds, observed = false, tuning) {
       if (!Number.isFinite(deltaSeconds) || deltaSeconds <= 0) return state;
       const secondsSinceCrime = save.secondsSinceCrime + deltaSeconds;
+      unseenSeconds = observed ? 0 : unseenSeconds + deltaSeconds;
+      const scale = tuning?.cooloff;
+      cooloff =
+        cooloffSeconds * (scale !== undefined && Number.isFinite(scale) && scale >= 0 ? scale : 1);
+      const tunedDecay = tuning?.decay;
+      const decay =
+        decayPerSecond *
+        (tunedDecay !== undefined && Number.isFinite(tunedDecay) && tunedDecay >= 0
+          ? tunedDecay
+          : 1);
       const heat =
-        state.pursuit && secondsSinceCrime >= cooloffSeconds
-          ? Math.max(0, save.heat - decayPerSecond * deltaSeconds)
+        state.pursuit && unseenSeconds >= cooloff
+          ? Math.max(0, save.heat - decay * deltaSeconds)
           : save.heat;
       return update({ heat, secondsSinceCrime, incidents: save.incidents });
     },
-    spotted() {
-      return state.pursuit ? update({ ...save, secondsSinceCrime: 0 }) : state;
-    },
     clear() {
+      unseenSeconds = 0;
       return update({ heat: 0, secondsSinceCrime: 0, incidents: save.incidents });
     },
     restore(next) {
+      unseenSeconds = Math.max(0, next.secondsSinceCrime);
       update(next);
     },
     save() {

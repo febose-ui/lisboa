@@ -1,21 +1,15 @@
-import { applyStaticLocale, currentLocale, t } from "./i18n";
-import { subscribePreferences } from "./preferences";
+import { boundKey, type Control } from "../player/controls";
+import "./touch-controls.css";
 
-/**
- * On-screen controls for touch devices. They press the same keys the keyboard
- * does, so walking, driving, the leash ball and missions need no second input
- * path and stay in step with the hints.
- */
-export interface TouchControlsOptions {
-  /** Canvas that turns drags into camera movement. */
+interface TouchControlsOptions {
   readonly surface: HTMLElement;
-  /** Camera drag in CSS pixels. */
   readonly onLook: (dx: number, dy: number) => void;
-  readonly host?: HTMLElement;
+  readonly host: HTMLElement;
+  readonly blocked: () => boolean;
 }
 
 /** Keys held for a stick offset, in units of its radius. */
-export function stickKeys(x: number, y: number): readonly string[] {
+export function stickKeys(x: number, y: number, driving = false): readonly string[] {
   const reach = Math.hypot(x, y);
   if (reach < 0.28) return [];
   const keys: string[] = [];
@@ -25,7 +19,7 @@ export function stickKeys(x: number, y: number): readonly string[] {
   if (y > share) keys.push("KeyS");
   if (x < -share) keys.push("KeyA");
   if (x > share) keys.push("KeyD");
-  if (reach > 0.92 && y < -share) keys.push("ShiftLeft");
+  if (!driving && reach > 0.92 && y < -share) keys.push("ShiftLeft");
   return keys;
 }
 
@@ -93,13 +87,6 @@ export class TouchKeyHolds {
   }
 }
 
-const MOVE_BUTTONS = [
-  { code: "KeyW", labelKey: "touchMoveForward", glyph: "↑" },
-  { code: "KeyA", labelKey: "touchMoveLeft", glyph: "←" },
-  { code: "KeyS", labelKey: "touchMoveBack", glyph: "↓" },
-  { code: "KeyD", labelKey: "touchMoveRight", glyph: "→" },
-] as const;
-
 function press(code: string, down: boolean, repeat = false) {
   window.dispatchEvent(
     new KeyboardEvent(down ? "keydown" : "keyup", {
@@ -111,159 +98,116 @@ function press(code: string, down: boolean, repeat = false) {
   );
 }
 
-export function createTouchControls({
-  surface,
-  onLook,
-  host = document.body,
-}: TouchControlsOptions): void {
+export function createTouchControls({ host, surface, onLook, blocked }: TouchControlsOptions) {
+  document.body.classList.add("touch");
+  const codes = new Map<string, string>();
+  const holds = new TouchKeyHolds({
+    press(code, repeat) {
+      const physical = boundKey(code as Control);
+      codes.set(code, physical);
+      press(physical, true, repeat);
+    },
+    release(code) {
+      press(codes.get(code) ?? code, false);
+      codes.delete(code);
+    },
+  });
   const stick = document.createElement("div");
   stick.id = "touch-stick";
-  stick.setAttribute("aria-hidden", "true");
   const knob = document.createElement("i");
   stick.append(knob);
-  host.append(stick);
-  document.body.classList.add("touch");
-
-  const holds = new TouchKeyHolds({
-    press: (code, repeat) => press(code, true, repeat),
-    release: (code) => press(code, false),
-  });
-  let sourceSeq = 0;
-  const nextSource = (prefix: string) => `${prefix}:${++sourceSeq}`;
-
-  let watchdog = 0;
-  function stopWatchdog(): void {
-    if (watchdog === 0) return;
-    window.clearInterval(watchdog);
-    watchdog = 0;
+  const actions = document.createElement("div");
+  actions.id = "touch-actions";
+  const menu = document.createElement("details");
+  menu.id = "touch-tools";
+  const more = document.createElement("summary");
+  more.textContent = "•••";
+  const tools = document.createElement("div");
+  menu.append(more, tools);
+  host.append(stick, actions, menu);
+  const secondary = host.querySelector(".hud-secondary");
+  const dev = host.querySelectorAll(".hud select, .hud #view-mode");
+  if (host.dataset.developer === "true") {
+    for (const option of dev) tools.append(option);
+    if (secondary) tools.append(secondary);
   }
-  function ensureWatchdog(): void {
-    if (watchdog !== 0) return;
-    watchdog = window.setInterval(tick, 250);
-  }
-  function setHold(source: string, codes: readonly string[]): void {
-    holds.set(source, codes);
-    if (holds.size > 0) ensureWatchdog();
-    else stopWatchdog();
-  }
-  function releaseHold(source: string): void {
-    holds.release(source);
-    if (holds.size === 0) stopWatchdog();
-  }
-
-  function controlsBlocked(): boolean {
-    if (
-      document.body.classList.contains("menu-open") ||
-      document.body.classList.contains("photo-mode") ||
-      document.body.classList.contains("onboarding-open")
-    ) {
-      return true;
-    }
-    const game = document.querySelector<HTMLElement>("#game");
-    if (game) {
-      if (game.dataset.state !== "ready") return true;
-      if (game.dataset.photo === "on" || game.dataset.wheel === "open") return true;
-    }
-    if (document.querySelector(".game-menu:not([hidden]), .onboarding:not([hidden])")) return true;
-    if (document.querySelector('.lisboa-ui [role="dialog"]:not([hidden], [hidden] *)')) return true;
-    return false;
-  }
-
-  function syncBlocked(): void {
-    if (!controlsBlocked() && holds.size > 0) holds.reassert();
-  }
-  function tick(): void {
-    if (holds.size === 0) {
-      stopWatchdog();
-      return;
-    }
-    if (controlsBlocked()) return;
-    holds.reassert();
-  }
-
-  const observer = new MutationObserver(syncBlocked);
-  observer.observe(document.body, { attributes: true, attributeFilter: ["class"] });
-  observer.observe(document.body, {
-    attributes: true,
-    attributeFilter: ["hidden", "data-map", "data-paused"],
-    subtree: true,
-  });
-  const gameElement = document.querySelector<HTMLElement>("#game");
-  if (gameElement) {
-    observer.observe(gameElement, {
-      attributes: true,
-      attributeFilter: ["data-state", "data-photo", "data-travel", "data-wheel"],
+  const labels = new Map<HTMLElement, readonly [string, string]>();
+  function button(parent: HTMLElement, code: Control, en: string, pt: string) {
+    const el = document.createElement("button");
+    el.type = "button";
+    el.dataset.code = code;
+    labels.set(el, [en, pt]);
+    parent.append(el);
+    const release = (e: PointerEvent) => holds.release("button:" + e.pointerId);
+    el.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 || unavailable()) return;
+      e.preventDefault();
+      el.setPointerCapture(e.pointerId);
+      holds.set("button:" + e.pointerId, [code]);
+      menu.open = false;
     });
+    for (const type of ["pointerup", "lostpointercapture", "pointercancel"] as const)
+      el.addEventListener(type, release);
+    el.addEventListener("click", (e) => {
+      if (e.detail || unavailable()) return;
+      const physical = boundKey(code);
+      press(physical, true);
+      press(physical, false);
+      menu.open = false;
+    });
+    return el;
   }
-
-  // Screen-reader and switch users get real buttons for movement; the visual
-  // stick above stays a pointer-only surface.
-  const move = document.createElement("div");
-  move.id = "touch-move";
-  move.className = "touch-move";
-  move.setAttribute("role", "group");
-  move.dataset.i18nAria = "touchMove";
-  const movePointers = new Map<number, string>();
-  const moveKeySources = new Map<HTMLButtonElement, string>();
-  for (const entry of MOVE_BUTTONS) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.dataset.code = entry.code;
-    button.dataset.i18nAria = entry.labelKey;
-    button.textContent = entry.glyph;
-    const releasePointer = (pointerId: number) => {
-      const source = movePointers.get(pointerId);
-      if (!source) return;
-      movePointers.delete(pointerId);
-      releaseHold(source);
+  const jump = button(actions, "Space", "Jump", "Saltar");
+  const car = button(actions, "KeyE", "Car", "Carro");
+  const use = button(actions, "KeyF", "Use", "Usar");
+  const camera = button(actions, "KeyQ", "View", "Vista");
+  const cab = button(actions, "KeyG", "Cab", "Cabina");
+  const horn = button(actions, "KeyH", "Horn", "Buzina");
+  const lights = button(tools, "KeyL", "Lights", "Luzes");
+  const handbrake = button(tools, "ShiftLeft", "Handbrake", "Travão de mão");
+  button(tools, "KeyP", "Phone", "Telemóvel");
+  button(tools, "KeyO", "Photo mode", "Fotografia");
+  button(tools, "KeyC", "Take photo", "Fotografar");
+  button(tools, "KeyV", "Camera", "Câmara");
+  button(tools, "KeyT", "Travel", "Viajar");
+  const practice = button(tools, "KeyG", "Practice ball", "Bola de treino");
+  const cover = button(tools, "KeyX", "Cover / look back", "Abrigo / olhar atrás");
+  button(tools, "KeyR", "Reload / tune", "Recarregar / rádio");
+  button(tools, "KeyB", "Right car", "Endireitar");
+  const prompt = host.querySelector<HTMLElement>(".chapter-prompt");
+  if (prompt) {
+    prompt.tabIndex = 0;
+    prompt.setAttribute("role", "button");
+    const open = () => {
+      if (unavailable()) return;
+      const physical = boundKey("KeyJ");
+      press(physical, true);
+      press(physical, false);
+      if (host.dataset.developer === "true" && host.querySelector("#mission-panel[open]"))
+        menu.open = true;
     };
-    button.addEventListener("pointerdown", (event) => {
-      event.preventDefault();
-      try {
-        button.setPointerCapture(event.pointerId);
-      } catch {
-        // Synthetic pointers cannot be captured; holding still works.
+    prompt.addEventListener("click", open);
+    prompt.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        e.stopPropagation();
+        open();
       }
-      const previous = movePointers.get(event.pointerId);
-      if (previous) releaseHold(previous);
-      const source = `move:${entry.code}:${event.pointerId}`;
-      movePointers.set(event.pointerId, source);
-      setHold(source, [entry.code]);
     });
-    for (const type of ["pointerup", "pointercancel", "lostpointercapture"] as const)
-      button.addEventListener(type, (event) => releasePointer(event.pointerId));
-    const releaseKey = () => {
-      const source = moveKeySources.get(button);
-      if (!source) return;
-      moveKeySources.delete(button);
-      releaseHold(source);
-    };
-    button.addEventListener("keydown", (event) => {
-      if (event.key !== "Enter" && event.key !== " ") return;
-      event.preventDefault();
-      if (event.repeat || moveKeySources.has(button)) return;
-      const source = nextSource("move-key");
-      moveKeySources.set(button, source);
-      setHold(source, [entry.code]);
-    });
-    button.addEventListener("keyup", (event) => {
-      if (event.key !== "Enter" && event.key !== " ") return;
-      event.preventDefault();
-      releaseKey();
-    });
-    button.addEventListener("blur", releaseKey);
-    move.append(button);
   }
-  host.append(move);
-  const localizeMove = () => {
-    move.setAttribute("aria-label", t("touchMove"));
-    applyStaticLocale(move, currentLocale());
-  };
-  localizeMove();
-  const unsubscribe = subscribePreferences(localizeMove);
-
+  const unavailable = () =>
+    blocked() ||
+    host.dataset.screen !== "play" ||
+    host.dataset.wheel === "open" ||
+    host.dataset.state !== "ready" ||
+    document.hidden;
+  const setHold = (key: string, keys: readonly string[]) => holds.set(key, keys);
+  const releaseHold = (key: string) => holds.release(key);
   let stickPointer: number | undefined;
-  const moveStick = (event: PointerEvent) => {
+  let stickAt = { clientX: 0, clientY: 0 };
+  const moveStick = (event: { clientX: number; clientY: number }) => {
+    stickAt = { clientX: event.clientX, clientY: event.clientY };
+    if (unavailable()) return;
     const box = stick.getBoundingClientRect();
     const radius = box.width / 2;
     let x = (event.clientX - box.left - radius) / radius;
@@ -272,7 +216,10 @@ export function createTouchControls({
     x /= reach;
     y /= reach;
     knob.style.transform = `translate(${x * radius * 0.62}px, ${y * radius * 0.62}px)`;
-    setHold("stick", stickKeys(x, y));
+    setHold(
+      "stick",
+      stickKeys(x, y, host.dataset.mode === "vehicle" && host.dataset.photoMode !== "true"),
+    );
   };
   const releaseStick = (event: PointerEvent) => {
     if (event.pointerId !== stickPointer) return;
@@ -281,7 +228,7 @@ export function createTouchControls({
     releaseHold("stick");
   };
   stick.addEventListener("pointerdown", (event) => {
-    if (stickPointer !== undefined) return;
+    if (unavailable() || stickPointer !== undefined) return;
     event.preventDefault();
     stickPointer = event.pointerId;
     try {
@@ -300,7 +247,9 @@ export function createTouchControls({
   // Look: any finger that starts on the scene itself.
   let look: { id: number; x: number; y: number } | undefined;
   surface.addEventListener("pointerdown", (event) => {
-    if (event.pointerType !== "touch" || look) return;
+    if (event.pointerType !== "touch" || look || unavailable()) return;
+    event.preventDefault();
+    menu.open = false;
     look = { id: event.pointerId, x: event.clientX, y: event.clientY };
     try {
       surface.setPointerCapture(event.pointerId);
@@ -318,94 +267,103 @@ export function createTouchControls({
       if (event.pointerId === look?.id) look = undefined;
     });
 
-  // Hint key caps double as buttons, so the actions always fit the moment.
-  const controls = document.querySelector<HTMLElement>("#controls");
-  const capPointers = new Map<number, string>();
-  const heldKeys = new Map<Element, string>();
-  const capCode = (target: EventTarget | null): string | undefined => {
-    if (!(target instanceof Element)) return undefined;
-    const cap = target.closest("button.hint-cap, span")?.querySelector("kbd")?.textContent;
-    return cap ? codeForCap(cap) : undefined;
-  };
-  controls?.addEventListener("pointerdown", (event) => {
-    const code = capCode(event.target);
-    if (!code) return;
-    event.preventDefault();
-    const previous = capPointers.get(event.pointerId);
-    if (previous) releaseHold(previous);
-    const source = `cap:${event.pointerId}`;
-    capPointers.set(event.pointerId, source);
-    setHold(source, [code]);
-  });
-  const releaseCapKey = (target: Element) => {
-    const source = heldKeys.get(target);
-    if (!source) return;
-    heldKeys.delete(target);
-    releaseHold(source);
-  };
-  controls?.addEventListener("keydown", (event) => {
-    if (event.key !== "Enter" && event.key !== " ") return;
-    const target = event.target instanceof Element ? event.target.closest("button.hint-cap") : null;
-    if (!target) return;
-    const code = capCode(target);
-    if (!code) return;
-    event.preventDefault();
-    if (event.repeat || heldKeys.has(target)) return;
-    const source = nextSource("cap-key");
-    heldKeys.set(target, source);
-    setHold(source, [code]);
-  });
-  controls?.addEventListener("keyup", (event) => {
-    if (event.key !== "Enter" && event.key !== " ") return;
-    const target = event.target instanceof Element ? event.target.closest("button.hint-cap") : null;
-    if (!target || !heldKeys.has(target)) return;
-    event.preventDefault();
-    releaseCapKey(target);
-  });
-  controls?.addEventListener("focusout", (event) => {
-    const target = event.target instanceof Element ? event.target.closest("button.hint-cap") : null;
-    if (target) releaseCapKey(target);
-  });
-
-  const releasePointer = (pointerId: number) => {
-    const moveSource = movePointers.get(pointerId);
-    if (moveSource) {
-      movePointers.delete(pointerId);
-      releaseHold(moveSource);
-    }
-    const capSource = capPointers.get(pointerId);
-    if (capSource) {
-      capPointers.delete(pointerId);
-      releaseHold(capSource);
-    }
-  };
-  for (const type of ["pointerup", "pointercancel"] as const)
-    window.addEventListener(type, (event) => releasePointer(event.pointerId));
-
-  const resetAll = () => {
+  function clear() {
     holds.clear();
-    movePointers.clear();
-    capPointers.clear();
-    heldKeys.clear();
-    moveKeySources.clear();
     stickPointer = undefined;
-    knob.style.transform = "";
     look = undefined;
-    stopWatchdog();
-  };
-  window.addEventListener("blur", resetAll);
-  window.addEventListener("focus", syncBlocked);
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden") resetAll();
-    else syncBlocked();
+    knob.style.transform = "";
+    menu.open = false;
+  }
+  let previous = "";
+  let context = "";
+  let blockedBefore = false;
+  function sync() {
+    const { mode, photoMode, photoInterface, visit, weaponState } = host.dataset;
+    const playing = Boolean(host.dataset.ball && host.dataset.ball !== "off");
+    const disabled = unavailable();
+    const language = document.documentElement.lang === "pt-PT" ? 1 : 0;
+    const armed = weaponState === "ready" || weaponState === "reloading";
+    const key = [mode, photoMode, photoInterface, visit, language, disabled, playing, armed].join(
+      ":",
+    );
+    if (key === previous) return;
+    previous = key;
+    const nextContext = [mode, photoMode, visit].join(":");
+    const resume = blockedBefore && !disabled;
+    if (context !== nextContext || document.hidden) clear();
+    else if (disabled) {
+      holds.clear();
+      look = undefined;
+      menu.open = false;
+    }
+    context = nextContext;
+    blockedBefore = disabled;
+    host.toggleAttribute("data-touch-blocked", disabled && host.dataset.wheel !== "open");
+    const riding = mode === "transit";
+    const driving = mode === "vehicle";
+    const photo = photoMode === "true";
+    const visiting = Boolean(visit && visit !== "outside");
+    menu.hidden = disabled || photo;
+    actions.hidden = disabled;
+    stick.hidden = disabled || (riding && !photo);
+    if (resume && stickPointer !== undefined) moveStick(stickAt);
+    jump.hidden = riding || photo;
+    car.hidden = !photo && (riding || visiting);
+    use.hidden = driving || photo;
+    camera.hidden = !riding && !photo && !playing;
+    practice.hidden = riding || driving || visiting || armed;
+    cab.hidden = !riding || photo;
+    handbrake.hidden = lights.hidden = !driving;
+    horn.hidden = !driving && !riding && !photo;
+    labels.set(jump, driving ? ["Brake", "Travar"] : ["Jump", "Saltar"]);
+    labels.set(car, photo ? ["Rise", "Subir"] : driving ? ["Exit", "Sair"] : ["Car", "Carro"]);
+    labels.set(
+      camera,
+      photo ? ["Lower", "Descer"] : playing ? ["Kick", "Chutar"] : ["View", "Vista"],
+    );
+    labels.set(
+      cover,
+      playing ? ["Recall", "Recolher"] : ["Cover / look back", "Abrigo / olhar atrás"],
+    );
+    labels.set(
+      practice,
+      playing ? ["Stow ball", "Guardar bola"] : ["Practice ball", "Bola de treino"],
+    );
+    labels.set(horn, photo ? ["Panel", "Painel"] : riding ? ["Bell", "Sino"] : ["Horn", "Buzina"]);
+    labels.set(use, riding ? ["Exit", "Sair"] : ["Use", "Usar"]);
+    for (const [el, names] of labels) el.textContent = names[language];
+    more.setAttribute("aria-label", language ? "Mais controlos" : "More controls");
+  }
+  const observer = new MutationObserver(sync);
+  observer.observe(host, {
+    attributes: true,
+    attributeFilter: [
+      "data-state",
+      "data-mode",
+      "data-screen",
+      "data-wheel",
+      "data-ball",
+      "data-weapon-state",
+      "data-visit",
+      "data-photo-mode",
+      "data-photo-interface",
+    ],
   });
-  window.addEventListener(
-    "pagehide",
-    () => {
-      resetAll();
-      observer.disconnect();
-      unsubscribe();
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] });
+  observer.observe(document.body, {
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["hidden", "data-map", "aria-modal"],
+  });
+  window.addEventListener("blur", clear);
+  document.addEventListener("visibilitychange", sync);
+  window.addEventListener("pagehide", clear);
+  document.addEventListener(
+    "pointerdown",
+    (e) => {
+      if (menu.open && !menu.contains(e.target as Node)) menu.open = false;
     },
-    { once: true },
+    true,
   );
+  sync();
 }

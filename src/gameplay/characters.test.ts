@@ -71,6 +71,25 @@ describe("character roster", () => {
     });
   });
 
+  it("seats one of them in a car: the last to take it keeps it", () => {
+    const roster = createCharacterRoster(spawns);
+    roster.updateActive({ x: 11, y: 0, z: 21 }, 0, { id: "car-1", inVehicle: true });
+    roster.switchTo("amelia", { wantedLevel: 0 });
+    roster.updateActive({ x: 15, y: 0, z: 23 }, 0, { id: "car-1", inVehicle: true });
+    expect(roster.get("rui")).toMatchObject({ vehicleId: "car-1", inVehicle: false });
+    const shared = roster.save();
+    const restored = createCharacterRoster(spawns);
+    restored.load({
+      ...shared,
+      characters: shared.characters.map((state) => ({
+        ...state,
+        vehicleId: "car-1",
+        inVehicle: true,
+      })),
+    });
+    expect(restored.states.map((state) => state.inVehicle)).toEqual([false, true, false]);
+  });
+
   it("cycles in wheel order and wraps around", () => {
     const roster = createCharacterRoster(spawns);
     expect(roster.cycle({ wantedLevel: 0 }).to).toBe("amelia");
@@ -92,6 +111,10 @@ describe("character roster", () => {
     expect(roster.switchTo("amelia", { wantedLevel: 0, busy: true })).toMatchObject({
       ok: false,
       reason: "busy",
+    });
+    expect(roster.switchTo("amelia", { wantedLevel: 0, mission: true })).toMatchObject({
+      ok: false,
+      reason: "mission",
     });
     expect(roster.switchTo("nobody" as never, { wantedLevel: 0 })).toMatchObject({
       ok: false,

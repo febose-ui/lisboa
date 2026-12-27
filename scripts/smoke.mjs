@@ -1,30 +1,52 @@
-import { createServer } from "vite";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "@playwright/test";
 
+import { previewOrigin } from "../tools/local-preview.mjs";
+import { waitForLocalVite } from "../tools/vite-ready.mjs";
+
 const existingOrigin = process.env.LISBOA_SMOKE_ORIGIN;
+const origin = existingOrigin ?? previewOrigin();
 const bica = process.argv.includes("--bica");
 const lisbon = bica || process.argv.includes("--lisbon");
 const streamed = lisbon || process.argv.includes("--streamed");
-// Use only the server we started. A different checkout may already own the
-// usual preview port, so racing a child process against a fetch is unsafe.
+const metal = process.platform === "darwin" && process.argv.includes("--gpu");
 const server = existingOrigin
   ? undefined
-  : await createServer({
-      cacheDir: "node_modules/.vite-smoke",
-      server: { host: "127.0.0.1", port: 0, open: false },
+  : spawn("npm", ["run", "dev"], {
+      detached: process.platform !== "win32",
+      stdio: ["ignore", "pipe", "inherit"],
+      shell: process.platform === "win32",
     });
+const stopped = server && once(server, "exit");
 let browser;
+
+async function waitForExistingPreview() {
+  for (let attempt = 0; attempt < 60; attempt++) {
+    try {
+      if ((await fetch(origin)).ok) return;
+    } catch {
+      // Vite is starting.
+    }
+    await delay(250);
+  }
+  throw new Error(`The requested preview did not respond at ${origin}.`);
+}
+
 try {
-  await server?.listen();
-  const origin = existingOrigin ?? server?.resolvedUrls?.local[0]?.replace(/\/$/, "");
-  if (!origin) throw new Error("Missing Vite URL");
-  const metal = process.platform === "darwin" && !process.argv.includes("--software");
+  if (server) await waitForLocalVite(server, origin);
+  else await waitForExistingPreview();
   browser = await chromium.launch({
-    args: metal ? ["--use-angle=metal"] : ["--enable-unsafe-swiftshader"],
+    args: metal
+      ? ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"]
+      : ["--enable-unsafe-swiftshader"],
   });
   const page = await browser.newPage({
     viewport: bica ? { width: 800, height: 450 } : { width: 1280, height: 720 },
   });
+  // A shared development server may reload while a timed drive is in progress.
+  if (existingOrigin) await page.routeWebSocket(origin.replace(/^http/, "ws") + "/**", () => {});
   page.setDefaultTimeout(30_000);
   const errors = [];
   if (lisbon && !bica)
@@ -43,13 +65,12 @@ try {
   });
   const world = lisbon ? "lisbon" : "streamed";
   await page.goto(
-    streamed ? `${origin}/?world=${world}${bica ? "&spot=bica" : ""}` : `${origin}/?world=fixture`,
+    streamed
+      ? `${origin}/?world=${world}&qa=1${bica ? "&spot=bica" : ""}`
+      : `${origin}/?world=fixture`,
   );
   const game = page.locator("#game[data-state=ready]");
-  await game.waitFor({ timeout: 60_000 }).catch((error) => {
-    if (errors.length) throw new Error(errors.join("\n"), { cause: error });
-    throw error;
-  });
+  await game.waitFor({ timeout: 60_000 });
   await page.waitForFunction(() => Number(document.querySelector("#game")?.dataset.frame) >= 5);
   if (streamed && Number(await game.getAttribute("data-chunks")) < 2) {
     throw new Error("The streamed world did not load multiple chunks.");
@@ -61,16 +82,16 @@ try {
     ) {
       throw new Error("The real Lisbon scene is missing building data.");
     }
-    await page.waitForFunction(() => {
+    await page.waitForFunction((bica) => {
       const state = document.querySelector("#game")?.dataset;
-      return Number(state?.pedestrians) > 0 && Number(state?.pitchedRoofs) > 0;
-    });
+      const people = bica ? window.__lisboaQA.pedestrians.length : Number(state?.pedestrians);
+      return people > 0 && Number(state?.pitchedRoofs) > 0;
+    }, bica);
     if (!bica) {
       await page.waitForFunction(() => {
         const state = document.querySelector("#game")?.dataset;
         return state?.arch === "4.30" && Number(state.lamps) > 0;
       });
-      await page.locator("#settings summary").click();
       await page.getByLabel("Time of day").selectOption("23");
       await page.waitForFunction(
         () => Number(document.querySelector("#game")?.dataset.lampGlow) > 0.9,
@@ -96,7 +117,7 @@ try {
     const graphLoaded = await page.evaluate(() =>
       performance
         .getEntriesByType("resource")
-        .some(({ name }) => name.includes("/road-graph.json")),
+        .some(({ name }) => name.endsWith("/road-graph.json")),
     );
     if (graphLoaded) throw new Error("Lisbon startup downloaded the full road graph.");
   }
@@ -111,58 +132,30 @@ try {
   } else {
     const start = await game.getAttribute("data-position");
     await page.keyboard.down("KeyW");
-    // Wait for the simulation to move the player instead of guessing how long
-    // a frame takes on a loaded software renderer.
-    const walked = await page
-      .waitForFunction(
-        (before) => {
-          const position = document.querySelector("#game")?.dataset.position;
-          return position !== undefined && position !== before && position;
-        },
+    try {
+      await page.waitForFunction(
+        (position) => document.querySelector("#game")?.dataset.position !== position,
         start,
-        { timeout: 15_000 },
-      )
-      .then((handle) => handle.jsonValue())
-      .catch(() => null);
-    await page.keyboard.up("KeyW");
-    if (!walked) throw new Error("Walking did not move the player.");
+      );
+    } finally {
+      await page.keyboard.up("KeyW");
+    }
 
     await page.keyboard.press("KeyE");
     await page.waitForFunction(() => document.querySelector("#game")?.dataset.mode === "vehicle");
-    // The exit key publishes the walker position, so wait for the driving
-    // readout to report the parked car before holding the throttle.
-    const parked = await page
-      .waitForFunction(
-        (walker) => {
-          const position = document.querySelector("#game")?.dataset.position;
-          return position !== undefined && position !== walker && position;
-        },
-        walked,
-        { timeout: 15_000 },
-      )
-      .then((handle) => handle.jsonValue())
-      .catch(() => null);
-    if (!parked) throw new Error("Driving did not move the car.");
+    const parked = await game.getAttribute("data-position");
     await page.keyboard.down("KeyW");
-    const moved = await page
-      .waitForFunction(
-        ({ parkedAt, walkedAt, requireSpeed }) => {
+    try {
+      await page.waitForFunction(
+        ({ position, checkSpeed }) => {
           const state = document.querySelector("#game")?.dataset;
-          if (!state) return false;
-          const changed = state.position !== parkedAt && state.position !== walkedAt;
-          if (!changed) return false;
-          return requireSpeed ? Number(state.vehicleSpeed) > 0.5 : true;
+          return state?.position !== position && (!checkSpeed || Number(state.vehicleSpeed) > 0.5);
         },
-        { parkedAt: parked, walkedAt: walked, requireSpeed: lisbon },
-        { timeout: 20_000 },
-      )
-      .then(() => true)
-      .catch(() => false);
-    await page.keyboard.up("KeyW");
-    if (!moved)
-      throw new Error(
-        lisbon ? "The Rapier car did not accelerate." : "Driving did not move the car.",
+        { position: parked, checkSpeed: lisbon },
       );
+    } finally {
+      await page.keyboard.up("KeyW");
+    }
     if (lisbon) {
       await page.keyboard.down("Space");
       await page.waitForFunction(
@@ -175,28 +168,9 @@ try {
   }
 
   const firstFrame = Number(await game.getAttribute("data-frame"));
-  await page.evaluate(() => {
-    window.__smokeStartedAt = performance.now();
-  });
-  // Assert both a 30 s live window and steady frames, waiting long enough for a
-  // loaded software renderer to finish 30 frames instead of failing early.
-  const loopRan = await page
-    .waitForFunction(
-      (frame) => {
-        const state = document.querySelector("#game")?.dataset;
-        return (
-          state !== undefined &&
-          Number(state.frame) - frame >= 30 &&
-          performance.now() - (window.__smokeStartedAt ?? performance.now()) >= 30_000
-        );
-      },
-      firstFrame,
-      { timeout: 120_000 },
-    )
-    .then(() => true)
-    .catch(() => false);
+  await delay(30_000);
   const lastFrame = Number(await game.getAttribute("data-frame"));
-  if (!loopRan || lastFrame - firstFrame < 30)
+  if (lastFrame - firstFrame < 30)
     throw new Error("The render loop stopped during the smoke test.");
   if (bica) {
     await page.waitForFunction(
@@ -205,7 +179,7 @@ try {
         return state?.bicaDoors === "open" && Number(state.bicaDistance) > 200;
       },
       undefined,
-      { timeout: 300_000 },
+      { timeout: 120_000 },
     );
     await page.keyboard.press("KeyF");
     await page.waitForFunction(() => document.querySelector("#game")?.dataset.mode === "on-foot");
@@ -214,16 +188,13 @@ try {
     const missions = page.locator("#mission-panel");
     await missions.getByText("Missions", { exact: true }).click();
     const mission = missions.getByLabel("Mission", { exact: true });
-    // Starting a mission closes the panel to show the objective.
-    const reopen = () => missions.getByText("Missions", { exact: true }).click();
-    if ((await mission.locator("option").count()) !== 5)
+    if ((await mission.locator("optgroup[label='Story missions'] option").count()) < 8)
       throw new Error("Mission list is incomplete.");
     await mission.selectOption("taxi-cais-chiado");
     await missions.getByRole("button", { name: "Start" }).click();
     await page.waitForFunction(
       () => document.querySelector("#mission-panel")?.dataset.missionId === "taxi-cais-chiado",
     );
-    await reopen();
     await missions.getByRole("button", { name: "Save" }).click();
     await missions.getByText("Mission saved", { exact: false }).waitFor();
     await missions.getByRole("button", { name: "Abandon" }).click();
@@ -233,7 +204,6 @@ try {
       () =>
         document.querySelector("#mission-panel")?.dataset.missionId === "delivery-alfragide-baixa",
     );
-    await reopen();
     await missions.getByRole("button", { name: "Load" }).click();
     await missions.getByText("Mission loaded", { exact: false }).waitFor();
     if ((await missions.getAttribute("data-mission-id")) !== "taxi-cais-chiado")
@@ -253,41 +223,17 @@ try {
     await page.locator("#game[data-audio=paused]").waitFor();
 
     await page.setViewportSize({ width: 800, height: 450 });
-    const readyAfter = () =>
-      page.waitForFunction(
-        () => {
-          const state = document.querySelector("#game")?.dataset;
-          return state?.state === "ready" && Number(state.frame) >= 5;
-        },
-        undefined,
-        { timeout: 90_000 },
-      );
     await page.goto(`${origin}/?world=lisbon&spot=belem`);
-    await readyAfter();
-    await page.waitForFunction(
-      () => document.querySelector("#game")?.dataset.belem === "1.20",
-      undefined,
-      { timeout: 60_000 },
-    );
+    await page.waitForFunction(() => document.querySelector("#game")?.dataset.belem === "1.20");
     await page.goto(`${origin}/?world=lisbon&spot=monsanto`);
-    await readyAfter();
-    await page.waitForFunction(
-      () => {
-        const state = document.querySelector("#game")?.dataset;
-        return (
-          Number(state?.trees) > 100 && Number(state?.playerY) > 40 && Number(state?.playerY) < 240
-        );
-      },
-      undefined,
-      { timeout: 60_000 },
-    );
+    await page.waitForFunction(() => {
+      const state = document.querySelector("#game")?.dataset;
+      return (
+        Number(state?.trees) > 100 && Number(state?.playerY) > 40 && Number(state?.playerY) < 240
+      );
+    });
     await page.goto(`${origin}/?world=lisbon&spot=arch`);
-    await readyAfter();
-    await page.waitForFunction(
-      () => document.querySelector("#game")?.dataset.arch === "4.30",
-      undefined,
-      { timeout: 60_000 },
-    );
+    await page.waitForFunction(() => document.querySelector("#game")?.dataset.arch === "4.30");
     await page.keyboard.down("ShiftLeft");
     await page.keyboard.down("KeyW");
     await page.waitForFunction(
@@ -306,6 +252,9 @@ try {
   try {
     await browser?.close();
   } finally {
-    await server?.close();
+    if (server && server.exitCode === null && server.pid !== undefined) {
+      process.kill(process.platform === "win32" ? server.pid : -server.pid, "SIGTERM");
+      await stopped;
+    }
   }
 }

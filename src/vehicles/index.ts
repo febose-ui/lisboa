@@ -19,19 +19,8 @@
 export { createVehicleSystem } from "./system";
 export type { VehicleSystemHandle, VehicleSystemOptions } from "./system";
 
-export type { VehicleDent, VehicleHandle, VehicleImpact, VehiclePose, WheelPose } from "./vehicle";
-export { IMPACT_THRESHOLD_MPS, SMOKE_INTEGRITY } from "./vehicle";
-export { createSmokeEmitter, type SmokeEmitter } from "./smoke";
-export {
-  createSurfaceGrid,
-  stepWetness,
-  surfaceGrip,
-  type RoadSurface,
-  type SurfaceGrid,
-  type SurfaceGridData,
-} from "./surface";
+export type { VehicleHandle, VehiclePose, WheelPose } from "./vehicle";
 
-export { registerVehicleModel } from "./models";
 export {
   VEHICLE_TYPES,
   brakedWheelTotal,
@@ -60,6 +49,7 @@ export {
   chaseCameraTargets,
   createVehicleVisual,
   setVehicleEnvironment,
+  setVehicleLighting,
   setVehicleReflections,
   syncVehicleVisual,
 } from "./visual";

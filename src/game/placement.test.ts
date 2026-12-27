@@ -98,6 +98,9 @@ describe("placement", () => {
     expect(insideBuilding(chunks, { x: 120, z: 120 })).toBe(true);
     expect(insideBuilding(chunks, { x: 120, z: 150 })).toBe(false);
     expect(insideBuilding(chunks, { x: 120, z: 141 }, 1.6)).toBe(true);
+    // A mass lifted on min_height (an arcade's upper floors) leaves the ground open.
+    const lifted = [chunk([], [{ ...block, tags: { ...block.tags, min_height: "6.4" } }])];
+    expect(insideBuilding(lifted, { x: 120, z: 120 })).toBe(false);
     const safe = safeGroundPoint(chunks, { x: 120, z: 120 }, 0);
     expect(safe.snapped).toBe(true);
     expect(safe.z).toBeCloseTo(160);

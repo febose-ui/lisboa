@@ -1,126 +1,135 @@
-import { BoxGeometry, Group, Mesh, Scene } from "three";
-import { describe, expect, it } from "vitest";
-import type { ChunkStreamer, TerrainSampler, Vec3 } from "../contracts";
-import { createTrafficFixture } from "../ai/traffic/fixtures";
-import {
-  createVehicleVisual,
-  vehicleSpec,
-  type VehicleHandle,
-  type VehicleSystemHandle,
-} from "../vehicles";
-import { carObstacles, createBeacons, createLisbonTraffic, distanceToCar } from "./lisbon-traffic";
+import { PerspectiveCamera, Scene } from "three";
+import { afterEach, expect, it, vi } from "vitest";
+import type { ChunkStreamer, RoadEdge, WorldChunk } from "../contracts";
+import { createVehicleSystem } from "../vehicles";
+import { initRapier } from "../vehicles/test-support";
+import { createEventBus, createGameClock } from "./core";
+import { bodiesTouch, createLisbonTraffic, createSightline } from "./lisbon-traffic";
 
-const car = {
-  position: { x: 10, y: 0, z: 0 },
-  heading: Math.PI / 2,
-  halfExtents: { x: 1, z: 6 },
-};
+afterEach(() => vi.unstubAllGlobals());
 
-describe("reaching for a car", () => {
-  it("measures to the side, not to the middle", () => {
-    // Heading π/2 lays the length of the car along x.
-    expect(distanceToCar({ x: 14, y: 0, z: 3 }, car)).toBeCloseTo(2);
-    expect(distanceToCar({ x: 19, y: 0, z: 0 }, car)).toBeCloseTo(3);
-    expect(distanceToCar({ x: 11, y: 0, z: 0.5 }, car)).toBe(0);
+it("sees a car in front of the camera unless a wall or the screen edge hides it", () => {
+  const camera = new PerspectiveCamera(60, 1, 0.1, 500);
+  camera.position.set(0, 2, 0);
+  let wall = Infinity;
+  const sees = createSightline(camera, (_origin, direction, distance) => {
+    expect(Math.hypot(direction.x, direction.y, direction.z)).toBeCloseTo(1);
+    return wall < distance ? wall : undefined;
   });
-
-  it("does not reach a car on the bridge overhead", () => {
-    expect(distanceToCar({ x: 10, y: -6, z: 2 }, car)).toBe(Infinity);
-  });
+  expect(sees({ x: 0, y: 0, z: -80 })).toBe(true);
+  expect(sees({ x: 0, y: 0, z: 80 })).toBe(false);
+  expect(sees({ x: 90, y: 0, z: -40 })).toBe(false);
+  wall = 30;
+  expect(sees({ x: 0, y: 0, z: -80 })).toBe(false);
+  expect(sees({ x: 0, y: 0, z: -20 })).toBe(true);
 });
 
-describe("what other drivers must stop for", () => {
-  const vehicle = (x: number, z: number) =>
-    ({
-      state: { position: car.position, heading: car.heading },
-      spec: { halfExtents: { x, y: 0.5, z } },
-    }) as unknown as VehicleHandle;
-
-  it("covers a bus from end to end", () => {
-    const discs = carObstacles(vehicle(1.25, 6));
-    for (let x = 4; x <= 16; x += 0.5)
-      expect(discs.some((disc) => Math.hypot(disc.position.x - x, 0) <= disc.radiusM)).toBe(true);
-  });
-
-  it("needs a single spot for a motorbike", () => {
-    expect(carObstacles(vehicle(0.32, 1))).toHaveLength(1);
-  });
-});
-
-describe("parked cars left by the player", () => {
-  function fakeVehicle(id: string, position: Vec3, driverId: string | null): VehicleHandle {
-    const state = {
-      id,
+it("measures car bodies against each other whichever way they face", () => {
+  const car = (x: number, z: number, heading: number, y = 0) => ({
+    state: {
+      id: "car",
       type: "hatchback" as const,
-      position: { ...position },
-      heading: 0,
+      position: { x, y, z },
+      velocity: { x: 0, y: 0, z: 0 },
+      heading,
       speedMps: 0,
       integrity: 1,
-      velocity: { x: 0, y: 0, z: 0 },
-      driverId,
-    };
-    return {
-      id,
-      type: "hatchback",
-      spec: vehicleSpec("hatchback"),
-      get state() {
-        return state;
-      },
-      setGroundLoaded() {},
-      setInputs() {},
-      step() {},
-    } as unknown as VehicleHandle;
-  }
-
-  it("keeps a character-claimed parked car when forgetting left cars", () => {
-    const scene = new Scene();
-    const handles = new Map<string, VehicleHandle>();
-    const vehicles = {
-      get size() {
-        return handles.size;
-      },
-      values: () => [...handles.values()],
-      spawn() {
-        throw new Error("not used");
-      },
-      get: (id: string) => handles.get(id),
-      despawn: (id: string) => handles.delete(id),
-      step() {},
-      dispose() {},
-    } as unknown as VehicleSystemHandle;
-    const streamer = {
-      loaded: new Map(),
-      update: async () => {},
-      onLoad: () => () => {},
-      onUnload: () => () => {},
-      dispose() {},
-      getHeightAt: () => 0,
-    } as unknown as ChunkStreamer;
-    const terrain = { getHeightAt: () => 0 } as unknown as TerrainSampler;
-    const { clock } = createTrafficFixture("grid", { hour: 12 });
-    const traffic = createLisbonTraffic(scene, streamer, terrain, vehicles, clock);
-    const claimed = fakeVehicle("claimed", { x: 0, y: 0, z: 0 }, "rui");
-    const unclaimed = fakeVehicle("unclaimed", { x: 0, y: 0, z: 0 }, null);
-    handles.set("claimed", claimed);
-    handles.set("unclaimed", unclaimed);
-    const claimedVisual = createVehicleVisual("hatchback");
-    const unclaimedVisual = createVehicleVisual("hatchback");
-    traffic.leave(claimed, claimedVisual);
-    traffic.leave(unclaimed, unclaimedVisual);
-    traffic.step(0.1, { x: 1000, y: 0, z: 1000 });
-    expect(handles.get("claimed")).toBe(claimed);
-    expect(handles.get("unclaimed")).toBeUndefined();
-    claimedVisual.dispose();
+      driverId: null,
+    },
+    spec: { halfExtents: { x: 0.85, y: 0.6, z: 2.1 } },
   });
+  const mine = car(0, 0, 0);
+  expect(bodiesTouch(mine, car(0, -4.3, 0))).toBe(true);
+  expect(bodiesTouch(mine, car(2.3, 0, 0))).toBe(false);
+  expect(bodiesTouch(mine, car(2.9, 0, Math.PI / 2))).toBe(true);
+  expect(bodiesTouch(mine, car(0, -4.3, Math.PI / 2))).toBe(false);
+  expect(bodiesTouch(mine, car(2.2, -3.2, -Math.PI / 4))).toBe(true);
+  expect(bodiesTouch(mine, car(2.2, -3.2, Math.PI / 4))).toBe(false);
+  expect(bodiesTouch(mine, car(0, -4.3, 0, 6))).toBe(false);
 });
 
-describe("police beacons", () => {
-  it("sit on the roof wherever the car stands", () => {
-    const police = new Group();
-    police.position.set(5, 30, 5);
-    police.add(new Mesh(new BoxGeometry(1.8, 1.4, 4)));
-    const [left, right] = createBeacons(police).children;
-    expect(left!.position.y).toBeCloseTo(0.65);
-    expect(left!.position.x).toBe(-right!.position.x);
+it("blames the player for driving into a traffic car, once, and not for being hit", async () => {
+  vi.stubGlobal("window", { addEventListener() {}, performance });
+  const physics = await initRapier();
+  const world = new physics.World({ x: 0, y: -9.81, z: 0 });
+  world.createCollider(physics.ColliderDesc.cuboid(400, 1, 400).setTranslation(0, -1, 0));
+  world.step();
+  const street: RoadEdge = {
+    id: "way/1#0",
+    from: "a",
+    to: "b",
+    points: [
+      { x: 60, y: 0, z: 240 },
+      { x: 60, y: 0, z: 10 },
+    ],
+    lanes: 1,
+    class: "residential",
+    speedKph: 30,
+    oneway: "forward",
+    layer: 0,
+    bridge: false,
+    tunnel: false,
+  };
+  const chunk = {
+    id: "0,0",
+    bounds: { minX: 0, maxX: 250, minZ: 0, maxZ: 250 },
+    roads: [street],
+  } as unknown as WorldChunk;
+  const streamer = {
+    loaded: new Map([[chunk.id, chunk]]),
+    onLoad: () => () => {},
+    onUnload: () => () => {},
+  } as unknown as ChunkStreamer;
+  const terrain = { getHeightAt: () => 0, raycastGround: () => undefined };
+  const vehicles = createVehicleSystem({ world, physics });
+  const clock = createGameClock(createEventBus());
+  const traffic = createLisbonTraffic(new Scene(), streamer, terrain, vehicles, clock);
+  const mine = vehicles.spawn({
+    id: "mine",
+    type: "hatchback",
+    position: { x: 10, y: 0, z: 10 },
+    heading: 0,
   });
+  const step = () => {
+    mine.step(1 / 60);
+    traffic.step(1 / 60, { x: 60, y: 0, z: 100 }, mine);
+    world.step();
+    clock.tick(1 / 60);
+  };
+  try {
+    mine.enter("player");
+    for (let i = 0; i < 600 && !traffic.snapshots.length; i++) step();
+    const [target] = traffic.snapshots;
+    const { position, heading } = target!;
+    const behind = {
+      x: position.x + Math.sin(heading) * 7,
+      y: position.y,
+      z: position.z + Math.cos(heading) * 7,
+    };
+    mine.reset(behind, heading, 19);
+    const rams = [];
+    for (let i = 0; i < 60; i++) {
+      step();
+      const ram = traffic.takeRam();
+      if (ram) rams.push(ram.kind);
+    }
+    expect(rams).toEqual([target!.type === "police" ? "policeRam" : "ram"]);
+
+    for (let i = 0; i < 180; i++) step();
+    traffic.takeRam();
+    const other = traffic.snapshots[0]!;
+    const ahead = {
+      x: other.position.x - Math.sin(other.heading) * 6,
+      y: 0,
+      z: other.position.z - Math.cos(other.heading) * 6,
+    };
+    mine.reset(ahead, other.heading);
+    vehicles.get(other.id)!.reset(other.position, other.heading, 16);
+    for (let i = 0; i < 60; i++) step();
+    expect(mine.state.integrity).toBeLessThan(1);
+    expect(traffic.takeRam()).toBeUndefined();
+  } finally {
+    vehicles.dispose();
+    world.free();
+  }
 });

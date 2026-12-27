@@ -57,7 +57,14 @@ constructor indexes junctions and lights once (`buildSignalPlan`).
   Cars slow to 6 m/s within 14 m of a junction (except on roundabout rings).
 - **Following.** Per lane and direction, the nearest leader gives a bumper gap. The follower
   caps speed at `sqrt(2 * decel * freeGap)` and matches a close leader's speed. There is no
-  lane changing or cross-edge leader tracking yet.
+  lane changing yet.
+- **Route.** Streets arrive in pieces a few metres long, so each car chooses its next streets up to
+  45 m ahead. Signals, the car in front and people or trams in the street are looked up along
+  that route, round corners as well. A patrol under orders decides at every junction instead.
+- **Giving way.** Cars stop for people, trams, funicular cars, parked cars and the player on
+  their route, and pass someone beside the lane at 3.5 m/s at most. After six seconds a car noses
+  past a pedestrian who stays put. It waits for a tram as long as the tram stands: trams dwell
+  25 s at a terminus and creep through AI cars themselves, so nothing can lock up.
 - **Signals.** Lights are grouped per junction and phase-ordered by id. Each phase is 9 s green,
   3 s amber and 1 s all-red (configurable). A junction that lists several lights alternates
   them; a junction with a single light keeps the approach green most of the cycle because the
@@ -68,17 +75,6 @@ constructor indexes junctions and lights once (`buildSignalPlan`).
   circulating car that is within 18 m of the entry node or has just passed it. Ring cars never
   yield to arm traffic. On the ring, a car exits at a ring node with 50 % probability per node;
   the current fixture arms are one-way to keep the yield test deterministic.
-- **Live signals.** `signalAt(edge, direction)` supplies lights from outside the graph, read every
-  update. Cars look 45 m along their planned route, so a stop line several short edges away counts.
-  Amber means stop unless that would need more than 4 m/s² of braking.
-- **People.** Obstacles marked `person` stop a car only when they are on its route, not beside it.
-  Someone just outside the lane edge (within about 0.35 m of the kerb-side lane boundary) counts as
-  stepping in: the car slows to 3.5 m/s for them rather than stopping. After 6 s behind someone who
-  stays put it creeps on at 2.4 m/s.
-- **Transit.** Obstacles marked `transit` (the 28E trams and Glória funicular cars, published by
-  `src/transit/lisbon` as discs along each vehicle) stop cars on the same route up to 42 m ahead
-  with room for the wider body. After 12 s behind a transit vehicle that stays put, the car creeps
-  on at 2.4 m/s so a stopped tram or Glória car cannot deadlock the street.
 - **Unsignalised intersections.** The first car within 16 m claims the junction; a car that just
   cleared it blocks for 3 m. This is deliberately conservative and only covers junction nodes
   present in the graph metadata.
@@ -91,18 +87,6 @@ constructor indexes junctions and lights once (`buildSignalPlan`).
 - **Determinism.** All route, lane and spawn draws use a seeded mulberry32 PRNG
   (`createSeededRandom`); iteration is by sorted id. Traversal over vehicle lists is sorted, and
   clock time is read, never accumulated internally.
-
-## Taking cars and pursuit
-
-`TrafficSystem.release(id)` hands a car to the caller: traffic stops steering it and forgets it, and
-the vehicle itself lives on.
-
-`createPursuit({ graph, vehicles, visible, clearLine })` runs patrol cars. Each `update(delta, target,
-units, obstacles)` keeps up to `units` of them on the road, started out of sight 70–190 m away. They
-follow a distance field that spreads from the target along the streets and is rebuilt every 0.8 s,
-steer round obstacles, and back out when stuck. `state.sighted` says whether one can see the target;
-`state.arrest` reaches 1 after 2.6 seconds beside a stopped target. With `units` at 0 they drive off
-and disappear once unseen.
 
 ## Tests and verification
 
@@ -150,7 +134,9 @@ sliders, lane overlay, signal state, yielding highlights and live update cost. I
   exit draw, not a destination-based route.
 - No cross-edge following: a queue that spills through a node is handled only by the
   intersection claim, not by a global reservation.
-- No trams or cyclists. Patrol cars never overtake on the pavement, and officers do not get out.
+- No pedestrians, trams, cyclists, police pursuit or player-aware courtesy behaviour.
+- A player who takes over a traffic car and parks off-route leaves it on its old lane path;
+  the game should remove it or route it afresh on exit.
 - Vehicle acceleration/braking are normalized inputs; exact stopping distance depends on the
   injected `VehicleSystem`. The controller assumes the contract steering sign and a car-like
   heading.

@@ -9,7 +9,7 @@ import type {
 } from "../contracts";
 import type { MissionValidationError } from "./missions";
 import { parseMission, validateMission } from "./missions";
-import type { CrimeSeverity, WantedOptions, WantedState } from "./wanted";
+import type { CrimeSeverity, WantedOptions, WantedState, WantedStepTuning } from "./wanted";
 import { createWantedSystem } from "./wanted";
 import type { GameplaySaveV1 } from "./save";
 import {
@@ -65,6 +65,7 @@ export interface GameplaySnapshot {
   readonly wanted: WantedState;
   readonly completedMissionIds: readonly string[];
   readonly failedMissionIds: readonly string[];
+  readonly collectibleIds: readonly string[];
 }
 
 export interface GameplayEventResult {
@@ -86,18 +87,20 @@ export interface GameplayLoadResult {
 export interface GameplaySystemOptions {
   /** Missions pre-registered by id so `startById` and `load` can resolve definitions. */
   readonly missions?: readonly Mission[];
+  /** A story can resolve a route and its pay from the saved decisions. */
+  readonly resolveMission?: (mission: Mission, stats: ReadonlyMap<string, number>) => Mission;
   /** Optional contract event bus; only `mission:change` is published. */
   readonly events?: EventBus;
   /** Injectable clock for deterministic saves; defaults to the system clock. */
   readonly now?: () => Date;
   readonly health?: number;
   readonly moneyEur?: number;
-  /** How long heat lasts and how fast it fades. */
-  readonly wanted?: Pick<WantedOptions, "cooloffSeconds" | "decayPerSecond">;
+  readonly wanted?: WantedOptions;
 }
 
 export interface GameplaySystem extends MissionSystem {
   readonly snapshot: GameplaySnapshot;
+  readonly wanted: WantedState;
   readonly activeMission: Mission | undefined;
   readonly currentObjective: MissionObjective | undefined;
   readonly missions: readonly Mission[];
@@ -106,24 +109,42 @@ export interface GameplaySystem extends MissionSystem {
   updatePosition(position: Vec3): MissionTransition;
   takePhoto(targetId?: string): MissionTransition;
   applyEvent(event: GameplayEvent): GameplayEventResult;
-  step(deltaSeconds: number): void;
+  /** Runs the clock and returns the failure when it runs out. */
+  step(
+    deltaSeconds: number,
+    observedByPolice?: boolean,
+    heat?: WantedStepTuning,
+  ): MissionTransition;
+  /** Named numeric progress saved with the game (R7 C10/C11). */
+  stat(key: string): number | undefined;
+  setStat(key: string, value: number | undefined): void;
+  readonly stats: ReadonlyMap<string, number>;
   damage(amount: number): number;
   heal(amount: number): number;
   addMoney(amountEur: number): number;
+  collect(id: string, rewardEur: number): boolean;
   reportCrime(severity: CrimeSeverity | number): WantedState;
-  /** The police can see the player: heat holds until they lose them. */
-  spotted(): WantedState;
-  /** Ends the pursuit, as after an arrest. */
+  /** Ends the pursuit outright, as after an arrest or a hospital stay. */
   clearWanted(): WantedState;
   save(): GameplaySaveV1;
   serializeSave(): string;
   load(save: unknown): GameplayLoadResult;
+  /**
+   * Goes back to the stage in a checkpoint save. Only the mission, its timer and
+   * the search return to that moment: money, finds, stats and history stay, so a
+   * retry neither refunds a fine nor loses what was picked up since.
+   */
+  retry(checkpoint: string): boolean;
   reset(): void;
 }
 
 function clampHealth(value: number): number {
   if (!Number.isFinite(value)) return MAX_HEALTH;
   return Math.min(MAX_HEALTH, Math.max(0, value));
+}
+
+function clampMoney(value: number): number {
+  return Math.min(MAX_MONEY_EUR, Math.max(0, Math.round(value * 100) / 100));
 }
 
 function isFiniteVec3(value: Vec3): boolean {
@@ -152,10 +173,12 @@ export function createGameplaySystem(options: GameplaySystemOptions = {}): Gamep
   let health = clampHealth(options.health ?? MAX_HEALTH);
   let moneyEur =
     options.moneyEur !== undefined && Number.isFinite(options.moneyEur)
-      ? Math.min(MAX_MONEY_EUR, Math.max(0, options.moneyEur))
+      ? clampMoney(options.moneyEur)
       : 0;
   const completed = new Set<string>();
   const failed = new Set<string>();
+  const collectibles = new Set<string>();
+  const stats = new Map<string, number>();
 
   for (const mission of options.missions ?? []) {
     registry.set(parseMission(mission).id, mission);
@@ -184,6 +207,7 @@ export function createGameplaySystem(options: GameplaySystemOptions = {}): Gamep
       wanted: wanted.state,
       completedMissionIds: [...completed].sort(),
       failedMissionIds: [...failed].sort(),
+      collectibleIds: [...collectibles].sort(),
     };
   }
 
@@ -199,7 +223,8 @@ export function createGameplaySystem(options: GameplaySystemOptions = {}): Gamep
         errors: [{ path: "$", message: "cannot start a mission with zero health" }],
       };
     }
-    const parsed = mission as Mission;
+    const base = mission as Mission;
+    const parsed = options.resolveMission?.(base, stats) ?? base;
     const first = parsed.objectives[0];
     if (!first) {
       return {
@@ -207,7 +232,7 @@ export function createGameplaySystem(options: GameplaySystemOptions = {}): Gamep
         errors: [{ path: "$.objectives", message: "expected at least one objective" }],
       };
     }
-    registry.set(parsed.id, parsed);
+    registry.set(base.id, base);
     active = parsed;
     state = { status: "active", missionId: parsed.id, objectiveIndex: 0 };
     remainingSeconds = first.timeLimitSeconds ?? null;
@@ -239,7 +264,7 @@ export function createGameplaySystem(options: GameplaySystemOptions = {}): Gamep
     const rewardGranted = !completed.has(mission.id);
     completed.add(mission.id);
     failed.delete(mission.id);
-    if (rewardGranted) moneyEur = Math.max(0, moneyEur + mission.rewardEur);
+    if (rewardGranted) moneyEur = clampMoney(moneyEur + mission.rewardEur);
     active = undefined;
     remainingSeconds = null;
     lastPosition = undefined;
@@ -256,7 +281,7 @@ export function createGameplaySystem(options: GameplaySystemOptions = {}): Gamep
   function failMission(reason: FailureReason): MissionTransition | undefined {
     if (!active || state.status !== "active") return undefined;
     const mission = active;
-    // A mission already completed keeps its reward history if a replay is abandoned.
+    // A mission already completed stays completed when a replay goes wrong.
     if (!completed.has(mission.id)) failed.add(mission.id);
     active = undefined;
     remainingSeconds = null;
@@ -299,17 +324,16 @@ export function createGameplaySystem(options: GameplaySystemOptions = {}): Gamep
     return failMission("health") ?? { kind: "none" };
   }
 
-  function advanceClock(deltaSeconds: number): MissionTransition {
+  function step(
+    deltaSeconds: number,
+    observedByPolice = false,
+    heat?: WantedStepTuning,
+  ): MissionTransition {
     if (!Number.isFinite(deltaSeconds) || deltaSeconds < 0) return { kind: "none" };
-    wanted.step(deltaSeconds);
+    wanted.step(deltaSeconds, observedByPolice, heat);
     if (state.status !== "active" || remainingSeconds === null) return { kind: "none" };
     remainingSeconds = Math.max(0, remainingSeconds - deltaSeconds);
-    if (remainingSeconds === 0) return failMission("timeout") ?? { kind: "none" };
-    return { kind: "none" };
-  }
-
-  function step(deltaSeconds: number) {
-    advanceClock(deltaSeconds);
+    return (remainingSeconds === 0 && failMission("timeout")) || { kind: "none" };
   }
 
   function applyEvent(event: GameplayEvent): GameplayEventResult {
@@ -322,7 +346,7 @@ export function createGameplaySystem(options: GameplaySystemOptions = {}): Gamep
         transition = takePhoto(event.targetId);
         break;
       case "wait":
-        transition = advanceClock(event.seconds);
+        transition = step(event.seconds);
         break;
       case "crime":
         wanted.report(event.severity);
@@ -349,6 +373,10 @@ export function createGameplaySystem(options: GameplaySystemOptions = {}): Gamep
       completedMissionIds: [...completed].sort(),
       failedMissionIds: [...failed].sort(),
       wanted: wanted.save(),
+      ...(collectibles.size ? { collectibleIds: [...collectibles].sort() } : {}),
+      ...(stats.size
+        ? { stats: Object.fromEntries([...stats].sort(([a], [b]) => (a < b ? -1 : 1))) }
+        : {}),
     };
   }
 
@@ -368,7 +396,11 @@ export function createGameplaySystem(options: GameplaySystemOptions = {}): Gamep
     let nextRemaining = value.objectiveRemainingSeconds;
 
     if (nextState.status === "active") {
-      const mission = registry.get(nextState.missionId);
+      const base = registry.get(nextState.missionId);
+      const mission =
+        base && options.resolveMission
+          ? options.resolveMission(base, new Map(Object.entries(value.stats ?? {})))
+          : base;
       const objective = mission?.objectives[nextState.objectiveIndex];
       if (!mission) {
         warnings.push(
@@ -405,12 +437,16 @@ export function createGameplaySystem(options: GameplaySystemOptions = {}): Gamep
     }
 
     // Commit only after every check passed.
-    moneyEur = Math.min(MAX_MONEY_EUR, value.moneyEur);
+    moneyEur = clampMoney(value.moneyEur);
     health = value.health;
     completed.clear();
     for (const id of value.completedMissionIds) completed.add(id);
     failed.clear();
     for (const id of value.failedMissionIds) failed.add(id);
+    collectibles.clear();
+    for (const id of value.collectibleIds ?? []) collectibles.add(id);
+    stats.clear();
+    for (const [key, entry] of Object.entries(value.stats ?? {})) stats.set(key, entry);
     wanted.restore(value.wanted);
     state = nextState;
     active = nextActive;
@@ -420,12 +456,29 @@ export function createGameplaySystem(options: GameplaySystemOptions = {}): Gamep
     return { ok: true, errors: [], warnings };
   }
 
+  function retry(checkpoint: string): boolean {
+    const { ok, value } = parseGameplaySaveFile(checkpoint);
+    if (!ok || value?.mission.status !== "active" || state.status === "active") return false;
+    const { mission, objectiveRemainingSeconds, wanted } = value;
+    const kept = save();
+    return load({
+      ...kept,
+      mission,
+      objectiveRemainingSeconds,
+      wanted,
+      health: Math.max(kept.health, value.health),
+    }).ok;
+  }
+
   return {
     get state() {
       return state;
     },
     get snapshot() {
       return snapshot();
+    },
+    get wanted() {
+      return wanted.state;
     },
     get activeMission() {
       return active;
@@ -467,23 +520,41 @@ export function createGameplaySystem(options: GameplaySystemOptions = {}): Gamep
     },
     addMoney(amountEur) {
       if (Number.isFinite(amountEur)) {
-        const next = (moneyEur + amountEur) * 100;
-        if (Number.isFinite(next)) {
-          moneyEur = Math.min(MAX_MONEY_EUR, Math.max(0, Math.round(next) / 100));
-        }
+        moneyEur = clampMoney(moneyEur + amountEur);
       }
       return moneyEur;
+    },
+    collect(id, rewardEur) {
+      if (!id || collectibles.has(id) || !Number.isFinite(rewardEur) || rewardEur < 0) return false;
+      collectibles.add(id);
+      moneyEur = clampMoney(moneyEur + rewardEur);
+      return true;
     },
     reportCrime(severity) {
       return wanted.report(severity);
     },
-    spotted: () => wanted.spotted(),
-    clearWanted: () => wanted.clear(),
+    stat(key) {
+      return stats.get(key);
+    },
+    setStat(key, value) {
+      if (value === undefined || !Number.isFinite(value) || !key || key.length > 64)
+        stats.delete(key);
+      else stats.set(key, value);
+    },
+    get stats() {
+      return stats;
+    },
+    clearWanted() {
+      const cleared = wanted.clear();
+      emit();
+      return cleared;
+    },
     save,
     serializeSave() {
       return serializeGameplaySave(save());
     },
     load,
+    retry,
     reset() {
       state = { status: "inactive" };
       active = undefined;
@@ -493,6 +564,8 @@ export function createGameplaySystem(options: GameplaySystemOptions = {}): Gamep
       health = MAX_HEALTH;
       completed.clear();
       failed.clear();
+      collectibles.clear();
+      stats.clear();
       wanted.restore({ heat: 0, secondsSinceCrime: 0, incidents: 0 });
       emit();
     },

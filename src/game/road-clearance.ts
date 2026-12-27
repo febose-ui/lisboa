@@ -58,7 +58,14 @@ export function buildingsAcrossRoads(
   });
   const lengths = new Map<string, number>();
   for (const road of roads) {
-    if (!THROUGH_ROADS.has(road.class) || road.tunnel || !road.lanes) continue;
+    if (
+      !THROUGH_ROADS.has(road.class) ||
+      road.bridge ||
+      road.layer !== 0 ||
+      road.tunnel ||
+      !road.lanes
+    )
+      continue;
     for (let i = 1; i < road.points.length; i++) {
       const a = road.points[i - 1]!;
       const b = road.points[i]!;

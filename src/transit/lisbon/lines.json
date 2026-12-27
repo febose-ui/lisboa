@@ -1421,12 +1421,7 @@
       { "x": -2869.34, "z": -740.73 }
     ],
     "stations": [
-      {
-        "id": "campo-de-ourique-prazeres",
-        "name": "Campo de Ourique (Prazeres)",
-        "distance": 0,
-        "terminal": true
-      },
+      { "id": "prazeres", "name": "Campo de Ourique (Prazeres)", "distance": 0, "terminal": true },
       {
         "id": "igreja-do-santo-condestavel",
         "name": "Igreja do Santo Condestável",
@@ -1451,12 +1446,7 @@
         "distance": 788,
         "terminal": false
       },
-      {
-        "id": "estrela-basilica",
-        "name": "Estrela (Basílica)",
-        "distance": 947.2,
-        "terminal": false
-      },
+      { "id": "estrela", "name": "Estrela (Basílica)", "distance": 947.2, "terminal": false },
       {
         "id": "calcada-da-estrela-rua-doutor-teofilo-braga",
         "name": "Calçada da Estrela / Rua Doutor Teófilo Braga",
@@ -1469,12 +1459,7 @@
         "distance": 1296.2,
         "terminal": false
       },
-      {
-        "id": "calcada-da-estrela",
-        "name": "Calçada da Estrela",
-        "distance": 1411.8,
-        "terminal": false
-      },
+      { "id": "sao-bento", "name": "Calçada da Estrela", "distance": 1411.8, "terminal": false },
       {
         "id": "rua-de-sao-bento-calcada-da-estrela",
         "name": "Rua de São Bento / Calçada da Estrela",
@@ -1493,13 +1478,8 @@
         "distance": 2129.6,
         "terminal": false
       },
-      { "id": "calhariz-bica", "name": "Calhariz (Bica)", "distance": 2442.4, "terminal": false },
-      {
-        "id": "praca-luis-de-camoes",
-        "name": "Praça Luís de Camões",
-        "distance": 2640,
-        "terminal": false
-      },
+      { "id": "calhariz", "name": "Calhariz (Bica)", "distance": 2442.4, "terminal": false },
+      { "id": "camoes", "name": "Praça Luís de Camões", "distance": 2640, "terminal": false },
       { "id": "chiado", "name": "Chiado", "distance": 2821.9, "terminal": false },
       {
         "id": "rua-vitor-cordon",
@@ -1519,12 +1499,7 @@
         "distance": 3298.8,
         "terminal": false
       },
-      {
-        "id": "rua-da-conceicao",
-        "name": "Rua da Conceição",
-        "distance": 3522.6,
-        "terminal": false
-      },
+      { "id": "conceicao", "name": "Rua da Conceição", "distance": 3522.6, "terminal": false },
       {
         "id": "igreja-de-santa-maria-madalena",
         "name": "Igreja de Santa Maria Madalena",
@@ -1540,7 +1515,7 @@
         "terminal": false
       },
       {
-        "id": "largo-das-portas-do-sol",
+        "id": "portas-do-sol",
         "name": "Largo das Portas do Sol",
         "distance": 4433.1,
         "terminal": false
@@ -1599,11 +1574,11 @@
       { "id": "voz-do-operario", "name": "Voz do Operário", "distance": 9722.7 },
       { "id": "calcada-de-sao-vicente", "name": "Calçada de São Vicente", "distance": 9915.1 },
       { "id": "rua-das-escolas-gerais", "name": "Rua das Escolas Gerais", "distance": 10062.3 },
-      { "id": "largo-das-portas-do-sol", "name": "Largo das Portas do Sol", "distance": 10253.4 },
+      { "id": "portas-do-sol", "name": "Largo das Portas do Sol", "distance": 10253.4 },
       { "id": "miradouro-de-santa-luzia", "name": "Miradouro de Santa Luzia", "distance": 10369.7 },
       { "id": "limoeiro", "name": "Limoeiro", "distance": 10578.5 },
       { "id": "se", "name": "Sé", "distance": 10766.5 },
-      { "id": "rua-da-conceicao", "name": "Rua da Conceição", "distance": 11028.6 },
+      { "id": "conceicao", "name": "Rua da Conceição", "distance": 11028.6 },
       {
         "id": "largo-da-academia-nacional-das-belas-artes",
         "name": "Largo da Academia Nacional das Belas Artes",
@@ -1615,19 +1590,11 @@
         "distance": 11572.1
       },
       { "id": "chiado", "name": "Chiado", "distance": 11816 },
-      {
-        "id": "praca-luis-de-camoes-bairro-alto",
-        "name": "Praça Luís de Camões (Bairro Alto)",
-        "distance": 11959.2
-      },
-      { "id": "calhariz-bica", "name": "Calhariz (Bica)", "distance": 12111.4 },
+      { "id": "camoes", "name": "Praça Luís de Camões (Bairro Alto)", "distance": 11959.2 },
+      { "id": "calhariz", "name": "Calhariz (Bica)", "distance": 12111.4 },
       { "id": "santa-catarina", "name": "Santa Catarina", "distance": 12261.3 },
       { "id": "calcada-do-combro", "name": "Calçada do Combro", "distance": 12507.6 },
-      {
-        "id": "rua-dos-poiais-de-sao-bento",
-        "name": "Rua dos Poiais de São Bento",
-        "distance": 12685.1
-      },
+      { "id": "poiais", "name": "Rua dos Poiais de São Bento", "distance": 12685.1 },
       {
         "id": "rua-de-sao-bento-calcada-da-estrela",
         "name": "Rua de São Bento/Calçada da Estrela",
@@ -1643,7 +1610,7 @@
         "name": "Calçada da Estrela / Rua Doutor Teófilo Braga",
         "distance": 13230.9
       },
-      { "id": "estrela-basilica", "name": "Estrela (Basílica)", "distance": 13489.7 },
+      { "id": "estrela", "name": "Estrela (Basílica)", "distance": 13489.7 },
       {
         "id": "estrela-rua-domingos-sequeira",
         "name": "Estrela - Rua Domingos Sequeira",
@@ -1707,13 +1674,13 @@
     "stations": [
       {
         "id": "anunciada",
-        "name": "Lavra - Largo da Anunciada",
+        "name": "Largo da Anunciada",
         "source": "node/2463373209",
         "distance": 0
       },
       {
         "id": "camara-pestana",
-        "name": "Lavra - Rua Câmara Pestana",
+        "name": "Rua Câmara Pestana",
         "source": "node/364000708",
         "distance": 176.4
       }

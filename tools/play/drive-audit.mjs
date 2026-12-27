@@ -3,7 +3,9 @@
 import { chromium } from "@playwright/test";
 const out = process.argv[2];
 const legs = JSON.parse(process.argv[3]);
-const origin = process.env.LISBOA_ORIGIN ?? "http://127.0.0.1:5181";
+import { previewOrigin } from "../local-preview.mjs";
+
+const origin = process.env.LISBOA_ORIGIN ?? previewOrigin();
 const browser = await chromium.launch({
   args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"],
 });

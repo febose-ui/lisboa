@@ -73,17 +73,10 @@ export interface StreetSeam {
   readonly taper?: number;
 }
 
-/** A street that simply stops: a cul-de-sac, driveway or parking aisle. */
-export interface StreetDeadEnd {
-  readonly street: Street;
-  readonly end: StreetEnd;
-}
-
 export interface StreetNetwork {
   readonly streets: readonly Street[];
   readonly junctions: readonly StreetJunction[];
   readonly seams: readonly StreetSeam[];
-  readonly deadEnds: readonly StreetDeadEnd[];
 }
 
 const MAX_TRIM = 12;
@@ -331,12 +324,8 @@ export function buildStreetNetwork(
 
   const junctions: StreetJunction[] = [];
   const seams: StreetSeam[] = [];
-  const deadEnds: StreetDeadEnd[] = [];
   for (const [key, list] of ends) {
-    if (list.length < 2) {
-      deadEnds.push(list[0]!);
-      continue;
-    }
+    if (list.length < 2) continue;
     const [family, ...rest] = key.split("|") as [StreetFamily, ...string[]];
     const [a, b] = list;
     if (list.length === 2 && a && b) {
@@ -377,11 +366,11 @@ export function buildStreetNetwork(
     }
     junctions.push(shapeJunction(rest.join("|"), family, list));
   }
-  return { streets, junctions, seams, deadEnds };
+  return { streets, junctions, seams };
 }
 
 /** Rounds bends in a street that is free to follow the ground. */
-export function softenBends(points: readonly Vec3[], radius = 5): Vec3[] {
+export function softenBends(points: readonly Vec3[], radius = 3): Vec3[] {
   if (points.length < 3) return [...points];
   const result: Vec3[] = [points[0]!];
   for (let index = 1; index < points.length - 1; index += 1) {
@@ -396,7 +385,7 @@ export function softenBends(points: readonly Vec3[], radius = 5): Vec3[] {
     const outLength = Math.hypot(outX, outZ);
     if (inLength < 1e-6 || outLength < 1e-6) continue;
     const cosine = (inX * outX + inZ * outZ) / (inLength * outLength);
-    if (cosine > 0.998) {
+    if (cosine > 0.985) {
       result.push(here);
       continue;
     }
@@ -408,7 +397,7 @@ export function softenBends(points: readonly Vec3[], radius = 5): Vec3[] {
     });
     const enter = mix(here, before, reach / inLength);
     const leave = mix(here, after, reach / outLength);
-    const steps = cosine > 0.94 ? 2 : 4;
+    const steps = cosine > 0.9 ? 1 : 3;
     for (let step = 0; step <= steps; step += 1) {
       const t = step / steps;
       result.push(mix(mix(enter, here, t), mix(here, leave, t), t));

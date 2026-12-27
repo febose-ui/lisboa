@@ -97,14 +97,14 @@ lead wires the world.
   reports `evading` until it reaches zero;
 - there is no real policing data, agency, unit or dispatch behaviour.
 
-The game passes its own `wanted` options: 14 seconds to cool off, then 0.02/s. `spotted()` restarts
-the cool-off while a patrol can see the player, and `clearWanted()` ends the pursuit after an arrest.
-
-`reportCrime`, `spotted`, `clearWanted` and `step` are the only inputs, so the progression is deterministic and testable.
+`reportCrime` and `step` are the only inputs, so the progression is deterministic and testable.
 
 ## Save format
 
 `GameplaySaveV1` (`schemaVersion: 1`, schema in `gameplay-save.schema.json`):
+
+An optional `characters` block holds who is being played and where Rui, Amélia and Inês are, with
+the last car each one used. `characters.ts` owns those rules; saves without the block still load.
 
 ```json
 {

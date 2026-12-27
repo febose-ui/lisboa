@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createPedestrianSystem } from "./system";
+import { PEDESTRIAN_CLEARANCE_M, clearOfObstacles, createPedestrianSystem } from "./system";
 import { createPlazaFixture } from "./fixtures";
 
 const fixture = createPlazaFixture();
@@ -9,6 +9,20 @@ function distance(a: { x: number; z: number }, b: { x: number; z: number }): num
 }
 
 describe("PedestrianSystem", () => {
+  it("follows the live street between navigation nodes and while waiting for a deck", () => {
+    let lift = 0;
+    const height = (x: number, z: number) => lift + Math.sin(x) + Math.cos(z);
+    const system = createPedestrianSystem({ navData: fixture.navData, groundHeight: height });
+    const person = system.spawn(fixture.spawnPoints[0]!);
+    person.setDestination(fixture.spawnPoints.at(-1)!.position);
+    for (const offset of [0, 0.56, 1.42, 0]) {
+      lift = offset;
+      system.update(0.12);
+      const { x, y, z } = person.state.position;
+      expect(y).toBeCloseTo(height(x, z));
+    }
+  });
+
   it("walks a local path and stops at the destination", () => {
     const system = createPedestrianSystem({ navData: fixture.navData, maxPedestrians: 8 });
     const start = fixture.spawnPoints[0]!;
@@ -33,6 +47,50 @@ describe("PedestrianSystem", () => {
     expect(system.metrics().pathsRequested).toBeGreaterThan(0);
   });
 
+  it("pushes a point out of a car footprint along its shortest way out (R7 C6)", () => {
+    const car = { position: { x: 0, y: 0, z: 0 }, heading: 0, halfLength: 2.2, halfWidth: 0.9 };
+    // Heading 0 faces −Z, so the car's length lies along z and its width along x.
+    const side = clearOfObstacles({ x: 0.5, y: 0, z: 0.3 }, [car])!;
+    expect(side.x).toBeCloseTo(0.9 + PEDESTRIAN_CLEARANCE_M, 2);
+    expect(side.z).toBeCloseTo(0.3);
+    const nose = clearOfObstacles({ x: 0.1, y: 0, z: -2.3 }, [car])!;
+    expect(nose.z).toBeCloseTo(-(2.2 + PEDESTRIAN_CLEARANCE_M), 2);
+    expect(clearOfObstacles({ x: 3, y: 0, z: 0 }, [car])).toBeUndefined();
+    // A car on a deck above does not block the street below.
+    expect(clearOfObstacles({ x: 0, y: -6, z: 0 }, [car])).toBeUndefined();
+  });
+
+  it("never walks through a car parked across the path (R7 C6)", () => {
+    const system = createPedestrianSystem({ navData: fixture.navData, maxPedestrians: 8 });
+    const start = fixture.spawnPoints[0]!;
+    const goal = fixture.spawnPoints[fixture.spawnPoints.length - 1]!;
+    const walker = system.spawn({ ...start, id: "blocked", position: { ...start.position } });
+    walker.setDestination(goal.position);
+    // Park across the first leg, a few metres ahead of the walker.
+    walker.step(0.5);
+    const p = walker.state.position;
+    const v = walker.state.velocity;
+    const speed = Math.hypot(v.x, v.z) || 1;
+    const centre = { x: p.x + (v.x / speed) * 4, y: p.y, z: p.z + (v.z / speed) * 4 };
+    const heading = Math.atan2(-v.z / speed, v.x / speed);
+    const car = { position: centre, heading, halfLength: 2.3, halfWidth: 1 };
+    system.setObstacles([car]);
+    let deepest = Infinity;
+    for (let i = 0; i < 30 * 40; i++) {
+      system.update(1 / 30);
+      const q = walker.state.position;
+      const fx = -Math.sin(heading);
+      const fz = -Math.cos(heading);
+      const dx = q.x - centre.x;
+      const dz = q.z - centre.z;
+      const along = Math.abs(dx * fx + dz * fz) - car.halfLength;
+      const across = Math.abs(dx * -fz + dz * fx) - car.halfWidth;
+      deepest = Math.min(deepest, Math.max(along, across));
+    }
+    // Never closer to the bodywork than the clearance (minus float slack).
+    expect(deepest).toBeGreaterThan(PEDESTRIAN_CLEARANCE_M - 0.01);
+  });
+
   it("uses the contract heading convention: zero faces -Z", () => {
     const system = createPedestrianSystem({ navData: fixture.navData, maxPedestrians: 2 });
     const pedestrian = system.spawn({
@@ -48,7 +106,7 @@ describe("PedestrianSystem", () => {
     expect(pedestrian.state.heading).toBeLessThan(0);
   });
 
-  it("stops moving when a destination cannot be routed", () => {
+  it("stops moving when a destination cannot be reached", () => {
     const system = createPedestrianSystem({
       navData: {
         nodes: [
@@ -60,21 +118,13 @@ describe("PedestrianSystem", () => {
       },
       maxPedestrians: 2,
     });
-    const pedestrian = system.spawn({
-      id: "unreachable",
-      position: { x: 0, y: 0, z: 0 },
-      heading: 0,
-    });
-    pedestrian.setDestination({ x: 10, y: 0, z: 0 });
-    pedestrian.step(0.2);
-    expect(pedestrian.state.activity).toBe("walk");
-    expect(Math.hypot(pedestrian.state.velocity.x, pedestrian.state.velocity.z)).toBeGreaterThan(0);
-    pedestrian.setDestination({ x: 500, y: 0, z: 500 });
-    expect(pedestrian.state.activity).toBe("idle");
-    expect(pedestrian.state.velocity).toEqual({ x: 0, y: 0, z: 0 });
-    const before = { ...pedestrian.state.position };
-    pedestrian.step(0.5);
-    expect(pedestrian.state.position).toEqual(before);
+    const person = system.spawn({ id: "lost", position: { x: 0, y: 0, z: 0 }, heading: 0 });
+    person.setDestination({ x: 10, y: 0, z: 0 });
+    person.step(0.2);
+    expect(Math.hypot(person.state.velocity.x, person.state.velocity.z)).toBeGreaterThan(0);
+    person.setDestination({ x: 500, y: 0, z: 500 });
+    expect(person.state.activity).toBe("idle");
+    expect(person.state.velocity).toEqual({ x: 0, y: 0, z: 0 });
   });
 
   it("reacts away from a startle point and records hazard reactions", () => {

@@ -71,6 +71,25 @@ describe("W15 diagnostics publisher", () => {
     expect((host.__lisboaQA?.map as { route: unknown }).route).toBeNull();
   });
 
+  it("keeps live mission and car getters when opening and closing the map", () => {
+    let x = 0;
+    const host: QaHost = {
+      __lisboaQA: {
+        get car() {
+          return x;
+        },
+      },
+    };
+    const publisher = createDiagnosticsPublisher(host);
+    publisher.setCapture(() => "frame");
+    publisher.publish({ element: null, roadCount: 1, plan });
+    x = 42;
+    expect(host.__lisboaQA?.car).toBe(42);
+    publisher.dispose();
+    x = 78;
+    expect(host.__lisboaQA?.car).toBe(78);
+  });
+
   it("preserves another worker's capture hook and map data", () => {
     const element = fakeElement();
     const previousCapture = () => "existing";

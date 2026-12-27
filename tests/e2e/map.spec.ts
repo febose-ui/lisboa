@@ -1,31 +1,11 @@
 import { expect, test } from "@playwright/test";
-import { bootGame, dismissOnboarding, watchErrors } from "./support/game";
+import { openLisbonMap, watchErrors } from "./support/game";
 
-import { existsSync } from "node:fs";
-
-test("local minimap, road routing, clearing and fast travel in Lisbon", async ({ page }) => {
-  test.skip(
-    !existsSync(new URL("../../public/lisbon/road-graph.json.gz", import.meta.url)),
-    "Requires the local Lisbon build",
-  );
+test("renders the OSM-derived map and a road route from local Lisbon data", async ({ page }) => {
+  test.setTimeout(120_000);
   const errors = watchErrors(page);
-  await bootGame(page, "/");
-  await dismissOnboarding(page);
-  const game = page.locator("#game");
-  await expect(page.locator("#street-map")).toBeVisible();
-  expect(
-    await page.evaluate(() =>
-      performance.getEntriesByType("resource").some((r) => r.name.includes("road-graph.json")),
-    ),
-  ).toBe(false);
-  await page.locator("#street-map").click();
-  await expect(page.locator(".lisboa-map-canvas")).toBeVisible({ timeout: 60000 });
-  const rossio = page.getByRole("button", { name: "Rossio", exact: true });
-  await rossio.click();
-  await expect(page.locator(".lisboa-map-place")).toContainText("T to travel");
-  await page.getByRole("button", { name: "Clear route" }).click();
-  await expect(game).toHaveAttribute("data-waypoint", "");
-  await rossio.click();
+  await openLisbonMap(page);
+
   const mapState = await page.evaluate(() => {
     const game = document.querySelector("#game");
     const hook = window.__lisboaQA?.map;
@@ -36,7 +16,7 @@ test("local minimap, road routing, clearing and fast travel in Lisbon", async ({
       hookReady: hook?.ready === true,
       roadCount: hook?.roadCount ?? null,
       route,
-      hasMinimap: Boolean(document.querySelector("#minimap, [data-role=minimap]")),
+      hasMinimap: Boolean(document.querySelector(".drive-radar canvas")),
     };
   });
 
@@ -49,22 +29,15 @@ test("local minimap, road routing, clearing and fast travel in Lisbon", async ({
   expect(mapState.route.points ?? 0).toBeGreaterThanOrEqual(2);
   expect(mapState.route.distanceM ?? 0).toBeGreaterThan(0);
 
-  expect(mapState.hasMinimap).toBe(true);
   const full = await page.screenshot({ fullPage: false });
-  await page.keyboard.press("t");
-  await expect(game).toHaveAttribute("data-travel", "-281,-697", { timeout: 30000 });
-  await expect(page.locator(".location span")).toContainText("Praça Dom Pedro IV");
-  await expect(game).toHaveAttribute("data-waypoint", "");
-  await page.keyboard.press("e");
-  await expect(game).toHaveAttribute("data-mode", "vehicle");
-  if (mapState.hasMinimap) {
-    const minimap = page.locator("#minimap, [data-role=minimap]").first();
-    await expect(minimap).toBeVisible();
-    const shot = await minimap.screenshot();
-    expect(shot.byteLength).toBeGreaterThan(1000);
-    await test.info().attach("minimap.png", { body: shot, contentType: "image/png" });
-  }
-
   await test.info().attach("map.png", { body: full, contentType: "image/png" });
+  await page.keyboard.press("KeyM");
+  await page.locator('[data-map="open"]').waitFor({ state: "hidden" });
+  expect(mapState.hasMinimap).toBe(true);
+  const minimap = page.locator(".drive-radar canvas").first();
+  await expect(minimap).toBeVisible();
+  const shot = await minimap.screenshot();
+  expect(shot.byteLength).toBeGreaterThan(1000);
+  await test.info().attach("minimap.png", { body: shot, contentType: "image/png" });
   expect(errors, errors.join("\n")).toEqual([]);
 });

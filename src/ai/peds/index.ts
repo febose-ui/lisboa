@@ -12,24 +12,18 @@ export { LocalNavError, createLocalNavGraph } from "./nav";
 export type { LocalNavEdge, LocalNavGraph, LocalNavNode, LocalNavOptions } from "./nav";
 export {
   createPedestrianSystem,
+  type PedestrianExit,
   type PedestrianMetrics,
   type PedestrianSimulation,
   type PedestrianSystemOptions,
 } from "./system";
-export { createFigureBatch, poseFiguresIn, readFigureModels, type FigureModels } from "./figures";
-export {
-  PEDESTRIAN_PALETTE,
-  hashId,
-  createPedestrianBatch,
-  createPedestrianGeometry,
-} from "./batch";
+export { PEDESTRIAN_PALETTE, createPedestrianBatch, createPedestrianGeometry } from "./batch";
 export type {
   PedestrianBatch,
   PedestrianBatchMetrics,
   PedestrianBatchOptions,
   PedestrianSource,
 } from "./batch";
-export type { StreetCar } from "./walkers";
 export { createPedestrianChunkFixture, createPlazaFixture, takeSpawnPoints } from "./fixtures";
 export type { PlazaFixture, PlazaFixtureOptions } from "./fixtures";
 export { createSeededRandom, randomRange } from "./random";

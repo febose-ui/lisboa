@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { Scene } from "three";
+import { createLandmarkVisit } from "../../../game/landmark-visit";
 import {
   INTERIOR_FADE_SECONDS,
   INTERIOR_POCKET_HEIGHT,
@@ -54,6 +56,22 @@ const santaJusta: InteriorAnchor = {
 };
 
 const anchors = [jeronimos, castelo, santaJusta];
+
+it("pins the current lift from the first F press even if cancelled mid-fade", () => {
+  const riding: boolean[] = [];
+  const visit = createLandmarkVisit(
+    new Scene(),
+    { interiorAnchors: () => anchors, setLiftRide: (value) => riding.push(value) },
+    undefined,
+    () => {},
+  );
+  expect(visit.interact(santaJusta.entrance, 0)).toBe(true);
+  expect(riding).toEqual([true]);
+  expect(visit.exit).toEqual(santaJusta.exit);
+  visit.leave();
+  expect(visit.state.active).toBe(false);
+  expect(riding).toEqual([true, false]);
+});
 
 describe("interior placement", () => {
   it("puts the Jerónimos pocket above its portal and spawns inside the room", () => {

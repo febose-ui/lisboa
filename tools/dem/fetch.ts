@@ -58,7 +58,8 @@ export async function fetchDemTile(options: DemFetchOptions): Promise<DemTileInf
       const header = await readFile(path);
       if (header.length > 4 && header.toString("ascii", 0, 2) === "II") {
         log(`  cache hit ${tile} (${meta.bytes} bytes, ${meta.fetchedAt})`);
-        return { ...meta, cached: true };
+        // The recorded path is absolute, so it goes stale when a checkout moves.
+        return { ...meta, path, cached: true };
       }
       log(`  cached DEM ${tile} is not a TIFF; refetching`);
     } catch (error) {

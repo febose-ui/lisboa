@@ -1,18 +1,13 @@
-import { BoxGeometry, Group, Mesh, MeshStandardMaterial, type Scene } from "three";
-import type { GeoLine, TerrainSampler, Vec2, Vec3 } from "../contracts";
-import {
-  bicaCarYaw,
-  bicaTrack,
-  bicaTrackGeometry,
-  HILL_START,
-  pavingHeight,
-  pavingNear,
-  RAIL_TOP,
-  sculptedBicaCar,
-  type HeightAt,
-} from "./lisbon-bica-car";
-import { cityModels } from "./lisbon-models";
-import { createTransitFollower, routeFromGeoLine } from "../transit";
+import { bicaRails } from "../transit/lisbon/bica-rails";
+import { advanceService } from "../transit/service-clock";
+import { Group, Mesh, MeshStandardMaterial, type Scene } from "three";
+import type { TrafficObstacle } from "../ai/traffic";
+import type { GeoLine, Vec2, Vec3 } from "../contracts";
+import type { StreetGround } from "../game/street-ground";
+import type { KinematicHost } from "../transit/lisbon";
+import { createTransitFollower, routeFromGeoLine, type TransitDirection } from "../transit";
+import { buildBicaGeometry } from "../transit/lisbon/models";
+import { createSculptLibrary, type SculptedCar } from "../transit/lisbon/sculpted";
 
 export async function loadBica() {
   const response = await fetch(`${import.meta.env.BASE_URL}lisbon/bica.json`);
@@ -23,45 +18,50 @@ export async function loadBica() {
   return line;
 }
 
-/** The mapped track ends inside the station; stop a car's length and a doorway short. */
-const PORTAL_ROOM = 5;
+/**
+ * The mapped track starts in the traffic of Largo do Calhariz and ends inside
+ * the lower station. The car waits clear of both: where the hill begins, and a
+ * car's length short of the portal.
+ */
+const HILL_START_M = 8;
+const PORTAL_ROOM_M = 5;
+/** Running surface of the rails above the paving (bica-rails.ts). */
+const RAIL_TOP_M = 0.1;
+/** Half the distance between the axles that carry the car. */
+const AXLE_REACH_M = 1.75;
+const SCULPT_LOAD_M = 260;
+const HALF_LENGTH_M = 3.1;
+const HALF_WIDTH_M = 1.18;
 
-export function shortenLine(line: GeoLine, metres: number): GeoLine {
-  const points = [...line.points];
-  let left = Math.max(0, metres);
-  while (points.length >= 2) {
-    const end = points.at(-1)!;
-    const before = points.at(-2)!;
-    const length = Math.hypot(end.x - before.x, end.z - before.z);
-    if (length > left) {
-      const share = left / length;
-      points[points.length - 1] = {
-        ...end,
-        x: end.x + (before.x - end.x) * share,
-        z: end.z + (before.z - end.z) * share,
-      };
-      break;
+/** Cuts metres off both ends of a line, keeping the vertices in between. */
+export function trimLine(line: GeoLine, start: number, end: number): GeoLine {
+  const cut = (points: GeoLine["points"], metres: number) => {
+    const rest = [...points];
+    let left = Math.max(0, metres);
+    while (rest.length > 1) {
+      const [a, b] = rest as [Vec2, Vec2];
+      const length = Math.hypot(b.x - a.x, b.z - a.z);
+      if (length > left || rest.length === 2) {
+        const t = length > 0 ? Math.min(1, left / length) : 0;
+        rest[0] = { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
+        break;
+      }
+      left -= length;
+      rest.shift();
     }
-    left -= length;
-    if (points.length === 2) break;
-    points.pop();
-  }
-  return { ...line, points };
-}
-
-/** The line without its level first metres in the square. */
-function hillside(line: GeoLine): GeoLine {
-  const uphill = { ...line, points: [...line.points].reverse() };
-  return { ...line, points: [...shortenLine(uphill, HILL_START).points].reverse() };
+    return rest;
+  };
+  return { ...line, points: cut(cut(line.points, start).reverse(), end).reverse() };
 }
 
 export function createBica(
   scene: Scene,
-  terrain: TerrainSampler,
+  terrain: Pick<StreetGround, "getHeightAt" | "deckCount">,
   line: GeoLine,
   startNearby: boolean,
+  options: { shadows?: boolean; lodScale?: () => number; physics?: KinematicHost | undefined } = {},
 ) {
-  const route = routeFromGeoLine(hillside(shortenLine(line, PORTAL_ROOM)), {
+  const route = routeFromGeoLine(trimLine(line, HILL_START_M, PORTAL_ROOM_M), {
     id: "bica",
     name: "Ascensor da Bica",
     mode: "funicular",
@@ -88,145 +88,113 @@ export function createBica(
   const follower = createTransitFollower({ route });
   follower.step(1 / 60);
   let holdAtStart = startNearby;
+  // The rails surface where the car waits, not across the traffic in the square.
+  const rails = bicaRails(scene, terrain, trimLine(line, HILL_START_M - HALF_LENGTH_M, 0).points);
+  const geometry = buildBicaGeometry();
+  const material = new MeshStandardMaterial({ vertexColors: true, roughness: 0.66 });
   const cabin = new Group();
   cabin.name = "Ascensor da Bica";
-  let track: Mesh | undefined;
-  let pavingCheck = 0;
-  let pavingKey: string | undefined;
-  const bareGround = (x: number, z: number) => terrain.getHeightAt(x, z) ?? undefined;
-  let groundAt: HeightAt = bareGround;
-  function part(width: number, height: number, depth: number, y: number, color: number) {
-    const mesh = new Mesh(
-      new BoxGeometry(width, height, depth),
-      new MeshStandardMaterial({ color }),
-    );
-    mesh.position.y = y;
-    cabin.add(mesh);
-    return mesh;
-  }
-  const car = cityModels.bica && sculptedBicaCar(cityModels.bica);
-  if (car) cabin.add(car.object);
-  else boxCar();
   cabin.visible = false;
   cabin.rotation.order = "YXZ";
+  const standIn = new Mesh(geometry, material);
+  standIn.receiveShadow = true;
+  cabin.add(standIn);
   scene.add(cabin);
+  const sculpts = createSculptLibrary({
+    shadows: Boolean(options.shadows),
+    ...(options.lodScale ? { lodScale: options.lodScale } : {}),
+  });
+  let sculpt: SculptedCar | undefined;
+  let body: ReturnType<KinematicHost["addKinematicBox"]> | undefined;
+  window.addEventListener("pagehide", (event) => {
+    if (event.persisted) return;
+    rails.dispose();
+    body?.remove();
+    sculpts.dispose();
+    geometry.dispose();
+    material.dispose();
+  });
 
-  function boxCar() {
-    part(2.05, 0.27, 6.05, 0.22, 0x332d25);
-    part(2.08, 1.24, 6.15, 0.93, 0xe7ae32);
-    part(1.94, 0.72, 5.94, 1.9, 0x2a4651);
-    part(2.17, 0.23, 6.24, 2.37, 0xeae0cd);
-    part(2.22, 0.08, 6.31, 2.255, 0x443626);
-    part(2.12, 0.075, 6.19, 1.51, 0xffefcf);
-    part(2.12, 0.053, 6.19, 0.47, 0x573321);
-    part(1.62, 0.21, 4.54, 2.54, 0x655549);
-    for (const sign of [-1, 1]) {
-      for (const z of [-2.47, 2.47]) {
-        part(0.06, 1.46, 0.86, 0.98, 0x643d26).position.set(sign * 1.045, 0.98, z);
-        part(0.07, 0.97, 0.61, 1.13, 0x253d43).position.set(sign * 1.048, 1.13, z);
-      }
-      for (const x of [-0.68, 0.68]) {
-        part(0.24, 0.22, 0.11, 0.98, 0xffebc0).position.set(x, 0.98, sign * 3.1);
-      }
-      part(0.09, 0.74, 0.12, 1.9, 0xe8c876).position.z = sign * 2.99;
-    }
-    for (const z of [-2.93, -2, -1, 0, 1, 2, 2.93]) {
-      part(2.01, 0.72, 0.13, 1.9, 0xe8c876).position.z = z;
-    }
-  }
+  /** Heading of the end that always points downhill: a funicular never turns round. */
+  const downhill = (heading: number, direction: TransitDirection) =>
+    direction === 1 ? heading : heading + Math.PI;
 
-  /**
-   * The pavement side stays the same for the life of the line: a funicular car
-   * never turns round, so the platform is always on the downhill right side.
-   */
-  function platform(position: Vec3, heading: number, direction: 1 | -1) {
-    const side = direction === 1 ? heading : heading + Math.PI;
-    return {
-      x: position.x + Math.cos(side) * 2.15,
-      y: 0,
-      z: position.z - Math.sin(side) * 2.15,
-    };
+  /** The kerb stays on the same side of the street whichever way the car runs. */
+  function platform(position: Vec3, heading: number, direction: TransitDirection) {
+    const side = downhill(heading, direction);
+    const x = position.x + Math.cos(side) * 2.15;
+    const z = position.z - Math.sin(side) * 2.15;
+    // The street can stand on a deck above the terrain: landing at any other
+    // height would put the passenger underneath it.
+    return { x, y: terrain.getHeightAt(x, z) ?? cabin.position.y, z };
   }
   return {
     get state() {
       return follower.state;
     },
-    /**
-     * Opening view: uphill of the waiting cabin in the open square, looking past
-     * it down the street. `parking` keeps the player's car clear of both.
-     */
-    get opening() {
-      const { position, heading } = follower.state;
-      const [top, next] = line.points as [Vec2, Vec2];
-      /** Where the mapped line ends in the square, above the waiting car. */
-      const square = { position: top, heading: Math.atan2(top.x - next.x, top.z - next.z) };
-      const at = (
-        uphill: number,
-        right: number,
-        from: { position: Vec2; heading: number } = { position, heading },
-      ) => ({
-        x: from.position.x + Math.sin(from.heading) * uphill + Math.cos(from.heading) * right,
-        y: 0,
-        z: from.position.z + Math.cos(from.heading) * uphill - Math.sin(from.heading) * right,
-      });
-      return {
-        position: at(3.9, 1.45),
-        heading: heading - 0.1,
-        // Across the road at the far kerb, clear of both lanes and facing with the traffic.
-        parking: { position: at(11.8, 5, square), heading: square.heading + Math.PI / 2 + 0.125 },
-      };
-    },
     get start() {
-      return platform(follower.state.position, follower.state.heading, follower.state.direction);
+      const { position, heading } = follower.state;
+      // Begin behind the car so the view opens down the tracks, inside boarding range.
+      return {
+        x: position.x + Math.sin(heading) * 4.3 + Math.cos(heading) * 0.95,
+        y: position.y,
+        z: position.z + Math.cos(heading) * 4.3 - Math.sin(heading) * 0.95,
+      };
     },
     nearby({ x, z }: Vec3) {
       const p = follower.state.position;
       return Math.hypot(x - p.x, z - p.z) < 5;
     },
-    step(deltaSeconds: number, focus: Vec3) {
-      if (!holdAtStart) follower.step(deltaSeconds);
-      const { position, heading } = follower.state;
+    /** The car as something in the street for AI traffic, while it is in view. */
+    get obstacles(): readonly TrafficObstacle[] {
+      if (!cabin.visible) return [];
+      const { position, heading, speedMps } = follower.state;
+      return [
+        {
+          kind: "tram",
+          position: { x: position.x, y: cabin.position.y, z: position.z },
+          velocity: { x: -Math.sin(heading) * speedMps, y: 0, z: -Math.cos(heading) * speedMps },
+          halfLength: HALF_LENGTH_M,
+          halfWidth: HALF_WIDTH_M,
+          heading,
+        },
+      ];
+    },
+    /** `lamps` lights the headlamps: 0 by day, 1 after dusk. */
+    step(deltaSeconds: number, focus: Vec3, lamps = 0) {
+      rails.update(focus);
+      sculpts.setLamps(lamps);
+      if (!holdAtStart) advanceService(deltaSeconds, follower.step);
+      const { position, heading, direction } = follower.state;
       const height = terrain.getHeightAt(position.x, position.z);
-      cabin.visible =
-        height !== undefined && Math.hypot(focus.x - position.x, focus.z - position.z) < 400;
-      if (track) track.visible = cabin.visible;
-      if (!cabin.visible) return;
-      pavingCheck -= deltaSeconds;
-      if (cityModels.bica && pavingCheck <= 0) {
-        // Streets stream in and out; lay the rails again whenever they change.
-        pavingCheck = 1;
-        const paving = pavingNear(scene, line.points);
-        if (paving.key !== pavingKey) {
-          const next = pavingHeight(paving.meshes, line.points, bareGround);
-          const geometry = bicaTrackGeometry(line.points, next);
-          if (geometry) {
-            pavingKey = paving.key;
-            groundAt = next;
-            if (track) {
-              track.geometry.dispose();
-              track.geometry = geometry;
-            } else scene.add((track = bicaTrack(geometry)));
-          }
-        }
+      const away = Math.hypot(focus.x - position.x, focus.z - position.z);
+      cabin.visible = height !== undefined && away < 400;
+      if (body && (!cabin.visible || away >= SCULPT_LOAD_M)) {
+        body.remove();
+        body = undefined;
       }
-      cabin.position.set(position.x, height ?? 0, position.z);
-      // A funicular never turns round: the stepped car keeps its downhill end downhill.
-      const yaw = cityModels.bica ? bicaCarYaw(heading, follower.state.direction) : heading;
-      cabin.rotation.y = yaw;
+      if (height === undefined || !cabin.visible) return;
+      const yaw = downhill(heading, direction);
+      cabin.position.set(position.x, height, position.z);
+      cabin.rotation.set(0, yaw, 0);
+      if (!sculpt && away < SCULPT_LOAD_M) {
+        sculpt = sculpts.car("bica");
+        if (sculpt) cabin.remove(standIn).add(sculpt.object);
+      }
       // Sit on the hillside: pitch by the ground under the two axles.
-      const reach = 1.75;
       const under = (sign: number) =>
-        groundAt(
-          position.x - sign * Math.sin(yaw) * reach,
-          position.z - sign * Math.cos(yaw) * reach,
-        );
-      const ahead = under(1);
-      const behind = under(-1);
-      if (cityModels.bica && ahead !== undefined && behind !== undefined) {
-        cabin.position.y = (ahead + behind) / 2 + RAIL_TOP;
-        cabin.rotation.x = Math.atan2(ahead - behind, reach * 2);
-        car?.level(cabin.rotation.x);
-      }
+        terrain.getHeightAt(
+          position.x - sign * Math.sin(yaw) * AXLE_REACH_M,
+          position.z - sign * Math.cos(yaw) * AXLE_REACH_M,
+        ) ?? height;
+      const front = under(1);
+      const back = under(-1);
+      cabin.position.y = (front + back) / 2 + RAIL_TOP_M;
+      cabin.rotation.x = Math.atan2(front - back, AXLE_REACH_M * 2);
+      sculpt?.level(cabin.rotation.x);
+      if (options.physics && !body && away < SCULPT_LOAD_M)
+        body = options.physics.addKinematicBox(HALF_WIDTH_M, 1.45, HALF_LENGTH_M);
+      body?.set(cabin.position, yaw, cabin.rotation.x);
     },
     board() {
       if (!follower.board("player")) return false;

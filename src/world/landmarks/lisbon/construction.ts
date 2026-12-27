@@ -28,10 +28,14 @@ const NETTING = "#71907f";
 const PLYWOOD = "#b58d5c";
 const YELLOW = "#dba527";
 const HOARDING = ["#436a77", "#3a5f6c", "#d5d0c2", "#567166", "#4c5f69"];
+const MIN_FRAME_AREA = 24;
 
 export interface BuiltSite {
   readonly group: THREE.Group;
   readonly walls: THREE.BufferGeometry;
+  finish?: () => void;
+  upgrade(source: SculptSource): void;
+  update(seconds: number, focus: Vec2, scale: number): void;
   dispose(): void;
 }
 
@@ -175,6 +179,7 @@ function planCrane(
 }
 
 function addHoarding(
+  structure: MeshKit,
   kit: MeshKit,
   walls: MeshKit,
   ring: readonly Vec2[],
@@ -187,7 +192,7 @@ function addHoarding(
     const a = ring[i]!;
     const b = ring[(i + 1) % ring.length]!;
     const length = Math.hypot(b.x - a.x, b.z - a.z);
-    if (length < 1.1) continue;
+    if (length < 0.05) continue;
     const n = outwardNormal(a, b, area);
     const offset = 0.34;
     const ax = a.x + n.x * offset;
@@ -198,6 +203,16 @@ function addHoarding(
     const bays = Math.max(1, Math.round(length / 4.3));
     const bayLength = length / bays;
     const gateBay = i === gateEdge ? Math.floor(bays / 2) : -1;
+    walls.box(
+      (ax + bx) / 2,
+      baseY + 0.6,
+      (az + bz) / 2,
+      0.075,
+      1.85,
+      length / 2 + 0.02,
+      yaw,
+      STEEL,
+    );
     for (let k = 0; k < bays; k++) {
       const t = (k + 0.5) / bays;
       const px = ax + (bx - ax) * t;
@@ -205,8 +220,7 @@ function addHoarding(
       const gate = k === gateBay;
       const colour = gate ? "#5d696d" : HOARDING[(seed + i * 3 + k * 2) % HOARDING.length]!;
       const band = gate ? "#8e989a" : "#e4e0d4";
-      for (const target of [kit, walls])
-        target.box(px, baseY + 0.6, pz, 0.075, 1.85, bayLength / 2 + 0.02, yaw, colour);
+      structure.box(px, baseY + 0.6, pz, 0.075, 1.85, bayLength / 2 + 0.02, yaw, colour);
       kit.box(
         px + n.x * 0.085,
         baseY + 2.27,
@@ -243,6 +257,7 @@ function addHoarding(
 }
 
 function addFrame(
+  structure: MeshKit,
   kit: MeshKit,
   ring: readonly Vec2[],
   holes: readonly (readonly Vec2[])[],
@@ -259,13 +274,13 @@ function addFrame(
   for (let level = 1; level <= storeys; level++) {
     const y = baseY + level * storeyHeight;
     const colour = CONCRETE[(level + seed) % CONCRETE.length]!;
-    kit.prism(ring, y, y + 0.24, colour, colour, holes);
+    structure.prism(ring, y, y + 0.24, colour, colour, holes);
   }
   const columnColour = CONCRETE[(seed + 1) % CONCRETE.length]!;
   const column = (x: number, z: number, yaw: number, extra = 0.98) => {
     const top = baseY + storeys * storeyHeight + extra;
     const bottom = baseY - 0.6;
-    kit.box(x, (top + bottom) / 2, z, 0.21, (top - bottom) / 2, 0.21, yaw, columnColour);
+    structure.box(x, (top + bottom) / 2, z, 0.21, (top - bottom) / 2, 0.21, yaw, columnColour);
     kit.box(x, top + 0.44, z, 0.035, 0.46, 0.035, 0, REBAR);
     kit.box(x, top + 0.44, z, 0.046, 0.46, 0.046, Math.PI / 2, REBAR);
   };
@@ -296,13 +311,15 @@ function addFrame(
     }
   }
   // Interior columns on a coarse grid inside the footprint.
+  const xs = ring.map((p) => p.x);
+  const zs = ring.map((p) => p.z);
+  const width = Math.max(...xs) - Math.min(...xs);
+  const depth = Math.max(...zs) - Math.min(...zs);
   for (const fx of [-0.27, 0, 0.27]) {
     for (const fz of [-0.27, 0, 0.27]) {
       if (fx === 0 && fz === 0) continue;
-      const x =
-        centre.x + fx * (Math.max(...ring.map((p) => p.x)) - Math.min(...ring.map((p) => p.x)));
-      const z =
-        centre.z + fz * (Math.max(...ring.map((p) => p.z)) - Math.min(...ring.map((p) => p.z)));
+      const x = centre.x + fx * width;
+      const z = centre.z + fz * depth;
       if (!insideRing({ x, z }, ring)) continue;
       if (holes.some((hole) => insideRing({ x, z }, hole))) continue;
       if (crane && Math.hypot(x - crane.x, z - crane.z) < 3.2) continue;
@@ -340,7 +357,7 @@ function addFrame(
       const x = a.x + (b.x - a.x) * t - n.x * 0.17;
       const z = a.z + (b.z - a.z) * t - n.z * 0.17;
       const wallHeight = 1.4 + rand() * 1.05;
-      kit.box(
+      structure.box(
         x,
         floor + wallHeight / 2,
         z,
@@ -375,7 +392,16 @@ function addFrame(
     const x = a.x + (b.x - a.x) * t - n.x * 0.18;
     const z = a.z + (b.z - a.z) * t - n.z * 0.18;
     const height = 0.75 + rand() * 0.55;
-    kit.box(x, topSlab + 0.24 + height / 2, z, 0.11, height / 2, (length * share) / 2, yaw, BLOCK);
+    structure.box(
+      x,
+      topSlab + 0.24 + height / 2,
+      z,
+      0.11,
+      height / 2,
+      (length * share) / 2,
+      yaw,
+      BLOCK,
+    );
     kit.box(x, topSlab + 0.24 + height + 0.22, z, 0.032, 0.22, 0.032, yaw, REBAR);
   }
   let edgeIndex = 0;
@@ -475,7 +501,7 @@ function addFrame(
     const tB = t0 + ((t1 - t0) * (k + 1)) / bays;
     const low = baseY + (storeys > 2 ? (storeys - 2) * storeyHeight + 0.3 : 0);
     const mid = pointAt((tA + tB) / 2, outer + 0.03);
-    kit.box(
+    structure.box(
       mid.x,
       (low + scaffoldTop) / 2,
       mid.z,
@@ -555,12 +581,12 @@ function addFallbackCrane(kit: MeshKit, crane: CranePlan, baseY: number) {
   );
 }
 
-export function buildConstructionSite(
+function prepareSite(
   areas: readonly GeoArea[],
   sampler: TerrainSampler,
-  materials: KitMaterials,
-  sculpts?: SculptSource,
-): BuiltSite | undefined {
+  sculptedCrane: boolean,
+  deferFrame: boolean,
+) {
   const pieces = areas
     .map((area) => ({ area, ring: openRing(area.footprint.outer), plan: constructionPlan(area) }))
     .filter(({ ring }) => ring.length >= 3);
@@ -574,10 +600,16 @@ export function buildConstructionSite(
   const allPoints = pieces.flatMap(({ ring }) => ring);
   const centre = centroid(main.ring);
   const baseY = medianHeight(sampler, [...allPoints, centre], 0);
-  const crane = planCrane(main.ring, main.plan, seed, random(seed ^ 0x9e3779b9));
-  const kit = new MeshKit();
+  const crane =
+    Math.abs(signedArea(main.ring)) >= MIN_FRAME_AREA
+      ? planCrane(main.ring, main.plan, seed, random(seed ^ 0x9e3779b9))
+      : undefined;
+  const structure = new MeshKit();
+  if (crane && !sculptedCrane) addFallbackCrane(structure, crane, baseY);
+  const fallbackCount = structure.vertexCount;
+  const detail = new MeshKit();
   const walls = new MeshKit();
-  for (const { area, ring, plan } of pieces) {
+  for (const { ring } of pieces) {
     let longest = 0;
     let gateEdge = 0;
     for (let i = 0; i < ring.length; i++) {
@@ -589,30 +621,103 @@ export function buildConstructionSite(
         gateEdge = i;
       }
     }
-    addHoarding(kit, walls, ring, baseY, seed, gateEdge);
-    addFrame(kit, ring, area.footprint.holes, baseY, plan, crane, random(seed + 17), seed);
-  }
-  const sculptedCrane = !!(crane && sculpts?.has("guindaste"));
-  if (crane && !sculptedCrane) addFallbackCrane(kit, crane, baseY);
-  const group = new THREE.Group();
-  group.name = `construction:${main.area.id}`;
-  const geometry = kit.build();
-  group.add(kitMesh(geometry, materials.matte, `construction:${main.area.id}:site`));
-  if (crane && sculptedCrane && sculpts) {
-    const model = sculpts.model("guindaste", 950);
-    model.position.set(crane.x, baseY, crane.z);
-    model.rotation.y = crane.yaw;
-    model.scale.setScalar(crane.scale);
-    group.add(model);
+    addHoarding(structure, detail, walls, ring, baseY, seed, gateEdge);
   }
   const wallGeometry = walls.build();
+  function assemble() {
+    for (const { area, ring, plan } of pieces) {
+      if (Math.abs(signedArea(ring)) < MIN_FRAME_AREA) continue;
+      addFrame(
+        structure,
+        detail,
+        ring,
+        area.footprint.holes,
+        baseY,
+        plan,
+        crane,
+        random(seed + 17),
+        seed,
+      );
+    }
+    return { geometry: structure.build(detail), distant: structure.vertexCount };
+  }
   return {
+    name: `construction:${main.area.id}`,
+    wallGeometry,
+    crane,
+    baseY,
+    fallbackCount,
+    ...(deferFrame
+      ? { geometry: structure.build(), distant: structure.vertexCount, assemble }
+      : { ...assemble(), assemble: undefined }),
+  };
+}
+
+export function buildConstructionSite(
+  areas: readonly GeoArea[],
+  sampler: TerrainSampler,
+  materials: KitMaterials,
+  sculpts?: SculptSource,
+  deferFrame = false,
+): BuiltSite | undefined {
+  const prepared = prepareSite(areas, sampler, !!sculpts?.has("guindaste"), deferFrame);
+  if (!prepared) return undefined;
+  const { crane, baseY, fallbackCount, wallGeometry } = prepared;
+  let assemble = prepared.assemble;
+  let distant = prepared.distant;
+  let start = 0;
+  let near = true;
+  const group = new THREE.Group();
+  group.name = prepared.name;
+  const mesh = kitMesh(prepared.geometry, materials.matte, `${group.name}:site`);
+  group.add(mesh);
+  function draw() {
+    const count = near ? mesh.geometry.getAttribute("position").count : distant;
+    mesh.geometry.setDrawRange(start, count - start);
+  }
+  const site: BuiltSite = {
     group,
     walls: wallGeometry,
+    upgrade(source) {
+      if (!crane || !source.has("guindaste")) return;
+      sculpts = source;
+      const model = source.model("guindaste", materials.paintwork, 220);
+      model.position.set(crane.x, baseY, crane.z);
+      model.rotation.y = crane.yaw;
+      model.scale.setScalar(crane.scale);
+      group.add(model);
+      start = fallbackCount;
+      draw();
+    },
+    update(_seconds, focus, scale) {
+      const bounds = mesh.geometry.boundingBox!;
+      const dx = Math.max(0, bounds.min.x - focus.x, focus.x - bounds.max.x);
+      const dz = Math.max(0, bounds.min.z - focus.z, focus.z - bounds.max.z);
+      const threshold = (near ? 120 : 108) * scale;
+      const next = dx * dx + dz * dz < threshold * threshold;
+      if (near === next) return;
+      near = next;
+      draw();
+    },
     dispose() {
-      geometry.dispose();
+      mesh.geometry.dispose();
       wallGeometry.dispose();
       sculpts?.dispose();
     },
   };
+  if (assemble) {
+    site.finish = () => {
+      if (!assemble) return;
+      const frame = assemble();
+      assemble = undefined;
+      distant = frame.distant;
+      mesh.geometry.dispose();
+      mesh.geometry = frame.geometry;
+      near = true;
+      draw();
+      delete site.finish;
+    };
+  }
+  if (sculpts) site.upgrade(sculpts);
+  return site;
 }

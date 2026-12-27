@@ -1,5 +1,15 @@
 import type { RoadClass, RoadEdge, VehicleType, WeatherState } from "../../contracts";
 
+export const TRAFFIC_HALF_WIDTH_M: Readonly<Record<VehicleType, number>> = {
+  hatchback: 0.84,
+  taxi: 0.86,
+  van: 1,
+  motorbike: 0.32,
+  tuktuk: 0.68,
+  bus: 1.25,
+  police: 0.88,
+};
+
 const KPH_TO_MPS = 1 / 3.6;
 
 /**
@@ -37,6 +47,7 @@ export const TRAFFIC_VEHICLE_PROFILES: Readonly<Record<VehicleType, TrafficVehic
   taxi: { speedFactor: 0.96, accelMps2: 4.7, brakeMps2: 7, lengthM: 4.6 },
   van: { speedFactor: 0.85, accelMps2: 3.6, brakeMps2: 6.4, lengthM: 5.4 },
   motorbike: { speedFactor: 1.12, accelMps2: 7, brakeMps2: 7.6, lengthM: 2.1 },
+  tuktuk: { speedFactor: 0.62, accelMps2: 3.2, brakeMps2: 6, lengthM: 2.8 },
   bus: { speedFactor: 0.7, accelMps2: 2.2, brakeMps2: 5.2, lengthM: 12 },
   police: { speedFactor: 1.08, accelMps2: 6, brakeMps2: 7.6, lengthM: 4.7 },
 };

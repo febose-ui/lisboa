@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "default": {
+    "lumaCorrelationMin": 0.975,
+    "lumaMeanAbsDifferenceMax": 4.5,
+    "rgbMeanAbsDifferenceMax": 6.0,
+    "changedPixelRatioMax": 0.12
+  },
+  "noiseFloor": {
+    "lumaCorrelationMin": 0.9992373361545634,
+    "lumaMeanAbsDifferenceMax": 0.7974642672585208,
+    "rgbMeanAbsDifferenceMax": 0.8540811471193416,
+    "changedPixelRatioMax": 0.006446759259259259
+  },
+  "viewOverrides": {}
+}

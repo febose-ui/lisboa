@@ -1,5 +1,3 @@
-import type { Vec2, Vec3, WorldChunk } from "../contracts";
-import { nearestRoad } from "../game/placement";
 import { clamp, clamp01, createRandom } from "./random";
 import { applyEnvelope, createNoiseBuffer } from "./synth";
 
@@ -8,24 +6,30 @@ import { applyEnvelope, createNoiseBuffer } from "./synth";
  * Every sound is synthesised from oscillators and seeded noise at call time;
  * there are no audio files and no external samples.
  */
-export type AudioCueName =
-  | "mission-start"
-  | "mission-complete"
-  | "mission-failed"
-  | "objective"
-  | "busted"
-  | "door"
-  | "lift-doors"
-  | "lift-ding"
-  | "tram-door"
-  | "ui-click"
-  | "ui-confirm"
-  | "photo"
-  | "reload"
-  | "empty"
-  | "rain-start"
-  | "rain-stop"
-  | "wind-gust";
+export const AUDIO_CUES = [
+  "mission-start",
+  "mission-complete",
+  "mission-failed",
+  "objective",
+  "busted",
+  "door",
+  "lift-doors",
+  "lift-ding",
+  "tram-door",
+  "ui-click",
+  "ui-confirm",
+  "photo",
+  "reload",
+  "empty",
+  "bullet-metal",
+  "glass-crack",
+  "glass-break",
+  "tyre-burst",
+  "rain-start",
+  "rain-stop",
+  "wind-gust",
+] as const;
+export type AudioCueName = (typeof AUDIO_CUES)[number];
 
 export type FootstepSurface = "calcada" | "asphalt" | "grass" | "interior";
 export type RideHumKind = "lift" | "funicular" | "tram" | "ferry";
@@ -111,7 +115,6 @@ function burst(
     attack?: number;
     decay: number;
     offset?: number;
-    seed: string;
   },
 ): void {
   const source = context.createBufferSource();
@@ -170,7 +173,6 @@ function shuffle(context: BaseAudioContext, destination: AudioNode, at: number):
     attack: 0.002,
     decay: 0.018,
     offset: 0.12,
-    seed: "ui-click",
   });
   tone(context, destination, {
     at,
@@ -195,8 +197,7 @@ export function playCue(
 ): void {
   const at = options.at ?? context.currentTime + 0.005;
   const gain = options.gain ?? 1;
-  const out = output(context, destination, options.pan ?? 0);
-  const level = out;
+  const level = output(context, destination, options.pan ?? 0);
 
   switch (name) {
     case "mission-start":
@@ -275,7 +276,6 @@ export function playCue(
         peak: 0.44 * gain,
         decay: 0.08,
         offset: 0.25,
-        seed: "door",
       });
       tone(context, level, {
         at: at + 0.01,
@@ -298,7 +298,6 @@ export function playCue(
         attack: 0.05,
         decay: 0.34,
         offset: 0.05,
-        seed: "lift-hiss",
       });
       tone(context, level, {
         at,
@@ -341,7 +340,6 @@ export function playCue(
         attack: 0.035,
         decay: 0.28,
         offset: 0.3,
-        seed: "tram-door",
       });
       tone(context, level, {
         at: at + 0.05,
@@ -361,6 +359,7 @@ export function playCue(
       });
       break;
     case "ui-click":
+      level.gain.value = 2.4 * gain;
       shuffle(context, level, at);
       break;
     case "ui-confirm":
@@ -377,7 +376,6 @@ export function playCue(
         attack: 0.002,
         decay: 0.025,
         offset: 0.1,
-        seed: "shutter-a",
       });
       burst(context, level, {
         at: at + 0.065,
@@ -389,7 +387,6 @@ export function playCue(
         attack: 0.002,
         decay: 0.04,
         offset: 0.45,
-        seed: "shutter-b",
       });
       tone(context, level, {
         at: at + 0.01,
@@ -412,7 +409,6 @@ export function playCue(
         attack: 0.002,
         decay: 0.035,
         offset: 0.2,
-        seed: "reload-a",
       });
       tone(context, level, {
         at,
@@ -432,7 +428,6 @@ export function playCue(
         attack: 0.002,
         decay: 0.03,
         offset: 0.6,
-        seed: "reload-b",
       });
       tone(context, level, {
         at: at + 0.16,
@@ -444,6 +439,7 @@ export function playCue(
       });
       break;
     case "empty":
+      level.gain.value = 2.2;
       burst(context, level, {
         at,
         color: "white",
@@ -454,7 +450,6 @@ export function playCue(
         attack: 0.002,
         decay: 0.02,
         offset: 0.7,
-        seed: "empty",
       });
       tone(context, level, {
         at,
@@ -463,6 +458,111 @@ export function playCue(
         peak: 0.22 * gain,
         attack: 0.002,
         decay: 0.022,
+      });
+      break;
+    case "bullet-metal":
+      // A dull panel thud under a short bright ping.
+      burst(context, level, {
+        at,
+        color: "white",
+        filterType: "bandpass",
+        frequency: 3100,
+        endFrequency: 1700,
+        q: 2.6,
+        peak: 0.8 * gain,
+        attack: 0.001,
+        decay: 0.045,
+        offset: 0.33,
+      });
+      for (const [frequency, peak, decay] of [
+        [1730, 0.17, 0.16],
+        [2610, 0.1, 0.11],
+        [210, 0.42, 0.07],
+      ] as const)
+        tone(context, level, {
+          at,
+          frequency,
+          endFrequency: frequency * 0.93,
+          type: "triangle",
+          peak: peak * gain,
+          attack: 0.001,
+          decay,
+        });
+      break;
+    case "glass-crack":
+      for (const [delay, frequency, peak] of [
+        [0, 3900, 0.9],
+        [0.026, 5200, 0.6],
+        [0.061, 4600, 0.4],
+      ] as const)
+        burst(context, level, {
+          at: at + delay,
+          color: "white",
+          filterType: "bandpass",
+          frequency,
+          q: 1.4,
+          peak: peak * gain,
+          attack: 0.001,
+          decay: 0.06,
+          offset: 0.1 + delay * 7,
+        });
+      break;
+    case "glass-break":
+      burst(context, level, {
+        at,
+        color: "white",
+        filterType: "highpass",
+        frequency: 2600,
+        q: 0.7,
+        peak: 0.62 * gain,
+        attack: 0.001,
+        decay: 0.17,
+        offset: 0.22,
+      });
+      // Fragments landing, thinning out as they settle.
+      for (let i = 0; i < 9; i++)
+        tone(context, level, {
+          at: at + 0.05 + 0.055 * i + 0.012 * ((i * 7) % 4),
+          frequency: 2300 + ((i * 977) % 2900),
+          type: "sine",
+          peak: 0.17 * (1 - i / 11) * gain,
+          attack: 0.001,
+          decay: 0.075,
+        });
+      break;
+    case "tyre-burst":
+      tone(context, level, {
+        at,
+        frequency: 190,
+        endFrequency: 52,
+        type: "sine",
+        peak: 0.75 * gain,
+        attack: 0.002,
+        decay: 0.13,
+      });
+      burst(context, level, {
+        at,
+        color: "pink",
+        filterType: "lowpass",
+        frequency: 2400,
+        endFrequency: 500,
+        peak: 0.8 * gain,
+        attack: 0.001,
+        decay: 0.12,
+        offset: 0.4,
+      });
+      // The rest of the air.
+      burst(context, level, {
+        at: at + 0.07,
+        color: "white",
+        filterType: "bandpass",
+        frequency: 3600,
+        endFrequency: 1500,
+        q: 0.9,
+        peak: 0.2 * gain,
+        attack: 0.03,
+        decay: 0.62,
+        offset: 0.1,
       });
       break;
     case "rain-start":
@@ -476,7 +576,6 @@ export function playCue(
         attack: 0.7,
         decay: 1.2,
         offset: 0.1,
-        seed: "rain-start",
       });
       burst(context, level, {
         at: at + 0.25,
@@ -488,7 +587,6 @@ export function playCue(
         attack: 0.5,
         decay: 1.0,
         offset: 0.4,
-        seed: "rain-start-hiss",
       });
       break;
     case "rain-stop":
@@ -502,7 +600,6 @@ export function playCue(
         attack: 0.15,
         decay: 1.6,
         offset: 0.2,
-        seed: "rain-stop",
       });
       break;
     case "wind-gust":
@@ -517,7 +614,6 @@ export function playCue(
         attack: 0.8,
         decay: 1.3,
         offset: 0.3,
-        seed: "wind-gust",
       });
       tone(context, level, {
         at,
@@ -529,9 +625,6 @@ export function playCue(
         decay: 1.4,
       });
       break;
-  }
-  if (options.pan === undefined || options.pan === 0) {
-    // Already connected directly to the destination.
   }
 }
 
@@ -571,7 +664,6 @@ export function playFootstep(
       attack: 0.012,
       decay: 0.1,
       offset,
-      seed: "grass",
     });
     tone(context, out, {
       at,
@@ -596,7 +688,6 @@ export function playFootstep(
       attack: 0.003,
       decay: 0.055,
       offset,
-      seed: "asphalt",
     });
     tone(context, out, {
       at,
@@ -621,7 +712,6 @@ export function playFootstep(
       attack: 0.002,
       decay: 0.04,
       offset,
-      seed: "interior",
     });
     tone(context, out, {
       at,
@@ -654,7 +744,6 @@ export function playFootstep(
     attack: 0.002,
     decay: 0.048,
     offset,
-    seed: "calcada",
   });
   tone(context, out, {
     at,
@@ -673,71 +762,6 @@ export function playFootstep(
     attack: 0.003,
     decay: 0.06,
   });
-}
-
-function pointInRing(point: Vec2, ring: readonly Vec2[]): boolean {
-  let inside = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const a = ring[i]!;
-    const b = ring[j]!;
-    if (a.z > point.z !== b.z > point.z) {
-      const x = ((b.x - a.x) * (point.z - a.z)) / (b.z - a.z) + a.x;
-      if (point.x < x) inside = !inside;
-    }
-  }
-  return inside;
-}
-
-const GRASS_LANDUSE = new Set([
-  "grass",
-  "meadow",
-  "forest",
-  "scrub",
-  "garden",
-  "recreation_ground",
-  "village_green",
-  "park",
-]);
-const GRASS_NATURAL = new Set(["grass", "wood", "scrub", "heath"]);
-const GRASS_LEISURE = new Set(["park", "garden", "pitch", "playground", "golf_course"]);
-
-function isGrassArea(tags: Readonly<Record<string, string>>): boolean {
-  return (
-    GRASS_LANDUSE.has(tags.landuse ?? "") ||
-    GRASS_NATURAL.has(tags.natural ?? "") ||
-    GRASS_LEISURE.has(tags.leisure ?? "")
-  );
-}
-
-export interface SurfaceProbe {
-  readonly position: Vec3;
-  readonly interior?: string;
-  /** Loaded chunks, for mapped grass areas and road proximity. */
-  readonly chunks?: Iterable<WorldChunk>;
-  readonly surfaces?: { at(x: number, z: number): "asphalt" | "stone" } | null;
-}
-
-/**
- * Pick the footstep material for a world position: interior stone indoors,
- * mapped grass areas, calçada setts where the road grid says stone, asphalt
- * on a carriageway and calçada for any other Lisbon pavement.
- */
-export function resolveFootstepSurface(probe: SurfaceProbe): FootstepSurface {
-  if (probe.interior && probe.interior !== "outside") return "interior";
-  const point = { x: probe.position.x, z: probe.position.z };
-  if (probe.chunks) {
-    for (const chunk of probe.chunks) {
-      const b = chunk.bounds;
-      if (point.x < b.minX || point.x > b.maxX || point.z < b.minZ || point.z > b.maxZ) continue;
-      for (const area of chunk.landuse) {
-        if (!isGrassArea(area.tags)) continue;
-        if (pointInRing(point, area.footprint.outer)) return "grass";
-      }
-    }
-  }
-  if (probe.surfaces?.at(point.x, point.z) === "stone") return "calcada";
-  if (probe.chunks && nearestRoad(probe.chunks, point, { maxDistance: 2.2 })) return "asphalt";
-  return "calcada";
 }
 
 export interface GaitSample {
@@ -859,9 +883,8 @@ export class RideHum {
   }
 
   /** Fade to the requested hum; `null` or zero intensity fades to silence. */
-  set(kind: RideHumKind | null, intensity = 1): void {
+  set(kind: RideHumKind | null, intensity = 1, now = this.context.currentTime): void {
     if (this.disposed) return;
-    const now = this.context.currentTime;
     const level = kind === null ? 0 : clamp01(intensity);
     const profiles: Record<
       RideHumKind,

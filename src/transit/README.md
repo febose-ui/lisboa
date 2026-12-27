@@ -56,19 +56,9 @@ The demo does exactly that.
 
 ## Route provenance and attribution
 
-**No verified real alignment is included in this checkout.** The only geometry
-shipped here is synthetic CC0 fixture data. This is deliberate: the lead owns the
-real 28E, Glória, Bica and Lavra extraction and must verify relation ids, termini
-and elevation before the credits and M3 check are signed off.
-
-| Line     | Fixture in repo                                  | Real alignment | Candidate source and licence                                                                  |
-| -------- | ------------------------------------------------ | -------------- | --------------------------------------------------------------------------------------------- |
-| Tram 28E | `createTram28Fixture()` · synthetic loop         | Not loaded     | OpenStreetMap route relation, ODbL-1.0, `© OpenStreetMap contributors`; Carris line reference |
-| Glória   | `createFunicularFixtures()[0]` · synthetic slope | Not loaded     | OpenStreetMap way, ODbL-1.0; Carris operator reference                                        |
-| Bica     | `createFunicularFixtures()[1]` · synthetic slope | Not loaded     | OpenStreetMap way, ODbL-1.0; Carris operator reference                                        |
-| Lavra    | `createFunicularFixtures()[2]` · synthetic slope | Not loaded     | OpenStreetMap way, ODbL-1.0; Carris operator reference                                        |
-
-`ROUTE_SOURCES` in `sources.ts` carries those candidate records with
+The demo and fixtures are synthetic CC0 routes. The real city uses mapped rail
+alignments, simulated services and hand-authored ferry crossings.
+`ROUTE_SOURCES` in `sources.ts` carries the demo's candidate records with
 `verification: "candidate"` and `alignmentIncluded: false`. `sourceByKey` and
 `describeSource` make the distinction visible in logs and the demo. `FIXTURE_SOURCE`
 is the only `verification: "fixture"` record and is CC0. When the lead supplies an
@@ -81,7 +71,7 @@ identity. Do not present a fixture route as the real 28E or a real funicular.
 
 ## Lisbon lines
 
-The real-city game builds its transit from `src/transit/lisbon/lines.json`,
+The real-city game builds its 28E, Glória and Lavra lines from `src/transit/lisbon/lines.json`,
 generated from cached OpenStreetMap data by `tools/osm/build-lisbon-lines.mjs`:
 
 - Tram 28E: the two mapped 28E route relations (6552489 Martim Moniz →
@@ -90,13 +80,32 @@ generated from cached OpenStreetMap data by `tools/osm/build-lisbon-lines.mjs`:
 - Elevador da Glória: way/1378927509, two cars on the Restauradores ↔ São Pedro
   de Alcântara shuttle.
 - Elevador do Lavra: way/1378960265 from the mapped halt at Largo da Anunciada
-  up to Rua Câmara Pestana (52E), 176.4 m, two cars sharing the Glória car
-  sculpt (`src/assets/models/lavra.glb`, rebuilt by `tools/blender/funicular.py`).
-- Tagus ferries: Cais do Sodré ↔ Cacilhas, Terreiro do Paço ↔ Barreiro (the
-  crossing ends in open water inside the world) and Belém ↔ Trafaria (likewise).
+  up to Rua Câmara Pestana (52E), 176.4 m, two cars with their own
+  sculpt (`src/assets/models/lavra.glb`, rebuilt by `tools/blender/glb/build.py`).
+
+`FERRY_ROUTES` in `lisbon/index.ts` defines the Cais do Sodré ↔ Cacilhas shuttle
+and the Terreiro do Paço ↔ Barreiro and Belém ↔ Trafaria round trips. Those last
+two turn offshore within the city limits. A quay, not the hull, provides access.
 
 Each line's cars keep their own mapped track or lane when they turn back at a
 terminus, and riders board or leave only while the doors are open at a stop.
+The Bica is separate: `src/stubs/lisbon-bica.ts` runs one car from Largo do
+Calhariz to Rua de São Paulo. `scripts/build-lisbon-transit.mjs` extracts
+way/1378977865 into `bica.json` in the city pack.
+
+Trams stop short of the whole body of whatever stands on the rails
+(`street-bodies.ts`). They always wait for the player, and nudge past AI traffic,
+abandoned cars and people after a while. `alight(clear)` looks for standing room
+outside every wall: kerb side first, then the other side, then the ends of the car.
+`city-stops.test.ts` checks every landing against the city pack and skips without it.
+
+`sculpted.ts` fetches a Blender model the first time one of its vehicles comes
+near and shares one bake between all its cars. The procedural models stay as the
+stand-in until then, and as the fallback when a file cannot be loaded.
+
+Heights come from `createStreetGround` (`src/game/street-ground.ts`), not from
+the bare terrain: graded streets can stand 2 m above it. After changing the route,
+run `tools/osm/build-lisbon-lines.mjs` and then `tools/osm/build-tram-blocks.mjs`.
 
 ## Fixtures
 
@@ -140,8 +149,7 @@ npm run lint
 
 ## Limitations
 
-- Real OSM relations, Carris timetables, station platforms and rail grade are not
-  verified or loaded here.
+- The service simulates frequencies and dwell times, not live Carris timetables.
 - Path length is horizontal XZ arc length; the funicular elevation is sampled and
   rendered but does not lengthen the odometer.
 - The follower is kinematic: it does not own collision, traffic signals or a

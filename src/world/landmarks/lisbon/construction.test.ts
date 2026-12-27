@@ -36,15 +36,61 @@ const square = (
 });
 
 const craneParts = () =>
-  Object.fromEntries(
+  new Map(
     ["guindaste", "guindaste-far"].map((name) => {
-      const group = new THREE.Group();
-      group.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial()));
-      return [name, group];
+      return [name, new THREE.BoxGeometry(1, 1, 1)] as const;
     }),
   );
 
 describe("building sites", () => {
+  it("drops subpixel fittings in the same draw without changing the fence colliders", () => {
+    const site = buildConstructionSite(
+      [square(0, 0, 20, { "building:levels": "6" })],
+      flat(3),
+      createKitMaterials(),
+      sculptSource(craneParts()),
+    )!;
+    const geometry = (site.group.getObjectByName("construction:way/777:site") as THREE.Mesh)
+      .geometry;
+    const count = geometry.getAttribute("position").count;
+    const fence = site.walls.getAttribute("position").count;
+    const edge = geometry.boundingBox!.max.x;
+    const at = (distance: number, scale = 1) => {
+      site.update(0.1, { x: edge + distance, z: 0 }, scale);
+      return geometry.drawRange.count;
+    };
+    const distant = at(130);
+    expect(distant).toBeGreaterThan(0);
+    expect(distant).toBeLessThan(count / 2);
+    expect(at(115)).toBe(distant);
+    expect(at(105)).toBe(count);
+    expect(at(115)).toBe(count);
+    expect(at(100, 0.68)).toBe(distant);
+    expect(at(50, 0.68)).toBe(count);
+    expect(site.walls.getAttribute("position").count).toBe(fence);
+    expect(site.walls.drawRange.count).toBe(Infinity);
+    site.dispose();
+  });
+  it("encloses a small curved site even when every mapped edge is shorter than a metre", () => {
+    const outer = Array.from({ length: 20 }, (_, i) => ({
+      x: 382.8 + 2 * Math.sin((Math.PI * i) / 10),
+      z: -229.2 + 2.5 * Math.cos((Math.PI * i) / 10),
+    }));
+    const area = { ...square(0, 0, 1, {}), footprint: { outer, holes: [] } };
+    const built = buildConstructionSite(
+      [area],
+      flat(5),
+      createKitMaterials(),
+      sculptSource(craneParts()),
+    )!;
+    expect(built.walls.getAttribute("position").count).toBeGreaterThan(0);
+    expect(built.group.getObjectByName("guindaste")).toBeUndefined();
+    const bounds = new THREE.Box3().setFromObject(built.group);
+    expect(bounds.max.y).toBeLessThan(8);
+    expect(bounds.min.y).toBeLessThan(5);
+    built.dispose();
+  });
+
   it("strips construction footprints from streamed chunks and keeps other buildings", () => {
     const chunk = {
       id: "0,0",
@@ -71,7 +117,7 @@ describe("building sites", () => {
 
   it("builds hoardings, unfinished slabs, scaffold and crane on a mapped site", () => {
     const materials = createKitMaterials();
-    const sculpts = sculptSource(craneParts(), materials);
+    const sculpts = sculptSource(craneParts());
     const area = square(120, -80, 11, {
       construction: "apartments",
       "building:levels": "5",

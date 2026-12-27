@@ -1,10 +1,5 @@
-import type {
-  RadioNote,
-  RadioProgramRotation,
-  RadioSegment,
-  RadioStationConfig,
-} from "./radio-program";
-import { RadioProgram, audibleNote, radioStationConfig } from "./radio-program";
+import type { RadioNote, RadioRotation, RadioSegment } from "./radio-program";
+import { audibleNote, RADIO_LINEUP, RadioProgram } from "./radio-program";
 import { clamp, clamp01, midiToFrequency } from "./random";
 import { createNoiseBuffer } from "./synth";
 
@@ -19,8 +14,8 @@ export interface RadioStation {
   readonly frequencyMhz: number;
   readonly tagline: string;
   readonly nowPlaying: RadioSegment | null;
-  /** Rotation position, when the station supports resuming after a retune. */
-  readonly rotation?: RadioProgramRotation;
+  /** Programme position, for stations that carry on after a retune. */
+  readonly rotation?: RadioRotation;
   onProgram(listener: (segment: RadioSegment) => void): () => void;
   start(context: BaseAudioContext, destination: AudioNode, startAt: number): void;
   update(now: number): void;
@@ -33,7 +28,7 @@ export interface RadioStationFactory {
   readonly name: string;
   readonly frequencyMhz: number;
   readonly tagline: string;
-  create(rotation?: RadioProgramRotation): RadioStation;
+  create(rotation?: RadioRotation): RadioStation;
 }
 
 function sustainEnvelope(
@@ -55,10 +50,10 @@ function sustainEnvelope(
 }
 
 /**
- * One original procedural station: music, ads and DJ stings are synthesised
- * note by note; no recorded music or voice samples are used.
+ * An original procedural station. Music, ads and DJ stings
+ * are synthesised note by note; no recorded music or voice samples are used.
  */
-class ProceduralStation implements RadioStation {
+class SynthStation implements RadioStation {
   readonly id: string;
   readonly name: string;
   readonly frequencyMhz: number;
@@ -66,9 +61,6 @@ class ProceduralStation implements RadioStation {
   private readonly program: RadioProgram;
   private readonly listeners = new Set<(segment: RadioSegment) => void>();
   private readonly activeSources = new Set<AudioScheduledSourceNode>();
-  private readonly seed: string | number;
-  private readonly initialRotation: RadioProgramRotation | undefined;
-  private readonly config: RadioStationConfig;
   private readonly cleanup: AudioNode[] = [];
   private context: BaseAudioContext | null = null;
   private output: GainNode | null = null;
@@ -82,26 +74,22 @@ class ProceduralStation implements RadioStation {
   private playing = false;
 
   constructor(
-    config: RadioStationConfig,
-    seed: string | number = config.meta.id,
-    rotation?: RadioProgramRotation,
+    private readonly format: (typeof RADIO_LINEUP)[number],
+    private readonly initialRotation?: RadioRotation,
   ) {
-    this.id = config.meta.id;
-    this.name = config.meta.name;
-    this.frequencyMhz = config.meta.frequencyMhz;
-    this.tagline = config.meta.tagline;
-    this.seed = seed;
-    this.config = config;
-    this.initialRotation = rotation;
-    this.program = new RadioProgram({ station: config, seed, startAt: 0, rotation });
+    this.id = format.id;
+    this.name = format.name;
+    this.frequencyMhz = format.frequencyMhz;
+    this.tagline = format.tagline;
+    this.program = new RadioProgram({ format, rotation: initialRotation });
+  }
+
+  get rotation(): RadioRotation {
+    return this.program.rotation;
   }
 
   get nowPlaying(): RadioSegment | null {
     return this.current;
-  }
-
-  get rotation(): RadioProgramRotation {
-    return this.program.rotation;
   }
 
   onProgram(listener: (segment: RadioSegment) => void): () => void {
@@ -115,8 +103,7 @@ class ProceduralStation implements RadioStation {
     this.program.reset(startAt, this.initialRotation);
     this.lastScheduledAt = startAt;
     const output = context.createGain();
-    // Even the three stations' overall loudness (measured from offline renders).
-    output.gain.value = { synthpop: 0.78, fado: 0.96, festa: 0.95 }[this.config.style];
+    output.gain.value = this.format.level;
     const compressor = context.createDynamicsCompressor();
     compressor.threshold.value = -20;
     compressor.knee.value = 18;
@@ -143,7 +130,7 @@ class ProceduralStation implements RadioStation {
     this.cleanup.push(delay, feedback, wet, send);
 
     const bed = context.createBufferSource();
-    bed.buffer = createNoiseBuffer(context, 3, "pink", `${this.seed}-vinyl`);
+    bed.buffer = createNoiseBuffer(context, 3, "pink", `${this.id}-vinyl`);
     bed.loop = true;
     const bedFilter = context.createBiquadFilter();
     bedFilter.type = "lowpass";
@@ -165,15 +152,10 @@ class ProceduralStation implements RadioStation {
     for (const segment of this.segments) {
       for (const note of segment.notes) {
         if (note.at < this.lastScheduledAt) continue;
-        if (note.at > horizon) continue;
-        if (note.at < now - 0.05) {
-          // The frame loop stalled: start what is still ringing now instead of
-          // dropping it, and let the expired notes go.
-          if (note.at + note.duration <= now + 0.05) continue;
-          this.schedule(audibleNote(note, now + 0.02));
-        } else {
-          this.schedule(note);
-        }
+        if (note.at > horizon) break;
+        if (note.at >= now - 0.05) this.schedule(note);
+        // After a stall, start what would still be ringing and drop the rest.
+        else if (note.at + note.duration > now + 0.05) this.schedule(audibleNote(note, now + 0.02));
       }
     }
     this.lastScheduledAt = Math.max(this.lastScheduledAt, horizon);
@@ -254,6 +236,32 @@ class ProceduralStation implements RadioStation {
         if (this.delaySend) gain.connect(this.delaySend);
         break;
       }
+      case "pluck": {
+        const filter = context.createBiquadFilter();
+        filter.type = "lowpass";
+        filter.frequency.setValueAtTime(4900, at);
+        filter.frequency.exponentialRampToValueAtTime(500, at + duration);
+        const gain = context.createGain();
+        gain.gain.setValueAtTime(0, at);
+        gain.gain.linearRampToValueAtTime(gainValue, at + 0.006);
+        gain.gain.exponentialRampToValueAtTime(0.0001, at + duration);
+        filter.connect(gain).connect(output);
+        if (this.delaySend) gain.connect(this.delaySend);
+        for (const [type, cents] of [
+          ["triangle", -4],
+          ["sawtooth", 4],
+        ] as const) {
+          const oscillator = context.createOscillator();
+          oscillator.type = type;
+          oscillator.frequency.value = frequency;
+          oscillator.detune.value = cents;
+          oscillator.connect(filter);
+          oscillator.start(at);
+          oscillator.stop(at + duration + 0.01);
+          this.track(oscillator);
+        }
+        break;
+      }
       case "bell": {
         for (const [partial, level] of [
           [1, 1],
@@ -287,70 +295,6 @@ class ProceduralStation implements RadioStation {
         this.track(oscillator);
         break;
       }
-      case "pluck": {
-        const filter = context.createBiquadFilter();
-        filter.type = "lowpass";
-        filter.frequency.value = Math.min(5200, frequency * 7);
-        filter.Q.value = 1.2;
-        const gain = context.createGain();
-        const peak = Math.max(0.0001, gainValue * 0.8);
-        const end = at + Math.max(0.18, duration);
-        gain.gain.setValueAtTime(0, at);
-        gain.gain.linearRampToValueAtTime(peak, at + 0.006);
-        gain.gain.exponentialRampToValueAtTime(0.0001, end);
-        gain.gain.setValueAtTime(0, end + 0.01);
-        for (const [type, ratio, level] of [
-          ["triangle", 1, 1],
-          ["sawtooth", 2.004, 0.26],
-          ["sine", 3.01, 0.1],
-        ] as const) {
-          const oscillator = context.createOscillator();
-          oscillator.type = type;
-          oscillator.frequency.value = frequency * ratio;
-          const levelGain = context.createGain();
-          levelGain.gain.value = level;
-          oscillator.connect(levelGain).connect(filter);
-          oscillator.start(at);
-          oscillator.stop(end + 0.05);
-          this.track(oscillator);
-        }
-        filter.connect(gain).connect(output);
-        if (this.delaySend) gain.connect(this.delaySend);
-        break;
-      }
-      case "brass": {
-        const filter = context.createBiquadFilter();
-        filter.type = "lowpass";
-        filter.frequency.value = Math.min(3600, frequency * 6);
-        filter.Q.value = 0.9;
-        const gain = context.createGain();
-        sustainEnvelope(
-          gain.gain,
-          at,
-          gainValue * 0.78,
-          duration,
-          0.035,
-          Math.min(0.16, duration * 0.4),
-        );
-        for (const [type, detune, level] of [
-          ["sawtooth", 0, 1],
-          ["square", 4, 0.35],
-        ] as const) {
-          const oscillator = context.createOscillator();
-          oscillator.type = type;
-          oscillator.frequency.value = frequency;
-          oscillator.detune.value = detune;
-          const levelGain = context.createGain();
-          levelGain.gain.value = level;
-          oscillator.connect(levelGain).connect(filter);
-          oscillator.start(at);
-          oscillator.stop(at + duration + 0.05);
-          this.track(oscillator);
-        }
-        filter.connect(gain).connect(output);
-        if (this.delaySend) gain.connect(this.delaySend);
-        break;
-      }
       case "snare":
       case "hat": {
         const source = context.createBufferSource();
@@ -375,7 +319,7 @@ class ProceduralStation implements RadioStation {
 
   private noiseBuffer(context: BaseAudioContext): AudioBuffer {
     if (!this.sharedNoise) {
-      this.sharedNoise = createNoiseBuffer(context, 1, "white", `${this.seed}-percussion`);
+      this.sharedNoise = createNoiseBuffer(context, 1, "white", `${this.id}-percussion`);
     }
     return this.sharedNoise;
   }
@@ -412,33 +356,30 @@ class ProceduralStation implements RadioStation {
   }
 }
 
-function stationFactory(config: RadioStationConfig): RadioStationFactory {
-  return {
-    id: config.meta.id,
-    name: config.meta.name,
-    frequencyMhz: config.meta.frequencyMhz,
-    tagline: config.meta.tagline,
-    create: (rotation?: RadioProgramRotation) =>
-      new ProceduralStation(config, config.meta.id, rotation),
-  };
-}
-
-/** Factories intended for `RadioDeck.register`: Vaga 98.6, Fanal 104.2 and Tasca 91.3. */
-export const VAGA_STATION: RadioStationFactory = stationFactory(radioStationConfig("vaga"));
-export const FANAL_STATION: RadioStationFactory = stationFactory(radioStationConfig("fanal"));
-export const TASCA_STATION: RadioStationFactory = stationFactory(radioStationConfig("tasca"));
-export const RADIO_STATION_FACTORIES: readonly RadioStationFactory[] = [
-  VAGA_STATION,
-  FANAL_STATION,
-  TASCA_STATION,
-];
+/** Factory intended for `RadioDeck.register`. */
+export const RADIO_STATIONS = RADIO_LINEUP.map((format): RadioStationFactory => ({
+  id: format.id,
+  name: format.name,
+  frequencyMhz: format.frequencyMhz,
+  tagline: format.tagline,
+  create: (rotation) => new SynthStation(format, rotation),
+}));
+export const VAGA_STATION = RADIO_STATIONS[0]!;
 
 export interface RadioDeckOptions {
   readonly fadeSeconds?: number;
   readonly volume?: number;
 }
 
+// Piecewise linear ramps remain interruptible during rapid tuning. A
+// single setValueCurveAtTime cannot be cancelled reliably on older WebKit.
+export function crossfadeGain(fraction: number, incoming: boolean) {
+  const t = clamp01(fraction);
+  return incoming ? Math.sin((t * Math.PI) / 2) : Math.cos((t * Math.PI) / 2);
+}
+
 interface Slot {
+  readonly startedAt: number;
   readonly station: RadioStation;
   readonly gain: GainNode;
   readonly unsubscribe: () => void;
@@ -456,7 +397,7 @@ export class RadioDeck {
   private slots: Slot[] = [];
   private active: Slot | null = null;
   private readonly listeners = new Set<(segment: RadioSegment) => void>();
-  private readonly rotations = new Map<string, RadioProgramRotation>();
+  private readonly rotations = new Map<string, RadioRotation>();
   private readonly fadeSeconds: number;
   private volumeValue: number;
   private disposed = false;
@@ -495,33 +436,31 @@ export class RadioDeck {
     return () => this.listeners.delete(listener);
   }
 
-  private remember(station: RadioStation): void {
-    const rotation = station.rotation;
-    if (rotation) this.rotations.set(station.id, rotation);
-  }
-
   play(id: string): boolean {
     if (this.disposed) return false;
     if (this.active?.station.id === id) return true;
     const factory = this.factories.get(id);
     if (!factory) return false;
     const now = this.context.currentTime;
-    if (this.active) {
-      this.remember(this.active.station);
-      this.fadeOut(this.active, now);
-    }
+    if (this.active) this.fadeOut(this.active, now);
     const station = factory.create(this.rotations.get(id));
     const gain = this.context.createGain();
     gain.gain.setValueAtTime(0, now);
-    gain.gain.linearRampToValueAtTime(1, now + this.fadeSeconds);
+    this.fade(gain.gain, now, true, 1);
     gain.connect(this.master);
     const unsubscribe = station.onProgram((segment) => {
       for (const listener of this.listeners) listener(segment);
     });
-    station.start(this.context, gain, now);
-    const slot: Slot = { station, gain, unsubscribe, disposeAt: Number.POSITIVE_INFINITY };
+    const slot: Slot = {
+      startedAt: now,
+      station,
+      gain,
+      unsubscribe,
+      disposeAt: Number.POSITIVE_INFINITY,
+    };
     this.slots.push(slot);
     this.active = slot;
+    station.start(this.context, gain, now);
     return true;
   }
 
@@ -536,7 +475,6 @@ export class RadioDeck {
 
   stop(): void {
     if (this.active) {
-      this.remember(this.active.station);
       this.fadeOut(this.active, this.context.currentTime);
       this.active = null;
     }
@@ -555,22 +493,43 @@ export class RadioDeck {
     const expired = this.slots.filter((slot) => now >= slot.disposeAt);
     if (expired.length === 0) return;
     for (const slot of expired) {
-      this.remember(slot.station);
-      slot.unsubscribe();
       slot.station.dispose();
       slot.gain.disconnect();
     }
     this.slots = this.slots.filter((slot) => now < slot.disposeAt);
   }
 
+  private fade(param: AudioParam, now: number, incoming: boolean, peak: number) {
+    for (let i = 1; i <= 16; i++)
+      param.linearRampToValueAtTime(
+        peak * crossfadeGain(i / 16, incoming),
+        now + (this.fadeSeconds * i) / 16,
+      );
+  }
+
   private fadeOut(slot: Slot, now: number): void {
+    slot.unsubscribe();
+    // A station nobody heard, skipped while the clock stood still, keeps its place.
+    const { rotation } = slot.station;
+    if (rotation && now > slot.startedAt) this.rotations.set(slot.station.id, rotation);
+    // In the pause menu the AudioContext clock stands still. Discard
+    // unheard stations immediately if the player browses the dial.
+    if (now === slot.startedAt) {
+      slot.station.dispose();
+      slot.gain.disconnect();
+      this.slots = this.slots.filter((candidate) => candidate !== slot);
+      return;
+    }
     const param = slot.gain.gain;
-    // cancelAndHoldAtTime alone adds no hold event after a completed ramp in
-    // Chromium, so the new ramp interpolates over the whole fade-in and the
-    // outgoing station goes on for many seconds. Cancel and pin the value.
-    param.cancelScheduledValues(now);
-    param.setValueAtTime(param.value, now);
-    param.linearRampToValueAtTime(0, now + this.fadeSeconds);
+    if (typeof param.cancelAndHoldAtTime === "function") {
+      param.cancelAndHoldAtTime(now);
+    } else {
+      param.cancelScheduledValues(now);
+      param.setValueAtTime(param.value, now);
+    }
+    const peak =
+      this.fadeSeconds > 0 ? crossfadeGain((now - slot.startedAt) / this.fadeSeconds, true) : 1;
+    this.fade(param, now, false, peak);
     slot.disposeAt = now + this.fadeSeconds + 0.1;
   }
 
@@ -578,7 +537,6 @@ export class RadioDeck {
     if (this.disposed) return;
     this.disposed = true;
     for (const slot of this.slots) {
-      this.remember(slot.station);
       slot.unsubscribe();
       slot.station.dispose();
       slot.gain.disconnect();

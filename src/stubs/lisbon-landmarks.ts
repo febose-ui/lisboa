@@ -1,24 +1,30 @@
 import { buildingsAcrossRoads } from "../game/road-clearance";
-import { createLampLight, type LampSpot } from "./lamp-light";
-import { ruaAugusta } from "./lisbon-terraces";
 import {
-  Color,
-  Euler,
+  Box3,
   Group,
-  MathUtils,
-  Matrix4,
+  LOD,
   Mesh,
-  MeshStandardMaterial,
-  Quaternion,
-  Vector3,
+  MathUtils,
+  type MeshStandardMaterial,
   type Object3D,
   type Scene,
 } from "three";
+import { applyDitherFade } from "../rendering/dither-fade";
+import {
+  loadSculpts,
+  readySculpts,
+  sculptsEnabled,
+  setSculptDetail,
+  type Sculpts,
+} from "../world/landmarks/lisbon/sculpts";
+import { lodEvents, reportLodSwitch } from "../rendering/lod-events";
 import {
   chunkIdAt,
+  type BoundsXZ,
   type ChunkId,
   type ChunkStreamer,
   type GeoArea,
+  type RoadEdge,
   type TerrainSampler,
   type Vec2,
   type Vec3,
@@ -30,8 +36,6 @@ import {
   PRACA_PLAZA,
   TORRE_DE_BELEM,
   buildArcoDaRuaAugusta,
-  buildArcadeRow,
-  disposeObject3D,
   buildTorreDeBelem,
   disposeLandmark,
   surveyDefinition,
@@ -39,50 +43,26 @@ import {
   type BuiltLandmark,
 } from "../world/landmarks";
 import {
-  createPlacer,
-  createPropField,
-  createSolidPosts,
-  fadeInField,
-  lensClearance,
-  placeLamps,
-  placeStreetTrees,
-  placeWoodland,
+  buildPracaFurniture,
+  buildVegetation,
+  createVegetationLibrary,
+  disposePracaFurniture,
+  disposeVegetation,
   pracaFurnitureLayout,
-  setVegetationWind,
-  streetKinds,
-  treeKinds,
-  TRUNK_RADIUS,
-  type FieldItem,
-  type FieldKind,
-  type SolidPost,
-  type SolidPosts,
-  type StreetKind,
+  scatterTrees,
+  type BuiltFurniture,
+  type BuiltVegetation,
 } from "../world/props";
-import { standsAboveGround } from "../world/buildings";
-import type { StreetInventoryTile } from "./lisbon-street-inventory";
-import { bakeSurfaces } from "../assets/surfaces";
-import { buildSculptedRow } from "./lisbon-arcade";
-import { cityModels } from "./lisbon-models";
 import {
-  COLUMN_MONUMENTS,
-  columnCollision,
-  columnFallbackCollision,
-  columnFallbackKind,
-  columnKind,
-  columnPlace,
-  columnsIn,
-} from "./lisbon-columns";
-import {
-  DOM_JOSE_STATUE,
-  domJoseCollision,
-  domJoseFallbackCollision,
-  domJoseFallbackKind,
-  domJoseKind,
-} from "./lisbon-statue";
-import { softwareQuality } from "../world/streaming/quality";
-import { applyRoadworksBeforeLandmarks } from "./lisbon-plaza";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import type { BufferGeometry, Material } from "three";
+  createInventoryLamps,
+  inventoryTrees,
+  type StreetInventoryTile,
+} from "./lisbon-street-inventory";
+import { DOM_JOSE_STATUE, buildDomJoseStatue } from "./lisbon-statue";
+import type { Wall } from "../game/wall-visibility";
+import { tileDistanceSquared } from "../game/active-tiles";
+import { buildPiers, isPillar } from "./lisbon-piers";
+import { floodShaded, floodlightLevel } from "../world/landmarks/lisbon/kit";
 
 const arch = surveyDefinition(ARCO_DA_RUA_AUGUSTA);
 const archTile = chunkIdAt(arch.centre);
@@ -92,131 +72,93 @@ const modelIds = new Set<string>([
   ARCO_DA_RUA_AUGUSTA.osmId,
   TORRE_DE_BELEM.osmId,
   DOM_JOSE_STATUE.osmId,
-  ...COLUMN_MONUMENTS.map(({ osmId }) => osmId),
 ]);
 // The open square south of the arch is about 4 m in GLO-30. Samples over the
 // arch itself include the structure, so lower the passage and feather into the street.
 const archPavementY = 4.3;
 const belemPlatformY = 1.2;
 
-/** Lowest believable quay height above the river, which is drawn at 0 m. */
-const quayY = 1;
-
-function onRing({ x, z }: Vec2, a: Vec2, b: Vec2): boolean {
-  const dx = b.x - a.x;
-  const dz = b.z - a.z;
-  const length = Math.hypot(dx, dz);
-  if (length < 1e-12) return Math.hypot(x - a.x, z - a.z) < 1e-7;
-  const offset = ((x - a.x) * dz - (z - a.z) * dx) / length;
-  if (Math.abs(offset) > 1e-7) return false;
-  const along = ((x - a.x) * dx + (z - a.z) * dz) / length;
-  return along >= -1e-7 && along <= length + 1e-7;
+function archShapes(parts?: Sculpts) {
+  const middle = parts?.get("arch-1");
+  const far = parts?.get("arch-2");
+  if (!middle || !far) return undefined;
+  const near = parts?.get("arch") ?? readySculpts("arch-near")?.get("arch");
+  return { near, middle, far };
 }
 
-function insideRing({ x, z }: Vec2, ring: readonly Vec2[]) {
-  let inside = false;
-  let previous = ring.at(-1);
-  for (const point of ring) {
-    if (previous && onRing({ x, z }, previous, point)) return true;
-    if (
-      previous &&
-      point.z > z !== previous.z > z &&
-      x < ((previous.x - point.x) * (z - point.z)) / (previous.z - point.z) + point.x
-    )
-      inside = !inside;
-    previous = point;
-  }
-  return inside;
-}
-
-/**
- * GLO-30 is noisy beside the Tagus and drops some dry quays to -9 m, which
- * drags roads and lawns below the river. Lift those samples and leave the bed
- * under mapped water alone.
- */
-export function raiseDryGround(chunk: WorldChunk): WorldChunk {
-  const { bounds, rows, columns, samples } = chunk.terrain.heightmap;
-  if (!samples.some((surface) => surface !== null && surface < quayY)) return chunk;
-  const raised = samples.map((surface, index) => {
-    if (surface === null || surface >= quayY) return surface;
-    const x = MathUtils.lerp(bounds.minX, bounds.maxX, (index % columns) / (columns - 1));
-    const z = MathUtils.lerp(bounds.minZ, bounds.maxZ, Math.floor(index / columns) / (rows - 1));
-    // Water polygons are clipped at tile edges; counting their boundary as wet
-    // gives both tiles sharing an edge the same answer for the edge sample.
-    const wet = chunk.water.some(
-      ({ footprint }) =>
-        insideRing({ x, z }, footprint.outer) &&
-        !footprint.holes.some((hole) => insideRing({ x, z }, hole)),
-    );
-    return wet ? surface : quayY;
-  });
-  return {
-    ...chunk,
-    terrain: { ...chunk.terrain, heightmap: { ...chunk.terrain.heightmap, samples: raised } },
+function fadeArch(mesh: Mesh, carved: MeshStandardMaterial) {
+  const start = performance.now();
+  const fade = { value: 0 };
+  const incoming = floodShaded(carved.clone(), true);
+  const outgoing = floodShaded(carved.clone(), true);
+  applyDitherFade(incoming, fade);
+  applyDitherFade(outgoing, fade, true);
+  const previous = new Mesh(mesh.geometry, outgoing);
+  previous.receiveShadow = true;
+  mesh.add(previous);
+  mesh.material = incoming;
+  return () => {
+    incoming.emissiveIntensity = outgoing.emissiveIntensity = carved.emissiveIntensity;
+    fade.value = (performance.now() - start) / 450;
+    if (fade.value < 1 && mesh.visible) return false;
+    mesh.remove(previous);
+    mesh.material = carved;
+    incoming.dispose();
+    outgoing.dispose();
+    return true;
   };
 }
 
-/** Squares laid with limestone that the map leaves blank, where open ground turns to lawn. */
-const PAVED_SQUARES = [
-  {
-    id: "square:rossio",
-    ring: [
-      [-296, -733],
-      [-290, -760],
-      [-241, -760],
-      [-199, -640],
-      [-203, -632],
-      [-245, -630],
-      [-256, -641],
+/** Free-standing arcade columns per tile, built as piers rather than houses. */
+const tilePillars = new Map<ChunkId, GeoArea[]>();
+/** The arch model carries its own piers; OSM's columns inside it are dropped. */
+const ARCH_PIER_RADIUS = 26;
+
+/** Tree LOD cross-fade length on hardware renderers (R8/R9 "no LOD pops"). */
+const TREE_CROSS_FADE_MS = 600;
+/** QA comparison: `?lodFade=0` switches tree LODs at once (R8.4 evidence). */
+const lodFadeOff =
+  typeof location !== "undefined" && new URLSearchParams(location.search).get("lodFade") === "0";
+
+/** Praça dos Restauradores is laid with limestone, but the map leaves it blank. */
+const RESTAURADORES: GeoArea = {
+  id: "square:restauradores",
+  tags: { surface: "sett" },
+  footprint: {
+    outer: [
+      { x: -504, z: -957 },
+      { x: -493, z: -953 },
+      { x: -406, z: -873 },
+      { x: -407, z: -860 },
+      { x: -419, z: -859 },
+      { x: -512, z: -940 },
     ],
+    holes: [],
   },
-  {
-    id: "square:restauradores",
-    ring: [
-      [-504, -957],
-      [-493, -953],
-      [-406, -873],
-      [-407, -860],
-      [-419, -859],
-      [-512, -940],
-    ],
-  },
-].map(({ id, ring }): GeoArea => {
-  const outer = ring.map(([x, z]) => ({ x: x!, z: z! }));
-  return { id, tags: { surface: "sett" }, footprint: { outer, holes: [] } };
-});
+};
 
 function paveSquares(chunk: WorldChunk): WorldChunk {
   const { minX, maxX, minZ, maxZ } = chunk.bounds;
-  const squares = PAVED_SQUARES.filter(({ footprint: { outer } }) => {
-    const xs = outer.map(({ x }) => x);
-    const zs = outer.map(({ z }) => z);
-    return (
-      Math.min(...xs) <= maxX &&
-      Math.max(...xs) >= minX &&
-      Math.min(...zs) <= maxZ &&
-      Math.max(...zs) >= minZ
-    );
-  });
-  return squares.length ? { ...chunk, landuse: [...chunk.landuse, ...squares] } : chunk;
+  if (minX > -406 || maxX < -512 || minZ > -859 || maxZ < -957) return chunk;
+  return { ...chunk, landuse: [...chunk.landuse, RESTAURADORES] };
 }
 
-/** Buildings dropped because a through road runs across them, for QA. */
-export const roadClearance = { removed: [] as string[] };
-
-function prepareChunkBeforeRoadworks(source: WorldChunk): WorldChunk {
-  const chunk = paveSquares(raiseDryGround(source));
+export function prepareLisbonLandmarkChunk(source: WorldChunk): WorldChunk {
+  const chunk = paveSquares(source);
   const blocking = buildingsAcrossRoads(chunk.buildings, chunk.roads);
-  for (const id of blocking)
-    if (!roadClearance.removed.includes(id)) roadClearance.removed.push(id);
-  // Mapped pillars belong to a larger structure; extruded they look like tiny houses.
-  const buildings = chunk.buildings.filter(
-    ({ id, tags }) =>
-      !modelIds.has(id) &&
-      !blocking.has(id) &&
-      tags.building !== "pillar" &&
-      standsAboveGround(tags),
-  );
+  const pillars: GeoArea[] = [];
+  const buildings = chunk.buildings.filter((area) => {
+    if (modelIds.has(area.id)) return false;
+    // Mapped as buildings, with nothing standing on the ground.
+    if (area.tags.location === "underground" || area.tags.barrier === "kerb") return false;
+    if (!isPillar(area)) return !blocking.has(area.id);
+    const p = area.footprint.outer[0];
+    if (p && Math.hypot(p.x - arch.centre.x, p.z - arch.centre.z) > ARCH_PIER_RADIUS)
+      pillars.push(area);
+    return false;
+  });
+  if (pillars.length) tilePillars.set(chunk.id, pillars);
+  else tilePillars.delete(chunk.id);
   const { bounds, rows, columns, samples } = chunk.terrain.heightmap;
   if (bounds.maxX < -70 || bounds.minX > 10 || bounds.maxZ < -160 || bounds.minZ > -37) {
     return buildings.length === chunk.buildings.length ? chunk : { ...chunk, buildings };
@@ -237,265 +179,31 @@ function prepareChunkBeforeRoadworks(source: WorldChunk): WorldChunk {
   };
 }
 
-export function prepareLisbonLandmarkChunk(source: WorldChunk): WorldChunk {
-  return applyRoadworksBeforeLandmarks(prepareChunkBeforeRoadworks(source));
-}
-
-function bakedStone(model: Object3D | undefined) {
-  const geometry = model && bakeSurfaces(model, () => ({ slot: "stone" })).get("stone")?.geometry;
-  return geometry;
-}
-
-/** A sculpt exported as `<name>`, `<name>-1` and `<name>-2`, each one plainer. */
-function monumentKind(
-  name: string,
-  model: Object3D | undefined,
-  part: string,
-  reach: readonly [number, number],
-  radius: number,
-  middle: number,
-): FieldKind | undefined {
-  const [near, mid, far] = [part, `${part}-1`, `${part}-2`].map((level) =>
-    bakedStone(model?.getObjectByName(level)),
-  );
-  if (!near || !mid || !far) return undefined;
-  const material = fadeInField(new MeshStandardMaterial({ vertexColors: true, roughness: 0.84 }));
-  return {
-    name,
-    levels: [near, mid, far].map((geometry, level) => ({
-      parts: [{ geometry, material }],
-      reach: [...reach, Infinity][level]!,
-    })),
-    shadows: [
-      { geometry: mid, reach: reach[1] },
-      { geometry: far, reach: Infinity },
-    ],
-    radius,
-    middle,
-  };
-}
-
-/**
- * Where tools/blender/belem.py puts its origin: the landward corner of the
- * mapped outline, with +Z running down the bastion into the river.
- */
-const belemOrigin = { x: -6905.5, y: 0.4, z: 1749, yaw: -0.171 } as const;
-
-/** The sculpt follows the real plan, so it replaces the procedural tower outright. */
-export function buildBelem(): BuiltLandmark {
-  const built = buildTorreDeBelem({
-    groundY: belemPlatformY,
-    detail: softwareQuality() ? "reduced" : "full",
-  });
-  const collider = cityModels.belem?.getObjectByName("collider");
-  const plain = bakedStone(collider);
-  if (!cityModels.belem?.getObjectByName("stone") || !plain) return built;
-  for (const part of built.group.children) part.visible = false;
-  const mass = new Mesh(plain, new MeshStandardMaterial());
-  mass.name = "torre:mass";
-  mass.visible = false;
-  built.group.updateMatrixWorld(true);
-  mass.applyMatrix4(built.group.matrixWorld.clone().invert().multiply(belemPlace()));
-  built.group.add(mass);
-  built.group.updateMatrixWorld(true);
-  return built;
-}
-
-const belemPlace = () =>
-  new Matrix4()
-    .makeRotationY(belemOrigin.yaw)
-    .setPosition(belemOrigin.x, belemOrigin.y, belemOrigin.z);
-
-/**
- * The procedural arch stays in the group, hidden behind the Blender sculpt,
- * because its `arco:mass` is the shape that physics collides with.
- */
-export function buildArch(): BuiltLandmark {
-  const built = buildArcoDaRuaAugusta({
-    groundY: archPavementY,
-    detail: softwareQuality() ? "reduced" : "full",
-  });
-  if (!cityModels.arch) return built;
-  for (const part of built.group.children) part.visible = false;
-  built.group.updateMatrixWorld(true);
-  return built;
-}
-
 const plazaTiles: readonly ChunkId[] = ["-1,-1", "0,-1", "-1,0", "0,0"];
 
-/** Everything that grows or is bolted down in one tile, clear of streets and walls. */
-export function tilePlacements(
-  chunk: WorldChunk,
-  inventory: StreetInventoryTile | undefined,
-  terrain: TerrainSampler,
-  mappedWidths?: ReadonlyMap<string, number>,
-) {
-  const placer = createPlacer(chunk, terrain, mappedWidths);
-  const streetTrees = inventory ? placeStreetTrees(inventory.trees, placer) : [];
-  return {
-    streetTrees,
-    woodland: placeWoodland(placer, streetTrees),
-    lamps: inventory ? placeLamps(inventory.lamps, placer, chunk.roads) : [],
-  };
-}
-
-const up = new Vector3(0, 1, 0);
-
-function standing(
-  { x, y, z }: Vec3,
-  heading: number,
-  scale: number | readonly [number, number, number] = 1,
-) {
-  const size = typeof scale === "number" ? new Vector3().setScalar(scale) : new Vector3(...scale);
-  return new Matrix4().compose(
-    new Vector3(x, y, z),
-    new Quaternion().setFromAxisAngle(up, heading),
-    size,
-  );
-}
-
-/** Height of a municipal lamp by inventory category: column, wall height, low post. */
-const lampHeight = (kind: number) => (kind === 0 ? 1.1 : kind === 2 ? 0.99 : 0.83);
-
-function tileItems(
-  { streetTrees, woodland, lamps }: ReturnType<typeof tilePlacements>,
-  available: (kind: string) => boolean,
-) {
-  // Software mode draws no sculpted trees or furniture, so skip their instances
-  // and the invisible collision posts they would leave behind.
-  if (softwareQuality()) return { items: [] as FieldItem[], posts: [] as SolidPost[] };
-  const items: FieldItem[] = [];
-  const posts: SolidPost[] = [];
-  for (const tree of [...streetTrees, ...woodland]) {
-    const { species, x, y, z, heading, scale } = tree;
-    if (!available(species)) continue;
-    const light = 0.92 + 0.08 * Math.cos(heading);
-    items.push({
-      kind: species,
-      // A slight lean keeps rows from looking stamped.
-      matrix: standing(tree, heading, scale).multiply(
-        new Matrix4().makeRotationFromEuler(new Euler(0.03 * Math.sin(heading * 5), 0, 0)),
-      ),
-      color: new Color(light, 0.96 + 0.04 * Math.sin(heading), light),
-      rank: (heading * 7.13) % 1,
-    });
-    posts.push({ x, y, z, radius: TRUNK_RADIUS[species] * scale, height: 4 * scale });
-  }
-  for (const lamp of lamps) {
-    if (!available("street-lamp")) continue;
-    items.push({
-      kind: "street-lamp",
-      matrix: standing(lamp, lamp.heading, [1, lampHeight(lamp.kind), 1]),
-    });
-    posts.push({ x: lamp.x, y: lamp.y, z: lamp.z, radius: 0.12, height: 4.5 });
-  }
-  return { items, posts };
-}
-
-/** Solid outline of each piece of furniture, as [side offset, radius, height]. */
-const FURNITURE_POSTS: Readonly<
-  Record<StreetKind, readonly (readonly [number, number, number])[]>
-> = {
-  lamp: [[0, 0.36, 4]],
-  "street-lamp": [[0, 0.12, 4.5]],
-  bench: [
-    [-0.62, 0.34, 0.9],
-    [0, 0.34, 0.9],
-    [0.62, 0.34, 0.9],
-  ],
-  bin: [[0, 0.3, 1.1]],
-  bollard: [[0, 0.15, 0.95]],
-  kiosk: [[0, 1.75, 4]],
-};
-
-// Inward-facing edges measured on the square's OSM wings. Keep the existing
-// footprints behind the galleries, and leave the street openings unobstructed.
-const wings = [
-  [-86, -69, -44, -82], // way/96313048
-  [-11, -92, 32, -106], // relation/3282309
-  [70, -100, 86, -48], // relation/1388355
-  [86, -48, 108, 21], // relation/275363
-  [-77, 78, -113, -43], // way/96315896
-] as const;
-/** Software mode draws all five wings as one mesh instead of five. */
-function mergeArcadeRows(galleries: Group, rows: readonly Group[]) {
-  const geometries: BufferGeometry[] = [];
-  let material: Material | undefined;
-  for (const row of rows) {
-    row.updateMatrixWorld(true);
-    row.traverse((part) => {
-      if (!(part instanceof Mesh)) return;
-      const geometry = part.geometry.clone();
-      geometry.applyMatrix4(part.matrixWorld);
-      geometries.push(geometry);
-      material ??= part.material as Material;
-    });
-  }
-  const merged = material ? mergeGeometries(geometries, false) : null;
-  if (!merged || !material) {
-    for (const geometry of geometries) geometry.dispose();
-    return;
-  }
-  for (const row of rows) {
-    galleries.remove(row);
-    row.traverse((part) => {
-      if (!(part instanceof Mesh)) return;
-      part.geometry.dispose();
-      if (part.material !== material) (part.material as Material).dispose();
-    });
-  }
-  for (const geometry of geometries) geometry.dispose();
-  const mesh = new Mesh(merged, material);
-  mesh.name = "arcade:carved";
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  galleries.add(mesh);
-}
-
-export function plazaGalleries(terrain: TerrainSampler, windowGlow = { value: 0 }) {
-  const galleries = new Group();
-  galleries.name = "Praça do Comércio galleries";
-  const software = softwareQuality();
-  // Sculpted wings collide through plain boxes instead of their mouldings.
-  const collision = cityModels.arcade ? new Group() : galleries;
-  const rows: Group[] = [];
-  for (const [x, z, endX, endZ] of wings) {
-    const dx = endX - x,
-      dz = endZ - z,
-      length = Math.hypot(dx, dz);
-    const cx = (x + endX) / 2 - (dz * 2.85) / length,
-      cz = (z + endZ) / 2 + (dx * 2.85) / length;
-    const place = (part: Group, parent: Group) => {
-      part.rotation.y = Math.atan2(-dz, dx);
-      part.position.set(cx, (terrain.getHeightAt(cx, cz) ?? archPavementY) - 0.24, cz);
-      parent.add(part);
-    };
-    if (cityModels.arcade) {
-      const row = buildSculptedRow(cityModels.arcade, length - 0.6, windowGlow);
-      place(row.group, galleries);
-      place(row.collision, collision);
-      continue;
+function offRoad(point: Vec2, roads: readonly RoadEdge[]) {
+  for (const road of roads) {
+    if (road.bridge || road.tunnel) continue;
+    const clearance = Math.max(2.2, road.lanes * 1.65 + 1.8);
+    let start = road.points[0];
+    for (const end of road.points.slice(1)) {
+      if (!start) break;
+      const dx = end.x - start.x;
+      const dz = end.z - start.z;
+      const lengthSquared = dx * dx + dz * dz;
+      if (lengthSquared > 0) {
+        const t = MathUtils.clamp(
+          ((point.x - start.x) * dx + (point.z - start.z) * dz) / lengthSquared,
+          0,
+          1,
+        );
+        if (Math.hypot(point.x - start.x - t * dx, point.z - start.z - t * dz) < clearance)
+          return false;
+      }
+      start = end;
     }
-    const row = buildArcadeRow({
-      windowGlow,
-      length: length - 0.6,
-      height: 16.6,
-      depth: 3.2,
-      floors: 3,
-      detail: software ? "reduced" : "full",
-      ...(software ? { bays: Math.max(2, Math.round((length - 0.6) / 9)) } : {}),
-    });
-    place(row.group, galleries);
-    rows.push(row.group);
   }
-  if (software && rows.length > 1) mergeArcadeRows(galleries, rows);
-  const cafes = software ? undefined : ruaAugusta(terrain);
-  if (cafes) {
-    galleries.add(cafes);
-    // An object has one parent, so the cafés get a stand-in for physics.
-    if (collision !== galleries) collision.add(cafes.clone());
-  }
-  return { galleries, collision };
+  return true;
 }
 
 export function createLisbonDetails(
@@ -503,226 +211,325 @@ export function createLisbonDetails(
   terrain: TerrainSampler,
   streamer: ChunkStreamer,
   streetInventoryAvailable: boolean,
-  mappedWidths?: ReadonlyMap<string, number>,
+  hardware: boolean,
+  lodScale: () => number = () => 1,
 ) {
-  const field = createPropField();
-  scene.add(field.group);
-  const street = streetKinds();
-  for (const kind of [...treeKinds(), ...street.kinds]) field.define(kind);
+  let archDetail: LOD | undefined;
+  let advanceArchFade: (() => boolean) | undefined;
+  let archScale = 0;
+  let revision = 0;
+  const lampModels = streetInventoryAvailable ? createInventoryLamps() : undefined;
+  const treeLibrary = createVegetationLibrary();
+  type LampBatch = NonNullable<ReturnType<NonNullable<typeof lampModels>["build"]>>;
   const tiles = new Map<
     ChunkId,
     {
       group: Group;
       landmark?: BuiltLandmark;
-      statueY?: number;
-      galleries?: Group;
-      solids: SolidPosts;
-      trees: number;
+      statue?: ReturnType<typeof buildDomJoseStatue>;
+      piers?: ReturnType<typeof buildPiers>;
+      furniture?: BuiltFurniture;
+      pools?: Vec3[];
+      trees?: BuiltVegetation;
+      bounds: BoundsXZ;
+      treeBounds?: BoundsXZ;
+      near: boolean;
       streetTrees: number;
-      lamps: number;
+      streetLamps?: LampBatch;
       inventory?: StreetInventoryTile;
     }
   >();
-  const plazaId = "praca:furniture";
-  let plazaLamps = 0;
-  let plazaReady = false;
   let treeCount = 0;
   let streetTreeCount = 0;
   let streetLampCount = 0;
   let lampGlow = 0;
-  const windowGlow = { value: 0 };
-  const lampLight = createLampLight(scene, terrain);
-
-  /** Defines a monument the first time its tile loads, then stands it there. */
-  function raise(id: ChunkId, make: () => FieldKind | undefined, matrix: Matrix4) {
-    const kind = make();
-    if (!kind) return;
-    field.define(kind);
-    field.plant(`monument:${id}:${kind.name}`, [{ kind: kind.name, matrix }]);
-  }
-  const monuments: Partial<Record<string, FieldKind>> = {};
-  const once = (name: string, make: () => FieldKind | undefined) => () =>
-    (monuments[name] ??= make());
-  const archKind = once("arch", () =>
-    monumentKind("arch", cityModels.arch, "arch", [55, 190], 21, 15),
-  );
-  const belemKind = once("belem", () =>
-    monumentKind("belem", cityModels.belem, "stone", [60, 230], 34, 10),
-  );
-  const statueKind = once(
-    "statue",
-    () => domJoseKind(fadeInField) ?? domJoseFallbackKind(fadeInField),
-  );
-
-  function furnishPlaza() {
-    const layout = pracaFurnitureLayout({ ...PRACA_PLAZA, arch });
-    const chunks = plazaTiles.flatMap((id) => streamer.loaded.get(id) ?? []);
-    const placers = new Map(
-      chunks.map((chunk) => [chunk.id, createPlacer(chunk, terrain, mappedWidths)]),
-    );
-    const mappedLamps = plazaTiles.flatMap((id) => tiles.get(id)?.inventory?.lamps ?? []);
-    const items: FieldItem[] = [];
-    const posts: SolidPost[] = [];
-    const lights: LampSpot[] = [];
-    plazaLamps = 0;
-    for (const [kind, spots, clearance] of [
-      ["lamp", layout.lamps, 0.6],
-      ["bench", layout.benches, 1.1],
-      ["bin", layout.bins, 0.5],
-      ["bollard", layout.bollards, 0.4],
-      ["kiosk", layout.kiosks, 2.2],
-    ] as const) {
-      if (!field.has(kind)) continue;
-      for (const { x, z, heading = 0 } of spots) {
-        // The square is authored and the streets round it are surveyed: where
-        // they disagree, the street wins.
-        if (!placers.get(chunkIdAt({ x, z }))?.free(x, z, clearance)) continue;
-        if (
-          kind === "lamp" &&
-          mappedLamps.some(([lampX, lampZ]) => (x - lampX) ** 2 + (z - lampZ) ** 2 <= 6 ** 2)
-        )
-          continue;
-        const y = terrain.getHeightAt(x, z);
-        if (y === undefined) continue;
-        if (kind === "lamp") {
-          plazaLamps++;
-          // The candelabra stand upright, so their light falls round the foot.
-          lights.push({ x, y, z, heading, height: 0.9 });
-        }
-        items.push({ kind, matrix: standing({ x, y, z }, heading) });
-        for (const [side, radius, height] of FURNITURE_POSTS[kind]) {
-          posts.push({
-            x: x + Math.cos(heading) * side,
-            y,
-            z: z - Math.sin(heading) * side,
-            radius,
-            height,
-          });
-        }
-      }
-    }
-    field.plant(plazaId, items);
-    lampLight.add(plazaId, lights);
-    tiles.get(archTile)?.solids.add(posts);
-    plazaReady = true;
-  }
-
+  let treesDirty = true;
+  let treeFocus: Vec2 = { x: Infinity, z: Infinity };
+  const reportTrees = (kind: string, trees: BuiltVegetation) => {
+    const box = new Box3().setFromObject(trees.group);
+    reportLodSwitch(kind, box.min.x, box.min.y, box.min.z, box.max.x, box.max.y, box.max.z);
+  };
+  /** Tree detail for a tile from the focus distance, with hysteresis on the current level. */
+  const treeLodFor = (focus: Vec2, bounds: BoundsXZ, current: number): 0 | 1 | 2 => {
+    const dx = Math.max(bounds.minX - focus.x, 0, focus.x - bounds.maxX);
+    const dz = Math.max(bounds.minZ - focus.z, 0, focus.z - bounds.maxZ);
+    const distance = Math.hypot(dx, dz);
+    if (hardware && distance < (current === 0 ? 54 : 42)) return 0;
+    return distance < (hardware ? 116 : 62) + (current === 1 ? 12 : 0) ? 1 : 2;
+  };
+  const fadingTrees = new Set<BuiltVegetation>();
+  /** QA: pin every tile's tree LOD (R8.4 cross-fade inspection). */
+  let pinnedTreeLod: 0 | 1 | 2 | undefined;
   return {
-    /** Drawn instances per kind and level, for checks in the browser. */
-    propCounts: () => field.counts(),
-    attach(chunk: WorldChunk, inventory?: StreetInventoryTile) {
+    get revision() {
+      return revision;
+    },
+    attach(chunk: WorldChunk, inventory?: StreetInventoryTile, walls?: readonly Wall[]) {
       const group = new Group();
+      const cached =
+        chunk.id === archTile && sculptsEnabled() ? archShapes(readySculpts("arch")) : undefined;
       const landmark =
-        chunk.id === archTile ? buildArch() : chunk.id === belemTile ? buildBelem() : undefined;
-      if (landmark) group.add(landmark.group);
-      if (chunk.id === archTile && landmark)
-        raise(chunk.id, archKind, landmark.group.matrixWorld.clone());
-      if (chunk.id === belemTile) raise(chunk.id, belemKind, belemPlace());
-      let statueY: number | undefined;
-      let statue: Group | undefined;
-      if (chunk.id === statueTile) {
-        const { x, z } = DOM_JOSE_STATUE.centre;
-        statueY = terrain.getHeightAt(x, z) ?? 0;
-        statue = domJoseCollision(statueY) ?? domJoseFallbackCollision(statueY);
-        raise(chunk.id, statueKind, standing({ x, y: statueY, z }, 0));
+        chunk.id === archTile
+          ? buildArcoDaRuaAugusta({ groundY: archPavementY, detail: cached ? "collision" : "full" })
+          : chunk.id === belemTile
+            ? buildTorreDeBelem({ groundY: belemPlatformY, foundationDepth: 1.8 })
+            : undefined;
+      if (landmark) {
+        group.add(landmark.group);
+        // Floodlit after dark like the real arch and tower: warm light on the
+        // limestone, shaded by face so the orders and attic keep their relief.
+        const { stone, carved } = landmark.materials;
+        stone.emissive.set("#d8b98c");
+        carved.emissive.set("#ffd2a0");
+        floodShaded(stone, false);
+        floodShaded(carved, true);
+        stone.emissiveIntensity = carved.emissiveIntensity = 0;
+        if (chunk.id === archTile) {
+          const place = ({ near, middle, far }: NonNullable<typeof cached>) => {
+            const lod = new LOD();
+            lod.name = "arco:sculpt";
+            const distances = [0, 48, 110];
+            lod.userData.distances = distances;
+            const refine = () => {
+              for (const mesh of lod.children) mesh.onAfterRender = Mesh.prototype.onAfterRender;
+              void loadSculpts("arch-near").then((parts) => {
+                const shape = parts?.get("arch");
+                if (!shape || archDetail !== lod) return;
+                const mesh = lod.levels[0]!.object as Mesh;
+                if (mesh.visible && !lodFadeOff) advanceArchFade = fadeArch(mesh, carved);
+                mesh.geometry = shape;
+                revision++;
+              });
+            };
+            [near ?? middle, middle, far].forEach((shape, i) => {
+              const mesh = new Mesh(shape, carved);
+              mesh.name = `arco:level-${i}`;
+              if (!near) mesh.onAfterRender = refine;
+              mesh.castShadow = hardware;
+              mesh.receiveShadow = true;
+              lod.addLevel(mesh, distances[i]!, 0.08);
+            });
+            archScale = lodScale();
+            setSculptDetail(lod, archScale);
+            for (const child of landmark.group.children) child.visible = false;
+            landmark.group.add(lod);
+            archDetail = lod;
+            revision++;
+          };
+          if (cached) place(cached);
+          else
+            void loadSculpts("arch").then((parts) => {
+              const shapes = archShapes(parts);
+              if (shapes && tiles.get(archTile)?.landmark === landmark) place(shapes);
+            });
+        }
       }
-      const praca = chunk.id === archTile ? plazaGalleries(terrain, windowGlow) : undefined;
-      const galleries = praca?.galleries;
-      if (galleries) group.add(galleries);
-
-      const placed = tilePlacements(
-        chunk,
-        streetInventoryAvailable ? inventory : undefined,
-        terrain,
-        mappedWidths,
+      const statue =
+        chunk.id === statueTile
+          ? buildDomJoseStatue(
+              terrain.getHeightAt(DOM_JOSE_STATUE.centre.x, DOM_JOSE_STATUE.centre.z) ?? 0,
+            )
+          : undefined;
+      if (statue) group.add(statue.group);
+      const pillars = tilePillars.get(chunk.id);
+      const piers = pillars && chunk.lod === 0 ? buildPiers(pillars, terrain) : undefined;
+      if (piers) group.add(piers.group);
+      const wooded = chunk.landuse.filter(
+        ({ tags }) => tags.natural === "wood" || tags.landuse === "forest",
       );
-      const { items, posts } = tileItems(placed, (kind) => field.has(kind));
-      field.plant(chunk.id, items);
-      lampLight.add(
-        chunk.id,
-        !softwareQuality() && field.has("street-lamp")
-          ? placed.lamps.map((lamp) => ({ ...lamp, height: lampHeight(lamp.kind) }))
-          : [],
-      );
-      const trees = placed.streetTrees.length + placed.woodland.length;
-      treeCount += trees;
-      streetTreeCount += placed.streetTrees.length;
-      streetLampCount += placed.lamps.length;
-      // Only near tiles are solid; a tile is attached again when it comes near.
-      const solids = createSolidPosts(chunk.lod === 0 ? posts : []);
-      if (group.children.length) scene.add(group);
-      tiles.set(chunk.id, {
-        group,
-        landmark,
-        statueY,
-        galleries,
-        solids,
-        trees,
-        streetTrees: placed.streetTrees.length,
-        lamps: placed.lamps.length,
-        inventory,
-      });
-      const collision = praca?.collision ?? new Group();
-      collision.userData.solids = solids;
-      for (const monument of columnsIn(chunk.id)) {
-        const place = columnPlace(monument, terrain);
-        const make = once(
-          monument.design,
-          () =>
-            columnKind(monument.design, fadeInField) ??
-            columnFallbackKind(monument.design, fadeInField),
-        );
-        raise(chunk.id, make, place);
-        const solid = columnCollision(monument, place) ?? columnFallbackCollision(monument, place);
-        if (solid) collision.add(solid);
+      const streetTrees = inventory ? inventoryTrees(inventory.trees, chunk, terrain) : [];
+      const placements = wooded.length
+        ? scatterTrees(wooded, {
+            sampler: terrain,
+            densityPerHectare: 70,
+            minSpacingM: 8,
+            maxTrees: 42 - streetTrees.length,
+            exclusions: [...chunk.buildings, ...chunk.water],
+          }).filter(
+            (tree) =>
+              offRoad(tree, chunk.roads) &&
+              streetTrees.every(({ x, z }) => (x - tree.x) ** 2 + (z - tree.z) ** 2 > 6 ** 2),
+          )
+        : [];
+      const stems = [...streetTrees, ...placements];
+      let treeBounds: BoundsXZ | undefined;
+      if (stems.length) {
+        let minX = Infinity,
+          minZ = Infinity,
+          maxX = -Infinity,
+          maxZ = -Infinity;
+        for (const { x, z } of stems) {
+          minX = Math.min(minX, x);
+          minZ = Math.min(minZ, z);
+          maxX = Math.max(maxX, x);
+          maxZ = Math.max(maxZ, z);
+        }
+        treeBounds = { minX, minZ, maxX, maxZ };
       }
-      return { landmark: landmark?.group ?? statue, galleries: collision };
+      // A streamed tile swap detaches and re-attaches the same chunk. Build its
+      // trees at the level the camera already sees so they do not vanish and
+      // fade back in from LOD2 (R8.4: the worst pop in the 80 km/h drive).
+      const trees = stems.length
+        ? buildVegetation(stems, {
+            lod:
+              pinnedTreeLod ??
+              (chunk.lod === 0 && treeBounds && Number.isFinite(treeFocus.x)
+                ? treeLodFor(treeFocus, treeBounds, 2)
+                : 2),
+            library: treeLibrary,
+            // R8/R9: dither between detail levels instead of popping.
+            crossFadeMs: hardware && !lodFadeOff ? TREE_CROSS_FADE_MS : 0,
+            // Software rendering skips tree shadows; hardware casts from LOD0
+            // and from the cheaper LOD1 proxy, so shadows outlive the 50 m swap.
+            shadowMaxLod: hardware ? 1 : -1,
+          })
+        : undefined;
+      if (trees) {
+        group.add(trees.group);
+        if (lodEvents.enabled) reportTrees(`tree-attach:${trees.lod}`, trees);
+        treeCount += trees.stats.instances;
+        streetTreeCount += streetTrees.length;
+        treesDirty = true;
+      }
+      const streetLamps = inventory && lampModels?.build(inventory.lamps, chunk, terrain, walls);
+      if (streetLamps) {
+        group.add(streetLamps.group);
+        streetLampCount += streetLamps.count;
+      }
+      if (group.children.length) {
+        treesDirty = true;
+        scene.add(group);
+        tiles.set(chunk.id, {
+          group,
+          landmark,
+          statue,
+          piers,
+          trees,
+          bounds: chunk.bounds,
+          treeBounds,
+          near: chunk.lod === 0,
+          streetTrees: streetTrees.length,
+          streetLamps,
+          inventory,
+        });
+      }
+      return [landmark?.group, statue?.solid, piers?.group].filter((part) => part !== undefined);
     },
     detach(id: ChunkId) {
       const tile = tiles.get(id);
       if (!tile) return;
       scene.remove(tile.group);
-      field.fell(id);
-      lampLight.remove(id);
-      const columns = columnsIn(id).map(({ design }) => `column:${design}`);
-      for (const name of ["arch", "belem", "dom-jose-i", ...columns])
-        field.fell(`monument:${id}:${name}`);
       if (id === archTile) {
-        field.fell(plazaId);
-        lampLight.remove(plazaId);
-        plazaReady = false;
-        plazaLamps = 0;
+        archDetail = undefined;
+        advanceArchFade = undefined;
       }
       if (tile.landmark) disposeLandmark(tile.landmark);
-      if (tile.galleries) disposeObject3D(tile.galleries);
-      treeCount -= tile.trees;
-      streetTreeCount -= tile.streetTrees;
-      streetLampCount -= tile.lamps;
+      tile.statue?.dispose();
+      tile.piers?.dispose();
+      if (tile.furniture) disposePracaFurniture(tile.furniture);
+      if (tile.trees) {
+        if (lodEvents.enabled) reportTrees(`tree-detach:${tile.trees.lod}`, tile.trees);
+        treeCount -= tile.trees.stats.instances;
+        streetTreeCount -= tile.streetTrees;
+        disposeVegetation(tile.trees);
+      }
+      if (tile.streetLamps) {
+        streetLampCount -= tile.streetLamps.count;
+        tile.streetLamps.dispose();
+      }
       tiles.delete(id);
     },
-    /** `subject` is the distance from the lens to the player or car it follows. */
-    update(daylight: number, eye?: Vec2 & { readonly y?: number }, subject = 4.3) {
-      lensClearance.value = MathUtils.clamp(subject * 0.75, 1.5, 9);
+    dispose() {
+      treeLibrary.dispose();
+      lampModels?.dispose();
+    },
+    visitStreetProps(focus: Vec2, reach: number, visit: (object: Object3D) => void) {
+      // The Praça batch spans four chunks, owned by the arch tile.
+      tiles.get(archTile)?.furniture?.group.children.forEach(visit);
+      for (const { bounds, trees, streetLamps } of tiles.values()) {
+        if (tileDistanceSquared(focus, bounds) > reach ** 2) continue;
+        if (streetLamps?.group.visible) streetLamps.group.children.forEach(visit);
+        if (trees?.group.visible) trees.group.children.forEach(visit);
+      }
+    },
+    visitLights(add: (lamp: Vec3) => void) {
+      for (const tile of tiles.values()) {
+        tile.pools?.forEach(add);
+        if (tile.near) tile.streetLamps?.lights.forEach(add);
+      }
+    },
+    pinTreeLod(lod?: 0 | 1 | 2) {
+      pinnedTreeLod = lod;
+      treesDirty = true;
+    },
+    updateVegetation(focus: Vec2) {
+      const now = performance.now();
+      for (const trees of fadingTrees) {
+        trees.stepFade(now);
+        if (!trees.fading) fadingTrees.delete(trees);
+      }
+      if (!treesDirty && Math.hypot(focus.x - treeFocus.x, focus.z - treeFocus.z) < 10) return;
+      treesDirty = false;
+      treeFocus = { x: focus.x, z: focus.z };
+      for (const { trees, treeBounds, near, streetLamps, bounds } of tiles.values()) {
+        // At this range the pole width projects to less than one pixel.
+        // Keep the entire batch while any part of its tile is close.
+        if (streetLamps)
+          streetLamps.group.visible =
+            tileDistanceSquared(focus, bounds) < (streetLamps.group.visible ? 265 : 240) ** 2;
+        if (!near || !trees || !treeBounds) continue;
+        const lod = pinnedTreeLod ?? treeLodFor(focus, treeBounds, trees.lod);
+        if (lod === trees.lod) continue;
+        const from = trees.lod;
+        trees.setLod(lod, now);
+        if (trees.fading) fadingTrees.add(trees);
+        if (lodEvents.enabled) reportTrees(`tree:${from}>${lod}`, trees);
+      }
+    },
+    update(daylight: number) {
+      if (advanceArchFade?.()) advanceArchFade = undefined;
+      if (archDetail && archScale !== lodScale()) {
+        archScale = lodScale();
+        setSculptDetail(archDetail, archScale);
+      }
       lampGlow = 1 - daylight;
-      setVegetationWind(performance.now() / 1000, daylight);
-      windowGlow.value = Math.max(0, 1 - daylight * 2);
-      street.setGlow(lampGlow);
-      lampLight.setGlow(lampGlow);
+      lampModels?.setGlow(lampGlow);
       const praca = tiles.get(archTile);
-      if (
-        praca &&
-        !plazaReady &&
-        !softwareQuality() &&
-        plazaTiles.every((id) => streamer.loaded.has(id) && tiles.has(id))
-      )
-        furnishPlaza();
-      if (eye) field.update(eye);
+      if (praca && !praca.furniture && plazaTiles.every((id) => streamer.loaded.has(id))) {
+        const layout = pracaFurnitureLayout({ ...PRACA_PLAZA, arch });
+        const mappedLamps = plazaTiles.flatMap((id) => tiles.get(id)?.inventory?.lamps ?? []);
+        const lamps = layout.lamps?.filter(({ x, z }) =>
+          mappedLamps.every(([lampX, lampZ]) => (x - lampX) ** 2 + (z - lampZ) ** 2 > 6 ** 2),
+        );
+        praca.furniture = buildPracaFurniture(
+          { ...layout, lamps },
+          {
+            sampler: terrain,
+            lampGlow,
+          },
+        );
+        praca.group.add(praca.furniture.group);
+        praca.pools = (lamps ?? []).map(({ x, z }) => ({
+          x,
+          y: terrain.getHeightAt(x, z) ?? 4,
+          z,
+        }));
+      }
+      praca?.furniture?.setLampGlow(lampGlow);
+      tiles.get(statueTile)?.statue?.setNight(floodlightLevel(daylight));
+      const flood = floodlightLevel(daylight);
+      for (const id of [archTile, belemTile]) {
+        const materials = tiles.get(id)?.landmark?.materials;
+        if (!materials) continue;
+        materials.stone.emissiveIntensity = flood * 0.26;
+        materials.carved.emissiveIntensity = flood * 0.3;
+      }
       return {
         arch: praca?.landmark?.group.position.y,
         belem: tiles.get(belemTile)?.landmark?.group.position.y,
-        statue: tiles.get(statueTile)?.statueY,
+        statue: tiles.get(statueTile)?.statue?.group.position.y,
         trees: treeCount,
-        lamps: streetLampCount + plazaLamps,
+        lamps: streetLampCount + (praca?.furniture?.stats.lamps ?? 0),
         streetTrees: streetTreeCount,
         streetLamps: streetLampCount,
         lampGlow,
@@ -734,14 +541,10 @@ export function createLisbonDetails(
 export const scenicStarts: Readonly<
   Record<string, { position: Vec3; heading: number; label: string }>
 > = {
-  augusta: {
-    position: { x: -59, y: 0, z: -193 },
-    heading: Math.PI + 0.296,
-    label: "Rua Augusta, Baixa",
-  },
   alfama: {
     position: { x: 533.167, y: 0, z: -524.114 },
-    heading: 2.15,
+    // Face the Tagus and keep the parked car clear of the tree to the north.
+    heading: -2.0,
     label: "Portas do Sol, Alfama",
   },
   alfragide: {

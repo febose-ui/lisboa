@@ -3,8 +3,7 @@ import type { RandomSource } from "./random";
 
 export type RadioSegmentKind = "song" | "ad" | "dj";
 
-export type RadioVoice =
-  "lead" | "pad" | "bass" | "bell" | "kick" | "snare" | "hat" | "pluck" | "brass";
+export type RadioVoice = "lead" | "pad" | "bass" | "pluck" | "bell" | "kick" | "snare" | "hat";
 
 export interface RadioNote {
   /** Absolute context time in seconds. */
@@ -28,320 +27,381 @@ export interface RadioSegment {
   readonly notes: readonly RadioNote[];
 }
 
-export interface RadioStationMeta {
-  readonly id: string;
-  readonly name: string;
-  readonly frequencyMhz: number;
-  readonly tagline: string;
+export interface RadioProgramOptions {
+  readonly startAt?: number;
+  readonly seed?: string | number;
+  readonly format?: RadioFormat;
+  readonly rotation?: RadioRotation;
 }
 
-export type RadioMusicStyle = "synthpop" | "fado" | "festa";
+/** Where a station had got to, kept while the player listens to another one. */
+export interface RadioRotation {
+  readonly cycleIndex: number;
+  readonly songIndex: number;
+}
 
-export interface RadioSong {
+interface Song {
   readonly title: string;
   readonly bpm: number;
   readonly seedSalt: string;
 }
 
-export interface RadioAd {
-  readonly title: string;
-  readonly lines: readonly string[];
+interface RadioFormat {
+  readonly id: string;
+  readonly name: string;
+  readonly frequencyMhz: number;
+  readonly tagline: string;
+  readonly arrangement: "synth" | "fado" | "club" | "tide" | "swing" | "serao" | "festa";
+  /** Output gain that levels the stations against each other (offline renders). */
+  readonly level: number;
+  readonly songs: readonly Song[];
+  readonly dj: readonly string[];
 }
 
-/** Everything that makes one original procedural station sound and sound like itself. */
-export interface RadioStationConfig {
-  readonly meta: RadioStationMeta;
-  readonly style: RadioMusicStyle;
-  /** Name shown on DJ links. */
-  readonly djTitle: string;
-  /** Short description of the generated music shown with song titles. */
-  readonly musicCopy: string;
-  readonly songs: readonly RadioSong[];
-  readonly ads: readonly RadioAd[];
-  readonly djLines: readonly string[];
-  readonly djNames: readonly string[];
-}
+const SONGS = [
+  { title: "Maré de Sete", bpm: 92, seedSalt: "mare" },
+  { title: "Rua da Saudade", bpm: 86, seedSalt: "rua" },
+  { title: "Elétrico 28", bpm: 104, seedSalt: "eletrico" },
+  { title: "Luz de Alfama", bpm: 78, seedSalt: "luz" },
+  { title: "Cais do Sodré", bpm: 98, seedSalt: "cais" },
+  { title: "Noite no Bairro", bpm: 88, seedSalt: "noite" },
+  { title: "Pedra e Cal", bpm: 96, seedSalt: "pedra" },
+] as const;
 
-export interface RadioProgramRotation {
-  readonly cycleIndex: number;
-  readonly songIndex: number;
-}
+const ADS = [
+  {
+    title: "Pastelaria Maré Doce",
+    lines: [
+      "Pastelaria Maré Doce. Pastéis de nata quentinhos, ao lado da Rua Augusta.",
+      "Aberto até à meia-noite. Leve uma dúzia para casa.",
+    ],
+  },
+  {
+    title: "Lavandaria Espuma do Tejo",
+    lines: [
+      "Lavandaria Espuma do Tejo. Lavamos, passamos e entregamos em Alfama.",
+      "Peça pelo telefone antes das seis e receba no mesmo dia.",
+    ],
+  },
+  {
+    title: "Oficina Motor do Marquês",
+    lines: [
+      "Oficina Motor do Marquês. Revisão completa antes do verão.",
+      "Garantia de seis meses e carro de substituição.",
+    ],
+  },
+  {
+    title: "Casa de Fados Mouraria Nova",
+    lines: [
+      "Casa de Fados Mouraria Nova. Todas as noites, às nove e meia.",
+      "Guitarra portuguesa, vinho da casa e a melhor vista do bairro.",
+    ],
+  },
+  {
+    title: "Farmácia Boa Vista",
+    lines: ["Farmácia Boa Vista, na Graça. Turno permanente esta semana."],
+  },
+] as const;
 
-export interface RadioProgramOptions {
-  readonly startAt?: number;
-  readonly seed?: string | number;
-  readonly station?: RadioStationConfig;
-  readonly stationId?: string;
-  /** Continue a station's rotation after a retune instead of replaying song one. */
-  readonly rotation?: RadioProgramRotation;
-}
+const DJ_LINES = [
+  "Rádio Vaga, noventa e oito ponto seis. Lisboa de ponta a ponta.",
+  "Boa noite, Lisboa. A cidade soa melhor depois do pôr do sol.",
+  "Seguimos com fado novo e estrada aberta. Conduzam com calma.",
+  "São horas de atravessar a ponte. Vamos juntos.",
+  "Para quem vai para casa: o Tejo fica à vossa direita.",
+  "Mais uma para quem ainda anda a pé. A noite é longa.",
+] as const;
 
-/** Ad and DJ links were 4 to 18 dB below the songs; these trims even them out. */
-const AD_TRIM: Readonly<Record<RadioMusicStyle, number>> = {
-  synthpop: 2.9,
-  fado: 1.2,
-  festa: 1.7,
-};
-const DJ_TRIM: Readonly<Record<RadioMusicStyle, number>> = {
-  synthpop: 3.4,
-  fado: 5.5,
-  festa: 2.2,
-};
+const DJ_NAMES = ["Inês Mourão", "Tomás Vidigal", "Rita Salgueiro"] as const;
 
-const VAGA_CONFIG: RadioStationConfig = {
-  meta: {
+export const RADIO_FORMATS = [
+  {
     id: "vaga",
     name: "Rádio Vaga",
     frequencyMhz: 98.6,
     tagline: "A voz do rio",
+    arrangement: "synth",
+    level: 0.82,
+    songs: SONGS,
+    dj: DJ_LINES,
   },
-  style: "synthpop",
-  djTitle: "Estúdio Vaga",
-  musicCopy: "Música original, gerada em direto.",
-  songs: [
-    { title: "Maré de Sete", bpm: 92, seedSalt: "mare" },
-    { title: "Rua da Saudade", bpm: 86, seedSalt: "rua" },
-    { title: "Elétrico 28", bpm: 104, seedSalt: "eletrico" },
-    { title: "Luz de Alfama", bpm: 78, seedSalt: "luz" },
-    { title: "Cais do Sodré", bpm: 98, seedSalt: "cais" },
-    { title: "Noite no Bairro", bpm: 88, seedSalt: "noite" },
-    { title: "Pedra e Cal", bpm: 96, seedSalt: "pedra" },
-  ],
-  ads: [
-    {
-      title: "Pastelaria Maré Doce",
-      lines: [
-        "Pastelaria Maré Doce. Pastéis de nata quentinhos, ao lado da Rua Augusta.",
-        "Aberto até à meia-noite. Leve uma dúzia para casa.",
-      ],
-    },
-    {
-      title: "Lavandaria Espuma do Tejo",
-      lines: [
-        "Lavandaria Espuma do Tejo. Lavamos, passamos e entregamos em Alfama.",
-        "Peça pelo telefone antes das seis e receba no mesmo dia.",
-      ],
-    },
-    {
-      title: "Oficina Motor do Marquês",
-      lines: [
-        "Oficina Motor do Marquês. Revisão completa antes do verão.",
-        "Garantia de seis meses e carro de substituição.",
-      ],
-    },
-    {
-      title: "Casa de Fados Mouraria Nova",
-      lines: [
-        "Casa de Fados Mouraria Nova. Todas as noites, às nove e meia.",
-        "Guitarra portuguesa, vinho da casa e a melhor vista do bairro.",
-      ],
-    },
-    {
-      title: "Farmácia Boa Vista",
-      lines: ["Farmácia Boa Vista, na Graça. Turno permanente esta semana."],
-    },
-  ],
-  djLines: [
-    "Rádio Vaga, noventa e oito ponto seis. Lisboa de ponta a ponta.",
-    "Boa noite, Lisboa. A cidade soa melhor depois do pôr do sol.",
-    "Seguimos com fado novo e estrada aberta. Conduzam com calma.",
-    "São horas de atravessar a ponte. Vamos juntos.",
-    "Para quem vai para casa: o Tejo fica à vossa direita.",
-    "Mais uma para quem ainda anda a pé. A noite é longa.",
-  ],
-  djNames: ["Inês Mourão", "Tomás Vidigal", "Rita Salgueiro"],
-};
+  {
+    id: "mirante",
+    name: "Rádio Mirante",
+    frequencyMhz: 91.3,
+    tagline: "Guitarras da cidade",
+    arrangement: "fado",
+    level: 1.22,
+    songs: [
+      { title: "Janela na Mouraria", bpm: 76, seedSalt: "janela" },
+      { title: "Depois da Chuva", bpm: 82, seedSalt: "chuva" },
+      { title: "A Última Varanda", bpm: 69, seedSalt: "varanda" },
+    ],
+    dj: ["Da Mouraria ao Castelo, há sempre uma guitarra acesa.", "Mais uma do Mirante."],
+  },
+  {
+    id: "linha",
+    name: "Linha Noite",
+    frequencyMhz: 104.2,
+    tagline: "A cidade depois das duas",
+    arrangement: "club",
+    level: 0.88,
+    songs: [
+      { title: "Túnel Azul", bpm: 126, seedSalt: "tunel" },
+      { title: "Última Volta", bpm: 132, seedSalt: "volta" },
+      { title: "Ponte às Quatro", bpm: 123, seedSalt: "ponte" },
+    ],
+    dj: ["Linha Noite, cento e quatro ponto dois.", "Ainda há luzes acesas no Cais."],
+  },
+  {
+    id: "costa",
+    name: "Costa Lenta",
+    frequencyMhz: 87.9,
+    tagline: "O som da vazante",
+    arrangement: "tide",
+    level: 0.82,
+    songs: [
+      { title: "Farol de Papel", bpm: 64, seedSalt: "farol" },
+      { title: "Espelho de Água", bpm: 72, seedSalt: "espelho" },
+      { title: "Luz de Bombordo", bpm: 59, seedSalt: "bombordo" },
+    ],
+    dj: ["Costa Lenta. Agora só se ouve o cais.", "Mais uma viagem até à foz."],
+  },
+  {
+    id: "patio",
+    name: "Pátio",
+    frequencyMhz: 101.5,
+    tagline: "A festa no largo",
+    arrangement: "swing",
+    level: 1.16,
+    songs: [
+      { title: "Mesa para Cinco", bpm: 110, seedSalt: "mesa" },
+      { title: "Sábado no Mercado", bpm: 117, seedSalt: "mercado" },
+      { title: "Janela Aberta", bpm: 106, seedSalt: "aberta" },
+    ],
+    dj: ["Na Pátio, a rua é nossa.", "Abram as janelas. Hoje há baile no largo."],
+  },
+] as const satisfies readonly RadioFormat[];
 
-const FANAL_CONFIG: RadioStationConfig = {
-  meta: {
+export const RADIO_STATION = RADIO_FORMATS[0];
+
+export const RADIO_LINEUP = [
+  ...RADIO_FORMATS,
+  {
     id: "fanal",
     name: "Rádio Fanal",
-    frequencyMhz: 104.2,
+    frequencyMhz: 95.7,
     tagline: "Luz do Tejo",
+    arrangement: "serao",
+    level: 1.12,
+    songs: [
+      { title: "Saudade do Cais", bpm: 68, seedSalt: "saudade" },
+      { title: "Gaivota de Prata", bpm: 72, seedSalt: "gaivota" },
+      { title: "Rua da Bica", bpm: 64, seedSalt: "bica" },
+      { title: "Canto do Tejo", bpm: 70, seedSalt: "canto" },
+      { title: "Noite de Fado", bpm: 62, seedSalt: "noite-fado" },
+      { title: "Linha do Horizonte", bpm: 74, seedSalt: "horizonte" },
+    ],
+    dj: [
+      "Serão Fanal. A luz do Tejo, em noventa e cinco ponto sete.",
+      "Uma guitarra na janela e a cidade a ouvir.",
+    ],
   },
-  style: "fado",
-  djTitle: "Serão Fanal",
-  musicCopy: "Fado original de guitarra portuguesa, gerado em direto.",
-  songs: [
-    { title: "Saudade do Cais", bpm: 68, seedSalt: "saudade" },
-    { title: "Gaivota de Prata", bpm: 72, seedSalt: "gaivota" },
-    { title: "Rua da Bica", bpm: 64, seedSalt: "bica" },
-    { title: "Canto do Tejo", bpm: 70, seedSalt: "canto" },
-    { title: "Noite de Fado", bpm: 62, seedSalt: "noite-fado" },
-    { title: "Linha do Horizonte", bpm: 74, seedSalt: "horizonte" },
-  ],
-  ads: [
-    {
-      title: "Casa de Vinho Porto Velho",
-      lines: [
-        "Casa de Vinho Porto Velho. Garrafas guardadas na cave desde o avô.",
-        "Prove ao balcão da Rua das Flores, todos os dias a partir das cinco.",
-      ],
-    },
-    {
-      title: "Chapelaria Beira-Tejo",
-      lines: [
-        "Chapelaria Beira-Tejo. Chapéus feitos à mão, um a um, como antigamente.",
-        "Encomende na loja e leve pronto na semana seguinte.",
-      ],
-    },
-    {
-      title: "Livraria Página 28",
-      lines: [
-        "Livraria Página 28. Poesia portuguesa e histórias de bairro.",
-        "Aberto até tarde, com chá quente e uma cadeira à janela.",
-      ],
-    },
-    {
-      title: "Pastelaria Convento",
-      lines: [
-        "Pastelaria Convento. Doces de amêndoa e queijadas ainda mornas.",
-        "Fica ao lado da escadinha, onde o cheiro chega primeiro.",
-      ],
-    },
-    {
-      title: "Ourivesaria Fio de Ouro",
-      lines: [
-        "Ourivesaria Fio de Ouro. Reparação de correntes e relógios de família.",
-        "Trabalho cuidado, orçamento na hora.",
-      ],
-    },
-  ],
-  djLines: [
-    "Rádio Fanal, cento e quatro ponto dois. A noite começa devagar.",
-    "Boa noite, Lisboa. Aqui há fado, silêncio e guitarra portuguesa.",
-    "Alfama ainda canta. Deixem a janela aberta.",
-    "Para quem desce à Baixa: devagar na calçada.",
-    "Seguimos no Serão Fanal, sem pressa.",
-    "Esta vai para quem ficou acordado a ouvir o rio.",
-  ],
-  djNames: ["Madalena Corte-Real", "Duarte Vilhena", "Célia Soveral"],
-};
-
-const TASCA_CONFIG: RadioStationConfig = {
-  meta: {
+  {
     id: "tasca",
     name: "Rádio Tasca",
-    frequencyMhz: 91.3,
+    frequencyMhz: 102.8,
     tagline: "Casa cheia, som aberto",
+    arrangement: "festa",
+    level: 1.65,
+    songs: [
+      { title: "Baile na Praça", bpm: 124, seedSalt: "baile" },
+      { title: "Arraial do Bairro", bpm: 128, seedSalt: "arraial" },
+      { title: "Sardinha Assada", bpm: 132, seedSalt: "sardinha" },
+      { title: "Dança do Rossio", bpm: 120, seedSalt: "rossio" },
+      { title: "Festa da Graça", bpm: 126, seedSalt: "graca" },
+      { title: "Marcha de Santo António", bpm: 134, seedSalt: "marcha" },
+    ],
+    dj: [
+      "Cento e dois ponto oito. Está aberto o Baile da Tasca!",
+      "Dos becos aos largos, toda a gente a dançar.",
+    ],
   },
-  style: "festa",
-  djTitle: "Baile da Tasca",
-  musicCopy: "Festa original de metais e percussão, gerada em direto.",
-  songs: [
-    { title: "Baile na Praça", bpm: 124, seedSalt: "baile" },
-    { title: "Arraial do Bairro", bpm: 128, seedSalt: "arraial" },
-    { title: "Sardinha Assada", bpm: 132, seedSalt: "sardinha" },
-    { title: "Dança do Rossio", bpm: 120, seedSalt: "rossio" },
-    { title: "Festa da Graça", bpm: 126, seedSalt: "graca" },
-    { title: "Marcha de Santo António", bpm: 134, seedSalt: "marcha" },
-    { title: "Verão no Cais", bpm: 118, seedSalt: "verao" },
-  ],
-  ads: [
-    {
-      title: "Churrasqueira Brasa Nova",
-      lines: [
-        "Churrasqueira Brasa Nova. Frango assado no carvão, com molho da casa.",
-        "Leve ou sente-se na esplanada. Servimos até à uma da manhã.",
-      ],
-    },
-    {
-      title: "Sumo Pomar do Tejo",
-      lines: [
-        "Sumo Pomar do Tejo. Laranja, pêssego e maçã espremidos no momento.",
-        "Sem açúcar adicionado, fresco em toda a cidade.",
-      ],
-    },
-    {
-      title: "Mercearia Bairro Unido",
-      lines: [
-        "Mercearia Bairro Unido. Encomendas para toda a vizinhança.",
-        "Batatas, azeite e bacalhau, entregues à porta antes do jantar.",
-      ],
-    },
-    {
-      title: "Padaria Pão Quente da Graça",
-      lines: [
-        "Padaria Pão Quente da Graça. Fornadas de duas em duas horas.",
-        "Pão de fermentação lenta e bolo de arroz acabado de sair.",
-      ],
-    },
-    {
-      title: "Auto-Serviço Rotunda",
-      lines: [
-        "Auto-Serviço Rotunda. Lavagem, muda de óleo e pneus sem marcação.",
-        "Na saída da cidade, aberto todos os dias.",
-      ],
-    },
-  ],
-  djLines: [
-    "Rádio Tasca, noventa e um ponto três. A festa já começou!",
-    "Ó Lisboa, abram as janelas, que hoje há baile até tarde.",
-    "Música nova, calorosa e feita aqui mesmo.",
-    "Se vai para casa, leve um sorriso e uma sardinha.",
-    "Já pediu a sua mesa? A Tasca ainda tem lugar.",
-    "Palmas para quem trabalha a noite toda. Isto é para vocês!",
-  ],
-  djNames: ["Zé da Tasca", "Nina Fialho", "Rui Ferrão"],
-};
-
-export const RADIO_STATIONS: readonly RadioStationConfig[] = [
-  VAGA_CONFIG,
-  FANAL_CONFIG,
-  TASCA_CONFIG,
-];
-
-export const RADIO_STATION = VAGA_CONFIG.meta;
-export const FANAL_STATION_META = FANAL_CONFIG.meta;
-export const TASCA_STATION_META = TASCA_CONFIG.meta;
-
-export function radioStationConfig(id: string): RadioStationConfig {
-  return RADIO_STATIONS.find((station) => station.meta.id === id) ?? VAGA_CONFIG;
-}
+] as const satisfies readonly RadioFormat[];
 
 /** A-minor-with-raised-sixth pad progression, four bars. */
-function finalizeNotes(
-  notes: readonly RadioNote[],
-  startsAt: number,
-  endsAt: number,
-  trim = 1,
-): readonly RadioNote[] {
-  const latest = Math.max(startsAt, endsAt - 0.01);
-  return notes
-    .map((note) => ({
-      ...note,
-      at: clamp(note.at, startsAt, latest),
-      gain: clamp01(note.gain * trim),
-    }))
-    .sort((a, b) => a.at - b.at);
-}
-
-const SYNTHPOP_PROGRESSIONS: readonly (readonly number[])[] = [
+const PROGRESSIONS: readonly (readonly number[])[] = [
   [57, 60, 64, 67],
   [53, 57, 60, 64],
   [50, 53, 57, 60],
   [55, 58, 62, 65],
 ];
 
-const SYNTHPOP_SCALE = [57, 59, 60, 62, 64, 65, 67, 69, 71, 72, 74, 76] as const;
+const MELODY_SCALE = [57, 59, 60, 62, 64, 65, 67, 69, 71, 72, 74, 76] as const;
+const CLUB_SCALE = [54, 57, 59, 61, 64, 66, 69, 71, 73, 76] as const;
+const FADO_CHORDS = [
+  [45, 57, 60, 64],
+  [40, 56, 59, 62],
+  [50, 57, 62, 65],
+  [40, 52, 56, 62],
+];
 
-function buildSynthpopNotes(
+function buildFadoNotes(start: number, bars: number, beat: number, random: RandomSource) {
+  const notes: RadioNote[] = [];
+  for (let index = 0; index < bars; index += 1) {
+    const chord = FADO_CHORDS[index % FADO_CHORDS.length]!;
+    const barStart = start + index * beat * 4;
+    for (const [step, pitch] of [0, 3, 1, 2, 0, 2, 3, 1].entries()) {
+      notes.push({
+        at: barStart + step * beat * 0.5,
+        midi: chord[pitch]!,
+        duration: beat * 0.85,
+        voice: "pluck",
+        gain: step % 4 === 0 ? 0.16 : 0.09,
+      });
+    }
+    for (const offset of [0.75, 1.5, 2.25, 3.25]) {
+      notes.push({
+        at: barStart + offset * beat,
+        midi: random.pick(chord.slice(1)) + 12,
+        duration: beat * random.between(0.55, 1.2),
+        voice: "pluck",
+        gain: random.between(0.09, 0.16),
+      });
+    }
+  }
+  return notes.sort((a, b) => a.at - b.at);
+}
+
+// Slow, suspended ninths and a high bell answer on Costa Lenta. Pátio
+// uses a walking bass, offbeat chords and the last triplet of each beat.
+function buildQuayNotes(
+  start: number,
+  bars: number,
+  beat: number,
+  random: RandomSource,
+  swing: boolean,
+) {
+  const notes: RadioNote[] = [];
+  const chords = swing
+    ? [
+        [41, 57, 60, 64],
+        [43, 58, 62, 65],
+        [48, 58, 62, 64],
+        [45, 55, 60, 64],
+      ]
+    : [
+        [38, 57, 64, 65],
+        [34, 53, 60, 62],
+        [41, 57, 60, 67],
+        [36, 55, 62, 65],
+      ];
+  for (let i = 0; i < bars; i++) {
+    const chord = chords[i % 4]!;
+    const add = (voice: RadioVoice, midi: number, offset: number, length: number, gain: number) => {
+      notes.push({
+        voice,
+        midi,
+        at: start + (i * 4 + offset) * beat,
+        duration: length * beat,
+        gain,
+      });
+    };
+    if (swing) {
+      for (const [b, pitch] of [0, 7, 12, random.pick([5, 9, 10])].entries()) {
+        add("bass", chord[0]! + pitch, b, 0.83, 0.15);
+        add(b % 2 ? "snare" : "kick", 55, b, 0.22, 0.075);
+        add("hat", 72, b + 2 / 3, 0.09, 0.037);
+      }
+      for (const b of [2 / 3, 2 + 2 / 3])
+        for (const midi of chord.slice(1)) add("pluck", midi, b, 0.57, 0.073);
+      if (i % 4 !== 3)
+        for (const b of [1, 1 + 2 / 3, 2, 3 + 2 / 3])
+          add("lead", random.pick(chord.slice(1)) + 12, b, 0.36, 0.069);
+    } else {
+      add("bass", chord[0]!, 0, 3.8, 0.086);
+      for (const midi of chord.slice(1)) add("pad", midi, 0, 4, 0.065);
+      for (const b of i % 2 ? [0.5, 1.25, 2] : [0, 2.5])
+        add("bell", random.pick(chord.slice(1)) + 12, b, 1.45, 0.086);
+    }
+  }
+  return notes.sort((a, b) => a.at - b.at);
+}
+
+function buildNeighbourhoodNotes(
+  start: number,
+  bars: number,
+  beat: number,
+  random: RandomSource,
+  festa: boolean,
+) {
+  const notes: RadioNote[] = [];
+  const changes = festa
+    ? [
+        [43, 59, 62, 67],
+        [38, 57, 62, 66],
+        [45, 57, 61, 64],
+        [38, 57, 60, 66],
+      ]
+    : [
+        [40, 55, 59, 66],
+        [36, 55, 59, 64],
+        [45, 57, 60, 64],
+        [35, 54, 57, 63],
+      ];
+  for (let bar = 0; bar < bars; bar++) {
+    const chord = changes[bar % changes.length]!;
+    const hit = (voice: RadioVoice, midi: number, offset: number, length: number, gain: number) => {
+      notes.push({
+        at: start + (bar * 4 + offset) * beat,
+        duration: beat * length,
+        voice,
+        midi,
+        gain,
+      });
+    };
+    for (const t of [0, 2]) {
+      hit("bass", chord[0]! + (t === 2 ? 7 : 0), t, festa ? 0.6 : 1.4, festa ? 0.105 : 0.075);
+      if (festa) {
+        hit("kick", 36, t, 0.35, 0.14);
+        hit("snare", 38, t + 1, 0.25, 0.07);
+        for (const pitch of chord.slice(1)) hit("pluck", pitch, t + 0.5, 0.4, 0.09);
+        hit("lead", random.pick(chord.slice(1)) + 12, t + 1, 0.55, 0.065);
+        hit("lead", chord[2]! + 12, t + 1.65, 0.3, 0.055);
+      } else {
+        for (const [i, pitch] of [1, 3, 2, 1, 2, 3].entries()) {
+          hit("pluck", chord[pitch]!, t + i / 3, 0.72, i === 0 ? 0.16 : 0.1);
+        }
+        if (bar % 2 === t / 2) hit("bell", random.pick(chord.slice(1)) + 12, t + 1.25, 0.7, 0.05);
+      }
+    }
+  }
+  return notes.sort((a, b) => a.at - b.at);
+}
+
+function buildSongNotes(
   startsAt: number,
   endsAt: number,
   random: RandomSource,
   bpm: number,
+  arrangement: RadioFormat["arrangement"],
 ): readonly RadioNote[] {
   const duration = endsAt - startsAt;
-  const beat = 60 / clamp(bpm + random.between(-4, 4), 74, 112);
+  const beat = 60 / bpm;
   const bar = beat * 4;
-  const bars = Math.max(1, Math.ceil(duration / bar - 1e-6));
+  const bars = Math.max(1, Math.floor(duration / bar + 1e-8));
+  if (arrangement === "fado") return buildFadoNotes(startsAt, bars, beat, random);
+  if (arrangement === "serao" || arrangement === "festa")
+    return buildNeighbourhoodNotes(startsAt, bars, beat, random, arrangement === "festa");
+  if (arrangement === "tide" || arrangement === "swing")
+    return buildQuayNotes(startsAt, bars, beat, random, arrangement === "swing");
+  const club = arrangement === "club";
   const notes: RadioNote[] = [];
 
   for (let barIndex = 0; barIndex < bars; barIndex += 1) {
     const barStart = startsAt + barIndex * bar;
-    if (barStart >= endsAt - 0.05) break;
-    const chord =
-      SYNTHPOP_PROGRESSIONS[barIndex % SYNTHPOP_PROGRESSIONS.length] ?? SYNTHPOP_PROGRESSIONS[0]!;
+    const base = PROGRESSIONS[barIndex % PROGRESSIONS.length]!;
+    const chord = club ? base.map((pitch) => pitch - 3) : base;
     for (const midi of chord) {
       notes.push({
         at: barStart,
@@ -370,7 +430,7 @@ function buildSynthpopNotes(
     const phrase = 3 + random.int(0, 3);
     for (let step = 0; step < phrase; step += 1) {
       const at = barStart + (step * bar) / phrase + random.between(0, beat * 0.2);
-      const midi = random.pick(SYNTHPOP_SCALE) + (random.chance(0.18) ? 12 : 0);
+      const midi = random.pick(club ? CLUB_SCALE : MELODY_SCALE) + (random.chance(0.18) ? 12 : 0);
       notes.push({
         at,
         midi,
@@ -386,7 +446,7 @@ function buildSynthpopNotes(
         midi: 36,
         duration: 0.22,
         voice: "kick",
-        gain: offset === 0 || offset === 2 ? 0.32 : 0.18,
+        gain: club || offset === 0 || offset === 2 ? 0.32 : 0.18,
       });
     }
     for (const offset of [1, 3]) {
@@ -409,289 +469,15 @@ function buildSynthpopNotes(
     }
   }
 
-  return finalizeNotes(notes, startsAt, endsAt);
-}
-
-/** Slow minor fado changes: Am, F, Dm, E, with a Portuguese-guitar arpeggio. */
-const FADO_PROGRESSIONS: readonly (readonly number[])[] = [
-  [57, 60, 64, 69],
-  [53, 57, 60, 65],
-  [50, 53, 57, 62],
-  [52, 56, 59, 64],
-];
-
-const FADO_SCALE = [57, 59, 60, 62, 64, 65, 68, 69, 72, 74, 76, 77] as const;
-
-function buildFadoNotes(
-  startsAt: number,
-  endsAt: number,
-  random: RandomSource,
-  bpm: number,
-): readonly RadioNote[] {
-  const duration = endsAt - startsAt;
-  const beat = 60 / clamp(bpm + random.between(-3, 3), 58, 80);
-  const bar = beat * 4;
-  const bars = Math.max(1, Math.ceil(duration / bar - 1e-6));
-  const notes: RadioNote[] = [];
-  const arpeggioOrder = [0, 1, 2, 3, 2, 1, 2, 1] as const;
-
-  for (let barIndex = 0; barIndex < bars; barIndex += 1) {
-    const barStart = startsAt + barIndex * bar;
-    if (barStart >= endsAt - 0.05) break;
-    const chord = FADO_PROGRESSIONS[barIndex % FADO_PROGRESSIONS.length] ?? FADO_PROGRESSIONS[0]!;
-    for (const midi of chord) {
-      notes.push({
-        at: barStart,
-        midi,
-        duration: bar * 0.96,
-        voice: "pad",
-        gain: 0.028,
-      });
-    }
-
-    const root = chord[0] ?? 57;
-    notes.push({
-      at: barStart,
-      midi: root - 12,
-      duration: beat * 2.5,
-      voice: "bass",
-      gain: 0.1,
-    });
-    if (random.chance(0.55)) {
-      notes.push({
-        at: barStart + beat * 2.5,
-        midi: root - 12 + (random.chance(0.5) ? 7 : 5),
-        duration: beat * 1.3,
-        voice: "bass",
-        gain: 0.07,
-      });
-    }
-
-    for (let eighth = 0; eighth < 8; eighth += 1) {
-      const chordIndex = arpeggioOrder[eighth] ?? 0;
-      const midi = (chord[chordIndex] ?? root) + 12;
-      notes.push({
-        at: barStart + eighth * (beat / 2) + random.between(0, 0.02),
-        midi,
-        duration: beat * random.between(0.45, 0.9),
-        voice: "pluck",
-        gain: eighth % 2 === 0 ? 0.052 : 0.034,
-      });
-    }
-
-    const phrase = 2 + random.int(0, 2);
-    for (let step = 0; step < phrase; step += 1) {
-      const at = barStart + (step * bar) / phrase + random.between(0, beat * 0.18);
-      const midi = random.pick(FADO_SCALE) + (random.chance(0.16) ? -12 : 0);
-      notes.push({
-        at,
-        midi,
-        duration: beat * random.between(0.95, 1.8),
-        voice: "lead",
-        gain: random.between(0.05, 0.08),
-      });
-    }
-
-    if (barIndex % 2 === 0) {
-      notes.push({
-        at: barStart + beat * 3.5,
-        midi: (chord[2] ?? root) + 12,
-        duration: beat * 0.9,
-        voice: "bell",
-        gain: 0.025,
-      });
-    }
-  }
-
-  return finalizeNotes(notes, startsAt, endsAt);
-}
-
-/** Bright major festival changes: C, G, Am, F with brass, kick, snare and hats. */
-const FESTA_PROGRESSIONS: readonly (readonly number[])[] = [
-  [60, 64, 67, 72],
-  [55, 59, 62, 67],
-  [57, 60, 64, 69],
-  [53, 57, 60, 65],
-  [60, 64, 67, 72],
-  [50, 53, 57, 62],
-  [55, 59, 62, 67],
-  [55, 62, 67, 71],
-];
-
-const FESTA_SCALE = [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 84] as const;
-
-function buildFestaNotes(
-  startsAt: number,
-  endsAt: number,
-  random: RandomSource,
-  bpm: number,
-): readonly RadioNote[] {
-  const duration = endsAt - startsAt;
-  const beat = 60 / clamp(bpm + random.between(-4, 4), 112, 140);
-  const bar = beat * 4;
-  const bars = Math.max(1, Math.ceil(duration / bar - 1e-6));
-  const notes: RadioNote[] = [];
-
-  for (let barIndex = 0; barIndex < bars; barIndex += 1) {
-    const barStart = startsAt + barIndex * bar;
-    if (barStart >= endsAt - 0.05) break;
-    const chord =
-      FESTA_PROGRESSIONS[barIndex % FESTA_PROGRESSIONS.length] ?? FESTA_PROGRESSIONS[0]!;
-    const root = chord[0] ?? 60;
-    for (const offset of [0, 2]) {
-      for (const midi of chord) {
-        notes.push({
-          at: barStart + offset * beat,
-          midi,
-          duration: beat * 0.9,
-          voice: "pad",
-          gain: 0.03,
-        });
-      }
-    }
-
-    for (const [offset, length, level] of [
-      [0, 1.4, 0.11],
-      [1.5, 0.7, 0.085],
-      [2.5, 1.1, 0.095],
-      [3.5, 0.5, 0.075],
-    ] as const) {
-      notes.push({
-        at: barStart + offset * beat,
-        midi: root - 12 + (offset === 2.5 ? 7 : 0),
-        duration: beat * length,
-        voice: "bass",
-        gain: level,
-      });
-    }
-
-    const phrase = 3 + random.int(0, 2);
-    for (let step = 0; step < phrase; step += 1) {
-      const at = barStart + (step * bar) / phrase + random.between(0, beat * 0.08);
-      const midi = random.pick(FESTA_SCALE) + (random.chance(0.12) ? 12 : 0);
-      notes.push({
-        at,
-        midi: Math.min(96, midi),
-        duration: beat * random.between(0.35, 0.75),
-        voice: "brass",
-        gain: random.between(0.055, 0.09),
-      });
-    }
-
-    for (const offset of [0, 1, 2, 3]) {
-      notes.push({
-        at: barStart + offset * beat,
-        midi: 36,
-        duration: 0.2,
-        voice: "kick",
-        gain: offset === 0 || offset === 2 ? 0.34 : 0.2,
-      });
-    }
-    if (random.chance(0.6)) {
-      notes.push({
-        at: barStart + beat * 2.5,
-        midi: 36,
-        duration: 0.16,
-        voice: "kick",
-        gain: 0.15,
-      });
-    }
-    for (const offset of [1, 3]) {
-      notes.push({
-        at: barStart + offset * beat,
-        midi: 61,
-        duration: 0.16,
-        voice: "snare",
-        gain: 0.11,
-      });
-    }
-    for (let eighth = 0; eighth < 8; eighth += 1) {
-      notes.push({
-        at: barStart + eighth * (beat / 2),
-        midi: 72,
-        duration: 0.05,
-        voice: "hat",
-        gain: eighth % 2 === 0 ? 0.04 : 0.02,
-      });
-    }
-    if (barIndex % 4 === 3) {
-      notes.push({
-        at: barStart + beat * 3.5,
-        midi: (chord[2] ?? root) + 12,
-        duration: beat * 0.5,
-        voice: "bell",
-        gain: 0.04,
-      });
-    }
-  }
-
-  return finalizeNotes(notes, startsAt, endsAt);
-}
-
-function buildSongNotes(
-  startsAt: number,
-  endsAt: number,
-  random: RandomSource,
-  style: RadioMusicStyle,
-  bpm: number,
-): readonly RadioNote[] {
-  if (style === "fado") return buildFadoNotes(startsAt, endsAt, random, bpm);
-  if (style === "festa") return buildFestaNotes(startsAt, endsAt, random, bpm);
-  return buildSynthpopNotes(startsAt, endsAt, random, bpm);
+  return notes.sort((a, b) => a.at - b.at);
 }
 
 function buildAdNotes(
   startsAt: number,
   endsAt: number,
   random: RandomSource,
-  style: RadioMusicStyle,
 ): readonly RadioNote[] {
   const notes: RadioNote[] = [];
-  const beat = 0.5;
-  if (style === "fado") {
-    const motif = random.chance(0.5) ? [69, 72, 76, 74] : [64, 69, 71, 69];
-    motif.forEach((midi, index) => {
-      notes.push({
-        at: startsAt + 0.15 + index * 0.2,
-        midi,
-        duration: 1.1,
-        voice: "pluck",
-        gain: 0.065,
-      });
-    });
-    for (let at = startsAt; at < endsAt - 0.2; at += beat * 4) {
-      notes.push({ at, midi: 45, duration: 2.4, voice: "pad", gain: 0.024 });
-      notes.push({ at, midi: 45, duration: 1.8, voice: "bass", gain: 0.06 });
-    }
-    return finalizeNotes(notes, startsAt, endsAt, AD_TRIM[style]);
-  }
-  if (style === "festa") {
-    const motif = random.chance(0.5) ? [72, 76, 79, 76] : [67, 72, 76, 79];
-    motif.forEach((midi, index) => {
-      notes.push({
-        at: startsAt + 0.12 + index * 0.14,
-        midi,
-        duration: 0.55,
-        voice: "brass",
-        gain: 0.075,
-      });
-    });
-    for (let at = startsAt; at < endsAt - 0.2; at += beat) {
-      notes.push({
-        at,
-        midi: 36,
-        duration: 0.18,
-        voice: "kick",
-        gain: at - startsAt < 0.01 ? 0.22 : 0.12,
-      });
-      notes.push({ at, midi: 67, duration: 0.08, voice: "hat", gain: 0.025 });
-    }
-    for (let at = startsAt; at < endsAt - 0.2; at += beat * 2) {
-      notes.push({ at, midi: 60, duration: 1.3, voice: "pad", gain: 0.024 });
-      notes.push({ at, midi: 48, duration: 1.2, voice: "bass", gain: 0.055 });
-    }
-    return finalizeNotes(notes, startsAt, endsAt, AD_TRIM[style]);
-  }
   const motif = random.chance(0.5) ? [72, 76, 79] : [69, 72, 76];
   motif.forEach((midi, index) => {
     notes.push({
@@ -699,57 +485,22 @@ function buildAdNotes(
       midi,
       duration: 0.9,
       voice: "bell",
-      gain: 0.08,
+      gain: 0.21,
     });
   });
+  const beat = 0.5;
   for (let at = startsAt; at < endsAt - 0.2; at += beat * 2) {
-    notes.push({ at, midi: 45, duration: 1.6, voice: "pad", gain: 0.024 });
-    notes.push({ at, midi: 57, duration: 1.2, voice: "lead", gain: 0.035 });
+    notes.push({ at, midi: 45, duration: 1.4, voice: "pad", gain: 0.085 });
   }
-  return finalizeNotes(notes, startsAt, endsAt, AD_TRIM[style]);
+  return notes.sort((a, b) => a.at - b.at);
 }
 
 function buildDjNotes(
   startsAt: number,
   endsAt: number,
   random: RandomSource,
-  style: RadioMusicStyle,
 ): readonly RadioNote[] {
   const notes: RadioNote[] = [];
-  if (style === "fado") {
-    const motif = random.chance(0.5) ? [69, 72, 74, 72] : [65, 69, 72, 69];
-    motif.forEach((midi, index) => {
-      notes.push({
-        at: startsAt + 0.1 + index * 0.18,
-        midi,
-        duration: 1.0,
-        voice: "pluck",
-        gain: 0.06,
-      });
-    });
-    for (let at = startsAt; at < endsAt - 0.1; at += 2.2) {
-      notes.push({ at, midi: 50, duration: 2.6, voice: "pad", gain: 0.022 });
-    }
-    return finalizeNotes(notes, startsAt, endsAt, DJ_TRIM[style]);
-  }
-  if (style === "festa") {
-    const motif = random.chance(0.5) ? [67, 72, 76, 79] : [72, 76, 79, 84];
-    motif.forEach((midi, index) => {
-      notes.push({
-        at: startsAt + 0.08 + index * 0.12,
-        midi,
-        duration: 0.45,
-        voice: "brass",
-        gain: 0.07,
-      });
-    });
-    for (let at = startsAt; at < endsAt - 0.1; at += 0.9) {
-      notes.push({ at, midi: 36, duration: 0.15, voice: "kick", gain: 0.11 });
-      notes.push({ at, midi: 60, duration: 0.85, voice: "pad", gain: 0.02 });
-      notes.push({ at, midi: 48, duration: 0.8, voice: "bass", gain: 0.05 });
-    }
-    return finalizeNotes(notes, startsAt, endsAt, DJ_TRIM[style]);
-  }
   const motif = random.chance(0.5) ? [69, 72, 76, 81] : [74, 72, 69, 64];
   motif.forEach((midi, index) => {
     notes.push({
@@ -757,14 +508,13 @@ function buildDjNotes(
       midi,
       duration: 0.75,
       voice: "bell",
-      gain: 0.075,
+      gain: 0.19,
     });
   });
-  for (let at = startsAt; at < endsAt - 0.1; at += 1.0) {
-    notes.push({ at, midi: 52, duration: 1.6, voice: "pad", gain: 0.022 });
-    notes.push({ at, midi: 57, duration: 0.9, voice: "lead", gain: 0.035 });
+  for (let at = startsAt; at < endsAt - 0.1; at += 1.6) {
+    notes.push({ at, midi: 52, duration: 2.2, voice: "pad", gain: 0.075 });
   }
-  return finalizeNotes(notes, startsAt, endsAt, DJ_TRIM[style]);
+  return notes.sort((a, b) => a.at - b.at);
 }
 
 /**
@@ -774,7 +524,7 @@ function buildDjNotes(
  */
 export class RadioProgram {
   private readonly seed: string | number;
-  private readonly station: RadioStationConfig;
+  private readonly format: RadioFormat;
   private random: RandomSource;
   private cursor: number;
   private cycleIndex = 0;
@@ -782,26 +532,25 @@ export class RadioProgram {
   private adOrder: number[] = [];
 
   constructor(options: RadioProgramOptions = {}) {
-    this.station = options.station ?? radioStationConfig(options.stationId ?? RADIO_STATION.id);
-    this.seed = options.seed ?? this.station.meta.id;
+    this.format = options.format ?? RADIO_STATION;
+    this.seed = options.seed ?? this.format.id;
     this.random = createRandom(this.seed);
     this.cursor = options.startAt ?? 0;
     this.cycleIndex = options.rotation?.cycleIndex ?? 0;
     this.songIndex = options.rotation?.songIndex ?? 0;
   }
 
-  /** Current rotation position, saved across station switches. */
-  get rotation(): RadioProgramRotation {
-    return { cycleIndex: this.cycleIndex, songIndex: this.songIndex };
-  }
-
   /** Restart the rotation at a new context time (used when a station starts). */
-  reset(startAt: number, rotation?: RadioProgramRotation): void {
+  reset(startAt: number, rotation?: RadioRotation): void {
     this.random = createRandom(this.seed);
     this.cursor = startAt;
     this.cycleIndex = rotation?.cycleIndex ?? 0;
     this.songIndex = rotation?.songIndex ?? 0;
     this.adOrder = [];
+  }
+
+  get rotation(): RadioRotation {
+    return { cycleIndex: this.cycleIndex, songIndex: this.songIndex };
   }
 
   get nextStart(): number {
@@ -821,7 +570,6 @@ export class RadioProgram {
   }
 
   private nextSegment(): RadioSegment {
-    const station = this.station;
     const kind = (["song", "ad", "song", "dj"] as const)[this.cycleIndex % 4] ?? "song";
     this.cycleIndex += 1;
     const startsAt = this.cursor;
@@ -829,74 +577,68 @@ export class RadioProgram {
     const random = createRandom(Math.floor(seed * 0xffffffff));
 
     if (kind === "song") {
-      const song = station.songs[this.songIndex % station.songs.length] ?? station.songs[0]!;
+      const { name, songs, arrangement } = this.format;
+      const song = songs[this.songIndex % songs.length]!;
       this.songIndex += 1;
-      const duration =
-        station.style === "fado"
-          ? this.random.between(40, 56)
-          : station.style === "festa"
-            ? this.random.between(38, 52)
-            : this.random.between(46, 66);
+      // End on a complete bar, avoiding silent fragments before an ad.
+      const bar = 240 / song.bpm;
+      const duration = Math.round(this.random.between(46, 66) / bar) * bar;
       const endsAt = startsAt + duration;
       this.cursor = endsAt;
       return {
-        id: `${station.meta.id}:song:${this.songIndex}:${startsAt.toFixed(2)}`,
+        id: `song:${this.songIndex}:${startsAt.toFixed(2)}`,
         kind,
         title: song.title,
         startsAt,
         endsAt,
-        lines: [`${station.meta.name} — ${song.title}`, station.musicCopy],
+        lines: [`${name} — ${song.title}`, "Música original, gerada em direto."],
         host: "",
         notes: buildSongNotes(
           startsAt,
           endsAt,
           createRandom(`${seed}:${song.seedSalt}`),
-          station.style,
           song.bpm,
+          arrangement,
         ),
       };
     }
 
     if (kind === "ad") {
+      // Deal the adverts like a shuffled pack, so none repeats until all have aired.
       if (this.adOrder.length === 0) {
-        this.adOrder = station.ads.map((_, index) => index);
+        this.adOrder = ADS.map((_, index) => index);
         for (let index = this.adOrder.length - 1; index > 0; index -= 1) {
           const other = Math.floor(this.random.next() * (index + 1));
           [this.adOrder[index], this.adOrder[other]] = [this.adOrder[other]!, this.adOrder[index]!];
         }
       }
-      const ad = station.ads[this.adOrder.pop() ?? 0] ?? station.ads[0]!;
+      const ad = ADS[this.adOrder.pop() ?? 0] ?? ADS[0]!;
       const endsAt = startsAt + this.random.between(13, 18);
       this.cursor = endsAt;
       return {
-        id: `${station.meta.id}:ad:${startsAt.toFixed(2)}`,
+        id: `ad:${startsAt.toFixed(2)}`,
         kind,
         title: ad.title,
         startsAt,
         endsAt,
         lines: ad.lines,
         host: "",
-        notes: buildAdNotes(startsAt, endsAt, random, station.style),
+        notes: buildAdNotes(startsAt, endsAt, random),
       };
     }
 
-    const lines = [
-      station.djLines[Math.floor(this.random.next() * station.djLines.length)] ??
-        station.djLines[0]!,
-    ];
+    const lines = [this.random.pick(this.format.dj)];
     const endsAt = startsAt + this.random.between(5, 8);
     this.cursor = endsAt;
     return {
-      id: `${station.meta.id}:dj:${startsAt.toFixed(2)}`,
+      id: `dj:${startsAt.toFixed(2)}`,
       kind,
-      title: station.djTitle,
+      title: `Estúdio · ${this.format.name}`,
       startsAt,
       endsAt,
       lines,
-      host:
-        station.djNames[Math.floor(this.random.next() * station.djNames.length)] ??
-        station.djNames[0]!,
-      notes: buildDjNotes(startsAt, endsAt, random, station.style),
+      host: DJ_NAMES[Math.floor(this.random.next() * DJ_NAMES.length)] ?? DJ_NAMES[0]!,
+      notes: buildDjNotes(startsAt, endsAt, random),
     };
   }
 }

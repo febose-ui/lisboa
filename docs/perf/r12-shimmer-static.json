@@ -1,0 +1,200 @@
+{
+  "tool": "tools/visual/shimmer.mjs",
+  "view": "tram-wires-chiado",
+  "preset": "high",
+  "frames": 200,
+  "warmup": 120,
+  "commit": "ae31047",
+  "note": "worktree had only HANDOFF.md, .agents/board.md and untracked tools/perf/soak-report.mjs dirty; dist built from ae31047 sources",
+  "runs": {
+    "smaa": {
+      "taa": null,
+      "mode": "smaa",
+      "sceneBuffer": [1632, 918],
+      "still": {
+        "edgeShimmer": 0.0046,
+        "edgeStdDev": 0.1044
+      },
+      "stillLive": {
+        "edgeShimmer": 0.0663,
+        "edgeStdDev": 0.2621
+      },
+      "pan": {
+        "edgeShimmer": 3.148,
+        "edgeStdDev": 31.8488
+      }
+    },
+    "base": {
+      "taa": null,
+      "mode": "taa",
+      "sceneBuffer": [1632, 918],
+      "still": {
+        "edgeShimmer": 0.0951,
+        "edgeStdDev": 0.1327
+      },
+      "stillLive": {
+        "edgeShimmer": 0.0996,
+        "edgeStdDev": 0.2147
+      },
+      "pan": {
+        "edgeShimmer": 0.9749,
+        "edgeStdDev": 31.0024
+      }
+    },
+    "clip3": {
+      "taa": "clipGamma:3",
+      "mode": "taa",
+      "sceneBuffer": [1632, 918],
+      "still": {
+        "edgeShimmer": 0.0872,
+        "edgeStdDev": 0.1254
+      },
+      "stillLive": {
+        "edgeShimmer": 0.0912,
+        "edgeStdDev": 0.2001
+      },
+      "pan": {
+        "edgeShimmer": 0.9621,
+        "edgeStdDev": 31.0397
+      }
+    },
+    "nosharp": {
+      "taa": "sharpenBoost:0",
+      "mode": "taa",
+      "sceneBuffer": [1632, 918],
+      "still": {
+        "edgeShimmer": 0.0906,
+        "edgeStdDev": 0.1271
+      },
+      "stillLive": {
+        "edgeShimmer": 0.0949,
+        "edgeStdDev": 0.185
+      },
+      "pan": {
+        "edgeShimmer": 0.9367,
+        "edgeStdDev": 30.8565
+      }
+    },
+    "settled": {
+      "taa": "settledBlend:0.002",
+      "mode": "taa",
+      "sceneBuffer": [1632, 918],
+      "still": {
+        "edgeShimmer": 0.0558,
+        "edgeStdDev": 0.3222
+      },
+      "stillLive": {
+        "edgeShimmer": 0.0558,
+        "edgeStdDev": 0.2743
+      },
+      "pan": {
+        "edgeShimmer": 0.9771,
+        "edgeStdDev": 31.0067
+      }
+    },
+    "c3ns": {
+      "taa": "clipGamma:3,sharpenBoost:0",
+      "mode": "taa",
+      "sceneBuffer": [1632, 918],
+      "still": {
+        "edgeShimmer": 0.083,
+        "edgeStdDev": 0.1211
+      },
+      "stillLive": {
+        "edgeShimmer": 0.086,
+        "edgeStdDev": 0.1898
+      },
+      "pan": {
+        "edgeShimmer": 0.925,
+        "edgeStdDev": 30.9042
+      }
+    },
+    "c4": {
+      "taa": "clipGamma:4",
+      "mode": "taa",
+      "sceneBuffer": [1632, 918],
+      "still": {
+        "edgeShimmer": 0.0832,
+        "edgeStdDev": 0.1237
+      },
+      "stillLive": {
+        "edgeShimmer": 0.0852,
+        "edgeStdDev": 0.1925
+      },
+      "pan": {
+        "edgeShimmer": 0.9544,
+        "edgeStdDev": 31.0142
+      }
+    },
+    "c4ns": {
+      "taa": "clipGamma:4,sharpenBoost:0",
+      "mode": "taa",
+      "sceneBuffer": [1632, 918],
+      "still": {
+        "edgeShimmer": 0.0798,
+        "edgeStdDev": 0.1211
+      },
+      "stillLive": {
+        "edgeShimmer": 0.0813,
+        "edgeStdDev": 0.1666
+      },
+      "pan": {
+        "edgeShimmer": 0.9173,
+        "edgeStdDev": 30.8843
+      }
+    },
+    "c4ns-b": {
+      "taa": "clipGamma:4,sharpenBoost:0",
+      "mode": "taa",
+      "sceneBuffer": [1632, 918],
+      "still": {
+        "edgeShimmer": 0.0803,
+        "edgeStdDev": 0.125
+      },
+      "stillLive": {
+        "edgeShimmer": 0.0828,
+        "edgeStdDev": 0.1894
+      },
+      "pan": {
+        "edgeShimmer": 0.9189,
+        "edgeStdDev": 30.8824
+      }
+    },
+    "c5ns": {
+      "taa": "clipGamma:5,sharpenBoost:0",
+      "mode": "taa",
+      "sceneBuffer": [1632, 918],
+      "still": {
+        "edgeShimmer": 0.0786,
+        "edgeStdDev": 0.1165
+      },
+      "stillLive": {
+        "edgeShimmer": 0.0786,
+        "edgeStdDev": 0.1625
+      },
+      "pan": {
+        "edgeShimmer": 0.9146,
+        "edgeStdDev": 30.92
+      }
+    },
+    "c3ns8": {
+      "taa": "clipGamma:3,sharpenBoost:0,settledBlend:0.01",
+      "mode": "taa",
+      "sceneBuffer": [1632, 918],
+      "still": {
+        "edgeShimmer": 0.1228,
+        "edgeStdDev": 0.1212
+      },
+      "stillLive": {
+        "edgeShimmer": 0.1248,
+        "edgeStdDev": 0.184
+      },
+      "pan": {
+        "edgeShimmer": 0.9231,
+        "edgeStdDev": 30.8881
+      }
+    }
+  },
+  "hardware": "Apple M4, 10 cores, darwin",
+  "browser": "159.0.8154.6"
+}

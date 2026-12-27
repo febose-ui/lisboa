@@ -1,8 +1,10 @@
-// Fixed-camera landmark screenshots: node tools/play/views.mjs <outDir> '<json [{name, eye:[x,y,z], look:[x,y,z], time? (hour of a preset: 8, 15, 20.5, 23), weather?, wait?}]>'
+// Fixed-camera landmark screenshots: node tools/play/views.mjs <outDir> '<json [{name, eye:[x,y,z], look:[x,y,z], time?, wait?}]>'
 import { chromium } from "@playwright/test";
 const out = process.argv[2];
 const views = JSON.parse(process.argv[3]);
-const origin = process.env.LISBOA_ORIGIN ?? "http://127.0.0.1:5181";
+import { previewOrigin } from "../local-preview.mjs";
+
+const origin = process.env.LISBOA_ORIGIN ?? previewOrigin();
 const browser = await chromium.launch({
   args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"],
 });
@@ -17,26 +19,13 @@ await page.waitForFunction(() => document.querySelector("#game")?.dataset.state 
   timeout: 180000,
 });
 for (const view of views) {
-  // The selects sit in the closed settings panel, so set them directly.
-  for (const [id, value] of [
-    ["time-mode", view.time],
-    ["weather-mode", view.weather],
-  ])
-    if (value)
-      await page.evaluate(
-        ([id, value]) => {
-          const select = document.getElementById(id);
-          select.value = value;
-          select.dispatchEvent(new Event("change", { bubbles: true }));
-        },
-        [id, String(value)],
-      );
+  if (view.time) await page.selectOption("#time-mode", view.time);
+  if (view.weather) await page.selectOption("#weather-mode", view.weather);
   await page.evaluate(([eye, look]) => window.__lisboaQA.view(eye, look), [view.eye, view.look]);
   await page.waitForTimeout(view.wait ?? 3500);
   if (view.hideHud)
     await page.addStyleTag({
-      content:
-        "#game > :not(canvas), body > :not(#game), #game ~ * { visibility: hidden !important }",
+      content: ".hud, #controls, .panel, header, aside { visibility: hidden !important }",
     });
   await page.screenshot({ path: `${out}/${view.name}.png` });
   const info = await page.evaluate(() => document.querySelector("#game").dataset.landmarks);

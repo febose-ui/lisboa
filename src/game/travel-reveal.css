@@ -1,0 +1,22 @@
+.travel-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 40%, #193744, #071621 90%);
+  transition: opacity 180ms ease-out;
+}
+
+.travel-veil.arrived {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .travel-veil {
+    transition: none;
+  }
+}
+
+:root[data-reduced-motion="true"] .travel-veil {
+  transition: none;
+}

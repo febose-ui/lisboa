@@ -8,7 +8,6 @@ import {
   dot,
   forwardFromRotation,
   headingFromRotation,
-  quaternionFromAngles,
   quaternionFromYaw,
   rightFromRotation,
   rotateVector,
@@ -53,15 +52,17 @@ describe("vehicle quaternion helpers", () => {
     }
   });
 
-  it("recovers the yaw while pointing straight up or down", () => {
-    for (const angle of [-2.4, -0.3, 0, 0.73, 2.2]) {
-      for (const pitch of [Math.PI / 2, -Math.PI / 2]) {
-        const rotation = quaternionFromAngles(angle, pitch, 0);
+  it("recovers the yaw while the car points straight up or down", () => {
+    const half = Math.SQRT1_2;
+    for (const angle of [-2.4, -0.3, 0, 0.73, 2.2])
+      for (const pitch of [half, -half]) {
+        const { y, w } = quaternionFromYaw(angle);
+        // Yaw times a quarter turn about X.
+        const rotation = { x: w * pitch, y: y * half, z: -y * pitch, w: w * half };
         const forward = forwardFromRotation(rotation);
         expect(Math.hypot(forward.x, forward.z)).toBeLessThan(1e-6);
         expect(headingFromRotation(rotation)).toBeCloseTo(angle, 9);
       }
-    }
   });
 
   it("keeps up and right orthogonal to forward", () => {
@@ -95,8 +96,16 @@ describe("vehicle quaternion helpers", () => {
 });
 
 describe("original vehicle specifications", () => {
-  it("defines all six contract types", () => {
-    expect(VEHICLE_TYPES).toEqual(["hatchback", "taxi", "van", "motorbike", "bus", "police"]);
+  it("defines all seven contract types", () => {
+    expect(VEHICLE_TYPES).toEqual([
+      "hatchback",
+      "taxi",
+      "van",
+      "motorbike",
+      "tuktuk",
+      "bus",
+      "police",
+    ]);
     for (const type of VEHICLE_TYPES) {
       const spec = vehicleSpec(type);
       expect(spec.type).toBe(type);
@@ -186,7 +195,7 @@ describe("physics runtime injection boundary", () => {
     }
   });
 
-  it("only imports the contracts, shared surfaces, local modules and three", () => {
+  it("only imports the contracts, local modules, mesh art and three", () => {
     for (const name of libraryFiles) {
       const source = readFileSync(join(here, name), "utf8");
       const imports = [...source.matchAll(/from\s+"([^"]+)"/g)].map((match) => match[1]!);
@@ -194,7 +203,8 @@ describe("physics runtime injection boundary", () => {
         const allowed =
           specifier === "three" ||
           specifier === "../contracts" ||
-          specifier === "../assets/surfaces" ||
+          // Static mesh data and its decoder, which itself only needs three.
+          specifier.startsWith("../art/") ||
           specifier.startsWith("./");
         expect(allowed, `${name} imports ${specifier}`).toBe(true);
       }

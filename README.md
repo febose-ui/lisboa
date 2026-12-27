@@ -1,59 +1,113 @@
 # LISBOA
 
-An original open-world game set in a real-data recreation of Lisbon, Monsanto and Alfragide. With local city data installed, the game opens on Rua Augusta looking towards the arch. Use `/?world=lisbon&spot=plaza` for Praça do Comércio or `/?world=fixture` for the training ground. Without a local build the root URL falls back to the training ground. Walk with WASD or the arrow keys, hold Shift to run, press Space to jump and drag the view to look around. Press E beside the hatchback to enter; press E beside any slow car, bus or motorbike to take it. Drive with WASD, brake with Space and press E again to exit. Open **Missions** to choose a mission, start it, save or load progress in this browser, or abandon it. The gold flag on the minimap points to the objective, and C takes a photograph when the HUD offers it. A turquoise car marks your parked hatchback when you move away. Press V or **City view** to switch between street and city view. Open **Settings** for Time of day, Weather, Graphics and Hide HUD (F2). Choose **Enable sound** for street and river ambience; choose **Radio off** to turn on Rádio Vaga 98.6, then **Next station** to cycle to Rádio Fanal 104.2 and Rádio Tasca 91.3. In Alfama at night the ambience adds fado. Sound includes original procedural cues for missions, doors, lifts, UI, photos, reloads, surface footsteps and a ride hum, and pauses with the game. While driving, press H for the horn, L to cycle the headlights (auto, on, off), hold X to look behind and press B to right the car. Press M or click the minimap to open the road map, pick a destination or click a street, then press T to travel with your car; zoom with + and − and recentre with 0. Press P for the phone (GPS, messages, about) and Esc to pause (Resume, Map, Settings, Controls, Credits, How to play, Reset save); Settings include language (pt-PT/EN), minimap orientation, map style, speed units and map toggles; saved time of day and weather are restored on reload, and the road map follows the saved language and map style. On first run an onboarding card explains the controls; dismiss it with **Got it** or any input, and reopen it from **How to play**. On a phone or tablet, walk or steer with the stick on the left, drag the scene to look and tap the action hints on the right. Use **Graphics** to choose Cinematic (ambient occlusion, bloom, grading), Balanced or Fast. Software renderers start on Fast. On foot, press Q to draw or stow a weapon, left-click to fire, right-click to aim, R to reload and 1/2 to switch between the Brisa P-9 sidearm and the Nortada C-4 carbine; firing in public raises wanted heat and alerts pedestrians. Hold Tab to open the character wheel (←/→ or A/D to highlight, 1–3 to pick, release to switch; a quick tap cycles to the next character), and press F at Jerónimos, the São Jorge keep or the Santa Justa lift to enter or ride, or at a transit stop or quay to board a tram, funicular or ferry. Press F9 or the HUD **Photo mode** button to freeze the game and frame a shot: drag to orbit, wheel or pinch to zoom, WASD or arrows to move, Q/E down and up, Shift for speed, Z/X or [ ] for FOV, Home to reset, filters (none, vivid, sepia, noir), time-of-day and weather presets, and **Capture** saves a clean PNG; F9 or Esc exits and restores the game. Press J to open the Missions panel; while a HUD control has keyboard focus, Tab cycles the HUD controls, and dialogs trap Tab and restore focus on close; the character wheel also traps focus and restores it on close, and held touch stick/hint inputs survive pause menus and dialogs.
+An original driving and on-foot adventure set in Lisbon. Start in Praça do Comércio,
+take Inês’s envelope to Chiado and unlock the next delivery. The A2 now continues
+from the 25 de Abril bridge onto the Almada approach with the extended world pack.
+
+## Quick start
+
+Use Node 24 and the pinned dependencies. The generated city is not in Git. For a fresh
+checkout, copy the existing `public/lisbon` and `public/world` packs or follow the
+[world build](#build-the-real-lisbon-map) below first. Older packs can add the south bank
+with `npm run world:almada && npm run world:roadworks` while online.
 
 ```sh
 npm ci
+npm run build:lisbon  # first checkout without generated packs
+export LISBOA_PORT=5291
 npm run dev
 ```
+
+Open [LISBOA](http://127.0.0.1:5291/) and press **Enter** for New game. Choose the recommended
+quality on first launch or use Settings to select Low, Medium, High or Ultra. For offline
+play, build once with the generated packs in place. Stop the development server before
+using the production preview. Both use the same fixed loopback address.
+
+```sh
+npm run build
+npm run preview
+```
+
+The static files are in `dist/`. Serve them over HTTP for workers, modules and WebAssembly.
+Save data and settings stay in this browser profile and origin.
+
+## Playing
+
+- **WASD** moves or drives. Drag to look. **Shift** sprints or applies the handbrake.
+  **Space** jumps or brakes. **E** enters or exits a nearby vehicle. **B** rights it.
+- **F** opens a door, boards transit or collects an azulejo. **C** takes a job photo.
+  **O** opens cinematic photo mode: fly with WASD/E/Q, drag to look, adjust time, weather,
+  focus, depth of field and lens. Choose a lighting preset or filter, hide the interface
+  with **H**, save a PNG with **C** and exit with **O** or **Esc**. The time and weather
+  return to their previous settings.
+  Board from the quay at Cais do Sodré or Cacilhas to cross the Tagus. The ferries from
+  Terreiro do Paço and Belém make scenic round trips with no intermediate landing.
+  On foot **Q** punches and **X** takes cover. On a tram or ferry **Q** toggles the cab or bow view.
+  Use **F** at the Lavra, Glória and Bica stops, on the 28E, by Santa Justa's lift
+  and at the Jerónimos and São Jorge entrances. Return to a room's door to leave.
+- Tap **Tab** to cycle Rui, Amélia and Inês, or hold it and choose with the arrows.
+  **1** and **2** draw the pistol and carbine. Right mouse aims, left fires, **R**
+  reloads and **Q** puts the weapon away. With free hands **G** brings out a practice
+  ball, **Q** kicks it and **X** recalls it. Press **G** again to put it away.
+- On a standard controller, use the left stick to walk and right stick to look.
+  On foot, D-pad left/right select weapons. When armed, **LT** aims, **RT** fires,
+  **X** reloads and **LB** holsters. Dedicated bindings in Controls take priority.
+- On touch screens, move with the left stick and drag the street to look around.
+  Tap the noticeboard prompt to open it. **•••** opens the phone, camera and other tools.
+- **Esc** opens missions, saves, sound, controls and accessibility. **J** opens a nearby job
+  marker. Returning to a completed chapter lets you replay without earning its reward twice.
+- **P** opens the phone for contacts, location pins, jobs, car registration, paint and delivery.
+  Visit a shop and use the numbered actions. The mechanic sells and tunes cars.
+- **M** opens the map. Click a street and use **T** to travel. **V** switches to the city view.
+  GPS covers the Lisbon graph and the A2 corridor in the Almada extension.
+- Enable sound and radio in the menu. With the weapon stowed **R** cycles seven original stations, **H** honks and **L** cycles
+  the headlights. Weather and daylight change automatically. Manual presets last this session.
+
+Balanced and Fast can adjust the 3D resolution after sustained frame pressure on a hardware GPU.
+They restore detail once frames settle. If Balanced still misses frames at reduced resolution,
+a fresh session switches to Fast and remembers that recommendation for the tab. A saved graphics
+choice or an explicit `?gfx=balanced`, `?gfx=fast` or `?gfx=cinematic` takes precedence. Cinematic holds the selected resolution and adds ambient
+occlusion and higher-quality antialiasing. The menus and HUD render at the browser’s native scale.
 
 ## Build the real Lisbon map
 
-```sh
-npm ci
-npm run build:lisbon
-npm run dev
-```
+After `npm ci`, run `npm run build:lisbon` with the dev server stopped. This builds
+both the real city and the streamed fixture. The first run needs internet access.
+If a download fails, rerun the command: it reuses cached responses in `.cache/`
+and regenerates the outputs. It refreshes the original elevation backup after
+building the base chunks, then grades the streets **after** extending to Almada.
 
-`npm run build:lisbon` (`node scripts/build-lisbon-world.mjs`) builds the whole real Lisbon world from a clean checkout: it fetches OpenStreetMap over Overpass and the Copernicus GLO-30 DEM into `.cache/`, normalizes the world, captures the road-fidelity controls and sidecar, builds the 250 m chunks into `public/lisbon`, then runs the terrain, roadworks, cut-building, cut-street, tile-margin, transit, plaza, street-inventory, road-map compression and map-water passes in the required order. It prints a progress line per step, stops with a non-zero exit code on the first failure, and prints the elapsed time and output sizes at the end. Cached Overpass and DEM downloads are reused on later runs; delete `.cache/` or pass `--refresh` to `tools/osm/cli.mjs world` to fetch fresh data. Public Overpass hosts require a descriptive `User-Agent` and can return 502/504 at capacity, so the fetch tries several endpoints with retry and fallback.
-
-The equivalent manual steps, in order:
+For individual steps on a clean checkout:
 
 ```sh
 node tools/osm/cli.mjs world --out .cache/lisbon/normalized-world.json
-# Optional: mapped controls, widths and turn rules (needs reachable capture mirrors;
-# without it the build has 0 mapped signals and 0 turn rules)
 node tools/osm/road-fidelity-capture-cli.mjs
 node tools/osm/road-fidelity-cli.mjs \
   --osm-cache .cache/osm \
   --input .cache/osm/supplemental/controls.json \
   --out .cache/lisbon/road-fidelity.json
 node tools/chunks/run.mjs --input .cache/lisbon/normalized-world.json --bridge-clearance 0 --output public/lisbon
-node scripts/compress-lisbon-map.mjs \
-  public/lisbon/road-graph.json \
-  .cache/lisbon/normalized-world.json \
-  .cache/lisbon/road-fidelity.json   # writes road-metadata.json, needed by roadworks and cut-streets; omit the last argument without a fidelity snapshot
 node scripts/build-lisbon-bare-earth.mjs   # GLO-30 surface → bare-earth estimate; --restore undoes it
-node scripts/build-lisbon-roadworks.mjs    # grades ground to roads; writes roadworks.bin for cut-streets
-node scripts/build-lisbon-cut-buildings.mjs   # whole outlines of buildings cut by tile lines
-node scripts/build-lisbon-cut-streets.mjs   # street pieces for junctions on tile lines; needs roadworks.bin
-node scripts/build-lisbon-tile-margins.mjs   # what stands just outside each tile, for the ground colour
 node scripts/build-lisbon-transit.mjs
 node scripts/build-lisbon-plaza.mjs
 node scripts/build-lisbon-street-inventory.mjs
-node tools/chunks/map-water.mjs   # refresh the river drawn on the road map (writes src/assets/map-water.json)
+node scripts/compress-lisbon-map.mjs \
+  public/lisbon/road-graph.json \
+  .cache/lisbon/normalized-world.json \
+  .cache/lisbon/road-fidelity.json
+npm run world:almada
+npm run world:roadworks   # roadworks.bin for tools, roadworks/ for the game
+npm run chunks:build -- --fixture
 npm run dev
 ```
 
-Open `http://localhost:5173/?world=lisbon`. Run `npm run smoke -- --lisbon` to start a separate test server, or point the smoke test at a running local preview via `LISBOA_SMOKE_ORIGIN=http://127.0.0.1:5173`. Generated files under `public/lisbon` and `.cache/` are local data products and are not committed. The OSM fetch caches each layer under `.cache/osm` and sends a User-Agent header; rerun with `--refresh` to update, and point `tools/osm/fetch.ts` at a working Overpass instance if the default mirrors are unavailable. When public Overpass hosts are down, the OSM layers can be extracted from the Geofabrik Portugal PBF into the same `.cache/osm` Overpass-JSON cache format and the pipeline rerun from cache. The pipeline writes a compact manifest, a binary-packed `road-graph.json.gz` (plain `road-graph.json` is kept for the map tests), range-coded `roadworks.bin` and gzip/binary cut-building, cut-street, tile-margin and street-inventory supplements with plain-JSON fallbacks. The final step rewrites tracked `src/assets/map-water.json`; restore the committed file if a fresh OSM snapshot changes it. The map uses OpenStreetMap roads and footprints and Copernicus GLO-30 elevation. The facades, roof finishes, sky and river shading are original procedural previews. See [geodata sources and terms](tools/osm/README.md).
+Open `http://127.0.0.1:5291/?world=lisbon` to enter the city directly. Run `npm run smoke -- --lisbon` with the dev server stopped, or point the smoke test at a running local preview via `LISBOA_SMOKE_ORIGIN=http://127.0.0.1:5291`. Generated files under `public/lisbon` are local data products. The map uses OpenStreetMap roads and footprints and Copernicus GLO-30 elevation. The facades, roof finishes, sky and river shading are original procedural previews. See [geodata sources and terms](tools/osm/README.md).
 
-Open `http://localhost:5173/?world=lisbon&spot=bica` to start at Largo do Calhariz. Press F beside the funicular to board and F at the next open stop to get off. The simulated ride uses the mapped outdoor track to the lower stop at Rua de São Paulo and samples city terrain for height. `npm run smoke -- --bica` exercises boarding, the ride and arrival at the lower stop. [OpenStreetMap track](https://www.openstreetmap.org/way/1378977865)
+Open `http://127.0.0.1:5291/?world=lisbon&spot=bica` to start at Largo do Calhariz. Press F beside the funicular to board and F at the next open stop to get off. The simulated ride uses the mapped outdoor track to the lower station portal and samples city terrain for height. `npm run smoke -- --bica` exercises boarding, the ride and arrival at the lower stop. [OpenStreetMap track](https://www.openstreetmap.org/way/1378977865)
 
-Trams, funiculars and ferries use the same boarding path: press F at a stop or quay to board the next car or boat (the HUD shows `F board <line> to <stop> · WASD walk`) and F again to step off when the doors are open at a stop. The 28E follows the two mapped route relations with all 69 mapped stops in running order; the Glória and Lavra funiculars and the Cacilhas, Barreiro and Trafaria ferries use their mapped tracks, bearings and landings. The Elevador do Lavra (52E) climbs 176.4 m from Largo da Anunciada to Rua Câmara Pestana with two cars (`src/assets/models/lavra.glb`); `tests/e2e/lavra.spec.ts` boards, rides and alights it in both directions. Open-water stops (Barreiro, Trafaria) cannot be boarded or alighted; the ferry rides back to the Lisbon quay. Regenerate `src/transit/lisbon/lines.json` from the OSM cache with `node tools/osm/build-lisbon-lines.mjs`.
+Visit the landmarks and forest with `?world=lisbon&spot=arch`, `?world=lisbon&spot=alfama`, `?world=lisbon&spot=belem` or `?world=lisbon&spot=monsanto`. The Rua Augusta model has a walk-through arch. Praça do Comércio uses its mapped paving boundary. Building facades and window lighting are original procedural details over OSM geometry.
 
-Visit the landmarks and forest with `?world=lisbon&spot=arch`, `?world=lisbon&spot=alfama`, `?world=lisbon&spot=belem` or `?world=lisbon&spot=monsanto`. The Rua Augusta model has a walk-through arch. Praça do Comércio uses its mapped paving boundary. In software and fallback modes the D. José I equestrian statue and seven column and pedestal monuments are original procedural models with colliders; the castle and Jerónimos wait for all their occupied tiles and the museum ships for their basin tiles. Building facades and window lighting are original procedural details over OSM geometry.
-
-Select **City view** at Portas do Sol or Rua Augusta to see the pitched roofs. Supported OSM roof tags set shape, height and orientation where available. Buildings with missing roof tags get a procedural profile: gables or hips on rectangles, hipped roofs on courtyard blocks and other irregular plans. Large halls, tall irregular blocks and domes stay flat. [Buildings guide](src/world/buildings/README.md)
+Select **City view** at Portas do Sol or Rua Augusta to see the pitched roofs. Supported OSM roof tags set shape, height and orientation where available. Simple buildings with missing roof tags get a procedural profile. Courtyards, seam-clipped buildings and unsupported shapes retain flat caps. [Buildings guide](src/world/buildings/README.md)
 
 The street inventory builder caches the original municipal responses and writes matching 250 m tiles. Use `--offline` to rebuild from the cache. Trees and supported freestanding lamps retain their mapped coordinates. The renderer uses simplified species models, lamp heights and orientations, and limits the number of instances per tile by distance. [Lisbon tree inventory](https://dados.cm-lisboa.pt/en/dataset/arvoredo) · [Lisbon lamp inventory](https://dados.cm-lisboa.pt/dataset/candeeiros-de-iluminacao-publica)
 
@@ -61,11 +115,21 @@ The street inventory builder caches the original municipal responses and writes 
 
 Open `/?world=lisbon&spot=alfragide` and choose **Map** to see a driving route to Rossio via the A5. The map loads the compressed graph when opened. `/?world=lisbon&spot=a5-bridge` starts near a tested eastbound overpass. Press E to enter the hatchback and W to drive across.
 
-Run the capture command with `--offline --json` to verify the cached snapshot and print its checksum and OSM timestamp. Use `--import path/to/controls.json` to register a saved Overpass response before rebuilding from it. The preview uses mapped dimensions, directional lane tags, traffic-signal locations and supported single-node turn rules from the road-fidelity snapshot; without that snapshot the build has 0 mapped signals and 0 turn rules. Bridge grades use estimated profiles. Signals run estimated phases that traffic obeys. Multi-way and conditional turn restrictions, and tunnels remain open. [Capture guide](tools/osm/road-fidelity-capture.md) · [Road-fidelity source guide](tools/osm/road-fidelity.md)
+Run the capture command with `--offline --json` to verify the cached snapshot and print its checksum and OSM timestamp. Use `--import path/to/controls.json` to register a saved Overpass response before rebuilding from it. The preview uses mapped dimensions, directional lane tags, traffic-signal locations and supported single-node turn rules. Bridge grades use estimated profiles. Mapped signal heads use authored alternating phases shared with the traffic and pedestrian crossing simulations. Multi-way and conditional turn restrictions and tunnels remain open. [Capture guide](tools/osm/road-fidelity-capture.md) · [Road-fidelity source guide](tools/osm/road-fidelity.md)
 
 Run `node scripts/check-lisbon-roads.mjs` against the running preview to verify routing and a physical A5 crossing. `node scripts/audit-lisbon-road-centre-lines.mjs --normalized path/to/normalized-world.json` checks the generated graph against the raw OSM cache and your matching normalized dataset.
 
+## Blender models
+
+Cars, the player's head and hands, café tables and the Praça pavilions are authored in
+Blender and committed as mesh data. `node tools/blender/build.mjs --preview` rebuilds them.
+See [tools/blender/README.md](tools/blender/README.md).
+
 ## Project checks
+
+Local checks on this branch use `LISBOA_PORT=5291`. Export it in each new shell.
+Stop any running preview before the browser tests, smokes or audio check: each
+starts its own server. Generate the city and road grading before testing Lisbon.
 
 ```sh
 npm run lint
@@ -74,10 +138,13 @@ npm run build
 npm test
 npx playwright install chromium
 npm run smoke
+npm run smoke -- --lisbon
+npm run smoke -- --bica
 npm run test:e2e
+node scripts/verify-audio.mjs .cache/audio.json
 ```
 
-The smoke check starts an isolated Vite server on an available port and runs Chromium headlessly for 30 seconds. On macOS it requests Metal. Add `-- --software` to use the software renderer. `npm run smoke -- --lisbon` and `npm run smoke -- --bica` exercise the real city once `public/lisbon` is built. See [SPEC.md](SPEC.md) for milestones, [STATUS.md](STATUS.md) for the current build state, [DECISIONS.md](DECISIONS.md) for shared decisions and [ASSETS.md](ASSETS.md) for source credits.
+The smoke check starts its own Vite server on port 5291 and runs Chromium headlessly for 30 seconds. Stop any running preview before checks that start their own server. See [SPEC.md](SPEC.md) for milestones, [STATUS.md](STATUS.md) for the current build state, [DECISIONS.md](DECISIONS.md) for shared decisions and [ASSETS.md](ASSETS.md) for source credits.
 
 ## Streamed terrain preview
 
@@ -86,24 +153,29 @@ npm run chunks:build -- --fixture
 npm run dev
 ```
 
-Open `http://localhost:5173/?world=streamed` to walk or drive over the streamed fixture. The preview draws each loaded tile's terrain, marked roads and grey building masses. Use `npm run smoke -- --streamed` with the dev server stopped to verify streamed mode. To check a running preview, set `LISBOA_SMOKE_ORIGIN=http://127.0.0.1:5173` on the smoke command.
+Open `http://127.0.0.1:5291/?world=streamed` to walk or drive over the streamed fixture. The preview draws each loaded tile's terrain, marked roads and grey building masses. Use `npm run smoke -- --streamed` with the dev server stopped to verify streamed mode. To check a running preview, set `LISBOA_SMOKE_ORIGIN=http://127.0.0.1:5291` on the smoke command.
 
 To try a normalized geodata export, replace `--fixture` with `--input path/to/normalized-world.json`. The output under `public/world` is generated locally.
 
-With Vite running, open `http://localhost:5173/demo/terrain.html` to view the Monsanto and Alfama elevation fixtures and switch terrain LOD.
+With Vite running, open `http://127.0.0.1:5291/demo/terrain.html` to view the Monsanto and Alfama elevation fixtures and switch terrain LOD.
 
 ## QA and performance
 
-Run `npm run test:e2e` for the browser specs (boot, walk, drive, look, leash, play, map, top-down capture, HUD, Lisbon, chase, UI, weapons, interiors, characters, missions, settings, Lisbon flows, Lavra, audio, photo mode, UX/accessibility, soak and UI leftovers and the fixture/city checks; the city specs skip until `public/lisbon` exists; the suite has 53 tests in 24 spec files; the 5-minute mixed-play soak checks frames advancing, finite state and flat heap). Run `npm run perf:budget` for the cold-start and fixture drive report, or `npm run perf:budget -- --world lisbon` for the real city. `node tools/perf/check.mjs --run --world lisbon --skip-build` compares a fresh budget run against the recorded `praca-fixed-v1` baseline in `tools/perf/baseline.json` and exits non-zero on a regression (scenario IDs are enforced; `--drive` selects the legacy Rua Augusta route). `npm run perf:topdown -- --self-test` checks the offline comparison pipeline; `node tools/perf/osm-reference.mjs` renders a local OSM reference PNG from the normalized world and `npm run perf:topdown -- --world lisbon --reference <png> --bounds <minX,minZ,maxX,maxZ> --require-capture` compares the game's top-down capture against it. Headless Chromium uses SwiftShader (CPU), so fps numbers from these runs are software-rendering numbers. The default real-city benchmark is the fixed-camera `praca-fixed-v1` view (57 draws); `tools/perf/baseline.json` records the 4-vCPU SwiftShader baseline (35.17 fps median with the software render path, 6.11 MB transfer including `lavra.glb`, map unpack 1,777–2,322 ms) and the fixture baseline (56.41 fps). The legacy `--drive` Rua Augusta route measured 33.68 fps median in software Fast mode (adaptive 0.38–0.5 pixel ratio, Lambert/Basic materials, vertex-baked lighting), up from a host-local 9.727 fps baseline. On a MacBook Air M4 with Metal at native 1080p/720p (DPR 1, Cinematic), nine named spots held 60 fps day and night; Retina 1.5× (2880×1620) measured 36–47 fps, and the M5/2020 laptop GPU target is still unverified. Hardware GPUs keep the Cinematic/Balanced pipeline. See [the performance tools guide](tools/perf/README.md) for report locations and real-world inputs, [the perf report](docs/qa/perf-report.md) for the baseline and before/after table, and [the QA report](docs/qa/perfect-app-report.md) for the latest measurements.
+Install Chromium with `npx playwright install chromium`. From a checkout with the two
+generated world packs, run `npm run playthrough`. It reuses the shared local server or
+starts and closes Vite itself. Each stage gets a fresh browser. The report, logs and images
+are in `test-results/playthrough/`. The starter uses real controls and map travel. Later
+checks use QA staging, a scheduled ferry advance, a closed-road autopilot drive and a
+ten-minute real-time city tour. Any failed stage sets a failing exit status.
 
-### Cars and police
+`npm run capture -- test-results/lisboa.webm` records a 60-second pass over the Praça
+from the game canvas, with no desktop or page overlay. With the preview port free it uses
+the latest production build. FFmpeg, when installed, adds seeking and attribution
+metadata without re-encoding. The fallback is Chromium’s live WebM stream.
 
-Press **E** beside any car, bus or motorbike going under 14 km/h to take it. Stand in front of one to make it stop. Taking an occupied vehicle, ramming others, hitting a pedestrian or firing a weapon in public earns wanted stars and brings patrol cars and, once a patrol stops nearby, officers on foot; police cars and officers show on the minimap. Stay out of their sight to lose them. Stopping beside a patrol car or being caught by an officer means arrest and a fine. Fast travel is off while you are wanted.
+`node tools/play/offline.mjs` checks the production preview with external network
+requests blocked. Run it with the port free after `npm run build` or against an existing
+production preview. `npm run perf:budget -- --strict --skip-build --gpu` runs the fixture
+budget on a free port. The result is a smoke measurement, separate from city benchmarks.
 
-### Weapons, characters and interiors
-
-Press **Q** to draw or stow a weapon, left-click to fire, right-click to aim, **R** to reload and **1**/**2** to switch between the Brisa P-9 sidearm and the Nortada C-4 carbine. Touch devices get a weapon dock. Hold **Tab** for the character wheel to switch between Rui, Amélia and Inês; each keeps their own position and vehicle, and switching is blocked while wanted, in transit, travelling or inside an interior. Press **F** at Jerónimos Monastery, the São Jorge castle keep or the Santa Justa lift to enter the nave and cloister, the keep room or ride the lift to the upper walkway.
-
-### Leash ball
-
-On foot, press **G** to bring out the ball or stow it. Face the direction you want to send it and press **K** to kick. The meter fills as the cord extends and turns orange near its four-metre limit. Pressing **K** while the ball is returning reels it within reach before the next kick. The ball rebounds and follows you. Press **R** to reel it back early. Entering the car, boarding Bica or travelling to a waypoint stows the ball.
+Run `npm run test:e2e` for boot, walk and drive checks. Run `npm run perf:budget` for the cold-start and fixture drive report or `npm run perf:topdown -- --self-test` to check the offline comparison pipeline. See [the performance tools guide](tools/perf/README.md) for report locations and real-world inputs.

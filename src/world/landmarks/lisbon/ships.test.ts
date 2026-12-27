@@ -7,11 +7,9 @@ import { sculptSource } from "./sculpts";
 import { buildShip, isShipArea, shipKind, shipPose, shipRequires } from "./ships";
 
 const sculptParts = (names: readonly string[]) =>
-  Object.fromEntries(
+  new Map(
     names.map((name) => {
-      const group = new THREE.Group();
-      group.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial()));
-      return [name, group];
+      return [name, new THREE.BoxGeometry(1, 1, 1)] as const;
     }),
   );
 
@@ -57,6 +55,22 @@ describe("Cacilhas museum ships", () => {
     expect(tiles).toContain("0,1");
   });
 
+  it("keeps the dock and its perimeter walls close to the hull on the service road side", () => {
+    const area = hull(0, 0, 63.2, 11.7);
+    const built = buildShip(
+      [area],
+      createKitMaterials(),
+      sculptSource(sculptParts(["doca", "doca-far"])),
+    )!;
+    const dock = built.group.getObjectByName("doca")!;
+    expect(dock.scale.x * 6).toBeCloseTo(6.7);
+    built.walls.computeBoundingBox();
+    const edge = built.walls.boundingBox!.max.x;
+    expect(edge).toBeGreaterThan(6.7);
+    expect(edge).toBeLessThan(7);
+    built.dispose();
+  });
+
   it("reads the two mapped museum ships apart and leaves other buildings alone", () => {
     expect(isShipArea(hull(0, 0, 60, 10))).toBe(true);
     expect(isShipArea({ ...hull(0, 0, 60, 10), tags: { building: "house" } })).toBe(false);
@@ -70,7 +84,6 @@ describe("Cacilhas museum ships", () => {
     const materials = createKitMaterials();
     const sculpts = sculptSource(
       sculptParts(["fragata", "fragata-far", "submarino", "submarino-far"]),
-      materials,
     );
     const area = hull(-830, 2330, 63.2, 11.7, { "ship:type": "frigate", name: "Fragata" });
     const built = buildShip([area], materials, sculpts)!;
@@ -91,7 +104,6 @@ describe("Cacilhas museum ships", () => {
     const materials = createKitMaterials();
     const sculpts = sculptSource(
       sculptParts(["fragata", "fragata-far", "submarino", "submarino-far"]),
-      materials,
     );
     const area = hull(-830, 2330, 63.2, 11.7, { "ship:type": "frigate", name: "Fragata" });
     const terrain: TerrainSampler = {
@@ -116,7 +128,6 @@ describe("Cacilhas museum ships", () => {
     const materials = createKitMaterials();
     const sculpts = sculptSource(
       sculptParts(["fragata", "fragata-far", "submarino", "submarino-far"]),
-      materials,
     );
     const area = hull(-890, 2300, 57.7, 6.7, { "ship:type": "submarine" }, "way/232222207");
     const built = buildShip([area], materials, sculpts)!;

@@ -8,12 +8,13 @@ import type { SculptSource } from "./sculpts";
  * Free-standing Lisbon monuments as original low-poly models, each pinned to
  * its mapped position (OpenStreetMap, ODbL 1.0) via `geoToLocal`.
  */
-export const CRISTO_REI = geoToLocal(38.67862, -9.17116);
+export const CRISTO_REI = geoToLocal(38.678606, -9.171337);
 export const PADRAO = geoToLocal(38.69369, -9.20571);
 export const SANTA_JUSTA = geoToLocal(38.71211, -9.1394);
 
 /** OSM footprints replaced by these models. */
 export const MONUMENT_IDS = new Set([
+  "way/87891338", // Cristo Rei
   "way/152327819", // Padrão dos Descobrimentos
   "way/259346570", // its viewing deck
   "way/115238861", // Elevador de Santa Justa
@@ -24,63 +25,63 @@ export interface BuiltMonument {
   readonly walls: THREE.BufferGeometry;
   /** Walkable/drivable surfaces outside the streamed terrain, if any. */
   readonly ground?: THREE.BufferGeometry;
-  /** Santa Justa: the rideable lift and its upper walkway. */
-  readonly lift?: {
-    readonly x: number;
-    readonly z: number;
-    readonly baseY: number;
-    readonly topY: number;
-    readonly topStand: { readonly x: number; readonly y: number; readonly z: number };
-    readonly topHeading: number;
-    readonly cabinHeading: number;
-    readonly walkway: {
-      readonly minX: number;
-      readonly maxX: number;
-      readonly minZ: number;
-      readonly maxZ: number;
-    };
-  };
-  /** Hides the ambient cabins while the player's ride cabin is in use. */
-  setRide?(active: boolean): void;
+  /** Raised floors the player walks on. */
+  readonly deck?: THREE.BufferGeometry;
+  /** Santa Justa: the ride between the street and the upper walkway. */
+  readonly lift?: LiftAnchor;
   update?(seconds: number): void;
   dispose(): void;
+}
+
+export interface LiftAnchor {
+  /** Centre of the tower. */
+  readonly centre: Vec2;
+  /** Cabin floor at the street and at the walkway. */
+  readonly baseY: number;
+  readonly topY: number;
+  /** Where the player steps out on the walkway, and the way they face there. */
+  readonly landing: { readonly x: number; readonly y: number; readonly z: number };
+  readonly landingHeading: number;
+  readonly walkway: { minX: number; maxX: number; minZ: number; maxZ: number };
+  /** Hides the working cabins while the player rides their own. */
+  setRide(active: boolean): void;
 }
 
 const CONCRETE_LIGHT = "#dcd8cf";
 const CONCRETE_SHADE = "#c3beb2";
 
-/**
- * Cristo Rei on its Almada headland. The monument stands 3 km south of the
- * Praça, just beyond the streamed world's 38.68° N edge, so it brings a small
- * original headland mesh that continues the mapped Almada plateau (≈92 m at
- * the world edge) out to the monument.
- */
+/** Way 1107958191, on the sampled sanctuary terrace. Legacy tiles stop north of the statue. */
 export function buildCristoRei(
   materials: KitMaterials,
   plateauY = 92,
+  legacy = false,
   sculpts?: SculptSource,
 ): BuiltMonument {
   const kit = new MeshKit();
   const ground = new MeshKit();
   const { x, z } = CRISTO_REI;
-  // Headland: an irregular plateau from the world edge south past the monument.
-  const outline: Vec2[] = [];
-  const north = 3082;
-  for (let i = 0; i <= 16; i++) {
-    const a = Math.PI * (i / 16);
-    const rx = 190 + 25 * Math.sin(i * 1.7);
-    const rz = 210 + 20 * Math.cos(i * 2.3);
-    outline.push({ x: x - Math.cos(a) * rx, z: Math.max(north, z + Math.sin(a) * rz - 40) });
-  }
-  outline.push({ x: x + 190, z: north }, { x: x - 190, z: north });
   const top = plateauY;
-  // The headland fades into the haze with the streamed land around it.
-  const land = new MeshKit();
-  land.prism(outline, -2, top, "#7e7356", "#6f7c45");
-  ground.prism(outline, top - 0.01, top, "#6f7c45");
+  if (legacy) {
+    // Headland: an irregular plateau from the world edge south past the monument.
+    const outline: Vec2[] = [];
+    const north = 3082;
+    for (let i = 0; i <= 16; i++) {
+      const a = Math.PI * (i / 16);
+      const rx = 190 + 25 * Math.sin(i * 1.7);
+      const rz = 210 + 20 * Math.cos(i * 2.3);
+      outline.push({ x: x - Math.cos(a) * rx, z: Math.max(north, z + Math.sin(a) * rz - 40) });
+    }
+    outline.push({ x: x + 190, z: north }, { x: x - 190, z: north });
+    kit.prism(outline, -2, top, "#7e7356", "#6f7c45");
+    ground.prism(outline, top - 0.01, top, "#6f7c45");
+  } else {
+    ground.box(x, top + 0.14, z, 36, 0.16, 36, 0, "#cfcabd");
+  }
   // Paved terrace around the base.
   kit.box(x, top + 0.15, z, 36, 0.15, 36, 0, "#cfcabd");
-  const sculpted = sculpts?.has("cristo-rei") ? sculpts.model("cristo-rei", 700) : undefined;
+  const sculpted = sculpts?.has("cristo-rei")
+    ? sculpts.model("cristo-rei", materials.floodlit, 420)
+    : undefined;
   if (!sculpted) {
     // Pedestal: a tall portico of four piers with an open arch through it.
     const pedestalTop = top + 82;
@@ -115,13 +116,6 @@ export function buildCristoRei(
   group.name = "cristo-rei";
   const geometry = kit.build();
   group.add(kitMesh(geometry, materials.matte, "cristo-rei:stone"));
-  const landGeometry = land.build();
-  const landMaterial = new THREE.MeshStandardMaterial({
-    vertexColors: true,
-    roughness: 0.95,
-    side: THREE.DoubleSide,
-  });
-  group.add(kitMesh(landGeometry, landMaterial, "cristo-rei:headland"));
   if (sculpted) {
     sculpted.position.set(x, top + 0.3, z);
     group.add(sculpted);
@@ -142,12 +136,10 @@ export function buildCristoRei(
     walls: wallGeometry,
     ground: groundGeometry,
     dispose() {
-      sculpts?.dispose();
-      landGeometry.dispose();
-      landMaterial.dispose();
       geometry.dispose();
       wallGeometry.dispose();
       groundGeometry.dispose();
+      sculpts?.dispose();
     },
   };
 }
@@ -171,8 +163,14 @@ export function buildPadrao(
     z: z - lx * Math.sin(yaw) + lz * Math.cos(yaw),
   });
   const g = groundY;
-  const sculpted = sculpts?.has("padrao") ? sculpts.model("padrao", 320) : undefined;
-  if (!sculpted) {
+  const sculpted = sculpts?.has("padrao")
+    ? sculpts.model("padrao", materials.floodlit, 240)
+    : undefined;
+  if (sculpted) {
+    const c = local(0, 4);
+    sculpted.position.set(c.x, g, c.z);
+    sculpted.rotation.y = yaw;
+  } else {
     // Base platform.
     {
       const c = local(0, 4);
@@ -252,14 +250,9 @@ export function buildPadrao(
   const geometry = kit.build();
   const roseGeometry = rose.build();
   group.add(
-    sculpted ?? kitMesh(geometry, materials.matte, "padrao:stone"),
+    sculpted ?? kitMesh(geometry, materials.floodlit, "padrao:stone"),
     kitMesh(roseGeometry, materials.matte, "padrao:rose", false),
   );
-  if (sculpted) {
-    const c = local(0, 4);
-    sculpted.position.set(c.x, g, c.z);
-    sculpted.rotation.y = yaw;
-  }
   const walls = new MeshKit();
   {
     const c = local(0, 4);
@@ -270,10 +263,10 @@ export function buildPadrao(
     group,
     walls: wallGeometry,
     dispose() {
-      sculpts?.dispose();
       geometry.dispose();
       roseGeometry.dispose();
       wallGeometry.dispose();
+      sculpts?.dispose();
     },
   };
 }
@@ -292,9 +285,11 @@ export function buildSantaJusta(
   const { x, z } = SANTA_JUSTA;
   const g = groundY;
   const half = 4.2;
-  const IRON = "#55595c";
-  const IRON_LIGHT = "#7b8083";
-  const sculpted = sculpts?.has("santa-justa") ? sculpts.model("santa-justa", 260) : undefined;
+  const IRON = "#5d6265";
+  const IRON_LIGHT = "#80868a";
+  const sculpted = sculpts?.has("santa-justa")
+    ? sculpts.model("santa-justa", materials.iron, 170)
+    : undefined;
   if (!sculpted) {
     // Corner columns.
     for (const [dx, dz] of [
@@ -367,7 +362,7 @@ export function buildSantaJusta(
   const cabinGeometry = cabin.build();
   const cabins = [-1.9, 1.9].map((dx) => {
     const mesh = sculpts?.has("santa-justa-cabin")
-      ? sculpts.model("santa-justa-cabin", 260)
+      ? sculpts.model("santa-justa-cabin", materials.matte, 260)
       : kitMesh(cabinGeometry, materials.matte, "santa-justa:cabin");
     mesh.position.set(x + dx, g, z);
     return mesh;
@@ -376,31 +371,40 @@ export function buildSantaJusta(
   group.name = "elevador-de-santa-justa";
   const geometry = iron.build();
   sculpted?.position.set(x, g, z);
-  group.add(sculpted ?? kitMesh(geometry, materials.matte, "santa-justa:iron"), ...cabins);
+  group.add(sculpted ?? kitMesh(geometry, materials.iron, "santa-justa:iron"), ...cabins);
   const walls = new MeshKit();
   walls.box(x, g + 21, z, half + 0.45, 21, half + 0.45, 0, IRON);
-  const wallGeometry = walls.build();
-  // The sculpt's gallery sits at 32 m; the procedural fallback's at 36 m.
+  // The upper walkway: the sculpt's floor is at 32.15 m, the stand-in's at 36.5 m.
   const walkway = sculpted
-    ? { topY: g + 32.15, minX: x - 30.6, maxX: x - 4.6, minZ: z - 1.6, maxZ: z + 1.6 }
-    : { topY: g + 36.5, minX: x - 30.2, maxX: x - 4.2, minZ: z - 3.1, maxZ: z + 0.1 };
-  const lift = {
-    x,
-    z,
-    baseY: g + 0.4,
-    topY: walkway.topY,
-    topStand: { x: x - 8, y: walkway.topY, z: (walkway.minZ + walkway.maxZ) / 2 },
-    topHeading: Math.PI,
-    cabinHeading: Math.PI,
-    walkway,
-  };
+    ? { y: g + 32.15, minX: x - 30.6, minZ: z - 1.6, maxZ: z + 1.6 }
+    : { y: g + 36.5, minX: x - 30.2, minZ: z - 3.1, maxZ: z + 0.1 };
+  const maxX = x - half - 0.45;
+  const middle = { x: (walkway.minX + maxX) / 2, z: (walkway.minZ + walkway.maxZ) / 2 };
+  const reach = { x: (maxX - walkway.minX) / 2, z: (walkway.maxZ - walkway.minZ) / 2 };
+  const floor = new MeshKit();
+  floor.box(middle.x, walkway.y - 0.1, middle.z, reach.x, 0.1, reach.z, 0, IRON);
+  // Rails on both sides and at the closed Carmo end, above head height so
+  // nobody vaults over them into the street.
+  for (const side of [walkway.minZ, walkway.maxZ])
+    walls.box(middle.x, walkway.y + 1.2, side, reach.x, 1.2, 0.08, 0, IRON);
+  walls.box(walkway.minX, walkway.y + 1.2, middle.z, 0.08, 1.2, reach.z, 0, IRON);
+  const wallGeometry = walls.build();
+  const deckGeometry = floor.build();
   let clock = 0;
   return {
     group,
     walls: wallGeometry,
-    lift,
-    setRide(active) {
-      for (const mesh of cabins) mesh.visible = !active;
+    deck: deckGeometry,
+    lift: {
+      centre: { x, z },
+      baseY: g + 0.4,
+      topY: walkway.y,
+      landing: { x: maxX - 2.6, y: walkway.y, z: middle.z },
+      landingHeading: Math.PI / 2,
+      walkway: { minX: walkway.minX, maxX, minZ: walkway.minZ, maxZ: walkway.maxZ },
+      setRide(active) {
+        for (const mesh of cabins) mesh.visible = !active;
+      },
     },
     update(seconds) {
       clock += seconds;
@@ -412,10 +416,11 @@ export function buildSantaJusta(
       });
     },
     dispose() {
-      sculpts?.dispose();
       geometry.dispose();
       cabinGeometry.dispose();
       wallGeometry.dispose();
+      deckGeometry.dispose();
+      sculpts?.dispose();
     },
   };
 }

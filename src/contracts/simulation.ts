@@ -46,5 +46,7 @@ export interface GameClock {
   readonly state: ClockState;
   tick(deltaSeconds: number): ClockState;
   setTimeOfDay(hour: number): void;
+  /** Deterministic QA captures can pin the monotonic animation clock. */
+  setElapsedSeconds(seconds: number): void;
   setWeather(weather: WeatherState): void;
 }

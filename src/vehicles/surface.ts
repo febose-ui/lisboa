@@ -11,12 +11,6 @@ export interface SurfaceGridData {
   readonly rows: Readonly<Record<string, readonly number[]>>;
 }
 
-/** Grip multiplier for a surface at a wetness from 0 (dry) to 1 (soaked). */
-export function surfaceGrip(surface: RoadSurface, wetness: number): number {
-  const wet = Math.min(1, Math.max(0, wetness));
-  return surface === "stone" ? 0.8 - 0.25 * wet : 1 - 0.2 * wet;
-}
-
 export function createSurfaceGrid(data: SurfaceGridData) {
   const { cell } = data;
   // Expand each row to sorted [start, end) column pairs for binary search.
@@ -47,16 +41,4 @@ export function createSurfaceGrid(data: SurfaceGridData) {
       return "asphalt";
     },
   };
-}
-export type SurfaceGrid = ReturnType<typeof createSurfaceGrid>;
-
-/**
- * Roads wet within about half a minute of steady rain and take a few minutes
- * to dry. Returns the next wetness for `precipitation` (0–1).
- */
-export function stepWetness(wetness: number, precipitation: number, seconds: number) {
-  const target = Math.min(1, Math.max(0, precipitation) * 1.6);
-  const rate = target > wetness ? 1 / 25 : 1 / 240;
-  const next = wetness + (target - wetness) * Math.min(1, seconds * rate * 3);
-  return Math.min(1, Math.max(0, next));
 }

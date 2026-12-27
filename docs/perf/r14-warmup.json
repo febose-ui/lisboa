@@ -1,0 +1,750 @@
+[
+  {
+    "commit": "7fd00cd",
+    "browser": "159.0.8154.6",
+    "profile": {
+      "size": {
+        "width": 2560,
+        "height": 1440
+      },
+      "preset": "ultra",
+      "views": [
+        {
+          "name": "praca-overview",
+          "warmed": 61,
+          "late": 62,
+          "frameTimeMs": {
+            "p50": 16.7,
+            "over33": 9,
+            "over50": 0,
+            "average": 17.17,
+            "p95": 16.8,
+            "p99": 33.4,
+            "max": 33.5
+          }
+        },
+        {
+          "name": "rua-augusta-day",
+          "warmed": 61,
+          "late": 66,
+          "frameTimeMs": {
+            "p50": 16.7,
+            "over33": 36,
+            "over50": 0,
+            "average": 18.9,
+            "p95": 33.4,
+            "p99": 33.4,
+            "max": 33.4
+          }
+        },
+        {
+          "name": "calcada-close",
+          "warmed": 61,
+          "late": 66,
+          "frameTimeMs": {
+            "p50": 16.7,
+            "over33": 63,
+            "over50": 0,
+            "average": 21.04,
+            "p95": 33.4,
+            "p99": 33.4,
+            "max": 33.4
+          }
+        },
+        {
+          "name": "graca-skyline",
+          "warmed": 61,
+          "late": 71,
+          "frameTimeMs": {
+            "p50": 16.7,
+            "over33": 20,
+            "over50": 0,
+            "average": 17.83,
+            "p95": 33.3,
+            "p99": 33.4,
+            "max": 33.4
+          }
+        },
+        {
+          "name": "hero-car-three-quarter",
+          "warmed": 61,
+          "late": 73,
+          "frameTimeMs": {
+            "p50": 16.7,
+            "over33": 55,
+            "over50": 0,
+            "average": 20.38,
+            "p95": 33.4,
+            "p99": 33.4,
+            "max": 33.5
+          }
+        },
+        {
+          "name": "bridge-sunset",
+          "warmed": 61,
+          "late": 62,
+          "frameTimeMs": {
+            "p50": 16.7,
+            "over33": 0,
+            "over50": 0,
+            "average": 16.67,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 16.8
+          }
+        },
+        {
+          "name": "car-night-rain",
+          "warmed": 61,
+          "late": 67,
+          "frameTimeMs": {
+            "p50": 16.7,
+            "over33": 56,
+            "over50": 1,
+            "average": 20.56,
+            "p95": 33.4,
+            "p99": 33.4,
+            "max": 66.6
+          }
+        },
+        {
+          "name": "hud-driving",
+          "warmed": 61,
+          "late": 71,
+          "frameTimeMs": {
+            "p50": 16.7,
+            "over33": 52,
+            "over50": 1,
+            "average": 20.36,
+            "p95": 33.4,
+            "p99": 33.4,
+            "max": 83.3
+          }
+        }
+      ]
+    },
+    "stress": {
+      "preset": "high",
+      "size": "1920x1080",
+      "jumps": 34,
+      "failed": 23,
+      "over50Ms": 13,
+      "worstMs": 400,
+      "timeouts": 0,
+      "stops": [
+        {
+          "name": "praca",
+          "worstMs": 66.6,
+          "timeToStableMs": 49.99999999403963,
+          "over50Ms": 1,
+          "reveal": "stable"
+        },
+        {
+          "name": "alfama",
+          "worstMs": 100,
+          "timeToStableMs": 50.00000001192075,
+          "over50Ms": 1,
+          "reveal": "stable"
+        },
+        {
+          "name": "baixa",
+          "worstMs": 83.3,
+          "timeToStableMs": 50.00000001192166,
+          "over50Ms": 1,
+          "reveal": "stable"
+        },
+        {
+          "name": "graca",
+          "worstMs": 83.5,
+          "timeToStableMs": 49.999999999998636,
+          "over50Ms": 1,
+          "reveal": "stable"
+        },
+        {
+          "name": "chiado",
+          "worstMs": 83.4,
+          "timeToStableMs": 49.99999999403963,
+          "over50Ms": 1,
+          "reveal": "stable"
+        },
+        {
+          "name": "bairro-alto",
+          "worstMs": 16.8,
+          "timeToStableMs": 50.00000001192075,
+          "over50Ms": 0,
+          "reveal": "stable"
+        },
+        {
+          "name": "cais",
+          "worstMs": 33.3,
+          "timeToStableMs": 116.70000000000164,
+          "over50Ms": 0,
+          "reveal": "stable"
+        },
+        {
+          "name": "belem",
+          "worstMs": 400,
+          "timeToStableMs": 533.4000000178798,
+          "over50Ms": 1,
+          "reveal": "stable"
+        },
+        {
+          "name": "bica",
+          "worstMs": 33.3,
+          "timeToStableMs": 50.000000017879756,
+          "over50Ms": 0,
+          "reveal": "stable"
+        },
+        {
+          "name": "alcantara",
+          "worstMs": 16.8,
+          "timeToStableMs": 50.000000017881575,
+          "over50Ms": 0,
+          "reveal": "stable"
+        },
+        {
+          "name": "estrela",
+          "worstMs": 50.1,
+          "timeToStableMs": 50.00000001787839,
+          "over50Ms": 1,
+          "reveal": "stable"
+        },
+        {
+          "name": "restelo",
+          "worstMs": 33.4,
+          "timeToStableMs": 49.90000001787848,
+          "over50Ms": 0,
+          "reveal": "stable"
+        },
+        {
+          "name": "santos",
+          "worstMs": 33.3,
+          "timeToStableMs": 49.99999999404554,
+          "over50Ms": 0,
+          "reveal": "stable"
+        },
+        {
+          "name": "monsanto",
+          "worstMs": 16.8,
+          "timeToStableMs": 50.00000000596356,
+          "over50Ms": 0,
+          "reveal": "stable"
+        },
+        {
+          "name": "praca-drive",
+          "worstMs": 33.4,
+          "timeToStableMs": 50.00000000596356,
+          "over50Ms": 0,
+          "reveal": "stable"
+        },
+        {
+          "name": "alfama-drive",
+          "worstMs": 83.3,
+          "timeToStableMs": 49.99999999403963,
+          "over50Ms": 1,
+          "reveal": "stable"
+        },
+        {
+          "name": "belem-drive",
+          "worstMs": 16.8,
+          "timeToStableMs": 49.90000001192675,
+          "over50Ms": 0,
+          "reveal": "stable"
+        },
+        {
+          "name": "praca",
+          "worstMs": 16.8,
+          "timeToStableMs": 50.00000001192083,
+          "over50Ms": 0,
+          "reveal": "stable"
+        },
+        {
+          "name": "alfama",
+          "worstMs": 133.3,
+          "timeToStableMs": 50.000000017881575,
+          "over50Ms": 1,
+          "reveal": "stable"
+        },
+        {
+          "name": "baixa",
+          "worstMs": 100,
+          "timeToStableMs": 49.899999999999636,
+          "over50Ms": 1,
+          "reveal": "stable"
+        },
+        {
+          "name": "graca",
+          "worstMs": 83.3,
+          "timeToStableMs": 50.00000000000068,
+          "over50Ms": 1,
+          "reveal": "stable"
+        },
+        {
+          "name": "chiado",
+          "worstMs": 116.7,
+          "timeToStableMs": 50.10000000595892,
+          "over50Ms": 1,
+          "reveal": "stable"
+        },
+        {
+          "name": "bairro-alto",
+          "worstMs": 16.8,
+          "timeToStableMs": 49.99999999404099,
+          "over50Ms": 0,
+          "reveal": "stable"
+        },
+        {
+          "name": "cais",
+          "worstMs": 33.4,
+          "timeToStableMs": 100.00000001788135,
+          "over50Ms": 0,
+          "reveal": "stable"
+        },
+        {
+          "name": "belem",
+          "worstMs": 16.8,
+          "timeToStableMs": 50.00000001192029,
+          "over50Ms": 0,
+          "reveal": "stable"
+        },
+        {
+          "name": "bica",
+          "worstMs": 50,
+          "timeToStableMs": 49.99999999404099,
+          "over50Ms": 0,
+          "reveal": "stable"
+        },
+        {
+          "name": "alcantara",
+          "worstMs": 16.8,
+          "timeToStableMs": 49.999999994042355,
+          "over50Ms": 0,
+          "reveal": "stable"
+        },
+        {
+          "name": "estrela",
+          "worstMs": 50,
+          "timeToStableMs": 50.1000000059621,
+          "over50Ms": 0,
+          "reveal": "stable"
+        },
+        {
+          "name": "restelo",
+          "worstMs": 33.3,
+          "timeToStableMs": 50.00000001787839,
+          "over50Ms": 0,
+          "reveal": "stable"
+        },
+        {
+          "name": "santos",
+          "worstMs": 33.3,
+          "timeToStableMs": 49.99999999403667,
+          "over50Ms": 0,
+          "reveal": "stable"
+        },
+        {
+          "name": "monsanto",
+          "worstMs": 16.8,
+          "timeToStableMs": 49.99999999403963,
+          "over50Ms": 0,
+          "reveal": "stable"
+        },
+        {
+          "name": "praca-drive",
+          "worstMs": 16.8,
+          "timeToStableMs": 50.000000017884304,
+          "over50Ms": 0,
+          "reveal": "stable"
+        },
+        {
+          "name": "alfama-drive",
+          "worstMs": 116.6,
+          "timeToStableMs": 50.00000001192393,
+          "over50Ms": 1,
+          "reveal": "stable"
+        },
+        {
+          "name": "belem-drive",
+          "worstMs": 16.8,
+          "timeToStableMs": 49.90000001787553,
+          "over50Ms": 0,
+          "reveal": "stable"
+        }
+      ]
+    }
+  },
+  {
+    "commit": "d258a1d",
+    "browser": "159.0.8154.6",
+    "profile": {
+      "size": {
+        "width": 2560,
+        "height": 1440
+      },
+      "preset": "ultra",
+      "views": [
+        {
+          "name": "praca-overview",
+          "warmed": 69,
+          "late": 28,
+          "frameTimeMs": {
+            "p50": 16.7,
+            "over33": 13,
+            "over50": 1,
+            "average": 17.6,
+            "p95": 16.8,
+            "p99": 33.4,
+            "max": 83.3
+          }
+        },
+        {
+          "name": "rua-augusta-day",
+          "warmed": 69,
+          "late": 30,
+          "frameTimeMs": {
+            "p50": 16.7,
+            "over33": 53,
+            "over50": 0,
+            "average": 20.21,
+            "p95": 33.4,
+            "p99": 33.4,
+            "max": 33.4
+          }
+        },
+        {
+          "name": "calcada-close",
+          "warmed": 69,
+          "late": 30,
+          "frameTimeMs": {
+            "p50": 16.7,
+            "over33": 70,
+            "over50": 1,
+            "average": 21.82,
+            "p95": 33.4,
+            "p99": 33.4,
+            "max": 66.7
+          }
+        },
+        {
+          "name": "graca-skyline",
+          "warmed": 69,
+          "late": 35,
+          "frameTimeMs": {
+            "p50": 16.7,
+            "over33": 20,
+            "over50": 0,
+            "average": 17.83,
+            "p95": 33.3,
+            "p99": 33.4,
+            "max": 33.4
+          }
+        },
+        {
+          "name": "hero-car-three-quarter",
+          "warmed": 69,
+          "late": 37,
+          "frameTimeMs": {
+            "p50": 16.7,
+            "over33": 43,
+            "over50": 0,
+            "average": 19.41,
+            "p95": 33.4,
+            "p99": 33.4,
+            "max": 33.4
+          }
+        },
+        {
+          "name": "bridge-sunset",
+          "warmed": 69,
+          "late": 28,
+          "frameTimeMs": {
+            "p50": 16.7,
+            "over33": 0,
+            "over50": 0,
+            "average": 16.67,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 16.8
+          }
+        },
+        {
+          "name": "car-night-rain",
+          "warmed": 69,
+          "late": 31,
+          "frameTimeMs": {
+            "p50": 16.7,
+            "over33": 63,
+            "over50": 1,
+            "average": 21.14,
+            "p95": 33.4,
+            "p99": 33.4,
+            "max": 83.3
+          }
+        },
+        {
+          "name": "hud-driving",
+          "warmed": 69,
+          "late": 35,
+          "frameTimeMs": {
+            "p50": 16.7,
+            "over33": 46,
+            "over50": 0,
+            "average": 19.64,
+            "p95": 33.4,
+            "p99": 33.4,
+            "max": 33.4
+          }
+        }
+      ]
+    },
+    "stress": {
+      "preset": "high",
+      "size": "1920x1080",
+      "jumps": 34,
+      "failed": 26,
+      "over50Ms": 13,
+      "worstMs": 266.6,
+      "timeouts": 0,
+      "stops": [
+        {
+          "name": "praca",
+          "worstMs": 16.8,
+          "timeToStableMs": 50,
+          "over50Ms": 0,
+          "reveal": "stable"
+        },
+        {
+          "name": "alfama",
+          "worstMs": 83.4,
+          "timeToStableMs": 150,
+          "over50Ms": 1,
+          "reveal": "stable"
+        },
+        {
+          "name": "baixa",
+          "worstMs": 83.3,
+          "timeToStableMs": 49.9,
+          "over50Ms": 1,
+          "reveal": "stable"
+        },
+        {
+          "name": "graca",
+          "worstMs": 100,
+          "timeToStableMs": 49.9,
+          "over50Ms": 1,
+          "reveal": "stable"
+        },
+        {
+          "name": "chiado",
+          "worstMs": 66.7,
+          "timeToStableMs": 50,
+          "over50Ms": 1,
+          "reveal": "stable"
+        },
+        {
+          "name": "bairro-alto",
+          "worstMs": 33.4,
+          "timeToStableMs": 50,
+          "over50Ms": 0,
+          "reveal": "stable"
+        },
+        {
+          "name": "cais",
+          "worstMs": 33.4,
+          "timeToStableMs": 150,
+          "over50Ms": 0,
+          "reveal": "stable"
+        },
+        {
+          "name": "belem",
+          "worstMs": 266.6,
+          "timeToStableMs": 350,
+          "over50Ms": 1,
+          "reveal": "stable"
+        },
+        {
+          "name": "bica",
+          "worstMs": 16.8,
+          "timeToStableMs": 50,
+          "over50Ms": 0,
+          "reveal": "stable"
+        },
+        {
+          "name": "alcantara",
+          "worstMs": 33.4,
+          "timeToStableMs": 50,
+          "over50Ms": 0,
+          "reveal": "stable"
+        },
+        {
+          "name": "estrela",
+          "worstMs": 83.4,
+          "timeToStableMs": 150,
+          "over50Ms": 1,
+          "reveal": "stable"
+        },
+        {
+          "name": "restelo",
+          "worstMs": 33.4,
+          "timeToStableMs": 49.9,
+          "over50Ms": 0,
+          "reveal": "stable"
+        },
+        {
+          "name": "santos",
+          "worstMs": 83.2,
+          "timeToStableMs": 50.1,
+          "over50Ms": 1,
+          "reveal": "stable"
+        },
+        {
+          "name": "monsanto",
+          "worstMs": 33.4,
+          "timeToStableMs": 50.1,
+          "over50Ms": 0,
+          "reveal": "stable"
+        },
+        {
+          "name": "praca-drive",
+          "worstMs": 33.3,
+          "timeToStableMs": 50,
+          "over50Ms": 0,
+          "reveal": "stable"
+        },
+        {
+          "name": "alfama-drive",
+          "worstMs": 83.3,
+          "timeToStableMs": 166.7,
+          "over50Ms": 1,
+          "reveal": "stable"
+        },
+        {
+          "name": "belem-drive",
+          "worstMs": 16.8,
+          "timeToStableMs": 49.9,
+          "over50Ms": 0,
+          "reveal": "stable"
+        },
+        {
+          "name": "praca",
+          "worstMs": 16.8,
+          "timeToStableMs": 49.9,
+          "over50Ms": 0,
+          "reveal": "stable"
+        },
+        {
+          "name": "alfama",
+          "worstMs": 100,
+          "timeToStableMs": 50,
+          "over50Ms": 1,
+          "reveal": "stable"
+        },
+        {
+          "name": "baixa",
+          "worstMs": 16.8,
+          "timeToStableMs": 50,
+          "over50Ms": 0,
+          "reveal": "stable"
+        },
+        {
+          "name": "graca",
+          "worstMs": 16.8,
+          "timeToStableMs": 50,
+          "over50Ms": 0,
+          "reveal": "stable"
+        },
+        {
+          "name": "chiado",
+          "worstMs": 83.3,
+          "timeToStableMs": 50,
+          "over50Ms": 1,
+          "reveal": "stable"
+        },
+        {
+          "name": "bairro-alto",
+          "worstMs": 33.3,
+          "timeToStableMs": 50.1,
+          "over50Ms": 0,
+          "reveal": "stable"
+        },
+        {
+          "name": "cais",
+          "worstMs": 50,
+          "timeToStableMs": 50.1,
+          "over50Ms": 0,
+          "reveal": "stable"
+        },
+        {
+          "name": "belem",
+          "worstMs": 16.8,
+          "timeToStableMs": 50,
+          "over50Ms": 0,
+          "reveal": "stable"
+        },
+        {
+          "name": "bica",
+          "worstMs": 49.9,
+          "timeToStableMs": 49.9,
+          "over50Ms": 0,
+          "reveal": "stable"
+        },
+        {
+          "name": "alcantara",
+          "worstMs": 33.3,
+          "timeToStableMs": 100,
+          "over50Ms": 0,
+          "reveal": "stable"
+        },
+        {
+          "name": "estrela",
+          "worstMs": 83.3,
+          "timeToStableMs": 50.1,
+          "over50Ms": 1,
+          "reveal": "stable"
+        },
+        {
+          "name": "restelo",
+          "worstMs": 16.8,
+          "timeToStableMs": 50,
+          "over50Ms": 0,
+          "reveal": "stable"
+        },
+        {
+          "name": "santos",
+          "worstMs": 50,
+          "timeToStableMs": 50,
+          "over50Ms": 0,
+          "reveal": "stable"
+        },
+        {
+          "name": "monsanto",
+          "worstMs": 33.4,
+          "timeToStableMs": 50,
+          "over50Ms": 0,
+          "reveal": "stable"
+        },
+        {
+          "name": "praca-drive",
+          "worstMs": 50.1,
+          "timeToStableMs": 49.9,
+          "over50Ms": 1,
+          "reveal": "stable"
+        },
+        {
+          "name": "alfama-drive",
+          "worstMs": 99.9,
+          "timeToStableMs": 50,
+          "over50Ms": 1,
+          "reveal": "stable"
+        },
+        {
+          "name": "belem-drive",
+          "worstMs": 33.3,
+          "timeToStableMs": 83.3,
+          "over50Ms": 0,
+          "reveal": "stable"
+        }
+      ]
+    }
+  }
+]

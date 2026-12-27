@@ -1,6 +1,15 @@
 import {
-  CONTRACT_VERSION,
-  type BoundsXZ,
+  createMapScale,
+  fitScale,
+  clampCenter,
+  niceScaleDistance,
+  worldPoint,
+} from "./map/viewport";
+import { mapGestures } from "./map/interaction";
+import { navigationRadius } from "./minimap/navigation";
+import { gameplayCode, controlHints, keyName } from "../player/controls";
+import { themeForVision } from "./colour-vision";
+import {
   type GeoPoint,
   type GeoSource,
   type LocalizedText,
@@ -9,15 +18,23 @@ import {
   type Vec2,
   type Vec3,
 } from "../contracts";
-import { CREDIT_ENTRIES, uncreditedSources } from "./credits";
 import { createDiagnosticsPublisher } from "./diagnostics";
-import { MAP_THEMES, MapPainter, type MapTheme } from "./map-painter";
+import { asBounds, clamp, el, setText } from "./dom";
 import {
-  getPreferences,
-  setPreferences,
-  storedPreferences,
-  subscribePreferences,
-} from "./preferences";
+  isPhoneTab,
+  renderPhone as renderPhoneView,
+  type PhoneAction,
+  type PhoneTab,
+} from "./phone/phone";
+import { renderCredits, renderMapSettings } from "./settings/map-sheet";
+import { buildHud } from "./hud/overlay-dom";
+import { gpsCardText } from "./hud/gps-card";
+import { buildMapPanel } from "./map/panel-dom";
+import { buildPhoneShell } from "./phone/shell";
+import { buildPauseDialog } from "./pause/dialog";
+import { cycleFocus, keyboardFocus } from "./dialog-focus";
+import { buildSheet } from "./settings/sheet-dom";
+import { MAP_THEMES, MapPainter, type MapTheme } from "./map-painter";
 import {
   emptyRoutePlan,
   planRoute,
@@ -25,12 +42,10 @@ import {
   routeDiagnostics,
   type RouteOptions,
   type RoutePlan,
-  type RouteStatus,
 } from "./route";
 import {
   formatClock,
   formatDistance,
-  formatDuration,
   formatMoney,
   formatSpeed,
   roadLabel,
@@ -48,7 +63,6 @@ import type {
   MapLabel,
   MapSettings,
   MapThemeName,
-  MapWater,
   MinimapOrientation,
   PhoneMessage,
   PlayerPose,
@@ -64,7 +78,10 @@ import type {
  * a small imperative handle with `dispose()`.
  */
 
+export type { PhoneAction } from "./phone/phone";
+
 export interface MapUiOptions {
+  readonly phoneActions?: () => readonly PhoneAction[];
   readonly roadGraph: RoadGraph;
   readonly turnPolicy?: RouteOptions["turnPolicy"];
   /** `ChunkManifest.sources`; rendered verbatim in the credits panel. */
@@ -80,9 +97,9 @@ export interface MapUiOptions {
   readonly fixture?: boolean;
   readonly theme?: MapThemeName;
   readonly labels?: readonly MapLabel[];
-  readonly water?: readonly MapWater[];
   readonly pois?: readonly GeoPoint[];
   readonly destinations?: readonly MapDestination[];
+  readonly missionDestination?: () => MapDestination | undefined;
   readonly messages?: readonly PhoneMessage[];
   readonly player?: { readonly position: Vec2; readonly heading?: number };
   readonly clockHours?: number;
@@ -101,10 +118,10 @@ export interface MapUiOptions {
   readonly maxSnapDistanceM?: number;
   readonly onPauseChange?: (paused: boolean) => void;
   readonly onRouteChange?: (plan: RoutePlan | null) => void;
+  readonly onTravel?: () => void;
   readonly captureSize?: number;
   readonly publishDiagnostics?: boolean;
   readonly minimapId?: string;
-  readonly externalMinimap?: boolean;
   readonly className?: string;
 }
 
@@ -136,7 +153,6 @@ export interface MapUiHandle {
   dispose(): void;
 }
 
-type PhoneTab = "gps" | "messages" | "about";
 type SheetKind = "settings" | "credits";
 
 const LEGEND_CLASSES: readonly RoadClass[] = [
@@ -148,67 +164,6 @@ const LEGEND_CLASSES: readonly RoadClass[] = [
   "path",
 ];
 
-const FAILURE_KEYS: Readonly<Record<Exclude<RouteStatus, "ok">, UiStringKey>> = {
-  "no-start-position": "gpsNoPosition",
-  "start-off-network": "gpsFailedStart",
-  "goal-off-network": "gpsFailedGoal",
-  unreachable: "gpsFailedUnreachable",
-};
-
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className?: string,
-  text?: string,
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
-function uiButton(text: string, action: string, className = "lisboa-btn"): HTMLButtonElement {
-  const node = el("button", className, text);
-  node.type = "button";
-  node.dataset.action = action;
-  return node;
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value));
-}
-
-/** Avoid redundant DOM writes when the host updates the pose every frame. */
-function setText(node: HTMLElement, value: string): void {
-  if (node.textContent !== value) node.textContent = value;
-}
-
-function asBounds(value: unknown): BoundsXZ | null {
-  if (!value || typeof value !== "object") return null;
-  const record = value as Record<string, unknown>;
-  const minX = record.minX;
-  const minZ = record.minZ;
-  const maxX = record.maxX;
-  const maxZ = record.maxZ;
-  if (
-    typeof minX !== "number" ||
-    typeof minZ !== "number" ||
-    typeof maxX !== "number" ||
-    typeof maxZ !== "number" ||
-    ![minX, minZ, maxX, maxZ].every((entry) => Number.isFinite(entry))
-  ) {
-    return null;
-  }
-  return { minX, minZ, maxX, maxZ };
-}
-
-interface DragState {
-  readonly pointerId: number;
-  readonly startX: number;
-  readonly startY: number;
-  readonly center: Vec2;
-  moved: boolean;
-}
-
 export function mountMapUi(options: MapUiOptions): MapUiHandle {
   const graph = options.roadGraph;
   const routeOptions: RouteOptions = {
@@ -217,20 +172,17 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
   };
   const painter = new MapPainter(graph, {
     labels: options.labels,
-    water: options.water,
     pois: options.pois,
   });
 
-  const stored = storedPreferences();
-  const defaults = getPreferences();
-  let locale: Locale = stored.locale ?? options.locale ?? "pt-PT";
+  let locale: Locale = options.locale ?? "pt-PT";
   let settings: MapSettings = {
     locale,
-    minimap: stored.minimap ?? options.minimapOrientation ?? defaults.minimap,
-    oneWayArrows: stored.oneWayArrows ?? options.oneWayArrows ?? defaults.oneWayArrows,
-    labels: stored.showLabels ?? options.showLabels ?? defaults.showLabels,
-    units: stored.units ?? options.units ?? defaults.units,
-    theme: stored.mapTheme ?? options.theme ?? defaults.mapTheme,
+    minimap: options.minimapOrientation ?? "heading",
+    oneWayArrows: options.oneWayArrows ?? true,
+    labels: options.showLabels ?? true,
+    units: options.units ?? "metric",
+    theme: options.theme ?? "light",
   };
   let player: PlayerPose | null = options.player
     ? {
@@ -254,34 +206,8 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
   let destroyed = false;
   let frameHandle = 0;
   let viewCenter: Vec2 = { x: 0, z: 0 };
-  let viewScale = 1;
-  let viewInitialized = false;
-  let drag: DragState | null = null;
+  const zoom = createMapScale(painter.bounds);
   let disconnectResize: (() => void) | null = null;
-  let returnFocus: HTMLElement | null = null;
-  let returnFocusKeyboard = false;
-
-  function panelOpen(): boolean {
-    return mapOpen || phoneOpen || sheet !== null;
-  }
-
-  function rememberFocus(): void {
-    if (panelOpen()) return;
-    const active = document.activeElement;
-    returnFocus = active instanceof HTMLElement && active !== document.body ? active : null;
-    returnFocusKeyboard = returnFocus?.matches(":focus-visible") ?? false;
-  }
-
-  function restoreFocus(): void {
-    if (panelOpen()) return;
-    const target = returnFocus;
-    const keyboard = returnFocusKeyboard;
-    returnFocus = null;
-    returnFocusKeyboard = false;
-    // A mouse or touch player's next Tab belongs to the game (the character
-    // wheel), not to the HUD ring the restored focus would look keyboard-made.
-    if (keyboard && target?.isConnected) target.focus({ preventScroll: true });
-  }
 
   const diagnosticsElement =
     options.diagnosticsElement !== undefined
@@ -325,196 +251,46 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
   style.textContent = UI_STYLES;
   root.append(style);
 
-  const minimapFrame = el("div", "lisboa-minimap-frame");
-  const minimapCanvas = el("canvas", "lisboa-minimap");
-  minimapCanvas.id = options.minimapId ?? "minimap";
-  minimapCanvas.dataset.role = "minimap";
-  minimapCanvas.dataset.i18nAria = "minimap";
-  const minimapMeta = el("div", "lisboa-minimap-meta");
-  const minimapRouteText = el("span", undefined, "");
-  const minimapClockText = el("span", undefined, "");
-  minimapMeta.append(minimapRouteText, minimapClockText);
-  minimapFrame.append(minimapCanvas, minimapMeta);
+  const {
+    minimapFrame,
+    minimapCanvas,
+    minimapRouteText,
+    minimapClockText,
+    gpsCard,
+    gpsTitle,
+    gpsDetail,
+    bottomLeft,
+    speedValue,
+    speedUnit,
+    clockPill,
+    moneyPill,
+    healthWrap,
+    healthBar,
+    missionCard,
+    missionText,
+    hint,
+    fixtureBadge,
+  } = buildHud(options);
+  root.append(minimapFrame, gpsCard, bottomLeft, missionCard, hint, fixtureBadge);
 
-  const gpsCard = el("section", "lisboa-gps");
-  const gpsMark = el("span", "lisboa-gps-mark");
-  gpsMark.setAttribute("aria-hidden", "true");
-  const gpsCopy = el("div", "lisboa-gps-copy");
-  const gpsKicker = el("p", "lisboa-kicker", "GPS");
-  const gpsTitle = el("p", "lisboa-gps-title", "");
-  const gpsDetail = el("p", "lisboa-gps-detail", "");
-  gpsCopy.append(gpsKicker, gpsTitle, gpsDetail);
-  gpsCard.append(gpsMark, gpsCopy);
+  const {
+    mapOverlay,
+    travel,
+    mapPanel,
+    mapStage,
+    mapCanvas,
+    scaleLine,
+    scaleText,
+    mapPlace,
+    missionPin,
+    legend,
+  } = buildMapPanel();
 
-  const bottomLeft = el("div", "lisboa-bottom-left");
-  const speedCard = el("div", "lisboa-speed-card");
-  const speedValue = el("span", "lisboa-speed-value", "0");
-  const speedUnit = el("span", "lisboa-speed-unit", "");
-  speedCard.append(speedValue, speedUnit);
-  const statusRow = el("div", "lisboa-status-row");
-  const clockPill = el("span", "lisboa-pill", "");
-  const moneyPill = el("span", "lisboa-pill", "");
-  const healthWrap = el("span", "lisboa-health");
-  healthWrap.setAttribute("role", "progressbar");
-  healthWrap.setAttribute("aria-valuemin", "0");
-  healthWrap.setAttribute("aria-valuemax", "100");
-  healthWrap.dataset.i18nAria = "health";
-  const healthBar = el("span");
-  healthWrap.append(healthBar);
-  statusRow.append(clockPill, moneyPill, healthWrap);
-  bottomLeft.append(speedCard, statusRow);
+  const { phoneOverlay, phone, phoneClock, phoneTabs, phoneBody } = buildPhoneShell();
 
-  const missionCard = el("section", "lisboa-mission-card");
-  const missionKicker = el("p", "lisboa-kicker");
-  missionKicker.dataset.i18n = "mission";
-  const missionText = el("p", "lisboa-mission-text", "");
-  missionCard.append(missionKicker, missionText);
+  const { pauseOverlay, pauseHint, pauseDialog } = buildPauseDialog();
 
-  const hint = el("p", "lisboa-hint");
-  hint.dataset.i18n = "hint";
-
-  const fixtureBadge = el("div", "lisboa-fixture-badge");
-  const fixtureLabel = el("span");
-  fixtureLabel.dataset.i18n = "fixtureBadge";
-  const fixtureDot = el("span", "lisboa-fixture-dot");
-  fixtureBadge.append(fixtureDot, fixtureLabel);
-  fixtureBadge.hidden = !options.fixture;
-
-  if (!options.externalMinimap) root.append(minimapFrame);
-  root.append(gpsCard, bottomLeft, missionCard, hint, fixtureBadge);
-
-  // Full map.
-  const mapOverlay = el("div", "lisboa-map-overlay");
-  mapOverlay.hidden = true;
-  const mapPanel = el("section", "lisboa-map-panel");
-  mapPanel.tabIndex = -1;
-  mapPanel.setAttribute("role", "dialog");
-  mapPanel.setAttribute("aria-modal", "true");
-  mapPanel.setAttribute("aria-labelledby", "lisboa-map-title");
-  const mapHeader = el("header", "lisboa-map-head");
-  const mapHeading = el("div");
-  const mapKicker = el("p", "lisboa-kicker", "GPS");
-  const mapTitle = el("h2", undefined, "");
-  mapTitle.id = "lisboa-map-title";
-  mapTitle.dataset.i18n = "mapTitle";
-  mapHeading.append(mapKicker, mapTitle);
-  const mapActions = el("div", "lisboa-map-actions");
-  const zoomOut = uiButton("−", "zoom-out", "lisboa-icon-btn");
-  zoomOut.dataset.i18nAria = "zoomOut";
-  const zoomIn = uiButton("+", "zoom-in", "lisboa-icon-btn");
-  zoomIn.dataset.i18nAria = "zoomIn";
-  const resetViewButton = uiButton("", "reset-view", "lisboa-btn lisboa-btn-ghost");
-  resetViewButton.dataset.i18n = "resetView";
-  const closeMapButton = uiButton("", "close-map", "lisboa-btn lisboa-btn-primary");
-  closeMapButton.dataset.i18n = "close";
-  const clearRoute = uiButton("", "clear-route", "lisboa-btn lisboa-btn-ghost");
-  clearRoute.dataset.i18n = "clearRoute";
-  mapActions.append(zoomOut, zoomIn, resetViewButton, clearRoute, closeMapButton);
-  mapHeader.append(mapHeading, mapActions);
-  const mapStage = el("div", "lisboa-map-stage");
-  const mapCanvas = el("canvas", "lisboa-map-canvas");
-  mapCanvas.dataset.i18nAria = "mapCanvasLabel";
-  const scaleBar = el("div", "lisboa-scale-bar");
-  const scaleLine = el("span", "lisboa-scale-line");
-  const scaleText = el("span", undefined, "");
-  scaleBar.append(scaleText, scaleLine);
-  const mapPlace = el("div", "lisboa-map-place");
-  mapPlace.hidden = true;
-  mapStage.append(mapCanvas, scaleBar, mapPlace);
-  const mapFoot = el("footer", "lisboa-map-foot");
-  const legend = el("div", "lisboa-legend");
-  const mapHint = el("p", "lisboa-map-hint");
-  mapHint.dataset.i18n = "mapHint";
-  mapFoot.append(legend, mapHint);
-  const places = el("nav", "lisboa-places");
-  places.dataset.i18nAria = "mapDestinations";
-  for (const destination of destinations) {
-    const button = uiButton(destination.label[locale], "plan-destination", "lisboa-btn");
-    button.dataset.id = destination.id;
-    places.append(button);
-  }
-  mapPanel.append(mapHeader);
-  if (destinations.length) mapPanel.append(places);
-  mapPanel.append(mapStage, mapFoot);
-  mapOverlay.append(mapPanel);
-
-  // Phone.
-  const phoneOverlay = el("div", "lisboa-modal");
-  phoneOverlay.hidden = true;
-  const phone = el("section", "lisboa-phone");
-  phone.tabIndex = -1;
-  phone.setAttribute("role", "dialog");
-  phone.setAttribute("aria-modal", "true");
-  phone.setAttribute("aria-labelledby", "lisboa-phone-title");
-  const phoneTop = el("div", "lisboa-phone-top");
-  const phoneClock = el("span", "lisboa-phone-time", "");
-  const notch = el("span", "lisboa-phone-notch");
-  const battery = el("span", "lisboa-phone-battery", "100%");
-  phoneTop.append(phoneClock, notch, battery);
-  const phoneHeader = el("header", "lisboa-phone-head");
-  const phoneTitle = el("h2", undefined, "");
-  phoneTitle.id = "lisboa-phone-title";
-  phoneTitle.dataset.i18n = "phoneTitle";
-  const closePhoneButton = uiButton("×", "close-phone", "lisboa-phone-close");
-  closePhoneButton.dataset.i18nAria = "close";
-  phoneHeader.append(phoneTitle, closePhoneButton);
-  const phoneTabs = el("nav", "lisboa-phone-tabs");
-  phoneTabs.dataset.i18nAria = "phoneTitle";
-  phoneTabs.setAttribute("aria-label", t("phoneTitle"));
-  const phoneBody = el("div", "lisboa-phone-body");
-  phoneBody.id = "lisboa-phone-panel";
-  phoneBody.setAttribute("role", "tabpanel");
-  const phoneHome = uiButton("", "close-phone", "lisboa-phone-home");
-  phoneHome.dataset.i18nAria = "closePanel";
-  phone.append(phoneTop, phoneHeader, phoneTabs, phoneBody, phoneHome);
-  phoneOverlay.append(phone);
-
-  // Pause.
-  const pauseOverlay = el("div", "lisboa-modal");
-  pauseOverlay.hidden = true;
-  const pauseDialog = el("section", "lisboa-dialog lisboa-pause");
-  pauseDialog.tabIndex = -1;
-  pauseDialog.setAttribute("role", "dialog");
-  pauseDialog.setAttribute("aria-modal", "true");
-  pauseDialog.setAttribute("aria-labelledby", "lisboa-pause-title");
-  const pauseKicker = el("p", "lisboa-kicker", "LISBOA");
-  const pauseTitle = el("h2");
-  pauseTitle.id = "lisboa-pause-title";
-  pauseTitle.dataset.i18n = "pause";
-  const pauseSubtitle = el("p", "lisboa-muted");
-  pauseSubtitle.dataset.i18n = "pauseSubtitle";
-  const pauseMenu = el("div", "lisboa-menu");
-  const resumeButton = uiButton("", "resume", "lisboa-btn lisboa-btn-primary");
-  resumeButton.dataset.i18n = "resume";
-  const pauseMapButton = uiButton("", "open-map");
-  pauseMapButton.dataset.i18n = "map";
-  const pauseSettingsButton = uiButton("", "open-settings");
-  pauseSettingsButton.dataset.i18n = "settings";
-  const pauseCreditsButton = uiButton("", "open-credits");
-  pauseCreditsButton.dataset.i18n = "credits";
-  pauseMenu.append(resumeButton, pauseMapButton, pauseSettingsButton, pauseCreditsButton);
-  const pauseHint = el("p", "lisboa-small");
-  pauseHint.dataset.i18n = "hint";
-  pauseDialog.append(pauseKicker, pauseTitle, pauseSubtitle, pauseMenu, pauseHint);
-  pauseOverlay.append(pauseDialog);
-
-  // Settings and credits sheet.
-  const sheetOverlay = el("div", "lisboa-modal lisboa-modal-top");
-  sheetOverlay.hidden = true;
-  const sheetDialog = el("section", "lisboa-dialog lisboa-sheet");
-  sheetDialog.tabIndex = -1;
-  sheetDialog.setAttribute("role", "dialog");
-  sheetDialog.setAttribute("aria-modal", "true");
-  sheetDialog.setAttribute("aria-labelledby", "lisboa-sheet-title");
-  const sheetHeader = el("header", "lisboa-sheet-head");
-  const sheetTitle = el("h2", undefined, "");
-  sheetTitle.id = "lisboa-sheet-title";
-  const closeSheetButton = uiButton("×", "close-sheet", "lisboa-phone-close");
-  closeSheetButton.dataset.i18nAria = "close";
-  sheetHeader.append(sheetTitle, closeSheetButton);
-  const sheetBody = el("div", "lisboa-sheet-body");
-  sheetDialog.append(sheetHeader, sheetBody);
-  sheetOverlay.append(sheetDialog);
+  const { sheetOverlay, sheetDialog, sheetTitle, sheetBody } = buildSheet();
 
   root.append(mapOverlay, phoneOverlay, pauseOverlay, sheetOverlay);
 
@@ -529,7 +305,9 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
     const table: UiStrings = STRINGS[locale];
     for (const node of root.querySelectorAll<HTMLElement>("[data-i18n]")) {
       const key = node.dataset.i18n as UiStringKey | undefined;
-      if (key && key in table) node.textContent = table[key];
+      if (key && key in table)
+        node.textContent =
+          key === "hint" ? controlHints(table[key], locale === "pt-PT") : table[key];
     }
     for (const node of root.querySelectorAll<HTMLElement>("[data-i18n-aria]")) {
       const key = node.dataset.i18nAria as UiStringKey | undefined;
@@ -540,7 +318,7 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
 
   function renderLegend(): void {
     legend.replaceChildren();
-    const theme: MapTheme = MAP_THEMES[settings.theme];
+    const theme: MapTheme = themeForVision(MAP_THEMES[settings.theme]);
     for (const roadClass of LEGEND_CLASSES) {
       const item = el("span", "lisboa-legend-item");
       const swatch = el("span", "lisboa-legend-swatch");
@@ -558,279 +336,31 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
     }
   }
 
-  function renderPhoneTabs(): void {
-    phoneTabs.replaceChildren();
-    const tabs: readonly { readonly id: PhoneTab; readonly key: UiStringKey }[] = [
-      { id: "gps", key: "phoneGps" },
-      { id: "messages", key: "phoneMessages" },
-      { id: "about", key: "phoneAbout" },
-    ];
-    for (const tab of tabs) {
-      const button = el("button", "lisboa-phone-tab", t(tab.key));
-      button.type = "button";
-      button.dataset.action = "phone-tab";
-      button.dataset.tab = tab.id;
-      button.setAttribute("role", "tab");
-      button.id = `lisboa-phone-tab-${tab.id}`;
-      button.setAttribute("aria-controls", "lisboa-phone-panel");
-      button.setAttribute("aria-selected", String(phoneTab === tab.id));
-      button.tabIndex = phoneTab === tab.id ? 0 : -1;
-      phoneTabs.append(button);
-    }
-  }
-
   function renderPhone(): void {
-    phoneClock.textContent = formatClock(clockHours);
-    renderPhoneTabs();
-    phoneBody.replaceChildren();
-
-    if (phoneTab === "gps") {
-      const section = el("section", "lisboa-phone-sec");
-      section.append(el("h3", undefined, t("phoneGps")));
-      if (destinations.length === 0) {
-        section.append(el("p", "lisboa-small", t("gpsIdle")));
-      }
-      for (const destination of destinations) {
-        const button = el("button", "lisboa-dest");
-        button.type = "button";
-        button.dataset.action = "plan-destination";
-        button.dataset.id = destination.id;
-        const copy = el("div");
-        copy.append(
-          el("strong", undefined, destination.label[locale]),
-          el(
-            "span",
-            undefined,
-            destination.kind === "mission"
-              ? t("mission")
-              : destination.kind === "service"
-                ? t("roadService")
-                : "GPS",
-          ),
-        );
-        const distance =
-          player !== null
-            ? formatDistance(planarDistance(player.position, destination.position), locale)
-            : "";
-        button.append(copy, el("span", "lisboa-dest-distance", distance));
-        section.append(button);
-      }
-      phoneBody.append(section);
-    } else if (phoneTab === "messages") {
-      const section = el("section", "lisboa-phone-sec");
-      section.append(el("h3", undefined, t("phoneMessages")));
-      if (messages.length === 0) section.append(el("p", "lisboa-small", t("messagesEmpty")));
-      for (const message of messages) {
-        const card = el("article", "lisboa-message");
-        const header = el("header");
-        const from = el("strong", undefined, message.from[locale]);
-        const time = el("time", undefined, message.time);
-        header.append(from, time);
-        card.append(header, el("p", undefined, message.body[locale]));
-        section.append(card);
-      }
-      phoneBody.append(section);
-    } else {
-      const section = el("section", "lisboa-phone-sec");
-      section.append(el("h3", undefined, t("phoneAbout")));
-      if (options.fixture) {
-        section.append(el("p", "lisboa-small", t("fixtureNotice")));
-      }
-      section.append(el("p", "lisboa-small", `LISBOA · ${t("contract")} ${CONTRACT_VERSION}`));
-      const creditsButton = uiButton(t("credits"), "phone-credits");
-      creditsButton.style.marginTop = "10px";
-      section.append(creditsButton);
-      phoneBody.append(section);
-    }
+    renderPhoneView(
+      { clock: phoneClock, tabs: phoneTabs, body: phoneBody },
+      {
+        tab: phoneTab,
+        locale,
+        clockHours,
+        player: player?.position ?? null,
+        destinations,
+        messages,
+        actions: options.phoneActions?.() ?? [],
+        fixture: Boolean(options.fixture),
+        t,
+        close: () => setPhoneOpen(false),
+      },
+    );
   }
 
   function renderSheet(): void {
     sheetOverlay.hidden = sheet === null;
     if (!sheet) return;
-    const before = document.activeElement;
-    const action =
-      before instanceof HTMLElement && sheetBody.contains(before)
-        ? before.dataset.action
-        : undefined;
-    const value =
-      before instanceof HTMLElement && sheetBody.contains(before)
-        ? before.dataset.value
-        : undefined;
     sheetTitle.textContent = sheet === "settings" ? t("settings") : t("credits");
     sheetBody.replaceChildren();
-    if (sheet === "settings") renderSettings();
-    else renderCredits();
-    if (action) {
-      const selector = value
-        ? `[data-action="${action}"][data-value="${value}"]`
-        : `[data-action="${action}"]`;
-      sheetBody.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
-    }
-  }
-
-  function segmented(
-    label: string,
-    entries: readonly {
-      readonly value: string;
-      readonly text: string;
-      readonly selected: boolean;
-      readonly action: string;
-    }[],
-  ): HTMLElement {
-    const field = el("div", "lisboa-field");
-    field.append(el("span", "lisboa-field-label", label));
-    const row = el("div", "lisboa-seg");
-    row.setAttribute("role", "group");
-    row.setAttribute("aria-label", label);
-    for (const entry of entries) {
-      const button = uiButton(entry.text, entry.action);
-      button.dataset.value = entry.value;
-      button.setAttribute("aria-pressed", String(entry.selected));
-      row.append(button);
-    }
-    field.append(row);
-    return field;
-  }
-
-  function renderSettings(): void {
-    const language = segmented(t("language"), [
-      {
-        value: "pt-PT",
-        text: "Português",
-        selected: locale === "pt-PT",
-        action: "locale",
-      },
-      { value: "en", text: "English", selected: locale === "en", action: "locale" },
-    ]);
-    language.querySelectorAll<HTMLElement>("[data-value]").forEach((node) => {
-      node.dataset.locale = node.dataset.value;
-    });
-
-    const rotation = segmented(t("minimapRotation"), [
-      {
-        value: "north",
-        text: t("northUp"),
-        selected: settings.minimap === "north",
-        action: "minimap-rotation",
-      },
-      {
-        value: "heading",
-        text: t("headingUp"),
-        selected: settings.minimap === "heading",
-        action: "minimap-rotation",
-      },
-    ]);
-
-    const theme = segmented(t("mapStyle"), [
-      {
-        value: "light",
-        text: t("styleLight"),
-        selected: settings.theme === "light",
-        action: "theme",
-      },
-      {
-        value: "dark",
-        text: t("styleDark"),
-        selected: settings.theme === "dark",
-        action: "theme",
-      },
-    ]);
-
-    const units = segmented(t("units"), [
-      {
-        value: "metric",
-        text: t("metric"),
-        selected: settings.units === "metric",
-        action: "units",
-      },
-      {
-        value: "imperial",
-        text: t("imperial"),
-        selected: settings.units === "imperial",
-        action: "units",
-      },
-    ]);
-
-    const toggles = el("div", "lisboa-field");
-    toggles.append(el("span", "lisboa-field-label", t("map")));
-    const toggleRow = el("div", "lisboa-seg");
-    const arrows = uiButton(t("showArrows"), "toggle-arrows");
-    arrows.setAttribute("aria-pressed", String(settings.oneWayArrows));
-    const labels = uiButton(t("showLabels"), "toggle-labels");
-    labels.setAttribute("aria-pressed", String(settings.labels));
-    toggleRow.append(arrows, labels);
-    toggles.append(toggleRow);
-
-    sheetBody.append(language, rotation, theme, units, toggles);
-  }
-
-  function renderCredits(): void {
-    const wrapper = el("div", "lisboa-credits");
-    wrapper.append(el("p", "lisboa-small", t("creditsIntro")));
-    wrapper.append(el("h3", undefined, t("dataSources")));
-
-    const staticList = el("ul");
-    const staticEntries = CREDIT_ENTRIES.map((entry) => ({
-      name: t(entry.nameKey),
-      value: t(entry.valueKey),
-      licence: t(entry.licenceKey),
-      ...(entry.url ? { url: entry.url } : {}),
-    }));
-    for (const entry of staticEntries) {
-      const item = el("li");
-      if (entry.url) {
-        const link = el("a", undefined, entry.name);
-        link.href = entry.url;
-        link.target = "_blank";
-        link.rel = "noreferrer noopener";
-        item.append(link);
-      } else {
-        item.append(el("strong", undefined, entry.name));
-      }
-      item.append(el("p", "lisboa-credit-line", entry.value));
-      item.append(el("p", "lisboa-credit-line", t("sourceLicence", { licence: entry.licence })));
-      staticList.append(item);
-    }
-    wrapper.append(staticList);
-
-    const extraSources = uncreditedSources(sources);
-    if (extraSources.length > 0) {
-      wrapper.append(el("h3", undefined, t("creditsManifestSources")));
-      const list = el("ul");
-      for (const source of extraSources) {
-        const item = el("li");
-        if (source.url) {
-          const link = el("a", undefined, source.name);
-          link.href = source.url;
-          link.target = "_blank";
-          link.rel = "noreferrer noopener";
-          item.append(link);
-        } else {
-          item.append(el("strong", undefined, source.name));
-        }
-        item.append(el("p", "lisboa-credit-line", source.attribution));
-        item.append(el("p", "lisboa-credit-line", t("sourceLicence", { licence: source.license })));
-        if (source.version) {
-          item.append(
-            el("p", "lisboa-credit-line", t("sourceVersion", { version: source.version })),
-          );
-        }
-        list.append(item);
-      }
-      wrapper.append(list);
-    } else if (sources.length === 0 && !options.fixture) {
-      wrapper.append(el("p", "lisboa-small", t("attributionFallback")));
-    }
-
-    wrapper.append(el("h3", undefined, t("gameAssets")));
-    wrapper.append(el("p", "lisboa-small", t("gameAssetsValue")));
-    wrapper.append(el("h3", undefined, t("contract")));
-    wrapper.append(el("p", "lisboa-small", `${CONTRACT_VERSION} · LISBOA`));
-
-    if (options.fixture) {
-      wrapper.append(el("p", "lisboa-fixture-notice", t("fixtureNotice")));
-    }
-    sheetBody.append(wrapper);
+    if (sheet === "settings") renderMapSettings(sheetBody, { locale, settings, t });
+    else renderCredits(sheetBody, { sources, fixture: Boolean(options.fixture), t });
   }
 
   function updateMinimapMeta(): void {
@@ -843,7 +373,18 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
     setText(minimapClockText, formatClock(clockHours));
   }
 
+  function isMissionRoute(destination?: MapDestination) {
+    return (
+      destination &&
+      routeLabel &&
+      route?.status === "ok" &&
+      planarDistance(route.requestedGoal, destination.position) < 0.1
+    );
+  }
+
   function updateHud(): void {
+    travel.hidden = !options.onTravel || route?.status !== "ok";
+    setText(travel, locale === "pt-PT" ? "Viajar" : "Travel");
     setText(speedValue, formatSpeed(player?.speedMps ?? 0, locale, settings.units));
     setText(speedUnit, settings.units === "imperial" ? t("unitsMph") : t("driving"));
     setText(clockPill, formatClock(clockHours));
@@ -861,90 +402,55 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
     const missionEmpty = mission ? "false" : "true";
     if (missionCard.dataset.empty !== missionEmpty) missionCard.dataset.empty = missionEmpty;
 
-    const gpsStatus = !route ? "idle" : route.status === "ok" ? "active" : "failed";
-    if (gpsCard.dataset.status !== gpsStatus) gpsCard.dataset.status = gpsStatus;
-    if (!route) {
-      setText(gpsTitle, player ? t("gpsIdle") : t("gpsNoPosition"));
-      setText(gpsDetail, player ? t("hudHintMuted") : "");
-    } else if (route.status === "ok") {
-      const distance = formatDistance(route.distanceM, locale);
-      const duration = formatDuration(route.durationS, locale);
-      if (route.distanceM < 1) {
-        setText(gpsTitle, t("gpsArrived"));
-        setText(gpsDetail, routeLabel ? routeLabel[locale] : "");
-      } else {
-        setText(
-          gpsTitle,
-          routeLabel
-            ? t("gpsDestination", { destination: routeLabel[locale] })
-            : t("gpsSummary", { distance, duration }),
-        );
-        const arrival = formatClock(clockHours + route.durationS / 3600);
-        setText(
-          gpsDetail,
-          [
-            routeLabel ? t("gpsSummary", { distance, duration }) : "",
-            t("gpsArrival", { time: arrival }),
-          ]
-            .filter(Boolean)
-            .join(" · "),
-        );
-      }
-    } else {
-      setText(gpsTitle, t("gpsFailed"));
-      setText(gpsDetail, t(FAILURE_KEYS[route.status]));
-    }
+    const gps = gpsCardText({
+      route,
+      label: routeLabel,
+      hasPlayer: player !== null,
+      clockHours,
+      locale,
+      t,
+    });
+    if (gpsCard.dataset.status !== gps.status) gpsCard.dataset.status = gps.status;
+    setText(gpsTitle, gps.title);
+    setText(gpsDetail, gps.detail);
 
-    clearRoute.hidden = !route;
-    const placeVisible = Boolean(route) && mapOpen;
+    const placeVisible = Boolean(routeLabel) && mapOpen;
     if (mapPlace.hidden !== !placeVisible) mapPlace.hidden = !placeVisible;
-    setText(
-      mapPlace,
-      route?.status === "ok"
-        ? [
-            routeLabel?.[locale],
-            formatDistance(route.distanceM, locale),
-            formatDuration(route.durationS, locale),
-            options.externalMinimap ? t("travelKey") : "",
-          ]
-            .filter(Boolean)
-            .join("  ·  ")
-        : (gpsDetail.textContent ?? ""),
-    );
+    const street = routeLabel?.[locale] ?? "";
+    const travelHint = isMissionRoute(options.missionDestination?.());
+    setText(mapPlace, travelHint ? `${street} · ${keyName("KeyT")} ${t("travel")}` : street);
     updateMinimapMeta();
   }
 
+  let focusedPanel: HTMLElement | null = null;
+  let priorFocus: HTMLElement | null = null;
   function syncPanels(): void {
+    const next = sheet
+      ? sheetDialog
+      : phoneOpen
+        ? phone
+        : mapOpen
+          ? mapPanel
+          : paused
+            ? pauseDialog
+            : null;
+    if (next && !focusedPanel) priorFocus = keyboardFocus();
     mapOverlay.hidden = !mapOpen;
     phoneOverlay.hidden = !phoneOpen;
     pauseOverlay.hidden = !(paused && !mapOpen && !phoneOpen && sheet === null);
     sheetOverlay.hidden = sheet === null;
-    mapPanel.hidden = !mapOpen;
-    phone.hidden = !phoneOpen;
-    pauseDialog.hidden = !(paused && !mapOpen && !phoneOpen && sheet === null);
-    sheetDialog.hidden = sheet === null;
     root.dataset.paused = String(paused);
     root.dataset.map = mapOpen ? "open" : "closed";
+    if (focusedPanel === next) return;
+    focusedPanel = next;
+    if (next) next.focus({ preventScroll: true });
+    else {
+      if (priorFocus?.isConnected) priorFocus.focus({ preventScroll: true });
+      priorFocus = null;
+    }
   }
 
   // ----------------------------------------------------------- geography ---
-
-  function fitScale(width: number, height: number): number {
-    const spanX = Math.max(1, painter.bounds.maxX - painter.bounds.minX);
-    const spanZ = Math.max(1, painter.bounds.maxZ - painter.bounds.minZ);
-    return Math.min(width / (spanX * 1.18), height / (spanZ * 1.18));
-  }
-
-  function clampCenter(center: Vec2): Vec2 {
-    const spanX = painter.bounds.maxX - painter.bounds.minX;
-    const spanZ = painter.bounds.maxZ - painter.bounds.minZ;
-    const padX = spanX * 0.35 + 40;
-    const padZ = spanZ * 0.35 + 40;
-    return {
-      x: clamp(center.x, painter.bounds.minX - padX, painter.bounds.maxX + padX),
-      z: clamp(center.z, painter.bounds.minZ - padZ, painter.bounds.maxZ + padZ),
-    };
-  }
 
   function resetView(width?: number, height?: number): void {
     const w = width ?? mapCanvas.clientWidth ?? 800;
@@ -953,54 +459,38 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
       x: (painter.bounds.minX + painter.bounds.maxX) / 2,
       z: (painter.bounds.minZ + painter.bounds.maxZ) / 2,
     };
-    viewScale = fitScale(Math.max(40, w), Math.max(40, h));
-    viewInitialized = true;
+    zoom.resize(w, h, true);
     scheduleDraw();
-  }
-
-  function screenToWorld(x: number, y: number, width: number, height: number): Vec2 {
-    return {
-      x: viewCenter.x + (x - width / 2) / viewScale,
-      z: viewCenter.z + (y - height / 2) / viewScale,
-    };
   }
 
   function zoomAt(factor: number, x?: number, y?: number): void {
     const width = Math.max(40, mapCanvas.clientWidth);
     const height = Math.max(40, mapCanvas.clientHeight);
+    gestures.stop();
     const sx = x ?? width / 2;
     const sy = y ?? height / 2;
-    const minScale = fitScale(width, height) * 0.72;
-    const maxScale = Math.max(2, fitScale(width, height) * 16);
-    const nextScale = clamp(viewScale * factor, minScale, maxScale);
-    const anchor = screenToWorld(sx, sy, width, height);
-    viewCenter = clampCenter({
+    const minScale = fitScale(painter.bounds, width, height) * 0.72;
+    const maxScale = fitScale(painter.bounds, width, height) * 16;
+    const nextScale = clamp(zoom.value * factor, minScale, maxScale);
+    const anchor = worldPoint(viewCenter, zoom.value, sx, sy, width, height);
+    viewCenter = clampCenter(painter.bounds, {
       x: anchor.x - (sx - width / 2) / nextScale,
       z: anchor.z - (sy - height / 2) / nextScale,
     });
-    viewScale = nextScale;
+    zoom.value = nextScale;
     scheduleDraw();
   }
 
-  function niceScaleDistance(scale: number): number {
-    const steps = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000];
-    let best = steps[0] ?? 1;
-    for (const step of steps) {
-      if (step * scale <= 128) best = step;
-      else break;
-    }
-    return best;
-  }
-
   function updateScaleBar(): void {
-    const metres = niceScaleDistance(viewScale);
-    scaleLine.style.width = `${Math.max(16, Math.round(metres * viewScale))}px`;
+    const metres = niceScaleDistance(zoom.value);
+    scaleLine.style.width = `${Math.max(16, Math.round(metres * zoom.value))}px`;
     scaleText.textContent = formatDistance(metres, locale);
   }
 
   // ----------------------------------------------------------- painting ---
 
-  function drawMinimap(): void {
+  function drawNow(): void {
+    if (destroyed) return;
     const minimapWidth = Math.max(80, Math.round(minimapCanvas.clientWidth || 180));
     const minimapHeight = Math.max(80, Math.round(minimapCanvas.clientHeight || minimapWidth));
     const minimapCenter = player
@@ -1009,11 +499,13 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
           x: (painter.bounds.minX + painter.bounds.maxX) / 2,
           z: (painter.bounds.minZ + painter.bounds.maxZ) / 2,
         };
-    const minimapScale = (Math.min(minimapWidth, minimapHeight) / 2 - 10) / minimapRadiusM;
+    const minimapScale =
+      (Math.min(minimapWidth, minimapHeight) / 2 - 10) /
+      navigationRadius(minimapRadiusM, player?.speedMps ?? 0);
     const minimapRotation = settings.minimap === "heading" ? (player?.heading ?? 0) : 0;
     painter.draw(minimapCanvas, {
       mode: "minimap",
-      theme: MAP_THEMES[settings.theme],
+      theme: themeForVision(MAP_THEMES[settings.theme]),
       center: minimapCenter,
       scale: Math.max(0.02, minimapScale),
       rotation: minimapRotation,
@@ -1024,20 +516,18 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
       settings: { oneWayArrows: false, labels: settings.labels },
       locale,
     });
-  }
-  function drawNow(): void {
-    if (destroyed) return;
-    if (!options.externalMinimap) drawMinimap();
+
     if (!mapOpen) return;
     const width = Math.round(mapCanvas.clientWidth);
     const height = Math.round(mapCanvas.clientHeight);
     if (width < 2 || height < 2) return;
-    if (!viewInitialized) resetView(width, height);
+    if (!zoom.ready) resetView(width, height);
+    else zoom.resize(width, height);
     painter.draw(mapCanvas, {
       mode: "full",
-      theme: MAP_THEMES[settings.theme],
+      theme: themeForVision(MAP_THEMES[settings.theme]),
       center: viewCenter,
-      scale: viewScale,
+      scale: zoom.value,
       rotation: 0,
       width,
       height,
@@ -1047,11 +537,22 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
       locale,
       showGrid: true,
     });
+    const available = options.missionDestination?.();
+    const mission = isMissionRoute(available) ? undefined : available;
+    missionPin.hidden = !mission;
+    if (mission) {
+      const x = width / 2 + (mission.position.x - viewCenter.x) * zoom.value;
+      const y = height / 2 + (mission.position.z - viewCenter.z) * zoom.value;
+      missionPin.hidden = x < 0 || y < 0 || x > width || y > height;
+      missionPin.style.left = x + "px";
+      missionPin.style.top = y + "px";
+      setText(missionPin, mission.label[locale]);
+    }
     updateScaleBar();
   }
 
   function scheduleDraw(): void {
-    if (destroyed || frameHandle !== 0 || (options.externalMinimap && !mapOpen)) return;
+    if (destroyed || frameHandle !== 0) return;
     if (typeof requestAnimationFrame !== "function") {
       drawNow();
       return;
@@ -1066,49 +567,24 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
 
   function setPaused(value: boolean): void {
     if (paused === value) return;
-    if (value) rememberFocus();
     paused = value;
     syncPanels();
-    if (value) {
-      requestAnimationFrame(() => {
-        if (
-          paused &&
-          !mapOpen &&
-          !phoneOpen &&
-          sheet === null &&
-          !pauseDialog.contains(document.activeElement)
-        ) {
-          pauseDialog.focus({ preventScroll: true });
-        }
-      });
-    } else {
-      restoreFocus();
-    }
     options.onPauseChange?.(paused);
   }
 
   function setMapOpen(open: boolean): void {
     if (mapOpen === open) return;
-    if (open) rememberFocus();
+    gestures.stop();
     mapOpen = open;
     if (open) {
       phoneOpen = false;
       sheet = null;
       renderSheet();
       requestAnimationFrame(() => {
-        if (options.externalMinimap && player && !route) {
-          viewCenter = { ...player.position };
-          viewScale = Math.max(
-            0.16,
-            Math.min(mapCanvas.clientHeight / 1800, mapCanvas.clientWidth / 2800),
-          );
-          viewInitialized = true;
-        } else if (!viewInitialized) resetView();
-        if (!mapPanel.contains(document.activeElement)) mapPanel.focus({ preventScroll: true });
+        if (!mapOpen) return;
+        if (!zoom.ready) resetView();
         scheduleDraw();
       });
-    } else {
-      restoreFocus();
     }
     syncPanels();
     updateHud();
@@ -1117,52 +593,40 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
 
   function setPhoneOpen(open: boolean): void {
     if (phoneOpen === open) return;
-    if (open) rememberFocus();
     phoneOpen = open;
     if (open) {
       mapOpen = false;
       sheet = null;
       renderSheet();
       renderPhone();
-    } else {
-      restoreFocus();
     }
     syncPanels();
-    if (open)
-      requestAnimationFrame(() => {
-        if (phoneOpen && !phone.contains(document.activeElement)) {
-          phone.focus({ preventScroll: true });
-        }
-      });
     scheduleDraw();
   }
 
   function setSheetOpen(next: SheetKind | null): void {
-    if (next) rememberFocus();
     sheet = next;
     if (next) {
       phoneOpen = false;
       renderSheet();
-      requestAnimationFrame(() => {
-        if (sheet !== null && !sheetDialog.contains(document.activeElement)) {
-          sheetDialog.focus({ preventScroll: true });
-        }
-      });
     } else {
       renderSheet();
-      restoreFocus();
     }
     syncPanels();
   }
 
   function setLocale(next: Locale): void {
-    if (locale === next) return;
+    if (locale === next) {
+      // The player may have changed a shortcut without changing language.
+      hint.textContent = pauseHint.textContent = controlHints(
+        STRINGS[locale].hint,
+        locale === "pt-PT",
+      );
+      return;
+    }
     locale = next;
     settings = { ...settings, locale };
     applyLocale();
-    places
-      .querySelectorAll("button")
-      .forEach((button, index) => setText(button, destinations[index]!.label[locale]));
     renderLegend();
     renderPhone();
     if (sheet) renderSheet();
@@ -1213,8 +677,35 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
 
   function handleAction(action: string, target: HTMLElement): void {
     switch (action) {
-      case "clear-route":
-        setRoutePlan(null);
+      case "mission-route": {
+        const destination = options.missionDestination?.();
+        if (!destination) return;
+        const plan = planTo(destination.position, destination.label);
+        if (plan.status !== "ok" || !plan.points.length) return;
+        // Show the entire approach even when the map was opened at city scale.
+        const width = mapCanvas.clientWidth;
+        const height = mapCanvas.clientHeight;
+        let minX = destination.position.x,
+          maxX = minX;
+        let minZ = destination.position.z,
+          maxZ = minZ;
+        for (const point of plan.points) {
+          minX = Math.min(minX, point.x);
+          minZ = Math.min(minZ, point.z);
+          maxX = Math.max(maxX, point.x);
+          maxZ = Math.max(maxZ, point.z);
+        }
+        viewCenter = { x: (minX + maxX) / 2, z: (minZ + maxZ) / 2 };
+        zoom.value = Math.min(
+          fitScale(painter.bounds, width, height) * 16,
+          (width * 0.78) / Math.max(1, maxX - minX),
+          (height * 0.7) / Math.max(1, maxZ - minZ),
+        );
+        scheduleDraw();
+        return;
+      }
+      case "travel":
+        if (mapOpen && route?.status === "ok") options.onTravel?.();
         break;
       case "close-map":
         setMapOpen(false);
@@ -1249,11 +740,11 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
         break;
       case "phone-tab": {
         const tab = target.dataset.tab;
-        if (tab === "gps" || tab === "messages" || tab === "about") {
+        if (isPhoneTab(tab)) {
           phoneTab = tab;
           renderPhone();
           phoneTabs
-            .querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+            .querySelector<HTMLElement>('[aria-selected="true"]')
             ?.focus({ preventScroll: true });
         }
         break;
@@ -1261,64 +752,38 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
       case "plan-destination": {
         const destination = findDestination(target.dataset.id);
         if (destination) {
-          const plan = planTo(destination.position, destination.label);
-          if (mapOpen && plan.status === "ok") {
-            const xs = plan.points.map((p) => p.x),
-              zs = plan.points.map((p) => p.z);
-            const left = Math.min(...xs),
-              top = Math.min(...zs),
-              right = Math.max(...xs),
-              bottom = Math.max(...zs);
-            viewCenter = { x: (left + right) / 2, z: (top + bottom) / 2 };
-            viewScale = Math.min(
-              0.6,
-              mapCanvas.clientWidth / (right - left + 500),
-              mapCanvas.clientHeight / (bottom - top + 600),
-            );
-          }
+          planTo(destination.position, destination.label);
           setPhoneOpen(false);
         }
         break;
       }
       case "locale": {
         const value = target.dataset.locale;
-        if (value === "pt-PT" || value === "en") {
-          setLocale(value);
-          setPreferences({ locale: value });
-        }
+        if (value === "pt-PT" || value === "en") setLocale(value);
         break;
       }
       case "minimap-rotation": {
         const value = target.dataset.value;
         if (value === "north" || value === "heading") {
           setSettings({ minimap: value });
-          setPreferences({ minimap: value });
         }
         break;
       }
       case "theme": {
         const value = target.dataset.value;
-        if (value === "light" || value === "dark") {
-          setSettings({ theme: value });
-          setPreferences({ mapTheme: value });
-        }
+        if (value === "light" || value === "dark") setSettings({ theme: value });
         break;
       }
       case "units": {
         const value = target.dataset.value;
-        if (value === "metric" || value === "imperial") {
-          setSettings({ units: value });
-          setPreferences({ units: value });
-        }
+        if (value === "metric" || value === "imperial") setSettings({ units: value });
         break;
       }
       case "toggle-arrows":
         setSettings({ oneWayArrows: !settings.oneWayArrows });
-        setPreferences({ oneWayArrows: settings.oneWayArrows });
         break;
       case "toggle-labels":
         setSettings({ labels: !settings.labels });
-        setPreferences({ showLabels: settings.labels });
         break;
       default:
         break;
@@ -1358,98 +823,25 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
   };
   mapCanvas.addEventListener("wheel", onWheel, { passive: false });
 
-  const onPointerDown = (event: PointerEvent): void => {
-    if (event.button !== 0) return;
-    mapCanvas.setPointerCapture?.(event.pointerId);
-    drag = {
-      pointerId: event.pointerId,
-      startX: event.clientX,
-      startY: event.clientY,
-      center: { ...viewCenter },
-      moved: false,
-    };
-    mapCanvas.dataset.dragging = "true";
-  };
-
-  const onPointerMove = (event: PointerEvent): void => {
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    const dx = event.clientX - drag.startX;
-    const dy = event.clientY - drag.startY;
-    if (Math.hypot(dx, dy) > 3) drag.moved = true;
-    viewCenter = clampCenter({
-      x: drag.center.x - dx / viewScale,
-      z: drag.center.z - dy / viewScale,
-    });
-    scheduleDraw();
-  };
-
-  const endDrag = (event: PointerEvent, clickable: boolean): void => {
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    const wasClick = clickable && !drag.moved;
-    drag = null;
-    delete mapCanvas.dataset.dragging;
-    if (wasClick) {
+  const gestures = mapGestures(
+    mapCanvas,
+    (dx, dy) => {
+      viewCenter = clampCenter(painter.bounds, {
+        x: viewCenter.x - dx / zoom.value,
+        z: viewCenter.z - dy / zoom.value,
+      });
+      scheduleDraw();
+    },
+    (x, y) => {
       const rect = mapCanvas.getBoundingClientRect();
-      const point = screenToWorld(
-        event.clientX - rect.left,
-        event.clientY - rect.top,
-        rect.width,
-        rect.height,
-      );
-      planTo(point);
-    }
-  };
-
-  const onPointerUp = (event: PointerEvent): void => endDrag(event, true);
-  const onPointerCancel = (event: PointerEvent): void => endDrag(event, false);
-  mapCanvas.addEventListener("pointerdown", onPointerDown);
-  mapCanvas.addEventListener("pointermove", onPointerMove);
-  mapCanvas.addEventListener("pointerup", onPointerUp);
-  mapCanvas.addEventListener("pointercancel", onPointerCancel);
-
-  const onTabTrap = (event: KeyboardEvent): void => {
-    if (event.key !== "Tab") return;
-    const surface =
-      sheet !== null
-        ? sheetDialog
-        : phoneOpen
-          ? phone
-          : mapOpen
-            ? mapPanel
-            : paused && !mapOpen && !phoneOpen
-              ? pauseDialog
-              : null;
-    if (!surface || surface.hidden) return;
-    const items = [
-      ...surface.querySelectorAll<HTMLElement>(
-        'button, a[href], select, input, textarea, [tabindex]:not([tabindex="-1"])',
-      ),
-    ].filter(
-      (node) =>
-        !node.hasAttribute("disabled") &&
-        !node.hasAttribute("hidden") &&
-        !node.closest("[hidden]") &&
-        node.tabIndex >= 0,
-    );
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    if (items.length === 0) {
-      surface.focus({ preventScroll: true });
-      return;
-    }
-    const current = items.indexOf(document.activeElement as HTMLElement);
-    const next = event.shiftKey
-      ? current <= 0
-        ? items.length - 1
-        : current - 1
-      : current === -1 || current >= items.length - 1
-        ? 0
-        : current + 1;
-    items[next]!.focus({ preventScroll: true });
-  };
-  window.addEventListener("keydown", onTabTrap, true);
+      planTo(worldPoint(viewCenter, zoom.value, x, y, rect.width, rect.height));
+    },
+    zoomAt,
+  );
 
   const onKeyDown = (event: KeyboardEvent): void => {
+    if (event.code === "Tab" && focusedPanel) return cycleFocus(focusedPanel, event);
+    const code = gameplayCode(event.code);
     const target = event.target;
     if (
       target instanceof HTMLElement &&
@@ -1460,42 +852,19 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
     ) {
       return;
     }
-    if (event.code === "KeyM" && !event.repeat) {
+    if (code === "KeyM" && !event.repeat) {
       event.preventDefault();
       setMapOpen(!mapOpen);
       return;
     }
-    if (event.code === "KeyP" && !event.repeat) {
+    if (code === "KeyP" && !event.repeat) {
       event.preventDefault();
       setPhoneOpen(!phoneOpen);
       return;
     }
-    if (phoneOpen && event.target instanceof Element && event.target.closest(".lisboa-phone-tab")) {
-      const tabs: readonly PhoneTab[] = ["gps", "messages", "about"];
-      const current = tabs.indexOf(phoneTab);
-      const next =
-        event.code === "ArrowRight"
-          ? (current + 1) % tabs.length
-          : event.code === "ArrowLeft"
-            ? (current - 1 + tabs.length) % tabs.length
-            : event.code === "Home"
-              ? 0
-              : event.code === "End"
-                ? tabs.length - 1
-                : -1;
-      if (next >= 0 && tabs[next]) {
-        event.preventDefault();
-        phoneTab = tabs[next];
-        renderPhone();
-        phoneTabs
-          .querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
-          ?.focus({ preventScroll: true });
-        return;
-      }
-    }
-    if (event.code === "Escape") {
-      if (event.repeat) return;
+    if (code === "Escape") {
       event.preventDefault();
+      if (event.repeat) return;
       if (sheet) setSheetOpen(null);
       else if (phoneOpen) setPhoneOpen(false);
       else if (mapOpen) setMapOpen(false);
@@ -1503,31 +872,18 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
       return;
     }
     if (!mapOpen) return;
-    if (event.code === "Equal" || event.code === "NumpadAdd") {
+    if (code === "Equal" || code === "NumpadAdd") {
       event.preventDefault();
       zoomAt(1.4);
-    } else if (event.code === "Minus" || event.code === "NumpadSubtract") {
+    } else if (code === "Minus" || code === "NumpadSubtract") {
       event.preventDefault();
       zoomAt(1 / 1.4);
-    } else if (event.code === "Digit0") {
+    } else if (code === "Digit0") {
       event.preventDefault();
       resetView();
     }
   };
   window.addEventListener("keydown", onKeyDown);
-
-  const unsubscribePreferences = subscribePreferences((preferences) => {
-    if (preferences.locale !== locale) setLocale(preferences.locale);
-    const next: { -readonly [K in keyof MapSettings]?: MapSettings[K] } = {};
-    if (preferences.minimap !== settings.minimap) next.minimap = preferences.minimap;
-    if (preferences.mapTheme !== settings.theme) next.theme = preferences.mapTheme;
-    if (preferences.units !== settings.units) next.units = preferences.units;
-    if (preferences.oneWayArrows !== settings.oneWayArrows) {
-      next.oneWayArrows = preferences.oneWayArrows;
-    }
-    if (preferences.showLabels !== settings.labels) next.labels = preferences.showLabels;
-    if (Object.keys(next).length > 0) setSettings(next);
-  });
 
   const onResize = (): void => scheduleDraw();
   window.addEventListener("resize", onResize);
@@ -1555,7 +911,7 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
       64,
       4096,
     );
-    const url = painter.capture(size, target, MAP_THEMES[settings.theme], {
+    const url = painter.capture(size, target, themeForVision(MAP_THEMES[settings.theme]), {
       route: null,
       labels: false,
       locale,
@@ -1670,18 +1026,13 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
       destroyed = true;
       if (frameHandle !== 0) cancelAnimationFrame(frameHandle);
       window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("keydown", onTabTrap, true);
       window.removeEventListener("resize", onResize);
-      unsubscribePreferences();
       root.removeEventListener("click", onClick);
       mapOverlay.removeEventListener("click", onMapOverlayClick);
       phoneOverlay.removeEventListener("click", onPhoneOverlayClick);
       sheetOverlay.removeEventListener("click", onSheetOverlayClick);
       mapCanvas.removeEventListener("wheel", onWheel);
-      mapCanvas.removeEventListener("pointerdown", onPointerDown);
-      mapCanvas.removeEventListener("pointermove", onPointerMove);
-      mapCanvas.removeEventListener("pointerup", onPointerUp);
-      mapCanvas.removeEventListener("pointercancel", onPointerCancel);
+      gestures.dispose();
       disconnectResize?.();
       publisher.dispose();
       if (options.publishDiagnostics !== false && diagnosticsElement) {

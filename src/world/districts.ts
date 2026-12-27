@@ -5,7 +5,7 @@ import type { Vec2 } from "../contracts";
  * nearest weighted centre names the district; each district also sets how
  * often a facade is tiled in azulejos and how much its plaster leans toward
  * lime white, so Alfama reads tiled and whitewashed while the Baixa stays
- * Pombaline ochre. `DISTRICT_GLSL` mirrors the table for the facade shader.
+ * Pombaline ochre.
  */
 export interface District {
   readonly id: string;
@@ -224,7 +224,6 @@ export const DISTRICTS: readonly District[] = [
     id: "almada",
     name: "Almada",
     centre: { x: -1614, z: 2507 },
-    // Kept south of the river: a larger radius claimed the Santos waterfront.
     radius: 900,
     tiles: 0.1,
     whitewash: 0.3,
@@ -256,20 +255,3 @@ export function districtAt(p: Vec2): District {
   }
   return best ?? FALLBACK;
 }
-
-/**
- * GLSL for the facade shader: `lisbonDistrict(xz)` returns (tiles, whitewash)
- * of the district at a world position, matching `districtAt`.
- */
-export const DISTRICT_GLSL = /* glsl */ `
-  vec2 lisbonDistrict(vec2 p) {
-    float bestScore = 1.6;
-    vec2 style = vec2(${FALLBACK.tiles.toFixed(3)}, ${FALLBACK.whitewash.toFixed(3)});
-    ${DISTRICTS.map(
-      (d) =>
-        `{ float s = length(p - vec2(${d.centre.x.toFixed(1)}, ${d.centre.z.toFixed(1)})) / ${d.radius.toFixed(1)};
-      if (s < bestScore) { bestScore = s; style = vec2(${d.tiles.toFixed(3)}, ${d.whitewash.toFixed(3)}); } }`,
-    ).join("\n    ")}
-    return style;
-  }
-`;

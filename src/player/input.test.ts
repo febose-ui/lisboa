@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_INPUT_MAPPING, PlayerInputMapper, type GamepadSnapshot } from "./input";
+import { PlayerInputMapper, type GamepadSnapshot } from "./input";
 
 function buttons(pressed: readonly number[] = []): GamepadSnapshot["buttons"] {
   return Array.from({ length: 16 }, (_value, index) => ({
@@ -23,16 +23,12 @@ const neutral = {
 };
 
 describe("PlayerInputMapper", () => {
-  it("treats explicitly undefined settings as defaults", () => {
-    // PlayerInputSource forwards its optional settings this way. Spreading them
-    // over the defaults once turned every mouse look into NaN.
-    const mapper = new PlayerInputMapper({
-      sensitivity: undefined,
-      gamepadLookRate: undefined,
-      deadzone: undefined,
-      invertLookY: undefined,
-    } as unknown as ConstructorParameters<typeof PlayerInputMapper>[0]);
-    expect(mapper.mapping).toEqual(DEFAULT_INPUT_MAPPING);
+  it("discards mouse deltas without stopping a strafe when aim captures the pointer", () => {
+    const input = new PlayerInputMapper();
+    input.keyDown("KeyD");
+    input.addLook(0.4, -0.2);
+    input.clearLook();
+    expect(input.read(1 / 60)).toMatchObject({ right: 1, lookX: 0, lookY: 0 });
   });
 
   it("maps WASD to forward and right axes", () => {

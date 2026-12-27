@@ -56,6 +56,13 @@ describe("buildings across roads", () => {
     expect(buildingsAcrossRoads([building], [road("yard", "service", 20, 50)]).size).toBe(0);
   });
 
+  it("keeps buildings under a flyover and over a sunken road", () => {
+    const building = square("b", 0, 35, 10);
+    const street = road("crossing", "secondary", 20, 50);
+    expect(buildingsAcrossRoads([building], [{ ...street, bridge: true }]).size).toBe(0);
+    expect(buildingsAcrossRoads([building], [{ ...street, layer: -1 }]).size).toBe(0);
+  });
+
   it("keeps a building when the road crosses its courtyard", () => {
     const ring = square("ring", 0, 35, 10);
     const withCourt: GeoArea = {

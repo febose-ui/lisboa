@@ -1,702 +1,346 @@
-"""Shared modelling helpers for the LISBOA Blender asset build.
+"""Shared helpers for LISBOA's Blender-authored meshes.
 
-Everything is authored in Blender axes: +X right, +Y forward, +Z up. The glTF
-exporter turns that into the game's axes (+X right, +Y up, forward -Z).
-All shapes are original and generated from numbers in these scripts.
+Everything is modelled in game space (X right, Y up, forward -Z, metres) so the
+exported numbers can be read next to the TypeScript. Run through build.mjs.
 """
 
+import base64
+import json
 import math
-import random
+import struct
 
 import bmesh
 import bpy
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
+# Game space to Blender's Z-up space, used for previews only.
+TO_BLENDER = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
+
 
 def reset():
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    scene = bpy.context.scene
-    scene.render.engine = "CYCLES"
-    scene.cycles.device = "CPU"
-    if scene.world is None:
-        scene.world = bpy.data.worlds.new("World")
 
 
-def material(name, color=(0.8, 0.8, 0.8), roughness=0.6, metallic=0.0):
-    found = bpy.data.materials.get(name)
-    if found:
-        return found
-    made = bpy.data.materials.new(name)
-    made.use_nodes = True
-    shader = made.node_tree.nodes.get("Principled BSDF")
-    shader.inputs["Base Color"].default_value = (*color, 1)
-    shader.inputs["Roughness"].default_value = roughness
-    shader.inputs["Metallic"].default_value = metallic
-    made.diffuse_color = (*color, 1)
-    return made
+def material(name):
+    return bpy.data.materials.get(name) or bpy.data.materials.new(name)
 
 
-def link(name, mesh, mat=None):
-    item = bpy.data.objects.new(name, mesh)
-    bpy.context.scene.collection.objects.link(item)
-    if mat is not None:
-        mesh.materials.append(mat)
-    return item
+def mix(a, b, t):
+    return a + (b - a) * t
 
 
-def from_data(name, verts, faces, mat=None, smooth=True):
+def smooth(x, a, b):
+    t = max(0.0, min(1.0, (x - a) / (b - a)))
+    return t * t * (3 - 2 * t)
+
+
+def face_outward(bm):
+    """Consistent outward winding. Mirrored coordinates can leave a solid inside out."""
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.normal_update()
+    if bm.calc_volume(signed=True) < 0:
+        bmesh.ops.reverse_faces(bm, faces=bm.faces)
+        bm.normal_update()
+
+
+def spline(points, steps=6):
+    """Catmull-Rom through tuples of any size."""
+    out = []
+    for i in range(len(points) - 1):
+        p0, p1, p2, p3 = (points[max(0, min(len(points) - 1, i + k))] for k in (-1, 0, 1, 2))
+        for s in range(steps):
+            t = s / steps
+            out.append(tuple(
+                0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3)
+                for a, b, c, d in zip(p0, p1, p2, p3)
+            ))
+    out.append(tuple(points[-1]))
+    return out
+
+
+def make_object(name, bm_or_data, mats=()):
+    """Create a linked object from a bmesh or a (vertices, faces) pair."""
     mesh = bpy.data.meshes.new(name)
-    mesh.from_pydata([tuple(v) for v in verts], [], faces)
-    mesh.update()
-    if smooth:
-        mesh.shade_smooth()
-    return link(name, mesh, mat)
+    if isinstance(bm_or_data, tuple):
+        mesh.from_pydata([tuple(v) for v in bm_or_data[0]], [], bm_or_data[1])
+    else:
+        bm_or_data.to_mesh(mesh)
+        bm_or_data.free()
+    for key in mats:
+        mesh.materials.append(material(key))
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    return obj
 
 
-def select_only(items):
-    bpy.ops.object.select_all(action="DESELECT")
-    for item in items:
-        item.select_set(True)
-    bpy.context.view_layer.objects.active = items[0]
+def apply_modifiers(obj):
+    graph = bpy.context.evaluated_depsgraph_get()
+    graph.update()
+    mesh = bpy.data.meshes.new_from_object(obj.evaluated_get(graph), depsgraph=graph)
+    obj.modifiers.clear()
+    obj.data = mesh
+    return obj
 
 
-def apply_modifiers(item):
-    depsgraph = bpy.context.evaluated_depsgraph_get()
-    mesh = bpy.data.meshes.new_from_object(item.evaluated_get(depsgraph))
-    item.modifiers.clear()
-    old = item.data
-    item.data = mesh
-    if old.users == 0:
-        bpy.data.meshes.remove(old)
-    return item
+def shade(obj, angle=38):
+    obj.data.shade_smooth()
+    obj.data.set_sharp_from_angle(angle=math.radians(angle))
+    return obj
 
 
-def join(items, name):
-    select_only(items)
-    bpy.ops.object.join()
-    item = bpy.context.view_layer.objects.active
-    item.name = name
-    item.data.name = name
-    return item
+def bvh(obj, keep=lambda polygon: True):
+    mesh = obj.data
+    polygons = [tuple(p.vertices) for p in mesh.polygons if keep(p)]
+    return BVHTree.FromPolygons([v.co.copy() for v in mesh.vertices], polygons)
 
 
-def transform(item, matrix):
-    item.data.transform(matrix)
-    if matrix.determinant() < 0:
-        item.data.flip_normals()
-    item.data.update()
-    return item
+def grid(name, key, rows, columns, point, outward):
+    """Sample a surface patch facing `outward`. UVs run 0..1 across the patch."""
+    vertices = [point(i / rows, j / columns) for i in range(rows + 1) for j in range(columns + 1)]
+    faces = []
+    for i in range(rows):
+        for j in range(columns):
+            a = i * (columns + 1) + j
+            faces.append((a, a + 1, a + columns + 2, a + columns + 1))
+    obj = make_object(name, (vertices, faces), [key])
+    facing = sum((p.normal * p.area for p in obj.data.polygons), Vector())
+    if facing.dot(Vector(outward)) < 0:
+        obj.data.flip_normals()
+    layer = obj.data.uv_layers.new(name="uv")
+    for loop in obj.data.loops:
+        i, j = divmod(loop.vertex_index, columns + 1)
+        layer.data[loop.index].uv = (j / columns, i / rows)
+    return shade(obj)
 
 
-def copy(item, name=None):
-    made = item.copy()
-    made.data = item.data.copy()
-    made.name = name or item.name + ".copy"
-    bpy.context.scene.collection.objects.link(made)
-    return made
+def tube(name, key, points, radius, sides=6, closed=False):
+    """Sweep a round bead along points with parallel-transported frames."""
+    points = [Vector(p) for p in points]
+    count = len(points)
+    radii = radius if callable(radius) else (lambda t: radius)
+    vertices, faces = [], []
+    previous = None
+    for i, p in enumerate(points):
+        if closed:
+            tangent = points[(i + 1) % count] - points[i - 1]
+        else:
+            tangent = points[min(i + 1, count - 1)] - points[max(i - 1, 0)]
+        tangent.normalize()
+        normal = previous or (
+            Vector((0, 1, 0)) if abs(tangent.y) < 0.9 else Vector((1, 0, 0))
+        )
+        normal = (normal - tangent * normal.dot(tangent)).normalized()
+        previous = normal
+        side = tangent.cross(normal)
+        r = radii(i / max(1, count - 1))
+        for k in range(sides):
+            a = 2 * math.pi * k / sides
+            vertices.append(p + (normal * math.cos(a) + side * math.sin(a)) * r)
+    for i in range(count if closed else count - 1):
+        for k in range(sides):
+            a, b = i * sides + k, i * sides + (k + 1) % sides
+            c, d = ((i + 1) % count) * sides + k, ((i + 1) % count) * sides + (k + 1) % sides
+            faces.append((a, b, d, c))
+    if not closed:
+        faces.append(tuple(reversed(range(sides))))
+        faces.append(tuple(range((count - 1) * sides, count * sides)))
+    obj = make_object(name, (vertices, faces), [key])
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    face_outward(bm)
+    bm.to_mesh(obj.data)
+    bm.free()
+    return shade(obj, 50)
 
 
-def mirrored(item, name=None):
-    return transform(copy(item, name), Matrix.Scale(-1, 4, (1, 0, 0)))
-
-
-def triangles(item):
-    item.data.calc_loop_triangles()
-    return len(item.data.loop_triangles)
-
-
-# --- primitives -----------------------------------------------------------------
-
-
-def box(name, size, at, mat, bevel=0.0, segments=2, rotation=None):
+def rounded_box(name, key, centre, size, bevel=0.01, segments=2, rotation=None):
     bm = bmesh.new()
     bmesh.ops.create_cube(bm, size=1)
-    bmesh.ops.scale(bm, vec=size, verts=bm.verts)
-    if bevel > 0:
+    for v in bm.verts:
+        v.co = Vector((v.co.x * size[0], v.co.y * size[1], v.co.z * size[2]))
+    if bevel:
         bmesh.ops.bevel(
-            bm,
-            geom=list(bm.edges),
-            offset=min(bevel, min(size) * 0.49),
-            segments=segments,
-            profile=0.5,
-            affect="EDGES",
+            bm, geom=list(bm.edges), offset=bevel, segments=segments, profile=0.5, affect="EDGES"
         )
-    matrix = Matrix.Translation(at)
-    if rotation:
-        matrix = matrix @ rotation
-    bmesh.ops.transform(bm, matrix=matrix, verts=bm.verts)
-    mesh = bpy.data.meshes.new(name)
-    bm.to_mesh(mesh)
-    bm.free()
-    item = link(name, mesh, mat)
-    if bevel > 0:
-        smooth_by_angle(item, 50)
-    return item
+    transform = Matrix.Translation(centre)
+    if rotation is not None:
+        transform = transform @ rotation.to_4x4()
+    bm.transform(transform)
+    return shade(make_object(name, bm, [key]))
 
 
-def smooth_by_angle(item, degrees=35):
-    mesh = item.data
-    mesh.shade_smooth()
-    mesh.set_sharp_from_angle(angle=math.radians(degrees))
-    return item
-
-
-def lathe(name, profile, mat, segments=32, axis="Z", at=(0, 0, 0), sharp=35):
-    """Revolve (radius, height) pairs around an axis."""
-    verts, faces = [], []
-    for radius, height in profile:
-        for i in range(segments):
-            a = 2 * math.pi * i / segments
-            verts.append((radius * math.cos(a), radius * math.sin(a), height))
-    for row in range(len(profile) - 1):
-        for i in range(segments):
-            j = (i + 1) % segments
-            faces.append(
-                (
-                    row * segments + i,
-                    row * segments + j,
-                    (row + 1) * segments + j,
-                    (row + 1) * segments + i,
-                )
-            )
-    item = from_data(name, verts, faces, mat)
+def ellipsoid(name, key, centre, radii, segments=16, rings=10, rotation=None):
     bm = bmesh.new()
-    bm.from_mesh(item.data)
+    bmesh.ops.create_uvsphere(bm, u_segments=segments, v_segments=rings, radius=1)
+    for v in bm.verts:
+        v.co = Vector((v.co.x * radii[0], v.co.z * radii[1], -v.co.y * radii[2]))
+    transform = Matrix.Translation(centre)
+    if rotation is not None:
+        transform = transform @ rotation.to_4x4()
+    bm.transform(transform)
+    return shade(make_object(name, bm, [key]), 180)
+
+
+def lathe(name, key, profile, segments=24, centre=(0, 0, 0)):
+    """Revolve (radius, y) pairs around Y. Rising rows face out, inward rows face up."""
+    vertices, faces = [], []
+    for r, y in profile:
+        for k in range(segments):
+            a = 2 * math.pi * k / segments
+            vertices.append(
+                (centre[0] + r * math.sin(a), centre[1] + y, centre[2] + r * math.cos(a))
+            )
+    for i in range(len(profile) - 1):
+        for k in range(segments):
+            a, b = i * segments + k, i * segments + (k + 1) % segments
+            faces.append((a, b, b + segments, a + segments))
+    bm = bmesh.new()
+    mesh = bpy.data.meshes.new("lathe")
+    mesh.from_pydata(vertices, [], faces)
+    bm.from_mesh(mesh)
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    bm.to_mesh(item.data)
-    bm.free()
-    matrix = Matrix.Translation(at)
-    if axis == "X":
-        matrix = matrix @ Matrix.Rotation(math.pi / 2, 4, "Y")
-    elif axis == "Y":
-        matrix = matrix @ Matrix.Rotation(-math.pi / 2, 4, "X")
-    transform(item, matrix)
-    return smooth_by_angle(item, sharp)
+    return shade(make_object(name, bm, [key]))
 
 
-def tube(name, points, radii, mat, sides=10, up=(0, 1, 0), cap=True):
-    """A limb: elliptical rings along a path. Each radius is a number or (side, depth).
-
-    `depth` follows `up`, so for a hanging limb it is the front-to-back radius.
-    """
-    points = [Vector(p) for p in points]
-    up = Vector(up)
-    verts, faces = [], []
-    count = len(points)
-    for i, point in enumerate(points):
-        tangent = (points[min(count - 1, i + 1)] - points[max(0, i - 1)]).normalized()
-        reference = up if abs(tangent.dot(up)) < 0.95 else Vector((1, 0, 0))
-        side = tangent.cross(reference).normalized()
-        depth = side.cross(tangent).normalized()
-        radius = radii[i]
-        rs, rd = radius if isinstance(radius, (tuple, list)) else (radius, radius)
-        for j in range(sides):
-            a = 2 * math.pi * j / sides
-            verts.append(point + side * math.cos(a) * rs + depth * math.sin(a) * rd)
-    for i in range(count - 1):
-        for j in range(sides):
-            k = (j + 1) % sides
-            faces.append((i * sides + j, i * sides + k, (i + 1) * sides + k, (i + 1) * sides + j))
-    if cap:
-        faces.append(tuple(reversed(range(sides))))
-        faces.append(tuple((count - 1) * sides + j for j in range(sides)))
-    item = from_data(name, verts, faces, mat)
-    bm = bmesh.new()
-    bm.from_mesh(item.data)
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    bm.to_mesh(item.data)
-    bm.free()
-    return item
+def mirror_x(obj, name=None):
+    data = obj.data.copy()
+    for v in data.vertices:
+        v.co.x = -v.co.x
+    data.flip_normals()
+    twin = bpy.data.objects.new(name or obj.name + ".R", data)
+    bpy.context.collection.objects.link(twin)
+    return twin
 
 
-def limb(points, radii, steps=5, sides=14, round_ends=True):
-    """A smooth organic tube through control points, for `blend`."""
-    points = [Vector(p) for p in points]
-    pairs = [r if isinstance(r, (tuple, list)) else (r, r) for r in radii]
-    path, widths = [], []
-
-    def spline(values, i, t):
-        a, b = values[max(0, i - 1)], values[i]
-        c, d = values[i + 1], values[min(len(values) - 1, i + 2)]
-        return 0.5 * (
-            2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t**3
-        )
-
-    vectors = [Vector((p[0], p[1], 0)) for p in pairs]
-    for i in range(len(points) - 1):
-        for s in range(steps):
-            path.append(spline(points, i, s / steps))
-            widths.append(spline(vectors, i, s / steps))
-    path.append(points[-1])
-    widths.append(vectors[-1])
-    if round_ends:
-        for start in (True, False):
-            end = path[0] if start else path[-1]
-            inner = path[1] if start else path[-2]
-            width = widths[0] if start else widths[-1]
-            out = (end - inner).normalized()
-            reach = min(width.x, width.y)
-            for t in (0.5, 0.86, 0.99):
-                ring = width * math.sqrt(1 - t * t)
-                if start:
-                    path.insert(0, end + out * reach * t)
-                    widths.insert(0, ring)
-                else:
-                    path.append(end + out * reach * t)
-                    widths.append(ring)
-    return tube("limb", path, [(max(1e-4, w.x), max(1e-4, w.y)) for w in widths], None, sides)
-
-
-def ball(at, size, segments=16, rotation=None):
-    bm = bmesh.new()
-    bmesh.ops.create_uvsphere(bm, u_segments=segments, v_segments=max(6, segments // 2 + 2), radius=1)
-    matrix = Matrix.Translation(at)
-    if rotation:
-        matrix = matrix @ rotation
-    size = size if isinstance(size, (tuple, list)) else (size,) * 3
-    matrix = matrix @ Matrix.Diagonal((*size, 1))
-    bmesh.ops.transform(bm, matrix=matrix, verts=bm.verts)
-    mesh = bpy.data.meshes.new("ball")
-    bm.to_mesh(mesh)
-    bm.free()
-    mesh.shade_smooth()
-    return link("ball", mesh)
+def collect(objects, unit):
+    """Triangulate and index every object per material, keeping split normals."""
+    buckets = {}
+    for obj in objects:
+        mesh = obj.data
+        mesh.calc_loop_triangles()
+        uv = mesh.uv_layers.active
+        colours = mesh.color_attributes.get("Col")
+        normals = mesh.corner_normals
+        for tri in mesh.loop_triangles:
+            key = mesh.materials[tri.material_index].name
+            bucket = buckets.setdefault(key, {"seen": {}, "p": [], "n": [], "uv": [], "c": [], "i": []})
+            corners = []
+            for loop in tri.loops:
+                vertex = mesh.loops[loop].vertex_index
+                p = mesh.vertices[vertex].co
+                n = normals[loop].vector
+                t = uv.data[loop].uv if uv else (0.5, 0.5)
+                c = colours.data[vertex].color if colours else (1, 1, 1, 1)
+                record = (
+                    *(round(v / unit) for v in p),
+                    *(round(v * 127) for v in n),
+                    *(round(max(0, min(1, v)) * 255) for v in t),
+                    *(round(max(0, min(1, v)) * 255) for v in c[:3]),
+                )
+                index = bucket["seen"].get(record)
+                if index is None:
+                    index = len(bucket["seen"])
+                    bucket["seen"][record] = index
+                    bucket["p"] += record[:3]
+                    bucket["n"] += record[3:6]
+                    bucket["uv"] += record[6:8]
+                    bucket["c"] += record[8:]
+                corners.append(index)
+            if len(set(corners)) == 3:
+                bucket["i"] += corners
+    return buckets
 
 
-def blend(parts, name, mat, voxel=0.012, smooth=4, target=None, displace=None):
-    """Fuse overlapping parts into one organic surface, like clay."""
-    item = join(parts, name)
-    item.data.materials.clear()
-    item.data.materials.append(mat)
-    remesh = item.modifiers.new("remesh", "REMESH")
-    remesh.mode = "VOXEL"
-    remesh.voxel_size = voxel
-    remesh.use_smooth_shade = True
-    if smooth:
-        relax = item.modifiers.new("smooth", "SMOOTH")
-        relax.factor = 0.5
-        relax.iterations = smooth
-    apply_modifiers(item)
-    if displace:
-        normals = [v.normal.copy() for v in item.data.vertices]
-        for vertex, normal in zip(item.data.vertices, normals):
-            vertex.co += normal * displace(vertex.co)
-        item.data.update()
-    if target:
-        decimate(item, target)
-    item.data.materials.clear()
-    item.data.materials.append(mat)
-    for polygon in item.data.polygons:
-        polygon.material_index = 0
-    item.data.shade_smooth()
-    return item
+def export(path, objects, colours=False):
+    """Quantise positions (0.1 mm, or 1 mm for buildings) and byte normals to JSON.
+
+    A JSON module keeps the vehicle and rig constructors synchronous."""
+    parts, total = {}, 0
+    pack = lambda code, values: base64.b64encode(struct.pack(f"<{len(values)}{code}", *values)).decode()
+    reach = max(abs(c) for o in objects for v in o.data.vertices for c in v.co)
+    unit = next(u for u in (1e-4, 1e-3) if reach / u < 32767)
+    for key, b in sorted(collect(objects, unit).items()):
+        count = len(b["seen"])
+        assert count < 65536, f"{key} needs 32-bit indices"
+        parts[key] = {
+            "position": pack("h", b["p"]),
+            "normal": pack("b", b["n"]),
+            "uv": pack("B", b["uv"]),
+            "index": pack("H", b["i"]),
+        }
+        if colours:
+            parts[key]["color"] = pack("B", b["c"])
+        total += len(b["i"]) // 3
+        print(f"  {key}: {count} vertices, {len(b['i']) // 3} triangles")
+    with open(path, "w") as handle:
+        json.dump({"unit": unit, "parts": parts}, handle, indent=2)
+        handle.write("\n")
+    print(f"EXPORT {path}: {total} triangles")
 
 
-def decimate(item, target):
-    count = triangles(item)
-    if count > target:
-        modifier = item.modifiers.new("decimate", "DECIMATE")
-        modifier.ratio = target / count
-        modifier.use_collapse_triangulate = True
-        apply_modifiers(item)
-    return item
+PREVIEW = {
+    "body": ((0.03, 0.18, 0.17), 0.25, 0.3),
+    "roof": ((0.03, 0.18, 0.17), 0.25, 0.3),
+    "trim": ((0.012, 0.014, 0.015), 0.6, 0),
+    "chrome": ((0.8, 0.8, 0.82), 0.15, 1),
+    "accent": ((0.8, 0.75, 0.6), 0.5, 0),
+    "headlight": ((0.95, 0.93, 0.85), 0.2, 0),
+    "taillight": ((0.5, 0.01, 0.01), 0.25, 0),
+    "glass": ((0.02, 0.035, 0.04), 0.05, 0),
+}
 
 
-def text(name, body, size, mat, matrix, depth=0.002):
-    curve = bpy.data.curves.new(name, "FONT")
-    curve.body = body
-    curve.size = size
-    curve.align_x = "CENTER"
-    curve.align_y = "CENTER"
-    curve.extrude = depth
-    curve.resolution_u = 2
-    holder = bpy.data.objects.new(name, curve)
-    bpy.context.scene.collection.objects.link(holder)
-    mesh = bpy.data.meshes.new_from_object(
-        holder.evaluated_get(bpy.context.evaluated_depsgraph_get())
-    )
-    bpy.data.objects.remove(holder)
-    mesh.materials.clear()
-    item = link(name, mesh, mat)
-    return transform(item, matrix)
-
-
-# --- panels cut into a smooth shell --------------------------------------------
-
-
-def in_polygon(point, ring):
-    x, y = point
-    inside = False
-    ax, ay = ring[-1]
-    for bx, by in ring:
-        if (ay > y) != (by > y) and x < ax + (y - ay) * (bx - ax) / (by - ay):
-            inside = not inside
-        ax, ay = bx, by
-    return inside
-
-
-def rounded(ring, radius, steps=3):
-    """Round a polygon's corners. `radius` may be one number or one per corner."""
-    out = []
-    count = len(ring)
-    for i, corner in enumerate(ring):
-        r = radius[i] if isinstance(radius, (tuple, list)) else radius
-        p = Vector(corner)
-        a = Vector(ring[i - 1]) - p
-        b = Vector(ring[(i + 1) % count]) - p
-        r = min(r, a.length * 0.45, b.length * 0.45)
-        if r <= 1e-4:
-            out.append(tuple(p))
-            continue
-        start, end = p + a.normalized() * r, p + b.normalized() * r
-        for s in range(steps + 1):
-            t = s / steps
-            out.append(tuple((1 - t) ** 2 * start + 2 * t * (1 - t) * p + t * t * end))
-    return out
-
-
-def grown(ring, amount):
-    """Offset a polygon outward by `amount` (negative shrinks)."""
-    area = sum(
-        ring[i - 1][0] * ring[i][1] - ring[i][0] * ring[i - 1][1] for i in range(len(ring))
-    )
-    sign = 1 if area > 0 else -1
-    out = []
-    count = len(ring)
-    for i, corner in enumerate(ring):
-        p = Vector(corner)
-        a = (p - Vector(ring[i - 1])).normalized()
-        b = (Vector(ring[(i + 1) % count]) - p).normalized()
-        na, nb = Vector((a.y, -a.x)) * sign, Vector((b.y, -b.x)) * sign
-        mid = na + nb
-        if mid.length < 1e-6:
-            mid = na
-        mid.normalize()
-        out.append(tuple(p + mid * amount / max(0.35, mid.dot(na))))
-    return out
-
-
-AXES = {"X": (1, 2), "Y": (0, 2), "Z": (0, 1)}
-
-
-class Shell:
-    """A smooth body whose panels are cut with exact outlines.
-
-    Cuts keep the surface normals of the untouched body, so paint and glass
-    reflect as one continuous form however many edges the panels add.
-    """
-
-    def __init__(self, item, materials, reference=None, well=None, crisp=None):
-        """`crisp` keeps edges of the reference sharper than that many degrees."""
-        self.item = item
-        self.crisp = crisp
-        self.slots = {}
-        indices = [p.material_index for p in item.data.polygons]
-        item.data.materials.clear()
-        for mat in materials:
-            self.slots[mat.name] = len(item.data.materials)
-            item.data.materials.append(mat)
-        for polygon, index in zip(item.data.polygons, indices):
-            polygon.material_index = index
-        self.bm = bmesh.new()
-        self.bm.from_mesh(item.data)
-        self.bm.normal_update()
-        self.moved = self.bm.faces.layers.int.new("wall")
-        # Wheel wells come from the boolean cutters and are never panelled.
-        for face in self.bm.faces:
-            if well is not None and face.material_index == well:
-                face[self.moved] = 1
-        source = bmesh.new()
-        source.from_mesh((reference or item).data)
-        if crisp:
-            sharp = [e for e in source.edges if len(e.link_faces) == 2 and e.calc_face_angle(0) > math.radians(crisp)]
-            bmesh.ops.split_edges(source, edges=sharp)
-        bmesh.ops.triangulate(source, faces=source.faces)
-        source.normal_update()
-        self.source = source
-        self.source.faces.ensure_lookup_table()
-        self.tree = BVHTree.FromBMesh(source)
-
-    def normal_at(self, point):
-        location, _, index, _ = self.tree.find_nearest(point)
-        if index is None:
-            return Vector((0, 0, 1))
-        verts = self.source.faces[index].verts
-        a, b, c = (v.co for v in verts)
-        v0, v1, v2 = b - a, c - a, location - a
-        d00, d01, d11 = v0.dot(v0), v0.dot(v1), v1.dot(v1)
-        d20, d21 = v2.dot(v0), v2.dot(v1)
-        denominator = d00 * d11 - d01 * d01
-        if abs(denominator) < 1e-14:
-            return self.source.faces[index].normal.copy()
-        v = (d11 * d20 - d01 * d21) / denominator
-        w = (d00 * d21 - d01 * d20) / denominator
-        normal = verts[0].normal * (1 - v - w) + verts[1].normal * v + verts[2].normal * w
-        return normal.normalized()
-
-    def cut(self, planes, near):
-        for co, no in planes:
-            faces = [f for f in self.bm.faces if near(f)]
-            geometry = set(faces)
-            for face in faces:
-                geometry.update(face.edges)
-                geometry.update(face.verts)
-            bmesh.ops.bisect_plane(
-                self.bm, geom=list(geometry), dist=1e-5, plane_co=co, plane_no=no
-            )
-        self.bm.normal_update()
-
-    def assign(self, faces, name, offset=0.0):
-        slot = self.slots[name]
-        faces = list(faces)
-        if not faces:
-            raise RuntimeError(f"no faces for {name}")
-        if abs(offset) > 1e-6:
-            before = {f: f.material_index for f in faces}
-            made = bmesh.ops.extrude_face_region(self.bm, geom=faces)
-            tops = [g for g in made["geom"] if isinstance(g, bmesh.types.BMFace)]
-            verts = [g for g in made["geom"] if isinstance(g, bmesh.types.BMVert)]
-            bmesh.ops.delete(self.bm, geom=[f for f in before if f.is_valid], context="FACES")
-            for vert in verts:
-                vert.co += self.normal_at(vert.co) * offset
-            top = set(tops)
-            for vert in verts:
-                for face in vert.link_faces:
-                    if face not in top:
-                        face.material_index = slot
-                        face[self.moved] = 1
-            faces = tops
-        for face in faces:
-            face.material_index = slot
-        self.bm.normal_update()
-        return faces
-
-    def panel(self, axis, ring, name, offset=0.0, side=1, limit=0.25, where=None):
-        """Cut a polygon projected along `axis` onto faces looking towards `side`."""
-        i, j = AXES[axis]
-        k = {"X": 0, "Y": 1, "Z": 2}[axis]
-        lo = [min(p[n] for p in ring) - 0.03 for n in (0, 1)]
-        hi = [max(p[n] for p in ring) + 0.03 for n in (0, 1)]
-
-        def near(face):
-            if face.normal[k] * side < limit * 0.6 or face[self.moved]:
-                return False
-            if where and not where(face.calc_center_median()):
-                return False
-            us = [v.co[i] for v in face.verts]
-            vs = [v.co[j] for v in face.verts]
-            return max(us) > lo[0] and min(us) < hi[0] and max(vs) > lo[1] and min(vs) < hi[1]
-
-        planes = []
-        for n, b in enumerate(ring):
-            a = ring[n - 1]
-            du, dv = b[0] - a[0], b[1] - a[1]
-            if math.hypot(du, dv) < 1e-5:
-                continue
-            co, no = Vector((0, 0, 0)), Vector((0, 0, 0))
-            co[i], co[j] = a
-            no[i], no[j] = dv, -du
-            planes.append((co, no.normalized()))
-        self.cut(planes, near)
-        picked = []
-        for face in self.bm.faces:
-            if not near(face):
-                continue
-            c = face.calc_center_median()
-            if in_polygon((c[i], c[j]), ring):
-                picked.append(face)
-        return self.assign(picked, name, offset)
-
-    def band(self, planes, pick, name, offset=0.0):
-        """Cut by free planes and take every face whose centre passes `pick`."""
-        self.cut(planes, lambda f: not f[self.moved])
-        return self.assign(
-            [f for f in self.bm.faces if not f[self.moved] and pick(f.calc_center_median(), f.normal)],
-            name,
-            offset,
-        )
-
-    def surface(self, origin, direction):
-        location, _, _, _ = self.tree.ray_cast(Vector(origin), Vector(direction).normalized())
-        return location
-
-    def finish(self, angle=2.2, longest=None):
-        """Write the mesh. `longest` splits long edges so baked occlusion has vertices to live on."""
-        bmesh.ops.remove_doubles(self.bm, verts=self.bm.verts, dist=2e-5)
-        bmesh.ops.dissolve_degenerate(self.bm, edges=self.bm.edges, dist=2e-5)
-        # Cuts leave many slivers on flat panels. Merge them; the normals come
-        # from the untouched body, so shading does not change.
-        bmesh.ops.dissolve_limit(
-            self.bm,
-            angle_limit=math.radians(angle),
-            use_dissolve_boundaries=False,
-            verts=self.bm.verts,
-            edges=self.bm.edges,
-            delimit={"MATERIAL"},
-        )
-        bmesh.ops.triangulate(self.bm, faces=[f for f in self.bm.faces if len(f.verts) > 4])
-        for _ in range(5 if longest else 0):
-            edges = [edge for edge in self.bm.edges if edge.calc_length() > longest]
-            if not edges:
-                break
-            bmesh.ops.subdivide_edges(self.bm, edges=edges, cuts=1, use_grid_fill=True)
-        self.bm.normal_update()
-        walls = [f[self.moved] for f in self.bm.faces]
-        flat = [f.normal.copy() for f in self.bm.faces]
-        self.bm.to_mesh(self.item.data)
-        mesh = self.item.data
-        mesh.attributes.remove(mesh.attributes["wall"])
-        mesh.shade_smooth()
-        cache, normals = {}, [None] * len(mesh.loops)
-        for polygon in mesh.polygons:
-            for loop in polygon.loop_indices:
-                index = mesh.loops[loop].vertex_index
-                if walls[polygon.index]:
-                    normals[loop] = flat[polygon.index]
-                    continue
-                if self.crisp:
-                    # Look from just inside the face, so each side of an edge keeps its own.
-                    corner = mesh.vertices[index].co
-                    inward = polygon.center - corner
-                    normal = self.normal_at(corner + inward * min(0.3, 0.004 / max(inward.length, 1e-6)))
-                else:
-                    if index not in cache:
-                        cache[index] = self.normal_at(mesh.vertices[index].co)
-                    normal = cache[index]
-                # Boolean faces (wheel wells) have no counterpart on the source.
-                normals[loop] = normal if normal.dot(flat[polygon.index]) > 0.2 else flat[polygon.index]
-        mesh.normals_split_custom_set(normals)
-        self.bm.free()
-        self.source.free()
-        return self.item
-
-
-# --- baking and export ----------------------------------------------------------
-
-
-def bake_ao(items, distance=0.6, samples=48, floor=0.0, ground=None, gamma=1.0):
-    """Bake Cycles ambient occlusion into vertex colours, multiplied into any tint."""
+def preview(path, objects, eyes, target, size=(960, 600), lens=50, tints=None):
+    """Render contact shots with Cycles so shapes can be judged before export."""
     scene = bpy.context.scene
-    scene.cycles.samples = samples
-    scene.world.light_settings.distance = distance
-    blocker = None
-    if ground is not None:
-        blocker = box("ground", (40, 40, 0.02), (0, 0, ground - 0.01), material("ground"))
-    for item in items:
-        mesh = item.data
-        layer = mesh.color_attributes.get("ao") or mesh.color_attributes.new(
-            "ao", "FLOAT_COLOR", "POINT"
-        )
-        mesh.color_attributes.active_color = layer
-        select_only([item])
-        bpy.ops.object.bake(type="AO", target="VERTEX_COLORS")
-        layer = mesh.color_attributes["ao"]
-        tint = mesh.color_attributes.get("tint")
-        for index, value in enumerate(layer.data):
-            ao = floor + (1 - floor) * max(0.0, min(1.0, value.color[0])) ** gamma
-            base = tint.data[index].color if tint else (1, 1, 1, 1)
-            value.color = (ao * base[0], ao * base[1], ao * base[2], 1)
-        if tint:
-            mesh.color_attributes.remove(mesh.color_attributes["tint"])
-        mesh.color_attributes.active_color = mesh.color_attributes["ao"]
-        index = mesh.color_attributes.find("ao")
-        mesh.color_attributes.render_color_index = index
-    if blocker:
-        bpy.data.objects.remove(blocker)
-
-
-def refine(item, longest):
-    """Split long edges so baked occlusion has vertices to live on."""
-    bm = bmesh.new()
-    bm.from_mesh(item.data)
-    for _ in range(5):
-        edges = [edge for edge in bm.edges if edge.calc_length() > longest]
-        if not edges:
-            break
-        bmesh.ops.subdivide_edges(bm, edges=edges, cuts=1, use_grid_fill=True)
-    bm.to_mesh(item.data)
-    bm.free()
-    return item
-
-
-def set_tint(item, color):
-    """Constant or per-vertex linear colour, later multiplied by the AO bake."""
-    mesh = item.data
-    layer = mesh.color_attributes.get("tint") or mesh.color_attributes.new(
-        "tint", "FLOAT_COLOR", "POINT"
-    )
-    for index, value in enumerate(layer.data):
-        c = color(mesh.vertices[index].co) if callable(color) else color
-        value.color = (*c, 1)
-
-
-def srgb(value):
-    """`#rrggbb` to linear floats."""
-    out = []
-    for i in (1, 3, 5):
-        c = int(value[i : i + 2], 16) / 255
-        out.append(c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4)
-    return tuple(out)
-
-
-def export(path, items):
-    for item in items:
-        for polygon in item.data.polygons:
-            polygon.material_index = min(polygon.material_index, len(item.data.materials) - 1)
-        item.data.validate(clean_customdata=False)
-    select_only(items)
-    bpy.ops.export_scene.gltf(
-        filepath=path,
-        export_format="GLB",
-        use_selection=True,
-        export_apply=False,
-        export_yup=True,
-        export_normals=True,
-        export_texcoords=False,
-        export_vertex_color="ACTIVE",
-        export_all_vertex_colors=False,
-        export_active_vertex_color_when_no_material=True,
-        export_attributes=True,
-        export_animations=False,
-        export_skins=False,
-        export_morph=False,
-        export_materials="EXPORT",
-        export_extras=False,
-    )
-    for item in items:
-        print(f"[asset] {path.split('/')[-1]} {item.name}: {triangles(item)} triangles")
-
-
-def preview(path, target=(0, 0, 0.6), eye=(4, -6, 2.4), lens=50, size=(1280, 800), samples=24, sun=(50, 0, 40)):
-    """Quick studio render for reviewing a model."""
-    scene = bpy.context.scene
-    camera = bpy.data.objects.new("preview-camera", bpy.data.cameras.new("preview-camera"))
-    camera.data.lens = lens
-    camera.location = eye
-    camera.rotation_euler = (Vector(target) - Vector(eye)).to_track_quat("-Z", "Y").to_euler()
-    lamp = bpy.data.objects.new("preview-sun", bpy.data.lights.new("preview-sun", "SUN"))
-    lamp.data.energy = 3.4
-    lamp.data.angle = 0.03
-    lamp.rotation_euler = [math.radians(v) for v in sun]
-    for item in (camera, lamp):
-        scene.collection.objects.link(item)
-    scene.camera = camera
-    scene.world.use_nodes = True
-    sky = scene.world.node_tree.nodes.get("Background")
-    if sky:
-        sky.inputs[0].default_value = (0.55, 0.68, 0.85, 1)
-        sky.inputs[1].default_value = 0.8
-    scene.render.resolution_x, scene.render.resolution_y = size
-    scene.cycles.samples = samples
+    scene.render.engine = "CYCLES"
+    scene.cycles.samples = 40
     scene.cycles.use_denoising = True
-    scene.view_settings.view_transform = "AgX"
-    scene.render.filepath = path
-    bpy.ops.render.render(write_still=True)
-    for item in (camera, lamp):
-        bpy.data.objects.remove(item)
-
-
-def rng(seed):
-    return random.Random(seed)
+    try:
+        prefs = bpy.context.preferences.addons["cycles"].preferences
+        prefs.compute_device_type = "METAL"
+        prefs.get_devices()
+        for device in prefs.devices:
+            device.use = True
+        scene.cycles.device = "GPU"
+    except Exception as error:  # CPU rendering is only slower.
+        print("CPU preview:", error)
+    scene.render.resolution_x, scene.render.resolution_y = size
+    for mat in bpy.data.materials:
+        colour, rough, metal = (tints or PREVIEW).get(mat.name, ((0.5, 0.5, 0.5), 0.6, 0))
+        mat.use_nodes = True
+        node = next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+        node.inputs["Base Color"].default_value = (*colour, 1)
+        node.inputs["Roughness"].default_value = rough
+        node.inputs["Metallic"].default_value = metal
+        if any(o.data.color_attributes.get("Col") for o in objects):
+            attribute = mat.node_tree.nodes.new("ShaderNodeAttribute")
+            attribute.attribute_name = "Col"
+            mat.node_tree.links.new(attribute.outputs["Color"], node.inputs["Base Color"])
+    for obj in objects:
+        obj.matrix_world = TO_BLENDER @ obj.matrix_world
+    world = bpy.data.worlds.new("sky")
+    scene.world = world
+    world.use_nodes = True
+    world.node_tree.nodes["Background"].inputs[0].default_value = (0.55, 0.66, 0.8, 1)
+    world.node_tree.nodes["Background"].inputs[1].default_value = 0.8
+    sun = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN"))
+    sun.data.energy, sun.data.angle = 3.2, 0.02
+    sun.rotation_euler = (0.7, 0.35, 0.5)
+    scene.collection.objects.link(sun)
+    floor = make_object("floor", ([(-30, -30, 0), (30, -30, 0), (30, 30, 0), (-30, 30, 0)], [(0, 1, 2, 3)]), ["floor"])
+    floor.data.materials[0].use_nodes = True
+    camera = bpy.data.objects.new("camera", bpy.data.cameras.new("camera"))
+    camera.data.lens = lens
+    camera.data.clip_start = 0.01
+    scene.collection.objects.link(camera)
+    scene.camera = camera
+    for index, eye in enumerate(eyes):
+        # One target for every shot, or one per eye.
+        aim = target[index] if isinstance(target, list) else target
+        at = TO_BLENDER @ Vector(aim)
+        camera.location = TO_BLENDER @ Vector(eye)
+        camera.rotation_euler = (at - camera.location).to_track_quat("-Z", "Y").to_euler()
+        scene.render.filepath = f"{path}-{index}.png"
+        bpy.ops.render.render(write_still=True)

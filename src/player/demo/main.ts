@@ -1,3 +1,4 @@
+import { makeCanvasTexture } from "../../rendering/texture-factory";
 import * as THREE from "three";
 import {
   ThirdPersonCamera,
@@ -112,10 +113,7 @@ function createCalçadaTexture(): THREE.CanvasTexture {
     context.fillStyle = random() > 0.5 ? `rgb(255 250 235 / ${alpha})` : `rgb(74 68 54 / ${alpha})`;
     context.fillRect(random() * size, random() * size, 1 + random() * 2, 1 + random() * 2);
   }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.wrapT = THREE.RepeatWrapping;
-  texture.colorSpace = THREE.SRGBColorSpace;
+  const texture = makeCanvasTexture({ name: "player-demo-0", role: "color", repeat: true }, canvas);
   return texture;
 }
 
@@ -154,10 +152,7 @@ function createFacadeTexture(): THREE.CanvasTexture {
   context.strokeStyle = "rgb(90 78 62 / 26%)";
   context.lineWidth = 2;
   context.strokeRect(1, 1, width - 2, height - 2);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.wrapS = THREE.ClampToEdgeWrapping;
-  texture.wrapT = THREE.ClampToEdgeWrapping;
-  texture.colorSpace = THREE.SRGBColorSpace;
+  const texture = makeCanvasTexture({ name: "player-demo-1", role: "color" }, canvas);
   return texture;
 }
 

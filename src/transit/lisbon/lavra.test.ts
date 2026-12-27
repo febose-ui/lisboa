@@ -1,8 +1,10 @@
 import * as THREE from "three";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { TerrainSampler, Vec2 } from "../../contracts";
 import { createLisbonTransit, LAVRA } from "./index";
 import { polylinePath } from "./line-service";
+
+vi.mock("../../assets/city-models", () => ({ loadCityModel: async () => undefined }));
 
 const terrain = { getHeightAt: () => 24 } as unknown as TerrainSampler;
 
@@ -44,8 +46,8 @@ describe("Elevador do Lavra alignment", () => {
     // at Rua Câmara Pestana beside Campo dos Mártires da Pátria.
     expect(LAVRA.stations.map((station) => station.id)).toEqual(["anunciada", "camara-pestana"]);
     expect(LAVRA.stations.map((station) => station.name)).toEqual([
-      "Lavra - Largo da Anunciada",
-      "Lavra - Rua Câmara Pestana",
+      "Largo da Anunciada",
+      "Rua Câmara Pestana",
     ]);
     expect(LAVRA.stations[0]!.distance).toBe(0);
     expect(LAVRA.stations[1]!.distance).toBeCloseTo(path.length, 0);
@@ -122,11 +124,11 @@ describe("Elevador do Lavra ride", () => {
       transit.update(1 / 30, { x: car.x, y: 24, z: car.z }, []);
       expect(car.station?.id).toBe("anunciada");
       const offer = transit.boardable({ x: car.x, z: car.z + 1.5 });
-      expect(offer?.label).toBe("Elevador do Lavra to Lavra - Rua Câmara Pestana");
+      expect(offer?.label).toBe("Elevador do Lavra → Rua Câmara Pestana");
       const ride = offer!.board()!;
       expect(ride.label).toBe("Elevador do Lavra");
       // Still standing at the lower halt, where the rider could step back off.
-      expect(ride.nextStop).toBe("Lavra - Largo da Anunciada");
+      expect(ride.nextStop).toBe("Largo da Anunciada");
       expect(ride.canAlight).toBe(true);
       const top = LAVRA.points.at(-1)!;
       let arrived: ReturnType<NonNullable<typeof transit.ride>>;
@@ -135,7 +137,7 @@ describe("Elevador do Lavra ride", () => {
         const view = transit.ride();
         if (
           view?.canAlight &&
-          view.nextStop === "Lavra - Rua Câmara Pestana" &&
+          view.nextStop === "Rua Câmara Pestana" &&
           Math.hypot(view.position.x - top.x, view.position.z - top.z) < 4
         ) {
           arrived = view;

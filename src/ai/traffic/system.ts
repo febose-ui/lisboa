@@ -5,22 +5,20 @@ import type {
   Vec2,
   Vec3,
   Vehicle,
-  VehicleState,
   VehicleType,
 } from "../../contracts";
+import { planRoute } from "../../ui/route";
 import {
   createLanePath,
   laneCountFor,
-  laneDistanceSq,
   laneKey,
-  projectOnLaneInto,
+  projectOnLane,
   sampleLane,
-  sampleLaneInto,
   type LanePath,
 } from "./lane";
-import { canTurn } from "./dead-ends";
 import {
   TRAFFIC_TYPE_MIX,
+  TRAFFIC_HALF_WIDTH_M,
   cruiseSpeedMps,
   densityForTimeOfDay,
   followingSpeedMps,
@@ -35,14 +33,18 @@ import {
   buildSignalPlan,
   isRoundaboutNode,
   junctionAt,
-  type SignalAspect,
+  signalAspect,
   type SignalPlan,
 } from "./signals";
+import { assessTrafficHazards, hazardReach, sweepContact, type HazardSweep } from "./reactions";
+import { createThroughRoutes } from "./through-routes";
 import {
   DEFAULT_TRAFFIC_CONFIG,
   type TrafficConfig,
+  type PoliceOrder,
   type TrafficDirection,
   type TrafficObstacle,
+  type TrafficReaction,
   type TrafficSpawnRequest,
   type TrafficState,
   type TrafficSystem,
@@ -52,24 +54,7 @@ import {
   type TrafficWaitReason,
 } from "./types";
 
-/** Deterministic PRNG (mulberry32). Exported so tests can reproduce a run exactly. */
-export function createSeededRandom(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = state;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t ^ (t >>> 61));
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-interface MutableVec3 {
-  x: number;
-  y: number;
-  z: number;
-}
-
+/** A street the car has already decided to turn into. */
 interface NextLane {
   readonly edge: RoadEdge;
   readonly direction: TrafficDirection;
@@ -77,83 +62,144 @@ interface NextLane {
   readonly path: LanePath;
 }
 
-/** Streets a full-length bus cannot turn into. */
-const NARROW = new Set(["residential", "living_street", "service", "unclassified"]);
-/** A blocked car backs out for this long, then tries again. */
-const REVERSE_SECONDS = 1.5;
-const RETRY_SECONDS = 3;
-/** How far ahead a car knows its route, in metres. */
-const ROUTE_REACH_M = 45;
-/** After waiting this long for someone who stays put, a car creeps on. */
-const PATIENCE_SECONDS = 6;
-const CREEP_MPS = 2.4;
-/** After waiting this long for a transit vehicle that stays put, a car creeps on. */
-const TRANSIT_PATIENCE_SECONDS = 12;
-/** How far ahead a car looks for transit vehicles on its route. */
-const TRANSIT_REACH_M = 42;
-/** Lateral room beyond a transit vehicle's radius for it to count as in the way. */
-const TRANSIT_ASIDE_M = 0.9;
-/** How far ahead a car checks for people on foot. */
-const PERSON_REACH_M = 36;
-/** People this close outside the lane edge may be stepping in: slow down, do not stop. */
-const PERSON_CAUTION_ASIDE_M = 1.9;
-/** Fastest a car passes someone at the edge of the carriageway. */
-const PERSON_CAUTION_MPS = 3.5;
-/** Amber means stop unless that would take harder braking than this. */
-const AMBER_DECEL_MPS2 = 4;
-/** Where two routes come closer than this, only one car may pass at a time. */
-const CONFLICT_M = 2.2;
-/** Spacing of the points used to compare routes, in metres. */
-const CONFLICT_STEP_M = 2;
-const CONFLICT_REACH_M = 30;
-/** How often a car looks for cross traffic. */
-const YIELD_SECONDS = 0.1;
-/** After giving way this long to a car that is waiting too, a car goes anyway. */
-const YIELD_PATIENCE_SECONDS = 5;
-/** Lanes closer to the centreline than this cannot pass each other. */
-const PASSING_OFFSET_M = 1.25;
-/** A jump of the focus this large is a teleport: refill the streets at once. */
-const TELEPORT_M = 60;
-const REFILL_SECONDS = 0.6;
-/** With nowhere hidden left, cars may appear at least this far away. */
+/** Lane pose `ahead` metres along the car's route, straight on past its end. */
+function routeAhead(
+  member: { path: LanePath; distanceM: number; route: NextLane[] },
+  ahead: number,
+) {
+  let path = member.path;
+  let distanceM = member.distanceM + ahead;
+  for (const next of member.route) {
+    if (distanceM <= path.lengthM) break;
+    distanceM -= path.lengthM;
+    path = next.path;
+  }
+  if (distanceM <= path.lengthM) {
+    const sample = sampleLane(path, distanceM);
+    return { x: sample.position.x, z: sample.position.z, heading: sample.heading };
+  }
+  const end = sampleLane(path, path.lengthM);
+  const extra = distanceM - path.lengthM;
+  return {
+    x: end.position.x - Math.sin(end.heading) * extra,
+    z: end.position.z - Math.cos(end.heading) * extra,
+    heading: end.heading,
+  };
+}
+
+function cornerSpeed(member: TrafficMember, heading: number, length: number) {
+  let distance = member.path.lengthM - member.distanceM;
+  let cap = Infinity;
+  const limit = (angle: number, ahead: number) => {
+    const turn = Math.abs(wrapAngle(angle - heading));
+    if (turn < 0.35) return;
+    const pace = Math.max(3.6, 5.5 / turn);
+    const braking = Math.max(0, ahead - length * 0.7);
+    cap = Math.min(cap, Math.sqrt(pace * pace + 5 * braking + 3 * Math.min(braking, 12)));
+  };
+  limit(sampleLane(member.path, member.distanceM).heading, 0);
+  for (const next of member.route) {
+    if (distance > ROUTE_REACH_M) break;
+    limit(sampleLane(next.path, 0).heading, distance);
+    distance += next.path.lengthM;
+  }
+  return cap;
+}
+
+function steeringTarget(member: TrafficMember, remaining: number, lookahead: number) {
+  if (!member.route.length) return routeAhead(member, Math.min(remaining, lookahead));
+  let path = member.path;
+  let cut = 0;
+  for (const next of member.route) {
+    if (remaining >= lookahead) break;
+    const end = sampleLane(path, path.lengthM);
+    const start = sampleLane(next.path, 0);
+    const angle = wrapAngle(end.heading - start.heading);
+    cut += (path.offsetM + next.path.offsetM) * Math.tan(angle / 2);
+    path = next.path;
+    remaining += path.lengthM;
+  }
+  return routeAhead(member, lookahead + clamp(cut, 0, 3.5));
+}
+
+/** Drivers hurry this much over their usual pace, for this long, after a shot. */
+const ALARM_PACE = 1.5;
+const ALARM_SECONDS = 9;
+/** A dead car is cleared once the player is this far off, or after this long. */
+const WRECK_CLEAR_M = 70;
+const WRECK_SECONDS = 150;
+/** In plain view a new car may only appear this far off, as a speck. */
 const FAR_SPAWN_M = 180;
 const FAR_SPAWN_LIMIT_M = 230;
-/** Beyond this a car is dropped even if the player could make it out. */
+/** Patrol cars may drive into view from no nearer than this. */
+const OPEN_DISPATCH_M = 140;
+/** A car in view past the despawn radius is kept until it is this far away. */
 const LOST_M = 420;
-/** Buses need lanes at least this wide to meet oncoming traffic. */
-const BUS_LANE_M = 2.8;
+/** A car caught on a wall tries this long, then backs out for a moment. */
+const CAUGHT_SECONDS = 2.5;
+const BACK_OUT_SECONDS = 1.8;
+const BACK_OUT_MPS = 1.8;
+/** Room a car needs behind it to back out. */
+const BACK_OUT_M = 3;
+/** After a jump this long the streets fill up again before anyone looks. */
+const TELEPORT_M = 60;
+const REFILL_SECONDS = 3;
+
+/** Deterministic PRNG (mulberry32). Exported so tests can reproduce a run exactly. */
+export function createSeededRandom(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 61), t ^ (t >>> 7));
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 
 interface TrafficMember {
   readonly id: string;
   readonly type: VehicleType;
   readonly vehicle: Vehicle;
-  /** The vehicle's state at the start of this update; reading it is not free. */
-  now: VehicleState;
   edge: RoadEdge;
   direction: TrafficDirection;
   lane: number;
-  /** Cached `laneKey(edge.id, direction, lane)` for per-frame grouping. */
-  key: string;
   path: LanePath;
   distanceM: number;
   exitNodeId: string;
   targetSpeedMps: number;
   waitReason: TrafficWaitReason;
+  reaction: TrafficReaction;
+  hazardSeconds: number;
+  hornCooldown: number;
+  readonly impatient: boolean;
   stuckSeconds: number;
-  /** Where this car goes after its path, chosen before it gets there. */
+  /** Time spent pushing against something since it last backed out. */
+  caughtSeconds: number;
+  /** Time left backing out. */
+  backOutSeconds: number;
+  /** Time left getting away from gunfire. */
+  alarmSeconds: number;
+  /** How long the engine has been dead. */
+  disabledSeconds: number;
+  /**
+   * Where the car goes after `path`, chosen before it gets there: streets come
+   * in pieces a few metres long, so signals, queues and people are often on the
+   * next one. Empty for a patrol under orders, which decides at every junction.
+   */
   readonly route: NextLane[];
-  /** Time spent stopped for people on foot; past the limit the car creeps. */
+  /** Out of road in plain view: it waits there until nobody is looking. */
+  stranded: boolean;
+  /** Time spent held up by someone on foot who stays in the way. */
   personSeconds: number;
-  /** Time spent stopped for a tram or other transit vehicle; past the limit the car creeps. */
-  transitSeconds: number;
-  reverseSeconds: number;
-  reverseAtSeconds: number;
-  /** Room before the crossing where this car has to give way, if any. */
-  yieldM: number | undefined;
-  yieldCheckSeconds: number;
-  yieldSeconds: number;
+  /** Fastest pace that still leaves room for a car crossing the route. */
+  crossingPace: number;
+  crossingCheck: number;
+  /** Time spent held up by a car across the route. */
+  standoffSeconds: number;
+  policeOrder?: PoliceOrder;
   /** Explicit spawns are not recycled by the density target; they are still bounded by focus. */
-  readonly manual: boolean;
+  manual: boolean;
 }
 
 interface SpawnCandidate {
@@ -205,11 +251,33 @@ function allowedDirections(edge: RoadEdge): readonly TrafficDirection[] {
   return ["forward", "reverse"];
 }
 
-function directionFromNode(edge: RoadEdge, nodeId: string): TrafficDirection | undefined {
-  if (edge.from === nodeId && edge.oneway !== "reverse") return "forward";
-  if (edge.to === nodeId && edge.oneway !== "forward") return "reverse";
+function directionFromNode(
+  edge: RoadEdge,
+  nodeId: string,
+  emergency = false,
+): TrafficDirection | undefined {
+  if (edge.from === nodeId && (edge.oneway !== "reverse" || emergency)) return "forward";
+  if (edge.to === nodeId && (edge.oneway !== "forward" || emergency)) return "reverse";
   return undefined;
 }
+
+const NODE_ADVANCE_DISTANCE_M = 1.2;
+/** How far ahead a car knows its route, in metres, unless it needs more to stop. */
+const ROUTE_REACH_M = 45;
+/** On roads faster than this a new car is already rolling when it appears. */
+const ROLLING_START_MPS = 14;
+/** After waiting this long for someone who stays put, a car noses past them. */
+const PATIENCE_SECONDS = 6;
+const CREEP_MPS = 2.4;
+
+/** How often a car looks for others that cross its route, in seconds. */
+const CROSSING_CHECK_SECONDS = 0.1;
+/** The one that goes first still eases off to this. */
+const CLOSE_PASS_MPS = 3.6;
+/** Cars pass each other closer than they pass people, by this much. */
+const CROSSING_TRIM_M = 0.25;
+/** After waiting this long for a car that stays put, one noses past it. */
+const STANDOFF_SECONDS = 2.5;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -230,48 +298,27 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
   const idPrefix = options.idPrefix ?? "traffic";
   const directionalLanes = (edge: RoadEdge) =>
     edge.oneway === "both" ? options.directionalLanes?.(edge) : undefined;
-  const signalPlan: SignalPlan = buildSignalPlan(graph, config.signalTiming);
+  const through =
+    options.laneOpen &&
+    createThroughRoutes(
+      graph,
+      config.laneWidthM,
+      directionalLanes,
+      options.laneOpen,
+      options.laneHeight,
+      options.openEnd,
+    );
+  let signalPlan: SignalPlan = buildSignalPlan(graph, config.signalTiming);
   const members = new Map<string, TrafficMember>();
+  /** Rebuilt once per update instead of on every read of `state`. */
+  let snapshots: TrafficVehicleSnapshot[] | undefined;
   let idCounter = 0;
   let densityMultiplier = 1;
+  let spawnCooldown = 0;
   let disposed = false;
   let lastFocus: Vec2 | undefined;
-  /** Members sorted by id, rebuilt only when the population changes. */
-  let orderedMembers: TrafficMember[] = [];
-  let orderedDirty = false;
-  /** Snapshots for `state`, rebuilt once per update instead of on every read. */
-  let stateCache: TrafficVehicleSnapshot[] | undefined;
-  /** Spawn candidates depend on the focus and graph, not on every tick. */
-  let spawnCache:
-    | {
-        readonly x: number;
-        readonly z: number;
-        readonly elapsed: number;
-        readonly edges: number;
-        readonly nodes: number;
-        readonly candidates: SpawnCandidate[];
-      }
-    | undefined;
-  const routePool = new Map<string, MutableVec3[]>();
-
-  function ordered(): TrafficMember[] {
-    if (orderedDirty) {
-      orderedMembers = [...members.values()].sort(byId);
-      orderedDirty = false;
-    }
-    return orderedMembers;
-  }
-
-  function invalidate(): void {
-    orderedDirty = true;
-    stateCache = undefined;
-  }
-  /** Time left in which cars may appear in plain view, as after a teleport. */
   let refillSeconds = REFILL_SECONDS;
   const seen = (position: Vec3) => refillSeconds <= 0 && options.visible?.(position) === true;
-
-  const laneWidth = (edge: RoadEdge) =>
-    Math.min(config.laneWidthM, options.laneWidth?.(edge) ?? config.laneWidthM);
 
   function nextVehicleId(): string {
     for (;;) {
@@ -280,10 +327,6 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
       if (!vehicles.get(id)) return id;
     }
   }
-
-  const sampleScratch = { position: { x: 0, y: 0, z: 0 }, heading: 0 };
-  const projectionScratch = { distanceM: 0, lateralM: 0 };
-  const nextProjectionScratch = { distanceM: 0, lateralM: 0 };
 
   function currentDensity(): number {
     return clamp(densityForTimeOfDay(clock.state.timeOfDay) * densityMultiplier, 0, 1);
@@ -301,13 +344,14 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     type: VehicleType,
     manual: boolean,
   ): string | undefined {
-    if (!isDrivableRoad(edge.class)) return undefined;
+    if (!isDrivableRoad(edge.class) && !(type === "police" && edge.class === "pedestrian"))
+      return undefined;
     if (!allowedDirections(edge).includes(direction)) return undefined;
     const mapped = directionalLanes(edge);
     const laneCount = laneCountFor(edge, direction, mapped);
     if (laneCount <= 0) return undefined;
     const laneIndex = clamp(Math.floor(lane), 0, laneCount - 1);
-    const path = createLanePath(edge, direction, laneIndex, laneWidth(edge), mapped);
+    const path = createLanePath(edge, direction, laneIndex, config.laneWidthM, mapped);
     if (path.lengthM < 1) return undefined;
     const distance = clamp(distanceM, 0, Math.max(0, path.lengthM - 0.05));
     const sample = sampleLane(path, distance);
@@ -322,29 +366,33 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
       id,
       type,
       vehicle,
-      now: vehicle.state,
       edge,
       direction,
       lane: laneIndex,
-      key: laneKey(edge.id, direction, laneIndex),
       path,
       distanceM: distance,
       exitNodeId: direction === "forward" ? edge.to : edge.from,
       targetSpeedMps: 0,
       waitReason: "none",
+      reaction: "normal",
+      hazardSeconds: 0,
+      hornCooldown: 0,
+      impatient: idCounter % 4 === 1,
       stuckSeconds: 0,
+      caughtSeconds: 0,
+      backOutSeconds: 0,
+      alarmSeconds: 0,
+      disabledSeconds: 0,
       route: [],
+      stranded: false,
       personSeconds: 0,
-      transitSeconds: 0,
-      reverseSeconds: 0,
-      reverseAtSeconds: RETRY_SECONDS,
-      yieldM: undefined,
-      yieldCheckSeconds: (idCounter % 6) * (YIELD_SECONDS / 6),
-      yieldSeconds: 0,
+      crossingPace: Infinity,
+      crossingCheck: (idCounter % 6) * (CROSSING_CHECK_SECONDS / 6),
+      standoffSeconds: 0,
       manual,
     };
     members.set(id, member);
-    invalidate();
+    snapshots = undefined;
     return id;
   }
 
@@ -352,9 +400,8 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     const member = members.get(id);
     if (!member) return false;
     members.delete(id);
-    routePool.delete(id);
+    snapshots = undefined;
     vehicles.despawn(id);
-    invalidate();
     return true;
   }
 
@@ -369,47 +416,94 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
   }
 
   /** Collapse a member list into a weighted array so trunk roads are preferred. */
-  function weightCandidates(candidates: readonly RoadEdge[], current: RoadEdge): RoadEdge[] {
-    const ordered = [...candidates].sort(byId);
+  function weightCandidates(
+    candidates: readonly RoadEdge[],
+    current: RoadEdge,
+    type?: VehicleType,
+  ): RoadEdge[] {
+    let ordered = [...candidates].sort(byId);
+    const preference = (edge: RoadEdge) =>
+      type && options.routeWeight ? Math.max(0, options.routeWeight(type, edge)) : 1;
+    const preferred = ordered.filter((edge) => preference(edge) > 0);
+    if (preferred.length > 0) ordered = preferred;
     const result: RoadEdge[] = [];
     for (const edge of ordered) {
       let weight = 1;
       if (edge.class === "primary" || edge.class === "secondary") weight = 3;
       else if (edge.class === "tertiary" || edge.class === "trunk") weight = 2;
       if (edge.class === current.class) weight += 1;
+      weight = Math.max(1, Math.round(weight * (preference(edge) || 1)));
       for (let copy = 0; copy < weight; copy += 1) result.push(edge);
     }
     return result;
   }
 
+  function policeCanUse(member: TrafficMember, current: RoadEdge, edge: RoadEdge): boolean {
+    return (
+      edge.class === "pedestrian" &&
+      member.type === "police" &&
+      (member.policeOrder !== undefined || current.class === "pedestrian")
+    );
+  }
+
+  /** Picks a way on for `member` from the end of `current` at `nodeId`. */
   function chooseNextEdge(
-    type: VehicleType,
-    current: RoadEdge,
+    member: TrafficMember,
+    from: NextLane,
     nodeId: string,
-    headingOut: number,
-  ): { edge: RoadEdge; direction: TrafficDirection } | undefined {
-    let candidates = graph.outgoing(nodeId).filter((edge) => isDrivableRoad(edge.class));
+  ): { edge: RoadEdge; direction: TrafficDirection; path?: LanePath } | undefined {
+    const current = from.edge;
+    const emergency = member.type === "police" && member.policeOrder !== undefined;
+    let candidates = graph
+      .outgoing(nodeId)
+      .filter((edge) => isDrivableRoad(edge.class) || policeCanUse(member, current, edge));
+    if (emergency) {
+      const seen = new Set(candidates.map(({ id }) => id));
+      for (const edge of graph.edges.values()) {
+        if (seen.has(edge.id) || (edge.from !== nodeId && edge.to !== nodeId)) continue;
+        if (!isDrivableRoad(edge.class) && !policeCanUse(member, current, edge)) continue;
+        candidates.push(edge);
+        seen.add(edge.id);
+      }
+    }
     if (candidates.length === 0) return undefined;
+    if (member.policeOrder) {
+      const start = graph.nodes.get(nodeId)?.position;
+      if (start) {
+        const route = planRoute(graph, start, member.policeOrder.position, {
+          maxSnapDistanceM: 100,
+          maxExpansions: 1000,
+        });
+        const edge = candidates.find(({ id }) => id === route.edgeIds[0]);
+        const direction = edge && directionFromNode(edge, nodeId, emergency);
+        if (edge && direction) return { edge, direction };
+        // Already at the node closest to the suspect: turn into the street they are on.
+        if (route.edgeIds.length === 0) {
+          const target = member.policeOrder.position;
+          let best: { edge: RoadEdge; direction: TrafficDirection } | undefined;
+          let bestDistance = 60;
+          for (const candidate of candidates) {
+            const way = directionFromNode(candidate, nodeId, emergency);
+            if (!way) continue;
+            const distance = distanceToPolyline(candidate.points, target);
+            if (distance >= bestDistance) continue;
+            best = { edge: candidate, direction: way };
+            bestDistance = distance;
+          }
+          if (best) return best;
+        }
+      }
+    }
+    const turns =
+      !emergency && through
+        ? through.choices(from.path, nodeId, candidates, member.type)
+        : undefined;
+    if (turns) candidates = [...turns.keys()];
+    if (!candidates.length) return undefined;
     const withoutUturn = candidates.filter((edge) => edge.id !== current.id);
     if (withoutUturn.length > 0) candidates = withoutUturn;
     const sameLayer = candidates.filter((edge) => edge.layer === current.layer);
     if (sameLayer.length > 0) candidates = sameLayer;
-
-    const passable = candidates.filter((edge) => {
-      const direction = directionFromNode(edge, nodeId);
-      return (
-        direction !== undefined &&
-        !againstNarrow(edge, direction) &&
-        !options.avoid?.(edge, direction) &&
-        canTurn(headingOut, headingInto(edge, direction))
-      );
-    });
-    if (passable.length > 0) candidates = passable;
-
-    if (type === "bus") {
-      const wide = candidates.filter((edge) => fitsBus(edge));
-      if (wide.length > 0) candidates = wide;
-    }
 
     if (isRoundaboutNode(signalPlan, nodeId)) {
       const ring = candidates.filter((edge) => isRingEdge(edge));
@@ -422,280 +516,148 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
       }
     }
 
-    const weighted = weightCandidates(candidates, current);
+    const weighted = weightCandidates(candidates, current, member.type);
     const pick = weighted[Math.min(weighted.length - 1, Math.floor(random() * weighted.length))];
     if (!pick) return undefined;
-    const direction = directionFromNode(pick, nodeId);
+    const direction = directionFromNode(pick, nodeId, emergency);
     if (!direction) return undefined;
-    return { edge: pick, direction };
+    return { edge: pick, direction, path: turns?.get(pick) };
   }
 
-  function headingInto(edge: RoadEdge, direction: TrafficDirection): number {
-    const forward = direction === "forward";
-    const from = edge.points.at(forward ? 0 : -1)!;
-    const to = edge.points.at(forward ? 1 : -2)!;
-    return Math.atan2(-(to.x - from.x), -(to.z - from.z));
+  const exitOf = ({ edge, direction }: Pick<NextLane, "edge" | "direction">) =>
+    direction === "forward" ? edge.to : edge.from;
+
+  function nextLane(member: TrafficMember): NextLane | undefined {
+    const from = member.route.at(-1) ?? member;
+    const next = chooseNextEdge(member, from, exitOf(from));
+    if (!next) return undefined;
+    if (next.path) return { ...next, lane: next.path.lane, path: next.path };
+    const mapped = directionalLanes(next.edge);
+    const laneCount = laneCountFor(next.edge, next.direction, mapped);
+    const lane = Math.max(0, Math.min(from.lane, laneCount - 1));
+    const path = createLanePath(next.edge, next.direction, lane, config.laneWidthM, mapped);
+    return { ...next, lane, path };
   }
 
-  function fitsBus(edge: RoadEdge): boolean {
-    return !NARROW.has(edge.class) && (edge.oneway !== "both" || laneWidth(edge) >= BUS_LANE_M);
+  /** Metres a car looks ahead: far enough to stop, even at motorway pace. */
+  function reachFor(member: TrafficMember): number {
+    const speed = member.vehicle.state.speedMps;
+    return Math.max(ROUTE_REACH_M, (speed * speed) / (2 * config.followDecelMps2) + 18);
   }
 
-  /**
-   * Two cars cannot pass in a street this narrow, so traffic treats it as
-   * one-way and only drives against that when there is nowhere else to go.
-   */
-  function againstNarrow(edge: RoadEdge, direction: TrafficDirection): boolean {
-    return (
-      edge.oneway === "both" && direction === "reverse" && laneWidth(edge) / 2 < PASSING_OFFSET_M
-    );
-  }
-
-  /** Extends the route until it covers `reachM` ahead of the car. */
-  function planRoute(member: TrafficMember, reachM: number): void {
+  /** Extends the route as far as the car looks ahead, dropping streets that have streamed out. */
+  function planAhead(member: TrafficMember): void {
     const { route } = member;
+    if (member.policeOrder) {
+      route.length = 0;
+      return;
+    }
+    const gone = route.findIndex(({ edge }) => graph.edges.get(edge.id) !== edge);
+    if (gone >= 0) route.length = gone;
     let covered = member.path.lengthM - member.distanceM;
-    for (const lane of route) covered += lane.path.lengthM;
-    while (covered < reachM && route.length < 16) {
-      const last = route.at(-1) ?? member;
-      const exit = last.direction === "forward" ? last.edge.to : last.edge.from;
-      const next = chooseNextEdge(
-        member.type,
-        last.edge,
-        exit,
-        sampleLane(last.path, Infinity).heading,
-      );
+    for (const { path } of route) covered += path.lengthM;
+    const reach = reachFor(member);
+    while (covered < reach && route.length < 16) {
+      const next = nextLane(member);
       if (!next) return;
-      const mapped = directionalLanes(next.edge);
-      const laneCount = laneCountFor(next.edge, next.direction, mapped);
-      const lane = laneCount > 0 ? Math.floor(random() * laneCount) : 0;
-      const path = createLanePath(next.edge, next.direction, lane, laneWidth(next.edge), mapped);
-      route.push({ ...next, lane, path });
-      covered += path.lengthM;
+      route.push(next);
+      covered += next.path.lengthM;
     }
   }
 
   function advanceMember(member: TrafficMember): void {
-    const leftover = Math.max(0, member.distanceM - member.path.lengthM);
-    if (member.route.length === 0) planRoute(member, leftover + 1);
-    const next = member.route.shift();
+    const next = member.route.shift() ?? nextLane(member);
     if (!next) {
-      removeMember(member.id);
+      member.stranded = seen(member.vehicle.state.position);
+      if (!member.stranded) removeMember(member.id);
       return;
     }
+    member.stranded = false;
+    const leftover = Math.max(0, member.distanceM - member.path.lengthM);
     member.edge = next.edge;
     member.direction = next.direction;
     member.lane = next.lane;
-    member.key = laneKey(next.edge.id, next.direction, next.lane);
     member.path = next.path;
-    member.exitNodeId = next.direction === "forward" ? next.edge.to : next.edge.from;
+    member.exitNodeId = exitOf(next);
     member.distanceM = clamp(leftover, 0, Math.max(0, member.path.lengthM - 0.01));
   }
 
-  /** Point on the route `aheadM` in front of the car, in shared scratch storage. */
-  function sampleRoute(member: TrafficMember, aheadM: number) {
-    let distance = member.distanceM + aheadM;
-    let path = member.path;
-    for (const lane of member.route) {
-      if (distance <= path.lengthM) break;
-      distance -= path.lengthM;
-      path = lane.path;
-    }
-    return sampleLaneInto(
-      path,
-      clamp(distance, 0, Math.max(0, path.lengthM - 0.05)),
-      sampleScratch,
-    );
-  }
+  let seedCache:
+    { x: number; z: number; graphNodes: number; node: RoadNode | undefined } | undefined;
 
   /**
-   * How far along the car's own route something is, or undefined when it is
-   * further than `asideM` from the lane, behind the car or out of reach.
+   * The node nearest `focus` that a car can leave by. The nearest node of all
+   * can sit on a pedestrian street kept in the graph for police access (Rua
+   * Augusta, Rua Garrett), and a search seeded there never reaches a carriageway,
+   * which left Baixa and Chiado without traffic (R7 C9).
    */
-  function aheadOnRoute(
-    member: TrafficMember,
-    position: Vec3,
-    asideM: number,
-    reachM: number,
-  ): number | undefined {
-    const from = member.now.position;
-    const dx = from.x - position.x;
-    const dz = from.z - position.z;
-    if (dx * dx + dz * dz > reachM * reachM || Math.abs(from.y - position.y) > 3.5)
-      return undefined;
-    const asideSq = asideM * asideM;
-    let start = -member.distanceM;
-    let path = member.path;
-    for (let index = 0; start < reachM; index += 1) {
-      const { distanceM } = projectOnLaneInto(path, position, projectionScratch);
-      const ahead = start + distanceM;
-      if (
-        ahead > 0 &&
-        ahead < reachM &&
-        laneDistanceSq(path, distanceM, position.x, position.z) <= asideSq
-      )
-        return ahead;
-      const lane = member.route[index];
-      if (!lane) return undefined;
-      start += path.lengthM;
-      path = lane.path;
+  function drivableSeed(focus: Vec2): RoadNode | undefined {
+    const nearest = graph.nearestNode(focus, config.spawnRadiusM + 120);
+    if (!nearest) return undefined;
+    if (incidentTo(nearest.id).length > 0) return nearest;
+    if (
+      seedCache &&
+      seedCache.graphNodes === graph.nodes.size &&
+      Math.hypot(seedCache.x - focus.x, seedCache.z - focus.z) < 12
+    )
+      return seedCache.node;
+    let best: RoadNode | undefined;
+    let bestDistance = config.spawnRadiusM + 120;
+    for (const node of graph.nodes.values()) {
+      const distance = xzDistance(node.position, focus);
+      if (distance >= bestDistance) continue;
+      if (!incidentTo(node.id).length) continue;
+      best = node;
+      bestDistance = distance;
     }
-    return undefined;
+    seedCache = { x: focus.x, z: focus.z, graphNodes: graph.nodes.size, node: best };
+    return best;
   }
 
-  /** Points along a car's route, as far ahead as it needs to stop. */
-  function routePoints(member: TrafficMember): MutableVec3[] {
-    const { speedMps } = member.now;
-    const stopping = (speedMps * speedMps) / (2 * config.followDecelMps2);
-    const reach = Math.min(CONFLICT_REACH_M, 12 + stopping);
-    const points = routePool.get(member.id) ?? [];
-    let count = 0;
-    for (let ahead = 0; ahead <= reach; ahead += CONFLICT_STEP_M) {
-      const sample = sampleRoute(member, ahead).position;
-      const point = points[count];
-      if (point) {
-        point.x = sample.x;
-        point.y = sample.y;
-        point.z = sample.z;
-      } else points.push({ x: sample.x, y: sample.y, z: sample.z });
-      count += 1;
-    }
-    points.length = count;
-    routePool.set(member.id, points);
-    return points;
-  }
-
-  function onRoute(points: readonly Vec3[], position: Vec3): boolean {
-    for (let index = 1; index < points.length; index += 1)
-      if (pointSegmentDistanceSq(position, points[index - 1]!, points[index]!) < 1.6 ** 2)
-        return true;
-    return false;
-  }
-
-  /**
-   * Room left before a crossing that another car reaches first. Both cars
-   * compare the same pair of points, so exactly one of them gives way.
-   */
-  function crossTraffic(
-    member: TrafficMember,
-    routes: Map<string, ReturnType<typeof routePoints>>,
-  ): number | undefined {
-    const { position } = member.now;
-    const half = vehicleProfile(member.type).lengthM / 2;
-    let room: number | undefined;
-    for (const other of members.values()) {
-      if (other === member) continue;
-      const theirs = other.now;
-      const apart = xzDistance(theirs.position, position);
-      if (apart > CONFLICT_REACH_M * 2 || Math.abs(theirs.position.y - position.y) > 3.5) continue;
-      const otherHalf = vehicleProfile(other.type).lengthM / 2;
-      const mine = routePointsFor(member, routes);
-      const otherPoints = routePointsFor(other, routes);
-      if (apart > (mine.length + otherPoints.length) * CONFLICT_STEP_M) continue;
-      // One already on the other's route is followed, or waited for, instead.
-      if (onRoute(mine, theirs.position) || onRoute(otherPoints, position)) continue;
-      let conflict: { mine: number; theirs: number } | undefined;
-      for (let i = 0; i < mine.length && !conflict; i += 1) {
-        for (let j = 0; j < otherPoints.length; j += 1) {
-          const a = mine[i]!;
-          const b = otherPoints[j]!;
-          if (Math.abs(a.x - b.x) > CONFLICT_M) continue;
-          const cdx = a.x - b.x;
-          const cdz = a.z - b.z;
-          if (cdx * cdx + cdz * cdz > CONFLICT_M * CONFLICT_M) continue;
-          conflict = { mine: i * CONFLICT_STEP_M - half, theirs: j * CONFLICT_STEP_M - otherHalf };
-          break;
+  let incidentEdges: { of: RoadGraph["edges"]; byNode: Map<string, RoadEdge[]> } | undefined;
+  /** Drivable streets touching a node, including one-way streets that only enter it. */
+  function incidentTo(nodeId: string): readonly RoadEdge[] {
+    if (incidentEdges?.of !== graph.edges) {
+      const byNode = new Map<string, RoadEdge[]>();
+      for (const edge of graph.edges.values()) {
+        if (!isDrivableRoad(edge.class)) continue;
+        for (const id of edge.from === edge.to ? [edge.from] : [edge.from, edge.to]) {
+          const list = byNode.get(id);
+          if (list) list.push(edge);
+          else byNode.set(id, [edge]);
         }
       }
-      if (!conflict) continue;
-      // Someone behind who points at our tail has to wait for us.
-      if (conflict.mine <= 0.5 && conflict.theirs > 0.5) continue;
-      const first =
-        conflict.theirs <= 0.5 && conflict.mine > 0.5
-          ? false
-          : Math.abs(conflict.mine - conflict.theirs) > 0.5
-            ? conflict.mine < conflict.theirs
-            : member.id < other.id;
-      if (first) continue;
-      const waitsToo = theirs.speedMps < 0.3 && Math.abs(member.now.speedMps) < 0.3;
-      if (member.yieldSeconds > YIELD_PATIENCE_SECONDS && waitsToo && conflict.theirs > 0.5)
-        continue;
-      const free = conflict.mine - 1.5;
-      if (room === undefined || free < room) room = free;
+      incidentEdges = { of: graph.edges, byNode };
     }
-    return room;
+    return incidentEdges.byNode.get(nodeId) ?? [];
   }
 
-  function routePointsFor(
-    member: TrafficMember,
-    routes: Map<string, ReturnType<typeof routePoints>>,
-  ): MutableVec3[] {
-    let points = routes.get(member.id);
-    if (!points) {
-      points = routePoints(member);
-      routes.set(member.id, points);
-    }
-    return points;
-  }
-
-  /** The nearest live signal ahead that this car has not driven past. */
-  function signalAhead(
-    member: TrafficMember,
-    halfLengthM: number,
-  ): { readonly aspect: SignalAspect; readonly roomM: number } | undefined {
-    if (!options.signalAt) return undefined;
-    let end = member.path.lengthM - member.distanceM;
-    let lane: Pick<NextLane, "edge" | "direction"> = member;
-    for (let index = 0; ; index += 1) {
-      const signal = options.signalAt(lane.edge, lane.direction);
-      const roomM = signal ? end - signal.setbackM - halfLengthM - 0.8 : 0;
-      if (signal && roomM > -1.8) return { aspect: signal.aspect, roomM };
-      const next = member.route[index];
-      if (!next || end > ROUTE_REACH_M) return undefined;
-      end += next.path.lengthM;
-      lane = next;
-    }
-  }
-
-  function spawnCandidates(focus: Vec2, elapsedSeconds: number): SpawnCandidate[] {
-    const edges = graph.edges.size;
-    const nodes = graph.nodes.size;
-    const cached = spawnCache;
-    if (
-      cached &&
-      Math.abs(cached.x - focus.x) <= 8 &&
-      Math.abs(cached.z - focus.z) <= 8 &&
-      elapsedSeconds - cached.elapsed < 1 &&
-      cached.edges === edges &&
-      cached.nodes === nodes
-    )
-      return cached.candidates;
-    const candidates = collectSpawnCandidates(focus);
-    spawnCache = { x: focus.x, z: focus.z, elapsed: elapsedSeconds, edges, nodes, candidates };
-    return candidates;
-  }
-
-  function collectSpawnCandidates(focus: Vec2): SpawnCandidate[] {
-    const radius = options.visible ? FAR_SPAWN_LIMIT_M : config.spawnRadiusM;
-    const seedNode = graph.nearestNode(focus, radius + 120);
+  function collectSpawnCandidates(focus: Vec2, includePassingRoads = false): SpawnCandidate[] {
+    const radius =
+      options.visible && !includePassingRoads ? FAR_SPAWN_LIMIT_M : config.spawnRadiusM;
+    const seedNode = drivableSeed(focus);
     if (!seedNode) return [];
     const visited = new Set<string>([seedNode.id]);
     const edgeIds = new Map<string, RoadEdge>();
     const queue: RoadNode[] = [seedNode];
     const nodeLimit = 512;
-    const incident = new Map<string, RoadEdge[]>();
-    for (const edge of graph.edges.values()) {
-      if (!isDrivableRoad(edge.class)) continue;
-      for (const id of new Set([edge.from, edge.to])) {
-        const bucket = incident.get(id);
-        if (bucket) bucket.push(edge);
-        else incident.set(id, [edge]);
+    // Streets cut off from the nearest one, as around the Glória funicular, need
+    // cars too. A patrol must be able to drive to the player, so it stays joined.
+    if (!includePassingRoads) {
+      const near = [...graph.nodes.values()]
+        .filter(({ id, position }) => incidentTo(id).length && xzDistance(position, focus) < radius)
+        .sort((a, b) => xzDistance(a.position, focus) - xzDistance(b.position, focus));
+      for (const node of near) {
+        if (visited.size >= nodeLimit) break;
+        if (visited.has(node.id)) continue;
+        visited.add(node.id);
+        queue.push(node);
       }
     }
-    for (let head = 0; head < queue.length && visited.size < nodeLimit; head += 1) {
+    for (let head = 0; head < queue.length && head < nodeLimit; head += 1) {
       const node = queue[head];
       if (!node) continue;
-      for (const edge of incident.get(node.id) ?? []) {
+      for (const edge of incidentTo(node.id)) {
         edgeIds.set(edge.id, edge);
         const otherId = edge.from === node.id ? edge.to : edge.from;
         if (visited.has(otherId)) continue;
@@ -711,16 +673,15 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
 
     const candidates: SpawnCandidate[] = [];
     for (const edge of [...edgeIds.values()].sort(byId)) {
-      const distance = edgeDistanceToPoint(edge, focus);
-      if (distance > radius) continue;
-      const reach = Math.max(
-        xzDistance(edge.points[0] ?? focus, focus),
-        xzDistance(edge.points[edge.points.length - 1] ?? focus, focus),
-      );
-      if (reach < config.spawnClearanceM) continue;
+      if (edgeDistanceToPoint(edge, focus) > radius) continue;
+      // A long street may pass the player and still have room at its far end.
+      if (
+        !includePassingRoads &&
+        edge.points.every((point) => xzDistance(point, focus) < config.spawnClearanceM)
+      )
+        continue;
       const mapped = directionalLanes(edge);
       for (const direction of allowedDirections(edge)) {
-        if (againstNarrow(edge, direction) || options.avoid?.(edge, direction)) continue;
         const laneCount = laneCountFor(edge, direction, mapped);
         for (let lane = 0; lane < laneCount; lane += 1) {
           candidates.push({ edge, direction, lane });
@@ -739,52 +700,80 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     return true;
   }
 
-  function trySpawn(
-    candidates: readonly SpawnCandidate[],
+  /** Speed at which a new car joins a fast road, or 0 where it may start from rest. */
+  function rollingStart(edge: RoadEdge, type: VehicleType): number {
+    if (!options.launch) return 0;
+    const cruise = cruiseSpeedMps(edge, type, weatherSpeedFactor(clock.state.weather));
+    return cruise > ROLLING_START_MPS ? cruise * 0.85 : 0;
+  }
+
+  /** Whether a car can appear at speed without cutting anyone up. */
+  function clearToRoll(
+    at: { readonly position: Vec3; readonly heading: number },
     focus: Vec2,
-    obstacles: readonly TrafficObstacle[],
+    pace: number,
   ): boolean {
-    if (candidates.length === 0) return false;
-    for (let attempt = 0; attempt < 10; attempt += 1) {
+    const ahead = (point: Vec2) =>
+      -Math.sin(at.heading) * (point.x - at.position.x) -
+      Math.cos(at.heading) * (point.z - at.position.z);
+    const stop = (from: number, to: number) =>
+      Math.max(0, from * from - to * to) / (2 * config.followDecelMps2);
+    if (
+      ahead(focus) > 0 &&
+      xzDistance(at.position, focus) < config.spawnMinGapM + pace + stop(pace, 0)
+    )
+      return false;
+    for (const { vehicle } of members.values()) {
+      const { position, heading, speedMps } = vehicle.state;
+      if (Math.abs(wrapAngle(heading - at.heading)) > 0.8) continue;
+      const speed = Math.max(0, speedMps);
+      const [behind, front] = ahead(position) > 0 ? [pace, speed] : [speed, pace];
+      if (xzDistance(position, at.position) < config.spawnMinGapM + behind + stop(behind, front))
+        return false;
+    }
+    return true;
+  }
+
+  function trySpawn(candidates: readonly SpawnCandidate[], focus: Vec2): string | undefined {
+    if (candidates.length === 0) return undefined;
+    const attempts = options.visible ? 14 : 8;
+    for (let attempt = 0; attempt < attempts; attempt += 1) {
       const candidate =
         candidates[Math.min(candidates.length - 1, Math.floor(random() * candidates.length))];
-      if (!candidate) return false;
+      if (!candidate) return undefined;
       const path = createLanePath(
         candidate.edge,
         candidate.direction,
         candidate.lane,
-        laneWidth(candidate.edge),
+        config.laneWidthM,
         directionalLanes(candidate.edge),
       );
-      if (path.lengthM < 1.5) continue;
-      const margin = Math.min(6, path.lengthM / 2 - 0.5);
-      const distance = margin + random() * (path.lengthM - 2 * margin);
+      if (path.lengthM < 12) continue;
+      const distance = 6 + random() * Math.max(0, path.lengthM - 12);
       const sample = sampleLane(path, distance);
       const focusDistance = xzDistance(sample.position, focus);
-      const far = attempt >= 6 && options.visible !== undefined;
+      const far = attempt >= 8;
       if (focusDistance < (far ? FAR_SPAWN_M : config.spawnClearanceM)) continue;
       if (focusDistance > (far ? FAR_SPAWN_LIMIT_M : config.spawnRadiusM)) continue;
       if (!laneClear(candidate, distance)) continue;
-      // Streets come in short pieces, so look at every car, not just this lane's.
-      let blocked = false;
-      for (const other of members.values()) {
-        if (xzDistance(other.now.position, sample.position) < config.spawnMinGapM) {
-          blocked = true;
-          break;
-        }
-      }
-      if (blocked) continue;
-      for (const obstacle of obstacles) {
-        if (xzDistance(obstacle.position, sample.position) < 7) {
-          blocked = true;
-          break;
-        }
-      }
-      if (blocked) continue;
-      // Never in plain view, except as a speck in the distance.
+      const roll = random();
+      const type =
+        options.chooseType?.(sample.position, roll, candidate.edge) ??
+        TRAFFIC_TYPE_MIX[Math.floor(roll * TRAFFIC_TYPE_MIX.length)] ??
+        "hatchback";
+      if (through && !through.permits(candidate.edge, candidate.direction, candidate.lane, type))
+        continue;
+      if (
+        [...members.values()].some(
+          ({ vehicle, type: other }) =>
+            xzDistance(vehicle.state.position, sample.position) <
+            (vehicleProfile(type).lengthM + vehicleProfile(other).lengthM) / 2 + 1,
+        )
+      )
+        continue;
       if (!far && seen(sample.position)) continue;
-      const drawn = TRAFFIC_TYPE_MIX[Math.floor(random() * TRAFFIC_TYPE_MIX.length)] ?? "hatchback";
-      const type = drawn === "bus" && !fitsBus(candidate.edge) ? "hatchback" : drawn;
+      const pace = rollingStart(candidate.edge, type);
+      if (pace && !clearToRoll(sample, focus, pace)) continue;
       const id = createMember(
         candidate.edge,
         candidate.direction,
@@ -793,9 +782,52 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
         type,
         false,
       );
-      if (id) return true;
+      if (id && pace) options.launch?.(id, pace);
+      if (id) return id;
     }
-    return false;
+    return undefined;
+  }
+
+  function dispatchPolice(focus: Vec2, blockadeAt?: Vec2): string | undefined {
+    if (disposed) return undefined;
+    const candidates = collectSpawnCandidates(focus, true);
+    let best: { candidate: SpawnCandidate; distanceM: number } | undefined;
+    let bestScore = blockadeAt ? 45 : Infinity;
+    const height = graph.nearestNode(focus, 80)?.position.y;
+    for (const candidate of candidates) {
+      const path = createLanePath(
+        candidate.edge,
+        candidate.direction,
+        candidate.lane,
+        config.laneWidthM,
+        directionalLanes(candidate.edge),
+      );
+      if (path.lengthM < 9) continue;
+      const closest = projectOnLane(path, blockadeAt ?? focus).distanceM;
+      for (const offset of blockadeAt ? [0] : [-46, -26, 0]) {
+        const distanceM = clamp(closest + offset, 4, path.lengthM - 4);
+        const { position: at, heading } = sampleLane(path, distanceM);
+        const distance = xzDistance(at, focus);
+        if (distance < (blockadeAt ? 52 : 35) || distance > config.spawnRadiusM) continue;
+        const facing =
+          ((at.x - focus.x) * Math.sin(heading) + (at.z - focus.z) * Math.cos(heading)) / distance;
+        const score = blockadeAt
+          ? xzDistance(at, blockadeAt)
+          : distance + 36 * (1 - facing) + 10 * Math.abs(at.y - (height ?? at.y));
+        if (score >= bestScore || !laneClear(candidate, distanceM)) continue;
+        if (distance < OPEN_DISPATCH_M && seen(at)) continue;
+        if ([...members.values()].some(({ vehicle }) => xzDistance(vehicle.state.position, at) < 6))
+          continue;
+        bestScore = score;
+        best = { candidate, distanceM };
+      }
+    }
+    if (!best) return undefined;
+    const { edge, direction, lane } = best.candidate;
+    const id = createMember(edge, direction, lane, best.distanceM, "police", true);
+    const member = id && members.get(id);
+    if (member && blockadeAt) member.policeOrder = { mode: "blockade", position: blockadeAt };
+    return id;
   }
 
   function roundaboutBlocked(member: TrafficMember): boolean {
@@ -849,49 +881,165 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     return leader;
   }
 
-  /** Clear road ahead of the bumper before the nearest obstacle in this car's way. */
-  function obstacleGap(
-    member: TrafficMember,
-    obstacles: readonly TrafficObstacle[],
-  ): number | undefined {
-    const { position, heading } = member.now;
-    const { lengthM } = vehicleProfile(member.type);
+  /** Whether a car can back up without running into anyone. */
+  function clearBehind(member: TrafficMember, obstacles: readonly TrafficObstacle[]): boolean {
+    const { position, heading } = member.vehicle.state;
     const sin = Math.sin(heading);
     const cos = Math.cos(heading);
-    let gap: number | undefined;
-    for (const obstacle of obstacles) {
-      if (obstacle.person || obstacle.transit) continue;
-      const dx = obstacle.position.x - position.x;
-      const dz = obstacle.position.z - position.z;
-      const ahead = -sin * dx - cos * dz;
-      const aside = Math.abs(cos * dx - sin * dz);
-      // Someone on a bridge overhead is not in the way.
-      if (Math.abs(obstacle.position.y - position.y) > 3.5) continue;
-      if (ahead < 0 || ahead > 45 || aside > obstacle.radiusM + 1.25) continue;
-      const free = ahead - obstacle.radiusM - lengthM / 2;
-      if (gap === undefined || free < gap) gap = free;
+    const halfWidth = TRAFFIC_HALF_WIDTH_M[member.type];
+    const reach = vehicleProfile(member.type).lengthM / 2 + BACK_OUT_M;
+    const free = (at: Vec3, halfLength: number, otherHalfWidth: number, facing = heading) => {
+      if (Math.abs(at.y - position.y) > 2.8) return true;
+      const dx = at.x - position.x;
+      const dz = at.z - position.z;
+      const behind = dx * sin + dz * cos;
+      const across = Math.abs(dx * cos - dz * sin);
+      const c = Math.abs(Math.cos(facing - heading));
+      const s = Math.abs(Math.sin(facing - heading));
+      return (
+        behind < 0 ||
+        behind > reach + c * halfLength + s * otherHalfWidth ||
+        across > halfWidth + s * halfLength + c * otherHalfWidth + 0.3
+      );
+    };
+    for (const other of members.values()) {
+      if (other === member) continue;
+      const { position: at, heading: facing } = other.vehicle.state;
+      const halfLength = vehicleProfile(other.type).lengthM / 2;
+      if (!free(at, halfLength, TRAFFIC_HALF_WIDTH_M[other.type], facing)) return false;
     }
-    return gap;
+    return obstacles.every((obstacle) =>
+      free(obstacle.position, obstacle.halfLength, obstacle.halfWidth, obstacle.heading),
+    );
+  }
+
+  function sweepOf(member: TrafficMember): HazardSweep {
+    const { position, heading } = member.vehicle.state;
+    return {
+      halfWidth: TRAFFIC_HALF_WIDTH_M[member.type],
+      at: (ahead) =>
+        ahead <= 0 ? { x: position.x, z: position.z, heading } : routeAhead(member, ahead),
+    };
+  }
+
+  /** Metres `member` can drive before it meets the other car, or undefined if it never does. */
+  function meets(member: TrafficMember, other: TrafficMember): number | undefined {
+    const { position, velocity, heading } = other.vehicle.state;
+    const { speedMps } = member.vehicle.state;
+    return sweepContact(
+      sweepOf(member),
+      vehicleProfile(member.type).lengthM,
+      {
+        kind: "parked",
+        position,
+        velocity,
+        heading,
+        halfLength: vehicleProfile(other.type).lengthM / 2,
+        halfWidth: TRAFFIC_HALF_WIDTH_M[other.type] - CROSSING_TRIM_M,
+      },
+      hazardReach(speedMps, 10),
+      speedMps,
+    );
+  }
+
+  /**
+   * Pace that leaves room for cars crossing the route, which no lane or junction
+   * claim covers: one swinging wide round a bend, or turning out of a side
+   * street. Both cars compare the same pair of distances, so only one waits.
+   */
+  function crossingPace(member: TrafficMember, leader: TrafficMember | undefined): number {
+    const mine = member.vehicle.state;
+    const speed = Math.max(0, mine.speedMps);
+    let pace = Infinity;
+    for (const other of members.values()) {
+      if (other === member || other === leader) continue;
+      const theirs = other.vehicle.state;
+      if (Math.abs(theirs.position.y - mine.position.y) > 2.8) continue;
+      const reach =
+        2 * Math.max(0, speed) +
+        2 * Math.abs(theirs.speedMps) +
+        12 +
+        (vehicleProfile(member.type).lengthM + vehicleProfile(other.type).lengthM) / 2;
+      const dx = theirs.position.x - mine.position.x;
+      const dz = theirs.position.z - mine.position.z;
+      if (dx * dx + dz * dz > reach * reach) continue;
+      const contact = meets(member, other);
+      if (contact === undefined) continue;
+      if (member.policeOrder && !other.policeOrder && Math.abs(theirs.speedMps) > 1) continue;
+      if (!other.policeOrder || member.policeOrder) {
+        const back = theirs.integrity > 0 ? meets(other, member) : undefined;
+        if (
+          back !== undefined &&
+          (Math.abs(contact - back) > 0.8 ? contact < back : byId(member, other) < 0)
+        ) {
+          pace = Math.min(pace, Math.max(CLOSE_PASS_MPS, stopSpeedMps(contact, 4.1)));
+          continue;
+        }
+      }
+      const along =
+        -Math.sin(mine.heading) * theirs.velocity.x - Math.cos(mine.heading) * theirs.velocity.z;
+      pace = Math.min(
+        pace,
+        stopSpeedMps(Math.max(0, contact - 2.5), 4.1) + Math.max(0, along) * 0.85,
+      );
+    }
+    return pace;
   }
 
   function controlMember(
     member: TrafficMember,
     laneMembers: readonly TrafficMember[],
+    byLane: ReadonlyMap<string, readonly TrafficMember[]>,
     elapsedSeconds: number,
     weatherFactor: number,
     deltaSeconds: number,
     obstacles: readonly TrafficObstacle[],
-    routes: Map<string, ReturnType<typeof routePoints>>,
   ): void {
     const vehicle = member.vehicle;
-    const state = member.now;
+    const state = vehicle.state;
+    const order = member.policeOrder;
     if (state.driverId !== null) return;
+    if (state.integrity === 0) {
+      member.stuckSeconds = member.caughtSeconds = member.backOutSeconds = 0;
+      member.disabledSeconds += deltaSeconds;
+      member.targetSpeedMps = 0;
+      member.waitReason = "disabled";
+      member.reaction = "normal";
+      vehicle.setInputs({ throttle: 0, steering: 0, brake: 0.6, handbrake: true, horn: false });
+      vehicle.step(deltaSeconds);
+      return;
+    }
+    member.disabledSeconds = 0;
+    if (member.stranded) {
+      member.targetSpeedMps = 0;
+      vehicle.setInputs({ throttle: 0, steering: 0, brake: 1, handbrake: false, horn: false });
+      vehicle.step(deltaSeconds);
+      advanceMember(member);
+      return;
+    }
+    member.alarmSeconds = Math.max(0, member.alarmSeconds - deltaSeconds);
+    const alarmed = member.alarmSeconds > 0 && !order;
 
+    planAhead(member);
     const remaining = Math.max(0, member.path.lengthM - member.distanceM);
     const speed = Math.max(0, state.speedMps);
-    const cruise = cruiseSpeedMps(member.edge, member.type, weatherFactor);
+    const contraflow = !allowedDirections(member.edge).includes(member.direction);
+    const emergencyStreet = member.type === "police" && member.edge.class === "pedestrian";
+    const cruise = emergencyStreet
+      ? Math.max(cruiseSpeedMps(member.edge, member.type, weatherFactor), 4.8 * weatherFactor)
+      : cruiseSpeedMps(member.edge, member.type, weatherFactor);
     const profile = vehicleProfile(member.type);
-    let desired = cruise;
+    const hazard = assessTrafficHazards(
+      state,
+      profile.lengthM,
+      order?.contact ? obstacles.filter(({ kind }) => kind !== "player") : obstacles,
+      sweepOf(member),
+    );
+    let desired = alarmed ? cruise * ALARM_PACE : hazard.closeBehind ? cruise * 1.14 : cruise;
+    if (order) desired = order.mode === "search" ? cruise * 0.75 : Math.max(12, cruise * 1.4);
+    if (emergencyStreet) desired = Math.min(desired, 5.2 * weatherFactor);
+    if (contraflow) desired = Math.min(desired, 5.6 * weatherFactor);
+    if (!order) desired = Math.min(desired, cornerSpeed(member, state.heading, profile.lengthM));
     let reason: TrafficWaitReason = "none";
     const limit = (value: number, why: TrafficWaitReason) => {
       if (value < desired - 1e-6) {
@@ -908,72 +1056,63 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
       desired = Math.min(desired, 6);
     }
 
-    // Look as far ahead as it takes to stop.
-    const reachM = Math.max(ROUTE_REACH_M, (speed * speed) / (2 * config.followDecelMps2) + 18);
-    planRoute(member, reachM);
-    let standoff = false;
-    // Streets are cut into short pieces, so the car in front is often on the next one.
-    for (const other of members.values()) {
-      if (other.id === member.id || laneMembers.includes(other)) continue;
-      const { position, heading, speedMps } = other.now;
-      if (xzDistance(position, state.position) > reachM) continue;
-      const turned = wrapAngle(heading - state.heading);
-      if (Math.abs(turned) > 1.1) {
-        // Across the lane or coming the other way: its whole side is in the way.
-        const across = Math.abs(Math.sin(turned));
-        const half = vehicleProfile(other.type).lengthM / 2;
-        const ahead = aheadOnRoute(member, position, 1.5 + across * (half - 0.8), 20);
-        if (ahead === undefined || ahead < 0.5) continue;
-        const gap = ahead - half * (1 - across) - 0.9 * across - profile.lengthM / 2;
-        limit(stopSpeedMps(Math.max(0, gap - 1), config.followDecelMps2), "obstacle");
-        standoff ||= gap < 4 && speed < 0.3 && Math.abs(speedMps) < 0.3;
-        continue;
-      }
-      const ahead = aheadOnRoute(member, position, 1.5, reachM);
-      if (ahead === undefined) continue;
-      const gap = ahead - 0.5 * (vehicleProfile(other.type).lengthM + profile.lengthM);
-      limit(followingSpeedMps(Math.max(0, gap - config.minGapM), config.followDecelMps2), "leader");
-      if (gap < 10) limit(Math.max(0, speedMps), "leader");
+    // The car in front, on this piece of street or further along the route.
+    let leader = leaderFor(member, laneMembers);
+    let leaderAhead = leader ? leader.distanceM - member.distanceM : 0;
+    let start = remaining;
+    const reach = reachFor(member);
+    for (const next of leader ? [] : member.route) {
+      if (start > reach) break;
+      for (const other of byLane.get(laneKey(next.edge.id, next.direction, next.lane)) ?? [])
+        if (other !== member && (!leader || start + other.distanceM < leaderAhead)) {
+          leader = other;
+          leaderAhead = start + other.distanceM;
+        }
+      if (leader) break;
+      start += next.path.lengthM;
     }
-
-    const leader = leaderFor(member, laneMembers);
     if (leader) {
-      const gap =
-        leader.distanceM -
-        member.distanceM -
-        0.5 * (vehicleProfile(leader.type).lengthM + profile.lengthM);
+      const gap = leaderAhead - 0.5 * (vehicleProfile(leader.type).lengthM + profile.lengthM);
       if (gap < 50) {
         limit(
           followingSpeedMps(Math.max(0, gap - config.minGapM), config.followDecelMps2),
           "leader",
         );
-        if (gap < 10) limit(Math.max(0, leader.now.speedMps), "leader");
+        if (gap < 10) limit(Math.max(0, leader.vehicle.state.speedMps), "leader");
+      } else if (gap < reach) {
+        const room = followingSpeedMps(gap - config.minGapM, config.followDecelMps2);
+        limit(Math.hypot(room, leader.vehicle.state.speedMps), "leader");
       }
     }
 
-    let signalEnd = remaining;
-    let signalEdge = member.edge;
-    let signalExit = member.exitNodeId;
-    for (let index = 0; signalEnd < config.signalLookaheadM; index += 1) {
-      const aspect = approachAspect(signalPlan, signalExit, signalEdge.id, elapsedSeconds);
+    member.crossingCheck -= deltaSeconds;
+    if (member.crossingCheck <= 0) {
+      member.crossingCheck += CROSSING_CHECK_SECONDS;
+      member.crossingPace = crossingPace(member, leader);
+    }
+    if (speed < 0.6 && member.crossingPace < 0.6) member.standoffSeconds += deltaSeconds;
+    else if (member.crossingPace > CREEP_MPS) member.standoffSeconds = 0;
+    limit(
+      member.standoffSeconds > STANDOFF_SECONDS
+        ? Math.max(member.crossingPace, CREEP_MPS)
+        : member.crossingPace,
+      "intersection",
+    );
+
+    // The first signal on the route that is not green.
+    let toSignal = remaining;
+    let approach: Pick<NextLane, "edge" | "direction"> = member;
+    for (let index = 0; !order?.contact && toSignal < config.signalLookaheadM; index += 1) {
+      const aspect = approachAspect(signalPlan, exitOf(approach), approach.edge.id, elapsedSeconds);
       if (aspect !== "green") {
-        if (aspect === "red" || signalEnd > 6) {
-          limit(stopSpeedMps(Math.max(0, signalEnd - 1.5), config.followDecelMps2), "signal");
-        }
+        if (aspect === "red" || toSignal > 6)
+          limit(stopSpeedMps(Math.max(0, toSignal - 1.5), config.followDecelMps2), "signal");
         break;
       }
-      const nextLane = member.route[index];
-      if (!nextLane) break;
-      signalEnd += nextLane.path.lengthM;
-      signalEdge = nextLane.edge;
-      signalExit = nextLane.direction === "forward" ? nextLane.edge.to : nextLane.edge.from;
-    }
-
-    const live = signalAhead(member, profile.lengthM / 2);
-    if (live && live.aspect !== "green") {
-      const { aspect: shown, roomM } = live;
-      if (shown === "red" || roomM > (speed * speed) / (2 * AMBER_DECEL_MPS2))
-        limit(stopSpeedMps(Math.max(0, roomM), config.followDecelMps2), "signal");
+      const next = member.route[index];
+      if (!next) break;
+      toSignal += next.path.lengthM;
+      approach = next;
     }
 
     if (isRoundaboutNode(signalPlan, member.exitNodeId)) {
@@ -984,193 +1123,144 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
       limit(stopSpeedMps(Math.max(0, remaining - 2), config.followDecelMps2), "intersection");
     }
 
-    member.yieldCheckSeconds -= deltaSeconds;
-    if (member.yieldCheckSeconds <= 0) {
-      member.yieldCheckSeconds += YIELD_SECONDS;
-      member.yieldM = crossTraffic(member, routes);
-    } else if (member.yieldM !== undefined) member.yieldM -= speed * deltaSeconds;
-    if (member.yieldM === undefined)
-      member.yieldSeconds = Math.max(0, member.yieldSeconds - deltaSeconds);
-    else {
-      limit(stopSpeedMps(Math.max(0, member.yieldM), config.followDecelMps2), "intersection");
-      if (speed < 0.6) member.yieldSeconds += deltaSeconds;
+    const beingBlocked = hazard.pace < desired && hazard.brakeFor !== undefined;
+    // Someone who stays put gets nudged: a car nosing forward makes people step
+    // aside. The player, trams and parked cars are always waited for.
+    const waitsForPerson =
+      hazard.pace < 0.6 && speed < 0.6 && hazard.brakeFor?.kind === "pedestrian";
+    if (waitsForPerson || (hazard.person && member.personSeconds > PATIENCE_SECONDS))
+      member.personSeconds += deltaSeconds;
+    else if (!hazard.person) member.personSeconds = 0;
+    limit(
+      member.personSeconds > PATIENCE_SECONDS && hazard.brakeFor?.kind === "pedestrian"
+        ? Math.max(hazard.pace, CREEP_MPS)
+        : hazard.pace,
+      "hazard",
+    );
+    limit(hazard.caution, "hazard");
+    if (
+      order?.mode === "intercept" &&
+      order.contact &&
+      xzDistance(state.position, order.position) < 14
+    )
+      desired = Math.min(desired, 4);
+    if (order?.mode === "blockade") desired = 0;
+    // Pull up a car length behind a suspect on this lane instead of overtaking them.
+    if (
+      order &&
+      order.mode !== "intercept" &&
+      order.mode !== "blockade" &&
+      (order.suspectSpeedMps ?? 0) < 4
+    ) {
+      const suspect = projectOnLane(member.path, order.position);
+      const ahead = suspect.distanceM - member.distanceM;
+      const sameLane =
+        Math.abs(suspect.outsideM) < 0.2 && Math.abs(suspect.lateralM) < config.laneWidthM * 1.4;
+      if (sameLane && ahead > -3 && ahead < 40)
+        limit(stopSpeedMps(Math.max(0, ahead - 6.5), config.followDecelMps2), "hazard");
     }
-
-    const clear = obstacleGap(member, obstacles);
-    if (clear !== undefined)
-      limit(stopSpeedMps(Math.max(0, clear - config.minGapM), config.followDecelMps2), "obstacle");
-
-    let person: number | undefined;
-    let cautious: number | undefined;
-    const alongside = profile.lengthM / 2 - 0.4;
-    const personReachSq = PERSON_REACH_M * PERSON_REACH_M;
-    for (const obstacle of obstacles) {
-      if (!obstacle.person) continue;
-      const pdx = obstacle.position.x - state.position.x;
-      const pdz = obstacle.position.z - state.position.z;
-      if (pdx * pdx + pdz * pdz > personReachSq) continue;
-      const ahead = aheadOnRoute(member, obstacle.position, 1.1 + obstacle.radiusM, PERSON_REACH_M);
-      if (ahead !== undefined && ahead >= alongside) {
-        const free = ahead - obstacle.radiusM - profile.lengthM / 2;
-        if (person === undefined || free < person) person = free;
-        continue;
-      }
-      // Close to the lane edge without being in it yet: slow down in case they step in.
-      const near = aheadOnRoute(
-        member,
-        obstacle.position,
-        PERSON_CAUTION_ASIDE_M + obstacle.radiusM,
-        PERSON_REACH_M,
-      );
-      // Beside the car already: driving on is what clears them.
-      if (near === undefined || near < alongside) continue;
-      const nearFree = near - obstacle.radiusM - profile.lengthM / 2;
-      if (cautious === undefined || nearFree < cautious) cautious = nearFree;
-    }
-    if (person === undefined)
-      member.personSeconds = Math.max(0, member.personSeconds - deltaSeconds * 4);
-    else {
-      if (speed < 0.6 || member.personSeconds > PATIENCE_SECONDS)
-        member.personSeconds += deltaSeconds;
-      const stop = stopSpeedMps(Math.max(0, person - 1.8), config.followDecelMps2);
-      // Someone who stays put gets nudged: a moving car makes people step aside.
-      if (member.personSeconds > PATIENCE_SECONDS) limit(Math.max(stop, CREEP_MPS), "person");
-      else limit(stop, "person");
-    }
-    if (cautious !== undefined) {
-      const approach = Math.max(
-        PERSON_CAUTION_MPS,
-        stopSpeedMps(Math.max(0, cautious - 2), config.followDecelMps2 * 0.7),
-      );
-      limit(approach, "person");
-    }
-
-    let transit: number | undefined;
-    const transitReachSq = TRANSIT_REACH_M * TRANSIT_REACH_M;
-    for (const obstacle of obstacles) {
-      if (!obstacle.transit) continue;
-      const tdx = obstacle.position.x - state.position.x;
-      const tdz = obstacle.position.z - state.position.z;
-      if (tdx * tdx + tdz * tdz > transitReachSq) continue;
-      const ahead = aheadOnRoute(
-        member,
-        obstacle.position,
-        obstacle.radiusM + TRANSIT_ASIDE_M,
-        TRANSIT_REACH_M,
-      );
-      if (ahead === undefined || ahead < alongside) continue;
-      const free = ahead - obstacle.radiusM - profile.lengthM / 2;
-      if (transit === undefined || free < transit) transit = free;
-    }
-    if (transit === undefined)
-      member.transitSeconds = Math.max(0, member.transitSeconds - deltaSeconds * 2);
-    else {
-      if (speed < 0.6 || member.transitSeconds > TRANSIT_PATIENCE_SECONDS)
-        member.transitSeconds += deltaSeconds;
-      const stop = stopSpeedMps(Math.max(0, transit - config.minGapM - 1), config.followDecelMps2);
-      // A tram that stays put gets room to be worked around rather than blocking for ever.
-      if (member.transitSeconds > TRANSIT_PATIENCE_SECONDS)
-        limit(Math.max(stop, CREEP_MPS), "transit");
-      else limit(stop, "transit");
-    }
-
-    // Look round the corner: slow for the turn and steer into it.
-    const next = remaining < ROUTE_REACH_M ? member.route[0] : undefined;
-    if (next) {
-      const nextHeading = sampleLaneInto(next.path, 0, sampleScratch).heading;
-      const turn = Math.abs(
-        wrapAngle(nextHeading - sampleLaneInto(member.path, Infinity, sampleScratch).heading),
-      );
-      const corner = Math.max(profile.lengthM > 7 ? 2.6 : 3.4, 15 - turn * 9);
-      if (turn > 0.35)
-        desired = Math.min(
-          desired,
-          Math.sqrt(corner * corner + 2 * config.followDecelMps2 * Math.max(0, remaining - 3)),
-        );
-    }
-
+    const playerInWay = beingBlocked && hazard.brakeFor?.kind === "player";
+    member.hazardSeconds = playerInWay ? member.hazardSeconds + deltaSeconds : 0;
+    member.hornCooldown = Math.max(0, member.hornCooldown - deltaSeconds);
+    const angry = playerInWay && member.impatient && member.hazardSeconds > 1.3;
+    const shouldHonk =
+      playerInWay && member.hornCooldown === 0 && member.hazardSeconds > (angry ? 1.3 : 2.5);
+    if (shouldHonk) member.hornCooldown = angry ? 1.8 : 5;
+    member.reaction = angry
+      ? "angry"
+      : beingBlocked
+        ? hazard.swerve !== 0
+          ? "swerve"
+          : "yield"
+        : hazard.closeBehind || alarmed
+          ? "flee"
+          : "normal";
     member.targetSpeedMps = desired;
     member.waitReason = reason !== "none" && desired < cruise - 0.15 ? reason : "none";
 
-    const lookahead = Math.min(18, config.lookaheadBaseM + speed * config.lookaheadPerSpeed);
-    const target = sampleRoute(member, lookahead);
-    const desiredHeading = Math.atan2(
-      -(target.position.x - state.position.x),
-      -(target.position.z - state.position.z),
+    const steeringReach = member.type === "van" ? 1.8 : 1.5;
+    const lookahead = Math.min(
+      18,
+      Math.max(
+        profile.lengthM * steeringReach,
+        config.lookaheadBaseM + speed * config.lookaheadPerSpeed,
+      ),
     );
-    const steering = clamp(-wrapAngle(desiredHeading - state.heading) * config.steerGain, -1, 1);
+    const target = steeringTarget(member, remaining, lookahead);
+    const sideShift = beingBlocked && remaining > 8 ? hazard.swerve : 0;
+    const targetX = order ? order.position.x - state.position.x : 0;
+    const targetZ = order ? order.position.z - state.position.z : 0;
+    const targetHeading = Math.atan2(-targetX, -targetZ);
+    const ram =
+      order?.mode === "pursuit" &&
+      order.contact &&
+      Math.hypot(targetX, targetZ) < 19 &&
+      Math.abs(wrapAngle(targetHeading - state.heading)) < 0.5;
+    const desiredHeading = Math.atan2(
+      -(target.x + Math.cos(target.heading) * sideShift - state.position.x),
+      -(target.z - Math.sin(target.heading) * sideShift - state.position.z),
+    );
+    const steering = clamp(
+      -wrapAngle((ram ? targetHeading : desiredHeading) - state.heading) *
+        config.steerGain *
+        (member.type === "van" ? 1.35 : 1),
+      -1,
+      1,
+    );
     let throttle = 0;
     let brake = 0;
     if (desired > speed + 0.1) throttle = Math.min(1, (desired - speed) * config.throttleGain);
     else if (desired < speed - 0.1) brake = Math.min(1, (speed - desired) * config.brakeGain);
-    // Hold the car, brake lights on, while it waits.
-    if (desired < 0.05) brake = Math.max(brake, 0.35);
+    // Held at a stop: without it a car waiting on one of Lisbon's slopes rolls back.
+    if (desired < 0.2 && speed < 0.6) brake = 1;
 
-    if (member.reverseSeconds > 0) {
-      member.reverseSeconds -= deltaSeconds;
-      const room = [...members.values()].every(
-        (other) => other.id === member.id || xzDistance(other.now.position, state.position) > 9,
-      );
-      vehicle.setInputs({
-        // Back up at walking pace, whatever the engine can do.
-        throttle: room && state.speedMps > -1.6 ? -0.7 : 0,
-        steering: -steering,
-        brake: room ? 0 : 0.35,
-        handbrake: false,
-        horn: false,
-      });
-    } else vehicle.setInputs({ throttle, steering, brake, handbrake: false, horn: false });
+    member.backOutSeconds = Math.max(0, member.backOutSeconds - deltaSeconds);
+    const backingOut = member.backOutSeconds > 0;
+    if (backingOut) {
+      const room = clearBehind(member, obstacles);
+      throttle = room && state.speedMps > -BACK_OUT_MPS ? -0.7 : 0;
+      brake = room ? 0 : 1;
+    }
+
+    vehicle.setInputs({
+      throttle,
+      steering: backingOut ? -steering : steering,
+      brake,
+      handbrake: order?.mode === "blockade",
+      horn: shouldHonk,
+    });
     vehicle.step(deltaSeconds);
-    const postState = vehicle.state;
 
-    const projection = projectOnLaneInto(member.path, postState.position, projectionScratch);
+    const projection = projectOnLane(member.path, vehicle.state.position);
     member.distanceM = Math.max(
       member.distanceM,
       Math.min(member.path.lengthM, projection.distanceM),
     );
-    // A car that cuts the corner joins its next street before the old one ends.
-    const joined =
-      next && member.path.lengthM - member.distanceM < 9
-        ? projectOnLaneInto(next.path, postState.position, nextProjectionScratch)
+    const next = member.route[0];
+    const leaving =
+      next && reason === "none" && remaining < lookahead && Math.abs(projection.lateralM) > 0.5
+        ? projectOnLane(next.path, vehicle.state.position)
         : undefined;
     if (
-      next &&
-      joined &&
-      joined.distanceM > 0.5 &&
-      xzDistance(
-        sampleLaneInto(next.path, joined.distanceM, sampleScratch).position,
-        postState.position,
-      ) <
-        xzDistance(
-          sampleLaneInto(member.path, projection.distanceM, sampleScratch).position,
-          postState.position,
-        )
-    ) {
+      member.distanceM >= member.path.lengthM - NODE_ADVANCE_DISTANCE_M ||
+      (leaving &&
+        leaving.distanceM > 0 &&
+        Math.abs(leaving.lateralM) < Math.abs(projection.lateralM))
+    )
       advanceMember(member);
-      member.distanceM = joined.distanceM;
-    } else if (member.distanceM >= member.path.lengthM - 0.2) advanceMember(member);
 
-    const actualSpeed = Math.abs(postState.speedMps);
-    // Creeping against a kerb counts as stuck, and so does backing off it.
-    if (member.reverseSeconds > 0 || standoff || (desired > 1 && actualSpeed < 0.6)) {
-      member.stuckSeconds += deltaSeconds;
-      // Of two cars facing each other, one backs up.
-      const backsUp = !standoff || Number(member.id.split("-").at(-1)) % 2 === 1;
-      if (backsUp && member.reverseSeconds <= 0 && member.stuckSeconds > member.reverseAtSeconds) {
-        member.reverseSeconds = REVERSE_SECONDS;
-        member.reverseAtSeconds = member.stuckSeconds + REVERSE_SECONDS + RETRY_SECONDS;
-      }
-    } else if (snapshotReason(member) === "obstacle" && actualSpeed < 0.3) {
-      // Behind a car somebody left in the road. It is taken away once out of sight.
-      member.stuckSeconds += deltaSeconds;
-    } else if (desired <= 1 || actualSpeed > 2) {
-      member.stuckSeconds = 0;
-      member.reverseAtSeconds = RETRY_SECONDS;
+    const actualSpeed = Math.abs(vehicle.state.speedMps);
+    if (desired <= 1 || (!backingOut && actualSpeed > 2))
+      member.stuckSeconds = member.caughtSeconds = 0;
+    else if (backingOut || actualSpeed < 0.15) member.stuckSeconds += deltaSeconds;
+    // A patrol car leaning on the suspect's car is where it wants to be.
+    const holdsSuspect = order?.contact && xzDistance(state.position, order.position) < 8;
+    if (backingOut || holdsSuspect || actualSpeed >= 0.15) member.caughtSeconds = 0;
+    else if (desired > 1) member.caughtSeconds += deltaSeconds;
+    if (member.caughtSeconds > CAUGHT_SECONDS) {
+      member.caughtSeconds = 0;
+      if (clearBehind(member, obstacles)) member.backOutSeconds = BACK_OUT_SECONDS;
     }
-  }
-
-  function snapshotReason(member: TrafficMember): TrafficWaitReason {
-    return member.waitReason;
   }
 
   function snapshot(member: TrafficMember): TrafficVehicleSnapshot {
@@ -1190,6 +1280,8 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
       position: state.position,
       heading: state.heading,
       waitReason: member.waitReason,
+      reaction: member.reaction,
+      ...(member.policeOrder ? { policeMode: member.policeOrder.mode } : {}),
     };
   }
 
@@ -1204,7 +1296,11 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     };
   }
 
-  function update(deltaSeconds: number, focus: Vec2): TrafficUpdateReport {
+  function update(
+    deltaSeconds: number,
+    focus: Vec2,
+    obstacles: readonly TrafficObstacle[] = [],
+  ): TrafficUpdateReport {
     if (disposed || !(deltaSeconds > 0) || !Number.isFinite(deltaSeconds)) {
       return report(0, 0);
     }
@@ -1212,34 +1308,34 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     const elapsedSeconds = clock.state.elapsedSeconds;
     const weatherFactor = weatherSpeedFactor(clock.state.weather);
     const target = currentTarget();
+    if (lastFocus && xzDistance(lastFocus, focus) > TELEPORT_M) refillSeconds = REFILL_SECONDS;
+    lastFocus = { x: focus.x, z: focus.z };
     let despawned = 0;
     let spawned = 0;
 
-    const obstacles = options.obstacles?.() ?? [];
-    if (lastFocus && xzDistance(lastFocus, focus) > TELEPORT_M) refillSeconds = REFILL_SECONDS;
-    lastFocus = { x: focus.x, z: focus.z };
-
-    for (const member of members.values()) member.now = member.vehicle.state;
-    const sorted = ordered();
+    const ordered = [...members.values()].sort(byId);
     const removals = new Set<string>();
-    for (const member of sorted) {
-      if (member.now.driverId !== null) continue;
-      const away = xzDistance(member.now.position, focus);
-      if (away > config.despawnRadiusM && (away > LOST_M || !seen(member.now.position))) {
+    for (const member of ordered) {
+      const { driverId, position } = member.vehicle.state;
+      if (driverId !== null) continue;
+      const away = xzDistance(position, focus);
+      if (away > config.despawnRadiusM && (away > LOST_M || !seen(position)))
         removals.add(member.id);
-      }
     }
     if (members.size - removals.size > target) {
-      const surplus = sorted
+      const surplus = ordered
         .filter(
           (member) =>
             !member.manual &&
             !removals.has(member.id) &&
-            member.now.driverId === null &&
-            !seen(member.now.position),
+            member.vehicle.state.driverId === null &&
+            member.vehicle.state.integrity > 0 &&
+            !seen(member.vehicle.state.position),
         )
         .sort((a, b) => {
-          const distance = xzDistance(b.now.position, focus) - xzDistance(a.now.position, focus);
+          const distance =
+            xzDistance(b.vehicle.state.position, focus) -
+            xzDistance(a.vehicle.state.position, focus);
           return distance !== 0 ? distance : byId(a, b);
         });
       let excess = members.size - removals.size - target;
@@ -1249,54 +1345,89 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
         excess -= 1;
       }
     }
-    for (const member of sorted) {
-      if (member.stuckSeconds > config.stuckSeconds && !seen(member.now.position))
+    for (const member of ordered) {
+      if (member.vehicle.state.integrity > 0) {
+        if (member.stuckSeconds > config.stuckSeconds && !seen(member.vehicle.state.position))
+          removals.add(member.id);
+        continue;
+      }
+      if (
+        member.disabledSeconds > config.stuckSeconds &&
+        (member.disabledSeconds > WRECK_SECONDS ||
+          xzDistance(member.vehicle.state.position, focus) > WRECK_CLEAR_M) &&
+        !seen(member.vehicle.state.position)
+      )
         removals.add(member.id);
     }
     for (const id of [...removals].slice(0, config.despawnsPerUpdate)) {
       if (removeMember(id)) despawned += 1;
     }
 
-    if (members.size < target) {
-      const candidates = spawnCandidates(focus, elapsedSeconds);
+    spawnCooldown = Math.max(0, spawnCooldown - delta);
+    if (members.size < target && spawnCooldown === 0) {
+      spawnCooldown = config.spawnIntervalSeconds;
+      const candidates = collectSpawnCandidates(focus);
       const budget = Math.min(config.spawnsPerUpdate, target - members.size);
       for (let index = 0; index < budget; index += 1) {
-        if (!trySpawn(candidates, focus, obstacles)) break;
+        if (!trySpawn(candidates, focus)) break;
         spawned += 1;
       }
     }
+
     refillSeconds = Math.max(0, refillSeconds - delta);
 
+    snapshots = undefined;
     const byLane = new Map<string, TrafficMember[]>();
     for (const member of members.values()) {
-      const key = member.key;
+      const key = laneKey(member.edge.id, member.direction, member.lane);
       const bucket = byLane.get(key);
       if (bucket) bucket.push(member);
       else byLane.set(key, [member]);
     }
 
-    const routes = new Map<string, ReturnType<typeof routePoints>>();
-    for (const member of ordered()) {
-      const laneMembers = byLane.get(member.key) ?? [];
-      controlMember(member, laneMembers, elapsedSeconds, weatherFactor, delta, obstacles, routes);
+    for (const id of [...members.keys()].sort()) {
+      const member = members.get(id);
+      if (!member) continue;
+      const laneMembers = byLane.get(laneKey(member.edge.id, member.direction, member.lane)) ?? [];
+      controlMember(member, laneMembers, byLane, elapsedSeconds, weatherFactor, delta, obstacles);
     }
-    stateCache = undefined;
+    snapshots = undefined;
 
     return report(spawned, despawned);
   }
 
   return {
     get state(): TrafficState {
-      if (!stateCache) stateCache = ordered().map(snapshot);
+      snapshots ??= [...members.values()].sort(byId).map(snapshot);
       return {
-        vehicles: stateCache,
-        activeCount: stateCache.length,
+        vehicles: snapshots,
+        activeCount: snapshots.length,
         targetCount: currentTarget(),
         density: currentDensity(),
         timeOfDay: clock.state.timeOfDay,
       };
     },
     update,
+    dispatchPolice,
+    setPoliceOrder(id, order) {
+      const member = members.get(id);
+      if (member?.type === "police") member.policeOrder = order;
+      snapshots = undefined;
+    },
+    releasePolice(id) {
+      const member = members.get(id);
+      if (!member || member.type !== "police") return;
+      member.policeOrder = undefined;
+      member.manual = false;
+      snapshots = undefined;
+    },
+    hasPoliceOrder: (id) => members.get(id)?.policeOrder !== undefined,
+    refreshSignals() {
+      signalPlan = buildSignalPlan(graph, config.signalTiming);
+    },
+    aspect(activeLightId) {
+      return signalAspect(signalPlan, activeLightId, clock.state.elapsedSeconds);
+    },
     spawn(request: TrafficSpawnRequest): string | undefined {
       if (disposed) return undefined;
       const edge = graph.edges.get(request.edgeId);
@@ -1313,19 +1444,32 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
         true,
       );
     },
+    startle(at, radiusM) {
+      let count = 0;
+      for (const member of members.values()) {
+        if (member.type === "police" || xzDistance(member.vehicle.state.position, at) > radiusM)
+          continue;
+        member.alarmSeconds = ALARM_SECONDS;
+        count++;
+      }
+      return count;
+    },
+    alarm(id) {
+      const member = members.get(id);
+      if (!member || member.type === "police") return false;
+      member.alarmSeconds = ALARM_SECONDS;
+      return true;
+    },
     remove(id: string): boolean {
       if (disposed) return false;
       return removeMember(id);
     },
     release(id: string): boolean {
-      if (disposed || !members.delete(id)) return false;
-      routePool.delete(id);
-      invalidate();
-      return true;
+      snapshots = undefined;
+      return !disposed && members.delete(id);
     },
     setDensityMultiplier(multiplier: number): void {
       densityMultiplier = clamp(Number.isFinite(multiplier) ? multiplier : 1, 0, 2);
-      stateCache = undefined;
     },
     dispose(): void {
       if (disposed) return;
@@ -1333,4 +1477,21 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
       for (const id of [...members.keys()]) removeMember(id);
     },
   };
+}
+
+function distanceToPolyline(points: readonly Vec2[], target: Vec2): number {
+  let best = Infinity;
+  for (let index = 1; index < points.length; index += 1) {
+    const a = points[index - 1]!;
+    const b = points[index]!;
+    const vx = b.x - a.x;
+    const vz = b.z - a.z;
+    const lengthSq = vx * vx + vz * vz;
+    const t =
+      lengthSq > 0
+        ? Math.min(1, Math.max(0, ((target.x - a.x) * vx + (target.z - a.z) * vz) / lengthSq))
+        : 0;
+    best = Math.min(best, Math.hypot(target.x - (a.x + vx * t), target.z - (a.z + vz * t)));
+  }
+  return best;
 }

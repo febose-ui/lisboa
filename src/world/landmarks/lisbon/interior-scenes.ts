@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { Vec3 } from "../../../contracts";
 import { MeshKit } from "./kit";
+import type { Sculpts } from "./sculpts";
 import {
   INTERIOR_LAYOUTS,
   interiorPocket,
@@ -271,7 +272,7 @@ function roseWindow(kit: MeshKit, x: number, y: number, z: number, radius: numbe
 }
 
 /** Jerónimos: a Manueline church nave with a cloister gallery and garden. */
-export function buildJeronimosInterior(anchor: InteriorAnchor): BuiltInterior {
+export function buildJeronimosInterior(anchor: InteriorAnchor, fittings?: Sculpts): BuiltInterior {
   const pocket = interiorPocket(anchor);
   const { halfX, halfZ } = INTERIOR_LAYOUTS.jeronimos;
   const height = 10;
@@ -406,13 +407,16 @@ export function buildJeronimosInterior(anchor: InteriorAnchor): BuiltInterior {
   kit.box(0, 0.15, -7.75, 4, 0.15, 1.25, 0, STONE_SHADE);
   kit.box(0, 0.85, -7.8, 1.8, 0.55, 0.6, 0, "#e8dcc0");
   kit.box(0, 1.42, -7.8, 1.9, 0.04, 0.7, 0, GOLD);
-  kit.box(0, 3.8, -8.75, 3, 3.5, 0.25, 0, "#c9a24a");
-  for (const x of [-2.4, -1.2, 1.2, 2.4]) kit.box(x, 3.8, -8.5, 0.18, 3.5, 0.18, 0, GOLD);
-  for (const x of [-1.8, 0, 1.8]) {
-    kit.box(x, 2.8, -8.5, 0.55, 1.2, 0.12, 0, DARK);
-    kit.box(x, 4.8, -8.5, 0.55, 1.0, 0.12, 0, x === 0 ? "#3f6fb5" : "#b54a3f");
+  const altarpiece = fittings?.get("retabulo");
+  if (!altarpiece) {
+    kit.box(0, 3.8, -8.75, 3, 3.5, 0.25, 0, "#c9a24a");
+    for (const x of [-2.4, -1.2, 1.2, 2.4]) kit.box(x, 3.8, -8.5, 0.18, 3.5, 0.18, 0, GOLD);
+    for (const x of [-1.8, 0, 1.8]) {
+      kit.box(x, 2.8, -8.5, 0.55, 1.2, 0.12, 0, DARK);
+      kit.box(x, 4.8, -8.5, 0.55, 1.0, 0.12, 0, x === 0 ? "#3f6fb5" : "#b54a3f");
+    }
+    kit.box(0, 6.9, -8.5, 2.8, 0.25, 0.3, 0, GOLD);
   }
-  kit.box(0, 6.9, -8.5, 2.8, 0.25, 0.3, 0, GOLD);
   for (const x of [-1.4, -0.7, 0.7, 1.4]) {
     kit.box(x, 1.62, -7.8, 0.06, 0.18, 0.06, 0, "#f4ecd6");
     kit.box(x, 1.84, -7.8, 0.08, 0.08, 0.08, 0, "#ffd27a");
@@ -595,6 +599,11 @@ export function buildJeronimosInterior(anchor: InteriorAnchor): BuiltInterior {
     basicMesh(visualGeometry, solid, "jeronimos-interior:stone"),
     basicMesh(lightGeometry, light, "jeronimos-interior:light"),
   );
+  if (altarpiece) {
+    const piece = basicMesh(altarpiece, solid, "jeronimos-interior:retabulo");
+    piece.position.set(0, 0.3, -8.73);
+    group.add(piece);
+  }
   return {
     group,
     walls,
@@ -611,7 +620,7 @@ export function buildJeronimosInterior(anchor: InteriorAnchor): BuiltInterior {
 }
 
 /** São Jorge: a keep room with a large arched window over Lisbon. */
-export function buildCastleInterior(anchor: InteriorAnchor): BuiltInterior {
+export function buildCastleInterior(anchor: InteriorAnchor, fittings?: Sculpts): BuiltInterior {
   const pocket = interiorPocket(anchor);
   const { halfX, halfZ } = INTERIOR_LAYOUTS.castelo;
   const height = 7;
@@ -854,11 +863,17 @@ export function buildCastleInterior(anchor: InteriorAnchor): BuiltInterior {
   kit.box(2.6, 0.93, 2.15, 0.35, 0.02, 0.25, 0, "#e8dcc0");
   kit.box(3.1, 1.0, 2.3, 0.05, 0.12, 0.05, 0, "#f4ecd6");
   kit.box(3.1, 1.16, 2.3, 0.07, 0.07, 0.07, 0, "#ffd27a");
-  kit.box(5.8, 0.35, -2.5, 0.6, 0.35, 0.35, 0, WOOD);
-  kit.box(5.8, 0.72, -2.5, 0.62, 0.04, 0.37, 0, STONE_DARK);
-  kit.box(5.8, 0.35, -2.5, 0.08, 0.36, 0.37, 0, "#4a4a4a");
-  kit.box(-4.5, 0.9, -5.2, 0.35, 0.9, 0.35, 0, "#8a8f94");
-  kit.box(-4.5, 1.95, -5.2, 0.22, 0.22, 0.22, 0, "#a9adb2");
+  const coffer = fittings?.get("arca");
+  const armour = fittings?.get("armadura");
+  if (!coffer) {
+    kit.box(5.8, 0.35, -2.5, 0.6, 0.35, 0.35, 0, WOOD);
+    kit.box(5.8, 0.72, -2.5, 0.62, 0.04, 0.37, 0, STONE_DARK);
+    kit.box(5.8, 0.35, -2.5, 0.08, 0.36, 0.37, 0, "#4a4a4a");
+  }
+  if (!armour) {
+    kit.box(-4.5, 0.9, -5.2, 0.35, 0.9, 0.35, 0, "#8a8f94");
+    kit.box(-4.5, 1.95, -5.2, 0.22, 0.22, 0.22, 0, "#a9adb2");
+  }
 
   // Banner and torches.
   kit.box(0, 4.5, -halfZ + 0.08, 1.1, 1.5, 0.04, 0, "#1f6b3a");
@@ -968,6 +983,16 @@ export function buildCastleInterior(anchor: InteriorAnchor): BuiltInterior {
     basicMesh(visualGeometry, solid, "castelo-interior:stone"),
     basicMesh(glowGeometry, glow, "castelo-interior:glow"),
   );
+  if (coffer) {
+    const piece = basicMesh(coffer, solid, "castelo-interior:arca");
+    piece.position.set(5.8, 0, -2.5);
+    group.add(piece);
+  }
+  if (armour) {
+    const piece = basicMesh(armour, solid, "castelo-interior:armadura");
+    piece.position.set(-4.5, 0, -5.2);
+    group.add(piece);
+  }
   return {
     group,
     walls,
@@ -984,7 +1009,15 @@ export function buildCastleInterior(anchor: InteriorAnchor): BuiltInterior {
 }
 
 /** The rideable Santa Justa cabin: open-sided wood and brass, origin on its floor. */
-export function buildLiftCabin(): { group: THREE.Group; dispose(): void } {
+export function buildLiftCabin(sculpts?: Sculpts): { group: THREE.Group; dispose(): void } {
+  const shape = sculpts?.get("santa-justa-cabin");
+  if (shape) {
+    const group = new THREE.Group();
+    group.name = "santa-justa:ride-cabin";
+    const material = new THREE.MeshBasicMaterial({ vertexColors: true });
+    group.add(basicMesh(shape, material, "santa-justa:woodwork"));
+    return { group, dispose: () => material.dispose() };
+  }
   const kit = new MeshKit();
   const WOOD = "#6e4426";
   const DARK_WOOD = "#4b2f1c";

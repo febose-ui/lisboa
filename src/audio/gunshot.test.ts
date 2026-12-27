@@ -1,74 +1,85 @@
 import { describe, expect, it } from "vitest";
-import type { EventBus, GameEvents } from "../contracts";
 import { playGunshot } from "./gunshot";
 import { createAudioSystem } from "./system";
-import { FakeAudioContext } from "./test-helpers";
 
-function createBus(): EventBus<GameEvents> {
-  const target = new EventTarget();
+/** Records what a cue schedules; only the nodes a gunshot touches. */
+function fakeContext() {
+  const param = () => {
+    const scheduled: number[] = [];
+    const set = (value: number) => scheduled.push(value);
+    return {
+      value: 0,
+      scheduled,
+      setValueAtTime: set,
+      linearRampToValueAtTime: set,
+      exponentialRampToValueAtTime: set,
+    };
+  };
+  const log = { started: 0, stopped: 0, buffers: [] as Float32Array[] };
+  const node = <T extends object>(extra: T) => ({
+    ...extra,
+    connect: (next: unknown) => next,
+    start: () => void log.started++,
+    stop: () => void log.stopped++,
+  });
+  const oscillators: { frequency: ReturnType<typeof param> }[] = [];
+  const filters: { type: string; frequency: ReturnType<typeof param> }[] = [];
+  const keep = <T>(list: T[], item: T) => (list.push(item), item);
   return {
-    on(name, listener) {
-      const wrapped = (event: Event) => listener((event as CustomEvent<never>).detail);
-      target.addEventListener(String(name), wrapped);
-      return () => target.removeEventListener(String(name), wrapped);
-    },
-    emit(name, event) {
-      target.dispatchEvent(new CustomEvent(String(name), { detail: event }));
+    log,
+    oscillators,
+    filters,
+    currentTime: 0,
+    sampleRate: 8000,
+    destination: node({}),
+    createGain: () => node({ gain: param() }),
+    createStereoPanner: () => node({ pan: param() }),
+    createBufferSource: () => node({ buffer: null, loop: false }),
+    createOscillator: () => keep(oscillators, node({ type: "", frequency: param() })),
+    createBiquadFilter: () =>
+      keep(filters, node({ type: "", frequency: param(), Q: param(), gain: param() })),
+    createBuffer(_channels: number, length: number) {
+      const data = keep(log.buffers, new Float32Array(length));
+      return { getChannelData: () => data };
     },
   };
 }
+type Fake = ReturnType<typeof fakeContext>;
+const shoot = (fake: Fake, kind: "brisa" | "nortada") =>
+  playGunshot(fake as unknown as AudioContext, fake.destination as unknown as AudioNode, {
+    kind,
+    pan: 0.25,
+    distance: 4,
+  });
 
 describe("procedural gunshot", () => {
   it("synthesises a short crack, thump and tick and stops every source", () => {
-    const fake = new FakeAudioContext();
-    playGunshot(fake as unknown as AudioContext, fake.destination as unknown as AudioNode, {
-      kind: "brisa",
-      pan: 0.25,
-      distance: 4,
-      gain: 1,
-    });
+    const fake = fakeContext();
+    shoot(fake, "brisa");
     expect(fake.oscillators).toHaveLength(2);
-    expect(fake.sources).toHaveLength(3);
-    const bandpass = fake.filters.find((filter) => filter.type === "bandpass");
-    expect(bandpass?.frequency.value).toBe(1500);
-    expect(fake.buffers).toHaveLength(1);
-    expect(fake.started).toHaveLength(3);
-    expect(fake.stopped).toHaveLength(3);
-    expect(fake.gains.some((gain) => gain.gain.scheduled.length > 0)).toBe(true);
+    expect(fake.filters.find(({ type }) => type === "bandpass")?.frequency.value).toBe(1500);
+    expect(fake.log).toMatchObject({ started: 3, stopped: 3 });
+    // Automatic fire reuses the noise instead of refilling it for every shot.
+    shoot(fake, "brisa");
+    expect(fake.log.buffers).toHaveLength(1);
   });
 
   it("gives the heavier weapon a lower crack and longer noise", () => {
-    const light = new FakeAudioContext();
-    playGunshot(light as unknown as AudioContext, light.destination as unknown as AudioNode, {
-      kind: "brisa",
-    });
-    const heavy = new FakeAudioContext();
-    playGunshot(heavy as unknown as AudioContext, heavy.destination as unknown as AudioNode, {
-      kind: "nortada",
-    });
-    expect(heavy.filters.find((filter) => filter.type === "bandpass")?.frequency.value).toBe(900);
-    expect(heavy.buffers[0]!.channels[0]!.length).toBeGreaterThan(
-      light.buffers[0]!.channels[0]!.length,
-    );
-    expect(heavy.oscillators[0]?.frequency.scheduled[0]?.value).toBe(150);
-    expect(light.oscillators[0]?.frequency.scheduled[0]?.value).toBe(220);
+    const light = fakeContext();
+    const heavy = fakeContext();
+    shoot(light, "brisa");
+    shoot(heavy, "nortada");
+    expect(heavy.filters.find(({ type }) => type === "bandpass")?.frequency.value).toBe(900);
+    expect(heavy.log.buffers[0]!.length).toBeGreaterThan(light.log.buffers[0]!.length);
+    expect(heavy.oscillators[0]!.frequency.scheduled[0]).toBe(150);
+    expect(light.oscillators[0]!.frequency.scheduled[0]).toBe(220);
   });
 
-  it("plays through the audio system only after unlock", async () => {
-    const fake = new FakeAudioContext();
-    const audio = createAudioSystem({
-      events: createBus(),
-      gestureTarget: null,
-      autoUnlock: false,
-      contextFactory: () => fake as unknown as AudioContext,
-    });
-    const before = fake.oscillators.length;
+  it("stays silent, and creates no context, until the player turns sound on", async () => {
+    const events = { on: () => () => undefined, emit: () => undefined };
+    const audio = createAudioSystem({ events, gestureTarget: null, autoUnlock: false });
     audio.gunshot({ x: 0, y: 0, z: 0 }, "brisa");
-    expect(fake.oscillators.length).toBe(before);
-    expect(await audio.unlock()).toBe(true);
-    const unlocked = fake.oscillators.length;
-    audio.gunshot({ x: 6, y: 0, z: 0 }, "nortada");
-    expect(fake.oscillators.length).toBe(unlocked + 2);
+    expect(audio.state).toBe("idle");
     await audio.dispose();
   });
 });

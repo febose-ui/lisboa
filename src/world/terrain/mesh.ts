@@ -1,12 +1,7 @@
 import * as THREE from "three";
 import type { HeightGrid, Vec3, WorldChunk, WorldLod } from "../../contracts";
 import { preparedHeightGrid, sampleHeight, type PreparedHeightGrid } from "./height-grid";
-import {
-  createSplatContext,
-  packSplatWeights,
-  splatWeightsAt,
-  type SplatSurroundings,
-} from "./splat";
+import { createSplatContext, packSplatWeights, splatWeightsAt } from "./splat";
 
 export interface TerrainNeighbourGrids {
   readonly west?: HeightGrid;
@@ -27,8 +22,6 @@ export interface TerrainGeometryOptions {
    * splat lattice does not bleed asphalt onto pavements. Defaults to false.
    */
   readonly meshedRoads?: boolean;
-  /** Buildings and streets just outside the chunk, for a splat without seams. */
-  readonly beyond?: SplatSurroundings;
   /**
    * Adjacent height grids. When supplied, boundary normals are computed with a
    * cross-tile central difference, so lighting is continuous across seams and
@@ -165,16 +158,14 @@ export function buildTerrainGeometry(
   const context =
     options.splat === false
       ? undefined
-      : createSplatContext(chunk, {
-          meshedRoads: options.meshedRoads ?? false,
-          ...(options.beyond ? { beyond: options.beyond } : {}),
-        });
+      : createSplatContext(chunk, { meshedRoads: options.meshedRoads ?? false });
   const neighbours = prepareNeighbours(options.neighbours);
 
   const positions: number[] = [];
   const normals: number[] = [];
   const splat: number[] = [];
   const indices: number[] = [];
+  const rowLength = columns.length;
 
   for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) {
     const row = rows[rowIndex] as number;
@@ -202,9 +193,9 @@ export function buildTerrainGeometry(
 
   for (let rowIndex = 0; rowIndex + 1 < rows.length; rowIndex++) {
     for (let columnIndex = 0; columnIndex + 1 < columns.length; columnIndex++) {
-      const a = rowIndex * columns.length + columnIndex;
+      const a = rowIndex * rowLength + columnIndex;
       const b = a + 1;
-      const c = a + columns.length;
+      const c = a + rowLength;
       const d = c + 1;
       // Two triangles split by the north-west to south-east diagonal. Winding
       // is counter-clockwise seen from above (+Y).
@@ -217,7 +208,7 @@ export function buildTerrainGeometry(
       const tops: number[] = [];
       const bottoms: number[] = [];
       for (const [columnIndex, rowIndex] of sequence) {
-        const top = rowIndex * columns.length + columnIndex;
+        const top = rowIndex * rowLength + columnIndex;
         const x = positions[top * 3] as number;
         const y = positions[top * 3 + 1] as number;
         const z = positions[top * 3 + 2] as number;

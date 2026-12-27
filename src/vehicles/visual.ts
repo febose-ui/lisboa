@@ -1,14 +1,25 @@
+import { buildCompact } from "./compact";
 import * as THREE from "three";
+import { beaconIntensity } from "./beacon";
 import type { Vec3, VehicleType } from "../contracts";
-import { buildSculptedBody, mergeByMaterial, type BodyStyle, type SculptedBody } from "./body";
-import { FINISH_ROLE, vehicleModel, type VehicleModel, type VehicleParts } from "./models";
+import scooter from "../art/scooter.json";
+import tuktuk from "../art/tuktuk.json";
+import {
+  buildSculptedBody,
+  fitArt,
+  mergeByMaterial,
+  type BodyStyle,
+  type SculptedBody,
+} from "./body";
+import { createBulletVisual, type BulletResult, type BulletStrike } from "./bullet-visual";
+import { createDamageVisual } from "./damage-visual";
+import { overEngine } from "./gunfire";
 import { vehicleSpec, type VehicleSpec, type VehicleWheelSpec } from "./specs";
-import type { VehicleDent, VehiclePose } from "./vehicle";
+import type { VehicleHandle, VehiclePose } from "./vehicle";
 
 /**
- * Original low-poly vehicle art. The hatchback is the Round 1 car; the other
- * five types share the rig and a simple body so a later art pass can replace
- * one builder without touching physics. No external or copied assets.
+ * Original low-poly fleet. The private hatchback and classic saloon share
+ * physics and wheel placement while using different bodies and paint.
  */
 
 export interface VehicleVisualWheel {
@@ -18,130 +29,34 @@ export interface VehicleVisualWheel {
 }
 
 export interface VehicleVisual {
+  /** Classic private saloon on the compact chassis, retained after a repaint. */
+  readonly sedan?: boolean;
   readonly group: THREE.Group;
   readonly wheels: readonly VehicleVisualWheel[];
+  readonly lamps: readonly [THREE.MeshStandardMaterial, THREE.MeshStandardMaterial];
   /** Lamp glow: 0 off, 1 dipped beam. Brake lamps brighten with `braking`. */
-  setLights(headlights: number, braking?: boolean): void;
-  /** Shows or hides the figure at the wheel, where the model has one. */
-  setDriver(present: boolean): void;
-  /**
-   * Pushes the body panels in at each dent and chars the paint of a wreck.
-   * Cheap to call every frame: it only rebuilds when the dents change.
-   */
-  setDamage(dents: readonly VehicleDent[], integrity: number): void;
-  dispose(): void;
-}
-
-const WRECK_COLOR = new THREE.Color(0x2b2725);
-/** Horizontal reach of a dent, metres. */
-const DENT_RADIUS = 1.05;
-
-/** Everything that changes the deformed shape, so a cached dent only rebuilds when needed. */
-function dentsSignature(dents: readonly VehicleDent[]): string {
-  let key = "";
-  for (const dent of dents)
-    key += `${dent.x},${dent.y},${dent.z},${dent.nx},${dent.nz},${dent.depth};`;
-  return key;
-}
-
-/**
- * Deforms every body mesh (not the wheels) of `root` from its original
- * vertex positions. Mesh vertices are taken into the root's local frame,
- * which is the chassis frame used by `VehicleDent`.
- */
-function deformBody(
-  root: THREE.Object3D,
-  skip: ReadonlySet<THREE.Object3D>,
-  dents: readonly VehicleDent[],
-) {
-  root.updateMatrixWorld(true);
-  const toRoot = new THREE.Matrix4().copy(root.matrixWorld).invert();
-  const v = new THREE.Vector3();
-  const matrix = new THREE.Matrix4();
-  const inverse = new THREE.Matrix4();
-  const visit = (object: THREE.Object3D) => {
-    if (skip.has(object)) return;
-    if (object instanceof THREE.Mesh) {
-      const position = object.geometry.getAttribute("position") as
-        THREE.BufferAttribute | undefined;
-      if (position) {
-        const original =
-          (object.userData.restPositions as Float32Array | undefined) ??
-          (object.userData.restPositions = Float32Array.from(position.array as ArrayLike<number>));
-        matrix.multiplyMatrices(toRoot, object.matrixWorld);
-        inverse.copy(matrix).invert();
-        for (let i = 0; i < position.count; i++) {
-          v.set(original[i * 3]!, original[i * 3 + 1]!, original[i * 3 + 2]!).applyMatrix4(matrix);
-          for (const dent of dents) {
-            const d = Math.hypot(v.x - dent.x, v.z - dent.z);
-            if (d >= DENT_RADIUS) continue;
-            const fall = (1 - d / DENT_RADIUS) ** 2;
-            // Roof and sills crumple less than the panels at bumper height.
-            const height = 1 - Math.min(0.6, Math.abs(v.y - dent.y) * 0.5);
-            const push = dent.depth * fall * height;
-            v.x += dent.nx * push;
-            v.z += dent.nz * push;
-            v.y -= push * 0.25;
-          }
-          v.applyMatrix4(inverse);
-          position.setXYZ(i, v.x, v.y, v.z);
-        }
-        position.needsUpdate = true;
-        object.geometry.computeVertexNormals();
-        object.geometry.computeBoundingSphere();
-      }
-    }
-    for (const child of object.children) visit(child);
+  setLights(headlights: number, braking?: boolean, street?: number): void;
+  readonly beamStrength: number;
+  setBeacon?(time: number | undefined): void;
+  /** Show or hide the seated cabin occupants. */
+  setDriverVisible?(visible: boolean): void;
+  /** Repaints the body and roof panels (R7 C10 repaint garages). */
+  setPaint?(colour: number): void;
+  /** Current body colour as 0xRRGGBB. */
+  paintColour?(): number;
+  updateDamage(vehicle: VehicleHandle, delta: number): void;
+  /** Where a world-space ray meets the drawn car. */
+  strike(ray: THREE.Ray, range: number): BulletStrike | undefined;
+  /** Distance to the box round the car, for aiming at it every frame. */
+  boxDistance(ray: THREE.Ray, range: number): number | undefined;
+  /** Marks, cracks or breaks what a strike met. */
+  bulletHit(strike: BulletStrike): BulletResult;
+  readonly bulletDamage: {
+    readonly marks: number;
+    readonly broken: number;
+    readonly cracked: number;
   };
-  visit(root);
-}
-
-/**
- * A dented copy of a sculpted body part. The sculpts are shared by every car
- * of a type and carry authored normals, so the normals are bent along with the
- * panel instead of being recomputed.
- */
-function dentGeometry(
-  source: THREE.BufferGeometry,
-  dents: readonly VehicleDent[],
-): THREE.BufferGeometry {
-  const geometry = source.clone();
-  const from = source.getAttribute("position");
-  const facing = source.getAttribute("normal");
-  const position = new Float32Array(from.count * 3);
-  const normal = new Float32Array(from.count * 3);
-  const p = new THREE.Vector3();
-  const n = new THREE.Vector3();
-  for (let i = 0; i < from.count; i++) {
-    p.fromBufferAttribute(from, i);
-    n.fromBufferAttribute(facing, i);
-    const { x, y, z } = p;
-    for (const dent of dents) {
-      const dx = x - dent.x;
-      const dz = z - dent.z;
-      const distance = Math.hypot(dx, dz);
-      if (distance >= DENT_RADIUS) continue;
-      const near = 1 - distance / DENT_RADIUS;
-      // Roof and sills crumple less than the panels at bumper height.
-      const depth = dent.depth * (1 - Math.min(0.6, Math.abs(y - dent.y) * 0.5));
-      const push = depth * near * near;
-      p.x += dent.nx * push;
-      p.z += dent.nz * push;
-      p.y -= push * 0.25;
-      if (distance < 1e-4) continue;
-      const slope = (-2 * depth * near) / (DENT_RADIUS * distance);
-      const along = dent.nx * n.x + dent.nz * n.z;
-      n.x -= slope * dx * along;
-      n.z -= slope * dz * along;
-    }
-    n.normalize();
-    p.toArray(position, i * 3);
-    n.toArray(normal, i * 3);
-  }
-  geometry.setAttribute("position", new THREE.BufferAttribute(position, 3));
-  geometry.setAttribute("normal", new THREE.BufferAttribute(normal, 3));
-  geometry.computeBoundingSphere();
-  return geometry;
+  dispose(): void;
 }
 
 /**
@@ -151,9 +66,15 @@ function dentGeometry(
  */
 let reflectionEnvironment: THREE.Texture | null = null;
 let reflectionIntensity = 1;
+const paintWetness = { value: 0 };
+let applyStreetLights: ((material: THREE.Material) => void) | undefined;
+export function setVehicleLighting(apply: typeof applyStreetLights) {
+  applyStreetLights = apply;
+}
 const reflectiveMaterials = new Set<THREE.MeshStandardMaterial>();
 
 export function setVehicleEnvironment(texture: THREE.Texture | null): void {
+  if (reflectionEnvironment === texture) return;
   reflectionEnvironment = texture;
   for (const material of reflectiveMaterials) {
     material.envMap = texture;
@@ -161,7 +82,8 @@ export function setVehicleEnvironment(texture: THREE.Texture | null): void {
   }
 }
 
-export function setVehicleReflections(intensity: number): void {
+export function setVehicleReflections(intensity: number, wetness = 0): void {
+  paintWetness.value = wetness;
   reflectionIntensity = intensity;
   for (const material of reflectiveMaterials) {
     material.envMapIntensity = intensity * ((material.userData.envScale as number) ?? 1);
@@ -169,17 +91,37 @@ export function setVehicleReflections(intensity: number): void {
 }
 
 function reflective<T extends THREE.MeshStandardMaterial>(material: T, scale = 1): T {
+  if (material instanceof THREE.MeshPhysicalMaterial) addPaintWear(material);
   material.userData.envScale = scale;
   material.envMap = reflectionEnvironment;
   material.envMapIntensity = reflectionIntensity * scale;
+  applyStreetLights?.(material);
   reflectiveMaterials.add(material);
   return material;
 }
 
+export function createDistantPaint() {
+  const paint = reflective(
+    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.08 }),
+  );
+  paint.addEventListener("dispose", () => reflectiveMaterials.delete(paint));
+  return paint;
+}
+
 export interface VehicleVisualOptions {
+  readonly privateCompact?: boolean;
+  /** Stable traffic identity. Unspecified leaves the player's original colour alone. */
+  readonly appearanceId?: string;
+  /** Restore a stored private saloon without relying on the original spawn ID. */
+  readonly sedan?: boolean;
   readonly castShadow?: boolean;
   readonly receiveShadow?: boolean;
-  readonly paintColor?: number;
+  /** Traffic riders are baked into the shell. Parked bikes seat a rider on entry. */
+  readonly rider?: { readonly jacket: number; readonly helmet: number };
+  /** A delivery box on a scooter's rack. */
+  readonly cargo?: boolean;
+  /** Show seated occupants in enclosed cars (traffic). Owned parked cars start empty. */
+  readonly driver?: boolean;
 }
 
 interface Paint {
@@ -191,11 +133,67 @@ interface Paint {
   readonly accent: THREE.MeshStandardMaterial;
   readonly tire: THREE.MeshStandardMaterial;
   readonly hub: THREE.MeshStandardMaterial;
+  readonly occupant: THREE.MeshStandardMaterial;
+  readonly skin: THREE.MeshStandardMaterial;
   readonly headlight: THREE.MeshStandardMaterial;
   readonly taillight: THREE.MeshStandardMaterial;
 }
 
-function makePaint(spec: VehicleSpec, paintColor?: number): Paint {
+const warmBounce = new THREE.Color("#ffd697");
+
+/** Original procedural paint wear: road film concentrates low on the shell and
+ * breaks into small stone-chip speckles, without a texture asset. */
+function addPaintWear(material: THREE.MeshPhysicalMaterial) {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.paintWetness = paintWetness;
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vCarPaintPosition;")
+      .replace(
+        "#include <begin_vertex>",
+        "#include <begin_vertex>\nvCarPaintPosition = transformed;",
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        "#include <common>",
+        "#include <common>\nuniform float paintWetness;\nvarying vec3 vCarPaintPosition;",
+      )
+      .replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>
+        vec3 paintCell = floor(vCarPaintPosition * vec3(31.0, 37.0, 29.0));
+        float paintNoise = fract(sin(dot(paintCell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+        float roadFilm = 1.0 - smoothstep(-0.48, 0.18, vCarPaintPosition.y);
+        float chips = step(0.91, paintNoise) * roadFilm;
+        diffuseColor.rgb *= 1.0 - roadFilm * (0.035 + 0.045 * paintNoise);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.19, 0.17, 0.145), chips * 0.1);
+        diffuseColor.rgb *= 1.0 - 0.13 * paintWetness;`,
+      )
+      .replace(
+        "#include <roughnessmap_fragment>",
+        `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, 0.16, paintWetness);
+        roughnessFactor += 0.09 * roadFilm * paintNoise;`,
+      )
+      .replace(
+        "#include <clearcoat_normal_fragment_maps>",
+        `#include <clearcoat_normal_fragment_maps>
+        #ifdef USE_CLEARCOAT
+          // Filter fine flakes and shallow lacquer undulations by their pixel footprint.
+          float paintPixel=length(fwidth(vCarPaintPosition));
+          float flakeFade=1.0-smoothstep(0.001,0.004,paintPixel);
+          float peelFade=1.0-smoothstep(0.003,0.013,paintPixel);
+          vec3 flakeCell=floor(vCarPaintPosition*285.);
+          vec3 flakes=fract((flakeCell*0.1031+flakeCell.yzx*0.317)*dot(fract(flakeCell*.1031),vec3(19.2,33.3,12.7)))-.5;
+          vec3 peel=sin(vCarPaintPosition.zxy*406.+sin(vCarPaintPosition.yzx*257.));
+          vec3 grain=mat3(viewMatrix)*(flakes*.036*flakeFade+peel*.006*peelFade);
+          clearcoatNormal=normalize(clearcoatNormal+grain*(1.-paintWetness*.68));
+        #endif`,
+      );
+  };
+  material.customProgramCacheKey = () => "lisboa-car-paint-wear-v2";
+}
+
+function makePaint(spec: VehicleSpec): Paint {
   return {
     chrome: reflective(
       new THREE.MeshStandardMaterial({ color: 0xc9cdd0, roughness: 0.18, metalness: 1 }),
@@ -203,34 +201,40 @@ function makePaint(spec: VehicleSpec, paintColor?: number): Paint {
     ),
     body: reflective(
       new THREE.MeshPhysicalMaterial({
-        color: paintColor ?? spec.bodyColor,
-        roughness: 0.27,
-        metalness: 0.35,
-        clearcoat: 1,
+        color: spec.bodyColor,
+        roughness: 0.36,
+        metalness: 0.1,
+        clearcoat: 0.9,
         clearcoatRoughness: 0.07,
       }),
     ),
     roof: reflective(
       new THREE.MeshPhysicalMaterial({
         color: spec.roofColor,
-        roughness: 0.27,
-        metalness: 0.3,
-        clearcoat: 1,
+        roughness: 0.38,
+        metalness: 0.08,
+        clearcoat: 0.85,
         clearcoatRoughness: 0.08,
       }),
     ),
     trim: new THREE.MeshStandardMaterial({ color: spec.trimColor, roughness: 0.72 }),
     glass: reflective(
       new THREE.MeshStandardMaterial({
-        color: new THREE.Color(spec.glassColor).lerp(new THREE.Color(0x7798ac), 0.46),
-        roughness: 0.06,
-        metalness: 0.69,
+        color: spec.glassColor,
+        roughness: 0.22,
+        metalness: 0.04,
+        transparent: true,
+        opacity: 0.76,
+        depthWrite: false,
+        side: THREE.DoubleSide,
       }),
-      1.55,
+      1.2,
     ),
     accent: new THREE.MeshStandardMaterial({ color: spec.accentColor, roughness: 0.6 }),
     tire: new THREE.MeshStandardMaterial({ color: 0x17191a, roughness: 0.95 }),
-    hub: new THREE.MeshStandardMaterial({ color: 0x8d9294, roughness: 0.45, metalness: 0.6 }),
+    hub: new THREE.MeshStandardMaterial({ color: 0x9aa3a5, roughness: 0.32, metalness: 0.68 }),
+    occupant: new THREE.MeshStandardMaterial({ color: 0x243038, roughness: 0.88 }),
+    skin: new THREE.MeshStandardMaterial({ color: 0xb98464, roughness: 0.72 }),
     headlight: new THREE.MeshStandardMaterial({
       color: 0xf4e8c2,
       emissive: 0xfff1cf,
@@ -239,292 +243,220 @@ function makePaint(spec: VehicleSpec, paintColor?: number): Paint {
     }),
     taillight: new THREE.MeshStandardMaterial({
       color: 0x8e2a24,
-      emissive: 0xff0600,
+      emissive: 0xff130b,
       emissiveIntensity: 0.08,
     }),
   };
 }
 
-function box(
-  width: number,
-  height: number,
-  depth: number,
-  material: THREE.Material,
-  x: number,
-  y: number,
-  z: number,
-  rotationX = 0,
-): THREE.Mesh {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), material);
-  mesh.position.set(x, y, z);
-  mesh.rotation.x = rotationX;
-  return mesh;
+type CycleType = "motorbike" | "tuktuk";
+const isCycle = (type: VehicleType): type is CycleType => type === "motorbike" || type === "tuktuk";
+const CYCLE_ART = { motorbike: scooter, tuktuk } as const;
+
+/** Jacket and helmet colours for whoever is riding. */
+function riderPaints(paint: Paint, colours: { readonly jacket: number; readonly helmet: number }) {
+  return {
+    ...paint,
+    jacket: new THREE.MeshStandardMaterial({ color: colours.jacket, roughness: 0.85 }),
+    helmet: new THREE.MeshStandardMaterial({ color: colours.helmet, roughness: 0.35 }),
+  };
 }
 
-function addMotorbikeBody(
-  group: THREE.Group,
+/** Fork and mudguard, hung on the steered wheel so they turn and dive with it. */
+function addFork(wheel: VehicleVisualWheel, spec: VehicleSpec, paint: Paint, type: CycleType) {
+  const fork = new THREE.Group();
+  fork.name = "vehicle:fork";
+  fitArt(fork, spec, { ...paint }, CYCLE_ART[type], { group: "front" });
+  // The art stands on the road; bring its axle to the pivot's origin.
+  for (const part of fork.children) part.position.sub(wheel.pivot.position);
+  mergeByMaterial(fork);
+  wheel.pivot.add(fork);
+}
+
+/** A narrow wheel seen from both sides: round tyre, dished rim, split spokes and a disc. */
+function makeCycleWheel(
+  wheel: VehicleWheelSpec,
   spec: VehicleSpec,
   paint: Paint,
-  options: VehicleVisualOptions,
-): void {
-  // A step-through city scooter: low floorboard, a front leg shield with
-  // the headlamp, a rounded rear cowl under the seat and a top box.
-  const { y: hy, z: hz } = spec.halfExtents;
-  group.add(box(0.3, 0.08, 0.72, paint.trim, 0, -hy * 0.35, -hz * 0.05)); // floorboard
-  group.add(box(0.42, 0.62, 0.08, paint.body, 0, hy * 0.25, -hz * 0.5, -0.22)); // leg shield
-  group.add(box(0.14, 0.5, 0.14, paint.body, 0, hy * 0.55, -hz * 0.62, -0.3)); // steering column
-  group.add(box(0.66, 0.05, 0.06, paint.chrome, 0, hy * 1.32, -hz * 0.7)); // handlebar
-  group.add(box(0.2, 0.12, 0.1, paint.body, 0, hy * 1.32, -hz * 0.66)); // headset
-  group.add(box(0.16, 0.12, 0.05, paint.headlight, 0, hy * 1.32, -hz * 0.73));
-  group.add(box(0.4, 0.34, 0.62, paint.body, 0, hy * 0.2, hz * 0.4)); // rear cowl
-  group.add(box(0.32, 0.1, 0.58, paint.trim, 0, hy * 0.73, hz * 0.32)); // seat
-  group.add(box(0.36, 0.26, 0.3, paint.roof, 0, hy * 1.0, hz * 0.82)); // top box
-  group.add(box(0.12, 0.05, 0.04, paint.taillight, 0, hy * 0.36, hz * 0.72));
-  group.add(box(0.3, 0.06, 0.4, paint.body, 0, -hy * 0.02, -hz * 0.66)); // front mudguard
-  for (const mesh of group.children) {
-    if (mesh instanceof THREE.Mesh) {
-      mesh.castShadow = options.castShadow ?? false;
-      mesh.receiveShadow = options.receiveShadow ?? false;
-    }
-  }
-}
-
-function makeWheel(wheel: VehicleWheelSpec, spec: VehicleSpec, paint: Paint): VehicleVisualWheel {
+): VehicleVisualWheel {
   const pivot = new THREE.Group();
   pivot.position.set(wheel.x, wheel.y - spec.suspension.restLength, wheel.z);
   const spin = new THREE.Group();
   pivot.add(spin);
-  const width = spec.type === "motorbike" ? 0.14 : spec.type === "bus" ? 0.3 : 0.22;
-  const tire = new THREE.Mesh(
-    new THREE.CylinderGeometry(wheel.radius, wheel.radius, width, 24),
+  const r = wheel.radius;
+  const half = spec.type === "tuktuk" ? 0.068 : 0.058;
+  const revolve = (profile: readonly (readonly [number, number])[], material: THREE.Material) => {
+    const geometry = new THREE.LatheGeometry(
+      profile.map(([radius, across]) => new THREE.Vector2(radius * r, across * half)),
+      16,
+    );
+    geometry.rotateZ(Math.PI / 2);
+    spin.add(new THREE.Mesh(geometry, material));
+  };
+  revolve(
+    [
+      [0.7, -0.72],
+      [0.84, -1],
+      [0.95, -0.72],
+      [1, 0],
+      [0.95, 0.72],
+      [0.84, 1],
+      [0.7, 0.72],
+    ],
     paint.tire,
   );
-  tire.rotation.z = Math.PI / 2;
-  spin.add(tire);
-  const sidewall = new THREE.Mesh(
-    new THREE.TorusGeometry(wheel.radius * 0.86, wheel.radius * 0.16, 6, 24),
-    paint.tire,
-  );
-  sidewall.rotation.y = Math.PI / 2;
-  sidewall.scale.z = width / (wheel.radius * 0.3);
-  spin.add(sidewall);
-  const rim = new THREE.Mesh(
-    new THREE.CylinderGeometry(wheel.radius * 0.62, wheel.radius * 0.62, width * 1.02, 20),
+  revolve(
+    [
+      [0.6, 0.66],
+      [0.72, 0.78],
+      [0.64, 0],
+      [0.72, -0.78],
+      [0.6, -0.66],
+      [0.6, 0.66],
+    ],
     paint.hub,
   );
-  rim.rotation.z = Math.PI / 2;
-  spin.add(rim);
-  const outer = Math.sign(wheel.x) || 1;
+  const hub = new THREE.CylinderGeometry(r * 0.17, r * 0.17, half * 1.9, 8).rotateZ(Math.PI / 2);
+  spin.add(new THREE.Mesh(hub, paint.hub));
   for (let spoke = 0; spoke < 5; spoke++) {
-    const bar = new THREE.Mesh(
-      new THREE.BoxGeometry(0.03, wheel.radius * 1.12, 0.05),
-      paint.chrome,
+    const angle = (spoke / 5) * Math.PI * 2;
+    for (const splay of [-0.17, 0.17]) {
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(half * 0.8, r * 0.48, r * 0.075), paint.hub);
+      const at = angle + splay * 0.6;
+      arm.position.set(0, Math.cos(at) * r * 0.38, Math.sin(at) * r * 0.38);
+      arm.rotation.x = angle + splay;
+      spin.add(arm);
+    }
+  }
+  revolve(
+    [
+      [0.24, 1.08],
+      [0.46, 1.08],
+      [0.46, 0.98],
+    ],
+    paint.chrome,
+  );
+  mergeByMaterial(spin);
+  return { pivot, spin, radius: r };
+}
+
+function makeWheel(
+  wheel: VehicleWheelSpec,
+  spec: VehicleSpec,
+  paint: Paint,
+  detailed = false,
+): VehicleVisualWheel {
+  const pivot = new THREE.Group();
+  pivot.position.set(wheel.x, wheel.y - spec.suspension.restLength, wheel.z);
+  const spin = new THREE.Group();
+  pivot.add(spin);
+  const width = spec.type === "bus" ? 0.3 : detailed ? 0.205 : 0.24;
+  const outer = Math.sign(wheel.x) || 1;
+  // One hollow casing instead of a solid cylinder covering the rotor.
+  {
+    const r = wheel.radius;
+    const half = width / 2;
+    const casing = new THREE.LatheGeometry(
+      [
+        new THREE.Vector2(r * 0.55, -half),
+        new THREE.Vector2(r * 0.98, -half * 0.86),
+        new THREE.Vector2(r * 1.02, 0),
+        new THREE.Vector2(r * 0.98, half * 0.86),
+        new THREE.Vector2(r * 0.55, half),
+      ],
+      detailed ? 48 : 18,
     );
-    bar.position.x = outer * width * 0.52;
-    bar.rotation.x = (spoke / 5) * Math.PI;
+    casing.rotateZ(Math.PI / 2);
+    spin.add(new THREE.Mesh(casing, paint.tire));
+  }
+  const faceX = outer * width * 0.5;
+  if (detailed) {
+    for (const ratio of [0.672, 0.884, 0.934]) {
+      const band = new THREE.Mesh(
+        new THREE.TorusGeometry(wheel.radius * ratio, 0.0035, 4, 48),
+        paint.tire,
+      );
+      band.position.x = outer * (width * 0.5 - (ratio - 0.55) * 0.039);
+      band.rotation.y = Math.PI / 2;
+      spin.add(band);
+    }
+    for (let i = 0; i < 48; i++) {
+      const angle = (Math.PI * i) / 24;
+      for (const side of [-1, 1]) {
+        const tread = new THREE.Mesh(new THREE.BoxGeometry(0.091, 0.009, 0.023), paint.tire);
+        tread.rotation.order = "XYZ";
+        tread.rotation.x = angle;
+        tread.rotation.y = side * 0.28;
+        tread.position.set(
+          side * 0.053,
+          Math.cos(angle) * wheel.radius * 1.012,
+          Math.sin(angle) * wheel.radius * 1.012,
+        );
+        spin.add(tread);
+      }
+    }
+  }
+  // The disc spins with the wheel. The caliper follows steering only.
+  {
+    const rotor = new THREE.Mesh(
+      new THREE.CircleGeometry(wheel.radius * (detailed ? 0.438 : 0.38), detailed ? 40 : 20),
+      detailed ? paint.chrome : paint.hub,
+    );
+    rotor.rotation.y = (outer * Math.PI) / 2;
+    rotor.position.x = outer * (width * 0.23 + 0.013);
+    spin.add(rotor);
+    const caliper = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.105, 0.07), paint.trim);
+    caliper.position.set(outer * width * 0.29, wheel.radius * 0.12, wheel.radius * 0.19);
+    caliper.rotation.x = -0.32;
+    pivot.add(caliper);
+  }
+  const rimRing = new THREE.Mesh(
+    new THREE.TorusGeometry(
+      wheel.radius * 0.54,
+      wheel.radius * 0.065,
+      detailed ? 8 : 4,
+      detailed ? 48 : 12,
+    ),
+    paint.hub,
+  );
+  rimRing.rotation.y = Math.PI / 2;
+  rimRing.position.x = faceX;
+  spin.add(rimRing);
+  const hubCap = new THREE.Mesh(new THREE.CircleGeometry(wheel.radius * 0.18, 16), paint.hub);
+  hubCap.rotation.y = (outer * Math.PI) / 2;
+  hubCap.position.x = faceX + outer * 0.004;
+  spin.add(hubCap);
+  // The sculpted shells wrap their arches around the tyre, so tuck it inside.
+  spin.position.x = outer * (spec.type === "bus" ? 0.02 : -0.022);
+  for (let spoke = 0; spoke < 8; spoke++) {
+    const angle = (spoke / 8) * Math.PI * 2;
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.028, wheel.radius * 0.49, 0.038), paint.hub);
+    bar.position.x = faceX - outer * 0.006;
+    bar.position.y = Math.cos(angle) * wheel.radius * 0.27;
+    bar.position.z = Math.sin(angle) * wheel.radius * 0.27;
+    bar.rotation.x = angle;
     spin.add(bar);
   }
   mergeByMaterial(spin);
   return { pivot, spin, radius: wheel.radius };
 }
 
-/** Panes look the same on every car, so all share one material. */
-let sharedGlass: THREE.MeshStandardMaterial | undefined;
-
-function glassMaterial(): THREE.MeshStandardMaterial {
-  sharedGlass ??= reflective(
-    new THREE.MeshStandardMaterial({
-      vertexColors: true,
-      roughness: 0.05,
-      metalness: 0.35,
-      transparent: true,
-      opacity: 0.7,
-    }),
-    1.7,
-  );
-  return sharedGlass;
-}
-
-interface Livery {
-  readonly paint: THREE.IUniform<THREE.Color>;
-  readonly roof: THREE.IUniform<THREE.Color>;
-  /** Brightness of the head lamps and the tail lamps. */
-  readonly lamps: THREE.IUniform<THREE.Vector2>;
-}
-
+// A small fixed palette bounds the number of traffic LOD geometries.
 /**
- * Paint, rubber, chrome and lamps in one material and so in one draw. The
- * `finish` attribute carries roughness, metalness, shine and a role per vertex.
+ * Render layer the temporal anti-aliasing pass draws motion vectors from. The
+ * vehicle library may not import the renderer, so the number is repeated here;
+ * `src/rendering/motion-vectors.test.ts` holds both in step.
  */
-function solidMaterial(livery: Livery): THREE.MeshPhysicalMaterial {
-  const material = new THREE.MeshPhysicalMaterial({
-    vertexColors: true,
-    clearcoat: 1,
-    clearcoatRoughness: 0.06,
-  });
-  material.name = "vehicle:solid";
-  material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, {
-      liveryPaint: livery.paint,
-      liveryRoof: livery.roof,
-      liveryLamps: livery.lamps,
-    });
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        "#include <common>",
-        "#include <common>\nattribute vec4 finish;\nvarying vec4 vFinish;",
-      )
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvFinish = finish;");
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        "#include <common>",
-        `#include <common>
-        varying vec4 vFinish;
-        uniform vec3 liveryPaint;
-        uniform vec3 liveryRoof;
-        uniform vec2 liveryLamps;`,
-      )
-      .replace(
-        "#include <color_fragment>",
-        `#include <color_fragment>
-        int role = int(vFinish.w * 255. + .5);
-        if (role == ${FINISH_ROLE.paint}) diffuseColor.rgb *= liveryPaint;
-        if (role == ${FINISH_ROLE.roof}) diffuseColor.rgb *= liveryRoof;`,
-      )
-      .replace("#include <roughnessmap_fragment>", "float roughnessFactor = vFinish.x;")
-      .replace("#include <metalnessmap_fragment>", "float metalnessFactor = vFinish.y;")
-      .replace(
-        "#include <emissivemap_fragment>",
-        `// The lens tints dim the rim and the ribs, so a lit lamp keeps its shape.
-        if (role == ${FINISH_ROLE.headlight})
-          totalEmissiveRadiance = vec3(1., .88, .62) * vColor.rgb * liveryLamps.x;
-        if (role == ${FINISH_ROLE.taillight})
-          totalEmissiveRadiance = vec3(1.9, .02, .0) * vColor.r * liveryLamps.y;`,
-      )
-      .replace(
-        "#include <lights_physical_fragment>",
-        `#include <lights_physical_fragment>
-        if (role != ${FINISH_ROLE.paint} && role != ${FINISH_ROLE.roof} && role != ${FINISH_ROLE.lacquer})
-          material.clearcoat = 0.;`,
-      )
-      .replace(
-        "#include <lights_fragment_end>",
-        `iblIrradiance *= vFinish.z;
-        radiance *= vFinish.z;
-        clearcoatRadiance *= vFinish.z;
-        #include <lights_fragment_end>`,
-      );
-  };
-  return reflective(material);
-}
+export const VEHICLE_MOTION_LAYER = 9;
 
-/** Metres from the camera at which a vehicle drops to its next version. */
-export function vehicleDetailDistances(spec: VehicleSpec): { mid: number; far: number } {
-  const length = spec.halfExtents.z * 2;
-  return { mid: 20 + 3 * length, far: 48 + 7 * length };
-}
-
-/** Assembles a sculpted car. Geometry is shared; only the livery is its own. */
-function createModelVisual(
-  spec: VehicleSpec,
-  model: VehicleModel,
-  options: VehicleVisualOptions,
-): VehicleVisual {
-  const group = new THREE.Group();
-  group.name = `vehicle-${spec.type}`;
-  const livery: Livery = {
-    // The sculpts share one placeholder paint, so the livery comes from the spec.
-    paint: { value: new THREE.Color(options.paintColor ?? spec.bodyColor) },
-    roof: { value: new THREE.Color(spec.roofColor) },
-    lamps: { value: new THREE.Vector2(0.05, 0.08) },
-  };
-  const solid = solidMaterial(livery);
-  const distances = vehicleDetailDistances(spec);
-  const version = (parts: VehicleParts | undefined): THREE.Object3D => {
-    const holder = new THREE.Group();
-    for (const [slot, geometry] of parts ?? []) {
-      const mesh = new THREE.Mesh(geometry, slot === "glass" ? glassMaterial() : solid);
-      mesh.name = `${spec.type}:${slot}`;
-      mesh.castShadow = (options.castShadow ?? false) && slot !== "glass";
-      mesh.receiveShadow = options.receiveShadow ?? false;
-      holder.add(mesh);
-    }
-    return holder;
-  };
-  /** three.js picks the version by distance as it draws. */
-  const detailed = (
-    near: VehicleParts | undefined,
-    mid: VehicleParts | undefined,
-    far: VehicleParts | undefined,
-  ): THREE.LOD => {
-    const lod = new THREE.LOD();
-    lod.addLevel(version(near), 0);
-    if (model.bodyMid) lod.addLevel(version(mid), distances.mid, 0.06);
-    if (model.bodyFar) lod.addLevel(version(far), distances.far, 0.06);
-    return lod;
-  };
-  const body = detailed(model.body, model.bodyMid, model.bodyFar);
-  group.add(body);
-  const panels: { readonly mesh: THREE.Mesh; readonly intact: THREE.BufferGeometry }[] = [];
-  body.traverse((part) => {
-    if (part instanceof THREE.Mesh) panels.push({ mesh: part, intact: part.geometry });
-  });
-  /** The dents already pressed in; `reset` and `repair` hand over a new list. */
-  let pressed = "";
-  let wrecked = false;
-  const straighten = () => {
-    for (const { mesh, intact } of panels) {
-      if (mesh.geometry !== intact) mesh.geometry.dispose();
-      mesh.geometry = intact;
-    }
-  };
-  const driver = detailed(model.driver, model.driverMid, model.driverFar);
-  group.add(driver);
-  const wheels = spec.wheels.map((wheel): VehicleVisualWheel => {
-    const pivot = new THREE.Group();
-    pivot.position.set(wheel.x, wheel.y - spec.suspension.restLength, wheel.z);
-    const spin = new THREE.Group();
-    pivot.add(spin);
-    // The far body has its wheels fused in.
-    const hub = detailed(model.wheel, model.wheelMid ?? model.wheel, undefined);
-    // The rim faces +X; turn it round for the other side instead of mirroring.
-    if (wheel.x < 0) hub.rotation.y = Math.PI;
-    spin.add(hub);
-    group.add(pivot);
-    return { pivot, spin, radius: wheel.radius };
-  });
-  return {
-    group,
-    wheels,
-    setLights(headlights: number, braking = false) {
-      livery.lamps.value.set(0.05 + 2.9 * headlights, braking ? 1.5 : 0.08 + 0.36 * headlights);
-    },
-    setDriver(present) {
-      driver.visible = present;
-    },
-    setDamage(dents, integrity) {
-      const key = dentsSignature(dents);
-      if (key !== pressed) {
-        pressed = key;
-        straighten();
-        if (dents.length)
-          for (const { mesh, intact } of panels) mesh.geometry = dentGeometry(intact, dents);
-      }
-      if (integrity <= 0 === wrecked) return;
-      wrecked = integrity <= 0;
-      livery.paint.value.set(options.paintColor ?? spec.bodyColor);
-      livery.roof.value.set(spec.roofColor);
-      if (wrecked) {
-        livery.paint.value.lerp(WRECK_COLOR, 0.8);
-        livery.roof.value.lerp(WRECK_COLOR, 0.8);
-      }
-    },
-    dispose() {
-      straighten();
-      reflectiveMaterials.delete(solid);
-      solid.dispose();
-    },
-  };
+const COMPACT_PAINT = [
+  0x47617e, 0x975539, 0xd0c8b5, 0x506048, 0xcaa042, 0x8e3233, 0xacc5bb, 0x3e4651,
+];
+export function compactAppearance(id: string) {
+  let hash = 2166136261;
+  for (let i = 0; i < id.length; i++) hash = Math.imul(hash ^ id.charCodeAt(i), 16777619);
+  const index = (hash >>> 0) % COMPACT_PAINT.length;
+  return { sedan: index < 3, colour: COMPACT_PAINT[index]! };
 }
 
 export function createVehicleVisual(
@@ -532,47 +464,89 @@ export function createVehicleVisual(
   options: VehicleVisualOptions = {},
 ): VehicleVisual {
   const spec = vehicleSpec(type);
-  const model = vehicleModel(type);
-  if (model) return createModelVisual(spec, model, options);
   const group = new THREE.Group();
   group.name = `vehicle-${type}`;
-  const paint = makePaint(spec, options.paintColor);
-  // The raked glass reflects a brighter band of sky along its top edge.
-  paint.glass.onBeforeCompile = (shader) => {
-    shader.vertexShader =
-      "varying vec3 pane;\n" +
-      shader.vertexShader.replace(
-        "#include <begin_vertex>",
-        `#include <begin_vertex>
-      pane=position;`,
-      );
-    shader.fragmentShader =
-      "varying vec3 pane;\n" +
-      shader.fragmentShader.replace(
-        "#include <opaque_fragment>",
-        `
-      float tint=smoothstep(.22,.91,pane.y);
-      outgoingLight*=.35+.85*tint;
-      outgoingLight+=vec3(.18,.22,.24)*(.4+tint)*smoothstep(.66,.7,pane.y+pane.x*.17)*min(1.,length(outgoingLight));
-      #include <opaque_fragment>`,
+  const paint = makePaint(spec);
+  const detailed = Boolean(options.privateCompact && type === "hatchback" && !options.sedan);
+  if (detailed) {
+    paint.glass.opacity = 0.34;
+    paint.body.metalness = 0.34;
+    paint.body.roughness = 0.28;
+  }
+  const appearance =
+    type === "hatchback" && options.appearanceId
+      ? compactAppearance(options.appearanceId)
+      : undefined;
+  const sedan = type === "hatchback" && (options.sedan ?? appearance?.sedan ?? false);
+  group.userData.sedan = sedan;
+  if (appearance || sedan) {
+    const colour = appearance?.colour ?? COMPACT_PAINT[0]!;
+    paint.body.color.setHex(colour);
+    paint.roof.color.setHex(colour);
+    if (sedan) {
+      paint.body.roughness = paint.roof.roughness = 0.54;
+      paint.accent.color.setHex(0xf7a62f);
+    }
+  }
+  // A hot centre behind a ribbed red diffuser. Only the core crosses the
+  // existing bloom threshold, so the lens keeps a visible darker rim.
+  paint.taillight.userData.tailLens = true;
+  paint.taillight.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec2 tailUv;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\ntailUv=uv;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying vec2 tailUv;")
+      .replace(
+        "#include <emissivemap_fragment>",
+        `#include <emissivemap_fragment>
+      vec2 axis=tailUv*2.0-1.0;
+      float core=exp(-dot(axis*axis,vec2(2.4,5.0)));
+      float lens=0.006+0.035*exp(-dot(axis,axis))+core*0.9;
+      totalEmissiveRadiance *= vec3(1.0,1.0+core*8.0,1.0+core*2.5)*lens*(0.82+0.18*cos(tailUv.y*44.0));
+      `,
       );
   };
+  let playerRider: THREE.Group | undefined;
+  const riders: THREE.Material[] = isCycle(type) ? [paint.skin] : [];
   let body: SculptedBody | undefined;
-  if (type === "motorbike") {
-    addMotorbikeBody(group, spec, paint, options);
+  let beacon: VehicleVisual["setBeacon"];
+  const shell = new THREE.Group();
+  if (isCycle(type)) {
+    const art = CYCLE_ART[type];
+    fitArt(shell, spec, { ...paint }, art, { group: "shell" });
+    if (options.rider) {
+      const riding = riderPaints(paint, options.rider);
+      riders.push(riding.jacket, riding.helmet);
+      fitArt(shell, spec, riding, art, { group: "rider" });
+      // Traffic tuk-tuks are out on a tour. A parked or player's one is empty.
+      if (type === "tuktuk") fitArt(shell, spec, riding, art, { group: "guests" });
+    }
+    if (options.cargo && type === "motorbike")
+      fitArt(shell, spec, { ...paint }, art, { group: "box" });
+    mergeByMaterial(shell);
+    shell.traverse((object) => {
+      if (object instanceof THREE.Mesh) {
+        object.castShadow = options.castShadow ?? false;
+        object.receiveShadow = options.receiveShadow ?? false;
+      }
+    });
+    group.add(shell);
   } else {
     const style: BodyStyle =
       type === "van"
         ? "van"
         : type === "bus"
           ? "bus"
-          : type === "hatchback"
-            ? "hatchback"
-            : "sedan";
-    body = buildSculptedBody(spec, style, paint);
+          : sedan
+            ? "classic"
+            : type === "hatchback"
+              ? "hatchback"
+              : "sedan";
+    body = detailed ? buildCompact(spec, paint) : buildSculptedBody(spec, style, paint);
     group.add(body.group);
     if (type === "taxi") addTaxiSign(body, paint);
-    if (type === "police") addPoliceBar(body, paint);
+    if (type === "police") beacon = addPoliceBar(body, paint, spec);
     if (type === "taxi" || type === "police") mergeByMaterial(body.group);
     body.group.traverse((object) => {
       if (object instanceof THREE.Mesh) {
@@ -580,57 +554,116 @@ export function createVehicleVisual(
         object.receiveShadow = options.receiveShadow ?? false;
       }
     });
+    if (body.cabin) body.cabin.visible = options.driver ?? false;
   }
   const wheels = spec.wheels.map((wheel) => {
-    const visual = makeWheel(wheel, spec, paint);
-    visual.pivot.traverse((object) => {
-      if (!(object instanceof THREE.Mesh)) return;
-      object.castShadow = options.castShadow ?? false;
-      object.receiveShadow = options.receiveShadow ?? false;
-    });
+    const visual = isCycle(type)
+      ? makeCycleWheel(wheel, spec, paint)
+      : makeWheel(wheel, spec, paint, detailed);
+    if (isCycle(type) && wheel.steer) addFork(visual, spec, paint, type);
     group.add(visual.pivot);
     return visual;
   });
-  const wheelPivots = new Set<THREE.Object3D>(wheels.map((wheel) => wheel.pivot));
-  let dentKey = "";
-  let wrecked = false;
-  const paintColors = {
-    body: paint.body.color.clone(),
-    roof: paint.roof.color.clone(),
-    glass: paint.glass.color.clone(),
-  };
+  const bullets = createBulletVisual(
+    group,
+    wheels,
+    spec.halfExtents,
+    {
+      glass: paint.glass,
+      lamps: [paint.headlight, paint.taillight],
+      housings: [paint.chrome, paint.trim],
+      tyre: paint.tire,
+      people: riders,
+      soft: [paint.occupant],
+    },
+    (point) => overEngine(spec, point),
+    (mesh) => {
+      mesh.layers.enable(VEHICLE_MOTION_LAYER);
+      reflective(mesh.material as THREE.MeshStandardMaterial, 0.85);
+    },
+  );
+  const damage = createDamageVisual(
+    group,
+    body?.group ?? shell,
+    spec.halfExtents.x,
+    spec.halfExtents.z,
+    bullets.dent,
+  );
+  let repairs = 0;
+  // Vehicles move through the world, so temporal AA needs their own motion.
+  group.traverse((child) => child.layers.enable(VEHICLE_MOTION_LAYER));
   return {
     group,
     wheels,
-    setLights(headlights: number, braking = false) {
-      paint.headlight.emissiveIntensity = 0.05 + 2.6 * headlights;
-      paint.taillight.emissiveIntensity = braking ? 1.5 : 0.2 + 0.5 * headlights;
+    lamps: [paint.headlight, paint.taillight],
+    sedan,
+    updateDamage(vehicle: VehicleHandle, delta: number) {
+      if (vehicle.repairs !== repairs) {
+        repairs = vehicle.repairs;
+        bullets.repair();
+      }
+      for (const [index, wheel] of wheels.entries())
+        // The carcass spreads under the rim; the road hides what sinks into it.
+        wheel.spin.scale.x = vehicle.flats[index] ? 1.16 : 1;
+      damage.update(vehicle, delta);
     },
-    setDriver() {},
-    setDamage(dents, integrity) {
-      const key = dentsSignature(dents);
-      if (key !== dentKey) {
-        dentKey = key;
-        // Deform in the chassis frame: momentarily drop the world pose.
-        const position = group.position.clone();
-        const quaternion = group.quaternion.clone();
-        group.position.set(0, 0, 0);
-        group.quaternion.identity();
-        deformBody(group, wheelPivots, dents);
-        group.position.copy(position);
-        group.quaternion.copy(quaternion);
+    strike: bullets.strike,
+    get beamStrength() {
+      return bullets.beamStrength;
+    },
+    boxDistance: bullets.boxDistance,
+    bulletHit: bullets.hit,
+    get bulletDamage() {
+      return bullets.state;
+    },
+    setBeacon: beacon,
+    setDriverVisible(visible: boolean) {
+      if (body?.cabin) body.cabin.visible = visible;
+      if (visible && !options.rider && !playerRider && isCycle(type)) {
+        playerRider = new THREE.Group();
+        playerRider.name = "vehicle:rider";
+        const riding = riderPaints(paint, { jacket: 0x64705c, helmet: 0xf0e3c9 });
+        riders.push(riding.jacket, riding.helmet);
+        fitArt(playerRider, spec, riding, CYCLE_ART[type], { group: "rider" });
+        mergeByMaterial(playerRider);
+        playerRider.traverse((object) => {
+          object.castShadow = options.castShadow ?? false;
+          object.receiveShadow = options.receiveShadow ?? false;
+          object.layers.enable(VEHICLE_MOTION_LAYER);
+        });
+        group.add(playerRider);
       }
-      const isWreck = integrity <= 0;
-      if (isWreck !== wrecked) {
-        wrecked = isWreck;
-        paint.body.color.copy(paintColors.body).lerp(WRECK_COLOR, isWreck ? 0.8 : 0);
-        paint.roof.color.copy(paintColors.roof).lerp(WRECK_COLOR, isWreck ? 0.8 : 0);
-        if (isWreck) paint.glass.color.setHex(0x111111);
-        else paint.glass.color.copy(paintColors.glass);
+      if (playerRider) playerRider.visible = visible;
+    },
+    setPaint(colour: number) {
+      paint.body.color.setHex(colour);
+      paint.roof.color.setHex(colour);
+    },
+    paintColour() {
+      return paint.body.color.getHex();
+    },
+    setLights(headlights: number, braking = false, street = 0) {
+      paint.body.emissiveIntensity = paint.roof.emissiveIntensity = street;
+      if (street > 0) {
+        paint.body.emissive
+          .copy(paint.body.color)
+          .multiplyScalar(0.22)
+          .addScalar(0.009)
+          .multiply(warmBounce);
+        paint.roof.emissive
+          .copy(paint.roof.color)
+          .multiplyScalar(0.28)
+          .addScalar(0.01)
+          .multiply(warmBounce);
       }
+      paint.headlight.emissiveIntensity = 0.04 + 0.78 * headlights;
+      paint.taillight.emissiveIntensity = braking ? 3.4 : 0.06 + 1.8 * headlights;
     },
     dispose() {
+      damage.dispose();
       const geometries = new Set<THREE.BufferGeometry>();
+      // Some models omit a roof or glazing. Those unused paints are
+      // still in the global reflection registry and must be released too.
       const materials = new Set<THREE.Material>(Object.values(paint));
       group.traverse((object) => {
         if (!(object instanceof THREE.Mesh)) return;
@@ -657,18 +690,29 @@ function addTaxiSign(body: SculptedBody, paint: Paint): void {
   body.group.add(glow);
 }
 
-function addPoliceBar(body: SculptedBody, paint: Paint): void {
+function addPoliceBar(body: SculptedBody, paint: Paint, spec: VehicleSpec) {
   const bar = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.1, 0.26), paint.trim);
   bar.position.set(0, body.roofY + 0.07, 0.05);
   body.group.add(bar);
-  for (const side of [-1, 1]) {
-    const lamp = new THREE.Mesh(
-      new THREE.BoxGeometry(0.4, 0.11, 0.22),
-      side < 0 ? paint.accent : paint.headlight,
-    );
+  const lights = [-1, 1].map((side) => {
+    const material = new THREE.MeshStandardMaterial({
+      color: 0x1669bd,
+      emissive: 0x2488ff,
+      emissiveIntensity: 0.1,
+    });
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.11, 0.22), material);
     lamp.position.set(side * 0.3, body.roofY + 0.12, 0.05);
     body.group.add(lamp);
-  }
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.15, 1.48), paint.accent);
+    stripe.position.set(side * spec.halfExtents.x, 0.02, 0.08);
+    body.group.add(stripe);
+    return material;
+  });
+  return (time: number | undefined) => {
+    lights.forEach((lamp, index) => {
+      lamp.emissiveIntensity = beaconIntensity(time, index as 0 | 1);
+    });
+  };
 }
 
 /** Applies a physics pose to the visual group and its wheel pivots. */

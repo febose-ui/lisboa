@@ -8,8 +8,8 @@ import type { Vec2 } from "../../contracts";
  * Each car runs to the next station in its direction, dwells, and reverses at
  * the termini. Cars brake for anything standing on their track ahead (the
  * player, a parked car, traffic, the next car in the same direction) and ring
- * the bell while held up. Cars in opposite directions run on the two sides of
- * the centreline (`laneOffset`) and do not block each other.
+ * the bell while held up. Cars that start in opposite directions run on the
+ * two sides of the centreline (`laneOffset`) and do not block each other.
  */
 export interface LinePath {
   readonly length: number;
@@ -31,7 +31,27 @@ export interface LineCarInit {
   readonly direction: 1 | -1;
 }
 
+/**
+ * Something standing in the street. Without a footprint it is a person or a
+ * point; with one, the whole body has to be clear of the car's swept path.
+ */
+export interface TrackObstacle extends Vec2 {
+  readonly heading?: number;
+  readonly halfLength?: number;
+  readonly halfWidth?: number;
+}
+
+/** Two distances on a forward loop can traverse the very same rails. */
+export interface TrackBlock {
+  readonly start: number;
+  readonly end: number;
+  readonly otherStart: number;
+  readonly otherEnd: number;
+}
+
 export interface LineServiceOptions {
+  /** Occupancy limits for a forward loop, away from its seam. */
+  readonly blocks?: readonly TrackBlock[];
   readonly path: LinePath;
   readonly stations: readonly LineStation[];
   readonly cars: readonly LineCarInit[];
@@ -41,13 +61,16 @@ export interface LineServiceOptions {
   readonly dwellSeconds?: number;
   readonly terminalDwellSeconds?: number;
   /**
-   * Lateral offset of each car's own lane, metres right of the mapped
-   * centreline. A car keeps its lane in both directions, so a shuttle car
-   * stays on its rail and does not hop sideways when it turns back.
+   * Lateral offset of a car's own lane, metres to the right of its first
+   * direction of travel. It keeps that lane when it turns back, so a funicular
+   * stays on its rails instead of hopping across to the other track.
    */
   readonly laneOffset?: number;
   /** Half the vehicle length plus a margin: how far before an obstacle it stops. */
   readonly stopGap?: number;
+  /** The vehicle's own body, for keeping clear of cars and buses. */
+  readonly halfLength?: number;
+  readonly halfWidth?: number;
   /** Half width of the swept track used for obstacle checks. */
   readonly trackHalfWidth?: number;
   /** Closed loop: cars run forward forever and wrap at the end. */
@@ -74,19 +97,19 @@ export interface LineCar {
   creep: number;
   /** Increments each time the bell rings. */
   bells: number;
-  /**
-   * Set while the player drives this car from the cab: throttle −1..1. The
-   * timetable is suspended, but the safety interlock still stops the car for
-   * anything on the track.
-   */
   manual: number | undefined;
   bellTimer: number;
-  /** Lane side the car runs on: metres right of the path direction, signed. */
-  lane: number;
+  /** The car's fixed lane: signed metres to the right of the path direction. */
+  readonly lane: number;
   x: number;
   z: number;
   heading: number;
 }
+
+/** Room a car leaves between its side and a body beside the rails. */
+const SIDE_ROOM_M = 0.15;
+/** Room it leaves between its nose and a body on them. */
+const NOSE_ROOM_M = 1.2;
 
 export function createLineService(options: LineServiceOptions) {
   const {
@@ -99,6 +122,8 @@ export function createLineService(options: LineServiceOptions) {
     laneOffset = 0,
     stopGap = 7,
     trackHalfWidth = 2.1,
+    halfLength = stopGap,
+    halfWidth = trackHalfWidth,
     loop = false,
   } = options;
   const length = path.length;
@@ -134,14 +159,39 @@ export function createLineService(options: LineServiceOptions) {
     const p = path.at(car.distance);
     const tx = p.tx * car.direction;
     const tz = p.tz * car.direction;
-    // Right of travel in game axes (X east, Z south) is (−tz, tx). A car's
-    // lane is fixed to the right of the path, so it holds its own track in
-    // both directions and does not hop sideways when it turns back.
+    // Right of the path in game axes (X east, Z south) is (−tz, tx).
     car.x = p.x - p.tz * car.lane;
     car.z = p.z + p.tx * car.lane;
     car.heading = Math.atan2(-tx, -tz);
   }
   for (const car of cars) place(car);
+
+  // Build two directed approaches to each crossing. This is separate from
+  // road traffic clearance, so a held car can never creep past a red signal.
+  const signals = (loop ? options.blocks : undefined)
+    ?.flatMap(({ start, end, otherStart, otherEnd }) => [
+      { entry: start, from: otherStart, to: otherEnd },
+      { entry: otherStart, from: start, to: end },
+    ])
+    .sort((a, b) => a.entry - b.entry);
+
+  function trackClearance(car: LineCar, lookahead: number) {
+    if (!signals) return Infinity;
+    for (const signal of signals) {
+      const ahead = signal.entry - car.distance;
+      if (ahead < 0) continue;
+      if (ahead > lookahead) break;
+      for (const other of cars) {
+        if (other === car) continue;
+        if (other.distance >= signal.from && other.distance <= signal.to) return ahead;
+        // The closer nose gets priority on approach. Break ties by vehicle
+        // identity so that two trams braking together cannot both wait.
+        const rival = signal.from - other.distance;
+        if (rival > 0 && (rival < ahead || (rival === ahead && other.id < car.id))) return ahead;
+      }
+    }
+    return Infinity;
+  }
 
   function nextStation(car: LineCar) {
     if (car.direction > 0) {
@@ -157,20 +207,23 @@ export function createLineService(options: LineServiceOptions) {
   }
   const isTerminal = (station: LineStation) =>
     station.terminal ?? (!loop && (station === first || station === last));
-  const nearby: Vec2[] = [];
 
-  // A car that starts on a station opens its doors there straight away, so
-  // the timetable and boarding agree from the first frame.
+  // A car that starts at a station has its doors open there from the first frame.
   for (const car of cars) {
     const station = stations.find((stop) => Math.abs(stop.distance - car.distance) < 0.5);
-    if (!station) continue;
+    if (station) arrive(car, station);
+  }
+  function arrive(car: LineCar, station: LineStation) {
+    car.distance = station.distance;
+    car.speed = 0;
     car.station = station;
     car.doorOpen = true;
     car.dwell = isTerminal(station) ? terminalDwellSeconds : dwellSeconds;
   }
 
+  const nearby: TrackObstacle[] = [];
   /** Free distance ahead of `car` before something on its track. */
-  function clearance(car: LineCar, obstacles: readonly Vec2[], lookahead: number) {
+  function clearance(car: LineCar, obstacles: readonly TrackObstacle[], lookahead: number) {
     let free = Infinity;
     // Other cars running the same way.
     for (const other of cars) {
@@ -180,18 +233,16 @@ export function createLineService(options: LineServiceOptions) {
         : (other.distance - car.distance) * car.direction;
       if (ahead > 0 && ahead < lookahead) free = Math.min(free, ahead - stopGap * 2);
     }
-    if (!obstacles.length) return free;
-    // Nothing within reach of the car can be on the track ahead: skip sampling.
+    // Only what the car could reach within the lookahead needs the track samples.
     const reach = lookahead + 8;
-    const reachSq = reach * reach;
     nearby.length = 0;
     for (const o of obstacles) {
       const dx = o.x - car.x;
       const dz = o.z - car.z;
-      if (dx * dx + dz * dz > reachSq) continue;
-      nearby.push(o);
+      const far = reach + (o.halfLength ?? 0) + (o.halfWidth ?? 0);
+      if (dx * dx + dz * dz <= far * far) nearby.push(o);
     }
-    if (nearby.length === 0) return free;
+    if (!nearby.length) return free;
     // Sample the track ahead every 2 m and test obstacles against the lane.
     const step = 2;
     for (let d = 0; d <= lookahead; d += step) {
@@ -205,9 +256,26 @@ export function createLineService(options: LineServiceOptions) {
       for (const o of nearby) {
         const dx = o.x - lx;
         const dz = o.z - lz;
-        if (Math.abs(dx) > 6 || Math.abs(dz) > 6) continue;
+        const { heading, halfLength: long = 0, halfWidth: wide = 0 } = o;
+        const size = 6 + long + wide;
+        if (Math.abs(dx) > size || Math.abs(dz) > size) continue;
         const along = dx * tx + dz * tz;
         const across = -dx * tz + dz * tx;
+        if (heading !== undefined) {
+          const cos = Math.abs(Math.sin(heading) * tx + Math.cos(heading) * tz);
+          const sin = Math.sqrt(Math.max(0, 1 - cos * cos));
+          const depth = long * cos + wide * sin;
+          const face = d + along - depth;
+          if (
+            Math.abs(across) >= halfWidth + SIDE_ROOM_M + long * sin + wide * cos ||
+            Math.abs(along) >= depth + step / 2 + 0.01 ||
+            d + along + depth < halfLength
+          )
+            continue;
+          if (face - halfLength - NOSE_ROOM_M < free) car.blocker = o;
+          free = Math.min(free, face - halfLength - NOSE_ROOM_M);
+          return free;
+        }
         if (Math.abs(across) < trackHalfWidth && Math.abs(along) < step / 2 + 0.01) {
           if (d + along - stopGap < free) car.blocker = o;
           free = Math.min(free, d + along - stopGap);
@@ -223,7 +291,11 @@ export function createLineService(options: LineServiceOptions) {
    * obstacles (AI traffic that cannot yet yield to trams) stop it for three
    * seconds; then it creeps through at walking pace for 15 m, nudging them.
    */
-  function step(seconds: number, obstacles: readonly Vec2[] = [], soft: readonly Vec2[] = []) {
+  function step(
+    seconds: number,
+    obstacles: readonly TrackObstacle[] = [],
+    soft: readonly TrackObstacle[] = [],
+  ) {
     const dt = Math.min(0.1, Math.max(0, seconds));
     if (!dt) return;
     for (const car of cars) {
@@ -236,6 +308,7 @@ export function createLineService(options: LineServiceOptions) {
         car.speed = 0;
         if (car.dwell > 0) continue;
       }
+      // Also after a zero dwell, or when the cab was handed back at a platform.
       if (car.doorOpen || car.station) {
         car.doorOpen = false;
         if (car.station) {
@@ -255,7 +328,7 @@ export function createLineService(options: LineServiceOptions) {
         : Infinity;
       const brakingDistance = (car.speed * car.speed) / (2 * decelMps2);
       const lookahead = brakingDistance + stopGap + 12;
-      const hard = clearance(car, obstacles, lookahead);
+      const hard = Math.min(clearance(car, obstacles, lookahead), trackClearance(car, lookahead));
       const yielding = car.creep <= 0 && soft.length ? clearance(car, soft, lookahead) : Infinity;
       const free = Math.min(hard, yielding);
       if (yielding < hard && yielding < 1 && car.speed < 0.2) car.heldBySoft += dt;
@@ -277,12 +350,8 @@ export function createLineService(options: LineServiceOptions) {
       car.distance = loop
         ? wrap(car.distance + move)
         : Math.min(length, Math.max(0, car.distance + move * car.direction));
-      if (target && toStop - move < 0.35 && car.speed < 0.6) {
-        car.distance = target.distance;
-        car.speed = 0;
-        car.station = target;
-        car.doorOpen = true;
-        car.dwell = isTerminal(target) ? terminalDwellSeconds : dwellSeconds;
+      if (target && (!signals || toStop <= free) && toStop - move < 0.35 && car.speed < 0.6) {
+        arrive(car, target);
       }
       if (car.blocked && car.speed < 0.5) {
         car.bellTimer -= dt;
@@ -298,8 +367,8 @@ export function createLineService(options: LineServiceOptions) {
   function driveManually(
     car: LineCar,
     dt: number,
-    obstacles: readonly Vec2[],
-    soft: readonly Vec2[],
+    obstacles: readonly TrackObstacle[],
+    soft: readonly TrackObstacle[],
   ) {
     car.dwell = 0;
     const throttle = Math.max(-1, Math.min(1, car.manual ?? 0));
@@ -315,10 +384,10 @@ export function createLineService(options: LineServiceOptions) {
     if (throttle === 0) car.speed = Math.max(0, car.speed - 0.25 * dt); // coasting
     const brakingDistance = (car.speed * car.speed) / (2 * decelMps2 * 1.6);
     const lookahead = brakingDistance + stopGap + 12;
-    const hard = clearance(car, obstacles, lookahead);
-    // AI traffic holds the cab for three seconds, then it nudges through.
+    const hard = Math.min(clearance(car, obstacles, lookahead), trackClearance(car, lookahead));
+    // As on the timetable: traffic holds the cab for three seconds, then it nudges through.
     const yielding = car.creep <= 0 && soft.length ? clearance(car, soft, lookahead) : Infinity;
-    if (yielding < hard && yielding < 1 && car.speed < 0.2 && throttle > 0) car.heldBySoft += dt;
+    if (throttle > 0 && yielding < hard && yielding < 1 && car.speed < 0.2) car.heldBySoft += dt;
     else car.heldBySoft = 0;
     if (car.heldBySoft > 3) {
       car.heldBySoft = 0;
@@ -327,8 +396,7 @@ export function createLineService(options: LineServiceOptions) {
     const free = Math.min(hard, yielding);
     const interlock = Math.sqrt(2 * decelMps2 * 1.6 * Math.max(0, free - 0.2));
     car.blocked = interlock < car.speed + 0.01 && free < brakingDistance + 4;
-    car.speed = Math.min(car.speed, interlock);
-    if (car.creep > 0) car.speed = Math.min(car.speed, 1.4);
+    car.speed = Math.min(car.speed, interlock, car.creep > 0 ? 1.4 : Infinity);
     const move = Math.min(car.speed * dt, Math.max(0, free));
     if (car.creep > 0) car.creep -= move;
     car.distance = loop
@@ -362,11 +430,21 @@ export type LineService = ReturnType<typeof createLineService>;
 /** A polyline as a `LinePath`, with binary-searched distance lookups. */
 export function polylinePath(points: readonly Vec2[]): LinePath & { points: readonly Vec2[] } {
   const cumulative = [0];
+  /** Unit direction of each segment; a repeated vertex borrows its neighbour's. */
+  const directions: { tx: number; tz: number }[] = [];
   for (let i = 1; i < points.length; i++) {
     const a = points[i - 1]!;
     const b = points[i]!;
-    cumulative.push(cumulative[i - 1]! + Math.hypot(b.x - a.x, b.z - a.z));
+    const span = Math.hypot(b.x - a.x, b.z - a.z);
+    cumulative.push(cumulative[i - 1]! + span);
+    directions.push(
+      span > 1e-9
+        ? { tx: (b.x - a.x) / span, tz: (b.z - a.z) / span }
+        : (directions.at(-1) ?? { tx: 0, tz: 0 }),
+    );
   }
+  for (let i = directions.length - 2; i >= 0; i--)
+    if (!directions[i]!.tx && !directions[i]!.tz) directions[i] = directions[i + 1]!;
   const length = cumulative.at(-1) ?? 0;
   return {
     points,
@@ -385,40 +463,8 @@ export function polylinePath(points: readonly Vec2[]): LinePath & { points: read
       const b = points[hi] ?? a;
       const span = cumulative[hi]! - cumulative[lo]! || 1;
       const t = (s - cumulative[lo]!) / span;
-      let dx = b.x - a.x;
-      let dz = b.z - a.z;
-      let l = Math.hypot(dx, dz);
-      if (l <= 1e-9) {
-        let before = lo;
-        while (before > 0) {
-          const from = points[before - 1]!;
-          const to = points[before]!;
-          dx = to.x - from.x;
-          dz = to.z - from.z;
-          l = Math.hypot(dx, dz);
-          if (l > 1e-9) break;
-          before -= 1;
-        }
-        if (l <= 1e-9) {
-          let after = hi;
-          while (after < points.length - 1) {
-            const from = points[after]!;
-            const to = points[after + 1]!;
-            dx = to.x - from.x;
-            dz = to.z - from.z;
-            l = Math.hypot(dx, dz);
-            if (l > 1e-9) break;
-            after += 1;
-          }
-        }
-      }
-      if (l <= 1e-9) return { x: a.x, z: a.z, tx: 0, tz: 0 };
-      return {
-        x: a.x + dx * t,
-        z: a.z + dz * t,
-        tx: dx / l,
-        tz: dz / l,
-      };
+      const { tx, tz } = directions[lo] ?? { tx: 0, tz: 0 };
+      return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, tx, tz };
     },
   };
 }

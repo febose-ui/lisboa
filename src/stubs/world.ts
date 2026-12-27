@@ -1,12 +1,5 @@
 import { chunkBounds, chunkIdAt } from "../contracts";
-import type {
-  ChunkStreamer,
-  EventBus,
-  RoadEdge,
-  RoadGraph,
-  RoadNode,
-  WorldChunk,
-} from "../contracts";
+import type { ChunkStreamer, EventBus, RoadEdge, WorldChunk } from "../contracts";
 
 const bounds = chunkBounds(0, 0);
 const west = { id: "stub:west", position: { x: 0, y: 0, z: 110 } };
@@ -38,27 +31,6 @@ const demoChunk: WorldChunk = {
   water: [],
   navData: { nodes: [], links: [] },
 };
-
-export function createRoadGraph(): RoadGraph {
-  const nodes = new Map<string, RoadNode>([
-    [west.id, west],
-    [east.id, east],
-  ]);
-
-  return {
-    nodes,
-    edges: new Map([[demoRoad.id, demoRoad]]),
-    junctions: new Map(),
-    trafficLights: new Map(),
-    outgoing: (id) => (nodes.has(id) ? [demoRoad] : []),
-    nearestNode(point, maxDistance = Infinity) {
-      const node = point.x <= 125 ? west : east;
-      return Math.hypot(point.x - node.position.x, point.z - node.position.z) <= maxDistance
-        ? node
-        : undefined;
-    },
-  };
-}
 
 export function createChunkStreamer(events: EventBus): ChunkStreamer {
   const loaded = new Map<WorldChunk["id"], WorldChunk>();

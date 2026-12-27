@@ -23,5 +23,5 @@ export * from "./ambience-plan";
 export * from "./radio-program";
 export * from "./radio";
 export * from "./random";
-export * from "./gunshot";
-export * from "./cues";
+export { AUDIO_CUES, type AudioCueName, type RideHumKind } from "./cues";
+export type { FootSurface, MovingSound, StreetAudioFrame } from "./street-audio";

@@ -74,11 +74,13 @@ export const BRIDGE_STATIONS = {
   southAnchorage: [38.6807133, -9.1752043],
 } as const;
 
-/** The streamed world stops at 38.68° N (z = 3090); the deck ends just inside it. */
-export const BRIDGE_SOUTH_LIMIT_Z = 3078;
+/** Mean of the mapped abutment vertices. Older worlds lack the Almada tiles. */
+export const BRIDGE_SOUTH_LIMIT_Z = 3118;
+const LEGACY_LIMIT_Z = 3078;
 export const DECK_HALF_WIDTH = 12;
-const ANCHORAGE_SINK = 7.2;
 export const TOWER_TOP_Y = 190;
+/** Drop that keeps an anchorage's top platform under the carriageway, in metres. */
+const ANCHORAGE_SINK = 7.2;
 const SAMPLE_STEP = 8;
 
 export interface BridgeAlignment {
@@ -145,9 +147,9 @@ function resample(line: readonly Vec2[], step: number): Vec2[] {
  * height profile: 46.4 m where the A2 meets the Alcântara hillside, rising to
  * 64 m at the towers and 68 m at mid-span (about 70 m above the Tagus), then
  * climbing gently over the south viaduct to meet the Almada hillside (about
- * 69 m in the Copernicus DEM) at the world edge.
+ * 72 m in the Copernicus DSM) at the abutment.
  */
-export function bridgeAlignment(southEndY = 69.4): BridgeAlignment {
+export function bridgeAlignment(southEndY = 71.88, almada = true): BridgeAlignment {
   const south = project(SOUTHBOUND);
   const north = project(NORTHBOUND);
   const centre = resample(south, SAMPLE_STEP)
@@ -155,7 +157,7 @@ export function bridgeAlignment(southEndY = 69.4): BridgeAlignment {
       const q = nearestOnPolyline(p, north);
       return { x: (p.x + q.x) / 2, z: (p.z + q.z) / 2 };
     })
-    .filter((p) => p.z <= BRIDGE_SOUTH_LIMIT_Z);
+    .filter((p) => p.z <= (almada ? BRIDGE_SOUTH_LIMIT_Z : LEGACY_LIMIT_Z));
   const stations = [0];
   for (let i = 1; i < centre.length; i++) {
     stations.push(
@@ -218,7 +220,12 @@ export function bridgeAlignment(southEndY = 69.4): BridgeAlignment {
   const frame = (s: number) => {
     const clamped = Math.min(length, Math.max(0, s));
     let i = 1;
-    while (i < stations.length - 1 && stations[i]! < clamped) i++;
+    let end = stations.length - 1;
+    while (i < end) {
+      const middle = (i + end) >>> 1;
+      if (stations[middle]! < clamped) i = middle + 1;
+      else end = middle;
+    }
     const a = points[i - 1]!;
     const b = points[i]!;
     const segment = stations[i]! - stations[i - 1]! || 1;
@@ -281,23 +288,63 @@ export function cableHeight(alignment: BridgeAlignment, s: number) {
   return TOWER_TOP_Y + (deckAt(sa) - TOWER_TOP_Y) * t - 14 * 4 * t * (1 - t);
 }
 
-export function buildBridge(
+interface BridgeOptions {
+  southEndY?: number;
+  almada?: boolean;
+  detail?: "full" | "reduced";
+  sculpts?: SculptSource;
+}
+
+export function buildBridge(materials: KitMaterials, options: BridgeOptions = {}): BuiltBridge {
+  const stages = bridgeStages(materials, options);
+  let stage = stages.next();
+  while (!stage.done) stage = stages.next();
+  return stage.value;
+}
+
+/** Bridge segments and panels assembled between two frames. */
+const STAGE_LENGTH = 60;
+
+/** The whole crossing is 3.2 km of steel. Build it over several frames when it
+ * first comes into view, long before anyone can reach it. */
+export function* bridgeStages(
   materials: KitMaterials,
-  options: {
-    southEndY?: number;
-    detail?: "full" | "reduced";
-    sculpts?: SculptSource;
-  } = {},
-): BuiltBridge {
-  const alignment = bridgeAlignment(options.southEndY);
+  options: BridgeOptions = {},
+): Generator<undefined, BuiltBridge> {
+  let finished = false;
+  try {
+    const bridge = yield* assemble(materials, options);
+    finished = true;
+    return bridge;
+  } finally {
+    if (!finished) options.sculpts?.dispose();
+  }
+}
+
+function* assemble(
+  materials: KitMaterials,
+  options: BridgeOptions,
+): Generator<undefined, BuiltBridge> {
+  const alignment = bridgeAlignment(
+    options.southEndY ?? (options.almada === false ? 69.4 : 71.88),
+    options.almada,
+  );
   const full = options.detail !== "reduced";
-  const sculpts = options.sculpts;
-  const towerSculpt = !!sculpts?.has("ponte-tower");
-  const anchorageSculpt = !!sculpts?.has("ponte-anchorage");
-  const trussSculpt = !!sculpts?.has("ponte-truss-a") && !!sculpts?.has("ponte-truss-b");
-  const pierSculpt = !!sculpts?.has("ponte-pier");
+  const { sculpts } = options;
   const sculpted: THREE.Object3D[] = [];
-  const turn = (yaw: number) => yaw + Math.PI;
+  const up = new THREE.Vector3(0, 1, 0);
+  /** Places a sculpt's own origin on the deck line, facing along it. */
+  const placement = (point: Vec3, yaw: number, stretch = 1) =>
+    new THREE.Matrix4().compose(
+      new THREE.Vector3(point.x, point.y, point.z),
+      new THREE.Quaternion().setFromAxisAngle(up, yaw + Math.PI),
+      new THREE.Vector3(1, 1, stretch),
+    );
+  const stand = (model: THREE.LOD, x: number, y: number, z: number, yaw: number) => {
+    model.position.set(x, y, z);
+    model.rotation.y = yaw + Math.PI;
+    sculpted.push(model);
+  };
   const steel = new MeshKit();
   const stone = new MeshKit();
   const road = new MeshKit();
@@ -314,7 +361,9 @@ export function buildBridge(
 
   // Deck slab, markings, parapets and colliders.
   const { points, stations } = alignment;
+  yield;
   for (let i = 1; i < points.length; i++) {
+    if (i % STAGE_LENGTH === 0) yield;
     const s0 = stations[i - 1]!;
     const s1 = stations[i]!;
     const l0 = at(s0, -DECK_HALF_WIDTH);
@@ -386,25 +435,21 @@ export function buildBridge(
   // Stiffening truss and the lower rail deck across the suspension spans.
   const panel = 11.2;
   const trussDepth = 10.5;
-  const trussPlaces: Record<"a" | "b", THREE.Matrix4[]> = { a: [], b: [] };
-  const up = new THREE.Vector3(0, 1, 0);
+  const truss =
+    sculpts?.has("ponte-truss-a") && sculpts.has("ponte-truss-b")
+      ? { source: sculpts, a: [] as THREE.Matrix4[], b: [] as THREE.Matrix4[] }
+      : undefined;
   for (
     let s = alignment.northAnchorage, index = 0;
     s < alignment.southAnchorage;
     s += panel, index++
   ) {
+    if (index % STAGE_LENGTH === 0) yield;
     const s1 = Math.min(alignment.southAnchorage, s + panel);
-    if (trussSculpt) {
-      const middle = alignment.frame((s + s1) / 2);
-      const quaternion = new THREE.Quaternion().setFromAxisAngle(
-        up,
-        turn(Math.atan2(middle.tangent.x, middle.tangent.z)),
-      );
-      const scale = new THREE.Vector3(1, 1, (s1 - s) / panel);
-      const position = new THREE.Vector3(middle.position.x, middle.position.y, middle.position.z);
-      trussPlaces[index % 2 ? "a" : "b"].push(
-        new THREE.Matrix4().compose(position, quaternion, scale),
-      );
+    if (truss) {
+      const { position, tangent } = alignment.frame((s + s1) / 2);
+      const yaw = Math.atan2(tangent.x, tangent.z);
+      truss[index % 2 ? "a" : "b"].push(placement(position, yaw, (s1 - s) / panel));
       continue;
     }
     for (const lateral of [-12.6, 12.6]) {
@@ -441,9 +486,14 @@ export function buildBridge(
       CONCRETE_DARK,
     );
   }
-  if (trussSculpt && sculpts) {
-    if (trussPlaces.a.length) sculpted.push(...sculpts.rows("ponte-truss-a", trussPlaces.a, 560));
-    if (trussPlaces.b.length) sculpted.push(...sculpts.rows("ponte-truss-b", trussPlaces.b, 560));
+
+  yield;
+  if (truss) {
+    // 3,000 triangles a panel: full lattice only for the spans right overhead.
+    sculpted.push(
+      ...truss.source.rows("ponte-truss-a", materials.paintwork, truss.a, 150),
+      ...truss.source.rows("ponte-truss-b", materials.paintwork, truss.b, 150),
+    );
   }
 
   // Concrete box girder and twin piers on the approach viaducts.
@@ -472,15 +522,8 @@ export function buildBridge(
     for (let s = s0 + span / 2; s < s1 - 10; s += span) {
       const f = alignment.frame(s);
       const yaw = Math.atan2(f.tangent.x, f.tangent.z);
-      if (pierSculpt) {
-        const quaternion = new THREE.Quaternion().setFromAxisAngle(up, turn(yaw));
-        pierPlaces.push(
-          new THREE.Matrix4().compose(
-            new THREE.Vector3(f.position.x, f.position.y, f.position.z),
-            quaternion,
-            new THREE.Vector3(1, 1, 1),
-          ),
-        );
+      if (sculpts?.has("ponte-pier")) {
+        pierPlaces.push(placement(f.position, yaw));
         continue;
       }
       for (const lateral of [-4.2, 4.2]) {
@@ -495,36 +538,25 @@ export function buildBridge(
   };
   girder(0, alignment.northAnchorage);
   girder(alignment.southAnchorage, alignment.length);
-  if (pierSculpt && sculpts && pierPlaces.length)
-    sculpted.push(...sculpts.rows("ponte-pier", pierPlaces, 820));
+  if (sculpts && pierPlaces.length)
+    sculpted.push(...sculpts.rows("ponte-pier", materials.matte, pierPlaces, 400));
 
+  yield;
   // Anchorage blocks where the cables are tied down.
   for (const s of [alignment.northAnchorage, alignment.southAnchorage]) {
     const f = alignment.frame(s);
     const yaw = Math.atan2(f.tangent.x, f.tangent.z);
     const p = at(s, 0);
-    if (anchorageSculpt && sculpts) {
-      const model = sculpts.model("ponte-anchorage", 900);
-      // The sculpt's deck-level platform and rails reach 6.75 m above its origin.
-      // Sink it far enough that the roadway remains unobstructed.
-      model.position.set(p.x, p.y - ANCHORAGE_SINK, p.z);
-      model.rotation.y = turn(yaw);
-      sculpted.push(model);
-    } else {
-      stone.box(p.x, p.y - 16.5, p.z, 19, 16, 14, yaw, CONCRETE, 0.92);
-    }
+    if (sculpts?.has("ponte-anchorage")) {
+      // Its deck-level platform and rails reach 6.75 m above the origin.
+      const model = sculpts.model("ponte-anchorage", materials.matte, 420);
+      stand(model, p.x, p.y - ANCHORAGE_SINK, p.z, yaw);
+    } else stone.box(p.x, p.y - 17.4, p.z, 19, 16, 14, yaw, CONCRETE, 0.92);
     // Cable sockets stand outside the carriageway, above the lowered anchorage.
     for (const lateral of [-13.8, 13.8]) {
       const socket = at(s, lateral);
       stone.box(socket.x, p.y + 0.65, socket.z, 1.55, 2.15, 2.4, yaw, CONCRETE, 0.78);
-      steel.box(socket.x, p.y + 3.05, socket.z, 1.7, 0.24, 2.6, yaw, RED_DARK, 0.92);
-      steel.beam(
-        { x: socket.x, y: p.y + 3.25, z: socket.z },
-        { x: socket.x, y: cableHeight(alignment, s), z: socket.z },
-        0.8,
-        0.9,
-        RED,
-      );
+      steel.box(socket.x, p.y + 2.95, socket.z, 1.7, 0.24, 2.6, yaw, RED_DARK, 0.92);
     }
   }
 
@@ -533,11 +565,9 @@ export function buildBridge(
     const f = alignment.frame(s);
     const yaw = Math.atan2(f.tangent.x, f.tangent.z);
     const centre = at(s, 0);
-    if (towerSculpt && sculpts) {
-      const model = sculpts.model("ponte-tower", 1000);
-      model.position.set(centre.x, centre.y, centre.z);
-      model.rotation.y = turn(yaw);
-      sculpted.push(model);
+    if (sculpts?.has("ponte-tower")) {
+      const model = sculpts.model("ponte-tower", materials.paintwork, 620);
+      stand(model, centre.x, centre.y, centre.z, yaw);
       continue;
     }
     stone.box(centre.x, -4, centre.z, 24, 10, 9, yaw + Math.PI / 2, CONCRETE_DARK);
@@ -581,6 +611,7 @@ export function buildBridge(
   // Main cables and hangers.
   const step = full ? 6 : 14;
   for (const lateral of [-13.8, 13.8]) {
+    yield;
     let previous: THREE.Vector3 | undefined;
     for (let s = alignment.northAnchorage; s <= alignment.southAnchorage + 0.01; s += step) {
       const p = at(s, lateral);
@@ -602,8 +633,8 @@ export function buildBridge(
     }
   }
 
-  // Almada end: toll-plaza canopy and a closed barrier at the edge of the map.
-  {
+  // Keep the end barrier only on legacy world packs without the A2 approach.
+  if (options.almada === false) {
     const s = alignment.length;
     const f = alignment.frame(s - 40);
     const yaw = Math.atan2(f.tangent.x, f.tangent.z);
@@ -636,9 +667,12 @@ export function buildBridge(
 
   const group = new THREE.Group();
   group.name = "ponte-25-de-abril";
+  yield;
   const steelGeometry = steel.build();
+  yield;
   const stoneGeometry = stone.build();
   const roadGeometry = road.build();
+  yield;
   group.add(
     kitMesh(steelGeometry, materials.matte, "ponte:steel"),
     kitMesh(stoneGeometry, materials.matte, "ponte:concrete"),
@@ -653,12 +687,12 @@ export function buildBridge(
     walls: wallGeometry,
     alignment,
     dispose() {
-      sculpts?.dispose();
       steelGeometry.dispose();
       stoneGeometry.dispose();
       roadGeometry.dispose();
       deckGeometry.dispose();
       wallGeometry.dispose();
+      sculpts?.dispose();
     },
   };
 }

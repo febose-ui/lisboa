@@ -1,0 +1,81 @@
+/* LISBOA interface tokens. Atlantic teal and ink, limestone, tram yellow,
+   azulejo blue and terracotta are original brand choices for this game. */
+:root {
+  color-scheme: dark;
+  --lb-ink-950: #071312;
+  --lb-ink-900: #0b1d1c;
+  --lb-ink-800: #102c2a;
+  --lb-ink-700: #173d39;
+  --lb-teal-600: #17645e;
+  --lb-teal-500: #218278;
+  --lb-teal-300: #5db4a8;
+  --lb-limestone-50: #f5eedd;
+  --lb-limestone-100: #eadfc6;
+  --lb-limestone-300: #c9b98f;
+  --lb-tram-400: #f2c230;
+  --lb-tram-500: #d9a80d;
+  --lb-azulejo-500: #2f67a8;
+  --lb-azulejo-300: #75a4d4;
+  --lb-terracotta-500: #c65f3d;
+  --lb-danger-500: #e4574f;
+  --lb-success-500: #55a866;
+
+  --lb-text-strong: var(--lb-limestone-50);
+  --lb-text: #e6ddc8;
+  --lb-text-muted: #b8b09d;
+  --lb-surface-solid: var(--lb-ink-900);
+  --lb-surface: rgb(9 28 26 / 82%);
+  --lb-surface-raised: rgb(16 44 41 / 88%);
+  --lb-scrim: rgb(4 12 11 / 58%);
+  --lb-focus: #ffe08a;
+
+  --lb-space-1: 0.25rem;
+  --lb-space-2: 0.5rem;
+  --lb-space-3: 0.75rem;
+  --lb-space-4: 1rem;
+  --lb-space-5: 1.5rem;
+  --lb-space-6: 2rem;
+  --lb-radius-s: 0.375rem;
+  --lb-radius-m: 0.625rem;
+  --lb-radius-l: 1rem;
+  --lb-shadow-panel: 0 1rem 3rem rgb(0 0 0 / 38%), inset 0 1px rgb(255 255 255 / 8%);
+  --lb-blur-panel: blur(18px) saturate(1.15);
+
+  --lb-duration-micro: 150ms;
+  --lb-duration-panel: 300ms;
+  --lb-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --lb-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  --lb-z-hud: 20;
+  --lb-z-overlay: 40;
+  --lb-z-menu: 60;
+  --lb-z-toast: 80;
+  --lb-safe-top: max(16px, env(safe-area-inset-top));
+  --lb-safe-right: max(16px, env(safe-area-inset-right));
+  --lb-safe-bottom: max(16px, env(safe-area-inset-bottom));
+  --lb-safe-left: max(16px, env(safe-area-inset-left));
+
+  --lb-font-ui: "Lisboa UI", Inter, ui-sans-serif, system-ui, sans-serif;
+  --lb-font-display: "Lisboa Display", Fraunces, Georgia, serif;
+  --lb-text-hud: clamp(0.875rem, 0.78rem + 0.25vw, 1rem);
+  --lb-text-small: clamp(0.8125rem, 0.74rem + 0.18vw, 0.9rem);
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --lb-surface: rgb(4 14 13 / 94%);
+    --lb-surface-raised: rgb(7 24 22 / 96%);
+    --lb-text: var(--lb-limestone-50);
+    --lb-text-muted: #ded5bd;
+  }
+}
+
+@media (forced-colors: active) {
+  :root {
+    --lb-surface: Canvas;
+    --lb-surface-raised: Canvas;
+    --lb-text: CanvasText;
+    --lb-text-strong: CanvasText;
+    --lb-focus: Highlight;
+  }
+}

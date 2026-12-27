@@ -1,4 +1,4 @@
-import type { EventBus, VehicleSpawn, VehicleSystem, VehicleType } from "../contracts";
+import type { EventBus, Vec3, VehicleSpawn, VehicleSystem, VehicleType } from "../contracts";
 import type { VehiclePhysicsRuntime, VehicleWorldLike } from "./physics";
 import { resolveVehicleSpec, vehicleSpec, type VehicleSpecOverride } from "./specs";
 import { RapierVehicle, type VehicleHandle } from "./vehicle";
@@ -12,6 +12,8 @@ export interface VehicleSystemOptions {
   /** Throttle for `vehicle:state` emissions; 0 emits every step. Default 0.1s. */
   readonly stateEventIntervalSeconds?: number;
   readonly onHorn?: (vehicle: VehicleHandle) => void;
+  /** Grip multiplier at each tyre contact, including any weather effects. */
+  readonly gripAt?: (point: Vec3, collider: number | undefined) => number;
   readonly defaultSpecOverrides?: Partial<Record<VehicleType, VehicleSpecOverride>>;
 }
 
@@ -70,6 +72,7 @@ export function createVehicleSystem(options: VehicleSystemOptions): VehicleSyste
         events,
         stateEventIntervalSeconds,
         onHorn: options.onHorn,
+        gripAt: options.gripAt,
       });
       vehicles.set(spawn.id, vehicle);
       events.emit("entity:add", { id: spawn.id });

@@ -1,0 +1,341 @@
+{
+  "origin": "http://127.0.0.1:5292",
+  "viewport": "1920x1080",
+  "method": "live #graphics-mode changes without reload; 45 fenced frames per preset after streaming settles",
+  "results": [
+    {
+      "view": "praca-overview",
+      "rows": [
+        {
+          "preset": "low",
+          "quality": "low",
+          "draws": 167,
+          "triangles": 819307,
+          "postDraws": 4,
+          "gpuMs": 0.7222222255335914,
+          "gpuPasses": {
+            "opaque": 0.34444444444444444,
+            "transparent": 0.04444444510671827,
+            "luminance": 0.20222222208976745,
+            "grade": 0.048888887299431694,
+            "aa": 0.04222222367922465,
+            "sharpen": 0.04000000291400486
+          },
+          "scale": "0.80",
+          "chunks": 38
+        },
+        {
+          "preset": "medium",
+          "quality": "medium",
+          "draws": 167,
+          "triangles": 819307,
+          "postDraws": 23,
+          "gpuMs": 1.0466666711701287,
+          "gpuPasses": {
+            "opaque": 0.3222222202354007,
+            "transparent": 0.07999999986754523,
+            "luminance": 0.2022222227520413,
+            "ao": 0.08000000251664055,
+            "bloom": 0.1711111134952969,
+            "aa": 0.07777777910232545,
+            "grade": 0.057777779632144505,
+            "sharpen": 0.05555555356873406
+          },
+          "scale": "0.90",
+          "chunks": 38
+        },
+        {
+          "preset": "high",
+          "quality": "high",
+          "draws": 214,
+          "triangles": 935461,
+          "postDraws": 33,
+          "gpuMs": 0.7155555665493012,
+          "gpuPasses": {
+            "opaque": 0.17111111217074923,
+            "transparent": 0.06666666799121433,
+            "luminance": 0.08888889286253188,
+            "ao": 0.066666665342119,
+            "bloom": 0.17333333492279052,
+            "aa": 0.06888889008098179,
+            "grade": 0.03111111256811354,
+            "sharpen": 0.04888889061080085
+          },
+          "scale": "0.85",
+          "chunks": 69
+        },
+        {
+          "preset": "ultra",
+          "quality": "ultra",
+          "draws": 273,
+          "triangles": 1063919,
+          "postDraws": 23,
+          "gpuMs": 0.8977777865197923,
+          "gpuPasses": {
+            "opaque": 0.2955555558204651,
+            "transparent": 0.12444444563653734,
+            "luminance": 0.09777777327431572,
+            "ao": 0.07999999986754523,
+            "bloom": 0.1422222289774153,
+            "aa": 0.06666666931576198,
+            "grade": 0.042222222354676986,
+            "sharpen": 0.04888889127307468
+          },
+          "scale": "0.80",
+          "chunks": 112
+        }
+      ]
+    },
+    {
+      "view": "rua-augusta-day",
+      "rows": [
+        {
+          "preset": "low",
+          "quality": "low",
+          "draws": 147,
+          "triangles": 570183,
+          "postDraws": 4,
+          "gpuMs": 0.6600000030464597,
+          "gpuPasses": {
+            "opaque": 0.31333333518770007,
+            "transparent": 0.044444445768992105,
+            "luminance": 0.15333333015441894,
+            "grade": 0.057777780956692164,
+            "aa": 0.04000000026490953,
+            "sharpen": 0.05111111071374681
+          },
+          "scale": "0.80",
+          "chunks": 37
+        },
+        {
+          "preset": "medium",
+          "quality": "medium",
+          "draws": 147,
+          "triangles": 570183,
+          "postDraws": 23,
+          "gpuMs": 1.1266666723622216,
+          "gpuPasses": {
+            "opaque": 0.3799999972184499,
+            "transparent": 0.05333333677715725,
+            "luminance": 0.22222222354676988,
+            "ao": 0.07555555701255798,
+            "bloom": 0.208888887696796,
+            "aa": 0.08222222460640802,
+            "grade": 0.04444444378217061,
+            "sharpen": 0.06000000172191196
+          },
+          "scale": "0.90",
+          "chunks": 37
+        },
+        {
+          "preset": "high",
+          "quality": "high",
+          "draws": 201,
+          "triangles": 662990,
+          "postDraws": 23,
+          "gpuMs": 1.044444461663564,
+          "gpuPasses": {
+            "opaque": 0.32222222685813906,
+            "reflection": 0.1288888904783461,
+            "transparent": 0.04888889127307468,
+            "luminance": 0.18000000185436674,
+            "ao": 0.06222222116258409,
+            "bloom": 0.16666667130258347,
+            "aa": 0.05777777896987067,
+            "grade": 0.04666666520966424,
+            "sharpen": 0.03111111455493503
+          },
+          "scale": "0.85",
+          "chunks": 69
+        },
+        {
+          "preset": "ultra",
+          "quality": "ultra",
+          "draws": 244,
+          "triangles": 724556,
+          "postDraws": 33,
+          "gpuMs": 1.2577777875794305,
+          "gpuPasses": {
+            "opaque": 0.2333333373069763,
+            "reflection": 0.40666666362020704,
+            "transparent": 0.04888889127307468,
+            "luminance": 0.17555555635028416,
+            "ao": 0.06888888875643412,
+            "bloom": 0.1622222231494056,
+            "aa": 0.07777777976459926,
+            "grade": 0.05111111336284214,
+            "sharpen": 0.033333333995607166
+          },
+          "scale": "0.80",
+          "chunks": 113
+        }
+      ]
+    },
+    {
+      "view": "alfama-lane",
+      "rows": [
+        {
+          "preset": "low",
+          "quality": "low",
+          "draws": 106,
+          "triangles": 329693,
+          "postDraws": 4,
+          "gpuMs": 0.6822222239441342,
+          "gpuPasses": {
+            "opaque": 0.32888888716697695,
+            "luminance": 0.1977777812216017,
+            "grade": 0.05777777698304918,
+            "aa": 0.053333332803514266,
+            "sharpen": 0.044444445768992105
+          },
+          "scale": "0.80",
+          "chunks": 37
+        },
+        {
+          "preset": "medium",
+          "quality": "medium",
+          "draws": 106,
+          "triangles": 329813,
+          "postDraws": 23,
+          "gpuMs": 1.015555567211575,
+          "gpuPasses": {
+            "opaque": 0.3844444433848063,
+            "luminance": 0.1977777812216017,
+            "ao": 0.09111111561457316,
+            "bloom": 0.1666666673289405,
+            "aa": 0.07555555635028416,
+            "grade": 0.05555556019147237,
+            "sharpen": 0.04444444311989678
+          },
+          "scale": "0.90",
+          "chunks": 37
+        },
+        {
+          "preset": "high",
+          "quality": "high",
+          "draws": 174,
+          "triangles": 501060,
+          "postDraws": 33,
+          "gpuMs": 1.3733333382341597,
+          "gpuPasses": {
+            "opaque": 0.6311111125681136,
+            "reflection": 0.1555555588669247,
+            "luminance": 0.20222222208976745,
+            "ao": 0.07555555436346266,
+            "bloom": 0.14888888862397937,
+            "aa": 0.062222223149405585,
+            "grade": 0.051111111376020646,
+            "sharpen": 0.04666666719648573
+          },
+          "scale": "0.85",
+          "chunks": 69
+        },
+        {
+          "preset": "ultra",
+          "quality": "ultra",
+          "draws": 205,
+          "triangles": 560230,
+          "postDraws": 33,
+          "gpuMs": 1.2711111201180352,
+          "gpuPasses": {
+            "opaque": 0.5355555527740055,
+            "reflection": 0.13777778016196357,
+            "luminance": 0.1688888907432556,
+            "ao": 0.0933333350552453,
+            "bloom": 0.16222222447395324,
+            "aa": 0.0711111115084754,
+            "grade": 0.05555555754237705,
+            "sharpen": 0.046666667858759565
+          },
+          "scale": "0.80",
+          "chunks": 101
+        }
+      ]
+    },
+    {
+      "view": "graca-skyline",
+      "rows": [
+        {
+          "preset": "low",
+          "quality": "low",
+          "draws": 153,
+          "triangles": 404151,
+          "postDraws": 4,
+          "gpuMs": 0.7111111210452186,
+          "gpuPasses": {
+            "opaque": 0.34888889061080086,
+            "transparent": 0.051111111376020646,
+            "luminance": 0.18000000317891438,
+            "grade": 0.04666666719648573,
+            "aa": 0.03777777817514208,
+            "sharpen": 0.046666670507854884
+          },
+          "scale": "0.80",
+          "chunks": 37
+        },
+        {
+          "preset": "medium",
+          "quality": "medium",
+          "draws": 153,
+          "triangles": 404151,
+          "postDraws": 23,
+          "gpuMs": 1.2422222316265106,
+          "gpuPasses": {
+            "opaque": 0.4622222257985009,
+            "transparent": 0.04222222367922465,
+            "luminance": 0.2266666657394833,
+            "ao": 0.07777777976459926,
+            "bloom": 0.22222221891085306,
+            "aa": 0.08222222526868185,
+            "grade": 0.06222222381167942,
+            "sharpen": 0.06666666865348816
+          },
+          "scale": "0.90",
+          "chunks": 37
+        },
+        {
+          "preset": "high",
+          "quality": "high",
+          "draws": 244,
+          "triangles": 621119,
+          "postDraws": 23,
+          "gpuMs": 5.71777779062589,
+          "gpuPasses": {
+            "opaque": 3.4244444476233586,
+            "reflection": 1.6222222248713176,
+            "transparent": 0.066666665342119,
+            "luminance": 0.20000000331136916,
+            "ao": 0.08000000251664055,
+            "bloom": 0.14666666587193808,
+            "aa": 0.06888889074325562,
+            "grade": 0.06222222381167942,
+            "sharpen": 0.0466666665342119
+          },
+          "scale": "0.85",
+          "chunks": 64
+        },
+        {
+          "preset": "ultra",
+          "quality": "ultra",
+          "draws": 299,
+          "triangles": 732510,
+          "postDraws": 23,
+          "gpuMs": 5.195555573701858,
+          "gpuPasses": {
+            "opaque": 4.311111113097932,
+            "reflection": 0.14000000092718337,
+            "transparent": 0.0688888927300771,
+            "luminance": 0.2311111158794827,
+            "ao": 0.10222222076521979,
+            "bloom": 0.17111111415757074,
+            "aa": 0.0933333330684238,
+            "grade": 0.04000000291400486,
+            "sharpen": 0.03777778016196357
+          },
+          "scale": "0.80",
+          "chunks": 95
+        }
+      ]
+    }
+  ]
+}

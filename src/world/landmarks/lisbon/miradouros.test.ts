@@ -3,7 +3,7 @@ import type { TerrainSampler } from "../../../contracts";
 import lines from "../../../transit/lisbon/lines.json";
 import { geoToLocal } from "../../geo";
 import { createKitMaterials } from "./kit";
-import { buildMiradouro, viewHeading } from "./miradouros";
+import { buildMiradouro, terraceRoof, viewHeading } from "./miradouros";
 
 /** A hillside that falls away to the east (+X). */
 const eastSlope: TerrainSampler = {
@@ -52,4 +52,24 @@ describe("miradouros", () => {
       expect(Math.hypot(site.x - p.x, site.z - p.z)).toBeLessThan(0.5);
     }
   });
+});
+
+it("steps the untagged lower roof below Santa Luzia without overwriting mapped heights", () => {
+  const area = {
+    id: "way/565894104",
+    footprint: { outer: [], holes: [] },
+    tags: { building: "residential" },
+  };
+  expect(terraceRoof(area).tags).toEqual({
+    building: "residential",
+    height: "3.2",
+    "roof:shape": "flat",
+  });
+  expect(terraceRoof({ ...area, id: "way/245004857" }).tags.height).toBe("5.8");
+  const next = { ...area, id: "way/565894102" };
+  expect(terraceRoof(next)).toBe(next);
+  for (const key of ["height", "building:levels"]) {
+    const mapped = { ...area, tags: { ...area.tags, [key]: "5" } };
+    expect(terraceRoof(mapped)).toBe(mapped);
+  }
 });

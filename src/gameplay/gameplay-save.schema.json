@@ -15,61 +15,35 @@
     "wanted"
   ],
   "properties": {
-    "schemaVersion": {
-      "const": 1
-    },
-    "savedAt": {
-      "type": "string",
-      "minLength": 1
-    },
-    "moneyEur": {
-      "type": "number",
-      "minimum": 0
-    },
-    "health": {
-      "type": "number",
-      "minimum": 0,
-      "maximum": 100
-    },
+    "schemaVersion": { "const": 1 },
+    "savedAt": { "type": "string", "minLength": 1 },
+    "moneyEur": { "type": "number", "minimum": 0 },
+    "health": { "type": "number", "minimum": 0, "maximum": 100 },
     "mission": {
       "oneOf": [
         {
           "type": "object",
+          "additionalProperties": false,
           "required": ["status"],
-          "properties": {
-            "status": {
-              "const": "inactive"
-            }
-          }
+          "properties": { "status": { "const": "inactive" } }
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "required": ["status", "missionId", "objectiveIndex"],
           "properties": {
-            "status": {
-              "const": "active"
-            },
-            "missionId": {
-              "type": "string",
-              "minLength": 1
-            },
-            "objectiveIndex": {
-              "type": "integer",
-              "minimum": 0
-            }
+            "status": { "const": "active" },
+            "missionId": { "type": "string", "minLength": 1 },
+            "objectiveIndex": { "type": "integer", "minimum": 0 }
           }
         },
         {
           "type": "object",
+          "additionalProperties": false,
           "required": ["status", "missionId"],
           "properties": {
-            "status": {
-              "enum": ["completed", "failed"]
-            },
-            "missionId": {
-              "type": "string",
-              "minLength": 1
-            }
+            "status": { "enum": ["completed", "failed"] },
+            "missionId": { "type": "string", "minLength": 1 }
           }
         }
       ]
@@ -80,44 +54,26 @@
     },
     "completedMissionIds": {
       "type": "array",
-      "items": {
-        "type": "string",
-        "minLength": 1
-      }
+      "items": { "type": "string", "minLength": 1 }
     },
     "failedMissionIds": {
       "type": "array",
-      "items": {
-        "type": "string",
-        "minLength": 1
-      }
+      "items": { "type": "string", "minLength": 1 }
     },
-    "wanted": {
+    "collectibleIds": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "stats": {
       "type": "object",
-      "required": ["heat", "secondsSinceCrime", "incidents"],
-      "properties": {
-        "heat": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 1
-        },
-        "secondsSinceCrime": {
-          "type": "number",
-          "minimum": 0
-        },
-        "incidents": {
-          "type": "integer",
-          "minimum": 0
-        }
-      }
+      "propertyNames": { "minLength": 1, "maxLength": 64 },
+      "additionalProperties": { "type": "number" }
     },
     "characters": {
       "type": "object",
       "required": ["activeId", "characters"],
       "properties": {
-        "activeId": {
-          "enum": ["rui", "amelia", "ines"]
-        },
+        "activeId": { "enum": ["rui", "amelia", "ines"] },
         "characters": {
           "type": "array",
           "minItems": 1,
@@ -125,53 +81,27 @@
             "type": "object",
             "required": ["id", "position", "heading", "vehicleId", "inVehicle"],
             "properties": {
-              "id": {
-                "enum": ["rui", "amelia", "ines"]
-              },
+              "id": { "enum": ["rui", "amelia", "ines"] },
               "position": {
                 "type": "object",
                 "required": ["x", "y", "z"],
                 "properties": {
-                  "x": {
-                    "type": "number"
-                  },
-                  "y": {
-                    "type": "number"
-                  },
-                  "z": {
-                    "type": "number"
-                  }
+                  "x": { "type": "number" },
+                  "y": { "type": "number" },
+                  "z": { "type": "number" }
                 }
               },
-              "heading": {
-                "type": "number"
-              },
-              "vehicleId": {
-                "type": ["string", "null"],
-                "minLength": 1
-              },
-              "inVehicle": {
-                "type": "boolean"
-              }
+              "heading": { "type": "number" },
+              "vehicleId": { "type": ["string", "null"], "minLength": 1 },
+              "inVehicle": { "type": "boolean" }
             },
             "allOf": [
               {
                 "if": {
-                  "properties": {
-                    "inVehicle": {
-                      "const": true
-                    }
-                  },
+                  "properties": { "inVehicle": { "const": true } },
                   "required": ["inVehicle"]
                 },
-                "then": {
-                  "properties": {
-                    "vehicleId": {
-                      "type": "string",
-                      "minLength": 1
-                    }
-                  }
-                }
+                "then": { "properties": { "vehicleId": { "type": "string", "minLength": 1 } } }
               }
             ]
           }
@@ -179,24 +109,13 @@
       },
       "allOf": [
         {
-          "if": {
-            "properties": {
-              "activeId": {
-                "const": "rui"
-              }
-            },
-            "required": ["activeId"]
-          },
+          "if": { "properties": { "activeId": { "const": "rui" } }, "required": ["activeId"] },
           "then": {
             "properties": {
               "characters": {
                 "contains": {
                   "type": "object",
-                  "properties": {
-                    "id": {
-                      "const": "rui"
-                    }
-                  },
+                  "properties": { "id": { "const": "rui" } },
                   "required": ["id"]
                 }
               }
@@ -204,24 +123,13 @@
           }
         },
         {
-          "if": {
-            "properties": {
-              "activeId": {
-                "const": "amelia"
-              }
-            },
-            "required": ["activeId"]
-          },
+          "if": { "properties": { "activeId": { "const": "amelia" } }, "required": ["activeId"] },
           "then": {
             "properties": {
               "characters": {
                 "contains": {
                   "type": "object",
-                  "properties": {
-                    "id": {
-                      "const": "amelia"
-                    }
-                  },
+                  "properties": { "id": { "const": "amelia" } },
                   "required": ["id"]
                 }
               }
@@ -229,24 +137,13 @@
           }
         },
         {
-          "if": {
-            "properties": {
-              "activeId": {
-                "const": "ines"
-              }
-            },
-            "required": ["activeId"]
-          },
+          "if": { "properties": { "activeId": { "const": "ines" } }, "required": ["activeId"] },
           "then": {
             "properties": {
               "characters": {
                 "contains": {
                   "type": "object",
-                  "properties": {
-                    "id": {
-                      "const": "ines"
-                    }
-                  },
+                  "properties": { "id": { "const": "ines" } },
                   "required": ["id"]
                 }
               }
@@ -254,6 +151,15 @@
           }
         }
       ]
+    },
+    "wanted": {
+      "type": "object",
+      "required": ["heat", "secondsSinceCrime", "incidents"],
+      "properties": {
+        "heat": { "type": "number", "minimum": 0, "maximum": 1 },
+        "secondsSinceCrime": { "type": "number", "minimum": 0 },
+        "incidents": { "type": "integer", "minimum": 0 }
+      }
     }
   }
 }

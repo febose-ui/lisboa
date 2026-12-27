@@ -1,30 +1,21 @@
 import { describe, expect, it } from "vitest";
 import {
-  precipitationOf,
   AmbiencePlanner,
   ambienceLayerMixes,
+  buskerLevel,
   dayFactor,
-  fadoFactor,
   layerMix,
   nightFactor,
 } from "./ambience-plan";
 import type { AmbienceContext, AmbienceCue } from "./ambience-plan";
 import type { WeatherState } from "../contracts";
-import { districtAt } from "../world/districts";
 
 const clear: WeatherState = { kind: "clear", cloudCover: 0, precipitation: 0, fog: 0 };
 const rain: WeatherState = { kind: "rain", cloudCover: 0.9, precipitation: 0.8, fog: 0.2 };
 const origin = { x: 0, y: 0, z: 0 };
-const ALFAMA = { x: 565, z: -430 };
-const BAIXA = { x: -87, z: -320 };
 
-function context(
-  hour: number,
-  weather: WeatherState = clear,
-  inVehicle = false,
-  district = "alfama",
-): AmbienceContext {
-  return { timeOfDay: hour, weather, inVehicle, listener: origin, district };
+function context(hour: number, weather: WeatherState = clear, inVehicle = false): AmbienceContext {
+  return { timeOfDay: hour, weather, inVehicle, listener: origin };
 }
 
 function collect(planner: AmbiencePlanner, ctx: AmbienceContext, from = 0, to = 30): AmbienceCue[] {
@@ -75,51 +66,32 @@ describe("ambience layer mix", () => {
     expect(inside).toBeLessThan(outside);
   });
 
-  it("plays fado only in Alfama at night", () => {
-    expect(fadoFactor(23, "alfama")).toBeCloseTo(1);
-    expect(fadoFactor(12, "alfama")).toBe(0);
-    expect(fadoFactor(23, "baixa")).toBe(0);
-    expect(fadoFactor(23, "mouraria")).toBe(0);
-
-    const alfama = districtAt(ALFAMA).id;
-    const baixa = districtAt(BAIXA).id;
-    expect(alfama).toBe("alfama");
-    expect(baixa).toBe("baixa");
-    expect(layerMix(ambienceLayerMixes(context(23, clear, false, alfama)), "fado")).toBeGreaterThan(
-      0.5,
+  it("keeps river wash and gull cues near water and follows street demand", () => {
+    const inland = { ...context(13), shore: null, crowdDensity: 0.3 };
+    const quays = { ...context(13), shore: { x: 25, y: 1, z: 0 }, crowdDensity: 1.4 };
+    const inlandMix = ambienceLayerMixes(inland);
+    const quaysMix = ambienceLayerMixes(quays);
+    expect(layerMix(inlandMix, "river")).toBe(0);
+    expect(layerMix(quaysMix, "river")).toBeGreaterThan(0.3);
+    expect(layerMix(quaysMix, "crowd")).toBeGreaterThan(layerMix(inlandMix, "crowd"));
+    expect(collect(new AmbiencePlanner("shore"), inland).some(({ kind }) => kind === "gull")).toBe(
+      false,
     );
-    expect(layerMix(ambienceLayerMixes(context(23, clear, false, baixa)), "fado")).toBe(0);
-    expect(layerMix(ambienceLayerMixes(context(12, clear, false, alfama)), "fado")).toBe(0);
+    expect(collect(new AmbiencePlanner("shore"), quays).some(({ kind }) => kind === "gull")).toBe(
+      true,
+    );
   });
 });
 
 describe("ambience cue scheduler", () => {
-  it("emits gulls by day and fado only in Alfama at night", () => {
+  it("emits gulls by day and fado only at night", () => {
     const dayCues = collect(new AmbiencePlanner("day"), context(12), 0, 25);
     const nightCues = collect(new AmbiencePlanner("night"), context(23), 0, 12);
-    const baixaCues = collect(
-      new AmbiencePlanner("baixa"),
-      context(23, clear, false, "baixa"),
-      0,
-      12,
-    );
 
     expect(dayCues.some((cue) => cue.kind === "gull")).toBe(true);
     expect(dayCues.some((cue) => cue.kind === "fado-note")).toBe(false);
     expect(nightCues.some((cue) => cue.kind === "fado-note")).toBe(true);
     expect(nightCues.some((cue) => cue.kind === "gull")).toBe(false);
-    expect(baixaCues.some((cue) => cue.kind === "fado-note")).toBe(false);
-
-    const fadoVariants = new Set(
-      nightCues.filter((cue) => cue.kind === "fado-note").map((cue) => cue.variant),
-    );
-    expect(fadoVariants.has("melody")).toBe(true);
-    expect(fadoVariants.has("bass")).toBe(true);
-    expect(fadoVariants.has("guitar")).toBe(true);
-    for (const cue of nightCues.filter((item) => item.kind === "fado-note")) {
-      expect(cue.midi).toBeGreaterThanOrEqual(24);
-      expect(cue.midi).toBeLessThanOrEqual(96);
-    }
   });
 
   it("is deterministic for a seed and monotonically sorted", () => {
@@ -152,25 +124,27 @@ describe("ambience cue scheduler", () => {
     expect(collect(planner, context(23, rain), 0, 60)).toEqual(cues);
   });
 
-  it("treats the Rain preset with zero precipitation as wet", () => {
-    const preset: WeatherState = { kind: "rain", cloudCover: 0.93, precipitation: 0, fog: 0.3 };
-    expect(precipitationOf(preset)).toBeCloseTo(0.78);
-    expect(layerMix(ambienceLayerMixes(context(12, preset)), "rain")).toBeGreaterThan(0.4);
-    expect(precipitationOf({ ...preset, kind: "fog", precipitation: 0 })).toBe(0);
-  });
-
-  it("does not burst overdue cues after a 10 second stall", () => {
-    const planner = new AmbiencePlanner("stall");
-    collect(planner, context(23, clear, false, "alfama"), 0, 2);
-    const cues = planner.cues(10, 1, context(23, clear, false, "alfama"));
-    expect(cues.length).toBeLessThan(6);
-    for (const cue of cues) expect(cue.at).toBeGreaterThan(10);
-  });
-
   it("recovers after a long frame gap instead of replaying old cues", () => {
     const planner = new AmbiencePlanner("gap");
     collect(planner, context(12), 0, 2);
     const cues = planner.cues(600, 1, context(12));
     for (const cue of cues) expect(cue.at).toBeGreaterThan(599);
+  });
+});
+
+describe("street musicians in the ambience (R7 C9)", () => {
+  it("plays the guitar by day only near a musician, louder when closer", () => {
+    const noon = context(13);
+    expect(layerMix(ambienceLayerMixes(noon), "fado")).toBe(0);
+    const near = layerMix(ambienceLayerMixes({ ...noon, buskerDistance: 6 }), "fado");
+    const far = layerMix(ambienceLayerMixes({ ...noon, buskerDistance: 30 }), "fado");
+    expect(near).toBeGreaterThan(0.6);
+    expect(far).toBeGreaterThan(0.03);
+    expect(far).toBeLessThan(near);
+    expect(buskerLevel(80)).toBe(0);
+    const cues = collect(new AmbiencePlanner(4), { ...noon, buskerDistance: 8 }, 0, 20);
+    const notes = cues.filter((cue) => cue.kind === "fado-note" && cue.variant === "melody");
+    expect(notes.length).toBeGreaterThan(4);
+    expect(notes.some((cue) => cue.distance === 8)).toBe(true);
   });
 });

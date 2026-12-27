@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { PolygonFootprint, Vec2 } from "../../contracts";
+import type { BoundsXZ, PolygonFootprint, Vec2 } from "../../contracts";
 
 /** Coordinates closer than this are treated as the same point. */
 export const FOOTPRINT_EPSILON = 1e-6;
@@ -254,190 +254,122 @@ export function validateFootprint(
   };
 }
 
-/** Points closer than this are welded while repairing a footprint. */
-const REPAIR_GRID = 1e-3;
-/** Slivers left by a repair are dropped below this area, in square metres. */
-const REPAIR_MIN_AREA = 0.5;
-
 /**
- * Rebuild an outline that validation refuses into simple polygons covering the
- * same ground. Splits every edge where it meets another, drops edges walked
- * both ways, then traces what is left. That opens courtyards cut by a tile
- * edge, separates outlines that touch themselves and untwists bow-ties.
- * Returns nothing when there is no usable area or the outline is too large.
+ * Splits a ring that was clipped to a tile rectangle with Sutherland–Hodgman
+ * into simple rings. Clipping a concave footprint leaves zero-width edges that
+ * run back and forth along the tile edge, so the ring overlaps itself and would
+ * be rejected; the building then vanished while its footprint stayed in the
+ * placement data. The edges that lie on the tile boundary are dropped and the
+ * remaining chains are reconnected along the rectangle in the ring's winding
+ * direction. Rings with no edge on the boundary are returned unchanged.
  */
-export function repairFootprint(
-  footprint: PolygonFootprint,
-  maxVertices = 512,
-): PolygonFootprint[] {
-  const nodes: Vec2[] = [];
-  const nodeIds = new Map<string, number>();
-  const nodeAt = (point: Vec2): number => {
-    const key = `${Math.round(point.x / REPAIR_GRID)},${Math.round(point.z / REPAIR_GRID)}`;
-    let id = nodeIds.get(key);
-    if (id === undefined) {
-      id = nodes.length;
-      nodeIds.set(key, id);
-      nodes.push({ x: point.x, z: point.z });
-    }
-    return id;
+export function splitClippedRing(
+  ring: readonly Vec2[],
+  bounds: BoundsXZ,
+  epsilon = 0.02,
+): Vec2[][] {
+  const points = openRing(ring);
+  const count = points.length;
+  if (count < 3) return [points];
+  const width = bounds.maxX - bounds.minX;
+  const height = bounds.maxZ - bounds.minZ;
+  const perimeter = 2 * (width + height);
+  const side = (p: Vec2) => {
+    if (Math.abs(p.z - bounds.minZ) <= epsilon) return 0;
+    if (Math.abs(p.x - bounds.maxX) <= epsilon) return 1;
+    if (Math.abs(p.z - bounds.maxZ) <= epsilon) return 2;
+    if (Math.abs(p.x - bounds.minX) <= epsilon) return 3;
+    return -1;
   };
+  const onLine = (a: Vec2, b: Vec2) =>
+    (Math.abs(a.z - bounds.minZ) <= epsilon && Math.abs(b.z - bounds.minZ) <= epsilon) ||
+    (Math.abs(a.z - bounds.maxZ) <= epsilon && Math.abs(b.z - bounds.maxZ) <= epsilon) ||
+    (Math.abs(a.x - bounds.minX) <= epsilon && Math.abs(b.x - bounds.minX) <= epsilon) ||
+    (Math.abs(a.x - bounds.maxX) <= epsilon && Math.abs(b.x - bounds.maxX) <= epsilon);
+  /** Distance along the rectangle: south edge west→east, east edge, north edge, west edge. */
+  const along = (p: Vec2) => {
+    const s = side(p);
+    if (s === 0) return p.x - bounds.minX;
+    if (s === 1) return width + (p.z - bounds.minZ);
+    if (s === 2) return width + height + (bounds.maxX - p.x);
+    return 2 * width + height + (bounds.maxZ - p.z);
+  };
+  const seam = points.map((p, i) => onLine(p, points[(i + 1) % count] as Vec2));
+  if (!seam.some(Boolean)) return [points];
+  if (seam.every(Boolean)) return [];
 
-  const edges: [number, number][] = [];
-  const addRing = (raw: readonly Vec2[], positive: boolean) => {
-    if (raw.some((point) => !Number.isFinite(point.x) || !Number.isFinite(point.z))) return;
-    let ring = openRing(raw, REPAIR_GRID);
-    if (ring.length < 3) return;
-    if (signedArea(ring) > 0 !== positive) ring = reverseRing(ring);
-    const ids = ring.map(nodeAt);
-    ids.forEach((id, index) => {
-      const next = ids[(index + 1) % ids.length] as number;
-      if (id !== next) edges.push([id, next]);
+  // Chains run between seam edges: from the end of one to the start of the next.
+  const chains: Vec2[][] = [];
+  for (let i = 0; i < count; i++) {
+    if (!seam[(i - 1 + count) % count] || seam[i]) continue;
+    const chain: Vec2[] = [points[i] as Vec2];
+    let j = i;
+    while (!seam[j]) {
+      j = (j + 1) % count;
+      chain.push(points[j] as Vec2);
+      if (j === i) break;
+    }
+    chains.push(chain);
+  }
+  if (chains.length === 0) return [points];
+  for (const chain of chains) {
+    if (side(chain[0] as Vec2) < 0 || side(chain[chain.length - 1] as Vec2) < 0) return [points];
+  }
+  const rectangleArea = signedArea([
+    { x: bounds.minX, z: bounds.minZ },
+    { x: bounds.maxX, z: bounds.minZ },
+    { x: bounds.maxX, z: bounds.maxZ },
+    { x: bounds.minX, z: bounds.maxZ },
+  ]);
+  const direction = Math.sign(signedArea(points)) === Math.sign(rectangleArea) ? 1 : -1;
+  const corners = [0, width, width + height, 2 * width + height];
+  const cornerPoint = (t: number): Vec2 =>
+    t === 0
+      ? { x: bounds.minX, z: bounds.minZ }
+      : t === width
+        ? { x: bounds.maxX, z: bounds.minZ }
+        : t === width + height
+          ? { x: bounds.maxX, z: bounds.maxZ }
+          : { x: bounds.minX, z: bounds.maxZ };
+  const forward = (from: number, to: number) => {
+    const d = ((to - from) * direction) % perimeter;
+    return d < 0 ? d + perimeter : d;
+  };
+  const next = chains.map((chain) => {
+    const end = along(chain[chain.length - 1] as Vec2);
+    let best = -1;
+    let bestDistance = Infinity;
+    chains.forEach((candidate, index) => {
+      const d = forward(end, along(candidate[0] as Vec2));
+      if (d < bestDistance) {
+        bestDistance = d;
+        best = index;
+      }
     });
-  };
-  addRing(footprint.outer, true);
-  for (const hole of footprint.holes) addRing(hole, false);
-  if (edges.length < 3 || edges.length > maxVertices) return [];
-
-  const cuts: Map<number, number>[] = edges.map(
-    ([from, to]) =>
-      new Map([
-        [from, 0],
-        [to, 1],
-      ]),
-  );
-  const cutAt = (index: number, id: number) => {
-    const [from, to] = edges[index] as [number, number];
-    const a = nodes[from] as Vec2;
-    const b = nodes[to] as Vec2;
-    const point = nodes[id] as Vec2;
-    const dx = b.x - a.x;
-    const dz = b.z - a.z;
-    const t = ((point.x - a.x) * dx + (point.z - a.z) * dz) / (dx * dx + dz * dz);
-    if (t <= 0 || t >= 1) return;
-    if (Math.hypot(a.x + dx * t - point.x, a.z + dz * t - point.z) > REPAIR_GRID * 2) return;
-    if (!cuts[index]?.has(id)) cuts[index]?.set(id, t);
-  };
-  for (let i = 0; i < edges.length; i++) {
-    for (let j = i + 1; j < edges.length; j++) {
-      const [a, b] = edges[i] as [number, number];
-      const [c, d] = edges[j] as [number, number];
-      const [pa, pb, pc, pd] = [nodes[a], nodes[b], nodes[c], nodes[d]] as [Vec2, Vec2, Vec2, Vec2];
-      const abC = orientation(pa, pb, pc);
-      const abD = orientation(pa, pb, pd);
-      const cdA = orientation(pc, pd, pa);
-      const cdB = orientation(pc, pd, pb);
-      if (abC * abD < 0 && cdA * cdB < 0) {
-        const t = cdA / (cdA - cdB);
-        const id = nodeAt({ x: pa.x + (pb.x - pa.x) * t, z: pa.z + (pb.z - pa.z) * t });
-        cutAt(i, id);
-        cutAt(j, id);
-      }
-      cutAt(i, c);
-      cutAt(i, d);
-      cutAt(j, a);
-      cutAt(j, b);
+    const passed = corners
+      .filter((t) => {
+        const d = forward(end, t);
+        return d > epsilon && d < bestDistance - epsilon;
+      })
+      .sort((a, b) => forward(end, a) - forward(end, b))
+      .map(cornerPoint);
+    return { index: best, corners: passed };
+  });
+  const used = new Set<number>();
+  const result: Vec2[][] = [];
+  for (let first = 0; first < chains.length; first++) {
+    if (used.has(first)) continue;
+    const loop: Vec2[] = [];
+    let current = first;
+    while (!used.has(current)) {
+      used.add(current);
+      loop.push(...(chains[current] as Vec2[]), ...next[current]!.corners);
+      current = next[current]!.index;
     }
+    const cleaned = openRing(loop, 1e-4);
+    if (cleaned.length >= 3 && ringArea(cleaned) > 0.5) result.push(cleaned);
   }
-
-  // Net direction of every piece: a wall walked both ways encloses nothing.
-  const net = new Map<string, [number, number, number]>();
-  for (const cut of cuts) {
-    const order = [...cut].sort((left, right) => left[1] - right[1]).map(([id]) => id);
-    for (let index = 1; index < order.length; index++) {
-      const from = order[index - 1] as number;
-      const to = order[index] as number;
-      const [low, high] = from < to ? [from, to] : [to, from];
-      const piece = net.get(`${low},${high}`) ?? [low, high, 0];
-      piece[2] += from < to ? 1 : -1;
-      net.set(`${low},${high}`, piece);
-    }
-  }
-  const leaving = new Map<number, number[]>();
-  for (const [low, high, direction] of net.values()) {
-    if (direction === 0) continue;
-    const [from, to] = direction > 0 ? [low, high] : [high, low];
-    leaving.set(from, [...(leaving.get(from) ?? []), to]);
-  }
-
-  const loops: Vec2[][] = [];
-  for (const start of leaving.keys()) {
-    while ((leaving.get(start)?.length ?? 0) > 0) {
-      const path = [start];
-      let previous = -1;
-      let current = start;
-      while (true) {
-        const options = leaving.get(current);
-        if (!options || options.length === 0) break;
-        let pick = 0;
-        if (options.length > 1 && previous >= 0) {
-          const here = nodes[current] as Vec2;
-          const behind = nodes[previous] as Vec2;
-          const back = Math.atan2(behind.z - here.z, behind.x - here.x);
-          let sharpest = Number.POSITIVE_INFINITY;
-          options.forEach((option, index) => {
-            const ahead = nodes[option] as Vec2;
-            let turn = back - Math.atan2(ahead.z - here.z, ahead.x - here.x);
-            while (turn <= 1e-9) turn += Math.PI * 2;
-            if (turn < sharpest) {
-              sharpest = turn;
-              pick = index;
-            }
-          });
-        }
-        const next = options.splice(pick, 1)[0] as number;
-        previous = current;
-        current = next;
-        // Close a loop as soon as the path meets itself, so every loop is simple.
-        const seen = path.indexOf(current);
-        if (seen >= 0) {
-          loops.push(path.splice(seen).map((id) => nodes[id] as Vec2));
-          if (path.length === 0) break;
-          previous = path[path.length - 1] as number;
-        }
-        path.push(current);
-      }
-    }
-  }
-
-  const solids: { outer: Vec2[]; holes: Vec2[][]; area: number }[] = [];
-  const courtyards: Vec2[][] = [];
-  for (const loop of loops) {
-    if (loop.length < 3 || ringArea(loop) < REPAIR_MIN_AREA) continue;
-    if (signedArea(loop) > 0) solids.push({ outer: loop, holes: [], area: ringArea(loop) });
-    else courtyards.push(loop);
-  }
-  for (const courtyard of courtyards) {
-    const inside = solids
-      .filter(
-        (solid) =>
-          solid.area > ringArea(courtyard) &&
-          courtyard.every((point) => pointInRing(point, solid.outer)),
-      )
-      .sort((left, right) => left.area - right.area)[0];
-    if (inside) inside.holes.push(courtyard);
-    else if (courtyard.every((point) => pointInRing(point, footprint.outer))) {
-      // The far half of a bow-tie winds the other way but is still building.
-      const outer = reverseRing(courtyard);
-      solids.push({ outer, holes: [], area: ringArea(outer) });
-    }
-  }
-  return solids.map(({ outer, holes }) => ({ outer, holes }));
-}
-
-/**
- * Normalize a cut building's whole outline. An invalid outline is repaired
- * only when that yields a single piece, so no part of the building is dropped.
- */
-export function normalizeCutFootprint(
-  footprint: PolygonFootprint,
-): NormalizedFootprint | undefined {
-  const validation = validateFootprint(footprint);
-  if (validation.ok) return validation.footprint;
-  const parts = repairFootprint(footprint);
-  if (parts.length !== 1) return undefined;
-  const repaired = validateFootprint(parts[0]!);
-  return repaired.ok ? repaired.footprint : undefined;
+  return result;
 }
 
 /** Area-weighted centroid of the outer ring, with an average fallback. */

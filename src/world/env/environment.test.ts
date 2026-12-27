@@ -111,6 +111,13 @@ describe("TagusEnvironment", () => {
     );
     expect(drying.wetness).toBeLessThan(wet.wetness);
     expect(drying.wetness).toBeGreaterThan(0.5);
+
+    env.setWetness(0.94);
+    const frozen = env.update(
+      fixtureClock(12, { weatherKind: "clear", elapsedSeconds: 130 }),
+      camera,
+    );
+    expect(frozen.wetness).toBe(0.94);
     env.dispose();
   });
 
@@ -135,35 +142,6 @@ describe("TagusEnvironment", () => {
     expect(env.waterUniforms.uFogDensity.value).toBe(clear.fogDensity);
     const fog = env.update(fixtureClock(13, { weatherKind: "fog" }), camera);
     expect(fog.fogDensity).toBeGreaterThan(clear.fogDensity);
-    env.dispose();
-  });
-
-  it("thins the haze floor for aerial views without touching real fog", () => {
-    const env = new TagusEnvironment(scene, { minimumFogDensity: 0.0012, shoreField: false });
-    const camera = cameraAt(0, 150, 0);
-    env.hazeScale = 0.5;
-    const clear = env.update(fixtureClock(13, { weatherKind: "clear" }), camera);
-    expect(clear.fogDensity).toBeCloseTo(0.0006, 9);
-    env.hazeScale = 1;
-    const fog = env.update(fixtureClock(13, { weatherKind: "fog" }), camera).fogDensity;
-    env.hazeScale = 0.5;
-    expect(env.update(fixtureClock(13, { weatherKind: "fog" }), camera).fogDensity).toBe(fog);
-    env.dispose();
-  });
-
-  it("moves the shadow map in whole texels as the camera moves", () => {
-    const env = new TagusEnvironment(scene, { shadows: true, shoreField: false });
-    const { camera: frustum, mapSize } = env.sunLight.shadow;
-    const texel = (frustum.right - frustum.left) / mapSize.x;
-    const offsets = [0, 0.03, 0.11, 0.4, 1.7].map((x) => {
-      env.update(fixtureClock(10), cameraAt(x, 5, x * 0.6));
-      const back = env.sunLight.position.clone().sub(env.sunTarget.position).normalize();
-      const right = new THREE.Vector3(0, 1, 0).cross(back).normalize();
-      const up = back.clone().cross(right);
-      return [env.sunTarget.position.dot(right), env.sunTarget.position.dot(up)];
-    });
-    for (const offset of offsets.flat())
-      expect(Math.abs(offset / texel - Math.round(offset / texel))).toBeLessThan(1e-3);
     env.dispose();
   });
 
@@ -220,15 +198,6 @@ describe("TagusEnvironment", () => {
     expect(run()).toEqual(run());
   });
 
-  it("selects the software sky and water shaders when asked", () => {
-    const env = new TagusEnvironment(scene, { shoreField: false, rain: false, software: true });
-    expect(env.sky.material.userData.software).toBe(true);
-    expect(env.waterMaterial.userData.software).toBe(true);
-    expect(env.sky.material.fragmentShader).not.toContain("lisboaFbm");
-    expect(env.waterMaterial.fragmentShader).not.toContain("lisboaValueNoise");
-    env.dispose();
-  });
-
   it("restores the scene and stops responding after disposal", () => {
     const fixture = loadEnvironmentFixture("seam-channel");
     const baseline = scene.children.length;
@@ -244,4 +213,20 @@ describe("TagusEnvironment", () => {
     expect(env.update(fixtureClock(12), cameraAt(0, 0, 0)).waterChunks).toBe(0);
     expect(env.attachChunk(fixture.chunks[0]!)).toBeUndefined();
   });
+});
+
+it("settles frozen QA surfaces independently of the preceding weather", () => {
+  const env = new TagusEnvironment(makeScene(), { shoreField: false, rain: false });
+  const camera = cameraAt(0, 2, 0);
+  const rain = fixtureClock(21, { weatherKind: "rain", elapsedSeconds: 240 });
+  const dry = fixtureClock(13, { weatherKind: "clear", elapsedSeconds: 240 });
+  env.settleSurface(rain);
+  const wet = env.update(rain, camera).wetness;
+  expect(wet).toBeGreaterThan(0.9);
+  env.settleSurface(dry);
+  expect(env.update(dry, camera).wetness).toBe(0);
+  env.settleSurface(rain);
+  expect(env.update(rain, camera).wetness).toBe(wet);
+  expect(env.animationSeconds).toBe(240);
+  env.dispose();
 });

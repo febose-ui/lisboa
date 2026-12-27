@@ -65,7 +65,7 @@ export function laneOffsetFor(
     const dividerOffset = (opposingCount - (mapped.forward + mapped.reverse) / 2) * laneWidthM;
     return dividerOffset + (index + 0.5) * laneWidthM;
   }
-  if (edge.oneway === "both") return (index + 0.5) * laneWidthM;
+  if (edge.oneway === "both") return edge.lanes <= 1 ? 0 : (index + 0.5) * laneWidthM;
   return (index + 0.5 - count / 2) * laneWidthM;
 }
 
@@ -141,24 +141,11 @@ export interface LaneSample {
   readonly heading: number;
 }
 
-export interface MutableLaneSample {
-  readonly position: { x: number; y: number; z: number };
-  heading: number;
-}
-
-/** Point and contract heading (zero faces -Z) at a distance along the lane, into `out`. */
-export function sampleLaneInto(
-  path: LanePath,
-  distanceM: number,
-  out: MutableLaneSample,
-): MutableLaneSample {
-  const first = path.points[0];
-  if (path.lengthM <= EPSILON || path.points.length < 2 || !first) {
-    out.position.x = first?.x ?? 0;
-    out.position.y = first?.y ?? 0;
-    out.position.z = first?.z ?? 0;
-    out.heading = 0;
-    return out;
+/** Point and contract heading (zero faces -Z) at a distance along the lane. */
+export function sampleLane(path: LanePath, distanceM: number): LaneSample {
+  const first = path.points[0] ?? { x: 0, y: 0, z: 0 };
+  if (path.lengthM <= EPSILON || path.points.length < 2) {
+    return { position: { ...first }, heading: 0 };
   }
   const distance = Math.min(path.lengthM, Math.max(0, distanceM));
   let segment = 0;
@@ -169,60 +156,19 @@ export function sampleLaneInto(
   const end = path.points[segment + 1];
   const startDistance = path.cumulativeM[segment] ?? 0;
   const endDistance = path.cumulativeM[segment + 1] ?? startDistance;
-  if (!start || !end) {
-    out.position.x = first.x;
-    out.position.y = first.y;
-    out.position.z = first.z;
-    out.heading = 0;
-    return out;
-  }
+  if (!start || !end) return { position: { ...first }, heading: 0 };
   const span = endDistance - startDistance;
   const t = span > EPSILON ? Math.min(1, Math.max(0, (distance - startDistance) / span)) : 0;
   const dx = end.x - start.x;
   const dz = end.z - start.z;
-  out.position.x = start.x + dx * t;
-  out.position.y = start.y + (end.y - start.y) * t;
-  out.position.z = start.z + dz * t;
-  out.heading = Math.atan2(-dx, -dz);
-  return out;
-}
-
-/** Point and contract heading (zero faces -Z) at a distance along the lane. */
-export function sampleLane(path: LanePath, distanceM: number): LaneSample {
-  const out = { position: { x: 0, y: 0, z: 0 }, heading: 0 };
-  sampleLaneInto(path, distanceM, out);
-  return out;
-}
-
-/** Squared distance from a point to the lane centreline at `distanceM`, without allocating. */
-export function laneDistanceSq(path: LanePath, distanceM: number, x: number, z: number): number {
-  const first = path.points[0];
-  if (path.lengthM <= EPSILON || path.points.length < 2 || !first) {
-    const dx = x - (first?.x ?? 0);
-    const dz = z - (first?.z ?? 0);
-    return dx * dx + dz * dz;
-  }
-  const distance = Math.min(path.lengthM, Math.max(0, distanceM));
-  let segment = 0;
-  while (segment < path.cumulativeM.length - 2 && (path.cumulativeM[segment + 1] ?? 0) < distance) {
-    segment += 1;
-  }
-  const start = path.points[segment];
-  const end = path.points[segment + 1];
-  const startDistance = path.cumulativeM[segment] ?? 0;
-  const endDistance = path.cumulativeM[segment + 1] ?? startDistance;
-  if (!start || !end) {
-    const dx = x - first.x;
-    const dz = z - first.z;
-    return dx * dx + dz * dz;
-  }
-  const span = endDistance - startDistance;
-  const t = span > EPSILON ? Math.min(1, Math.max(0, (distance - startDistance) / span)) : 0;
-  const px = start.x + (end.x - start.x) * t;
-  const pz = start.z + (end.z - start.z) * t;
-  const dx = x - px;
-  const dz = z - pz;
-  return dx * dx + dz * dz;
+  return {
+    position: {
+      x: start.x + dx * t,
+      y: start.y + (end.y - start.y) * t,
+      z: start.z + dz * t,
+    },
+    heading: Math.atan2(-dx, -dz),
+  };
 }
 
 export interface LaneProjection {
@@ -230,28 +176,15 @@ export interface LaneProjection {
   readonly distanceM: number;
   /** Signed offset to the right of travel; positive means right of the lane centre. */
   readonly lateralM: number;
-}
-
-export interface MutableLaneProjection {
-  distanceM: number;
-  lateralM: number;
+  /** Signed metres before the start (negative) or beyond the end (positive); zero inside the lane. */
+  readonly outsideM: number;
 }
 
 /** Closest-point projection in XZ, used to recover route progress from the vehicle state. */
 export function projectOnLane(path: LanePath, position: Vec2): LaneProjection {
-  const out = { distanceM: 0, lateralM: 0 };
-  projectOnLaneInto(path, position, out);
-  return out;
-}
-
-/** Closest-point projection in XZ into `out`, without allocating. */
-export function projectOnLaneInto(
-  path: LanePath,
-  position: Vec2,
-  out: MutableLaneProjection,
-): MutableLaneProjection {
   let bestDistanceSq = Number.POSITIVE_INFINITY;
   let bestDistance = 0;
+  let bestRawDistance = 0;
   let bestLateral = 0;
   for (let index = 0; index < path.points.length - 1; index += 1) {
     const start = path.points[index];
@@ -261,10 +194,8 @@ export function projectOnLaneInto(
     const vz = end.z - start.z;
     const lengthSq = vx * vx + vz * vz;
     if (lengthSq < EPSILON) continue;
-    const t = Math.min(
-      1,
-      Math.max(0, ((position.x - start.x) * vx + (position.z - start.z) * vz) / lengthSq),
-    );
+    const rawT = ((position.x - start.x) * vx + (position.z - start.z) * vz) / lengthSq;
+    const t = Math.min(1, Math.max(0, rawT));
     const x = start.x + vx * t;
     const z = start.z + vz * t;
     const dx = position.x - x;
@@ -273,17 +204,18 @@ export function projectOnLaneInto(
     if (distanceSq >= bestDistanceSq) continue;
     const length = Math.sqrt(lengthSq);
     bestDistanceSq = distanceSq;
-    bestDistance = (path.cumulativeM[index] ?? 0) + length * t;
+    bestRawDistance = (path.cumulativeM[index] ?? 0) + length * rawT;
+    bestDistance = Math.min(path.lengthM, Math.max(0, bestRawDistance));
     bestLateral = (-vz / length) * dx + (vx / length) * dz;
   }
   if (!Number.isFinite(bestDistanceSq)) {
-    out.distanceM = 0;
-    out.lateralM = 0;
-    return out;
+    return { distanceM: 0, lateralM: 0, outsideM: 0 };
   }
-  out.distanceM = bestDistance;
-  out.lateralM = bestLateral;
-  return out;
+  return {
+    distanceM: bestDistance,
+    lateralM: bestLateral,
+    outsideM: bestRawDistance - bestDistance,
+  };
 }
 
 export function laneKey(edgeId: string, direction: TrafficDirection, lane: number): string {

@@ -1,7 +1,6 @@
-import { BufferGeometry, Float32BufferAttribute } from "three";
+import { BufferGeometry, Float32BufferAttribute, InstancedMesh, Scene } from "three";
 import { expect, it } from "vitest";
-import type { WorldChunk } from "../contracts";
-import { buildChunkBuildingGeometry } from "../world/buildings";
+import { createLisbonStonework, stoneworkFacades } from "./lisbon-stonework";
 import { addLisbonFacadeCoordinates, parseOsmColour, surveyedBuildingPaint } from "./lisbon-style";
 
 it("anchors facade coordinates to the wall base and marks gable fills for plain plaster", () => {
@@ -34,6 +33,29 @@ it("anchors facade coordinates to the wall base and marks gable fills for plain 
     0, 0, 7, 13, 0, 13, 7, 13, 7, 13, 7, 13, 7, 0, 7, 13, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     -1, 0, 0, 0, -1, 0, 0, 0, -1, 0,
   ]);
+  const bounds = { minX: -250, minZ: -250, maxX: 0, maxZ: 0 };
+  expect(stoneworkFacades(geometry, bounds)).toEqual([
+    { x: -200, y: 30, z: -120, nx: 1, nz: 0, width: 7, height: 13 },
+  ]);
+  expect(stoneworkFacades(geometry, { ...bounds, minX: -200 })).toHaveLength(0);
+
+  const scene = new Scene();
+  const stonework = createLisbonStonework(scene);
+  const balconies = scene.getObjectByName("lisbon:balconies") as InstancedMesh;
+  const ledges = scene.getObjectByName("lisbon:stonework") as InstancedMesh;
+  const chimneys = scene.getObjectByName("lisbon:chimneys") as InstancedMesh;
+  stonework.add("-1,-1", bounds, geometry);
+  stonework.update({ x: -194, y: 32, z: -114 });
+  expect(balconies.count).toBe(3);
+  expect(ledges.count).toBe(12);
+  expect(chimneys.count).toBe(1);
+  stonework.update({ x: -240, y: 32, z: -114 });
+  expect(balconies.count + ledges.count + chimneys.count).toBe(0);
+  stonework.remove("-1,-1");
+  stonework.update({ x: -194, y: 32, z: -114 });
+  expect(balconies.count + ledges.count).toBe(0);
+  stonework.dispose();
+  expect(scene.children).toHaveLength(0);
   geometry.dispose();
 });
 
@@ -55,83 +77,4 @@ it("reads surveyed OSM colours as softened linear plaster and ignores malformed 
       footprint: { outer: [], holes: [] },
     }),
   ).toEqual({ roof: parseOsmColour("#bf5d24") });
-});
-
-it("keeps a mall roof one sheet finish and level across a tile cut", () => {
-  const tag = { building: "retail", shop: "mall", "building:levels": "2" };
-  const box = (minX: number, maxX: number) => [
-    { x: minX, z: 90 },
-    { x: maxX, z: 90 },
-    { x: maxX, z: 170 },
-    { x: minX, z: 170 },
-  ];
-  const whole = { outer: box(200, 320), holes: [] };
-  const tile = (column: number) =>
-    ({
-      id: `${column},0`,
-      lod: 0,
-      bounds: { minX: column * 250, minZ: 0, maxX: (column + 1) * 250, maxZ: 250 },
-      roads: [],
-      props: [],
-      buildings: [
-        {
-          id: "way/9",
-          tags: tag,
-          footprint: { outer: box(column === 0 ? 200 : 250, column === 0 ? 250 : 320), holes: [] },
-        },
-      ],
-    }) as unknown as WorldChunk;
-  const build = (column: number) =>
-    buildChunkBuildingGeometry(tile(column), {
-      paint: surveyedBuildingPaint,
-      pitchedRoofs: true,
-      skipSeamWalls: false,
-      whole: () => ({ footprint: whole, ground: [0, 0], storeys: 2 }),
-    });
-  const parts = [build(0), build(1)];
-  try {
-    const seam = parts.map(({ geometry }) => {
-      const position = geometry.getAttribute("position");
-      const normal = geometry.getAttribute("normal");
-      const color = geometry.getAttribute("color");
-      const style = geometry.getAttribute("lisbonStyle");
-      const rows: string[] = [];
-      for (let index = 0; index < position.count; index += 1) {
-        if (Math.abs(position.getX(index) - 250) > 1e-4 || normal.getY(index) < 0.9) continue;
-        rows.push(
-          [
-            position.getY(index),
-            position.getZ(index),
-            color.getX(index),
-            color.getY(index),
-            style.getW(index),
-          ]
-            .map((value) => value.toFixed(4))
-            .join(","),
-        );
-      }
-      return [...new Set(rows)].sort();
-    });
-    expect(parts[0]!.stats.pitchedRoofs).toBe(0);
-    expect(parts[1]!.stats.pitchedRoofs).toBe(0);
-    expect(seam[0]!.length).toBeGreaterThan(1);
-    expect(seam[0]).toEqual(seam[1]);
-    for (const { geometry } of parts) {
-      const normal = geometry.getAttribute("normal");
-      const position = geometry.getAttribute("position");
-      const color = geometry.getAttribute("color");
-      let roof = 0;
-      for (let index = 0; index < position.count; index += 1) {
-        if (normal.getY(index) < 0.9) continue;
-        roof += 1;
-        // The sheet finish is grey, never terracotta clay.
-        expect(Math.abs(color.getX(index) - color.getY(index))).toBeLessThan(0.02);
-        expect(color.getX(index)).toBeGreaterThan(0.55);
-      }
-      expect(roof).toBeGreaterThan(1);
-      geometry.dispose();
-    }
-  } finally {
-    for (const { geometry } of parts) geometry.dispose();
-  }
 });

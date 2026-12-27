@@ -18,6 +18,8 @@ export interface WeaponSpec {
   readonly recoilKick: number;
   readonly recoilRecoveryPerSecond: number;
   readonly rangeM: number;
+  /** Integrity a hit on plain bodywork takes off a car. */
+  readonly panelDamage: number;
   readonly automatic: boolean;
   readonly tracerColor: number;
   readonly muzzleColor: number;
@@ -35,6 +37,7 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponSpec>> = {
     recoilKick: 0.035,
     recoilRecoveryPerSecond: 1.6,
     rangeM: 90,
+    panelDamage: 0.02,
     automatic: false,
     tracerColor: 0xffd27a,
     muzzleColor: 0xffe2a8,
@@ -50,6 +53,7 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponSpec>> = {
     recoilKick: 0.05,
     recoilRecoveryPerSecond: 1.9,
     rangeM: 120,
+    panelDamage: 0.026,
     automatic: true,
     tracerColor: 0x8fe8ff,
     muzzleColor: 0xc8f4ff,
@@ -90,6 +94,7 @@ export interface FireResult {
 
 export interface WeaponStep {
   readonly reloaded: boolean;
+  readonly shot?: WeaponShot;
 }
 
 export interface WeaponSystem {
@@ -103,7 +108,7 @@ export interface WeaponSystem {
   setAiming(aiming: boolean): void;
   fire(): FireResult;
   reload(): boolean;
-  step(deltaSeconds: number): WeaponStep;
+  step(deltaSeconds: number, triggerHeld?: boolean): WeaponStep;
   refill(): void;
   reset(): void;
 }
@@ -237,10 +242,11 @@ export function createWeaponSystem(initial: WeaponId = "brisa"): WeaponSystem {
     return startReload();
   }
 
-  function step(deltaSeconds: number): WeaponStep {
+  function step(deltaSeconds: number, triggerHeld = false): WeaponStep {
     if (!Number.isFinite(deltaSeconds) || deltaSeconds <= 0) return { reloaded: false };
     const dt = deltaSeconds;
     const spec = specFor(active);
+    const remaining = Math.max(cooldown, reloadRemaining);
     cooldown = Math.max(0, cooldown - dt);
     recoil = Math.max(0, recoil - spec.recoilRecoveryPerSecond * dt);
     const targetAim = aiming ? 1 : 0;
@@ -253,6 +259,13 @@ export function createWeaponSystem(initial: WeaponId = "brisa"): WeaponSystem {
         ammo = { ...ammo, [active]: spec.magazineSize };
         reloads += 1;
         reloaded = true;
+      }
+    }
+    if (triggerHeld && spec.automatic && drawn && !reloading && !cooldown) {
+      const { shot } = fire();
+      if (shot) {
+        if (remaining > 0) cooldown = Math.max(0, cooldown - (dt - remaining));
+        return { reloaded, shot };
       }
     }
     return { reloaded };

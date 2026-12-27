@@ -13,12 +13,12 @@ import type { SculptSource } from "./sculpts";
  * The two museum ships moored off Cacilhas, mapped in OpenStreetMap as
  * `building=ship` footprints (way/155449351, the frigate Dom Fernando II e
  * Glória, and way/232222207, the submarine Barracuda; © OpenStreetMap
- * contributors, ODbL 1.0). The hull sculpts live in tools/blender/harbour.py.
+ * contributors, ODbL 1.0). The hull sculpts live in tools/blender/glb/harbour.py.
  */
 
 export const SHIP_WATERLINE_Y = 0.02;
 /** Metres of open water kept around each hull inside its local basin. */
-const BASIN_MARGIN = 8;
+const BASIN_MARGIN = 0.85;
 /** The basin surface sits this far above the highest shelf sample under it. */
 const BASIN_CLEARANCE = 0.15;
 
@@ -219,7 +219,7 @@ function basinGeometry(pose: ShipPose, waterline: number, foot: number) {
   const b = corner(halfL, -halfW, waterline);
   const c = corner(halfL, halfW, waterline);
   const d = corner(-halfL, halfW, waterline);
-  kit.quad(a, b, c, d, "#2f5f66");
+  kit.quad(a, b, c, d, "#244c4f");
   const foam = waterline - 0.18;
   const edges = [
     [a, b],
@@ -287,6 +287,37 @@ export function buildShip(
   group.add(basinMesh);
   const walls = new MeshKit();
   const boxYaw = Math.atan2(pose.axis.x, pose.axis.z);
+  const halfWidth = pose.width / 2 + BASIN_MARGIN;
+  const halfLength = pose.length / 2 + BASIN_MARGIN;
+  if (sculpts?.has("doca")) {
+    const dock = sculpts.model("doca", materials.paintwork, 220);
+    dock.position.set(pose.centre.x, waterline, pose.centre.z);
+    dock.rotation.y = pose.yaw;
+    dock.scale.set(halfWidth / 6, 1, halfLength / 32);
+    group.add(dock);
+  }
+  for (const side of [-1, 1]) {
+    walls.box(
+      pose.centre.x + side * halfWidth * pose.axis.z,
+      waterline - 1.35,
+      pose.centre.z - side * halfWidth * pose.axis.x,
+      0.29,
+      2.7,
+      halfLength,
+      boxYaw,
+      "#82796b",
+    );
+    walls.box(
+      pose.centre.x + side * halfLength * pose.axis.x,
+      waterline - 1.75,
+      pose.centre.z + side * halfLength * pose.axis.z,
+      halfWidth,
+      2.02,
+      0.28,
+      boxYaw,
+      "#82796b",
+    );
+  }
   walls.box(
     pose.centre.x,
     waterline + 2.2,
@@ -301,7 +332,7 @@ export function buildShip(
   const disposables: THREE.BufferGeometry[] = [wallGeometry, basin];
   let placed = false;
   if (sculpts?.has(spec.sculpt)) {
-    const model = sculpts.model(spec.sculpt, 850);
+    const model = sculpts.model(spec.sculpt, materials.paintwork, 400);
     model.position.set(pose.centre.x, waterline, pose.centre.z);
     model.rotation.y = pose.yaw;
     const scale = Math.min(1.4, Math.max(0.7, pose.length / spec.length));

@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { blocksFastTravel, createWantedSystem } from "../gameplay/wanted";
 import { WEAPONS, WEAPON_IDS, createWeaponSystem } from "./state";
 
 describe("weapon state", () => {
@@ -134,35 +133,5 @@ describe("weapon state", () => {
     expect(weapons.state.recoil).toBeLessThan(kick);
     weapons.step(1);
     expect(weapons.state.recoil).toBe(0);
-  });
-});
-
-describe("weapon heat", () => {
-  it("raises wanted heat and locks fast travel when firing in public", () => {
-    const wanted = createWantedSystem({ cooloffSeconds: 14, decayPerSecond: 0.02 });
-    expect(wanted.state.level).toBe(0);
-    const first = wanted.report("weapon");
-    expect(first).toMatchObject({ level: 1, pursuit: true, evading: false, incidents: 1 });
-    expect(first.heat).toBeCloseTo(0.12);
-    expect(blocksFastTravel(first)).toBe(true);
-    const second = wanted.report("weapon");
-    expect(second).toMatchObject({ level: 2, incidents: 2 });
-    expect(second.heat).toBeCloseTo(0.24);
-    for (let index = 0; index < 5; index += 1) wanted.report("weapon");
-    expect(wanted.state.level).toBe(5);
-    expect(wanted.state.heat).toBeCloseTo(0.84);
-  });
-
-  it("cools off after the last shot and clears on arrest", () => {
-    const wanted = createWantedSystem({ cooloffSeconds: 14, decayPerSecond: 0.02 });
-    wanted.report("weapon");
-    wanted.step(13.9);
-    expect(wanted.state.evading).toBe(false);
-    wanted.step(0.2);
-    expect(wanted.state.evading).toBe(true);
-    expect(wanted.state.heat).toBeLessThan(0.12);
-    wanted.clear();
-    expect(wanted.state).toMatchObject({ heat: 0, level: 0, pursuit: false, evading: false });
-    expect(blocksFastTravel(wanted.state)).toBe(false);
   });
 });

@@ -1,3 +1,5 @@
+import { TagusEnvironment } from "./environment";
+import { tagusHorizon } from "./tagus-horizon";
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import type { BoundsXZ, ChunkId, GeoArea, Vec2, WorldChunk } from "../../contracts";
@@ -312,5 +314,45 @@ describe("chunk water geometry", () => {
       expect(child).toBeInstanceOf(THREE.Mesh);
       expect(child.name.startsWith("water:")).toBe(true);
     }
+  });
+});
+
+describe("Tagus extract limits", () => {
+  const river = "relation/22661194";
+  it.each([
+    [5, 6, 1470, 1750, 2220, 1750],
+    [-22, 12, -5250, 3090, -5250, 3840],
+    [5, 12, 1470, 3090, 2220, 3840],
+  ])("keeps a single water draw beyond open tile %i,%i", (i, j, x, z, endX, endZ) => {
+    const ring = rectangle(i * 250, j * 250, x, z);
+    const chunk = chunkWith(i, j, [area(river, [...ring, ring[0]!])]);
+    const original = structuredClone(chunk);
+    const env = new TagusEnvironment(new THREE.Scene(), { rain: false });
+    const stats = env.attachChunk(chunk);
+    expect(stats?.drawCalls).toBe(1);
+    const mesh = env.waterGroup.children[0] as THREE.Mesh;
+    mesh.geometry.computeBoundingBox();
+    expect(mesh.geometry.boundingBox!.max.x).toBe(endX);
+    expect(mesh.geometry.boundingBox!.max.z).toBe(endZ);
+    env.flushShoreField();
+    expect(
+      env.shoreField?.isWater(x === 1470 ? x + 10 : x - 10, z === 3090 ? z + 10 : z - 10),
+    ).toBe(true);
+    expect(chunk).toEqual(original);
+    env.detachChunk(chunk.id);
+    expect(env.waterChunkCount).toBe(0);
+    env.dispose();
+  });
+
+  it("preserves the Almada approach, islands, irregular banks and unrelated features", () => {
+    const base = rectangle(-5500, 3000, -5250, 3090);
+    for (const chunk of [
+      chunkWith(-14, 12, [area(river, rectangle(-3500, 3000, -3250, 3090))]),
+      chunkWith(-22, 12, [area(river, base, [rectangle(-5400, 3030, -5370, 3060)])]),
+      chunkWith(-22, 12, [area(river, [...base.slice(0, 3), { x: -5360, z: 3050 }, base[3]!])]),
+      chunkWith(-22, 12, [area("way/9", base)]),
+      chunkWith(-22, 12, [area(river, rectangle(-5500, 3000, -5250, 3089))]),
+    ])
+      expect(tagusHorizon(chunk)).toBe(chunk);
   });
 });

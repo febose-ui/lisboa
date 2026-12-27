@@ -11,24 +11,26 @@ import {
   SphereGeometry,
   Vector3,
 } from "three";
-import { falloff } from "../stubs/shadow-texture";
+import { contactFalloff } from "../stubs/lisbon-contact-shadows";
+import type { Sculpts } from "../world/landmarks/lisbon/sculpts";
 import { panelTexture } from "./leash-material";
 import type { PlayerRig } from "../player/rig";
 import { Leash, radius, reach } from "./leash";
 
 export function createLeashView(model: Leash) {
   const group = new Group();
-  const ball = new Mesh(
-    new SphereGeometry(radius, 32, 20),
+  const ball: Mesh<import("three").BufferGeometry, MeshStandardMaterial> = new Mesh(
+    new SphereGeometry(radius, 16, 12),
     new MeshStandardMaterial({ map: panelTexture(), roughness: 0.58, emissive: 0x19140e }),
   );
   ball.receiveShadow = true;
-  const shade = falloff();
+  ball.name = "practice:ball";
+  const shade = contactFalloff();
   function contact(size: number) {
     const mesh = new Mesh(
       new CircleGeometry(size, 32),
       new MeshBasicMaterial({
-        map: shade,
+        alphaMap: shade,
         color: 0x211810,
         transparent: true,
         depthWrite: false,
@@ -40,7 +42,7 @@ export function createLeashView(model: Leash) {
     return mesh;
   }
   const shadow = contact(radius * 2);
-  const grip = new Mesh(
+  const grip: Mesh<import("three").BufferGeometry, MeshStandardMaterial> = new Mesh(
     new CylinderGeometry(0.035, 0.035, 0.15, 12),
     new MeshStandardMaterial({ color: 0xe67836, roughness: 0.45 }),
   );
@@ -61,9 +63,27 @@ export function createLeashView(model: Leash) {
     b = new Vector3(),
     axis = new Vector3();
   group.add(ball, shadow, rope, grip);
+  group.name = "practice:leash";
   group.visible = false;
   return {
     group,
+    fit(parts: Sculpts) {
+      const leather = parts.get("bola"),
+        handle = parts.get("punho");
+      if (!leather || !handle || leather === ball.geometry) return;
+      ball.geometry.dispose();
+      grip.geometry.dispose();
+      ball.material.map?.dispose();
+      ball.material.map = null;
+      ball.geometry = leather;
+      grip.geometry = handle;
+      grip.rotation.z = 0;
+      for (const mesh of [ball, grip]) {
+        mesh.material.color.set(0xffffff);
+        mesh.material.vertexColors = true;
+        mesh.material.needsUpdate = true;
+      }
+    },
     draw(rig?: PlayerRig) {
       const parts = rig?.parts;
       const arm = parts?.leftForearm;

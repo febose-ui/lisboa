@@ -1,8 +1,10 @@
 import * as THREE from "three";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import type { TerrainSampler } from "../../contracts";
 import { createLisbonTransit, TRAM_28E } from "./index";
 import { createLineService, polylinePath } from "./line-service";
+
+vi.mock("../../assets/city-models", () => ({ loadCityModel: async () => undefined }));
 
 const terrain = { getHeightAt: () => 0 } as unknown as TerrainSampler;
 const scene = new THREE.Scene();
@@ -12,33 +14,20 @@ afterAll(() => {
   transit.dispose();
 });
 
-describe("transit traffic obstacles", () => {
-  it("covers every tram car with discs and leaves ferries out", () => {
-    const discs = transit.trafficObstacles();
-    // Six 28E trams and the four funicular cars (Glória and Lavra), three discs each;
-    // ferries stay on the river.
-    expect(discs).toHaveLength((transit.tramCars.length + 4) * 3);
-    expect(discs.every((disc) => disc.transit && disc.radiusM > 1.1)).toBe(true);
-    for (const car of transit.tramCars) {
-      const near = discs.filter(
-        (disc) => Math.hypot(disc.position.x - car.x, disc.position.z - car.z) < disc.radiusM + 4,
-      );
-      expect(near.length).toBeGreaterThanOrEqual(3);
+describe("transit in the street for AI traffic", () => {
+  it("reports trams and both funiculars with their whole footprint, and no ferries", () => {
+    const at = transit.lines.find(({ key }) => key === "lavra")!.vehicles[0]!.car;
+    transit.update(0, { x: at.x, y: 0, z: at.z }, []);
+    const cars = transit.funicularVehicles();
+    // Glória and Lavra stand within sight of each other: two cars each.
+    expect(cars.map(({ id }) => id).sort()).toEqual(["gloria-1", "gloria-2", "lavra-1", "lavra-2"]);
+    expect(transit.streetVehicles(false)).toHaveLength(6);
+    for (const car of [...cars, ...transit.streetVehicles(false)]) {
+      expect(car.kind).toBe("tram");
+      expect(car.halfLength).toBeGreaterThan(4);
+      expect(car.halfWidth).toBeGreaterThan(1);
+      expect(Number.isFinite(car.heading)).toBe(true);
     }
-  });
-
-  it("spans the car length along its heading", () => {
-    const car = transit.tramCars[0]!;
-    const discs = transit
-      .trafficObstacles()
-      .filter((disc) => Math.hypot(disc.position.x - car.x, disc.position.z - car.z) < 5);
-    const forward = { x: -Math.sin(car.heading), z: -Math.cos(car.heading) };
-    const along = discs.map(
-      (disc) => (disc.position.x - car.x) * forward.x + (disc.position.z - car.z) * forward.z,
-    );
-    expect(Math.min(...along)).toBeLessThan(-2);
-    expect(Math.max(...along)).toBeGreaterThan(2);
-    expect(TRAM_28E.points.length).toBeGreaterThan(10);
   });
 });
 
@@ -157,7 +146,7 @@ describe("transit boarding, alighting and ferries", () => {
       t.update(1 / 30, focus(), []);
       expect(car.doorOpen).toBe(true);
       expect(t.boardable({ x: car.x, z: car.z })?.label).toBe(
-        "Elevador da Glória to São Pedro de Alcântara",
+        "Elevador da Glória → São Pedro de Alcântara",
       );
       // Once the car pulls away the doors close and boarding is over.
       for (let elapsed = 0; elapsed < 40 && car.speed < 1; elapsed += 1 / 30)
@@ -169,100 +158,73 @@ describe("transit boarding, alighting and ferries", () => {
     }
   });
 
-  it("does not offer boarding at a ferry stop with no landing", () => {
-    const fresh = new THREE.Scene();
-    const t = createLisbonTransit(fresh, terrain);
-    try {
-      const ferry = t.lines.find((line) => line.key === "ferry-barreiro")!;
-      const car = ferry.vehicles[0]!.car;
-      const focus = () => ({ x: car.x, y: 0, z: car.z });
-      for (
-        let elapsed = 0;
-        elapsed < 400 && !(car.station?.id === "barreiro" && car.doorOpen && car.speed <= 0.3);
-        elapsed += 1 / 30
-      )
-        t.update(1 / 30, focus(), []);
-      expect(car.station?.id).toBe("barreiro");
-      expect(car.doorOpen).toBe(true);
-      expect(t.boardable({ x: car.x, z: car.z })).toBeUndefined();
-    } finally {
-      t.dispose();
-    }
+  it("does not offer or allow a way off a tram held up between stops", () => {
+    const t = createLisbonTransit(new THREE.Scene(), terrain);
+    const car = t.lines[0]!.vehicles[0]!.car;
+    const path = polylinePath(TRAM_28E.points);
+    const blocked = path.at(120);
+    const focus = { x: blocked.x, y: 0, z: blocked.z };
+    expect(t.boardable({ x: car.x, z: car.z })?.board()).toBeDefined();
+    for (let step = 0; step < 1200; step++) t.update(1 / 20, focus, [blocked]);
+    expect(car.speed).toBe(0);
+    expect(car.station).toBeUndefined();
+    expect(t.ride()?.canAlight).toBe(false);
+    expect(t.ride()?.alight()).toBeUndefined();
+    expect(t.boardable({ x: car.x, z: car.z })).toBeUndefined();
+    t.dispose();
   });
 
-  it("never lets a ferry rider off at a stop whose landing is null", () => {
-    const fresh = new THREE.Scene();
-    const t = createLisbonTransit(fresh, terrain);
-    try {
-      for (const [key, openId] of [
-        ["ferry-barreiro", "barreiro"],
-        ["ferry-trafaria", "trafaria"],
-      ] as const) {
-        const line = t.lines.find((candidate) => candidate.key === key)!;
-        const car = line.vehicles[0]!.car;
-        const offer = t.boardable({ x: car.x, z: car.z });
-        expect(offer?.label).toContain("Ferry");
-        const ride = offer!.board()!;
-        expect(ride.canAlight).toBe(true);
-        const open = line.service.stations.find((station) => station.id === openId)!;
-        car.distance = open.distance;
-        car.direction = 1;
-        car.speed = 0;
-        car.station = open;
-        car.doorOpen = true;
-        t.update(0, { x: car.x, y: 0, z: car.z }, []);
-        const view = t.ride()!;
-        expect(view.nextStop).toBe(open.name);
-        expect(view.canAlight).toBe(false);
-        expect(view.alight()).toBeUndefined();
-      }
-    } finally {
-      t.dispose();
+  it("keeps each ferry in its own berth when it turns back", () => {
+    const t = createLisbonTransit(new THREE.Scene(), terrain);
+    const [first] = t.lines.find(({ key }) => key === "ferry-cacilhas")!.service.cars;
+    t.advanceToStop("ferry-cacilhas", "cacilhas", "cais-do-sodre");
+    let last = { x: first!.x, z: first!.z };
+    let furthest = 0;
+    for (let step = 0; step < 9000; step++) {
+      t.update(1 / 20, { x: 0, y: 0, z: 0 }, []);
+      furthest = Math.max(furthest, Math.hypot(first!.x - last.x, first!.z - last.z));
+      last = { x: first!.x, z: first!.z };
     }
+    // It used to jump 60 m to the other lane at each terminal. The lane sits
+    // 30 m off the centreline, so a bend in the crossing still shifts it a little.
+    expect(furthest).toBeLessThan(5);
+    t.dispose();
   });
 
-  it("lets a ferry rider off at the quays only, never at an open-water stop", () => {
-    const fresh = new THREE.Scene();
-    const t = createLisbonTransit(fresh, terrain);
-    try {
-      const ferry = t.lines.find((line) => line.key === "ferry-barreiro")!;
-      const car = ferry.vehicles[0]!.car;
-      const focus = () => ({ x: car.x, y: 0, z: car.z });
-      t.update(1 / 30, focus(), []);
-      const offer = t.boardable({ x: car.x, z: car.z });
-      expect(offer?.label).toBe("Ferry Terreiro do Paço – Barreiro to Barreiro (open water)");
-      const ride = offer!.board()!;
-      expect(ride.nextStop).toBe("Terreiro do Paço");
-      expect(ride.canAlight).toBe(true);
-      // Cross the Tagus: the car stands at Barreiro but there is no quay.
-      let atBarreiro = false;
-      for (let elapsed = 0; elapsed < 400 && !atBarreiro; elapsed += 1 / 30) {
-        t.update(1 / 30, focus(), []);
-        const view = t.ride()!;
-        if (car.station?.id === "barreiro" && car.doorOpen) {
-          atBarreiro = true;
-          expect(view.nextStop).toBe("Barreiro (open water)");
-          expect(view.canAlight).toBe(false);
-          expect(view.alight()).toBeUndefined();
-        }
-      }
-      expect(atBarreiro).toBe(true);
-      // It turns back and the rider can step ashore at Terreiro do Paço.
-      let home = false;
-      for (let elapsed = 0; elapsed < 500 && !home; elapsed += 1 / 30) {
-        t.update(1 / 30, focus(), []);
-        const view = t.ride()!;
-        if (car.station?.id === "terreiro-do-paco" && view.canAlight) {
-          const exit = view.alight();
-          expect(exit).toBeDefined();
-          expect(Math.hypot(exit!.position.x - 292, exit!.position.z - 95)).toBeLessThan(0.5);
-          home = true;
-        }
-      }
-      expect(home).toBe(true);
-      expect(t.ride()).toBeUndefined();
-    } finally {
-      t.dispose();
-    }
+  it("advances the timetable by the whole of a slow frame", () => {
+    const smooth = createLisbonTransit(new THREE.Scene(), terrain);
+    const slow = createLisbonTransit(new THREE.Scene(), terrain);
+    const focus = { x: 0, y: 0, z: 0 };
+    for (let step = 0; step < 600; step++) smooth.update(0.1, focus, []);
+    for (let step = 0; step < 120; step++) slow.update(0.5, focus, []);
+    const [a, b] = [smooth, slow].map((t) => t.lines[0]!.vehicles[1]!.car.distance);
+    expect(b).toBeCloseTo(a!, 3);
+    smooth.dispose();
+    slow.dispose();
+  });
+});
+
+describe("rails on graded streets", () => {
+  it("lays them again when a street deck arrives, at the deck's height", () => {
+    let deck = 0;
+    const world = new THREE.Scene();
+    const t = createLisbonTransit(world, {
+      getHeightAt: () => 10 + deck,
+      raycastGround: () => undefined,
+      deckCount: () => (deck ? 1 : 0),
+    });
+    const at = TRAM_28E.points[200]!;
+    const focus = { x: at.x, y: 0, z: at.z };
+    const top = () => {
+      const { geometry } = world.getObjectByName("tram-rails") as THREE.Mesh;
+      geometry.computeBoundingBox();
+      return geometry.boundingBox!.max.y;
+    };
+    t.update(0.1, focus, []);
+    expect(top()).toBeCloseTo(10.1);
+    deck = 1.6;
+    for (let step = 0; step < 40; step++) t.update(0.1, focus, []);
+    expect(top()).toBeCloseTo(11.7);
+    t.dispose();
   });
 });

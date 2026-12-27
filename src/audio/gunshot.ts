@@ -6,6 +6,14 @@ import {
   stopSource,
 } from "./synth";
 
+/** Same noise every time, so automatic fire does not refill a buffer per shot. */
+const cracks = new WeakMap<BaseAudioContext, Partial<Record<GunshotKind, AudioBuffer>>>();
+function crack(context: BaseAudioContext, kind: GunshotKind, seconds: number) {
+  let buffers = cracks.get(context);
+  if (!buffers) cracks.set(context, (buffers = {}));
+  return (buffers[kind] ??= createNoiseBuffer(context, seconds, "white", `gunshot-${kind}`));
+}
+
 export type GunshotKind = "brisa" | "nortada";
 
 export interface GunshotOptions {
@@ -37,11 +45,7 @@ export function playGunshot(
     air: 1,
   });
 
-  const noise = noiseSource(
-    context,
-    createNoiseBuffer(context, heavy ? 0.28 : 0.18, "white", `gunshot-${kind}`),
-    now,
-  );
+  const noise = noiseSource(context, crack(context, kind, heavy ? 0.28 : 0.18), now);
   const filter = context.createBiquadFilter();
   filter.type = "bandpass";
   filter.frequency.value = heavy ? 900 : 1500;

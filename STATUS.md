@@ -1,69 +1,235 @@
 # LISBOA status
 
-## Current state (2026-12-23)
+R3 bakes sky view into the Praça arcades and lands sunlit to shaded paving at 3.4–5.5:1. R16 adds colour-vision, caption, contrast, field-of-view and flashing settings, with a passing e2e audit.
 
-`main` is `d050b1c` (PR #34 merged). All 34 PRs #1–#34 are merged: #1 audio, #2 traffic yield, #3 roofs/seams, #4 real-Lisbon pipeline, #5 landmarks/ships/sites/fuel, #6 UI/UX polish, #7 police on foot + pedestrian-hit crime, #8 software-mode perf, #9 weapons, #10 QA report/top-down/perf/e2e fixes, #11 interiors, #12 character switching, #13 QA follow-ups, #14 missions live playthroughs, #15 final integration docs, #16 perf benchmark + regression check, #17 software geometry/LODs, #18 CPU allocations, #19 load/binary assets, #20 polish gaps (fuel totems, ship basins, interior lighting, M1 road edges), #21 engine perf (fixed Praça benchmark, 4-vCPU baseline, streaming/decode/sim cuts), #22 Elevador do Lavra + 28E rebuild + transit QA, #23 test coverage, #24 software render performance, #25 audio polish (analyser audit, mix/gating fixes, original cues/footsteps/ride hum), #26 photo mode (F9/HUD/Controls, free camera, filters, time/weather presets, clean PNG capture), #27 UX/i18n/a11y final pass (focus/keyboard/ARIA, touch layout overlaps, pt-PT transit/interior strings, saved time/weather, map arrows, reduced motion), #28 gameplay robustness (weapons/pause/interiors/travel/character/save/shoreline state machines, 5-min mixed-play soak, 8 LISB-33 gameplay defects), #29 seam bug hunt (vehicles/traffic AI/animation/transit fixes, 28E cab e2e expectation fixed), #30 world/landmark fidelity (bridge anchorages −7.2 m, arcade arch cap, procedural D. José I + 7 monuments, castle/Jerónimos/ship build gates, prop frustum refresh, 24/24 shop trades, roadworks order, 12 LISB-33 world defects), #31 UI leftovers (touch key-hold registry + reassert, pause dialog focus, Escape repeat guards), #32 character-wheel focus trap, #33 integration docs (merged records refresh: board, STATUS, DECISIONS, README, ASSETS, docs), #34 soak Tab fix (pointer-opened dialogs no longer steal the next Tab; soak HUD keyboard-ring step updated).
+F9.9 adds calçada rumble per grounded wheel and uses the same mapped setts for footsteps and tyre grip.
 
-Merged-wave verification from the merged PR reports (each run on its own branch; real Lisbon data built locally and gitignored):
+F9.8 raises the chase camera when reversing close to a wall. Seven keyboard routes now measure the lower rear bumper.
 
-| PR                              | Merge / commit                                            | Unit tests                                        | Smokes (fixture / lisbon / bica frames per 30 s)        | e2e                                                                                                                                                    | Perf / headline                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| ------------------------------- | --------------------------------------------------------- | ------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| #16 LISB-24 perf bench          | `1eca277` (`89374a6`)                                     | 140 files / 1024 tests                            | 634 / 151 / 315                                         | 27 passed, 1 failed (missions taxi-fare host flake; isolated rerun 3.6 min)                                                                            | 2-vCPU baseline: route avg 6.05 fps, 63 draws, 185,446 tris, 141.1 MB heap, cold start 3,312 ms, transfer 5.70 MB, map unpack 4,920 ms; fixture 27.42 fps                                                                                                                                                                                                                                                                                                                                                                                                           |
-| #17 LISB-20 perf geometry       | `67d1e46` (`98d4c0f`)                                     | 141 files / 1030 tests                            | 1058 / 413 / 482                                        | 28 passed (9.9 min)                                                                                                                                    | route median 12.79 fps (from 10.01–10.90), 55 draws, 138.8–144.6k tris, 82–111 MB heap                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| #18 LISB-21 perf cpu            | `499676d` (`a42b340`)                                     | 140 files / 1027 tests                            | 971 / 305 / 465                                         | 28 passed (9.9 min)                                                                                                                                    | JS main-thread ~950→840 ms/12 s, GC 24→11 ms; route fps noise-bound (8.23–10.54, pathM 57.5–135.5 m)                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| #19 LISB-22 perf load           | `3bf62a9` (`7b25a8c`)                                     | 144 files / 1043 tests                            | 1109 / 362 / 514                                        | 28 passed (9.4 min)                                                                                                                                    | cold start 2632→1011–1238 ms, transfer 5.70→5.06 MB, map unpack 6151→1883–2054 ms, route 11.8–12.9 fps                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| #20 LISB-23 polish gaps         | `8b77b29` (`dc5aa0b`)                                     | 141 files / 1035 tests                            | 1117 / 370 / 515                                        | 28 passed (9.7 min)                                                                                                                                    | route 12.7 fps, 55 draws, 139,036 tris, 98 MB heap, cold start 1249 ms, transfer 5.48 MB; targeted tiles ground-above-road 55→10, seam step 1→0                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| #21 LISB-27 engine perf         | `cbfbbb6` (`f69f8bf`, app `e1f5447`)                      | 159 files / 1155 tests                            | 1668 / 770 / 861                                        | 36 passed, 1 failed (37 tests, 15.0 min; pre-existing 28E cab alight)                                                                                  | fixed Praça `praca-fixed-v1` 35.17 fps median post-rebase (36.14/35.17/30.70), 57 draws, 140,400–141,858 tris, 98.2–104.0 MB heap, transfer 6.11 MB, map unpack 1,777–2,322 ms; fixture 56.41 fps; pre-rebase engine cuts map unpack 2,198→1,968 ms, legacy drive 9.39→10.13 fps; `check.mjs` 10/10 Lisbon + 9 pass 1 skip fixture                                                                                                                                                                                                                                  |
-| #22 LISB-30 transit/Lavra       | `62e8b29` (`c11acf0`)                                     | 145 files / 1058 tests                            | 392 / 144 / 199                                         | 29 passed (18.7 min, includes `lavra.spec.ts`)                                                                                                         | 28E 69 stops / 14,404.8 m loop / 0 wrong-way; Lavra 176.4 m, 23% grade, 2 cars; `lavra.glb` 812,168 B                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| #23 LISB-33 tests coverage      | `6fc36b2` (`0dba23d`)                                     | 157 files / 1136 tests (branch base)              | 427 / 145 / 200                                         | 36/36 passed (19.5 min)                                                                                                                                | 13 coverage files (+88 tests), 2 new specs; no production changes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| #24 LISB-26 render perf         | `9ab355f` (`57c73db`)                                     | 145 files / 1053 tests (branch base)              | 1786 / 1092 / 1211                                      | 28 passed (8.3 min)                                                                                                                                    | route median 33.68 fps (32.145/33.680/34.263) vs 9.727 host-local baseline; 60 draws, 139,320 tris, 87.5 MB heap; 30 fps target met                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| #25 LISB-31 audio polish        | `4422943`                                                 | 160 files / 1176 tests                            | 1073 / 448 / 539                                        | 37 passed, 1 failed (38 tests, 17.7 min; pre-existing 28E failure)                                                                                     | worst-case stress peak −2.33 dBFS, 0 clipped; radio RMS spread 2.1→0.99 dB; crossfade min 50 ms −49→−28.3 dBFS; ambience −33.3 dBFS at every district; new cues/footsteps/ride hum; verify-audio exit 0                                                                                                                                                                                                                                                                                                                                                             |
-| #26 LISB-37 photo mode          | `e1e793f` (`2804f2a`)                                     | 160 files / 1163 tests                            | 1411 / 633 / 545                                        | 39 passed, 1 failed (40 tests, 16.3 min; pre-existing 28E cab alight)                                                                                  | F9/HUD/Controls photo mode: frozen simulation, free camera (orbit/zoom/WASD/QE/Shift/FOV/Home, touch pad), 4 filters, time/weather presets, clean PNG capture + album counter, EN/pt-PT, focus trap, reduced motion; 12 unit + 3 e2e tests                                                                                                                                                                                                                                                                                                                          |
-| #27 LISB-32 ux-a11y             | `78c1df1`                                                 | 160 files / 1158 tests (branch base)              | 1303 / 624 / 657                                        | 41 passed, 1 failed (42 tests, 16.1 min; pre-existing 28E cab alight)                                                                                  | 0 in-game overlaps/off-screen/clipped (from 52 overlap lines + 2 off-screen), onboarding fit 617/617, 521/521, 368/368, 0 stale dialogs, settings pressed state + boot time/weather restore, `timeOptionFor` midnight wrap, one-way arrow spacing 29/87/145, pt-PT transit/interior/flash strings, line-neutral bell flash, dev jargon removed, J missions, HUD keyboard ring; 5 arrow + i18n/prefs tests, 5 e2e tests                                                                                                                                              |
-| #28 LISB-28 gameplay robustness | `08fd72d` (`8c8b4ac`, rebased on `4422943`)               | 161 files / 1194 tests                            | 1457 / 759 / 902                                        | 39 passed, 1 failed (23.5 min; pre-existing 28E cab alight)                                                                                            | 23 files +1688/−175; 14 unit + 2 soak e2e tests; 5-min soak 362 iterations / 14,444 frames, min delta 9 ms, heap 272.8→272.8 MB; weapons stow/block in pause/menu/map/travel/interior, vehicle holder consistency, save/load validation, travel validates before leaving interiors, pause pauses fixture, saved time/weather restored at boot; 8 LISB-33 gameplay defects fixed                                                                                                                                                                                     |
-| #29 LISB-36 seam bug hunt       | `06f6331` (`6ccb8e5`, rebased on `08fd72d`)               | 165 files / 1246 tests                            | 1516 / 771 / 921                                        | 47 passed, 1 failed of 48 on final head (soak.spec.ts:247 Tab-after-map, reproduced on clean main `08fd72d`; 28E cab spec fixed and passes in 1.2 min) | 29 files +1103/−101; vehicle dents/wheel arches/glass, traffic PRNG seed 0, signal lookahead across short pieces, spawn prefilter/BFS, pursuit edge filter + vertical separation, gait clamp 0..8, `polylinePath([])`, follower `restore()`/boardable/request stops/shuttle cursor, `traffic.left` keeps claimed cars                                                                                                                                                                                                                                               |
-| #30 LISB-29 world fidelity      | `01ad853` (`a23cbde`, from `d07eced`/`19207ad`/`793d367`) | 168 files / 1249 tests                            | 1005 / 410 / 448                                        | 46 passed, 2 failed of 48 on its branch (28E cab spec — fixed on main by #29; `soak.spec.ts:183` — LISB-40 fixing)                                     | 49 files +1630/−88 (26 prod, 23 tests, 5 new test files); bridge anchorages −7.2 m + cable sockets, arcade arch cap, procedural D. José I + 7 monuments + colliders, castle/Jerónimos/ship build gates, prop frustum refresh, roof/canopy/totem fixes, 24/24 shop trades, roadworks before bridge filtering, 12 LISB-33 world defects, Santa Justa lift wedge, night shop-sign emissive `.04+.28*night`; software default praca 368→370 calls / 185,357→187,772 tris, castelo 21→23 / 71,046→78,583, jeronimos 22→23 / 52,479→71,309, ships 243→261 / 55,317→58,687 |
-| #31 LISB-40 UI leftovers        | `2ed88bc` (`f73d177`, base `08fd72d`)                     | 163 files / 1216 passed + 1 skipped (1217)        | 817 / not run / not run (no city build on that machine) | 29 passed, 23 skipped, 0 failed (52 tests, 4.4 min; city-gated skips)                                                                                  | 5 files +643/−59; `TouchKeyHolds` reference-counted held keys + reassert watchdog/observer, pointer capture + blur resets, pause dialog `tabIndex`/focus/restore, Escape repeat guards; 4 unit + 4 e2e tests                                                                                                                                                                                                                                                                                                                                                        |
-| #32 LISB-40 wheel focus         | `abbb24d` (`4a444b0`, base `2ed88bc`)                     | 163 files / 1216 passed + 1 skipped (1217) (base) | 868 / not run / not run (no city build on that machine) | targeted ui-leftovers + characters: 7 passed, 1 skipped, 0 failed                                                                                      | 2 files +73/−1; character wheel focuses selected slot, Tab/Shift+Tab cycle the 3 slots, arrows move selection + DOM focus, Esc restores trigger focus; 1 e2e test                                                                                                                                                                                                                                                                                                                                                                                                   |
+F9.7 guides the player to the car, then marks the print shop on the live map. Selecting the pin fits the route to the screen.
 
-Merged main (`d050b1c`) has 170 test files / 1286 tests in this pass's run with real Lisbon data present (Captain/#30 recorded 1285 passed + 1 skipped without city data) and 24 browser spec files / 56 tests. Full e2e on merged main `d050b1c` (LISB-39): **56 passed, 0 failed, 0 skipped (56 tests, 25.1 min)**. Branch e2e results on the merged wave: #30 46 passed / 2 failed of 48 (28E cab spec — fixed on main by #29 — and `soak.spec.ts:183` — fixed by #34), #29 47 passed / 1 failed of 48 (`soak.spec.ts:247` Tab-after-map, reproduced on clean `08fd72d`; the 28E cab spec passes in 1.2 min after fixing its stale brake-to-zero/hand-back/platform expectation), #32 targeted 7 passed / 1 skipped, #31 29 passed / 23 skipped (52 tests, city-gated skips, no local city build), #28 39 passed / 1 failed (23.5 min; pre-existing 28E), #27 41 passed / 1 failed (42 tests, 16.1 min), #26 39 passed / 1 failed (40 tests, 16.3 min), LISB-38 on `4422943` 37 passed / 1 failed (38 tests, 21.1 min), LISB-38 on `78c1df1` 45 passed / 1 failed (46 tests, 20.7 min). The long-standing `tests/e2e/lisbon-flows.spec.ts:202` 28E cab-alight failure is fixed on main by #29; `soak.spec.ts` Tab after map close is fixed by #34 (`d050b1c`), and the full suite is green on merged main.
+F9.6 connects the Cais do Sodré gangway to the ferry marker. The terminal check verifies the player stays on the marked landing and pontoon after streaming.
 
-Integration verification on `main` at `d050b1c` (LISB-39, independent full run with real Lisbon data; 2 vCPU host; counts vary with host load):
+F9.5 reshapes passenger-car glass, pillars, grille, lamps and bumper returns. Both fixed views averaged 60 fps at 1080p Cinematic on M4. The story audit exposed a gap between the north-bank gangway and the Cais ferry landing.
 
-- `npm run lint` — pass (0 errors).
-- `npm run format:check` — pass ("All matched files use Prettier code style!").
-- `npm run build` — pass (`tsc --noEmit && vite build`).
-- `npm test` — 170 test files passed, 1286 tests passed (with `.cache` and `public/lisbon` present).
-- `npm run smoke` — pass, 823 frames over 30 s, zero console/page errors.
-- `npm run smoke -- --lisbon` — pass, 381 frames over 30 s, zero console/page errors.
-- `npm run smoke -- --bica` — pass, 429 frames over 30 s, zero console/page errors.
-- `npm run test:e2e` — **56 passed, 0 failed, 0 skipped (56 tests, 25.1 min)** including `soak.spec.ts:183` and the 5-min soak (376 iterations, 13,533 frames, min delta 10 ms, heap 272.8→272.8 MB), the 28E cab spec (1.2 min), Lavra (2.6 min) and Bica (1.1 min). Run in a throwaway worktree at `d050b1c` because Vite 8.4.2 `vite:command-lock` refuses a second dev server on port 4180 while the preview dev server owns port 5173 for the same project root.
-- Real Lisbon build — reused the `npm run build:lisbon` output built at `9ab355f` (12 min 46 s: 2,116 chunks, `public/lisbon` 380.4 MiB, `.cache` 431.5 MiB, 14/14 steps); `git diff 9ab355f..d050b1c` showed no merged pipeline or asset changes affecting generated data.
-- Preview — LISB-39 published https://5173-cs6ha27kwux73vsv6chzh00zxug51t3d.capysandbox.net (open `/?world=lisbon`; expires 2026-12-24T15:03:56Z), live and verified on `main` `d050b1c` at 18:44 UTC: published `/?world=lisbon` and `127.0.0.1:5173/?world=lisbon` reach `data-state=ready`, `data-world=real`, 633 buildings / 35 pedestrians / 624 pitched roofs / 7 moving vehicles / 6 chunks, zero console/page errors. The 15:16–17:41 UTC 503 was the cloud machine sleeping and killing the dev server; the machine is kept awake while the preview is live.
+F9.4 adjusts the player silhouette, eyes, collar and satchel. Both 1080p portrait views held 60 fps on M4.
 
-Done (cumulative): sculpted 25 de Abril bridge and São Jorge castle; Cacilhas museum ships with local harbour basins and quay skirts and 62 construction sites; fuel brand signs (76/79 matched, 79/79 named) plus standalone totems for the last three fuel POIs (Galp, OZ Energia, Repsol); courtyard/tile-cut pitched roofs, Alfragide mall single-sheet roof and street-width taper; traffic yielding to trams and braking for pedestrians; on-foot officers and pedestrian-hit crime; three radio stations and Alfama night fado; weapons with wanted heat; enterable Jerónimos, São Jorge and Santa Justa interiors with baked vertex-colour lighting and additive glow; three playable characters with per-character saves; all five missions driven live without teleports (delivery result card holds 30 s); full-bbox top-down OSM comparison (edge IoU 0.428 full / 0.515 roads); rideable Elevador do Lavra (52E, 176.4 m, 23% grade, 2 cars, `lavra.glb`), 28E rebuilt from mapped route relations (69 stops, 14,404.8 m loop, 0 wrong-way, 0 turns >120°), fixed funicular lanes and door/quay boarding rules, corrected ferry landings and bearings (Cacilhas quay on land, Belém–Trafaria 52.5° W of S, Terreiro–Barreiro 37.9° E of S), Bica lower stop Rua de São Paulo; load/transfer cuts (compact manifest, binary `road-graph.json.gz` 14.0 MB vs 17.1 MB, range-coded `roadworks.bin` 1.81 MB vs 2.19 MB, gzip/binary supplements with plain-JSON fallbacks); software render performance (legacy drive route median 33.68 fps on 4-vCPU SwiftShader vs 9.727 host-local baseline, 30 fps target reached; fixed-camera `praca-fixed-v1` 35.17 fps median post-rebase; adaptive 0.38–0.5 pixel ratio in Fast mode, Lambert/Basic materials, vertex-baked lighting); engine/benchmark work (fixed Praça benchmark, scenario IDs, refreshed 4-vCPU baseline, map unpack 2,198→1,968 ms pre-rebase, graph decode 611→349 ms, transfer cap 6.00→6.25 MB for `lavra.glb`); audio polish (analyser audit through master 0.68 + compressor + limiter, pause/actorId/radio/ambience/clipping/siren/lifecycle fixes, new original cues/footsteps/ride hum); hardware benchmark on a MacBook Air M4 (LISB-34, no PR): 60 fps at native 1080p/720p DPR 1 Cinematic across 9 spots day/night, Retina 1.5× 36–47 fps; test coverage (13 `*-coverage.test.ts` files, `settings.spec.ts`, `lisbon-flows.spec.ts`, `lavra.spec.ts`, `audio.spec.ts`, diagnostic-based waits); perf benchmark and regression check (`tools/perf/check.mjs`, `baseline.json` 4-vCPU, `docs/qa/perf-report.md`); photo mode (F9/HUD/Controls, frozen simulation, free camera, filters, time/weather presets, clean PNG capture, album counter, EN/pt-PT, focus trap, reduced motion); UX/i18n/a11y pass (0 in-game overlaps/off-screen/clipped, onboarding fit 617/617, 521/521, 368/368, 0 stale dialogs, dialog Tab traps/focus restore, HUD keyboard ring, J missions, settings pressed state + boot time/weather restore, pt-PT transit/interior/flash strings, line-neutral bell flash, dev jargon removed, `timeOptionFor` wrap, one-way arrow spacing, road map saved locale/theme, reduced motion); gameplay robustness (#28: pause/menu/map/travel/interior weapon stow, vehicle holder consistency, save/load validation, travel/interior ordering, pause pauses fixture, 5-min soak 362 iterations / 14,444 frames, min delta 9 ms, heap 272.8→272.8 MB); seam bug hunt (#29: vehicle dents/arches/glass, traffic PRNG/signal lookahead/spawn prefilter, pursuit edge filter + vertical separation, gait clamp, follower restore/boardable, 28E cab e2e spec fixed); world fidelity (#30: bridge anchorages −7.2 m + cable sockets, arcade arch cap, procedural D. José I + 7 monuments + colliders, castle/Jerónimos/ship build gates, prop frustum refresh, roof/canopy/totem fixes, 24/24 shop trades, roadworks before bridge filtering, Santa Justa lift wedge, night shop-sign emissive `.04+.28*night`); UI leftovers and character-wheel focus (#31/#32: `TouchKeyHolds` reassert, pause dialog focus/restore, wheel slot focus/Tab cycle/Esc restore); QA report, README, ASSETS and in-game credits current.
+The playable real-data preview is served at `http://127.0.0.1:5173/`. It opens at the title screen. `/?world=lisbon` starts at Praça do Comércio with street and city views.
 
-Open:
+F9.3 fills dense night streets with closer wall-bracket coverage and stronger warm lamp spill on
+facades and calcada while keeping the analytic single-texture light field. The fixed Rua Augusta
+view held 60 fps at 1920x1080 Cinematic on Apple M4 with zero browser errors.
 
-- Hardware GPU: M5/2020 laptop GPU target unverified (LISB-34 measured an M4 MacBook Air: 60.00–60.10 fps at native 1080p/720p DPR 1 Cinematic across 9 spots day/night, 36/36 combinations, mean 16.67 ms, p95 16.7–16.8 ms, 0 frames >20 ms, 0 errors; moving budget route 60.0 fps at 1280×720 Metal; Retina 1.5× (2880×1620) 36.26–47.24 fps at Bica/Monsanto/Alfama/Belém; 1080p moving runs under host load 54.7/56.3 fps; minor hardware-night shop-sign white bar at Rua Augusta; `budget.mjs` and the e2e config force SwiftShader even on macOS).
-- Software render fidelity tradeoffs: adaptive 0.38–0.5 backing resolution, no PBR/clearcoat/shadows/post/frontages/reflections, flat/vertex lighting, polynomial crowd gait; software weather mist still runs the full noise shader.
-- E2E soak Tab failure (fixed by #34): `tests/e2e/soak.spec.ts` failed on Tab right after closing the road map (`data-character` stayed `rui`; reported at `:247` on #29's final head and `:183` on #30's branch, reproduced on clean `origin/main` `08fd72d`). #34 (`d050b1c`) keeps pointer-opened dialogs from stealing the next Tab and updates the soak step for the HUD keyboard ring; `soak.spec.ts:183` passes on `d050b1c`. #29 fixed the 28E cab spec (`lisbon-flows.spec.ts:202` now brakes to zero, hands back and drives to a platform before alighting; passes in 1.2 min). Full e2e on merged main `d050b1c`: 56 passed, 0 failed (25.1 min).
-- Transfer 6.11 MB includes `lavra.glb` (812,168 B); cap raised 6.00→6.25 MB in #21 (6.5 MB bloat test passes); lazy-loading Lavra would bring transfer back under 6 MB.
-- Per-line bell flash: #27 made the bell flash line-neutral in both locales (`Tlim-tlim! Clear the rails` / `Tlim-tlim! Deixe os carris livres`) because `src/main.ts:580` still passes no line; LISB-28 did not take the per-line snippet in `src/ui/i18n.ts` (still open for a `src/main.ts` owner). pt-PT Lavra/transit/interior strings are fixed in #27.
-- Ferry terminals at Barreiro, Trafaria, Seixal and Porto Brandão lie outside the streamed world bbox (`minX -9900 … maxX 1470, minZ -8070 … maxZ 3090`), so those ferries end at open water inside the world; `lines.json` `terminals` is derived but unused (the game's dock points are hardcoded). #29 made `boardable()` use `canStepOff`, so open-water stops with no landing cannot be boarded or alighted.
-- Road audit: targeted tiles -2,-1 / -2,0 / -3,-1 improved in #20 (ground above road 55→10, worst 0.186→0.021 m; seam step 1→0; 24 steep triangles, 6 driveable); the full-city audit across 2,116 tiles still reports pre-existing faults (22,965 ground above road, 14,971 steep triangles, 139 seam steps, 77 sudden width steps, 49 degenerate triangles, 6,818 coplanar surfaces) and 6 steep triangles remain at the steep residential/service junction (-258,-244).
-- LISB-33 production defects: all fixed across the wave — audio (#25: stale listener while driving, lifecycle dispose resurrection, ambience cues in past), UI (#27: map-painter arrowing, `timeOptionFor` wrap, boot time/weather, road map locale/theme; #28: keyup walker position while driving, `travelToWaypoint` interior ordering, paused HUD readouts, weapon cooldown reset, wanted tiny-heat level 0, save schema mismatch), seam (#29: hover heading, damage cache key, traffic PRNG seed 0, pursuit field edge filter, gait clamp, `polylinePath([])`), world (#30: roof degenerate triangles, `cellAt` storey bounds, `mappedStoreys` swap, manifest bounds, reverse roundabout rings, single-point tangent, constant-plane raycast, Bica `shortenLine`, courtyard hole walk, `raiseDryGround`, `SHOP_COUNT` 24, reflections NaN, Santa Justa lift wedge). Remaining open from LISB-36: traffic early corner join can switch lanes before the node and skip turn slowdown (`src/ai/traffic/system.ts:1114-1125` with corner-speed gate ~`:1054`; repro grid seed 7 hour 18 48 vehicles focus `(120,120)` `traffic-21`), and `src/vehicles/visual.ts` `buildCar` returns dead headlights/taillights refs (low priority).
-- Audio open items (#25): no ear audition (analyser/offline renders only); radio rotation in memory only; footstep surfaces rely on OSM landuse (parks without landuse sound as calçada, kerbs not raycast); spatial one-shots for other characters' vehicles rely on police siren broadcasts; `verify-audio.mjs` stress runs at 48 kHz offline, no hardware audio device recording.
-- `tests/e2e/README.md` was updated by #34 to "56 tests in 24 spec files"; the suite runs 56 tests in 24 spec files (#26 added `photo-mode.spec.ts`, #27 `ux-polish.spec.ts`, #28 `soak.spec.ts` 2 tests, #31/#32/#34 `ui-leftovers.spec.ts` 8 tests; #22/#25 added `lavra.spec.ts`/`audio.spec.ts`).
-- Delivery result card has DOM proof only; `chase.spec.ts` still boots at Rua Augusta (Praça now spawns 7 moving vehicles).
-- `src/assets/map-water.json` unchanged (578 areas); `tools/perf/baseline.json` holds the 4-vCPU `praca-fixed-v1` + fixture profiles refreshed on `9ab355f` at `e1f5447` (before #25's audio-only merge and #26–#32's UI/world/audio changes; unchanged since).
-- Photo mode (#26): road wetness ramp stays frozen while active (weather kind changes sky/rain/fog immediately); time/weather choices are temporary and restored on exit; album counter `lisboa:photo-album` is not cleared by reset-save; the closed panel is detached from the DOM.
-- PR #33 (LISB-38 docs pass, branch `capy/lisb-38-integration-docs`) and PR #34 (LISB-40 soak Tab fix, branch `capy/lisb-40-soak-tab`) are merged; LISB-39 opened a docs-only PR against main recording the `d050b1c` verification.
-- Other open items from merged PRs: #30 deferred `src/stubs/streamed-scene.ts:210` omits `roadMetadata.mappedWidths` fifth arg; `src/stubs/lisbon-frontages.ts:443-446` streetStorey band uses full-wall midpoint; multi-way roundabout ring split (Alameda Hermano Patrone × Rua João Chagas, near -8251,886) and directional lane split stop bar (Av. da Índia × Rua Damião de Góis, near -7777,1131) need pipeline/graph changes; `cais-do-sodre` audit view large dark foreground polygon; hardware GPU and `models=on` fidelity not benchmarked on a GPU; night shop-sign emissive reduction not visually confirmed on the exact LISB-34 frame.
+F9.2 gives close-up passenger cars tapered nose/tail shells, taper-following arch lips,
+framed rear glass, thinner pillars, visible side glazing, shoulder/trim breaks and open-spoke
+wheels without raising the fixed-scene cost. The deterministic hatchback is 20 meshes and
+4,540 triangles. Vitest baseline is 1005 passing plus one skip. See the
+[current handoff](docs/handoff-gta-lisbon.md#f92-close-up-passenger-car-sculpture-c8cbe5a).
 
-## Worker history
+F9.1 breaks the hard black night-rain cloud slabs into warped multi-octave cloud shapes and
+adds dim warm-grey city illumination. Photo-mode rain now composes wet cobblestones immediately
+even while the clock is frozen. The fixed rainy Rua Augusta view still held 60 fps at
+1920x1080 Cinematic on Apple M4.
 
-The playable real-data preview is served at `http://localhost:5173/?world=lisbon`. It opens at Praça do Comércio with street and city views. All 15 DeepSeek V4.1 Flash worker roles have been dispatched. M1 through M5 remain open.
+F8 adds a cinematic photo mode on O with a free camera, time and weather control, focus/depth
+of field, lens zoom, hidden interface and PNG capture. It uses one depth copy of the real scene
+render rather than a second scene render. The driving chase camera now wraps and damps heading
+changes smoothly. At 1920x1080 Cinematic on Apple M4 the five photo-mode district views held
+60 fps (p95 16.7-16.8 ms); unit baseline is 1003 passing plus one skip. See the
+[current handoff](docs/handoff-gta-lisbon.md#f8-cinematic-photo-mode-and-smooth-chase-camera).
+
+R8 verified the C12 interiors in `6de9f64`. C13 adds automatic quality fallback, traffic
+detail levels and conservative occlusion. The M4 held 60 fps across four native 1080p poses.
+The recorded 6.55 km closed-road run had zero intervals above 50 ms, down from three.
+All four final 3× CPU probes reached 60 fps after earlier misses in Baixa. A physical 2020
+laptop remains unmeasured. The 30-minute memory run passed after releasing furniture instance
+buffers and evicted pedestrian networks on 28E. Unit baseline is 858 passing, one skipped.
+[Results and methodology](docs/history/lisbon-performance.md#r8-c13-performance)
+
+C14 split runtime setup, car interaction, travel, interiors, police outcomes, camera, audio,
+settings and QA from the frame loop. The split reduced the entry point from 2,619 to 1,003 lines.
+D1 clears nearby signals, lamps, trees, signs and Praça furniture from the driving camera.
+The reported red polygon came from the traffic light on the cross street. D2 replaces the flat
+lamp discs with a local street-light field sampled by roads, terrain and façades, adds original
+wall lanterns where central streets lack mapped lamps, and rebuilds vehicle lamp housings and
+beam falloff. D3 grounds Torre de Belém in a masonry waterline apron, rebuilds its mapped access
+footway as a stone bridge and concentrates afternoon visitors on real waterfront promenades.
+D4 puts original seats, dashboard details and visible occupants inside enclosed traffic cars,
+keeps parked cars empty until driven, adds rear-end detail and gives the instanced crowd an
+occasional cap variant. Unit baseline is 874 passing tests plus one skip. See the
+[current handoff](docs/handoff-gta-lisbon.md) for checks and the archived reports.
+
+E6 The Cacilhas ferry now arrives at a paved quay with a covered, walkable route through Terminal Fluvial de Cacilhas to the street.
+
+E5 The ferry view and radar agree at the east and south limits of the Tagus. The green terrain strip no longer cuts across either excursion.
+
+E4 Ferries board within 30 m of a usable quay. The two scenic loops disclose the return pier in English and Portuguese. Story markers now lead to the quay, and April Crossing places its gates in the southbound carriageway.
+
+E3 The Tagus fleet now has two decks, seating, lit cabins, passengers and an animated wake. Q switches between the bow and an exterior view.
+
+E2 Shop, mission, phone and travel notices now follow the saved keyboard bindings. Remapped pause controls also resume play.
+
+E1 Trams now wait outside occupied single track, reversing loops and crossing points. The existing slow fallback for blocked road traffic cannot bypass these limits.
+
+D4+ A boxy saloon joins the compact fleet. Paint and body style persist in the garage. Scooter and tuk-tuk owners stay seated when driving. The chase camera clears the bus roof. Crowd photographers now grip a landscape phone with both hands.
+
+D3+ The waterfront now includes the Forno da Rosa counter and terrace, a pastry queue, a 15E shelter, runners, cyclists and evening promenade lamps.
+
+D14 `npm run playthrough` runs six fresh Chromium sessions and writes a [one-page report](screenshots/r8/d14/report.txt). The route and aerial Playwright checks now load real Lisbon data.
+
+D13 The first launch recommends a graphics setting. The static production build includes the generated terrain, route graph and simulation files. `npm run capture` records one minute from the game canvas.
+
+D12 Settings now support remapping, stick swap, sensitivity, invert, text scale, motion and shake controls, high-contrast symbols and captions in English and European Portuguese.
+
+D11 The 25 de Abril bridge continues onto mapped roads in Almada. Cristo Rei stands on the Copernicus hillside. Supplemental routing connects both banks.
+
+D10 Costa Lenta and Pátio join the three original stations. Five mixer controls cover ambience, music and effects. Police dispatch has English and Portuguese captions.
+
+D9 Automatic weather cycles through clear spells, haze, rain, a storm and Tagus fog. Rain thins foot traffic, brings out umbrellas and activates windscreen wipers and lights.
+
+D8 Press P for Inês, GPS contacts, gigs and a one-car garage. Visit the tasca, tailor, newsstand and mechanic with F. Register a stopped civilian car, including a stolen one, or buy a hatchback for €60.
+
+D7 Six Low Tide missions link the river, Belém and the hill districts. Choose two handoffs, follow the story on 28E and photograph the launch from the ferry. The board supports unlocks, replay, introductions and chapter rewards.
+
+D6 Travel and recovery check the car’s footprint against props, buildings, trees and static colliders. The tutorial points towards the starter car and the time selector follows URL and clock changes.
+
+D5 Shop signs, café seating, bicycles, tiled panels, laundry and street furniture follow the rendered walls of Baixa, Chiado, Alfama and Bairro Alto.
+
+Overnight R6 update: police consequences are live. Patrol cars deploy foot officers who can detain
+the player; detention releases at real PSP stations with a fine, severe injury discharges at real
+hospitals with a bill, and crash injury/health regeneration are wired through missions. The current
+verification baseline is 725 passing tests plus one skip, with fixture, Lisbon and Bica browser
+smokes green. A follow-up keeps civilians off pedestrian streets while allowing dispatched police
+low-speed emergency access and cautious one-way contraflow; unmarked single-lane traffic is now
+centred correctly. The test baseline is 736 passing plus one skip, including a traffic intersection handoff regression. Foot officers now follow streamed street routes around blocks instead of only wall-following.
+
+The R6 visual pass adds a single skinned player mesh, revised crowds, limestone paving, a refitted
+Bica cabin and a new title composition. Lane paint follows the road surface and Balanced loads a
+smaller post bundle. Dev, production preview and browser QA use port 5173. The four Apple M4
+samples reached 60 fps at 1080p with 8–22% fewer submitted triangles. The unit baseline is
+739 passing tests plus one skip. [Visual report and captures](docs/history/lisbon-g1-r6.md#r6-visual-and-performance-pass-ceceb97)
+
+The R6 frame-pacing pass adds weather reflections, softer contact shadows, interpolated walking
+and paced tile attachment. Balanced adapts to sustained frame pressure on hardware. At the
+matched 1080p Tagus view on M4, the 99th-percentile frame interval improved from 33.2 to 16.8 ms.
+The unit baseline is 745 passing tests plus one skip. [Render captures and measurements](docs/history/lisbon-g1-r6.md#r6-frame-pacing-and-tagus-rendering-629f3ef)
+
+The R6 street material pass adds projecting limestone sills and cornices, iron balconies, recessed
+window shading, terracotta roof courses, smaller calçada setts and wind-animated grass in mapped
+green spaces. Five matched 1080p Balanced views held approximately 60 fps on Apple M4, and the
+371 m waterfront drive averaged 59.7 fps with no recoveries. The unit baseline is 746 passing
+tests plus one skip. [Rendering report and captures](docs/history/lisbon-g1-r6.md#r6-street-materials-and-façade-detail-c9f332a)
+
+The R6 street audit fixes vehicle dismounts and walking on elevated decks, including the 25 de Abril
+bridge. Redrawn street and woodland trees use connected branches and lower-detail distant meshes.
+The Monsanto views submitted about 13% fewer triangles, and four Balanced views held about 60 fps on
+Apple M4 at 1080p. The software renderer uses a lower-cost building material and a framebuffer cap.
+[Street audit and captures](docs/history/lisbon-g1-r6.md#r6-walkable-decks-trees-and-software-rendering-abfa0b9)
+
+Overnight R7 (`overnight/gta-lisbon-dec11-r7`). C1 fixes the false "Recovered the car" at Praça do
+Comércio. The tile-clipped west wing is now repaired and built with walls and a collider, and the
+recovery watchdog ignores mapped passages through buildings. A recorded 1,368 m loop round the
+square triggered 0 recoveries. C2 brings the square to life:
+
+- time-of-day crowds (116 people at 15:00, 31 of them in view from the spawn camera, against 2
+  before) who sit, talk and take photos;
+- pigeons that scatter and gulls;
+- café terraces under the arcades and market stalls;
+- 28 kerbside parked cars and taxis;
+- boats on the Tagus.
+
+The Praça holds 59 fps at Balanced on M4.
+
+C3 makes the ground readable:
+
+- the square's mapped lozenge grid of gravel sections is laid out in limestone strips;
+- blotchy noise on paving is removed, and setts stay sharp under anisotropic filtering;
+- an arched laying pattern takes over at mid-distance;
+- the miradouro terraces are paved;
+- a road spike at tile seams is fixed.
+
+C4 brings the landmarks at the spawn up to standard:
+
+- the D. José I statue is modelled with its pedestal mouldings, medallion, a lofted horse and
+  rider, and the allegorical groups (resculpted in Blender on 2026-12-24, see below);
+- the castle hill's open ground reads as planted slopes rather than paving;
+- the Castelo has a plinth, a string course and weathering;
+- Santa Justa keeps its lattice against a low sun;
+- the castle, statue and Santa Justa are floodlit at night, and the miradouro lamps now light.
+
+All four perf spots hold 60 fps at Balanced.
+
+C5 opens the arcades and lights the square:
+
+- the Praça wings now have a real walk-through gallery with arches, a ribbed soffit, shopfronts and
+  lanterns;
+- 138 tile-clipped courtyard buildings that were never drawn are back, including both halves of the
+  arch block;
+- street and Praça lamps cast light pools after dark;
+- the Arco and Torre de Belém are floodlit.
+
+All four perf spots hold 60 fps at Balanced, by day and at 22:00.
+
+C6 keeps people and cars apart:
+
+- pedestrians walk round traffic, the player's car and the Praça's parked cars, and step aside
+  for the horn;
+- red-family shirt colours are down from 4 of 16 to 2 of 16;
+- traffic now brakes for a car left across a curving lane instead of ramming it.
+
+C7 cleans up the HUD:
+
+- the radar shows blocks, streets by class, parks and the river, with blips for the car, the
+  mission, police and the waypoint, and zooms out with speed;
+- Missions, sound and radio moved into the pause menu, leaving the street view clear;
+- the remaining English-only messages follow the PT/EN setting.
+
+C8 onboards inside the first mission. A new game starts "Dispatch at Dawn" at once with the car
+parked at the kerb in front of the arcade, not among the crowd. Five cards then teach walking,
+getting in, driving to the radar marker, braking and the menus, each as the mission needs it.
+
+C9 gives the city a daily rhythm:
+
+- commuters in Baixa at the rush hours and crowds in Bairro Alto and Cais do Sodré after midnight;
+- tuk-tuks in the sightseeing districts and delivery scooters at meal times, with riders;
+- buses only on real bus streets;
+- street musicians in Alfama, Baixa, Chiado and Bairro Alto, heard through the ambience;
+- gulls along the whole river.
+
+It also fixes the missing traffic in Baixa and Chiado. A 10-minute soak (`tools/play/soak-lisbon.mjs`)
+runs eight district-and-hour stops with no deadlocks.
+
+C10 deepens the chase:
+
+- heat now depends on the district: the Baixa, the Avenida and Belém press harder, while Alfama,
+  Mouraria and the Castelo lanes let go sooner; repeat trouble in one district builds notoriety that
+  is saved with the game;
+- escapes are about sight: breaking line of sight in the lanes, riding inside a 28E tram, or walking
+  calmly instead of running;
+- three invented back-street repaint garages: drive into the bay out of sight, pay €150, and the car
+  leaves another colour with the heat cleared.
+
+A scripted chase (`tools/play/chase.mjs`) reaches five stars in the Baixa, loses the police in
+Alfama and repaints at a garage. There are no helicopters or river police (D097).
+
+C11 adds ten missions: two story chapters ("A New Coat", which ends in a repaint, and "Fado at
+Midnight") and eight jobs around Lisbon. The jobs are a taxi fare from the Rossio rank, a tuk-tuk
+tour from the Sé, the Avenida street race, a 28E time trial, a three-miradouro photo challenge, an
+Alfama azulejo hunt and two deliveries. Three more azulejos are hidden. `tools/play/jobs.mjs`
+completes all ten in the real game and checks they survive save, reload and load.
+
+C12 opens three kinds of door, each with a job to do:
+
+- Casa da Inês, a safe house below the castle: hide there while wanted, sleep to save, heal and
+  clear the heat.
+- Café Ribeira Velha in the Baixa: a €1.50 bica heals, and the jobs board starts the next job.
+- The repaint garages: the car is now driven inside for the repaint.
+
+Each visit fades to black and back. The doors sit on real façades, and the rooms render without the
+city above them. `tools/play/interiors.mjs` enters and leaves each place with real key presses.
+
+The unit baseline is 845 passing tests plus one skip (115 files).
+[R7 report](docs/history/lisbon-r7.md#r7-c12-interiors-and-enterable-places-2026-12-11)
 
 | Worker          | Branch            | Round 1 state                      | Merged / blocker                                                                                                                                                                              |
 | --------------- | ----------------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -75,15 +241,17 @@ The playable real-data preview is served at `http://localhost:5173/?world=lisbon
 | W06 Landmarks   | `w06-landmarks`   | Merged and visible in real preview | Rua Augusta Arch, Belém Tower, mapped Praça paving, trees and lamps. Overnight G2 adds the drivable 25 de Abril bridge, castle, Jerónimos, Padrão, Cristo Rei, Santa Justa and Praça arcades. |
 | W07 Environment | `w07-environment` | Merged and visible in real preview | `ec44009`. Tagus water, Lisbon solar lighting and weather. Ferries and city-light reflections are pending.                                                                                    |
 | W08 Player      | `w08-player`      | Merged and visible in real preview | `9d5212a`. Animated locomotion, jump, wall collision and orbit camera.                                                                                                                        |
-| W09 Vehicles    | `w09-vehicles`    | Merged and visible in real preview | `7afe656`. Rapier hatchback with streamed terrain, building and tested A5 deck contacts. Overnight G4 adds surface grip, damage, the scooter, the tram cab and car theft.                     |
-| W10 Traffic     | `w10-traffic`     | Merged and visible in real preview | `6a530f2`. Bounded traffic, access filters and 302 mapped directional lane counts. Live signal phases still pending.                                                                          |
-| W11 Transit     | `w11-transit`     | Merged and visible in real preview | `80aaea8`. Local crowds and the Bica outdoor shuttle. Overnight G3 adds the 28E loop, Glória and Tagus ferries; PR #22 adds the real Elevador do Lavra (52E). Sidewalk stitching is pending.  |
-| W12 Gameplay    | `w12-gameplay`    | Merged and visible in real preview | `e9b7ab1`. Five fixture-verified briefs and local save/load. Real route playthroughs and live pursuit are pending.                                                                            |
+| W09 Vehicles    | `w09-vehicles`    | Merged and visible in real preview | `7afe656`. Rapier hatchback with streamed terrain, building and tested A5 deck contacts. Final fleet art is pending.                                                                          |
+| W10 Traffic     | `w10-traffic`     | Merged and visible in real preview | `6a530f2`. Bounded traffic, access filters and 302 mapped directional lane counts. G6 connects mapped signal heads to traffic phases, hazard yielding and district demand.                    |
+| W11 Transit     | `w11-transit`     | Merged and visible in real preview | `80aaea8`. Local crowds and the Bica outdoor shuttle. Overnight G3 adds the 28E loop, Glória and Tagus ferries; Lavra and sidewalk stitching are pending.                                     |
+| W12 Gameplay    | `w12-gameplay`    | Merged and visible in real preview | `e9b7ab1`. Five fixture-verified briefs and local save/load. G7 adds live pursuit and search. G8 adds eight story missions, checkpoints, rewards and collectible azulejos.                    |
 | W13 UI          | `w13-ui`          | Merged and visible in real preview | `fbffd94`. Lazily loaded map, minimap and motor GPS with mapped access and via-node turns.                                                                                                    |
-| W14 Audio       | `w14-audio`       | Merged and audible in real preview | `8a5d755`. Optional sound, engine, horn and Rádio Vaga. Two stations and district-specific fado are pending.                                                                                  |
+| W14 Audio       | `w14-audio`       | Merged and audible in real preview | `8a5d755`. G10 adds slip and impact cues, live sirens and tram motors, calçada steps, shoreline ambience and three original radio stations.                                                   |
 | W15 QA          | `w15-qa`          | Merged and verified                | `16f660f`. Source-independent road centreline audit and loaded 3D surface and A5 wheel-contact checks. Full-bbox top-down screenshot comparison open.                                         |
 
-Overnight branch `overnight/gta-lisbon-dec11` (not merged to `main`): goal progress, verification numbers and how to run are in [docs/handoff-gta-lisbon.md](docs/handoff-gta-lisbon.md). G1 (play audit, streaming-race and fall-through fixes), G2 (landmarks, drivable bridge), G3 (28E tram, Glória, ferries, miradouros, district azulejos) and G4 (surface and wet grip from OSM, grip-limited braking, handbrake turns, hill hold, impact damage with dents, smoke and wrecks, the scooter and 28E cab, taking traffic cars, and a recorded GPS drive from the Baixa to Belém) are done.
+Overnight branch `overnight/gta-lisbon-dec11-r5` (inheriting r1–r4) covers the play audit, landmarks, Lisbon transit and driving. G4 `9d63a73` adds wet-weather tyre grip, separate service and hand braking, hill starts, collision damage and drivable traffic vehicles. A 6.55 km Baixa to Belém drive finished without a fall-through or recovery. See [the overnight handoff](docs/handoff-gta-lisbon.md) for run instructions, test counts and the recording.
+
+G5 `416513e` gives the Rua Augusta crowd varied animated figures and adds vaults, cover, punches and traffic-hit knockdown to on-foot play. All three Chromium smokes and 676 unit tests passed. G6 `3a5a876` adds live traffic lights, drivers that react to obstructions, pavement navigation and 28E passengers. A 600-second fixed-step simulation passed. G7 `d38849f` adds witnessed crimes, patrol pursuit, roadblocks and a search minimap. G8 `5fc748b` adds eight linked story missions, timed bridge gates and saveable rewards. G9 `0df7e2b` adds the title and pause menus, Portuguese and English settings, controller navigation and a persistent GPS minimap. G10 `cfbd177` adds procedural street audio and three original stations. G11 `a2aacce` moves binary tile decoding to a worker and reduces outer-city draw cost with building and vegetation LODs, camera culling and shared assets. Balanced reached 60 FPS in three of four Apple M4 district probes, with an 83 ms peak frame in Baixa. G12 adds a first-drive tutorial, a credits screen, reflective wet streets, a balanced night look, a speed-aware chase camera that stays out of walls and stronger fall-through recovery. A fresh-player Chromium playthrough covered the tutorial, the first mission, a police escape and the full drive to Belém with zero errors.
 
 The production build now serves Rapier as a separate WASM file. Vite reports 1,372.50 kB gzip for the combined JavaScript and WASM, down from 1,805.58 kB for the inlined JavaScript bundle. These are build estimates for the Phase 0 fixture.
 
@@ -145,4 +313,394 @@ The vehicle and character pass replaced the box cars and the box player. Traffic
 
 Controls now match the Sete Colinas set: M map, click a street for a waypoint and T to travel there with the car, B to right the car and X to look behind. Chromium with a Metal GPU set a waypoint at (−728, −3040) and travelled there both driving and on foot, then cleared the route. Look-behind and reset also worked, with zero console errors. Build, lint, formatting and all 628 tests passed. The fixture, real-city and Bica smokes each ran for 30 seconds with zero console or page errors (863, 716 and 682 frames). Pedestrian models, the DGT orthophoto and LiDAR terrain, Overture footprints and bicycles remain open.
 
-The polish pass replaced the box-built tram, ferry, Glória cabin, Cristo Rei, Padrão, Santa Justa lift and Jerónimos with Blender sculpts, lit the ground under street lamps, put the tram rails above the asphalt, kept the bridge and Cristo Rei visible across the river and gave people calmer eyes. All 880 unit tests, 13 browser specs, lint, formatting, build and the three 30-second smokes passed with zero errors. On an M4 at 1080p, Praça, Baixa, Alfama, Belém and the Jerónimos held 60 fps; the first visit to the Jerónimos drops a few frames while it is built. The bridge and the castle are still procedural.
+## Rendering and street detail
+
+Cinematic now reconstructs normals from the scene depth and computes occlusion and denoising at half width and height. The colour buffer and SMAA stay at display resolution. Dry daylight skips bloom. Fast skips allocation of the post-processing pipeline. A 160 m shadow region trades distant shadow coverage for finer local detail and frequent refreshes. Nearby street trees cast shadows, and the Alfama start faces the Tagus to avoid parking inside a mapped tree.
+
+The plaza has mip-filtered aggregate, staggered paving, brighter indirect light, recessed window shading and varied blinds. The player has shaped clothing and rounded shoes. The hatchback has exposed tail lamps, a hatch lip and rear wiper. The crowd uses one instanced colour draw with 704 triangles per person and a vertex shader for arm and leg swing. The shadow pass uses the standing silhouette.
+
+At the default Praça start, uncapped Chromium on Apple M4 Metal at 1920 × 1080 Cinematic measured 90.35 → 153.59 fps, 376 → 192.45 WebGL draws per frame, median frame interval 11.1 → 6.5 ms and p95 15.4 → 8.0 ms. Both runs used 45 streamed chunks, 3,721 building pieces, a 4.5-second warm-up after ready and eight seconds stationary with traffic and pedestrians. The measurement used Playwright Chromium with `--disable-frame-rate-limit`, counting WebGL2 draw calls and sampling animation frame timestamps. The 2020 laptop route benchmark remains open.
+
+Lint, formatting, build and 630 tests passed. Concurrent 30-second fixture, Lisbon and Bica software smokes passed at 998, 170 and 180 frames with zero console or page errors. Metal Chromium also exercised all three quality settings, resizing, rain, morning, sunset, night and afternoon in Alfama.
+
+E8 realistic visual transformation is committed through `33017b2`: cinematic lighting, procedural cirrus, aged facades and reflective glass, denser architectural relief, sculpted player/crowd anatomy, irregular trees, grass and asphalt/terrain material upgrades. Lint, formatting, build and 987/987 unit tests passed; fixture/Lisbon/Bica smokes passed 1793/501/1001 frames. Apple M4 Cinematic held 60 fps at 1920x1080 in Praca, Baixa, Alfama and Belem.
+
+Overnight R9 began the photographic-realism milestone on branch `overnight/gta-lisbon-dec12-r9`. F1 established a repeatable thirteen-view canvas baseline, played the core loop, ferry, interiors, pursuit and district driving, and ranked the ten largest remaining realism failures in the handoff. The generated city remains at 2,116 chunks and all art remains procedural/original.
+
+R9 F2 (`385b2be`) added procedural 28E catenary, urban pavement fallback, weathered facade glass/plaster, flat-roof surface detail and instanced chimneys/dormers. Apple M4 Cinematic remained at 59–60 fps across the thirteen-view fixed baseline.
+
+R9 F3 (`5ee1abd`) rebalanced Lisbon lighting and atmosphere, removed the obsolete shadow-map warning, naturalised cirrus and strengthened night lamp contrast while holding 59–60 fps in steady M4 Cinematic views.
+
+R9 F4 (`12b9bda`) added procedural vehicle paint wear, more transparent glazing with visible cabins and recessed wheel detail while keeping the hatchback visual budget at 4,540 triangles.
+
+R10 F5 shares planted-foot animation between the player and crowd. The bakery queue and
+tram stop mix waiting, checking a phone and conversation. Clothing changes now stay on
+the jacket. The restored Almada extension brings the local pack to 2,132 tiles.
+
+R12 F6 opened the north-bank ferry approach at Cais do Sodré. The OSM terminal footprint no longer becomes a domestic extrusion in the river; an original procedural pier terminal now provides a walkable concourse and gangway, the ferry landing moved to (−801, 326), hull-internal boarding is rejected, Tagus waves/reflections/foam were rescaled, and overlapping elevated deck support was corrected. Browser proof on Apple M4 held 60 fps at the fixed terminal view with 174 draws and 500,516 triangles. Lint, formatting, build and 997/997 active unit tests passed (one skipped); fixture/Lisbon/Bica smokes rendered 1800/480/883 frames over 30 seconds with zero console or page errors.
+
+R12 F7 scales streaming radius and LOD0 distance by quality tier. Apple M4 fixed district views held 60 fps at Cinematic 1920x1080; tuned Fast reduced the densest Praça view from 244 to 181 draws and Alfama from 129 to 93 draws while holding 59-60 fps at 960x540. Lint, formatting, build, 997/997 active tests and all three smokes passed.
+
+Visual overhaul branch `overnight/gta-lisbon-visual-overhaul-dec12`: V0 regression rig and baselines, V1 grading/adaptive exposure, first V2 shadow/sky-light increment, and first V9 interface/typography increment are committed locally through `c950305`. Full gates pass. Cascaded shadows, runtime graphics presets, materials/geometry passes and final QA remain open.
+
+## 12 December visual overhaul increment
+
+The local branch `overnight/gta-lisbon-visual-overhaul-dec12` contains a substantial but incomplete visual overhaul increment: deterministic visual tooling, adaptive colour/exposure work, Fast-path anti-aliasing, time-aware sky IBL, initial design-system/typography work, small-screen HUD improvements, graphics-control additions, tree canopy improvements, cirrus cleanup and limestone paving corrections. Full gates passed before commit `668f8e8` with 1084 unit tests passing. See `HANDOFF.md`; do not treat the eleven-phase overhaul as complete.
+
+## 13 December · Revolution branch
+
+Local work on `overnight/gta-lisbon-dec13-r26-revolution` includes the
+four-preset audit, GPU diagnostics, graphics controls, lighting, near
+shadows, river reflections, Bica rails and Santa Luzia fixes. See HANDOFF.md
+for measured failures. No R phase has passed its full acceptance gate.
+
+## 13 December · r27
+
+The local r27 branch includes frame and travel traces, a GPU profile,
+presentation scaling, bloom, HUD and settings changes, and responsive
+layout coverage. The remaining performance failures are tracked in HANDOFF.md.
+
+## 23 December · Merge and Blender art
+
+`main` now contains every `overnight/*` branch. They formed one linear history ending
+at `r27-anmol-gh`, merged in `09b4221` with the outstanding main work (`60a3713`).
+Conflicting rendering, crowd, rig, vehicle and terrain files keep the later overnight
+versions. The river-facing Alfama start came from main. The local world pack was
+extended to 2,132 tiles with `npm run world:almada`.
+
+`tools/blender` adds a scripted art pipeline (see its README). It supplies the private
+hatchback, the traffic, taxi and police shells, the player's head, hair and hands, the
+café tables, and both river pavilions of Praça do Comércio. The pavilions replace two
+28 m OSM footprints that the facade generator had cut into nine floors of flats.
+
+Two older defects were fixed on the way. Photo mode inherited the chase camera's wall
+fade, which could hide the player. Cached DEM tiles stored an absolute path that broke
+when the checkout moved.
+
+Checks: lint, formatting, build, 1,392 unit tests and 11 Chromium E2E tests passed. The
+fixture smoke rendered 1,676 frames in 30 s. The Lisbon and Bica smokes on Metal each
+rendered 1,800, with no console or page errors.
+
+### Crowd, van and bus
+
+Pedestrians, the delivery van and the city bus now come from `tools/blender` as well.
+People vary by hairstyle, beard, glasses, cap, bag, sleeves and build, chosen from the
+existing per-person data. Vans and buses have cut arches, real glazing, an interior and
+a driver. The bus has two sets of doors on the kerb side and a destination sign.
+
+The first version of the crowd broke the Low triangle limit in `hud-driving` (848,874
+of 800,000). People beyond 28 m now use a 916 triangle figure. On `praca-overview`
+the cost is 871,305 triangles on High and 483,953 on Low, down from 1,174,411 and
+627,361 with the earlier crowd.
+
+### Scooter, tuk-tuk and Belém Tower
+
+The scooter and tuk-tuk come from `tools/blender/two_three.py`. Forks and mudguards
+steer with the front wheel. Touring tuk-tuks in traffic carry a driver and two
+passengers, and the player's own is empty until they get on.
+
+Belém Tower was rebuilt on its mapped plan. The earlier model had the bastion and tower
+turned a quarter turn from the OSM outline. The bastion now runs out over the river, the
+tower stands at the landward end and the mapped footbridge reaches the bastion door. The
+model is 19,709 triangles in one draw, inside the existing 20,000 limit. A low stone
+landing covers one dry terrain sample beside the wall. That landing is not surveyed.
+
+These checks ran on battery with Low Power Mode on. Under it the build that had held
+60 fps (`4b1f1a5`) dropped to 54–56 fps on `hero-car-three-quarter`, the same as the new
+build, so frame timing needs repeating on mains power.
+
+### D. José I monument
+
+`tools/blender/statue.py` replaces the stacked tubes in Praça do Comércio. The king wears
+parade armour and a plumed helmet on a horse stepping over serpents. The flank groups are
+now limestone: Triumph with a palm leading a horse on the west side, Fame with a trumpet
+leading an elephant on the east. The pedestal has the crowned arms, a laurelled medallion
+and a relief towards the arch. Poses and carving are an interpretation, not a survey.
+
+The full sculpt is 61,672 triangles and a light casting of 8,563 replaces it beyond 75 m.
+Physics uses plain blocks. A walker from the east, west, river and a corner stopped at the
+first step each time.
+
+Checks on 2026-12-24, on mains power: lint, format, build, 1,401 unit tests, 11 browser
+tests, and the fixture (1,534 frames), Lisbon (1,800) and Bica (1,800) smokes pass. Eight
+views pass every limit on Low, Medium and High at 60 fps. The 87-view High sweep had no
+errors and averaged 56 fps or better everywhere, but seven views missed a frame-pacing
+limit. An unrelated Xcode build was loading the machine by the reruns. Five passed both
+reruns or missed only by a single frame; `wanted-stars` missed once and `photo-mode-ui`
+twice. Alternating three runs with the build before the statue gave the same drops on
+`photo-mode-ui` (old 60, 51, 48 fps; new 59, 60, 48), so the statue is not the cause.
+Repeat the sweep on an idle machine. Ultra is untested.
+
+## 26 December · Cloud integration branch
+
+`lisboa/8h-loop-20261225` starts at `combine` (7374bd3). It integrates transit
+through 649b536 and ports the landmark and sound work from fa7571f and 4c1d188
+alongside the local characters, weapons, terrain grading, vehicles, story, Belém
+Tower, D. José I and river pavilions. It does not change `combine` or `main`.
+
+- Rebuilt 2,132 Lisbon tiles and the roadworks grid locally. Rode the 28E,
+  Lavra, Glória and the Cacilhas ferry. Bica boarding, travel and exit run in
+  the smoke test. Corrected rail height, pedestrian support and cab framing.
+- Walked into Jerónimos and São Jorge and rode Santa Justa in both directions.
+  Compared Low and High day and night with and without GLBs. Checked both
+  lanes of the 3.26 km bridge at 10 m intervals, 62 worksites, two museum ships,
+  seven column monuments and 79 fuel sign placements. A 435-chunk probe
+  released every landmark collider on unload, with and without the sculpts.
+- The seven radio stations measured −23.60 to −22.75 dBFS in Chromium.
+  The offline stress mix peaked at −3.17 dBFS with zero clipped samples.
+  Checked foot and riding cues, Alfama night ambience, remapped touch walking,
+  a virtual standard controller and the pixels of a downloaded Noir photo.
+- The first combined regression passed lint, formatting, build and all 1,666
+  unit tests in 279 files. The three 30-second smokes rendered 425 fixture,
+  44 Lisbon and 75 Bica frames with no console or page errors. The first
+  Chromium run passed 24 of 25, with only touch wheel focus restoration failing.
+  The touch overlay was hiding the Switch button during focus restoration.
+  After keeping it focusable, all three touch cases passed on rerun, including
+  Escape followed by opening the wheel again and switching to Inês. Lint,
+  formatting, build and all 1,666 unit tests passed again. The remaining 22
+  browser cases and the smokes were not repeated after this touch-only fix.
+- These are Linux **SwiftShader** results, not hardware timings. Local cold
+  refresh p95 fell from 161 to 140 ms with sculpts, but the worst load still
+  took 240 ms. Recheck streaming near the pavilions and large worksites, traffic
+  stalls near Calhariz and Glória, and sustained GPU and memory budgets on
+  reference hardware. The starter car's body origin was 0.579 m above the road
+  with all four wheels supported; that does not identify the earlier reported car.
+
+The production Praça and photo-mode captures on each preset reported the
+requested quality, zero browser errors and no resource or texture policy misses.
+These are two views, not a citywide sweep. SwiftShader used 910×569 on Low and
+Medium and 960×540 on High and Ultra. GPU timings were unavailable. **None of
+these runs establishes a pass on the reference frame budget.**
+
+| Preset | Draws (Praça / photo) | Triangles (Praça / photo) | Peak texture MiB | Software fps (Praça / photo) |
+| ------ | --------------------- | ------------------------- | ---------------- | ---------------------------- |
+| Low    | 127 / 135             | 418,005 / 486,406         | 24.95            | 1.89 / 0.88                  |
+| Medium | 143 / 149             | 429,037 / 495,600         | 37.83            | 1.19 / 0.79                  |
+| High   | 175 / 182             | 512,790 / 586,597         | 44.84            | 1.08 / 0.60                  |
+| Ultra  | 175 / 181             | 509,693 / 589,350         | 44.84            | 1.09 / 0.60                  |
+
+The full playthrough, 30-minute soak and teleport stress test remain to run.
+Do not infer memory stability from the short captures. Further work includes
+vehicle part damage from gunfire, character benefits, rendering and street
+detail, handling, traffic, chapters and longer profiling runs.
+
+## 26 December · Vehicle damage and regression
+
+On `lisboa/continue-20261226`, the baseline at `8d33215` passed lint,
+formatting, build and all 25 Chromium tests. The first unit run passed
+1,665 with one missing DEM skip. Linking the cached DEM and rerunning its
+file passed all seven cases. Baseline 30 s smokes: 443/49/96 frames.
+
+Shots now hit the visible vehicle parts. Tyres lose grip, lamps go dark,
+side glass breaks and windscreens crack. Engine hits can disable the car.
+Garages repair damage without repainting when the police are not after you.
+The workshop at Pinturas Martim charged €60, kept the paint, restored
+integrity and cleared all marks and the flat. A live headlamp strike cut
+the projected beam by half; repair restored it. Dispatch no longer hides
+the captions for the sound of breaking glass or a tyre bursting.
+
+The starter at Praça had four tyre contacts. Its body centre was at 3.31 m
+with the road at 2.743 m, consistent with the 0.58 m ride height, not a
+floating car. This does not rule out another site. Switching actual tabs in
+Chromium under Xvfb paused the shared audio context, resumed the same radio
+station on return and stayed paused when the phone was open.
+
+Lint, formatting, build, 1,686 unit tests in 281 files and 26 Chromium tests
+passed with no skips. Fixture, Lisbon and Bica passed at 394/38/69 frames
+in 30 s with no console or page errors. Frame counts were below the earlier
+run on this software renderer; they do not establish hardware performance.
+At 1440×900, Low vehicle views peaked at 135 draws and 488,251 triangles,
+including the `?models=0` comparison. Checked day and night on Low and High.
+The matched side view with sculpts changed from 116 draws and 454,404
+triangles to 117 and 454,170 after damage. No browser errors; SwiftShader
+reported readback stalls during captures.
+
+## 26 December · Through traffic on narrow streets
+
+In Chromium at the same two landings, 132 frames per site, count a car as
+stalled for a sample if its speed is below 0.15 m/s, its target above 1 m/s
+and its wait reason `none`. Calhariz went from 459/924 to 0/924 samples,
+Glória from 132/1,181 to 4/1,181. The four were all first samples of new
+cars that pulled away. No repeat of the overturned car at Restauradores.
+Low at 1440×900 peaked at 147 draws and 303,425 triangles across the
+captured views. No console or page errors. SwiftShader reported readback
+warnings and 1.08–1.62 fps, not a hardware performance pass.
+
+Replayed each district for 90 seconds at 60 Hz with ten seeds, real graded
+tiles, walls, vehicles and signals, without the player or transit. Sampled
+at 10 Hz, 106 cars at Calhariz and 39 at Glória stayed below 0.15 m/s for
+at least three seconds with a target above 1 m/s before the fix. None did
+afterwards. Average populations stayed within 0.02 vehicles of baseline.
+The extra route checks cost CPU: traffic update p99 went from 0.28 to
+0.40 ms and 0.36 to 0.50 ms respectively. Cold first steps reached 16.8 ms.
+The slowest update took 64.3 ms including 63.8 ms of Node garbage collection
+while retaining traces. These checks cover two districts, not all of Lisbon.
+
+## 26 December · Cold landmark loading
+
+Repeated the same five arrivals in Chromium at 1440×900 Low with traffic
+off. Times below are instrumented CPU work, not whole frames. Compared with
+`3d6bca9`, the first Praça landmark refresh fell from 134 to 31.7 ms.
+Individual river pavilions took 4.8–5.5 ms instead of 48.1–56.2 ms. The
+first refresh at each construction cluster took 26.8/23.2/26 ms instead of
+66.9/81.5/75.6 ms. During QA travel the pinned camera no longer evicted
+the new sites. At most one building frame finished per tick instead of
+twelve. Its assembly took up to 18.3 ms. All five views settled with the
+same landmark IDs and no pending tiles or frames, also with `?models=0`.
+
+Across 83 tile installs including startup, p95/peak went from 66.6/118.1
+to 47.8/102.9 ms. Across 39 GLB bakes p95 fell from 17 to 8.9 ms but the
+peak rose from 27.9 to 31 ms. The 435-tile offline route with Rapier went
+from 139.9/240.1 to 34.8/176.7 ms for synchronous landmark refreshes;
+the deferred work separately took 3.7/13.5 ms. Fallback refreshes took
+49.7/211.3 ms and deferred work 4/48.7 ms. Large spikes remain, notably
+at first load and around the bridge. End-to-end arrivals including the
+fixed camera still took 6–12 seconds on this machine.
+
+On all 62 sites, 111,771 paired Rapier probes agreed with the old fences,
+including 57,508 contacts. All 385,010 fallback triangles matched by
+position, normal and colour. The complete and distant model counts were
+unchanged. The two art decoders matched all 158 JSON parts byte for byte.
+Across 17 GLBs, the new bake matched the previous geometry, colours and
+bounds on 397 surfaces. No stranded colliders after leaving the route.
+
+The Low captures peaked at 135 draws and 488,251 triangles across both
+paths. No page or console errors. SwiftShader showed readback warnings,
+1.49–2.67 fps, p95/p99 of 400–717 ms and 98–164 MiB of JS heap. These
+short runs do not establish sustained memory stability or hardware speed.
+
+Lint, formatting, build, 1,702 unit cases in 286 files and all 26 Chromium
+cases passed without skips. Fixture, Lisbon and Bica passed at 500/48/93
+frames in 30 seconds without console or page errors.
+
+## Cross-city travel, pursuit and transit checks · 26 December 2026
+
+Leaving Praça on foot could drop the parked hatchback from 3.31 to −12.54 m
+while the game still drew the old square. Recovery then moved it 55.1 m on
+return. Two live circuits including night storms now leave it within 0.13 m
+of its starting position. After another six walking jumps, the player could
+enter the same car, reach 7.88 m/s, brake and exit without damage or recovery.
+
+Six matched Low trips (Alfama, northern sites, Belém, Bica, Praça and a
+map-button trip) took 65.52 → 26.16 seconds in total on SwiftShader. During
+tile replacement, old-scene submissions fell from 17–23 per trip to zero.
+Same landing points and final worksite sets; no unfinished frames at reveal
+instead of four in the north and two in Bica. This does not establish smooth
+presentation: the software renderer still triggers the reveal timeout.
+
+The second pursuit reproduced a three-star display when the wanted system
+already held five. Four report and clear cycles now agree with the current
+level immediately, with the HUD following on the next frame. On a Glória
+round trip the service clock's returned stop height was off by about 38 m
+each way; both now agree with the car and front/back street samples.
+
+The initial 30-minute Low soak at d63586c completed 22 transfers, Alfama,
+28E and the ferry, but not the coastal drive or full day. It failed timing
+and first-return resource limits: 114 → 245 geometries and 34 → 41 textures;
+heap 151.19 → 161.22 MiB. In a separate five-circuit fixed-state check the
+same Praça view held 197 geometries, 34 textures and 789 GL buffers on every
+return. Live laps include additional cars, signs, tile and transit models.
+The fixed-state result does not supersede the soak. The initial playthrough
+passed interiors, ferry and the ten-minute district run, not tutorial, chase
+or coastal drive. The starter had run 25 m at the wall-clock timeout; the
+coastal car had moved 10.6 m with all tyres down but was still closest to
+route point zero.
+
+Lint, formatting, build, 1,706 units in 286 files, 27 Chromium cases without
+skips or retries and all three smokes passed. Fixture/Lisbon/Bica recorded
+633/66/104 frames in 30 seconds and no console or page errors. Low diagnostic
+captures were within draw and triangle budgets; software timings are not
+reference GPU results.
+
+The unchanged High travel stress test still failed on SwiftShader. Median
+arrival across 34 jumps dropped from 21.24 to 4.59 s, maximum 31.26 to
+5.46 s. No unfinished sites or chunks on return, wrong travel modes or
+browser errors. All 34 reveals timed out. One Cais stop had no visible
+sample; the other 33 recorded 73 visible intervals, all over 50 ms. The
+second playthrough passed four of six, now including five stars, three
+responders, an escape in Alfama and a second pursuit cleared by a paid
+repaint. The tutorial and coastal drive again exceeded their wall-clock
+limits. The latter was accelerating at 10.65 m/s on all four tyres.
+
+## Coastal drive · 26 December 2026
+
+The QA driver used to brake as soon as the penultimate vertex was closest.
+On the return trip it braked 49 m from the end and stopped 29.22 m short.
+It also cut across long bends in Belém. It now projects onto the current
+street, looks ahead in metres and brakes for bends and the actual end of
+the route. Player handling, route points and test limits are unchanged.
+
+In a separate closed-road Chromium diagnostic, the same 6,548 m route ran
+both ways with the real vehicle, Rapier and streamed Lisbon tiles. Inputs
+and physics ran at 60 Hz in batches, waiting for tiles between batches;
+this is not a wall-clock benchmark. At 10 Hz sampling, peak lateral error
+from the requested lane fell from 23.42/17.15 m outbound/return to
+2.40/2.24 m. Both reached the last point and stopped within 1.30 m of
+its centre with a 1.20 m lane offset. No damage or recoveries. One of
+8,683 samples lost all tyre contacts near (−1908, 259). The Belém bend
+also showed small gaps between successive lengths of kerb and asphalt.
+
+Lint, format, build, 1,710 unit cases in 287 files and all 27 Chromium
+cases passed. Fixture/Lisbon/Bica smokes ran 462/48/79 frames in 30 s
+without console or page errors. The seven Low diagnostic views peaked
+at 133 draws and 488,251 triangles. SwiftShader ran at 1.42–2.00 fps.
+
+## Traffic lights and rain · 26 December 2026
+
+The 30-minute Low run on 7137b30 still failed on SwiftShader. It missed
+22 arrival stability checks, timed out on the outward drive, did not
+complete the return or the day, and failed frame, GPU, program and
+resource checks. It also hit 353 draws in rain (limit 350). A separate
+wet drive reached 352, including 247 for ten traffic rigs.
+
+After retaining the distance models when lights are on, the same six cars
+at a pinned camera cost 70 instead of 206 Low scene draws by night and
+58 by day. Night triangles fell from 137,866 to 127,978. On High at
+night the scene went from 279 draws and 195,384 triangles to 93 draws
+and 172,449 triangles. The separate Low street drive peaked at 227
+draws in 661 samples, with varying traffic. This does not establish a
+30-minute pass or hardware frame rates.
+
+Lint, format, build, 1,716 unit cases in 287 files and all 27 Chromium
+cases passed. Fixture/Lisbon/Bica smokes ran 571/63/97 frames in 30 s
+with no browser errors.
+
+## Swarm merge of the dropped `main` work · 27 December 2026
+
+`lisboa/swarm-20261227` joins seven lanes on top of `lisboa/continue-20261226`, which already
+contains GitHub `main` (35 pull requests) but had kept its own tree. Each lane compared its area
+with `main` and ported, kept or replaced the behaviour. Everything below was measured on cloud
+machines without a GPU.
+
+- **Streets.** Streets join across bends, junctions and tile lines, and grading follows curved decks.
+  Sampled buried carriageway fell from 177,665 to 6,649 m². The fixed-step Baixa to Belém drive
+  completed both ways without losing all wheel contact. A different return route still lost contact for five
+  steps near (−5870, 1156). Tile gaps rose from 18 to 121 and steep road triangles from 325 to 1,498.
+- **Travel.** Two offline sweeps made 14,636 landings with none in water, inside a wall or on the wrong
+  level. Map travel is refused while wanted or riding.
+- **Transit and people.** Every mapped call is ridden in order: 79 landable stops and two offshore turnarounds.
+  Vehicles brake for the whole footprint of what is ahead. People keep apart, walk round the player and
+  no longer stand inside rail cars.
+- **Traffic and police.** The all-districts replay passed 12 of 12 with no overturned cars and no
+  jam of 20 s away from signals.
+- **Missions.** 29 missions and 34 routes pass stage, failure, retry and save checks. Three azulejos moved
+  to ground the player can reach. Prompts say what a marker still needs.
+- **Interface.** First-visit language, retry after a failed load, How to play, a warning before New game replaces
+  a save, frozen time in photo mode, and phone layouts that keep Switch and ••• reachable.
+- **Memory and drawing.** Ten rainy drive segments peaked at 267 of 350 draws. Three returns to the Praça held
+  232, 234 and 235 geometries after setting aside a passing motorbike. The raw counts were 251, 234 and 235,
+  which is 6.8% against a 5% limit. No growing leak was found.
+- **Start-up.** Graded ground now arrives by region. The download before play fell from 10.9 to 8.1 MiB. On a
+  simulated 20 Mbit/s line the city was ready in 6.8 s instead of 7.9 s. The 6 MB scaffold budget is still missed:
+  the arch model alone is 4 MB.
+
+Not verified: frame rate on real hardware, the 30-minute soak, and a continuous coastal drive in the browser.
+`node scripts/check-lisbon-roads.mjs` stops at Alfragide because this pack has no signal within 469 m of
+its test point.
+
+Lint, format, build and 2,013 unit cases in 315 files passed. All 57 Chromium cases passed in 26.7 minutes on one
+worker. Fixture, Lisbon and Bica smokes ran 592, 120 and 176 frames in 30 s with no browser errors, and the audio
+check passed. `npm run build:lisbon` completed in 3 minutes from cached downloads before the region files were added.
+
+Still missing from `main`: the 4 to 5 km view of the bridge and Cristo Rei, the binary road-graph worker,
+radar rotation and unit choices, the F2 clean view, erase-all-progress and the five-minute browser soak.

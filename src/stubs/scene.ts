@@ -1,77 +1,5 @@
 import * as THREE from "three";
-
-/** Software rasterizers start below half resolution, skip MSAA and adapt within bounds. */
-export const SOFTWARE_PIXEL_RATIO = 0.45;
-const SOFTWARE_MAX_PIXEL_RATIO = 0.5;
-const SOFTWARE_MIN_PIXEL_RATIO = 0.38;
-
-const SOFTWARE_GPU = /swiftshader|llvmpipe|software renderer|software rasterizer/i;
-
-export function isSoftwareRenderer(gpu: string): boolean {
-  return SOFTWARE_GPU.test(gpu);
-}
-
-/** Reads the unmasked GPU name from a throwaway context before the real renderer exists. */
-export function detectSoftwareRenderer(): boolean {
-  if (typeof document === "undefined") return false;
-  try {
-    const canvas = document.createElement("canvas");
-    const gl = (canvas.getContext("webgl2") ?? canvas.getContext("webgl")) as
-      WebGLRenderingContext | WebGL2RenderingContext | null;
-    if (!gl) return false;
-    const debug = gl.getExtension("WEBGL_debug_renderer_info");
-    const gpu = debug ? String(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL)) : "";
-    gl.getExtension("WEBGL_lose_context")?.loseContext();
-    return isSoftwareRenderer(gpu);
-  } catch {
-    return false;
-  }
-}
-
-export function rendererPixelRatio(devicePixelRatio: number, software: boolean): number {
-  return software ? SOFTWARE_PIXEL_RATIO : Math.min(devicePixelRatio, 1.5);
-}
-
-/** Keeps software frames near 30 fps by trading resolution within a bounded range. */
-function adaptSoftwareResolution(renderer: THREE.WebGLRenderer): void {
-  let ratio = renderer.getPixelRatio();
-  const nativeSetAnimationLoop = renderer.setAnimationLoop.bind(renderer);
-  renderer.setAnimationLoop = (callback) => {
-    if (!callback) {
-      nativeSetAnimationLoop(callback);
-      return;
-    }
-    let previous = 0;
-    let elapsed = 0;
-    let frames = 0;
-    nativeSetAnimationLoop((time, frame) => {
-      if (previous > 0 && time > previous && time - previous < 250) {
-        elapsed += time - previous;
-        frames++;
-        if (frames >= 36) {
-          const average = elapsed / frames;
-          elapsed = 0;
-          frames = 0;
-          const mode = document.querySelector<HTMLSelectElement>("#graphics-mode")?.value;
-          if (mode === "fast") {
-            const next =
-              average > 32.8
-                ? Math.max(SOFTWARE_MIN_PIXEL_RATIO, ratio - 0.035)
-                : average < 24
-                  ? Math.min(SOFTWARE_MAX_PIXEL_RATIO, ratio + 0.025)
-                  : ratio;
-            if (Math.abs(next - ratio) > 0.004) {
-              ratio = next;
-              renderer.setPixelRatio(ratio);
-            }
-          }
-        }
-      }
-      previous = time;
-      callback(time, frame);
-    });
-  };
-}
+import { requestedToneMapping, toneMappingConstant } from "../rendering/tone-mapping";
 
 export function createStubScene(real = false) {
   const scene = new THREE.Scene();
@@ -80,29 +8,28 @@ export function createStubScene(real = false) {
   scene.background = new THREE.Color(real ? "#a5c4d2" : "#e7d6bc");
   scene.fog = new THREE.FogExp2(real ? "#c4d4d7" : "#e7d6bc", real ? 0.00155 : 0.008);
 
-  const probedSoftware = detectSoftwareRenderer();
   const renderer = new THREE.WebGLRenderer({
-    antialias: !probedSoftware,
+    // Lisbon resolves geometry AA in the post pipeline. Multisampling its
+    // full-screen output only adds canvas storage and a second resolve.
+    // The test scene still draws geometry straight to the canvas.
+    antialias: !real,
     powerPreference: real ? "high-performance" : "default",
   });
-  // Reading the compile log waits for the driver, so only developers pay for it.
-  renderer.debug.checkShaderErrors = import.meta.env.DEV;
   const gl = renderer.getContext();
   const debug = real ? gl.getExtension("WEBGL_debug_renderer_info") : null;
   const gpu = debug ? String(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL)) : "";
-  const software = probedSoftware || isSoftwareRenderer(gpu);
-  renderer.setPixelRatio(rendererPixelRatio(window.devicePixelRatio, software));
+  const software = /swiftshader|llvmpipe|software renderer|software rasterizer/i.test(gpu);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, software ? 0.75 : 2));
   renderer.domElement.setAttribute("aria-label", real ? "Lisbon in 3D" : "LISBOA test scene");
   if (real) {
-    renderer.toneMapping = software ? THREE.LinearToneMapping : THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.28;
-    renderer.shadowMap.type = software ? THREE.BasicShadowMap : THREE.PCFShadowMap;
+    const toneMapping = requestedToneMapping(new URLSearchParams(window.location.search));
+    renderer.toneMapping = toneMappingConstant(toneMapping);
     renderer.shadowMap.enabled = !software;
     renderer.shadowMap.autoUpdate = false;
-    if (software) renderer.autoClearColor = false;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
   }
 
-  const camera = new THREE.PerspectiveCamera(54, 1, real ? 0.2 : 0.1, real ? 6500 : 750);
+  const camera = new THREE.PerspectiveCamera(54, 1, 0.1, real ? 1600 : 750);
   if (!real) {
     scene.add(new THREE.HemisphereLight("#fff1cc", "#425c54", 2));
     const sun = new THREE.DirectionalLight("#ffe5b6", 2.2);
@@ -166,7 +93,6 @@ export function createStubScene(real = false) {
   car.add(box(1.7, 0.65, 3.6, materials.car, 0, 0.55, 0));
   car.add(box(1.43, 0.48, 1.72, materials.glass, 0, 1.02, 0.07));
   scene.add(player, car);
-  if (real && software) adaptSoftwareResolution(renderer);
 
   return { scene, renderer, camera, fixture, player, car, software };
 }

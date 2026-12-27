@@ -1,183 +1,187 @@
+import { makeDataTexture } from "../rendering/texture-factory";
+import { skyChanged } from "../rendering/sky-irradiance";
 import {
-  CubeCamera,
-  WebGLCubeRenderTarget,
-  HalfFloatType,
-  Mesh,
-  MeshStandardMaterial,
-  type Object3D,
-  type PerspectiveCamera,
-  type Scene,
-  type Vector3,
-  DataTexture,
   EquirectangularReflectionMapping,
-  LinearFilter,
   PMREMGenerator,
   RGBAFormat,
-  SRGBColorSpace,
+  type ShaderMaterial,
   type Texture,
   type WebGLRenderer,
 } from "three";
 
-/** Original sky gradient for paint and glass reflections: zenith, horizon, ground. */
-export function skyGradientPixels(width = 128, height = 64): Uint8Array {
-  const zenith = [86, 135, 196];
-  const horizon = [226, 233, 236];
-  const ground = [104, 98, 88];
+export interface DynamicSkyReflectionState {
+  readonly zenith: { readonly r: number; readonly g: number; readonly b: number };
+  readonly horizon: { readonly r: number; readonly g: number; readonly b: number };
+  readonly ground: { readonly r: number; readonly g: number; readonly b: number };
+  readonly sunTint: { readonly r: number; readonly g: number; readonly b: number };
+  readonly sunDirection: readonly [number, number, number];
+  readonly daylight: number;
+  readonly sunset: number;
+  readonly cloudCover: number;
+  readonly night: number;
+}
+
+function linearByte(channel: number) {
+  return Math.round(Math.max(0, Math.min(1, channel)) ** (1 / 2.2) * 255);
+}
+
+function directionPixel(
+  state: DynamicSkyReflectionState,
+  x: number,
+  y: number,
+  z: number,
+  sunDot: number,
+): [number, number, number] {
+  const elevation = Math.max(0, Math.min(1, (y + 1) / 2));
+  const horizonBlend = Math.min(1, Math.max(0, elevation / 0.5));
+  const zenithBlend = Math.min(1, Math.max(0, (elevation - 0.5) / 0.5));
+  let rgb: [number, number, number] = [0, 0, 0];
+  for (let channel = 0; channel < 3; channel++) {
+    const key = (channel === 0 ? "r" : channel === 1 ? "g" : "b") as "r" | "g" | "b";
+    const low = state.ground[key] + (state.horizon[key] - state.ground[key]) * horizonBlend ** 5;
+    const high =
+      state.horizon[key] + (state.zenith[key] - state.horizon[key]) * zenithBlend ** 0.55;
+    rgb[channel] = elevation < 0.5 ? low : high;
+  }
+  const cloudDim = 1 - state.cloudCover * 0.62;
+  const sunGlow = Math.max(0, sunDot) ** 18 * state.daylight * cloudDim;
+  const sunsetGlow = Math.max(0, sunDot) ** 4 * state.sunset * (1 - Math.abs(y)) ** 2;
+  const lift = sunGlow * 0.42 + sunsetGlow * 0.34;
+  rgb = rgb.map((value, channel) => {
+    const key = (channel === 0 ? "r" : channel === 1 ? "g" : "b") as "r" | "g" | "b";
+    return value + state.sunTint[key] * lift;
+  }) as [number, number, number];
+  // A very faint urban skyglow remains at night; it is deliberately far below
+  // daylight so shaded streets stay blue instead of glowing.
+  const urban = state.night * (1 - Math.abs(y)) ** 3 * 0.018;
+  rgb[0] += urban * 1.25;
+  rgb[1] += urban * 0.9;
+  rgb[2] += urban * 0.55;
+  return rgb;
+}
+
+/** Time-aware equirectangular sky used for city image-based lighting. */
+export function dynamicSkyGradientPixels(
+  state: DynamicSkyReflectionState,
+  width = 128,
+  height = 64,
+): Uint8Array {
   const data = new Uint8Array(width * height * 4);
+  const length = Math.hypot(...state.sunDirection) || 1;
+  const sun = state.sunDirection.map((value) => value / length);
   for (let row = 0; row < height; row++) {
-    // Row 0 is the bottom of the equirectangular image (looking down).
-    const v = height > 1 ? row / (height - 1) : 0.5;
-    const colour =
-      v < 0.5
-        ? mix(ground, horizon, Math.pow(v / 0.5, 6))
-        : mix(horizon, zenith, Math.pow((v - 0.5) / 0.5, 0.55));
+    const y = Math.sin(((row + 0.5) / height - 0.5) * Math.PI);
+    const horizontal = Math.sqrt(Math.max(0, 1 - y * y));
     for (let column = 0; column < width; column++) {
-      // A soft bright band toward the sun side keeps highlights directional.
-      const sun = Math.max(0, Math.cos(((column / width) * 2 - 0.25) * Math.PI)) ** 8;
-      // Broken roofline and a bright sunward bank reflected across the glass.
-      const block = Math.floor(column / 5);
-      const skyline = 0.54 + 0.095 * (0.5 + 0.5 * Math.sin(block * 31.7));
-      const shade = v > 0.44 && v < skyline ? (row % 3 === 0 && column % 2 === 0 ? 0.73 : 0.39) : 1;
-      const lift = v >= 0.5 ? sun * 40 * (1 - (v - 0.5) * 1.6) : 0;
+      const theta = (column / width) * Math.PI * 2 - Math.PI;
+      const x = Math.sin(theta) * horizontal;
+      const z = Math.cos(theta) * horizontal;
+      const sunDot = x * sun[0]! + y * sun[1]! + z * sun[2]!;
+      const rgb = directionPixel(state, x, y, z, sunDot);
       const index = (row * width + column) * 4;
-      data[index] = Math.min(255, colour[0]! * shade + lift);
-      data[index + 1] = Math.min(255, colour[1]! * shade + lift * 0.95);
-      data[index + 2] = Math.min(255, colour[2]! * shade + lift * 0.8);
+      data[index] = linearByte(rgb[0]);
+      data[index + 1] = linearByte(rgb[1]);
+      data[index + 2] = linearByte(rgb[2]);
       data[index + 3] = 255;
     }
   }
   return data;
 }
 
-function mix(a: number[], b: number[], t: number) {
-  return a.map((value, index) => value + (b[index]! - value) * t);
-}
+type CubeStep = () => void;
+type CubeRender = (target: unknown, lod: number, material: ShaderMaterial) => void;
 
-/** Prefiltered environment for the vehicle and landmark metals. */
-export function createSkyReflection(renderer: WebGLRenderer): Texture {
-  const width = 128;
-  const height = 64;
-  const source = new DataTexture(skyGradientPixels(width, height), width, height, RGBAFormat);
-  source.mapping = EquirectangularReflectionMapping;
-  source.colorSpace = SRGBColorSpace;
-  source.magFilter = LinearFilter;
-  source.minFilter = LinearFilter;
-  source.needsUpdate = true;
-  const generator = new PMREMGenerator(renderer);
-  const target = generator.fromEquirectangular(source);
-  source.dispose();
-  generator.dispose();
-  return target.texture;
-}
-
-/** Too small or too low to read in blurred paint, but costly to draw six times. */
-const UNREFLECTED = new Set([
-  "Lisbon pedestrians",
-  "Ground contact",
-  "Balconies, eaves and shop canopies",
-  "lisboa-player",
-]);
-
-/**
- * Local reflection probe for the player's car only. Hides the reflective shell
- * while capturing, and reuses the shadow map from the main camera. A capture is
- * spread over six frames, one cube face each, and the paint keeps the previous
- * reflection until the last face is in. `follow` moves it to another car.
- */
-export function carProbe(renderer: WebGLRenderer, scene: Scene, first: Object3D) {
-  let car = first;
-  const target = new WebGLCubeRenderTarget(128, { type: HalfFloatType });
-  const probe = new CubeCamera(0.22, 1600, target);
-  probe.coordinateSystem = renderer.coordinateSystem;
-  probe.updateCoordinateSystem();
-  /** Cloned materials and meshes for the player's car; shared glass is never changed. */
-  let borrowed: { mesh: Mesh; original: Mesh["material"] }[] = [];
-  let clones: MeshStandardMaterial[] = [];
-  function follow(subject: Object3D) {
-    for (const { mesh, original } of borrowed) mesh.material = original;
-    for (const clone of clones) clone.dispose();
-    borrowed = [];
-    clones = [];
-    car = subject;
-    const byOriginal = new Map<MeshStandardMaterial, MeshStandardMaterial>();
-    car.traverse((object) => {
-      if (
-        object instanceof Mesh &&
-        object.material instanceof MeshStandardMaterial &&
-        object.material.envMap
-      ) {
-        const original = object.material;
-        let clone = byOriginal.get(original);
-        if (!clone) {
-          clone = original.clone();
-          clone.onBeforeCompile = original.onBeforeCompile;
-          clone.customProgramCacheKey = () => `${original.customProgramCacheKey()}:probe`;
-          clone.envMap = target.texture;
-          clone.needsUpdate = true;
-          byOriginal.set(original, clone);
-          clones.push(clone);
-        }
-        borrowed.push({ mesh: object, original: object.material });
-        object.material = clone;
-      }
+/** Three filters a sky in one call: the source cube and six roughness levels,
+ * 42 draws at 256 samples a texel. Record those cubes instead so that a live
+ * scene can render one per frame. */
+export function recordCubes(generator: PMREMGenerator, bake: () => void): CubeStep[] {
+  const host = generator as unknown as { _renderCube: CubeRender };
+  const render = host._renderCube;
+  const steps: CubeStep[] = [];
+  host._renderCube = (target, lod, material) => {
+    const uniforms = Object.values(material.uniforms).map((uniform) => [uniform, uniform.value]);
+    steps.push(() => {
+      for (const [uniform, value] of uniforms) uniform.value = value;
+      render.call(generator, target, lod, material);
     });
-    hour = -1;
-    face = 0;
-    next = 0;
+  };
+  try {
+    bake();
+  } finally {
+    host._renderCube = render;
   }
-  const faces = probe.children as PerspectiveCamera[];
-  let hour = -1;
-  let next = 0;
-  let face = 0;
-  follow(first);
+  return steps;
+}
 
-  function capture(index: number) {
-    const { autoUpdate, needsUpdate } = renderer.shadowMap;
-    const { matrixWorldAutoUpdate } = scene;
-    const current = renderer.getRenderTarget();
-    const hidden = scene.children.filter(
-      (child) => child.visible && (child === car || UNREFLECTED.has(child.name)),
+/** Amortised PMREM sky reflection. Regenerates only when the quantized sun,
+ * cloud and night state changes enough to alter visible ambient colour. */
+export class DynamicSkyReflection {
+  private readonly generator: PMREMGenerator;
+  private target: ReturnType<PMREMGenerator["fromEquirectangular"]> | null = null;
+  private key = -1;
+  private lastSun: readonly number[] = [];
+  private disposed = false;
+  private steps: CubeStep[] = [];
+  private source?: Texture;
+
+  constructor(renderer: WebGLRenderer) {
+    this.generator = new PMREMGenerator(renderer);
+  }
+
+  get texture(): Texture | null {
+    return this.target?.texture ?? null;
+  }
+
+  update(state: DynamicSkyReflectionState): boolean {
+    if (this.disposed) return false;
+    if (this.steps.length) {
+      this.steps.shift()!();
+      if (!this.steps.length) this.source?.dispose();
+      return false;
+    }
+    const key =
+      Math.round(state.cloudCover * 32) +
+      64 * Math.round(state.sunset * 32) +
+      4096 * Math.round(state.night * 32);
+    if (key === this.key && this.target && !skyChanged(this.lastSun, state.sunDirection))
+      return false;
+    this.key = key;
+    this.lastSun = [...state.sunDirection];
+    // Three maps atan(z,x) to longitude. The gradient convention puts +Z
+    // at its centre so exchange the horizontal components for the bake.
+    const [x, y, z] = state.sunDirection;
+    const oriented: DynamicSkyReflectionState = { ...state, sunDirection: [z, y, x] };
+    const source = makeDataTexture(
+      { name: `sky-gradient`, role: "color", sampling: "linear" },
+      dynamicSkyGradientPixels(oriented),
+      128,
+      64,
+      RGBAFormat,
     );
-    for (const child of hidden) child.visible = false;
-    renderer.shadowMap.autoUpdate = false;
-    renderer.shadowMap.needsUpdate = false;
-    // The main view updates every matrix; doing it again here changes nothing.
-    scene.matrixWorldAutoUpdate = false;
-    try {
-      renderer.setRenderTarget(target, index);
-      renderer.render(scene, faces[index]!);
-    } finally {
-      renderer.setRenderTarget(current);
-      scene.matrixWorldAutoUpdate = matrixWorldAutoUpdate;
-      renderer.shadowMap.autoUpdate = autoUpdate;
-      renderer.shadowMap.needsUpdate = needsUpdate;
-      for (const child of hidden) child.visible = true;
+    source.mapping = EquirectangularReflectionMapping;
+    const target = this.target;
+    if (target) {
+      // Neighbouring skies differ by a few percent, so the levels can change
+      // in place over the next frames. The texture and its programs stay.
+      this.source = source;
+      this.steps = recordCubes(this.generator, () =>
+        this.generator.fromEquirectangular(source, target),
+      );
+      return false;
     }
+    const next = this.generator.fromEquirectangular(source);
+    source.dispose();
+    next.texture.name = "lisbon-sky-irradiance";
+    this.target = next;
+    return true;
   }
 
-  function update(time: number, now: number, viewer: Vector3) {
-    if (!car.visible) return;
-    if (face === 0) {
-      if (viewer.distanceToSquared(car.position) > 42 ** 2 || now < next) return;
-      const dx = probe.position.x - car.position.x;
-      const dz = probe.position.z - car.position.z;
-      if (dx * dx + dz * dz < 4 ** 2 && Math.abs(time - hour) < 0.18) return;
-      probe.position.copy(car.position);
-      probe.position.y += 0.56;
-      probe.updateMatrixWorld();
-      // The first reflection must be whole before the car is seen.
-      if (hour < 0) {
-        for (let index = 0; index < 5; index++) capture(index);
-        face = 5;
-      }
-      hour = time;
-    }
-    capture(face);
-    face = (face + 1) % 6;
-    if (face === 0) {
-      target.texture.needsPMREMUpdate = true;
-      next = now + 240;
-    }
+  dispose() {
+    this.disposed = true;
+    this.steps = [];
+    this.source?.dispose();
+    this.target?.dispose();
+    this.target = null;
+    this.generator.dispose();
   }
-  return { update, follow };
 }

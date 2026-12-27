@@ -290,12 +290,12 @@ describe("driving a tram from the cab", () => {
     expect(car.speed).toBeGreaterThan(6.5); // faster than the timetable's cruise
     expect(car.speed).toBeLessThanOrEqual(6.5 * 1.3 + 1e-6);
     // Run on past B, stop short of C, then creep up to the platform.
-    while (car.distance < 870) service.step(0.1);
+    for (let i = 0; i < 2000 && car.distance < 870; i++) service.step(0.1);
     car.manual = -1;
     for (let i = 0; i < 100 && car.speed > 0; i++) service.step(0.1);
     expect(car.speed).toBe(0);
     car.manual = 0.3;
-    while (car.distance < 897) service.step(0.1);
+    for (let i = 0; i < 2000 && car.distance < 897; i++) service.step(0.1);
     car.manual = -1;
     for (let i = 0; i < 50; i++) service.step(0.1);
     expect(car.station?.id).toBe("c");
@@ -327,6 +327,58 @@ describe("driving a tram from the cab", () => {
     expect(car.speed).toBeLessThan(0.1);
   });
 
+  it("lets the cab nudge past a stopped car after a wait, but never past the player", () => {
+    const drive = (firm: boolean) => {
+      const service = createLineService({
+        path,
+        stations,
+        cars: [{ id: "t", distance: 100, direction: 1 }],
+        cruiseMps: 8,
+      });
+      const car = service.cars[0]!;
+      const blocker = [{ x: 0, z: 140 }];
+      car.manual = 1;
+      const trace: number[] = [];
+      for (let t = 0; t < 40; t += 0.05) {
+        if (firm) service.step(0.05, blocker);
+        else service.step(0.05, [], blocker);
+        trace.push(car.distance);
+      }
+      return trace;
+    };
+    const past = drive(false);
+    expect(past[180]).toBeLessThan(134);
+    expect(past.at(-1)).toBeGreaterThan(150);
+    expect(drive(true).at(-1)).toBeLessThan(134);
+  });
+
+  it("waits for occupied single track even with full cab power", () => {
+    const service = createLineService({
+      path: straight,
+      loop: true,
+      cruiseMps: 6.5,
+      stations: [
+        { id: "a", name: "A", distance: 0 },
+        { id: "b", name: "B", distance: 600 },
+      ],
+      cars: [
+        { id: "driver", distance: 50, direction: 1 },
+        { id: "rival", distance: 510, direction: 1 },
+      ],
+      blocks: [{ start: 100, end: 160, otherStart: 500, otherEnd: 560 }],
+    });
+    const driver = service.cars[0]!,
+      rival = service.cars[1]!;
+    driver.manual = 1;
+    rival.manual = 0;
+    for (let i = 0; i < 300; i++) service.step(0.1);
+    expect(driver.distance).toBeLessThan(100);
+    expect(driver.speed).toBeLessThan(0.1);
+    rival.manual = 1;
+    for (let i = 0; i < 250; i++) service.step(0.1);
+    expect(driver.distance).toBeGreaterThan(160);
+  });
+
   it("closes the doors and clears the stop when the cab hands back to the timetable", () => {
     const service = make();
     const car = service.cars[0]!;
@@ -349,7 +401,7 @@ describe("driving a tram from the cab", () => {
     const service = make();
     const car = service.cars[0]! as LineCar;
     car.manual = 1;
-    while (car.distance < 120) service.step(0.1);
+    for (let i = 0; i < 2000 && car.distance < 120; i++) service.step(0.1);
     car.manual = undefined;
     for (let i = 0; i < 900 && car.station?.id !== "b"; i++) service.step(0.1);
     expect(car.station?.id).toBe("b");

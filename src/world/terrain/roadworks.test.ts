@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
-import type { ChunkId } from "../../contracts";
-import { encodeRoadworks, parseRoadworks } from "./roadworks";
+import type { ChunkId, RoadEdge, WorldChunk } from "../../contracts";
+import {
+  applyRoadworks,
+  encodeRoadworks,
+  isRoadworksDeck,
+  markRoadsBeyond,
+  markRoadworksDeck,
+  parseRoadworks,
+  roadsBeyond,
+  streetsBeside,
+} from "./roadworks";
 
 function paeth(values: Int16Array, index: number, size: number): number {
   const column = index % size;
@@ -130,5 +139,109 @@ describe("roadworks encoding", () => {
     const parsed = await parseRoadworks(bytes);
     expect(parsed.tile("4,-2" as ChunkId)?.changes).toEqual(changes);
     expect(parsed.tile("4,-2" as ChunkId)?.decks).toEqual([{ road: 1, from: 0.5, to: 1.75 }]);
+  });
+});
+
+it("draws a raised street through its curved profile, not straight between its ends", async () => {
+  const road: RoadEdge = {
+    ...{ id: "way/5#0", from: "a", to: "b", class: "residential", lanes: 2, oneway: "both" },
+    points: [
+      { x: 10, y: 30, z: 40 },
+      { x: 70, y: 30, z: 120 },
+    ],
+    speedKph: 30,
+    layer: 0,
+    bridge: false,
+    tunnel: false,
+  };
+  const bounds = { minX: 0, minZ: 0, maxX: 250, maxZ: 250 };
+  const samples = Array.from({ length: 9 }, () => 10);
+  const chunk = {
+    ...{ id: "0,0", lod: 0, bounds, roads: [road] },
+    terrain: { heightmap: { bounds, columns: 3, rows: 3, samples } },
+  } as unknown as WorldChunk;
+  const via = [
+    { t: 0.25, y: 11.5 },
+    { t: 0.75, y: 13.2 },
+  ];
+  const works = await parseRoadworks(
+    encodeRoadworks([
+      { id: "0,0", changes: new Int16Array(9), decks: [{ road: 0, from: 12, to: 14, via }] },
+    ]),
+  );
+  const [raised] = applyRoadworks(chunk, works).roads;
+  expect(isRoadworksDeck(raised!)).toBe(true);
+  expect(raised!.points.map(({ x, z }) => [x, z])).toEqual([
+    [10, 40],
+    [25, 60],
+    [55, 100],
+    [70, 120],
+  ]);
+  [12, 11.5, 13.2, 14].forEach((y, i) => expect(raised!.points[i]!.y).toBeCloseTo(y));
+});
+
+describe("streets cut by a tile line", () => {
+  const piece = (id: string, x: number, bridge = false): RoadEdge => ({
+    ...{ id, from: `${id}a`, to: `${id}b`, class: "residential", lanes: 2, oneway: "both" },
+    points: [
+      { x, y: 4.25, z: -12.5 },
+      { x: x + 30, y: 5, z: -12.5 },
+    ],
+    speedKph: 30,
+    layer: 0,
+    bridge,
+    tunnel: false,
+  });
+
+  it("hands each tile its neighbour's pieces, decks included, and keeps old files readable", async () => {
+    const [ground, deck, bridge] = [
+      piece("way/1#0", 250),
+      markRoadworksDeck(piece("way/2#0", 250)),
+      piece("way/3#0", 250, true),
+    ];
+    const changes = new Int16Array(4);
+    const parsed = await parseRoadworks(
+      encodeRoadworks([
+        { id: "0,0", changes, decks: [], beyond: [ground, deck, bridge] },
+        { id: "1,0", changes: Int16Array.from([1, 2, 3, 4]), decks: [], beyond: [ground] },
+        { id: "2,0", changes: Int16Array.from([1, 2, 3, 4]), decks: [] },
+      ]),
+    );
+    const found = parsed.tile("0,0")!.beyond!;
+    expect(found).toEqual([ground, deck, bridge]);
+    expect(found.map(isRoadworksDeck)).toEqual([false, true, false]);
+    expect(parsed.tile("1,0")!.beyond![0]).toBe(found[0]);
+    expect(parsed.tile("1,0")!.changes).toEqual(Int16Array.from([1, 2, 3, 4]));
+    expect(parsed.tile("2,0")!.beyond).toBeUndefined();
+  });
+
+  it("keeps the plan of streets past the tile line with the tile and its copies", async () => {
+    const bounds = { minX: -250, minZ: 0, maxX: 0, maxZ: 250 };
+    const samples = [10, 10, 10, 10];
+    const chunk = {
+      ...{ id: "-1,0", lod: 0, bounds, roads: [], landuse: [] },
+      terrain: { heightmap: { bounds, columns: 2, rows: 2, samples } },
+    } as unknown as WorldChunk;
+    const street = { ...piece("way/4", 3.2), lanes: 3, class: "tertiary" as const };
+    const changes = new Int16Array(4);
+    const works = await parseRoadworks(
+      encodeRoadworks([{ id: "-1,0", changes, decks: [], beside: [street] }]),
+    );
+    const next = applyRoadworks(chunk, works);
+    const [kept] = streetsBeside({ ...next });
+    expect(kept).toMatchObject({ id: "way/4", class: "tertiary", lanes: 3, bridge: false });
+    expect(kept!.points.map(({ x, z }) => [x, z])).toEqual([
+      [3.2, -12.5],
+      [33.2, -12.5],
+    ]);
+    expect(streetsBeside(chunk)).toEqual([]);
+  });
+
+  it("follows the roads of a tile through later copies", () => {
+    const own = [piece("way/8#0", 200), piece("way/9#0", 210)];
+    const beside = [piece("way/1#0", 250)];
+    markRoadsBeyond(own, beside);
+    expect(roadsBeyond(own.slice(1))).toBe(beside);
+    expect(roadsBeyond([piece("way/8#0", 200)])).toEqual([]);
   });
 });

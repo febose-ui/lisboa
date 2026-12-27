@@ -20,7 +20,7 @@ system.update(1 / 60);
 
 const batch = createPedestrianBatch(system, { capacity: 128, cullDistance: 140 });
 scene.add(batch.object3D);
-batch.update(camera.position, 1 / 60); // one InstancedMesh, one draw call
+batch.update(camera.position, 1 / 60, camera); // near and distant instanced layers
 ```
 
 - `createLocalNavGraph(data)` validates ids, finite positions and link endpoints,
@@ -31,12 +31,22 @@ batch.update(camera.position, 1 / 60); // one InstancedMesh, one draw call
   `update`, `reactTo`, `setHazards`, `setRiding`, `spawnCrowd`, `metrics` and
   `clear`. `spawn`/`spawnCrowd` throw at `maxPedestrians`, so a bad caller cannot
   grow an unbounded crowd at boot.
-- Agents follow local shortest paths, idle/wander deterministically, react away
-  from a startle point or a hazard and freeze in the `ride` activity while a
-  transit follower holds them.
-- `createPedestrianBatch` keeps one `InstancedMesh` with articulated limbs, per-agent
-  stride and coat colours, distance culling and
-  a capacity cap. Riding pedestrians are excluded from the batch.
+- Agents stroll several links at a time before a pause, follow local shortest
+  paths to a destination, react away from a startle point or a hazard and hold the
+  `ride` activity while a transit vehicle carries them.
+- `keepRightM`, `personalSpaceM` and `paceVariation` let people pass each other.
+  They step aside from the path rather than leave it, and only onto ground that
+  `clear` allows. `setStrangers` adds people from outside the crowd, such as the
+  player, who get more room because they do not step aside in return.
+- `setObstacles` takes car footprints to walk round. One with `ahead` is a rail
+  car: people clear that much track before it arrives.
+- `setExits` joins neighbouring graphs. A walker who reaches an exit moves to the
+  other crowd with `receive` and keeps walking; a full neighbour turns them back.
+- `createPedestrianBatch` draws the crowd in one or two instanced calls: figures of
+  about 4,900 triangles near the camera and 900 beyond `detailDistance` (28 m). Both
+  come from `tools/blender/crowd.py` and share one pose shader. It also handles
+  instance colours, distance culling and a capacity cap. Riding pedestrians are
+  excluded from the batch. Without a camera everyone uses the near figure.
 
 Contract types (`NavData`, `Pedestrian`, `PedestrianSpawn`, `PedestrianState`,
 `PedestrianSystem`, `Vec2`, `Vec3`, `WorldChunk`) come from `src/contracts` only.
@@ -58,8 +68,17 @@ npm run dev
 
 The pedestrian panel shares the demo with W11 transit: 84 agents, live reaction
 count, rider count and batch metrics. "Startle crowd", "Recover tram", "Pause" and
-the camera presets are wired to the public API. The batch reports its actual triangle and instance counts
-through `metrics()`. Supply the elapsed seconds to `update` for frame-rate-independent strides.
+the camera presets are wired to the public API. With the old box figures, headless software Chromium rendered
+the scene at roughly 70–95 ms/frame with 3–22 draw calls and ~4k triangles; that is
+a smoke metric, not a hardware performance claim.
+
+## Historical four-box fixture cost
+
+Probed on this checkout (Node 24, `performance.now`, 120 agents, plaza fixture):
+`system.update` averages **0.048 ms/step** across 600 fixed steps; the instanced
+batch averages **0.065 ms/update** for 120 instances, 1 draw call and 5,760
+triangles (48 per person). Four transit followers add **0.0012 ms/step** for 4,000
+steps. Timing excludes rendering.
 
 ## Checks
 
@@ -71,7 +90,3 @@ npm run lint
 
 Local path finding only runs when a destination or reaction changes; bounded
 graphs keep that work small. The demo and tests cover a single plaza chunk.
-
-## Walking
-
-`walkers.ts` keeps what the renderer remembers about each person: eased speed and heading, stride phase, ground height and slope, and a sidestep around others. `figures.ts` asks `src/animation/gait.ts` for the pose and uploads joint angles per instance. Joint names and pivots must match `tools/blender/people.py` and `src/player/model.ts`. `poseFiguresIn` adds the same pose to materials that redraw the scene.

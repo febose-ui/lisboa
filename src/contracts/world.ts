@@ -17,6 +17,7 @@ export interface ChunkTerrain {
 export interface WalkLink {
   readonly from: string;
   readonly to: string;
+  readonly crossing?: boolean;
 }
 
 export interface NavData {

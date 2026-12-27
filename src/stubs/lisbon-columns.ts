@@ -1,20 +1,20 @@
 import {
   BoxGeometry,
-  BufferGeometry,
+  Group,
+  LOD,
+  type Material,
   Euler,
   Matrix4,
   Mesh,
-  MeshStandardMaterial,
   Quaternion,
   Vector3,
 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { chunkIdAt, type ChunkId, type TerrainSampler, type Vec2 } from "../contracts";
-import type { FieldKind } from "../world/props";
+import type { TerrainSampler, Vec2 } from "../contracts";
+import type { Sculpts } from "../world/landmarks/lisbon/sculpts";
 import { CarvedStone } from "../world/landmarks/stone";
-import { cityModels } from "./lisbon-models";
 
-/** The four sculpts in tools/blender/columns.py: height, and half the width of the lowest step. */
+/** The four sculpts in tools/blender/glb/columns.py: height, and half the width of the lowest step. */
 export const COLUMN_DESIGNS = {
   rossio: { tall: 27.5, half: 4.2 },
   obelisk: { tall: 30, half: 5.4 },
@@ -96,58 +96,6 @@ export const COLUMN_MONUMENTS: readonly ColumnMonument[] = [
   },
 ];
 
-export const columnsIn = (id: ChunkId) =>
-  COLUMN_MONUMENTS.filter(({ centre }) => chunkIdAt(centre) === id);
-
-function part(design: ColumnDesign, name: string): BufferGeometry | undefined {
-  const mesh = cityModels.columns?.getObjectByName(`${design}_${name}`);
-  return mesh instanceof Mesh ? (mesh.geometry as BufferGeometry) : undefined;
-}
-
-/** One design at three levels of detail, or nothing when the model is missing. */
-export function columnKind(
-  design: ColumnDesign,
-  finish: (material: MeshStandardMaterial) => MeshStandardMaterial,
-): FieldKind | undefined {
-  const pairs = ["", "-1", "-2"].map((level) => [
-    part(design, `stone${level}`),
-    part(design, `bronze${level}`),
-  ]);
-  if (!pairs.every((pair): pair is [BufferGeometry, BufferGeometry] => pair.every(Boolean)))
-    return undefined;
-  const stone = finish(
-    new MeshStandardMaterial({ color: "#e4dccb", roughness: 0.82, vertexColors: true }),
-  );
-  const bronze = finish(
-    new MeshStandardMaterial({
-      color: "#8fb3a0",
-      roughness: 0.55,
-      metalness: 0.2,
-      vertexColors: true,
-    }),
-  );
-  const outline = mergeGeometries(
-    pairs[1]!.map((geometry) => {
-      const plain = new BufferGeometry().setIndex(geometry.getIndex());
-      return plain.setAttribute("position", geometry.getAttribute("position"));
-    }),
-  );
-  const { tall } = COLUMN_DESIGNS[design];
-  return {
-    name: `column:${design}`,
-    levels: pairs.map(([base, figures], level) => ({
-      parts: [
-        { geometry: base, material: stone },
-        { geometry: figures, material: bronze },
-      ],
-      reach: [30 + tall, 110 + tall * 2, Infinity][level]!,
-    })),
-    shadows: [{ geometry: outline, reach: Infinity }],
-    radius: tall * 0.62,
-    middle: tall / 2,
-  };
-}
-
 /** Stands on the lowest ground under its steps, so none of them floats on a slope. */
 export function columnPlace(
   { design, centre, heading, scale }: ColumnMonument,
@@ -166,16 +114,6 @@ export function columnPlace(
     new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), heading),
     new Vector3().setScalar(scale),
   );
-}
-
-/** Steps and pedestal as plain blocks for the physics engine. */
-export function columnCollision({ osmId, design }: ColumnMonument, place: Matrix4) {
-  const plain = part(design, "collider");
-  if (!plain) return undefined;
-  const solid = new Mesh(plain);
-  solid.name = `landmark:${osmId}:collision`;
-  solid.applyMatrix4(place);
-  return solid;
 }
 
 const fallbackStone = "#d9d0bc";
@@ -280,10 +218,7 @@ function tiers(
 }
 
 /** Original stylised monuments used when the column sculpt is not loaded. */
-export function columnFallbackKind(
-  design: ColumnDesign,
-  finish: (material: MeshStandardMaterial) => MeshStandardMaterial,
-): FieldKind {
+function fallback(design: ColumnDesign) {
   const stone = new CarvedStone(0.022);
   const bronze = new CarvedStone(0.021);
   if (design === "rossio") {
@@ -503,38 +438,58 @@ export function columnFallbackKind(
   }
   const stoneGeometry = stone.build()!;
   const bronzeGeometry = bronze.build()!;
-  const stoneMaterial = finish(new MeshStandardMaterial({ vertexColors: true, roughness: 0.82 }));
-  const bronzeMaterial = finish(
-    new MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.22 }),
-  );
-  const { tall } = COLUMN_DESIGNS[design];
-  return {
-    name: `column:${design}`,
-    levels: [0, 1, 2].map((level) => ({
-      parts: [
-        { geometry: stoneGeometry, material: stoneMaterial },
-        { geometry: bronzeGeometry, material: bronzeMaterial },
-      ],
-      reach: [30 + tall, 110 + tall * 2, Infinity][level]!,
-    })),
-    shadows: [],
-    radius: tall * 0.62,
-    middle: tall / 2,
-  };
+  return [stoneGeometry, bronzeGeometry];
 }
 
-/** Plain collision boxes for a procedural column monument. */
-export function columnFallbackCollision({ osmId, design }: ColumnMonument, place: Matrix4) {
+export function buildColumn(
+  column: ColumnMonument,
+  terrain: TerrainSampler,
+  material: Material,
+  parts?: Sculpts,
+) {
+  const { design, osmId } = column;
   const { tall, half } = COLUMN_DESIGNS[design];
-  const low = Math.min(tall, 8.2);
-  const parts = [
-    new BoxGeometry(half * 1.5, low, half * 1.5).translate(0, low / 2, 0),
-    new BoxGeometry(half * 0.68, tall - low, half * 0.68).translate(0, low + (tall - low) / 2, 0),
-  ];
-  const merged = mergeGeometries(parts);
-  for (const part of parts) part.dispose();
-  const solid = new Mesh(merged ?? new BoxGeometry(1, 1, 1));
-  solid.name = `landmark:${osmId}:collision`;
-  solid.applyMatrix4(place);
-  return solid;
+  const group = new Group();
+  group.name = `column:${osmId}`;
+  const lod = new LOD();
+  const distances = [0, 30 + tall, 110 + tall * 2];
+  const levels = ["", "-1", "-2"].map((suffix) => [
+    parts?.get(`${design}_stone${suffix}`),
+    parts?.get(`${design}_bronze${suffix}`),
+  ]);
+  const standIn = levels.every((pair) => pair.every(Boolean)) ? undefined : fallback(design);
+  const shapes = standIn ? [standIn] : levels;
+  shapes.forEach((pair, i) => {
+    const level = new Group();
+    for (const shape of pair) {
+      const mesh = new Mesh(shape!, material);
+      mesh.castShadow = mesh.receiveShadow = true;
+      level.add(mesh);
+    }
+    lod.addLevel(level, distances[i]!, 0.08);
+  });
+  lod.name = `column:${design}`;
+  lod.userData.distances = distances;
+  const place = columnPlace(column, terrain);
+  lod.applyMatrix4(place);
+  group.add(lod);
+  let walls = parts?.get(`${design}_collider`)?.clone();
+  if (!walls) {
+    const low = Math.min(8.2, tall);
+    const blocks = [
+      new BoxGeometry(half * 1.5, low, half * 1.5).translate(0, low / 2, 0),
+      new BoxGeometry(half * 0.68, tall - low, half * 0.68).translate(0, (tall + low) / 2, 0),
+    ];
+    walls = mergeGeometries(blocks);
+    for (const block of blocks) block.dispose();
+  }
+  walls.applyMatrix4(place);
+  return {
+    group,
+    walls,
+    dispose() {
+      walls.dispose();
+      for (const geometry of standIn ?? []) geometry.dispose();
+    },
+  };
 }

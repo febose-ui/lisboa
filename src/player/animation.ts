@@ -1,8 +1,7 @@
-import { cycleLength } from "../animation/gait";
-import type { PlayerMotion } from "./controller";
+import type { PlayerAction, PlayerMotion } from "./controller";
 
 export type PlayerAnimationClip =
-  "idle" | "walk" | "run" | "jump" | "fall" | "land" | "climb" | "slide";
+  "idle" | "walk" | "run" | "jump" | "fall" | "land" | "climb" | "slide" | PlayerAction;
 
 export interface AnimationState {
   readonly clip: PlayerAnimationClip;
@@ -11,16 +10,15 @@ export interface AnimationState {
   readonly blend: number;
   /** Normalized locomotion cycle in [0, 1). */
   readonly phase: number;
+  /** Ground covered per full cycle in metres. */
+  readonly stride?: number;
   /** Multiplier for the clip playback rate. */
   readonly speedScale: number;
-  /** Smoothed ground speed in metres per second; sets the length of a stride. */
-  readonly speed: number;
-  /** Rise of the ground per metre in the direction of travel. */
-  readonly slope: number;
   /** Forward body lean in radians, positive leans into the movement. */
   readonly lean: number;
   /** Seconds spent in the current clip. */
   readonly elapsed: number;
+  readonly impactSide?: number;
 }
 
 export interface AnimationSnapshot {
@@ -31,13 +29,17 @@ export interface AnimationSnapshot {
   readonly sliding: boolean;
   readonly climbing: boolean;
   readonly landed: boolean;
-  /** Rise per metre ahead; level ground when omitted. */
-  readonly slope?: number;
+  readonly action?: PlayerAction | null;
+  readonly impactSide?: number;
+  /** Stepping backwards while facing a target: the stride plays in reverse. */
+  readonly backward?: boolean;
 }
 
 export interface LocomotionAnimatorOptions {
   readonly walkSpeed?: number;
   readonly runSpeed?: number;
+  readonly walkStride?: number;
+  readonly runStride?: number;
   /** Seconds each transition takes to settle. */
   readonly blendTime?: number;
   /** Seconds the landing clip is held. */
@@ -53,9 +55,12 @@ const CLIP_BLEND: Readonly<Record<PlayerAnimationClip, number>> = {
   land: 0.1,
   climb: 0.14,
   slide: 0.18,
+  punch: 0.07,
+  cover: 0.13,
+  knockdown: 0.035,
 };
 
-const LOOPING = new Set<PlayerAnimationClip>(["idle", "walk", "run", "climb", "slide"]);
+const LOOPING = new Set<PlayerAnimationClip>(["idle", "walk", "run", "climb", "slide", "cover"]);
 
 function clamp(value: number, min: number, max: number): number {
   return value < min ? min : value > max ? max : value;
@@ -73,6 +78,8 @@ function wrapPhase(phase: number): number {
 export class LocomotionAnimator {
   private readonly walkSpeed: number;
   private readonly runSpeed: number;
+  private readonly walkStride: number;
+  private readonly runStride: number;
   private readonly blendTime: number;
   private readonly landHold: number;
 
@@ -84,11 +91,13 @@ export class LocomotionAnimator {
   private elapsedValue = 0;
   private landTimer = 0;
   private smoothingSpeed = 0;
-  private slopeValue = 0;
+  private impactSide = 1;
 
   constructor(options: LocomotionAnimatorOptions = {}) {
     this.walkSpeed = options.walkSpeed ?? 2.4;
     this.runSpeed = options.runSpeed ?? 6.2;
+    this.walkStride = options.walkStride ?? 1.45;
+    this.runStride = options.runStride ?? 2.35;
     this.blendTime = options.blendTime ?? 0.16;
     this.landHold = options.landHold ?? 0.18;
   }
@@ -99,11 +108,11 @@ export class LocomotionAnimator {
       previous: this.previousValue,
       blend: this.blendValue,
       phase: this.phaseValue,
+      stride: this.clipValue === "run" ? this.runStride : this.walkStride,
       speedScale: this.speedScale(),
-      speed: this.smoothingSpeed,
-      slope: this.slopeValue,
       lean: this.leanValue,
       elapsed: this.elapsedValue,
+      impactSide: this.impactSide,
     };
   }
 
@@ -116,12 +125,13 @@ export class LocomotionAnimator {
     this.elapsedValue = 0;
     this.landTimer = 0;
     this.smoothingSpeed = 0;
-    this.slopeValue = 0;
+    this.impactSide = 1;
   }
 
   update(deltaSeconds: number, motion: AnimationSnapshot): void {
     if (!(deltaSeconds > 0) || !Number.isFinite(deltaSeconds)) return;
     const dt = Math.min(deltaSeconds, 0.1);
+    this.impactSide = motion.impactSide ?? 1;
     this.elapsedValue += dt;
 
     if (motion.landed) this.landTimer = this.landHold;
@@ -140,12 +150,12 @@ export class LocomotionAnimator {
 
     const speed = Math.max(0, motion.speed);
     this.smoothingSpeed += (speed - this.smoothingSpeed) * Math.min(1, dt * 12);
-    this.slopeValue += ((motion.slope ?? 0) - this.slopeValue) * Math.min(1, dt * 10);
     this.updatePhase(dt, motion, next);
     this.leanValue = this.targetLean(motion);
   }
 
   private selectClip(motion: AnimationSnapshot): PlayerAnimationClip {
+    if (motion.action) return motion.action;
     if (motion.climbing) return "climb";
     if (motion.sliding) return "slide";
     if (!motion.grounded) {
@@ -166,11 +176,12 @@ export class LocomotionAnimator {
         this.phaseValue = wrapPhase(this.phaseValue + dt * 0.22);
         break;
       case "walk":
-      case "run":
-        // One cycle per stride length covered, so planted feet do not slide.
         this.phaseValue = wrapPhase(
-          this.phaseValue + (speed / cycleLength(this.smoothingSpeed)) * dt,
+          this.phaseValue + (speed / this.walkStride) * dt * (motion.backward ? -1 : 1),
         );
+        break;
+      case "run":
+        this.phaseValue = wrapPhase(this.phaseValue + (speed / this.runStride) * dt);
         break;
       case "jump":
       case "fall":
@@ -184,6 +195,12 @@ export class LocomotionAnimator {
         break;
       case "slide":
         this.phaseValue = wrapPhase(this.phaseValue + dt * (0.8 + speed * 0.18));
+        break;
+      case "cover":
+        this.phaseValue = wrapPhase(this.phaseValue + speed * dt * 1.15);
+        break;
+      case "punch":
+      case "knockdown":
         break;
     }
   }
@@ -204,18 +221,22 @@ export class LocomotionAnimator {
   }
 }
 
-export function animationSnapshotFromMotion(motion: PlayerMotion): AnimationSnapshot {
-  const { x, y, z } = motion.slopeNormal;
-  // The surface falls away towards its normal, and the body faces -Z at heading 0.
-  const ahead = -Math.sin(motion.heading) * x - Math.cos(motion.heading) * z;
+/** `stature` scales the stride with the body, so shorter legs step faster. */
+export function animationSnapshotFromMotion(
+  motion: PlayerMotion,
+  stature = 1,
+  backward = false,
+): AnimationSnapshot {
   return {
-    slope: motion.grounded && y > 0.5 ? clamp(-ahead / y, -0.5, 0.5) : 0,
-    speed: motion.speed,
+    speed: motion.speed / stature,
+    ...(backward ? { backward } : {}),
     sprinting: motion.sprinting,
     grounded: motion.grounded,
     verticalSpeed: motion.verticalSpeed,
     sliding: motion.sliding,
     climbing: motion.climbing,
     landed: motion.landedThisStep,
+    action: motion.action,
+    impactSide: motion.impactSide,
   };
 }

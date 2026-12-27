@@ -1,6 +1,6 @@
 import type { Vec3 } from "../contracts";
 import { CHARACTER_IDS, isCharacterId, nextCharacterId, type CharacterId } from "../player/roster";
-import { parseCharactersSave, type CharactersSave, type CharacterSaveState } from "./save";
+import { parseCharactersSave, type CharactersSave } from "./save";
 
 export interface CharacterState {
   readonly id: CharacterId;
@@ -16,11 +16,13 @@ export interface CharacterSpawn {
   readonly heading: number;
 }
 
-export type SwitchBlockReason = "same" | "wanted" | "busy" | "unknown";
+export type SwitchBlockReason = "same" | "wanted" | "mission" | "busy" | "unknown";
 
 export interface SwitchContext {
   /** Any heat above zero locks the wheel until the police are lost. */
   readonly wantedLevel: number;
+  /** A running mission belongs to whoever started it. */
+  readonly mission?: boolean;
   /** Transit, interiors, fast travel, menus and cutscenes. */
   readonly busy?: boolean;
 }
@@ -100,11 +102,22 @@ export function createCharacterRoster(initial: readonly CharacterSpawn[]): Chara
   let states = spawnMap(initial);
   let activeId: CharacterId = initial[0]?.id ?? CHARACTER_IDS[0]!;
 
+  /** A car seats one of the three: whoever drove it last gets out of the way. */
+  function claimSeat(owner: CharacterId) {
+    const { inVehicle, vehicleId } = states.get(owner)!;
+    if (!inVehicle) return;
+    for (const [id, state] of states) {
+      if (id !== owner && state.inVehicle && state.vehicleId === vehicleId)
+        states.set(id, { ...state, inVehicle: false });
+    }
+  }
+
   function canSwitch(id: CharacterId, context: SwitchContext): SwitchResult {
     const from = activeId;
     if (!isCharacterId(id)) return { ok: false, reason: "unknown", from, to: id };
     if (id === activeId) return { ok: false, reason: "same", from, to: id };
     if (context.wantedLevel > 0) return { ok: false, reason: "wanted", from, to: id };
+    if (context.mission) return { ok: false, reason: "mission", from, to: id };
     if (context.busy) return { ok: false, reason: "busy", from, to: id };
     return { ok: true, from, to: id };
   }
@@ -136,6 +149,7 @@ export function createCharacterRoster(initial: readonly CharacterSpawn[]): Chara
         vehicleId: vehicle ? (vehicle.id ?? current.vehicleId) : current.vehicleId,
         inVehicle: vehicle ? vehicle.inVehicle : current.inVehicle,
       });
+      claimSeat(activeId);
     },
     canSwitch,
     switchTo(id, context) {
@@ -164,6 +178,7 @@ export function createCharacterRoster(initial: readonly CharacterSpawn[]): Chara
       }
       states = next;
       activeId = parsed.value.activeId as CharacterId;
+      claimSeat(activeId);
       return { ok: true, errors: parsed.errors, warnings: parsed.warnings };
     },
     reset(initial) {
@@ -171,19 +186,4 @@ export function createCharacterRoster(initial: readonly CharacterSpawn[]): Chara
       activeId = initial[0]?.id ?? CHARACTER_IDS[0]!;
     },
   };
-}
-
-/** Builds the default save block from a roster. */
-export function charactersSaveFromStates(
-  activeId: CharacterId,
-  states: readonly CharacterState[],
-): CharactersSave {
-  const characters: CharacterSaveState[] = states.map((state) => ({
-    id: state.id,
-    position: { ...state.position },
-    heading: state.heading,
-    vehicleId: state.vehicleId,
-    inVehicle: state.inVehicle,
-  }));
-  return { activeId, characters };
 }

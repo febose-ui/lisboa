@@ -1,6 +1,30 @@
 import * as THREE from "three";
-import { FAR_SEEN } from "../../env/stream-haze";
+import { setStaticBounds } from "../../../assets/static-bounds";
 import type { Vec2 } from "../../../contracts";
+import { applySkyView } from "../../../rendering/sky-view";
+
+class Triplets {
+  private values = new Float32Array(0);
+  length = 0;
+
+  push(x: number, y: number, z: number) {
+    if (this.length === this.values.length) {
+      const expanded = new Float32Array(this.length * 2 || 288);
+      expanded.set(this.values);
+      this.values = expanded;
+    }
+    this.values[this.length++] = x;
+    this.values[this.length++] = y;
+    this.values[this.length++] = z;
+  }
+
+  attribute(detail?: Triplets) {
+    const values = new Float32Array(this.length + (detail?.length ?? 0));
+    values.set(this.values.subarray(0, this.length));
+    if (detail) values.set(detail.values.subarray(0, detail.length), this.length);
+    return new THREE.BufferAttribute(values, 3);
+  }
+}
 
 /**
  * A tiny vertex-coloured mesh writer for the Lisbon landmark models.
@@ -11,10 +35,11 @@ import type { Vec2 } from "../../../contracts";
  * costs one or two draw calls. No textures, no external assets.
  */
 export class MeshKit {
-  private readonly positions: number[] = [];
-  private readonly normals: number[] = [];
-  private readonly colors: number[] = [];
+  private readonly positions = new Triplets();
+  private readonly normals = new Triplets();
+  private readonly colors = new Triplets();
   private readonly color = new THREE.Color();
+  private lastColor?: string | number;
   private readonly a = new THREE.Vector3();
   private readonly b = new THREE.Vector3();
   private readonly c = new THREE.Vector3();
@@ -42,9 +67,14 @@ export class MeshKit {
     this.b.set(bx, by, bz);
     this.c.set(cx, cy, cz);
     this.n.subVectors(this.b, this.a).cross(this.d.subVectors(this.c, this.a)).normalize();
-    this.color.set(color);
-    for (const v of [this.a, this.b, this.c]) {
-      this.positions.push(v.x, v.y, v.z);
+    if (color !== this.lastColor) {
+      this.color.set(color);
+      this.lastColor = typeof color === "object" ? undefined : color;
+    }
+    this.positions.push(ax, ay, az);
+    this.positions.push(bx, by, bz);
+    this.positions.push(cx, cy, cz);
+    for (let i = 0; i < 3; i++) {
       this.normals.push(this.n.x, this.n.y, this.n.z);
       this.colors.push(this.color.r, this.color.g, this.color.b);
     }
@@ -144,8 +174,8 @@ export class MeshKit {
 
   /**
    * Vertical prism over a footprint ring (any winding), walls plus a flat cap.
-   * Pass `holes` for footprints with courtyards: the hole edges become inward
-   * walls and the cap is triangulated around them.
+   * `holes` are courtyards: their edges become inward walls and the cap is
+   * triangulated around them.
    */
   prism(
     ring: readonly Vec2[],
@@ -155,17 +185,15 @@ export class MeshKit {
     cap: THREE.ColorRepresentation | null = color,
     holes: readonly (readonly Vec2[])[] = [],
   ) {
-    const open = (source: readonly Vec2[]) =>
-      source.length > 1 && samePoint(source[0]!, source.at(-1)!) ? source.slice(0, -1) : source;
-    const points = open(ring);
+    const points = openRing(ring);
     if (points.length < 3) return;
-    const openHoles = holes.map(open).filter((hole) => hole.length >= 3);
-    const wall = (source: readonly Vec2[], insideOut: boolean) => {
+    const courts = holes.map(openRing).filter((hole) => hole.length >= 3);
+    const wall = (source: readonly Vec2[], inward: boolean) => {
       const ccw = signedArea(source) < 0; // game Z points south, so flip the usual test
       for (let i = 0; i < source.length; i++) {
         const p = source[i]!;
         const q = source[(i + 1) % source.length]!;
-        const [a, b] = ccw !== insideOut ? [p, q] : [q, p];
+        const [a, b] = ccw !== inward ? [p, q] : [q, p];
         this.quad(
           { x: a.x, y: y0, z: a.z },
           { x: b.x, y: y0, z: b.z },
@@ -176,12 +204,11 @@ export class MeshKit {
       }
     };
     wall(points, false);
-    for (const hole of openHoles) wall(hole, true);
+    for (const court of courts) wall(court, true);
     if (cap !== null) {
-      const contour = points.map((p) => new THREE.Vector2(p.x, p.z));
-      const holeContours = openHoles.map((hole) => hole.map((p) => new THREE.Vector2(p.x, p.z)));
-      const triangles = THREE.ShapeUtils.triangulateShape(contour, holeContours);
-      const all = [...points, ...openHoles.flat()];
+      const flat = (source: readonly Vec2[]) => source.map((p) => new THREE.Vector2(p.x, p.z));
+      const triangles = THREE.ShapeUtils.triangulateShape(flat(points), courts.map(flat));
+      const all = [...points, ...courts.flat()];
       for (const [i, j, k] of triangles as [number, number, number][]) {
         const a = all[i]!;
         const b = all[j]!;
@@ -227,15 +254,39 @@ export class MeshKit {
     }
   }
 
-  build(): THREE.BufferGeometry {
+  /** Place finished vertex-coloured art at a point, turned about +Y. */
+  append(source: THREE.BufferGeometry, x: number, y: number, z: number, yaw: number) {
+    const position = source.getAttribute("position");
+    const normal = source.getAttribute("normal");
+    const color = source.getAttribute("color");
+    const cos = Math.cos(yaw);
+    const sin = Math.sin(yaw);
+    const count = source.index?.count ?? position.count;
+    for (let corner = 0; corner < count; corner++) {
+      const i = source.index?.getX(corner) ?? corner;
+      const px = position.getX(i);
+      const pz = position.getZ(i);
+      const nx = normal.getX(i);
+      const nz = normal.getZ(i);
+      this.positions.push(x + px * cos + pz * sin, y + position.getY(i), z - px * sin + pz * cos);
+      this.normals.push(nx * cos + nz * sin, normal.getY(i), nz * cos - nx * sin);
+      this.colors.push(color.getX(i), color.getY(i), color.getZ(i));
+    }
+  }
+
+  build(detail?: MeshKit): THREE.BufferGeometry {
     const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute("position", new THREE.Float32BufferAttribute(this.positions, 3));
-    geometry.setAttribute("normal", new THREE.Float32BufferAttribute(this.normals, 3));
-    geometry.setAttribute("color", new THREE.Float32BufferAttribute(this.colors, 3));
-    geometry.computeBoundingSphere();
-    geometry.computeBoundingBox();
+    geometry.setAttribute("position", this.positions.attribute(detail?.positions));
+    geometry.setAttribute("normal", this.normals.attribute(detail?.normals));
+    geometry.setAttribute("color", this.colors.attribute(detail?.colors));
+    setStaticBounds(geometry);
     return geometry;
   }
+}
+
+/** A ring without its repeated closing point. */
+export function openRing(ring: readonly Vec2[]) {
+  return ring.length > 1 && samePoint(ring[0]!, ring.at(-1)!) ? ring.slice(0, -1) : ring;
 }
 
 export function samePoint(a: Vec2, b: Vec2) {
@@ -263,22 +314,112 @@ export function centroid(ring: readonly Vec2[]): Vec2 {
 }
 
 /** Shared vertex-coloured materials for every Lisbon landmark. */
+/**
+ * A vertex-coloured stone or bronze material that can be floodlit at night.
+ * Its emissive term is tinted by each vertex's own colour, so pale limestone
+ * glows warm, dark bronze stays dark and weathered bases stay darker than the
+ * tops, instead of the whole monument lifting to one flat glowing tone.
+ */
+export function floodlitMaterial(
+  parameters: THREE.MeshStandardMaterialParameters,
+  light: THREE.ColorRepresentation = "#ffd2a0",
+  finish: "stone" | "paint" = "stone",
+) {
+  const material = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    ...parameters,
+    emissive: light,
+    emissiveIntensity: 0,
+  });
+  return floodShaded(material, true, finish);
+}
+
+/**
+ * Shade a material's emissive term like ground floodlights: vertical faces
+ * catch most of it, roofs and ledges little, and faces turned towards the
+ * lights' main bearing (south-west, the river side) a little more than the
+ * rest, so the masses keep their form at night. With `byVertex` the emissive is
+ * also tinted by the vertex colour.
+ */
+export function floodShaded(
+  material: THREE.MeshStandardMaterial,
+  byVertex: boolean,
+  finish: "stone" | "paint" = "stone",
+) {
+  const tint =
+    finish === "paint" ? "mix(vColor.rgb, sqrt(max(vColor.rgb, vec3(0.0))), 0.65)" : "vColor.rgb";
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vFloodNormal;")
+      .replace(
+        "#include <defaultnormal_vertex>",
+        "#include <defaultnormal_vertex>\nvFloodNormal = transformNormalByInverseViewMatrix(transformedNormal, viewMatrix);",
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vFloodNormal;")
+      .replace(
+        "vec3 totalEmissiveRadiance = emissive;",
+        `vec3 floodN = normalize(vFloodNormal);
+        float floodSide = 1.0 - abs(floodN.y) * 0.7;
+        float floodBearing = 0.72 + 0.28 * dot(normalize(floodN.xz + vec2(1e-4)), vec2(-0.6, 0.8));
+        vec3 totalEmissiveRadiance = emissive * floodSide * floodBearing${byVertex ? " * " + tint : ""};`,
+      );
+  };
+  material.customProgramCacheKey = () => `lisboa-flood-v3-${byVertex ? finish : "plain"}`;
+  return material;
+}
+
+/** Floodlight strength (0 by day, 1 after dark) from the environment's daylight. */
+export function floodlightLevel(daylight: number) {
+  return Math.min(1, Math.max(0, (0.5 - daylight) / 0.3));
+}
+
 export function createKitMaterials() {
-  // Landmarks are single models, so they show beyond the streamed tiles.
-  const materials = {
+  const shop = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.35,
+    metalness: 0.1,
+    emissive: "#ffcf8f",
+    emissiveIntensity: 0,
+  });
+  const matte = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.88,
+    metalness: 0,
+    side: THREE.DoubleSide,
+  });
+  return {
     // Double-sided so authored quads never vanish because of winding.
-    matte: new THREE.MeshStandardMaterial({
-      vertexColors: true,
-      roughness: 0.88,
-      metalness: 0,
-      side: THREE.DoubleSide,
-    }),
+    matte,
+    // Covered galleries: the same stone and glazing with a baked sky-view
+    // attribute scaling their indirect light (see rendering/sky-view.ts).
+    recessStone: applySkyView(matte.clone()),
+    recessShop: applySkyView(shop.clone()),
     metal: new THREE.MeshStandardMaterial({
       vertexColors: true,
       roughness: 0.52,
       metalness: 0.35,
       side: THREE.DoubleSide,
     }),
+    // Painted cast iron. The emissive term is a small sky-bounce fill: open
+    // lattice has no wall to catch reflected light, so against a low sun it
+    // otherwise crushes to a black cut-out and loses its tracery.
+    iron: floodShaded(
+      new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.62,
+        metalness: 0.2,
+        emissive: "#2c3236",
+        emissiveIntensity: 1,
+        side: THREE.DoubleSide,
+      }),
+      false,
+    ),
+    floodlit: floodlitMaterial({ roughness: 0.88, side: THREE.DoubleSide }),
+    // The 25 de Abril's towers: the same shader with a paler, weaker light.
+    paintwork: floodlitMaterial({ roughness: 0.72, side: THREE.DoubleSide }, "#ffe0c4", "paint"),
+    // Lit shop windows: warm, but well under the lanterns so they do not bloom.
+    shop,
     glow: new THREE.MeshStandardMaterial({
       vertexColors: true,
       roughness: 0.6,
@@ -286,12 +427,6 @@ export function createKitMaterials() {
       emissiveIntensity: 0,
     }),
   };
-  for (const material of Object.values(materials)) {
-    material.defines = { ...material.defines, [FAR_SEEN]: "" };
-    // Lit faces would stripe themselves; the far side of a solid casts the same shadow.
-    material.shadowSide = THREE.BackSide;
-  }
-  return materials;
 }
 export type KitMaterials = ReturnType<typeof createKitMaterials>;
 
@@ -306,72 +441,4 @@ export function kitMesh(
   mesh.castShadow = shadows;
   mesh.receiveShadow = true;
   return mesh;
-}
-
-/**
- * Splits a long mesh into sections along its longest horizontal axis so the
- * renderer can frustum-cull the parts that are out of view. Returns the
- * original mesh alone when it is too small to be worth splitting.
- */
-export function sectionMesh(mesh: THREE.Mesh, sections: number): THREE.Mesh[] {
-  const geometry = mesh.geometry;
-  const position = geometry.getAttribute("position");
-  if (!position || sections < 2) return [mesh];
-  geometry.computeBoundingBox();
-  const box = geometry.boundingBox;
-  if (!box) return [mesh];
-  const spanX = box.max.x - box.min.x;
-  const spanZ = box.max.z - box.min.z;
-  const axis = spanX >= spanZ ? "x" : "z";
-  const min = box.min[axis];
-  const span = Math.max(spanX, spanZ);
-  const count = Math.min(sections, Math.max(1, Math.floor(span / 40)));
-  if (count < 2) return [mesh];
-  const index = geometry.getIndex();
-  const cornerCount = index ? index.count : position.count;
-  const triangleCount = Math.floor(cornerCount / 3);
-  const buckets: number[][] = Array.from({ length: count }, () => []);
-  const cornerAt = (corner: number) => (index ? index.getX(corner) : corner);
-  for (let triangle = 0; triangle < triangleCount; triangle++) {
-    const a = cornerAt(triangle * 3);
-    const b = cornerAt(triangle * 3 + 1);
-    const c = cornerAt(triangle * 3 + 2);
-    const centre =
-      ((axis === "x"
-        ? position.getX(a) + position.getX(b) + position.getX(c)
-        : position.getZ(a) + position.getZ(b) + position.getZ(c)) /
-        3 -
-        min) /
-      span;
-    const bucket = Math.min(count - 1, Math.max(0, Math.floor(centre * count)));
-    buckets[bucket]!.push(a, b, c);
-  }
-  const parts: THREE.Mesh[] = [];
-  for (const [bucket, corners] of buckets.entries()) {
-    if (!corners.length) continue;
-    const part = new THREE.BufferGeometry();
-    for (const [name, attribute] of Object.entries(geometry.attributes)) {
-      const source = attribute as THREE.BufferAttribute;
-      const size = source.itemSize;
-      const Ctor = source.array.constructor as new (length: number) => THREE.TypedArray;
-      const array = new Ctor(corners.length * size);
-      for (let at = 0; at < corners.length; at++) {
-        const from = corners[at]! * size;
-        for (let component = 0; component < size; component++)
-          array[at * size + component] = source.array[from + component]!;
-      }
-      part.setAttribute(name, new THREE.BufferAttribute(array, size, source.normalized));
-    }
-    part.computeBoundingBox();
-    part.computeBoundingSphere();
-    const piece = new THREE.Mesh(part, mesh.material);
-    piece.name = `${mesh.name}:${bucket}`;
-    piece.castShadow = mesh.castShadow;
-    piece.receiveShadow = mesh.receiveShadow;
-    piece.position.copy(mesh.position);
-    piece.quaternion.copy(mesh.quaternion);
-    piece.scale.copy(mesh.scale);
-    parts.push(piece);
-  }
-  return parts.length > 1 ? parts : [mesh];
 }

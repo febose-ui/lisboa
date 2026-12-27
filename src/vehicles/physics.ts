@@ -38,6 +38,12 @@ export interface ColliderDescLike {
   setFriction(friction: number): ColliderDescLike;
   setRestitution(restitution: number): ColliderDescLike;
   setTranslation(x: number, y: number, z: number): ColliderDescLike;
+  setMassProperties(
+    mass: number,
+    centerOfMass: Vec3Like,
+    principalAngularInertia: Vec3Like,
+    frame: RotationLike,
+  ): ColliderDescLike;
 }
 
 export interface ColliderLike {
@@ -54,9 +60,10 @@ export interface RigidBodyLike {
   setRotation(rotation: RotationLike, wakeUp: boolean): void;
   setLinvel(velocity: Vec3Like, wakeUp: boolean): void;
   setAngvel(velocity: Vec3Like, wakeUp: boolean): void;
+  setEnabled(enabled: boolean): void;
+  applyTorqueImpulse(impulse: Vec3Like, wakeUp: boolean): void;
   wakeUp(): void;
   isSleeping(): boolean;
-  setEnabled(enabled: boolean): void;
 }
 
 /** The subset of `DynamicRayCastVehicleController` used here. */
@@ -74,6 +81,7 @@ export interface WheelControllerLike {
   setWheelEngineForce(index: number, force: number): void;
   setWheelBrake(index: number, impulse: number): void;
   setWheelSteering(index: number, angle: number): void;
+  setWheelRadius(index: number, radius: number): void;
   setWheelSuspensionStiffness(index: number, stiffness: number): void;
   setWheelSuspensionCompression(index: number, damping: number): void;
   setWheelSuspensionRelaxation(index: number, damping: number): void;
@@ -107,15 +115,8 @@ export interface VehicleWorldLike {
   createVehicleController(chassis: RigidBodyLike): WheelControllerLike;
   removeVehicleController(controller: WheelControllerLike): void;
   removeRigidBody(body: RigidBodyLike): void;
-  castRay(
-    ray: RayLike,
-    maxToi: number,
-    solid: boolean,
-    filterFlags?: number,
-    filterGroups?: number,
-    filterExcludeCollider?: undefined,
-    filterExcludeRigidBody?: RigidBodyLike,
-  ): RayHitLike | null;
+  castRay(ray: RayLike, maxToi: number, solid: boolean): RayHitLike | null;
+  contactPairsWith(collider: ColliderLike, callback: (other: ColliderLike) => void): void;
   step(): void;
   /** Present on a real Rapier world; used by the local fixture teardown. */
   free?(): void;

@@ -2,7 +2,7 @@
 // responses in .cache/osm (ODbL, © OpenStreetMap contributors) into
 // src/vehicles/lisbon/surfaces.json: an 8 m grid of the cells that are paved
 // in stone (OSM surface=sett / cobblestone / paving_stones / stone), which
-// the driving model reads for tyre grip. Everything else drives as asphalt.
+// the driving model reads for tyre grip. Other cells use the existing terrain and road material weights.
 //
 // Encoding: rows of z, each a flat list of [x0, run, gap, run, gap, ...] in
 // cells, so the file stays small and lookups are a binary search per row.

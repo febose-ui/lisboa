@@ -16,7 +16,6 @@ import {
   createBuildingMassingMaterial,
   disposeBuildingsGroup,
   loadBuildingsFixture,
-  planHippedRoof,
   planPitchedRoof,
   resolveBuildingHeight,
   roofPlanArea,
@@ -445,43 +444,6 @@ describe("pitched roof planner", () => {
     }
   });
 
-  it("keeps unsupported and curved shapes flat on irregular plans", () => {
-    const lShape = rectArea(
-      "irregular-shape",
-      { building: "yes", height: "15", "roof:shape": "gabled" },
-      10,
-      10,
-      40,
-      30,
-    );
-    const footprint: PolygonFootprint = {
-      outer: [
-        { x: 10, z: 10 },
-        { x: 60, z: 10 },
-        { x: 60, z: 35 },
-        { x: 35, z: 35 },
-        { x: 35, z: 60 },
-        { x: 10, z: 60 },
-      ],
-      holes: [],
-    };
-    const validation = validateFootprint(footprint);
-    expect(validation.ok).toBe(true);
-    if (!validation.ok) return;
-    const resolved = resolveBuildingHeight({ footprint, tags: lShape.tags });
-    expect(
-      planHippedRoof(validation.footprint, { ...lShape.tags, "roof:shape": "gabled" }, resolved),
-    ).toBeDefined();
-    expect(
-      planHippedRoof(validation.footprint, { ...lShape.tags, "roof:shape": "mansard" }, resolved),
-    ).toBeDefined();
-    for (const shape of ["saltbox", "dome", "onion", "cone", "round", "crosspitched", "sawtooth"]) {
-      expect(
-        planHippedRoof(validation.footprint, { ...lShape.tags, "roof:shape": shape }, resolved),
-      ).toBeUndefined();
-    }
-  });
-
   it("clamps an oversized explicit roof height and keeps some wall", () => {
     const area = rectArea(
       "short",
@@ -514,7 +476,7 @@ describe("pitched roof planner", () => {
 });
 
 describe("pitched roofs in chunk massing", () => {
-  it("ships a roof-study fixture with simple, irregular and flat roofs", () => {
+  it("ships a roof-study fixture with shapes and flat fallbacks", () => {
     const fixture = loadBuildingsFixture("roof-study");
     const material = createBuildingMassingMaterial();
     const result = buildBuildingsGroup(fixture.chunks, material, {
@@ -523,7 +485,7 @@ describe("pitched roofs in chunk massing", () => {
     });
     expect(result.totals.accepted).toBe(11);
     expect(result.totals.rejected).toBe(0);
-    expect(result.totals.pitchedRoofs).toBe(10); // three of them irregular plans
+    expect(result.totals.pitchedRoofs).toBe(7);
     expect(result.totals.roofGableTriangles).toBe(10); // three gables plus the skillion fills
     expect(result.totals.drawCalls).toBe(1);
     disposeBuildingsGroup(result.group);
@@ -600,7 +562,7 @@ describe("pitched roofs in chunk massing", () => {
     geometry.dispose();
   });
 
-  it("hips courtyard and concave plans, and keeps a cut building flat without its outline", () => {
+  it("keeps flat roofs on seam-clipped, courtyard and concave footprints", () => {
     const seam = rectArea(
       "seam",
       { building: "yes", height: "18", "roof:shape": "gabled" },
@@ -647,12 +609,14 @@ describe("pitched roofs in chunk massing", () => {
     const chunk = makeChunk([seam, courtyard, lShape]);
     const { stats, geometry } = buildChunkBuildingGeometry(chunk, { pitchedRoofs: true });
     expect(stats.accepted).toBe(3);
-    expect(stats.pitchedRoofs).toBe(2);
+    expect(stats.pitchedRoofs).toBe(0);
     expect(stats.roofGableTriangles).toBe(0);
     expect(stats.seamEdgesSkipped).toBeGreaterThan(0);
-    // The part on the tile edge is the only level roof left.
     for (const triangle of trianglesOf(geometry)) {
-      if (triangle.normal.y > 0.99) expect(triangle.a.x).toBeGreaterThanOrEqual(200);
+      if (triangle.normal.y > 0.99) {
+        expect(triangle.a.y).toBeCloseTo(triangle.b.y, 9);
+        expect(triangle.a.y).toBeCloseTo(triangle.c.y, 9);
+      }
     }
     geometry.dispose();
   });
