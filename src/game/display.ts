@@ -462,7 +462,7 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
     async warmScene(sync: (quality: GameQuality) => void) {
       // The sky probe changes the environment defines of every PBR material.
       // Set it up before compiling or the first frame will link a second set.
-      const { spawn } = runtime;
+      const { spawn, traffic, crowd, transit, landmarks } = runtime;
       camera.position.set(spawn.x, spawn.y + 2, spawn.z + 5);
       camera.lookAt(spawn.x, spawn.y + 1, spawn.z);
       camera.updateMatrixWorld();
@@ -471,16 +471,29 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
       sync(post?.quality ?? "medium");
       world?.details?.update(environment?.daylight ?? 1);
       world?.updateBuildingLight(environment?.daylight ?? 1, environment?.sunDirection);
+      landmarks?.refresh(spawn);
+      crowd?.update(
+        0,
+        spawn,
+        [],
+        traffic?.crossingOpen,
+        transit?.streetVehicles(false),
+        transit?.tramPlatforms,
+      );
       world?.updateDistantVisibility(camera);
-      runtime.crowd?.render(spawn, 0, camera);
+      crowd?.render(spawn, 0, camera);
       renderer.shadowMap.needsUpdate = true;
-      if (post) {
-        await post.warm();
-        post.render(environment);
-      } else {
-        await renderer.compileAsync(scene, camera);
-        renderer.render(scene, camera);
+      const { prepareCityPrograms } = await import("../rendering/city-programs");
+      const release = prepareCityPrograms(scene, world?.clusters);
+      try {
+        if (post) await post.warm();
+        else await renderer.compileAsync(scene, camera);
+        world?.retainPrograms();
+      } finally {
+        release();
       }
+      if (post) post.render(environment);
+      else renderer.render(scene, camera);
     },
     firstBenchmark(sync: (quality: GameQuality) => void) {
       syncSun = sync;

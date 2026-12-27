@@ -37,6 +37,7 @@ export function createUmbrellas(capacity: number) {
     capacity,
   );
   object.instanceMatrix.setUsage(DynamicDrawUsage);
+  object.setColorAt(0, cloth[0]!);
   object.name = "Lisbon rain canopies";
   object.visible = false;
   object.count = 0;

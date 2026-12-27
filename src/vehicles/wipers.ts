@@ -30,6 +30,7 @@ export function createWipers() {
   const scale = new Vector3();
   const steel = new Color(0x697478),
     blade = new Color(0x13181e);
+  object.setColorAt(0, steel);
   // Advance phase with elapsed simulation time, preserving angle while the rain rate changes.
   let phase = 0,
     lastTime = 0;

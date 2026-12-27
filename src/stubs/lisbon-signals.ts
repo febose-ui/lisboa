@@ -66,6 +66,7 @@ export function createSignalTile(positions: readonly Vec2[], terrain: TerrainSam
   const bulbGeometry = new CircleGeometry(0.104, 10);
   const bulbMaterial = new MeshBasicMaterial({ toneMapped: false });
   const bulbs = new InstancedMesh(bulbGeometry, bulbMaterial, placements.length);
+  bulbs.setColorAt(0, BULB.red.color);
   const previous = new Map<Vec2, SignalDisplay>();
   const transform = new Matrix4();
   placements.forEach(({ x, y, z }, index) => {

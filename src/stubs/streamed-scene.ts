@@ -685,6 +685,7 @@ export async function createStreamedScene(
     environment,
     lighting,
     clusters,
+    retainPrograms: programs.update,
     updateDistantVisibility,
     visitStreetProps(eye: Vector3, centre: Vec2, visit: (object: Object3D) => void) {
       const reach = 14 + Math.hypot(eye.x - centre.x, eye.z - centre.z);
