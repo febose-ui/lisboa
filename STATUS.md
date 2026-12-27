@@ -664,3 +664,43 @@ draws in 661 samples, with varying traffic. This does not establish a
 Lint, format, build, 1,716 unit cases in 287 files and all 27 Chromium
 cases passed. Fixture/Lisbon/Bica smokes ran 571/63/97 frames in 30 s
 with no browser errors.
+
+## Swarm merge of the dropped `main` work · 27 December 2026
+
+`lisboa/swarm-20261227` joins seven lanes on top of `lisboa/continue-20261226`, which already
+contains GitHub `main` (35 pull requests) but had kept its own tree. Each lane compared its area
+with `main` and ported, kept or replaced the behaviour. Everything below was measured on cloud
+machines without a GPU.
+
+- **Streets.** Streets join across bends, junctions and tile lines, and grading follows curved decks.
+  Sampled buried carriageway fell from 177,665 to 6,649 m². The fixed-step Baixa to Belém drive
+  completed both ways without losing all wheel contact. A different return route still lost contact for five
+  steps near (−5870, 1156). Tile gaps rose from 18 to 121 and steep road triangles from 325 to 1,498.
+- **Travel.** Two offline sweeps made 14,636 landings with none in water, inside a wall or on the wrong
+  level. Map travel is refused while wanted or riding.
+- **Transit and people.** Every mapped call is ridden in order: 79 landable stops and two offshore turnarounds.
+  Vehicles brake for the whole footprint of what is ahead. People keep apart, walk round the player and
+  no longer stand inside rail cars.
+- **Traffic and police.** The all-districts replay passed 12 of 12 with no overturned cars and no
+  jam of 20 s away from signals.
+- **Missions.** 29 missions and 34 routes pass stage, failure, retry and save checks. Three azulejos moved
+  to ground the player can reach. Prompts say what a marker still needs.
+- **Interface.** First-visit language, retry after a failed load, How to play, a warning before New game replaces
+  a save, frozen time in photo mode, and phone layouts that keep Switch and ••• reachable.
+- **Memory and drawing.** Ten rainy drive segments peaked at 267 of 350 draws. Three returns to the Praça held
+  232, 234 and 235 geometries after setting aside a passing motorbike. The raw counts were 251, 234 and 235,
+  which is 6.8% against a 5% limit. No growing leak was found.
+- **Start-up.** Graded ground now arrives by region. The download before play fell from 10.9 to 8.1 MiB. On a
+  simulated 20 Mbit/s line the city was ready in 6.8 s instead of 7.9 s. The 6 MB scaffold budget is still missed:
+  the arch model alone is 4 MB.
+
+Not verified: frame rate on real hardware, the 30-minute soak, and a continuous coastal drive in the browser.
+`node scripts/check-lisbon-roads.mjs` stops at Alfragide because this pack has no signal within 469 m of
+its test point.
+
+Lint, format, build and 2,013 unit cases in 315 files passed. All 57 Chromium cases passed in 26.7 minutes on one
+worker. Fixture, Lisbon and Bica smokes ran 592, 120 and 176 frames in 30 s with no browser errors, and the audio
+check passed. `npm run build:lisbon` completed in 3 minutes from cached downloads before the region files were added.
+
+Still missing from `main`: the 4 to 5 km view of the bridge and Cristo Rei, the binary road-graph worker,
+radar rotation and unit choices, the F2 clean view, erase-all-progress and the five-minute browser soak.

@@ -4,7 +4,6 @@
 
 | Owner | Time | Scope |
 | --- | --- | --- |
-| Swarm lead | 2026-12-27 00:21 | `lisboa/swarm-20261227` and `swarm/*` only, from 02e1448: port what the d77ec43 join left on `main`, plus streets, streaming memory, travel, traffic, transit, gameplay, interface, audio and tooling. Not the six art assignments of 2026-12-26 21:19 |
 | Cloud continuation lead | 2026-12-26 08:45 | Whole game on `lisboa/continue-20261226` only: simulation, visuals, Blender source and exports, QA, tooling and documentation |
 | Revolution lead r27-gh | 2026-12-14 03:43 | r27-gh worktree only, rendering, UI, camera, QA, tooling (play, perf, visual) and documentation |
 | Revolution lead r26 | 2026-12-13 09:35 | r26 only, rendering, UI, camera, QA, tooling and documentation |
@@ -209,3 +208,5 @@
 - Sol (2026-12-24) rebuilt the scooter and tuk-tuk (4e29aec) and Belém Tower on its mapped plan. Open: the statue's side groups, repeat frame timing on mains power, and the R-phase items in HANDOFF.md.
 
 - Sol (2026-12-24) resculpted the D. José I monument in Blender. Open: an idle-machine High sweep, an Ultra check, the 113-file merge with GitHub `main` (35 PRs since 4e78b17), and the R-phase items in HANDOFF.md.
+
+- Swarm lead (2026-12-27 03:20) merged seven lanes into lisboa/swarm-20261227 and released the claim. 2,013 unit tests, 57 Chromium cases, three smokes and the audio check passed. Files: src/{ai,audio,game,gameplay,player,rendering,stubs,transit,ui,world}, tests/e2e, tools/{chunks,osm,perf,play}, scripts, README, STATUS and DECISIONS. Open: hardware frame rate, the 30-minute soak, tile-line gaps, a start-up download over 6 MB, the Alfragide check and the missing main features listed in STATUS.md.

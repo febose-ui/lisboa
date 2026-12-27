@@ -96,7 +96,7 @@ node scripts/compress-lisbon-map.mjs \
   .cache/lisbon/normalized-world.json \
   .cache/lisbon/road-fidelity.json
 npm run world:almada
-npm run world:roadworks
+npm run world:roadworks   # roadworks.bin for tools, roadworks/ for the game
 npm run chunks:build -- --fixture
 npm run dev
 ```

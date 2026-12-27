@@ -601,3 +601,18 @@ R12.1 asks for a ≥ 50 % cut in edge-pixel flicker, versus the R0 SMAA image, i
 
 - Rain and darkness must not bring every vehicle back to full detail. Reuse the painted shell and cheap tyres, grouping the two lenses last in the same buffer. Daylight uses one material over the entire buffer. At night the two extra groups reuse that vehicle's own live lamp materials and normalized byte UVs, including the tail texture. Keep the shared shell on the street reflection and lighting path: a diffuse-only proxy went almost black under lamps.
 - Switch out at 74 m with the lights on, 56 m otherwise; switch back 8 m closer. Keep the full rig for riders, beacons, broken glazing or lamps, smoking vehicles and handover to the player. These are renderer thresholds, not simulation or collision distances.
+
+## Swarm merge · 27 December 2026
+
+- Fetch graded ground in regions of 8 × 8 tiles. `roadworks.bin` stays for tools and for city packs built before
+  the regions. A region that fails to arrive fails its tile, and the next tile to need it asks again.
+- Use continuous streets with this line's paint, stairs and kerbs. The supplement carries junction neighbours, street
+  margins and curved deck profiles. The mesh costs more than the old strips and less than `main`'s.
+- Arrive only where live decks and freshly streamed walls leave room, and refuse destinations over water.
+  Distant landmarks are built in stages, but local collision is finished before landing.
+- The player and single-track conflicts stop a tram outright. Behind other obstacles it creeps after a wait.
+- Retry restores the stage, clock and search without refunding charges. Loading is refused aboard transit.
+- Compare returns to the Praça after matching live vehicles that are present on only some visits. Detached
+  buffers and extra copies always count, and the raw figures stay in the report.
+- Check Bica for people nearby, not in the opening view. The crowd now walks, so the first frame may be empty.
+- Lessons teach one step at a time on the current device. Help stays in the menu.
