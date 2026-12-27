@@ -2,8 +2,9 @@ import { crowdContacts } from "./lisbon-contact-shadows";
 import { createBelemLife } from "./lisbon-belem-life";
 import { weatherFootfall } from "../game/forecast";
 import { createUmbrellas } from "./lisbon-umbrellas";
-import type { Camera, Scene } from "three";
+import { Frustum, Matrix4, Sphere, type Camera, type Scene } from "three";
 import { walkNetwork } from "./lisbon-walk-network";
+import { openGround, openPaths, pathExits } from "./lisbon-people-paths";
 import { createTramPassengers } from "./lisbon-passengers";
 import { loadPracaPaving } from "./lisbon-plaza";
 import { createPracaHost, type PracaLifeHost } from "./lisbon-praca";
@@ -21,8 +22,22 @@ import {
   createPedestrianSystem,
   type PedestrianSimulation,
 } from "../ai/peds";
-import type { PedestrianObstacle } from "../ai/peds/system";
+import type { PedestrianExit, PedestrianObstacle } from "../ai/peds/system";
 import type { ChunkId, ChunkStreamer, GameClock, TerrainSampler, Vec2, Vec3 } from "../contracts";
+
+/** Beyond this nobody notices a person come or go. */
+const UNNOTICED_M = 130;
+
+function seedOf(id: string) {
+  let hash = 2166136261;
+  for (let i = 0; i < id.length; i++) hash = Math.imul(hash ^ id.charCodeAt(i), 16777619);
+  return hash >>> 0;
+}
+
+/** Rail cars reach people well before their bumper does: this much track is kept clear. */
+function trackAhead(speed: number) {
+  return speed > 0.4 ? 1 + speed * 0.6 + (speed * speed) / 3 : 0;
+}
 
 export function createLisbonCrowd(
   scene: Scene,
@@ -48,6 +63,44 @@ export function createLisbonCrowd(
   let nextPedestrianId = 0;
   let canCross: ((point: Vec3) => boolean) | undefined;
   let movingHazards: readonly Vec3[] = [];
+  const clear = openGround(streamer.loaded, square.water);
+  const joins = new Map<string, Map<string, PedestrianExit>>();
+  const view = new Frustum();
+  const viewProjection = new Matrix4();
+  const figure = new Sphere(undefined, 2.5);
+  let eye: Vec3 | undefined;
+
+  /** People join and leave the street only where the player cannot see it happen. */
+  function unnoticed({ x, y, z }: Vec3, focus: Vec3) {
+    const from = eye ?? focus;
+    const distance = Math.hypot(x - from.x, z - from.z);
+    if (distance > UNNOTICED_M) return true;
+    if (!eye || distance < 32) return false;
+    figure.center.set(x, y + 0.9, z);
+    return !view.intersectsSphere(figure);
+  }
+
+  /** Joins the paths of neighbouring tiles, so that people walk on over the line. */
+  function joinTiles() {
+    for (const key of joins.keys()) {
+      const [from, to] = key.split("|") as [ChunkId, ChunkId];
+      if (!crowds.has(from) || !crowds.has(to)) joins.delete(key);
+    }
+    for (const [id, crowd] of crowds) {
+      const exits = new Map<string, PedestrianExit>();
+      for (const [other, neighbour] of crowds) {
+        if (other === id) continue;
+        const key = `${id}|${other}`;
+        let join = joins.get(key);
+        if (!join || join.values().next().value?.to !== neighbour) {
+          join = pathExits(crowd, neighbour, clear);
+          joins.set(key, join);
+        }
+        for (const [node, exit] of join) exits.set(node, exit);
+      }
+      crowd.setExits(exits);
+    }
+  }
 
   function demand(point: Vec2) {
     return Math.round(
@@ -96,7 +149,7 @@ export function createLisbonCrowd(
   const batch = createPedestrianBatch(
     {
       *agents() {
-        for (const crowd of crowds.values()) yield* crowd.agents();
+        for (const crowd of crowds.values()) yield* crowd.figures();
         if (praca?.life) yield* praca.life.agents();
         yield* belem.agents();
       },
@@ -269,7 +322,7 @@ export function createLisbonCrowd(
       crossingOpen?: (point: Vec3) => boolean,
       trams: Parameters<typeof passengers.update>[0] = [],
       platforms: readonly Vec2[] = [],
-      vehicles: readonly PracaHazard[] = [],
+      vehicles: readonly (PracaHazard & { readonly onRails?: boolean })[] = [],
       walkers: readonly BirdThreat[] = [],
     ) {
       praca?.update(
@@ -304,19 +357,28 @@ export function createLisbonCrowd(
           .filter(({ chunk, distance }) => distance < 180 && !empty.has(chunk.id))
           .sort((a, b) => a.distance - b.distance);
         const keep = new Set<ChunkId>();
+        let changed = false;
         for (const { chunk } of nearby) {
           if (!crowds.has(chunk.id)) {
-            const { navData, promenade } = walkNetwork(chunk, terrain, widths, square.water);
+            const network = walkNetwork(chunk, terrain, widths, square.water);
+            const navData = openPaths(network.navData, clear);
             if (navData.links.length === 0) {
               empty.add(chunk.id);
               continue;
             }
+            const paths = new Set(navData.nodes.map(({ position }) => position));
+            const promenade = network.promenade.filter((point) => paths.has(point));
             const tag = `${chunk.id}-${nextPedestrianId++}`;
             const crowd = createPedestrianSystem({
               navData,
               groundHeight: (x, z) => terrain.getHeightAt(x, z),
               maxPedestrians: capacityPerTile,
               spawnIdPrefix: tag,
+              seed: seedOf(chunk.id),
+              keepRightM: 0.32,
+              personalSpaceM: 0.7,
+              paceVariation: 0.18,
+              clear,
               canCross: (point) =>
                 (canCross?.(point) ?? true) &&
                 !movingHazards.some(
@@ -371,6 +433,7 @@ export function createLisbonCrowd(
                 radius: 0.3,
               });
             }
+            changed = true;
             crowds.set(chunk.id, crowd);
             reserved.set(crowd, extra + waiting);
           }
@@ -381,7 +444,9 @@ export function createLisbonCrowd(
           if (keep.has(id)) continue;
           reserved.delete(crowd);
           crowds.delete(id);
+          changed = true;
         }
+        if (changed) joinTiles();
         passengers.update(trams, [...crowds.values()]);
       }
       if (nextDemand <= 0) {
@@ -402,18 +467,14 @@ export function createLisbonCrowd(
             const serial = nextPedestrianId++;
             for (let i = 0; i < Math.min(nodes.length, 20); i++) {
               const { position } = nodes[(serial * 11 + i * 7) % nodes.length]!;
-              if (Math.hypot(position.x - focus.x, position.z - focus.z) < 32) continue;
+              if (!unnoticed(position, focus)) continue;
               crowd.spawn({ id: `walk-${serial}`, position, heading: serial * 1.38 });
               break;
             }
           } else if (crowd.population > target) {
             for (const agent of crowd.agents()) {
               const { id: agentId, activity, position } = agent.state;
-              if (
-                activity !== "idle" ||
-                Math.hypot(position.x - focus.x, position.z - focus.z) < 38
-              )
-                continue;
+              if (activity === "ride" || !unnoticed(position, focus)) continue;
               crowd.despawn(agentId);
               break;
             }
@@ -435,10 +496,13 @@ export function createLisbonCrowd(
         });
       }
       const musicians = [...buskers.obstacles(), ...belem.obstacles];
-      const obstacles =
-        parkedBoxes.length || musicians.length
-          ? [...vehicles, ...parkedBoxes, ...musicians]
-          : vehicles;
+      const obstacles: readonly PedestrianObstacle[] = [
+        ...vehicles.map((vehicle) =>
+          vehicle.onRails ? { ...vehicle, ahead: trackAhead(vehicle.speed) } : vehicle,
+        ),
+        ...parkedBoxes,
+        ...musicians,
+      ];
       for (const crowd of crowds.values()) {
         crowd.setHazards(hazards);
         crowd.setObstacles(obstacles);
@@ -446,6 +510,11 @@ export function createLisbonCrowd(
       }
     },
     render(focus: Vec3, deltaSeconds: number, camera: Camera) {
+      camera.updateMatrixWorld();
+      eye = camera.position;
+      view.setFromProjectionMatrix(
+        viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+      );
       praca?.render(focus);
       riverGullMesh.sync(riverGulls, focus, 380);
       umbrellas.begin(clock.state.weather.precipitation);
