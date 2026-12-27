@@ -158,12 +158,13 @@ export async function createStreamedScene(
     beforeInstall: real && renderer.shadowMap.enabled ? frameInstallation.wait : undefined,
     loader: real
       ? async (entry, lod, signal) => {
-          const [original, inventory] = await Promise.all([
+          const [original, inventory, grading] = await Promise.all([
             loadChunk(entry, lod, signal),
             streetInventory?.getTile(entry.id, signal),
+            roadworks?.around(entry.id),
           ]);
           const chunk = addPracaPaving(
-            prepareLandmarkChunk(gradeChunk(prepareLisbonLandmarkChunk(original), roadworks)),
+            prepareLandmarkChunk(gradeChunk(prepareLisbonLandmarkChunk(original), grading)),
             pracaPaving,
           );
           if (inventory) tileInventory.set(chunk, inventory);

@@ -5,14 +5,15 @@
  * smooth long profile, joins bridges to their approaches with room beneath, and
  * cuts or fills the 5 m ground lattice to match, with blended shoulders.
  *
- * Chunks are read, never written. The result is one supplement that
- * `src/world/terrain/roadworks.ts` applies as tiles stream in. Delete it to get
- * the ungraded ground back.
+ * Chunks are read, never written. The result is one supplement for tools, and
+ * the same data cut into regions that the game fetches and
+ * `src/world/terrain/roadworks.ts` applies as tiles stream in. Delete both to
+ * get the ungraded ground back.
  *
- *   node scripts/build-lisbon-roadworks.mjs            # writes public/lisbon/roadworks.bin
+ *   node scripts/build-lisbon-roadworks.mjs            # writes public/lisbon/roadworks.bin and roadworks/
  *   node scripts/build-lisbon-roadworks.mjs --dry-run  # report only
  */
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
@@ -28,6 +29,8 @@ const { values: args } = parseArgs({
 });
 
 const STEP = 5;
+/** Tiles along each side of a region the game fetches as one file. */
+const REGION_TILES = 8;
 /** Metres of ground beside a carriageway that must be level with it: one lattice diagonal. */
 const BENCH = 7.5;
 /** Headroom from a road to the deck above it, including the 0.95 m deck. */
@@ -1041,7 +1044,25 @@ try {
     const output = join(args.world, "roadworks.bin");
     writeFileSync(`${output}.tmp`, packed);
     renameSync(`${output}.tmp`, output);
-    console.log(`Wrote ${output}`);
+    const regions = Map.groupBy(tiles, ({ id }) =>
+      id
+        .split(",")
+        .map((at) => Math.floor(Number(at) / REGION_TILES))
+        .join(","),
+    );
+    const folder = join(args.world, "roadworks");
+    rmSync(folder, { recursive: true, force: true });
+    mkdirSync(folder);
+    for (const [region, members] of regions)
+      writeFileSync(
+        join(folder, `${region}.bin`),
+        gzipSync(encodeRoadworks(members), { level: 9 }),
+      );
+    writeFileSync(
+      join(folder, "index.json"),
+      JSON.stringify({ version: 1, side: REGION_TILES, regions: [...regions.keys()] }),
+    );
+    console.log(`Wrote ${output} and ${regions.size} regions in ${folder}`);
   }
 } finally {
   await server.close();

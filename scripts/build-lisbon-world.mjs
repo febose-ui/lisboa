@@ -60,6 +60,7 @@ function build() {
     "road-graph.json.gz",
     "road-metadata.json",
     "roadworks.bin",
+    "roadworks/index.json",
     "bica.json",
     "praca-paving.json",
     "street-inventory/index.json",
