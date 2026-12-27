@@ -86,7 +86,31 @@ const TREE_CROSS_FADE_MS = 600;
 const lodFadeOff =
   typeof location !== "undefined" && new URLSearchParams(location.search).get("lodFade") === "0";
 
-export function prepareLisbonLandmarkChunk(chunk: WorldChunk): WorldChunk {
+/** Praça dos Restauradores is laid with limestone, but the map leaves it blank. */
+const RESTAURADORES: GeoArea = {
+  id: "square:restauradores",
+  tags: { surface: "sett" },
+  footprint: {
+    outer: [
+      { x: -504, z: -957 },
+      { x: -493, z: -953 },
+      { x: -406, z: -873 },
+      { x: -407, z: -860 },
+      { x: -419, z: -859 },
+      { x: -512, z: -940 },
+    ],
+    holes: [],
+  },
+};
+
+function paveSquares(chunk: WorldChunk): WorldChunk {
+  const { minX, maxX, minZ, maxZ } = chunk.bounds;
+  if (minX > -406 || maxX < -512 || minZ > -859 || maxZ < -957) return chunk;
+  return { ...chunk, landuse: [...chunk.landuse, RESTAURADORES] };
+}
+
+export function prepareLisbonLandmarkChunk(source: WorldChunk): WorldChunk {
+  const chunk = paveSquares(source);
   const blocking = buildingsAcrossRoads(chunk.buildings, chunk.roads);
   const pillars: GeoArea[] = [];
   const buildings = chunk.buildings.filter((area) => {
