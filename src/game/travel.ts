@@ -2,10 +2,17 @@ import { coverTravel } from "./travel-reveal";
 import { actionPrompt } from "../ui/play-labels";
 import type { GameRuntime } from "./runtime";
 import type { MissionFrame } from "../gameplay/lisbon-story";
-import { groundLanding } from "./ground-landing";
+import { groundLanding, travelLanding } from "./ground-landing";
 import { parked } from "./runtime";
 export function createTravel(runtime: GameRuntime) {
   const { play, streamer, landmarks, player, chase, roadMap, flash, tr, terrain, game } = runtime;
+  /** The trip has already unloaded the street underneath whoever stays behind. */
+  async function stayHere() {
+    const { state } = play.vehicle.state.driverId === "player" ? play.vehicle : player;
+    await streamer.update(state.position);
+    landmarks?.refresh(state.position);
+    play.lastStreamFocus = state.position;
+  }
   async function restoreMissionCheckpoint(frame: MissionFrame) {
     if (play.travelling || play.ride || play.ridingBica) return false;
     runtime.visit?.leave();
@@ -24,7 +31,10 @@ export function createTravel(runtime: GameRuntime) {
       const safe = onDeck
         ? { position: { ...frame.position, y: feetY }, heading: frame.heading }
         : groundLanding(runtime, frame.position, frame.heading, driving);
-      if (!safe) return false;
+      if (!safe) {
+        await stayHere();
+        return false;
+      }
       play.lastStreamFocus = safe.position;
       play.autopilot = undefined;
       if (driving && play.motor) {
@@ -47,7 +57,15 @@ export function createTravel(runtime: GameRuntime) {
   /** Fast travel to the map waypoint, streaming the destination before landing. */
   async function travelToWaypoint() {
     const waypoint = roadMap?.waypoint;
-    if (play.travelling || play.ridingBica || play.ride) return;
+    if (play.travelling) return;
+    if (play.ridingBica || play.ride) {
+      flash(tr("Get off at a stop before travelling", "Saia numa paragem antes de viajar"));
+      return;
+    }
+    if ((runtime.missions?.wanted.level ?? 0) > 0) {
+      flash(tr("Lose the police before travelling", "Despiste a polícia antes de viajar"));
+      return;
+    }
     if (runtime.visit?.state.active || runtime.interiors?.inside) {
       flash(tr("Return to the street before travelling", "Volte à rua antes de viajar"));
       return;
@@ -65,8 +83,9 @@ export function createTravel(runtime: GameRuntime) {
       const goal = { x: waypoint.position.x, y: 0, z: waypoint.position.z };
       await streamer.update(goal);
       const driving = play.vehicle.state.driverId === "player";
-      const safe = groundLanding(runtime, goal, waypoint.heading, driving);
+      const safe = travelLanding(runtime, goal, waypoint.heading, driving);
       if (!safe) {
+        await stayHere();
         flash(tr("No clear ground at the waypoint", "Sem espaço livre no destino"));
         return;
       }
@@ -78,7 +97,7 @@ export function createTravel(runtime: GameRuntime) {
         if (chase) chase.yaw = safe.heading;
         // Bring the car along without parking it over the walking player.
         const side = (play.motor?.spec.halfExtents.x ?? 1) + 1.6;
-        const parking = groundLanding(
+        const parking = travelLanding(
           runtime,
           {
             x: safe.position.x + Math.cos(safe.heading) * side,

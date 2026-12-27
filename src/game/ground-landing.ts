@@ -1,7 +1,19 @@
 import { Box3, InstancedMesh, Matrix4, Vector3, type Object3D } from "three";
 import type { Vec2, Vec3 } from "../contracts";
 import type { GameRuntime } from "./runtime";
-import { insideBuilding, nearestRoad, safeGroundPoint } from "./placement";
+import {
+  ANY_ROAD,
+  insideBuilding,
+  insideWater,
+  nearestRoad,
+  roadsAround,
+  safeGroundPoint,
+} from "./placement";
+
+/** Reach of the last resort: the closest usable street rather than no landing. */
+const WIDE_SEARCH_M = 180;
+/** The 25 de Abril deck stands about 80 m over the bed of the Tagus. */
+const HIGHEST_DECK_M = 120;
 
 type Landing = { position: Vec3; heading: number; snapped: boolean };
 type Visit = (visit: (object: Object3D) => void) => void;
@@ -65,6 +77,7 @@ export function groundLanding(
 ): Landing | undefined {
   const { world, terrain, streamer, contacts, landmarks } = runtime;
   const chunks = [...streamer.loaded.values()];
+  const waterLevel = world?.environment?.state.waterLevel;
   const dimensions = vehicle ? chassis : undefined;
   const half = dimensions
     ? { x: dimensions.x + 0.36, y: Math.max(0.85, dimensions.y + 0.35), z: dimensions.z + 0.7 }
@@ -114,6 +127,7 @@ export function groundLanding(
     const elevated = contacts?.deckSupport(x, z, terrainY + 4, 4);
     if (elevated && elevated.height > terrainY + 0.24 && elevated.height < terrainY + 4.8)
       y = elevated.height;
+    if (waterLevel !== undefined && y < waterLevel + 0.05 && insideWater(chunks, p)) return;
     if (!anchor || (anchor.x - x) ** 2 + (anchor.z - z) ** 2 > 24 ** 2) {
       anchor = p;
       const focus = new Vector3(x, y, z);
@@ -179,5 +193,56 @@ export function groundLanding(
       if (found) return found;
     }
   }
-  if (vehicle) return nearby();
+  const step = vehicle ? nearby() : undefined;
+  // A car parked beside somebody belongs beside them or nowhere.
+  if (step || keepClear) return step;
+  for (const { x, z, heading: along } of roadsAround(chunks, point, WIDE_SEARCH_M)) {
+    const yaw = Math.cos(along - heading) < 0 ? along + Math.PI : along;
+    const found = option({ x, z }, yaw, true);
+    if (found) return found;
+  }
+}
+
+/**
+ * Where fast travel puts somebody. A waypoint names a street without a height.
+ * Where nothing but a bridge passes, land on its deck instead of the river or
+ * the street below. `beside` is where the player stands when this is their car.
+ */
+export function travelLanding(
+  runtime: GameRuntime,
+  point: Vec2,
+  heading: number,
+  vehicle: boolean,
+  beside?: Vec3,
+): Landing | undefined {
+  const { terrain, streamer, contacts, landmarks } = runtime;
+  landmarks?.refresh(point);
+  const surface = terrain.getHeightAt(point.x, point.z);
+  if (surface === undefined) return;
+  const onStreet = nearestRoad(streamer.loaded.values(), point, {
+    groundOnly: true,
+    classes: ANY_ROAD,
+    maxDistance: 4,
+  });
+  const level = beside ? beside.y + 0.5 : surface + HIGHEST_DECK_M;
+  const drop = beside ? 1.5 : HIGHEST_DECK_M;
+  const deck =
+    !beside && onStreet ? undefined : contacts?.deckSupport(point.x, point.z, level, drop);
+  if (contacts && deck && deck.height > surface + 4.8) {
+    const spec = vehicle ? runtime.play.motor?.spec.halfExtents : undefined;
+    const half = spec
+      ? { x: spec.x + 0.36, y: spec.y + 0.35, z: spec.z + 0.7 }
+      : { x: 0.46, y: 0.93, z: 0.46 };
+    for (const shift of beside ? [0] : [0, 4, -4, 8, -8, 14, -14, 20, -20]) {
+      const x = point.x - Math.sin(heading) * shift;
+      const z = point.z - Math.cos(heading) * shift;
+      const support = contacts.deckSupport(x, z, deck.height + 2, 4);
+      if (!support) continue;
+      const position = { x, y: support.height, z };
+      if (contacts.overlapsLandmark(position, heading, half)) continue;
+      return { position, heading, snapped: shift !== 0 };
+    }
+  }
+  if (beside && beside.y > surface + 4.8) return;
+  return groundLanding(runtime, point, heading, vehicle, beside);
 }
