@@ -288,7 +288,7 @@ export function createGameShell(options: Options) {
     )
       return;
     tap = event;
-    event.preventDefault();
+    if (game.dataset.weaponState === "ready") event.preventDefault();
   });
   game.addEventListener("pointermove", (event) => {
     if (

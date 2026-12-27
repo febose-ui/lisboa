@@ -91,6 +91,10 @@ test("a failed mission and dispatch stay readable during hospital and arrest out
   await expect(page.locator('.outcome-card[data-kind="hospital"]')).toBeVisible({ timeout: 60000 });
   await expect(page.locator("#mission-panel")).toHaveAttribute("data-mission-state", "failed");
   await expect(page.locator(".drive-notice")).toBeVisible();
+  await expect(page.locator("#game")).not.toHaveAttribute("data-clean-view", "true");
+  const warning = (await page.locator(".drive-notice").boundingBox())!;
+  const outcome = (await page.locator(".outcome-card").boundingBox())!;
+  expect(warning.y).toBeGreaterThan(outcome.y + outcome.height);
   for (const kind of ["hospital", "detained"]) {
     const gap = await page.evaluate((kind) => {
       document.querySelector<HTMLElement>("#game")!.dataset.outcome = kind;

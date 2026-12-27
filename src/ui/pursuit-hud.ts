@@ -134,7 +134,7 @@ export function createPursuitHud(game: HTMLElement, graph: RoadGraph, radar: Rad
         speedValue.setAttribute("aria-label", translate(language, "Speed", "Velocidade"));
       }
       const percent = meterPercent(status.health / 100);
-      const danger = percent <= 30 || response.level > 0;
+      const danger = percent <= 30 || response.level > 0 || Boolean(game.dataset.outcome);
       game.toggleAttribute("data-danger", danger);
       if (danger && game.dataset.cleanView) delete game.dataset.cleanView;
       if (health.value !== percent) {

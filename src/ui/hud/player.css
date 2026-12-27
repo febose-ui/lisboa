@@ -34,7 +34,7 @@ body:has(#game[data-clean-view][data-screen="play"]:not([data-outcome])):not(
   .drive-notice {
   visibility: hidden;
 }
-body:has(#game[data-clean-view]) .drive-attribution {
+body:has(#game[data-clean-view]:not([data-outcome])) .drive-attribution {
   position: fixed;
   left: var(--lb-safe-left);
   bottom: var(--lb-safe-bottom);
@@ -220,6 +220,9 @@ body:has(#game[data-clean-view]) .drive-attribution {
   left: 50%;
   transform: translateX(-50%);
   max-width: min(60vw, 28rem);
+}
+#game[data-outcome] ~ .drive-hud .drive-notice {
+  top: calc(34% + 5rem);
 }
 .lisboa-live-map .lisboa-gps {
   top: var(--lb-safe-top);

@@ -350,6 +350,7 @@ export function createTouchControls({ host, surface, onLook, blocked }: TouchCon
       "data-state",
       "data-mode",
       "data-screen",
+      "data-clean-view",
       "data-wheel",
       "data-ball",
       "data-weapon-state",
