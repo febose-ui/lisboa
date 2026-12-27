@@ -27,6 +27,7 @@ import {
   type SculptSource,
 } from "./sculpts";
 import type { InteriorAnchor } from "./interiors";
+import { raiseDryGround } from "./quays";
 import {
   CASTLE_CENTRE,
   JERONIMOS_CENTRE,
@@ -90,7 +91,8 @@ const columnIds = new Set(COLUMN_MONUMENTS.map(({ osmId }) => osmId));
  * Strips what the landmark models replace: the 25 de Abril deck edges (and
  * their generic piers) and the castle, Jerónimos and monument extrusions.
  */
-export function prepareLandmarkChunk(chunk: WorldChunk): WorldChunk {
+export function prepareLandmarkChunk(graded: WorldChunk): WorldChunk {
+  const chunk = raiseDryGround(graded);
   for (const point of chunk.props ?? [])
     if (fuelName(point)) captured.stations.set(point.id, point);
   const roads = chunk.roads.filter((edge) => !isBridgeEdge(edge.id));
