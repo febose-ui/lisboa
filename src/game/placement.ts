@@ -80,8 +80,13 @@ export function nearestRoad(
   return best;
 }
 
-/** One candidate per ground-level drivable edge and 20 m of it, nearest first. */
-export function roadsAround(chunks: Iterable<WorldChunk>, point: Vec2, reach: number) {
+/** One candidate per ground-level edge and 20 m of it, nearest first. */
+export function roadsAround(
+  chunks: Iterable<WorldChunk>,
+  point: Vec2,
+  reach: number,
+  classes: ReadonlySet<RoadClass> = DRIVABLE,
+) {
   const found: { x: number; z: number; heading: number; distance: number }[] = [];
   for (const chunk of chunks) {
     const b = chunk.bounds;
@@ -89,7 +94,7 @@ export function roadsAround(chunks: Iterable<WorldChunk>, point: Vec2, reach: nu
     const gapZ = Math.max(b.minZ - point.z, 0, point.z - b.maxZ);
     if (Math.hypot(gapX, gapZ) > reach) continue;
     for (const edge of chunk.roads) {
-      if (!DRIVABLE.has(edge.class) || edge.bridge || edge.tunnel || edge.layer !== 0) continue;
+      if (!classes.has(edge.class) || edge.bridge || edge.tunnel || edge.layer !== 0) continue;
       for (let i = 1; i < edge.points.length; i++) {
         const a = edge.points[i - 1]!;
         const c = edge.points[i]!;

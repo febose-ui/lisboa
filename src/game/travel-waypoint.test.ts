@@ -168,6 +168,23 @@ describe("where a trip lands", () => {
     }
   });
 
+  it("puts a walker on the riverside path and a car on the street behind it", () => {
+    const { runtime, loaded } = city([], -2);
+    const outer = whole(0, 0);
+    const water = [{ id: "tagus", tags: {}, footprint: { outer, holes: [] } }];
+    const along = (z: number, tags: Partial<RoadEdge>) =>
+      street(
+        [0, 200].map((x) => ({ x, z })),
+        tags,
+      );
+    const roads = [along(-20, { id: "way/2", class: "path" }), along(-90, {})];
+    loaded.set("0,0", tile("0,0", { water } as unknown as Pick<WorldChunk, "water">));
+    loaded.set("0,-1", tile("0,-1", { roads }));
+    const spot = { x: 90, z: 40 };
+    expect(travelLanding(runtime, spot, 0, false)!.position.z).toBe(-20);
+    expect(travelLanding(runtime, spot, 0, true)!.position.z).toBe(-90);
+  });
+
   it("stays on the street where a bridge passes over it", () => {
     const { runtime, loaded } = city([], 4);
     loaded.set(
@@ -189,6 +206,44 @@ describe("where a trip lands", () => {
     Object.assign(runtime, { contacts });
     expect(travelLanding(runtime, { x: 101, z: 90 }, 0, true)!.position.y).toBe(4);
     expect(travelLanding(runtime, { x: 160, z: 90 }, 0, true)!.position.y).toBe(14);
+  });
+
+  it("lands on the bridge when the waypoint is one of its own corners", () => {
+    const { runtime, loaded } = city([], 4);
+    const crossing = { x: 100, z: 90 };
+    const below = street([
+      { x: 100, z: 20 },
+      { x: 100, z: 200 },
+    ]);
+    const bridge = street([{ x: 20, z: 90 }, crossing], { id: "way/2", bridge: true, layer: 1 });
+    loaded.set("0,0", tile("0,0", { roads: [below, bridge] }));
+    const contacts = {
+      deckSupport: (_x: number, _z: number, feet: number, drop: number) =>
+        feet + 0.45 >= 8.6 && feet - drop <= 8.6 ? { height: 8.6 } : undefined,
+      overlapsLandmark: () => false,
+    };
+    Object.assign(runtime, { contacts });
+    expect(travelLanding(runtime, crossing, 0, true)!.position.y).toBe(8.6);
+    expect(travelLanding(runtime, { x: 100, z: 60 }, 0, true)!.position.y).toBe(4);
+  });
+
+  it("turns away from a building corner that would stand in the car", () => {
+    const { runtime, loaded } = city([], 4);
+    const chunk = tile("0,0");
+    const corner = [
+      { x: 101, z: 87.6 },
+      { x: 110, z: 87.6 },
+      { x: 110, z: 80 },
+      { x: 101, z: 80 },
+    ];
+    const buildings = [{ id: "way/3", tags: {}, footprint: { outer: corner, holes: [] } }];
+    loaded.set("0,0", { ...chunk, buildings });
+    const spot = { x: 100.2, z: 89.4 };
+    expect(travelLanding(runtime, spot, 0, false)!.snapped).toBe(false);
+    const landed = travelLanding(runtime, spot, 0, true)!;
+    expect(landed.snapped).toBe(true);
+    const nose = landed.position.z - 1.86;
+    expect(landed.position.x + 0.84 < 101 || nose > 87.6).toBe(true);
   });
 });
 
