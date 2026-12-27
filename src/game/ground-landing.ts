@@ -165,6 +165,22 @@ export function groundLanding(
       if (overlapsProp(local, yaw - angle, half, bounds)) return;
     }
     if (contacts?.overlapsLandmark(position, yaw, half)) return;
+    // The statue and tower stream with their tiles, outside the landmark registry.
+    if (contacts?.laneOpen) {
+      const length = dimensions ? dimensions.z + 0.1 : half.z;
+      const dx = Math.sin(yaw) * length;
+      const dz = Math.cos(yaw) * length;
+      if (
+        !contacts.laneOpen(
+          [
+            { x: x - dx, y, z: z - dz },
+            { x: x + dx, y, z: z + dz },
+          ],
+          dimensions ? dimensions.x + 0.1 : half.x,
+        )
+      )
+        return;
+    }
     // Off the mesh's round numbers, so the test never runs along an edge.
     if (landmarks?.encloses({ x: x + 0.013, y: y + 1.017, z: z + 0.011 })) return;
     return { position, heading: yaw, snapped: x !== point.x || z !== point.z };
@@ -172,7 +188,7 @@ export function groundLanding(
   const exact = option(start, start.heading);
   if (exact) return exact;
   const nearby = () => {
-    for (const r of vehicle ? [3, 5, 8, 12] : [1, 2, 3, 5]) {
+    for (const r of vehicle ? [3, 5, 8, 12] : [1, 2, 3, 5, 8, 12]) {
       for (let i = 0; i < 12; i++) {
         const a = (i * Math.PI) / 6;
         const found = option(

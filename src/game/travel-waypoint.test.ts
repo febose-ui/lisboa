@@ -1,7 +1,8 @@
-import { Scene } from "three";
+import { BoxGeometry, Scene } from "three";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChunkId, ChunkStreamer, RoadEdge, Vec2, WorldChunk } from "../contracts";
 import { createStreetPhysics } from "../stubs/lisbon-motion";
+import { buildDomJoseStatue, DOM_JOSE_STATUE } from "../stubs/lisbon-statue";
 import { initRapier } from "../vehicles/test-support";
 import { bridgeAlignment } from "../world/landmarks/lisbon/bridge";
 import { createLisbonLandmarkSet } from "../world/landmarks/lisbon/registry";
@@ -95,6 +96,28 @@ function city(tiles: readonly WorldChunk[], ground: number, start = { x: 5, y: 3
 }
 
 describe("where a trip lands", () => {
+  it("lands beside the D. José statue even before the tile's first physics step", () => {
+    const { runtime, loaded } = city([], 3);
+    loaded.set("0,0", tile("0,0"));
+    const physics = new rapier.World({ x: 0, y: -9.81, z: 0 });
+    const contacts = createStreetPhysics(rapier, physics);
+    const statue = buildDomJoseStatue(3);
+    const ground = new BoxGeometry(100, 1, 100).translate(0, 2.5, 0);
+    try {
+      contacts.add("0,0", ground, 36, undefined, [statue.solid]);
+      Object.assign(runtime, { contacts });
+      const { centre } = DOM_JOSE_STATUE;
+      for (const driving of [false, true]) {
+        const { position } = travelLanding(runtime, centre, 0, driving)!;
+        expect(Math.hypot(position.x - centre.x, position.z - centre.z)).toBeGreaterThan(6);
+      }
+    } finally {
+      physics.free();
+      statue.dispose();
+      ground.dispose();
+    }
+  });
+
   it("puts the player and the car on the 25 de Abril deck, not in the Tagus below", () => {
     const alignment = bridgeAlignment();
     const { position: centre, tangent, normal } = alignment.frame(alignment.length * 0.5);
@@ -290,5 +313,14 @@ describe("a trip that is refused", () => {
     await travelToWaypoint();
     expect(runtime.streamer.update).toHaveBeenCalledOnce();
     expect(runtime.player.teleport).toHaveBeenCalledOnce();
+  });
+
+  it("still lets a mission put a wanted player back at its checkpoint", async () => {
+    const { runtime } = city([tile("0,0")], 3);
+    Object.assign(runtime.missions!.wanted, { level: 3 });
+    const { restoreMissionCheckpoint } = createTravel(runtime);
+    const position = { x: 60, y: 3, z: 60 };
+    expect(await restoreMissionCheckpoint({ mode: "walk", position, heading: 0 })).toBe(true);
+    expect(runtime.player.teleport).toHaveBeenCalledWith(position, 0);
   });
 });
