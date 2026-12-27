@@ -18,6 +18,18 @@ const both = (key: UiStringKey) => [STRINGS.en[key], STRINGS["pt-PT"][key]] as c
 export const SETTINGS_COPY = {
   general: both("graphicsTab"),
   display: both("displayTab"),
+  map: ["Map and radar", "Mapa e radar"],
+  minimap: ["Radar orientation", "Orientação do radar"],
+  northUp: both("northUp"),
+  headingUp: ["Rotate with player", "Rodar com a personagem"],
+  units: ["Speed and distance", "Velocidade e distância"],
+  metric: ["Kilometres · km/h", "Quilómetros · km/h"],
+  imperial: ["Miles · mph", "Milhas · mph"],
+  theme: both("mapStyle"),
+  styleLight: both("styleLight"),
+  styleDark: both("styleDark"),
+  oneWayArrows: both("showArrows"),
+  labels: both("showLabels"),
   camera: both("cameraTab"),
   graphicsHelp: both("graphicsHelp"),
   accessibility: ["Accessibility", "Acessibilidade"],
@@ -80,7 +92,7 @@ const vision = `<label><span data-copy="colourVision" id="colour-vision-label"><
   .map(([value, copy]) => `<option value="${value}" data-copy="${copy}"></option>`)
   .join("")}</select></label>`;
 
-export const settingsNav = `<nav class="settings-tabs">${(["general", "display", "camera", "bindingTitle", "mixer", "accessibility", "language"] as const).map((tab) => `<button type="button" aria-pressed="${tab === "general"}" data-tab="${tab}" data-copy="${tab}"></button>`).join("")}</nav>`;
+export const settingsNav = `<nav class="settings-tabs">${(["general", "display", "map", "camera", "bindingTitle", "mixer", "accessibility", "language"] as const).map((tab) => `<button type="button" aria-pressed="${tab === "general"}" data-tab="${tab}" data-copy="${tab}"></button>`).join("")}</nav>`;
 const slider = (key: keyof typeof SETTINGS_COPY, min = 0, max = 1, step = 0.01) =>
   `<label><span data-copy="${key}"></span><input type="range" min="${min}" max="${max}" step="${step}" name="${key}"><span aria-hidden="true" data-value="${key}"></span></label>`;
 const toggle = (key: keyof typeof SETTINGS_COPY) =>
@@ -108,6 +120,14 @@ export const settingsPanels = `
           <label><span data-copy="brightness"></span><input name="brightness" type="range" min="0.75" max="1.25" step="0.01"><span aria-hidden="true" data-value="brightness"></span></label>
 ${slider("textScale", 0.8, 1.5, 0.05)}</div>
         <div class="game-city-settings" hidden><h3 data-copy="city"></h3></div>
+</div>
+<div data-page="map" hidden>
+  <div class="game-settings-list settings-scales">
+    <label><span data-copy="minimap"></span><select name="minimap"><option value="heading" data-copy="headingUp"></option><option value="north" data-copy="northUp"></option></select></label>
+    <label><span data-copy="units"></span><select name="units"><option value="metric" data-copy="metric"></option><option value="imperial" data-copy="imperial"></option></select></label>
+    <label><span data-copy="theme"></span><select name="theme"><option value="light" data-copy="styleLight"></option><option value="dark" data-copy="styleDark"></option></select></label>
+    ${toggle("labels")}${toggle("oneWayArrows")}
+  </div>
 </div>
 <div data-page="camera" hidden>
 <div class="game-settings-list settings-scales">

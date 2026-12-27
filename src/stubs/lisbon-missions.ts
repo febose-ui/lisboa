@@ -9,6 +9,8 @@ import type { EventBus, TerrainSampler, Vec3 } from "../contracts";
 import { createGameplaySystem, createMissionBriefs } from "../gameplay";
 import { createMissionSession } from "../gameplay/mission-session";
 import type { GameLanguage } from "../ui/game-settings";
+import { formatDistance } from "../ui/strings";
+import type { SpeedUnits } from "../ui/types";
 import {
   mergeCharactersIntoGameplaySave,
   readCharactersFromGameplaySave,
@@ -92,6 +94,7 @@ export function createLisbonMissions(
   const jobs = LISBON_JOBS.map(({ mission }) => mission);
   const activities = createMissionBriefs().map(({ mission }) => mission);
   let language: GameLanguage = "en";
+  let units: SpeedUnits = "metric";
   const tr = (en: string, pt: string) => (language === "pt-PT" ? pt : en);
   const system = createGameplaySystem({
     missions: [...story, ...jobs, ...activities],
@@ -311,8 +314,9 @@ export function createLisbonMissions(
       session.begin();
       notice = "";
     },
-    setLanguage(value: GameLanguage) {
+    setLanguage(value: GameLanguage, distanceUnits: SpeedUnits) {
       language = value;
+      units = distanceUnits;
       const [storyGroup, jobsGroup, sideGroup] = menu.querySelectorAll("optgroup");
       if (storyGroup) storyGroup.label = tr("Story missions", "Missões da história");
       if (jobsGroup) jobsGroup.label = tr("Jobs around Lisbon", "Trabalhos pela cidade");
@@ -501,7 +505,7 @@ export function createLisbonMissions(
         const label = pickup
           ? tr("Reach the turquoise hatchback", "Vá até ao carro azul-turquesa")
           : objective.label[language];
-        text = `${label} · ${metres} m`;
+        text = `${label} · ${formatDistance(metres, language, units)}`;
         const missing = pickup
           ? undefined
           : missingRequirement(rule, objective, frame, system.wanted.level);

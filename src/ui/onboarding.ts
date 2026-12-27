@@ -2,6 +2,8 @@ import type { Control } from "../player/controls";
 import { controlLabel, walkKeys } from "./how-to-play";
 import type { Vec2 } from "../contracts";
 import type { GameLanguage } from "./game-settings";
+import { formatDistance } from "./strings";
+import type { SpeedUnits } from "./types";
 
 /**
  * The first ten minutes (R7 C8). A new game starts "Dispatch at Dawn" at once
@@ -123,12 +125,16 @@ const DIRECTIONS = ["↑", "↖", "←", "↙", "↓", "↘", "→", "↗"] as c
 
 /** While the radar marks the parked car, point towards it on the card
  * relative to the current camera heading. */
-export function starterDirection({ position, starter, viewHeading = 0 }: OnboardingFrame) {
+export function starterDirection(
+  { position, starter, viewHeading = 0 }: OnboardingFrame,
+  language: GameLanguage = "en",
+  units: SpeedUnits = "metric",
+) {
   if (!starter) return "";
   const dx = position.x - starter.x;
   const dz = position.z - starter.z;
   const octant = Math.round((Math.atan2(dx, dz) - viewHeading) / (Math.PI / 4));
-  return `${DIRECTIONS[((octant % 8) + 8) % 8]} ${Math.round(Math.hypot(dx, dz))} m`;
+  return `${DIRECTIONS[((octant % 8) + 8) % 8]} ${formatDistance(Math.hypot(dx, dz), language, units)}`;
 }
 
 /** The next lesson after `lesson`, or the same one while it is not learned yet. */
@@ -175,6 +181,7 @@ export function createOnboarding(game: HTMLElement, startMission: () => boolean)
   const steps = [...panel.querySelectorAll("li")];
   const order: readonly Lesson[] = ["walk", "enter", "drive", "brake", "menus"];
   let language: GameLanguage = "en";
+  let units: SpeedUnits = "metric";
   let lesson: Lesson | undefined;
   let braked = false;
   let drivenSeconds = 0;
@@ -217,8 +224,9 @@ export function createOnboarding(game: HTMLElement, startMission: () => boolean)
     get lesson() {
       return lesson;
     },
-    setLanguage(value: GameLanguage) {
+    setLanguage(value: GameLanguage, distanceUnits: SpeedUnits) {
       language = value;
+      units = distanceUnits;
       localize();
     },
     /** A new game: start the first mission and, unless already learned, the lessons. */
@@ -265,7 +273,7 @@ export function createOnboarding(game: HTMLElement, startMission: () => boolean)
         return;
       }
       if (next !== lesson) show(next);
-      const direction = lesson === "enter" ? starterDirection(frame) : "";
+      const direction = lesson === "enter" ? starterDirection(frame, language, units) : "";
       const label = direction
         ? `${direction} · ${language === "pt-PT" ? "Carro azul-turquesa" : "Turquoise hatchback"}`
         : "";

@@ -1,4 +1,5 @@
 import type { LocalizedText } from "../../contracts";
+import type { SpeedUnits } from "../types";
 import type { RoutePlan, RouteStatus } from "../route";
 import {
   formatClock,
@@ -29,6 +30,7 @@ export function gpsCardText(state: {
   readonly hasPlayer: boolean;
   readonly clockHours: number;
   readonly locale: Locale;
+  readonly units?: SpeedUnits;
   t(key: UiStringKey, vars?: StringVars): string;
 }): GpsCardText {
   const { route, label, locale, t } = state;
@@ -42,7 +44,7 @@ export function gpsCardText(state: {
     return { status: "failed", title: t("gpsFailed"), detail: t(ROUTE_FAILURE_KEYS[route.status]) };
   if (route.distanceM < 1)
     return { status: "active", title: t("gpsArrived"), detail: label ? label[locale] : "" };
-  const distance = formatDistance(route.distanceM, locale);
+  const distance = formatDistance(route.distanceM, locale, state.units);
   const duration = formatDuration(route.durationS, locale);
   const arrival = formatClock(state.clockHours + route.durationS / 3600);
   return {

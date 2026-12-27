@@ -4,7 +4,8 @@ import { parseRoadGraph, createRoadGraph, parseRoadGraphData } from "../world/ro
 import { mountMapUi, type MapUiHandle, type RouteTurnPolicy } from "../ui";
 import { DISTRICTS } from "../world/districts";
 import type { PhoneAction } from "../ui/ui";
-import type { GameLanguage } from "../ui/game-settings";
+import type { GameLanguage, GameSettings } from "../ui/game-settings";
+import type { MapSettings } from "../ui/types";
 
 export type MappedTurn = readonly [
   node: string,
@@ -187,12 +188,15 @@ export function createLisbonRoadMap(
   let travel: (() => void) | undefined;
   let pending: { phone: boolean } | undefined;
   let delivery = false;
+  let objective: Parameters<MapUiHandle["setMission"]>[0] = null;
+  let defaultRoute = false;
   let position = start;
   let heading = startHeading;
   let speed = 0;
   let hours = 15;
   let safeUiRefreshAt = 0;
   let language: GameLanguage = "en";
+  let settings: MapSettings | undefined;
   button.hidden = false;
 
   const open = async (phone = false) => {
@@ -222,6 +226,7 @@ export function createLisbonRoadMap(
       if (pending !== request) return;
       const graph = withMotorRouting(loaded, routing);
       const destination = stops[2];
+      defaultRoute = !objective;
       const recordA5 = (route: MapUiHandle["route"]) => {
         let a5 = 0;
         for (const id of route?.edgeIds ?? []) {
@@ -240,6 +245,11 @@ export function createLisbonRoadMap(
         roadGraph: graph,
         sources,
         locale: language,
+        minimapOrientation: settings?.minimap,
+        units: settings?.units,
+        theme: settings?.theme,
+        oneWayArrows: settings?.oneWayArrows,
+        showLabels: settings?.labels,
         labels: DISTRICTS.map(({ name, centre }) => ({
           text: name,
           position: centre,
@@ -255,19 +265,23 @@ export function createLisbonRoadMap(
           label: { en: name, "pt-PT": name },
           position,
         })),
-        defaultRoute: delivery
-          ? undefined
-          : {
+        defaultRoute: defaultRoute
+          ? {
               start: position,
               end: destination.position,
               label: { en: destination.name, "pt-PT": destination.name },
-            },
+            }
+          : undefined,
         maxSnapDistanceM: 120,
         turnPolicy: metadata.turns.length ? turnPolicy(metadata.turns) : undefined,
         onPauseChange,
-        onRouteChange: recordA5,
+        onRouteChange(route) {
+          defaultRoute = false;
+          recordA5(route);
+        },
         onTravel: travel,
       });
+      ui.setMission(objective);
       recordA5(ui.route);
       if (phone) ui.openPhone(true);
       else ui.openMap(true);
@@ -316,10 +330,11 @@ export function createLisbonRoadMap(
         Boolean(ui?.element.querySelector(".lisboa-modal:not([hidden]) .lisboa-phone"))
       );
     },
-    setLanguage(next: GameLanguage) {
+    setSettings({ language: next, minimap, units, theme, labels, oneWayArrows }: GameSettings) {
       language = next;
+      settings = { locale: next, minimap, units, theme, labels, oneWayArrows };
       button.textContent = language === "pt-PT" ? "Mapa" : "Map";
-      ui?.setLocale(language);
+      ui?.setSettings(settings);
     },
     get route() {
       return ui?.route?.status === "ok" ? ui.route.points : [];
@@ -375,6 +390,7 @@ export function createLisbonRoadMap(
       missionLabel?: { en: string; "pt-PT": string } | null,
     ) {
       delivery = delivering;
+      objective = missionLabel ?? null;
       position = next;
       heading = nextHeading;
       speed = nextSpeed;
@@ -385,7 +401,8 @@ export function createLisbonRoadMap(
       safeUiRefreshAt = now + 100;
       ui.setPlayer(position, heading, speed);
       ui.setClock(hours);
-      ui.setMission(missionLabel ?? null);
+      if (defaultRoute && objective) ui.setRoute(null);
+      ui.setMission(objective);
     },
   };
 }

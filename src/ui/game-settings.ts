@@ -3,10 +3,11 @@ import { DEFAULT_BINDINGS, readBindings, type Bindings } from "../player/control
 import type { ColourLookName } from "../game/colour-grade";
 import type { AntiAliasingMode, FrameRateCap } from "../game/graphics-presets";
 import { FIELD_OF_VIEW, type ColourVision } from "../game/accessibility";
+import type { MapSettings } from "./types";
 export type GameLanguage = "en" | "pt-PT";
 export type GameQuality = import("../game/graphics-presets").ResolvedPreset;
 
-export interface GameSettings {
+export interface GameSettings extends Omit<MapSettings, "locale"> {
   readonly language: GameLanguage;
   readonly quality: GameQuality;
   readonly qualityMode?: "auto" | "custom";
@@ -62,6 +63,11 @@ export function firstVisitSettings(languages: readonly string[]): GameSettings {
 
 export const DEFAULT_GAME_SETTINGS: GameSettings = {
   language: "en",
+  minimap: "heading",
+  units: "metric",
+  theme: "light",
+  labels: true,
+  oneWayArrows: true,
   quality: "medium",
   volume: 0.68,
   bindings: DEFAULT_BINDINGS,
@@ -120,6 +126,13 @@ export function readPreferences(
   const selectedQuality = migrateGraphicsQuality(quality);
   const settings: GameSettings = {
     language: language === "pt-PT" || language === "en" ? language : defaults.language,
+    minimap:
+      value.minimap === "north" || value.minimap === "heading" ? value.minimap : defaults.minimap,
+    units: value.units === "imperial" || value.units === "metric" ? value.units : defaults.units,
+    theme: value.theme === "dark" || value.theme === "light" ? value.theme : defaults.theme,
+    labels: typeof value.labels === "boolean" ? value.labels : defaults.labels,
+    oneWayArrows:
+      typeof value.oneWayArrows === "boolean" ? value.oneWayArrows : defaults.oneWayArrows,
     quality: selectedQuality ?? defaults.quality,
     qualityMode:
       selectedQuality && (value.qualityMode === "auto" || value.qualityMode === "custom")

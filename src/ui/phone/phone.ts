@@ -8,7 +8,7 @@ import {
   type StringVars,
   type UiStringKey,
 } from "../strings";
-import type { MapDestination, PhoneMessage } from "../types";
+import type { MapDestination, PhoneMessage, SpeedUnits } from "../types";
 
 export interface PhoneAction {
   readonly id: string;
@@ -43,6 +43,7 @@ export interface PhoneView {
 export interface PhoneState {
   readonly tab: PhoneTab;
   readonly locale: Locale;
+  readonly units: SpeedUnits;
   readonly clockHours: number;
   readonly player: Vec2 | null;
   readonly destinations: readonly MapDestination[];
@@ -100,7 +101,7 @@ export function renderPhone(view: PhoneView, state: PhoneState): void {
       );
       const distance =
         state.player !== null
-          ? formatDistance(planarDistance(state.player, destination.position), locale)
+          ? formatDistance(planarDistance(state.player, destination.position), locale, state.units)
           : "";
       button.append(copy, el("span", "lisboa-dest-distance", distance));
       section.append(button);

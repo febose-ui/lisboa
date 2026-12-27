@@ -356,8 +356,16 @@ function moneyFormat(locale: Locale): Intl.NumberFormat {
   return formatter;
 }
 
-export function formatDistance(metres: number, locale: Locale): string {
+export function formatDistance(
+  metres: number,
+  locale: Locale,
+  units: "metric" | "imperial" = "metric",
+): string {
   const safe = Number.isFinite(metres) ? Math.max(0, metres) : 0;
+  if (units === "imperial") {
+    const miles = safe / 1609.344;
+    return miles < 0.1 ? `${Math.round(safe / 0.3048)} ft` : `${fixedNumber(miles, locale, 1)} mi`;
+  }
   if (safe < 1000) {
     return translate(locale, "metres", { value: Math.round(safe) });
   }

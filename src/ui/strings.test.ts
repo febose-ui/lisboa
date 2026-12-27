@@ -44,6 +44,9 @@ describe("W13 localization", () => {
     expect(formatDistance(340, "pt-PT")).toBe("340 m");
     expect(formatDistance(1830.5, "pt-PT")).toBe("1,8 km");
     expect(formatDistance(1830.5, "en")).toBe("1.8 km");
+    expect(formatDistance(30.48, "en", "imperial")).toBe("100 ft");
+    expect(formatDistance(2414, "pt-PT", "imperial")).toBe("1,5 mi");
+    expect(formatDistance(2414, "en", "imperial")).toBe("1.5 mi");
   });
 
   it("formats durations in seconds, minutes and hours", () => {

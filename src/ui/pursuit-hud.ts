@@ -1,9 +1,10 @@
 import { driveDirection, meterPercent } from "./hud/instruments";
-import { translate as localize } from "./strings";
+import { formatSpeed, translate as localize } from "./strings";
 import type { RoadGraph, Vec2 } from "../contracts";
 import { blipColour } from "./colour-vision";
 import type { createPoliceResponse } from "../gameplay/police";
 import type { GameLanguage } from "./game-settings";
+import type { MapSettings, SpeedUnits } from "./types";
 import { translate } from "./game-shell";
 
 /** Something marked on the radar. Mission and waypoint blips stay on its rim when far. */
@@ -89,6 +90,9 @@ export function createPursuitHud(game: HTMLElement, graph: RoadGraph, radar: Rad
   let cashUntil = 0;
   let previousFunds: number | undefined;
   const speedValue = speed.querySelector("output")!;
+  const speedUnit = speed.querySelector("span")!;
+  let units: SpeedUnits = "metric";
+  let northUp = false;
   const notice = panel.querySelector<HTMLOutputElement>(".drive-notice")!;
   const context = canvas.getContext("2d");
   let nextDraw = 0;
@@ -96,6 +100,13 @@ export function createPursuitHud(game: HTMLElement, graph: RoadGraph, radar: Rad
   let language: GameLanguage | undefined;
   let currency: Intl.NumberFormat | undefined;
   return {
+    setSettings(settings: Pick<MapSettings, "minimap" | "units">) {
+      units = settings.units;
+      speedUnit.textContent = units === "imperial" ? "mph" : "km/h";
+      northUp = settings.minimap === "north";
+      canvas.dataset.orientation = settings.minimap;
+      nextDraw = 0;
+    },
     setVisible(visible: boolean) {
       panel.hidden = !visible;
     },
@@ -141,7 +152,7 @@ export function createPursuitHud(game: HTMLElement, graph: RoadGraph, radar: Rad
         const remaining = meterPercent(status.integrity);
         if (condition.value !== remaining) condition.value = remaining;
       }
-      const currentSpeed = String(Math.round(Math.abs(status.speedMps) * 3.6));
+      const currentSpeed = formatSpeed(Math.abs(status.speedMps), language, units);
       if (speedValue.textContent !== currentSpeed) speedValue.textContent = currentSpeed;
       notice.hidden = !status.notice;
       if (notice.textContent !== (status.notice ?? "")) notice.textContent = status.notice ?? "";
@@ -180,7 +191,8 @@ export function createPursuitHud(game: HTMLElement, graph: RoadGraph, radar: Rad
       context.fillRect(0, 0, size, size);
       context.save();
       context.translate(half, half);
-      context.rotate(heading);
+      const rotation = northUp ? 0 : heading;
+      context.rotate(rotation);
       context.scale(scale, scale);
       context.translate(-position.x, -position.z);
       if (radar.tiles) {
@@ -211,6 +223,15 @@ export function createPursuitHud(game: HTMLElement, graph: RoadGraph, radar: Rad
         context.strokeStyle = "#ffd785";
         context.lineWidth = 5 / scale;
         context.stroke();
+      } else if (status.missionPosition) {
+        context.beginPath();
+        context.setLineDash([6 / scale, 7 / scale]);
+        context.strokeStyle = blipColour("mission", BLIP_COLOURS.mission);
+        context.lineWidth = 3 / scale;
+        context.moveTo(position.x, position.z);
+        context.lineTo(status.missionPosition.x, status.missionPosition.z);
+        context.stroke();
+        context.setLineDash([]);
       }
       if (response.search) {
         const { center, radius } = response.search;
@@ -230,8 +251,8 @@ export function createPursuitHud(game: HTMLElement, graph: RoadGraph, radar: Rad
       const blips: RadarBlip[] = [...(status.blips ?? [])];
       if (status.missionPosition && !blips.some((blip) => blip.kind === "mission"))
         blips.push({ ...status.missionPosition, kind: "mission" });
-      const cos = Math.cos(heading);
-      const sin = Math.sin(heading);
+      const cos = Math.cos(rotation);
+      const sin = Math.sin(rotation);
       // Marker sizes were tuned on a 250 px canvas.
       const u = size / 250;
       const contrast = document.documentElement.dataset.accessibleMarkers === "true";
@@ -314,17 +335,21 @@ export function createPursuitHud(game: HTMLElement, graph: RoadGraph, radar: Rad
       context.textAlign = "center";
       context.textBaseline = "middle";
       const r = half - 13 * u;
-      context.fillText("N", half + Math.sin(heading) * r, half - Math.cos(heading) * r);
+      context.fillText("N", half + sin * r, half - cos * r);
+      context.save();
+      context.translate(half, half);
+      context.rotate(rotation - heading);
       context.strokeStyle = "#0b1715";
       context.lineWidth = 2.5;
       context.beginPath();
-      context.moveTo(half, half - 12 * u);
-      context.lineTo(half + 8 * u, half + 9 * u);
-      context.lineTo(half, half + 4 * u);
-      context.lineTo(half - 8 * u, half + 9 * u);
+      context.moveTo(0, -12 * u);
+      context.lineTo(8 * u, 9 * u);
+      context.lineTo(0, 4 * u);
+      context.lineTo(-8 * u, 9 * u);
       context.closePath();
       context.stroke();
       context.fill();
+      context.restore();
     },
   };
 }

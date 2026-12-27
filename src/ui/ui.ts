@@ -342,6 +342,7 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
       {
         tab: phoneTab,
         locale,
+        units: settings.units,
         clockHours,
         player: player?.position ?? null,
         destinations,
@@ -367,7 +368,7 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
     setText(
       minimapRouteText,
       route && route.status === "ok" && route.distanceM > 0
-        ? formatDistance(route.distanceM, locale)
+        ? formatDistance(route.distanceM, locale, settings.units)
         : t("gpsIdle"),
     );
     setText(minimapClockText, formatClock(clockHours));
@@ -403,6 +404,7 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
     if (missionCard.dataset.empty !== missionEmpty) missionCard.dataset.empty = missionEmpty;
 
     const gps = gpsCardText({
+      units: settings.units,
       route,
       label: routeLabel,
       hasPlayer: player !== null,
@@ -411,8 +413,9 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
       t,
     });
     if (gpsCard.dataset.status !== gps.status) gpsCard.dataset.status = gps.status;
-    setText(gpsTitle, gps.title);
-    setText(gpsDetail, gps.detail);
+    const guide = !route && mission;
+    setText(gpsTitle, guide ? t("mission") : gps.title);
+    setText(gpsDetail, guide ? guide[locale] : gps.detail);
 
     const placeVisible = Boolean(routeLabel) && mapOpen;
     if (mapPlace.hidden !== !placeVisible) mapPlace.hidden = !placeVisible;
@@ -484,7 +487,7 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
   function updateScaleBar(): void {
     const metres = niceScaleDistance(zoom.value);
     scaleLine.style.width = `${Math.max(16, Math.round(metres * zoom.value))}px`;
-    scaleText.textContent = formatDistance(metres, locale);
+    scaleText.textContent = formatDistance(metres, locale, settings.units);
   }
 
   // ----------------------------------------------------------- painting ---
@@ -640,6 +643,7 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
     settings = { ...settings, ...next, locale };
     root.dataset.theme = settings.theme;
     renderLegend();
+    if (phoneOpen) renderPhone();
     if (sheet) renderSheet();
     updateHud();
     scheduleDraw();

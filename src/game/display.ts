@@ -241,9 +241,10 @@ export async function createDisplay(runtime: GameRuntime, options: DisplayOption
     audio?.setVolume(settings.volume);
     audio?.setMix(settings);
     audio?.setLanguage(language);
-    roadMap?.setLanguage(language);
-    missions?.setLanguage(language);
-    onboarding?.setLanguage(language);
+    roadMap?.setSettings(settings);
+    runtime.pursuitHud?.setSettings(settings);
+    missions?.setLanguage(language, settings.units);
+    onboarding?.setLanguage(language, settings.units);
     if (walkers)
       inputSource?.mapper.configure({
         sensitivity: walkers.DEFAULT_INPUT_MAPPING.sensitivity * settings.sensitivity,
