@@ -576,6 +576,23 @@ export function createGameShell(options: Options) {
       localize();
     },
     onFirstFrame() {
+      const query = new URLSearchParams(location.search);
+      for (const [id, key] of [
+        ["weather-mode", "weather"],
+        ["time-mode", "hour"],
+      ] as const) {
+        const field = panel.querySelector<HTMLSelectElement>(`#${id}`);
+        if (!field) continue;
+        const saved = settings[key];
+        if (saved && !query.has(key)) {
+          field.value = saved;
+          field.dispatchEvent(new Event("change"));
+        }
+        field.addEventListener("change", () => {
+          settings = { ...settings, [key]: field.value };
+          saveSettings();
+        });
+      }
       if (options.startOnTitle) show("title");
     },
     pollGamepad() {

@@ -17,7 +17,8 @@ const both = (key: UiStringKey) => [STRINGS.en[key], STRINGS["pt-PT"][key]] as c
 
 export const SETTINGS_COPY = {
   general: both("graphicsTab"),
-  display: both("displayTab"),
+  display: ["Display and camera", "Ecrã e câmara"],
+  languageAndSaves: ["Language and saves", "Idioma e gravações"],
   map: ["Map and radar", "Mapa e radar"],
   progress: ["Progress", "Progresso"],
   resetSave: ["Erase all progress", "Apagar todo o progresso"],
@@ -98,16 +99,12 @@ const vision = `<label><span data-copy="colourVision" id="colour-vision-label"><
   .map(([value, copy]) => `<option value="${value}" data-copy="${copy}"></option>`)
   .join("")}</select></label>`;
 
-export const settingsNav = `<nav class="settings-tabs">${(["general", "display", "map", "camera", "bindingTitle", "mixer", "accessibility", "language", "progress"] as const).map((tab) => `<button type="button" aria-pressed="${tab === "general"}" data-tab="${tab}" data-copy="${tab}"></button>`).join("")}</nav>`;
+export const settingsNav = `<nav class="settings-tabs">${(["general", "display", "map", "bindingTitle", "mixer", "accessibility", "language"] as const).map((tab) => `<button type="button" aria-pressed="${tab === "general"}" data-tab="${tab}" data-copy="${tab === "language" ? "languageAndSaves" : tab}"></button>`).join("")}</nav>`;
 const slider = (key: keyof typeof SETTINGS_COPY, min = 0, max = 1, step = 0.01) =>
   `<label><span data-copy="${key}"></span><input type="range" min="${min}" max="${max}" step="${step}" name="${key}"><span aria-hidden="true" data-value="${key}"></span></label>`;
 const toggle = (key: keyof typeof SETTINGS_COPY) =>
   `<label><span data-copy="${key}"></span><input type="checkbox" name="${key}"></label>`;
 export const settingsPanels = `
-<div data-page="progress" hidden>
-  <p data-copy="eraseHelp"></p>
-  <button type="button" data-action="reset-save" data-copy="resetSave"></button>
-</div>
 <div data-page="general">
 <div class="game-settings-list settings-scales">
           <label><span data-copy="quality" id="game-quality-label"></span>
@@ -130,6 +127,13 @@ export const settingsPanels = `
           <label><span data-copy="brightness"></span><input name="brightness" type="range" min="0.75" max="1.25" step="0.01"><span aria-hidden="true" data-value="brightness"></span></label>
 ${slider("textScale", 0.8, 1.5, 0.05)}</div>
         <div class="game-city-settings" hidden><h3 data-copy="city"></h3></div>
+<h3 data-copy="camera"></h3>
+<div class="game-settings-list settings-scales">
+${degrees("fieldOfView", FIELD_OF_VIEW.min, FIELD_OF_VIEW.max)}
+          <label><span data-copy="sensitivity"></span><input name="sensitivity" type="range" min="0.25" max="2.5" step="0.05"><span aria-hidden="true" data-value="sensitivity"></span></label>
+          <label><span data-copy="invert"></span><input name="invertY" type="checkbox"></label>
+${toggle("cameraShake")}
+${toggle("headBob")}</div>
 </div>
 <div data-page="map" hidden>
   <div class="game-settings-list settings-scales">
@@ -139,20 +143,15 @@ ${slider("textScale", 0.8, 1.5, 0.05)}</div>
     ${toggle("labels")}${toggle("oneWayArrows")}
   </div>
 </div>
-<div data-page="camera" hidden>
-<div class="game-settings-list settings-scales">
-${degrees("fieldOfView", FIELD_OF_VIEW.min, FIELD_OF_VIEW.max)}
-          <label><span data-copy="sensitivity"></span><input name="sensitivity" type="range" min="0.25" max="2.5" step="0.05"><span aria-hidden="true" data-value="sensitivity"></span></label>
-          <label><span data-copy="invert"></span><input name="invertY" type="checkbox"></label>
-${toggle("cameraShake")}
-${toggle("headBob")}</div>
-</div>
 <div data-page="language" hidden>
 <div class="game-settings-list settings-scales">
           <label><span data-copy="language" id="game-language-label"></span>
             <select name="language" aria-labelledby="game-language-label"><option value="en">English</option><option value="pt-PT">Português</option></select>
           </label>
 </div>
+<h3 data-copy="progress"></h3>
+<p data-copy="eraseHelp"></p>
+<button type="button" data-action="reset-save" data-copy="resetSave"></button>
 </div>
 
   <div data-page="accessibility" hidden>

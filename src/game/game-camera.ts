@@ -1,4 +1,5 @@
 import type { GameRuntime } from "./runtime";
+import { PROGRESS_KEYS } from "./progress";
 import { Quaternion, Vector3 } from "three";
 import { accessibility } from "./accessibility";
 import {
@@ -534,4 +535,3 @@ export function createGameCamera(runtime: GameRuntime) {
     },
   };
 }
-import { PROGRESS_KEYS } from "./progress";

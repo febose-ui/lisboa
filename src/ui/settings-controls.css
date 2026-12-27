@@ -31,6 +31,9 @@
   padding: 0.75rem;
   overflow-wrap: anywhere;
 }
+.game-menu [data-page] > h3 {
+  margin: 1.4rem 0 0.5rem;
+}
 .game-menu [data-view="settings"] .settings-tabs button[aria-pressed="true"] {
   background: var(--lb-limestone-50);
   color: var(--lb-ink-950);

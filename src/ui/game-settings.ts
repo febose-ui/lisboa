@@ -4,11 +4,14 @@ import type { ColourLookName } from "../game/colour-grade";
 import type { AntiAliasingMode, FrameRateCap } from "../game/graphics-presets";
 import { FIELD_OF_VIEW, type ColourVision } from "../game/accessibility";
 import type { MapSettings } from "./types";
+import { CITY_CHOICES } from "./play-labels";
 export type GameLanguage = "en" | "pt-PT";
 export type GameQuality = import("../game/graphics-presets").ResolvedPreset;
 
 export interface GameSettings extends Omit<MapSettings, "locale"> {
   readonly language: GameLanguage;
+  readonly weather?: string;
+  readonly hour?: string;
   readonly quality: GameQuality;
   readonly qualityMode?: "auto" | "custom";
   readonly volume: number;
@@ -126,6 +129,15 @@ export function readPreferences(
   const selectedQuality = migrateGraphicsQuality(quality);
   const settings: GameSettings = {
     language: language === "pt-PT" || language === "en" ? language : defaults.language,
+    weather:
+      typeof value.weather === "string" &&
+      Object.hasOwn(CITY_CHOICES["weather-mode"].options, value.weather)
+        ? value.weather
+        : undefined,
+    hour:
+      typeof value.hour === "string" && Object.hasOwn(CITY_CHOICES["time-mode"].options, value.hour)
+        ? value.hour
+        : undefined,
     minimap:
       value.minimap === "north" || value.minimap === "heading" ? value.minimap : defaults.minimap,
     units: value.units === "imperial" || value.units === "metric" ? value.units : defaults.units,
