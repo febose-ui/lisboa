@@ -418,7 +418,8 @@ async function boot() {
     }
     profile?.start();
     const frameMs = now - elapsed;
-    const frameSeconds = Math.min(frameMs / 1000, 0.1);
+    const realSeconds = Math.min(frameMs / 1000, 0.1);
+    const frameSeconds = photoMode?.active ? 0 : realSeconds;
     elapsed = now;
     shell?.pollGamepad();
     audio?.setHeld(Boolean(roadMap?.keyboardOwned));
@@ -428,7 +429,7 @@ async function boot() {
       weapons?.holster();
       return;
     }
-    const input = inputSource?.read(frameSeconds);
+    const input = inputSource?.read(realSeconds);
     if (inputSource?.paused) {
       display.paintPaused();
       weapons?.holster();
@@ -440,7 +441,7 @@ async function boot() {
     display.adapt(frameMs, frames, Boolean(photoMode?.active));
     accumulator += frameSeconds;
     if (photoMode?.active)
-      photoMode.update(frameSeconds, {
+      photoMode.update(realSeconds, {
         forward: input?.forward ?? pressed("KeyW") - pressed("KeyS"),
         right: input?.right ?? pressed("KeyD") - pressed("KeyA"),
         up: pressed("KeyE") - pressed("KeyQ"),
@@ -800,7 +801,7 @@ async function boot() {
     const roadTraffic = traffic?.draw(lamps, frameSeconds, focus, play.motor);
     weatherCycle.wipers(driving && !indoors);
     const serviceSeconds = play.qaFrozen ? 0 : frameSeconds;
-    const passengerSeconds = play.qaFrozen ? 0 : frameMs / 1000;
+    const passengerSeconds = play.qaFrozen || photoActive ? 0 : frameMs / 1000;
     if (transit) {
       const blockers = [play.vehicle.state.position];
       if (walking) blockers.push(player.state.position);
