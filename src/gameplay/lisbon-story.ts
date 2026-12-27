@@ -386,6 +386,8 @@ export const AZULEJO_TILES = tiles;
 export function missionRule(missionId: string | null, objectiveId: string): StoryRule {
   if (missionId === "taxi-cais-chiado") return { requirement: "taxi" };
   if (missionId === "race-monsanto-loop") return { requirement: "drive" };
+  if (missionId === "chase-ponte-25-abril" && objectiveId !== "checkpoint-alcantara")
+    return { requirement: "escape", ...(objectiveId === "escape-ponte" ? { alert: 0.4 } : {}) };
   return (missionId && rules.get(missionId)?.get(objectiveId)) || {};
 }
 
