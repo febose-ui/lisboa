@@ -1,6 +1,13 @@
 import { expect, it } from "vitest";
 import budgets from "./budgets.json";
-import { growth, leakFailures, returnFailures, slope, soakFailures } from "./soak-metrics.mjs";
+import {
+  growth,
+  leakFailures,
+  matchedReturns,
+  returnFailures,
+  slope,
+  soakFailures,
+} from "./soak-metrics.mjs";
 
 it("measures resource drift at the same stop, including transient overshoots", () => {
   expect(slope([3, 5, 7])).toBe(2);
@@ -95,4 +102,20 @@ it("fails a soak whose detached buffers climb from the first arrival", () => {
   const report = { preset: "low", errors: [], minutes: [], completed: [], returns };
   const failures = soakFailures({ ...report, arrival: visit(109, 0) }, budgets).join();
   expect(failures).toContain("Leaking geometries of cache: 0, 1, 2");
+});
+
+it("charges detached and excess geometry even when a passing model leaves", () => {
+  const bike = (geometries: number, held: number, detached = 0) => ({
+    ...visit(geometries, 0),
+    resources: { geometries: { "vehicle-motorbike": { held, detached } }, textures: {} },
+  });
+  const visits = [bike(251, 19), bike(234, 0), bike(235, 0)];
+  expect(matchedReturns(visits).map((row) => row.geometries)).toEqual([232, 234, 235]);
+  expect(visits[0]!.geometries).toBe(251);
+  expect(returnFailures(visit(119, 0), visits, budgets.soak)).toEqual([]);
+  for (const extra of [bike(257, 0, 22), bike(270, 38)]) {
+    expect(returnFailures(visit(119, 0), [...visits, extra], budgets.soak).join()).toContain(
+      "geometries drift",
+    );
+  }
 });

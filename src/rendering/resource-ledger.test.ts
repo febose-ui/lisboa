@@ -70,6 +70,20 @@ describe("ResourceLedger", () => {
     expect(ledger.programOwner(8)).toBeUndefined();
   });
 
+  it("includes the last submitted frame in a peak and clears it on reset", () => {
+    const ledger = new ResourceLedger(renderer());
+    const mesh = prop("cab");
+    const scene = new Scene();
+    scene.add(mesh);
+    ledger.drawn(mesh.geometry, mesh.material, mesh, scene);
+    ledger.beginFrame();
+    ledger.drawn(mesh.geometry, mesh.material, mesh, scene);
+    ledger.drawn(mesh.geometry, mesh.material, mesh, scene, "shadow ");
+    expect(ledger.peakDraws).toEqual({ draws: 2, owners: { cab: 1, "shadow cab": 1 } });
+    ledger.resetPeak();
+    expect(ledger.peakDraws).toEqual({ draws: 0, owners: {} });
+  });
+
   it("forgets a disposed resource and counts it again after another upload", () => {
     const scene = new Scene();
     const ledger = new ResourceLedger(renderer());

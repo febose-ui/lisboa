@@ -23,9 +23,10 @@ export function renderPixelRatio(
 ) {
   const budget = software ? SOFTWARE_PIXEL_BUDGET : GRAPHICS_PRESETS[quality].pixelBudget;
   const budgetRatio = Math.sqrt(budget / Math.max(1, width * height));
+  const softwareRatio = quality === "low" ? 0.45 : SOFTWARE_DPR;
   return Math.min(
     deviceRatio,
-    software ? SOFTWARE_DPR : GRAPHICS_PRESETS[quality].maxDevicePixelRatio,
+    software ? softwareRatio : GRAPHICS_PRESETS[quality].maxDevicePixelRatio,
     budgetRatio,
   );
 }

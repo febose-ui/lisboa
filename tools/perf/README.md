@@ -94,9 +94,11 @@ node tools/perf/check.mjs --input test-results/perf/budget.json --update
 `check.mjs` compares a budget report with the matching `baseline.json` profile and exits non-zero
 when a metric regresses. The limits are in `regression.mjs`: fps −15%, draws and triangles +10%,
 heap +20%, transfer +5%, and +50% for long tasks, cold start and map opening, each with a small
-slack. A missing metric is reported as SKIP. `--update` replaces the profile's baseline. Use it only
-for a deliberate refresh, on the same class of host: the recorded figures are SwiftShader on four
-vCPUs and are not hardware results.
+slack. A missing metric is reported as SKIP. `--update` records or replaces a profile's baseline.
+This tree does not ship the old city's baseline. For a local comparison, run `--update` once with
+the reference build's report and `--baseline .cache/perf-reference.json`, then use the same
+`--baseline` without `--update` on the candidate report. Use the same scenario, pack and class of
+host for both. The absolute caps still apply; SwiftShader numbers are not hardware results.
 
 ### Phase 0 baseline, 2026-12-10
 
@@ -212,3 +214,28 @@ CPU work and actual submitted-frame intervals are separate. The report
 keeps covered travel intervals apart from visible frames. ANGLE Metal
 overlaps queries, so the minute snapshots on Metal are diagnostic and a
 separate serialised sample checks pass budgets after the timed loop.
+
+### Diagnosing returns and draw peaks
+
+After building with the city pack, run:
+
+```sh
+node tools/perf/return-resources.mjs low 3 20
+node tools/perf/draw-peaks.mjs low 60 --as-hardware
+node tools/perf/draw-peaks.mjs low 45 --as-hardware --drive
+```
+
+The return probe visits every travel stop on each lap, waits 20 seconds back in Praça on foot,
+collects garbage and compares the three returns. The first arrival is recorded separately: it
+precedes the first use of shared models. Both probes and the timed soak use the existing limits.
+Inspect `.cache/soak/returns-low.json` for uploaded resources by owner. Detached counts include
+shared caches and offscreen passes; steady growth on every visit, including arrival, fails the probe.
+`matchedGeometries` accounts for passing traffic. If a vehicle owner is absent on some returns,
+the smallest positive live geometry count for that owner is deducted where present. Extra copies
+and all detached buffers still count. Raw numbers for every visit remain in `returns`.
+
+Draw peaks in `.cache/perf/draws-*.json` include the full breakdown of the busiest frame, not a
+sum of independent maxima. `--drive` uses a dev server to plan ten short rainy drives along the
+coastal route. `--as-hardware` exercises hardware passes on a software renderer; this is not a
+hardware timing test. The probe retains the preset's aspect ratio at one third of each dimension.
+Set `LISBOA_ORIGIN` to reuse an existing server instead.
