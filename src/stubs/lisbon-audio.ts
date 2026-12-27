@@ -43,7 +43,12 @@ export function createLisbonAudio(events: EventBus, clock: GameClock, game: HTML
   caption.className = "sound-caption";
   caption.hidden = true;
   caption.setAttribute("role", "status");
-  game.append(caption);
+  const prompts = document.createElement("div");
+  prompts.className = "street-prompts";
+  prompts.append(caption);
+  const controls = game.querySelector("#controls");
+  if (controls) prompts.append(controls);
+  game.append(prompts);
   const dispatchLine = document.createElement("div");
   const streetLine = document.createElement("div");
   caption.append(dispatchLine, streetLine);

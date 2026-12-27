@@ -107,6 +107,7 @@ export function createLisbonMissions(
     new ConeGeometry(1.3, 2.4, 12),
     new MeshBasicMaterial({ color: 0xffc759 }),
   );
+  pointer.name = "mission-arrow";
   pointer.rotation.z = Math.PI;
   pointer.visible = false;
   scene.add(pointer);

@@ -131,7 +131,10 @@ describe("photo mode framing", () => {
     const signs = new Object3D();
     signs.name = "job-markers";
     expect(isMissionGuide(signs)).toBe(true);
-    expect(isMissionGuide(new Mesh(new ConeGeometry(), new MeshBasicMaterial()))).toBe(true);
+    const arrow = new Mesh(new ConeGeometry(), new MeshBasicMaterial());
+    arrow.name = "mission-arrow";
+    expect(isMissionGuide(arrow)).toBe(true);
+    expect(isMissionGuide(new Mesh(new ConeGeometry(), new MeshBasicMaterial()))).toBe(false);
     expect(isMissionGuide(new Mesh(new ConeGeometry(), new MeshStandardMaterial()))).toBe(false);
     expect(isMissionGuide(new Group())).toBe(false);
   });

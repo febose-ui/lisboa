@@ -1,6 +1,6 @@
 import { translate } from "../ui/strings";
 import { cycleFocus, keyboardFocus } from "../ui/dialog-focus";
-import { Mesh, MeshBasicMaterial, Vector3, type Object3D } from "three";
+import { Vector3, type Object3D } from "three";
 import { gameplayCode } from "../player/controls";
 import type { Vec3 } from "../contracts";
 import type { GameRuntime } from "./runtime";
@@ -16,12 +16,7 @@ export const PHOTO_PRESETS = { morning: 8, afternoon: 15, sunset: 20.5, night: 2
 
 /** Job signs and the arrow over the current objective, which stay out of photos. */
 export function isMissionGuide(object: Object3D) {
-  return (
-    object.name === "job-markers" ||
-    (object instanceof Mesh &&
-      object.geometry.type === "ConeGeometry" &&
-      object.material instanceof MeshBasicMaterial)
-  );
+  return object.name === "job-markers" || object.name === "mission-arrow";
 }
 
 type PhotoFilter = keyof typeof PHOTO_FILTERS;

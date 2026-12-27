@@ -26,3 +26,18 @@
 #game:has(.chapter-banner[data-kind="intro"]:not([hidden])) .sound-caption:not([hidden]) {
   bottom: 2%;
 }
+#game[data-outcome][data-screen="play"] .street-prompts {
+  position: absolute;
+  z-index: 6;
+  inset: auto 0 var(--lb-safe-bottom);
+  display: grid;
+  justify-items: center;
+  gap: 0.65rem;
+  pointer-events: none;
+}
+#game[data-outcome][data-screen="play"]
+  .street-prompts
+  :is(.controls, .sound-caption):not([hidden]) {
+  position: static;
+  transform: none;
+}
