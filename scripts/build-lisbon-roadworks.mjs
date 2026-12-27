@@ -193,6 +193,17 @@ try {
       partner.set(`${b.edge.id}|${node}`, a);
     }
   }
+  /** Side streets stay level with the street they join until this far past its edge. */
+  const LEVEL_PAST_KERB = 1;
+  const widestAt = (node, item) => {
+    const arms = incident.get(`d|${node}`);
+    if (!arms || arms.length < 3) return 0;
+    return arms.reduce(
+      (most, other) =>
+        other === item || other.half < item.half ? most : Math.max(most, other.half),
+      0,
+    );
+  };
   const routes = [];
   const seen = new Set();
   for (const seed of active) {
@@ -227,16 +238,25 @@ try {
       const length = Math.hypot(b.x - a.x, b.z - a.z);
       const parts = Math.max(1, Math.ceil(length / STEP));
       link.first = Math.max(0, points.length - 1);
-      for (let part = position ? 1 : 0; part <= parts; part += 1) {
-        const t = part / parts;
+      const stops = Array.from({ length: parts + 1 }, (_, part) => part / parts);
+      // A point where the street leaves the wider carriageway it joins.
+      for (const end of ["start", "end"]) {
+        const widest = isFoot(item.edge) ? 0 : widestAt(nodeOf(link, end), item);
+        if (!widest) continue;
+        const edge = widest + LEVEL_PAST_KERB;
+        const at = end === "start" ? edge : length - edge;
+        if (stops.every((t) => Math.abs(t * length - at) > 0.8) && at > 0 && at < length)
+          stops.push(at / length);
+      }
+      stops.sort((p, q) => p - q);
+      for (const t of position ? stops.slice(1) : stops) {
         points.push({
           x: a.x + (b.x - a.x) * t,
           z: a.z + (b.z - a.z) * t,
           source: a.y + (b.y - a.y) * t,
           s: travelled + length * t,
           item,
-          node:
-            part === 0 ? nodeOf(link, "start") : part === parts ? nodeOf(link, "end") : undefined,
+          node: t === 0 ? nodeOf(link, "start") : t === 1 ? nodeOf(link, "end") : undefined,
         });
       }
       travelled += length;
@@ -398,6 +418,17 @@ try {
     pull[b] += w;
     matrix.add(a, b, -w);
   }
+  let level = 0;
+  for (const { at, from, to, t, w } of findMouths(roads)) {
+    level += 1;
+    pull[at] += w;
+    pull[from] += w * (1 - t) ** 2;
+    pull[to] += w * t ** 2;
+    matrix.add(at, from, -w * (1 - t));
+    matrix.add(at, to, -w * t);
+    if (t > 0 && t < 1) matrix.add(from, to, w * t * (1 - t));
+  }
+  console.log(`${level} points of side streets lie level with the street they join`);
   const clear = crossings.filter(({ upper, lower }) => !upper.foot && !lower.foot);
   for (const crossing of clear) {
     crossing.up = crossing.upper.index[crossing.upperAt];
@@ -440,6 +471,56 @@ try {
   for (const route of roads) {
     route.y = Float64Array.from(route.index, (at) => y[at]);
     route.points.forEach(({ node }, i) => node && settled.set(`d|${node}`, route.y[i]));
+  }
+
+  /**
+   * Where a street joins a wider one, its first metres lie on that carriageway. Left to its
+   * own slope it would stand across the lanes like a wedge.
+   */
+  function findMouths(list) {
+    const meetings = new Map();
+    for (const route of list)
+      route.points.forEach(({ node, item }, i) => {
+        if (!node) return;
+        const half = Math.max(item.half, route.points[i + 1]?.item.half ?? 0);
+        const entry = { route, i, half, through: i > 0 && i < route.points.length - 1 };
+        const found = meetings.get(node);
+        if (found) found.push(entry);
+        else meetings.set(node, [entry]);
+      });
+    const out = [];
+    for (const all of meetings.values()) {
+      if (all.length < 2) continue;
+      const order = ({ route, half, through }) =>
+        (through ? 100 : 0) + RANK[route.kind] + half / 10;
+      const [main, ...sides] = all.sort((a, b) => order(b) - order(a));
+      for (const side of sides)
+        for (const way of [-1, 1])
+          for (let i = side.i + way; side.route.points[i]; i += way) {
+            const point = side.route.points[i];
+            if (side.route.points[Math.max(i, i - way)].item.edge.bridge) break;
+            let best = { gap: Infinity };
+            for (let j = Math.max(1, main.i - 8); j < main.route.points.length; j += 1) {
+              if (j > main.i + 8) break;
+              const [a, b] = [main.route.points[j - 1], main.route.points[j]];
+              if (b.item.edge.bridge) continue;
+              const [dx, dz] = [b.x - a.x, b.z - a.z];
+              const along =
+                ((point.x - a.x) * dx + (point.z - a.z) * dz) / (dx * dx + dz * dz || 1);
+              const t = Math.min(1, Math.max(0, along));
+              const gap = Math.hypot(a.x + dx * t - point.x, a.z + dz * t - point.z) - b.item.half;
+              if (gap < best.gap) best = { gap, t, j };
+            }
+            const past = Math.max(0, best.gap - LEVEL_PAST_KERB - 0.1) / point.item.half;
+            if (!(past < 1)) break;
+            const { t, j } = best;
+            const { index } = main.route;
+            const at = side.route.index[i];
+            if (at === index[j] || at === index[j - 1]) continue;
+            out.push({ at, from: index[j - 1], to: index[j], t, w: 400 * (1 - past) ** 2 });
+          }
+    }
+    return out;
   }
 
   /** Streets side by side with no more than a verge between them share the ground there. */
@@ -649,7 +730,11 @@ try {
         for (const at of touched) {
           const gap = bestGap[at];
           const beyond = beyondOf.get(at);
-          const w = (share[at] * weight) / ((gap + 0.4) ** 2 * (1 + beyond * beyond));
+          // A wheel near the kerb also rests on lattice points outside the carriageway.
+          const shoulder = share[at] === 1 && RANK[route.kind] >= RANK.tertiary ? STEP / 2 : 0;
+          const w =
+            (share[at] * weight) /
+            ((Math.max(0, gap - shoulder) + 0.4) ** 2 * (1 + beyond * beyond));
           total[at] += w;
           sum[at] += w * level[at];
           reach[at] = Math.min(reach[at], gap);
