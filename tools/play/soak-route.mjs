@@ -60,6 +60,32 @@ async function drive(page, points, offset) {
   }
 }
 
+/** Samples what the renderer and heap hold back on foot in Praça. Garbage is
+ * collected first: uncollected memory depends on timing, not on the game. The
+ * frame monitor skips that pause, because the probe causes it. */
+export async function homeReturn(page, settleMs = 4000) {
+  await page.waitForTimeout(settleMs);
+  const session = await page.context().newCDPSession(page);
+  await page.evaluate(() => (window.soakProbe = true));
+  await session.send("HeapProfiler.collectGarbage");
+  await session.detach();
+  return page.evaluate(async () => {
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    window.soakProbe = false;
+    const qa = window.__lisboaQA;
+    const { memory, programs, profile } = qa.rendererInfo();
+    return {
+      ...memory,
+      heapMiB: performance.memory.usedJSHeapSize / 1048576,
+      programs,
+      cars: qa.trafficVehicles.length,
+      chunks: qa.streaming.loaded,
+      hour: qa.hour,
+      resources: profile.resources,
+    };
+  });
+}
+
 export async function cityLoop(page, route, report, expired) {
   const stage = async (name, run) => {
     if (expired()) return;
@@ -77,19 +103,12 @@ export async function cityLoop(page, route, report, expired) {
       report.errors.push("Unstable travel to " + x + "," + z);
     report.teleports++;
   };
+  // Only returns after a lap are comparable: the first arrival is still streaming in.
   const home = async () => {
     await transfer(-11, 34);
-    await page.waitForTimeout(4000);
-    report.returns.push(
-      await page.evaluate(() => {
-        const info = window.__lisboaQA.rendererInfo();
-        return {
-          ...info.memory,
-          heapMiB: performance.memory.usedJSHeapSize / 1048576,
-          programs: info.programs,
-        };
-      }),
-    );
+    const row = await homeReturn(page);
+    if (report.arrival) report.returns.push(row);
+    else report.arrival = row;
   };
   while (!expired()) {
     await home();

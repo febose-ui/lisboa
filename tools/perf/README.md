@@ -8,8 +8,12 @@ harness. Outputs go to `test-results/` and `.cache/`, which are ignored.
 tools/perf/
   overlay.js        browser performance overlay (draw calls, triangles, fps, JS heap)
   overlay.d.ts      types for the overlay global
-  budget.mjs        cold-start + route budget report (JSON + Markdown)
+  budget.mjs        cold-start + route + map-open budget report (JSON + Markdown)
+  check.mjs         regression check against baseline.json (optionally runs budget.mjs)
+  regression.mjs    regression rules shared by check.mjs and its unit tests
+  baseline.json     recorded fixture and real-Lisbon baselines for check.mjs
   topdown.mjs       top-down game capture vs stitched OSM tiles
+  osm-reference.mjs local north-up OSM reference PNG from the normalized world
   geo.ts            game metres <-> UTM 29N <-> WGS84 and Web Mercator tile maths
   compare.mjs       Sobel-edge / luma comparison primitives (browser + unit-tested)
   budgets.json      scaffold floors and the unevaluated M5 target
@@ -47,12 +51,18 @@ include points/lines, long-task totals, and explicit `context` (`scaffold-fixtur
 ```sh
 node tools/perf/budget.mjs                 # production preview (runs npm run build first)
 node tools/perf/budget.mjs --mode dev      # Vite dev server
+node tools/perf/budget.mjs --world lisbon  # real Lisbon world (needs public/lisbon)
 node tools/perf/budget.mjs --seconds 30 --strict
 ```
 
 Outputs `test-results/perf/budget.json` and `test-results/perf/budget.md`. The tool boots headless
-Chromium, records Resource Timing transfer bytes, page-reported ready time, then drives the scaffold
-in a `W + D` circle and samples the overlay once per second.
+Chromium, records Resource Timing transfer bytes and page-reported ready time, then samples rendered
+frames. `--world fixture` drives the `W + D` circle. `--world lisbon` runs `praca-fixed-v1`: the
+player sits in the hatchback at Praça do Comércio under a pinned elevated camera with live traffic
+and pedestrians, so collisions and path length cannot change the scene. `--drive` holds `W` from the
+spawn instead and records `pathM`. Afterwards the Lisbon run presses **M** and times the first map
+opening, including the road-graph fetch and unpack. `--label <name>` tags the report. Lisbon runs
+report the scaffold floors as informational.
 
 Measured fields:
 
@@ -66,11 +76,27 @@ Measured fields:
 | GPU frame time                 | —                                                                                      | **Unavailable** (no timer queries)                                    |
 | VRAM / GPU memory              | —                                                                                      | **Unavailable** (not exposed by WebGL)                                |
 | 2020 laptop GPU, 1080p, 60 fps | —                                                                                      | **Not measured** (requires the integrated world on physical hardware) |
-| Real geodata / M1 route        | —                                                                                      | **Pending** W01/W02/W03/W04 integration                               |
+| Real geodata                   | `--world lisbon`                                                                       | Available where `public/lisbon` is built                              |
+| Map open (first)               | Wall time from the first **M** press to `[data-map="open"]`                            | Available; fetch, parse and main-thread unpack                        |
 
 `budgets.json` holds Phase 0 **scaffold floors** (liveness, not milestone targets) and the M5 target.
 The M5 target is marked `evaluated: false` and never used to pass or fail a software-rendered run.
 `--strict` exits non-zero if a scaffold floor fails.
+
+## Perf regression check
+
+```sh
+node tools/perf/check.mjs --run --world lisbon --skip-build --seconds 20
+node tools/perf/check.mjs --input test-results/perf/budget.json
+node tools/perf/check.mjs --input test-results/perf/budget.json --update
+```
+
+`check.mjs` compares a budget report with the matching `baseline.json` profile and exits non-zero
+when a metric regresses. The limits are in `regression.mjs`: fps −15%, draws and triangles +10%,
+heap +20%, transfer +5%, and +50% for long tasks, cold start and map opening, each with a small
+slack. A missing metric is reported as SKIP. `--update` replaces the profile's baseline. Use it only
+for a deliberate refresh, on the same class of host: the recorded figures are SwiftShader on four
+vCPUs and are not hardware results.
 
 ### Phase 0 baseline, 2026-12-10
 

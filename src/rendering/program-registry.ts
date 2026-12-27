@@ -1,3 +1,4 @@
+import { renderProfile } from "./render-profile";
 import type { Camera, Scene, WebGLRenderer, WebGLRenderTarget } from "three";
 
 type Program = { id: number; name: string; cacheKey: string };
@@ -19,11 +20,11 @@ export class ProgramRegistry {
     }
   }
 
-  inspect(programs: readonly Program[]) {
+  inspect(programs: readonly Program[], owner?: (id: number) => string | undefined) {
     for (const program of programs) {
       if (this.warm.has(program.id) || this.late.has(program.id)) continue;
       const kind = this.variants.has(program.cacheKey) ? "relinked" : "new";
-      this.late.set(program.id, kind + " " + (program.name || "unnamed"));
+      this.late.set(program.id, kind + " " + (program.name || owner?.(program.id) || "unnamed"));
       this.variants.add(program.cacheKey);
     }
     return { warmed: this.warm.size, late: [...this.late.values()] };
@@ -39,7 +40,10 @@ export function recordWarmPrograms(renderer: WebGLRenderer) {
 }
 
 export function inspectPrograms(renderer: WebGLRenderer) {
-  return registries.get(renderer)?.inspect(renderer.info.programs ?? []);
+  const resources = renderProfile(renderer)?.resources;
+  return registries
+    .get(renderer)
+    ?.inspect(renderer.info.programs ?? [], (id) => resources?.programOwner(id));
 }
 
 /** Three compiles according to the currently bound target. The default canvas

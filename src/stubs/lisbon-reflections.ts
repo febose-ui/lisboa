@@ -4,6 +4,7 @@ import {
   EquirectangularReflectionMapping,
   PMREMGenerator,
   RGBAFormat,
+  type ShaderMaterial,
   type Texture,
   type WebGLRenderer,
 } from "three";
@@ -87,6 +88,31 @@ export function dynamicSkyGradientPixels(
   return data;
 }
 
+type CubeStep = () => void;
+type CubeRender = (target: unknown, lod: number, material: ShaderMaterial) => void;
+
+/** Three filters a sky in one call: the source cube and six roughness levels,
+ * 42 draws at 256 samples a texel. Record those cubes instead so that a live
+ * scene can render one per frame. */
+export function recordCubes(generator: PMREMGenerator, bake: () => void): CubeStep[] {
+  const host = generator as unknown as { _renderCube: CubeRender };
+  const render = host._renderCube;
+  const steps: CubeStep[] = [];
+  host._renderCube = (target, lod, material) => {
+    const uniforms = Object.values(material.uniforms).map((uniform) => [uniform, uniform.value]);
+    steps.push(() => {
+      for (const [uniform, value] of uniforms) uniform.value = value;
+      render.call(generator, target, lod, material);
+    });
+  };
+  try {
+    bake();
+  } finally {
+    host._renderCube = render;
+  }
+  return steps;
+}
+
 /** Amortised PMREM sky reflection. Regenerates only when the quantized sun,
  * cloud and night state changes enough to alter visible ambient colour. */
 export class DynamicSkyReflection {
@@ -95,6 +121,8 @@ export class DynamicSkyReflection {
   private key = -1;
   private lastSun: readonly number[] = [];
   private disposed = false;
+  private steps: CubeStep[] = [];
+  private source?: Texture;
 
   constructor(renderer: WebGLRenderer) {
     this.generator = new PMREMGenerator(renderer);
@@ -106,6 +134,11 @@ export class DynamicSkyReflection {
 
   update(state: DynamicSkyReflectionState): boolean {
     if (this.disposed) return false;
+    if (this.steps.length) {
+      this.steps.shift()!();
+      if (!this.steps.length) this.source?.dispose();
+      return false;
+    }
     const key =
       Math.round(state.cloudCover * 32) +
       64 * Math.round(state.sunset * 32) +
@@ -126,7 +159,17 @@ export class DynamicSkyReflection {
       RGBAFormat,
     );
     source.mapping = EquirectangularReflectionMapping;
-    const next = this.generator.fromEquirectangular(source, this.target ?? undefined);
+    const target = this.target;
+    if (target) {
+      // Neighbouring skies differ by a few percent, so the levels can change
+      // in place over the next frames. The texture and its programs stay.
+      this.source = source;
+      this.steps = recordCubes(this.generator, () =>
+        this.generator.fromEquirectangular(source, target),
+      );
+      return false;
+    }
+    const next = this.generator.fromEquirectangular(source);
     source.dispose();
     next.texture.name = "lisbon-sky-irradiance";
     this.target = next;
@@ -135,6 +178,8 @@ export class DynamicSkyReflection {
 
   dispose() {
     this.disposed = true;
+    this.steps = [];
+    this.source?.dispose();
     this.target?.dispose();
     this.target = null;
     this.generator.dispose();
