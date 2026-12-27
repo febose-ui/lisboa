@@ -780,11 +780,34 @@ try {
       const [from, to] = flip ? [last, first] : [first, last];
       const list = deckHeights.get(item.tile) ?? [];
       if (!list.length) deckHeights.set(item.tile, list);
-      list.push({ road: item.order, from: route.y[from], to: route.y[to] });
-      deckEnds.set(item, [route.y[from], route.y[to]]);
+      const via = bendsBetween(route, from, to);
+      list.push({ road: item.order, from: route.y[from], to: route.y[to], via });
+      deckEnds.set(item, [route.y[from], route.y[to], via]);
     }
   }
   const beyond = findCutJunctions();
+
+  /** The fewest points that keep a piece within a few centimetres of its curved profile. */
+  function bendsBetween({ points, y }, from, to) {
+    const way = from < to ? 1 : -1;
+    const share = (i) => (points[i].s - points[from].s) / (points[to].s - points[from].s || 1);
+    const kept = [];
+    const split = (a, b) => {
+      let worst = 0.03;
+      let at;
+      for (let i = a + way; i !== b && (b - i) * way > 0; i += way) {
+        const t = (points[i].s - points[a].s) / (points[b].s - points[a].s);
+        const off = Math.abs(y[a] + (y[b] - y[a]) * t - y[i]);
+        if (off > worst) [worst, at] = [off, i];
+      }
+      if (at === undefined) return;
+      split(a, at);
+      kept.push({ t: share(at), y: y[at] });
+      split(at, b);
+    };
+    split(from, to);
+    return kept;
+  }
 
   /**
    * Streets are cut where they cross a tile line. Near a junction that leaves one tile
@@ -805,6 +828,13 @@ try {
         z,
         y: ends?.[i] ?? level.get(i ? edge.to : edge.from) ?? heightOn(graded, x, z),
       }));
+      const [a, b] = points;
+      const between = ends?.[2].map(({ t, y }) => ({
+        x: a.x + (b.x - a.x) * t,
+        y,
+        z: a.z + (b.z - a.z) * t,
+      }));
+      if (between) points.splice(1, 0, ...between);
       const next = { ...edge, points };
       if (ends && !edge.bridge && !isRamp(edge)) markRoadworksDeck(next);
       tileOf.set(next, tile);
@@ -835,7 +865,7 @@ try {
           if (along > REACH) break;
           pieces.add(edge);
           if (along <= trim) touched.add(tileOf.get(edge));
-          const [a, b] = edge.points;
+          const [a, b] = [edge.points[0], edge.points.at(-1)];
           along += Math.hypot(b.x - a.x, b.z - a.z);
         }
       }

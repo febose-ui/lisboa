@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { ChunkId, RoadEdge } from "../../contracts";
+import type { ChunkId, RoadEdge, WorldChunk } from "../../contracts";
 import {
+  applyRoadworks,
   encodeRoadworks,
   isRoadworksDeck,
   markRoadsBeyond,
@@ -138,6 +139,44 @@ describe("roadworks encoding", () => {
     expect(parsed.tile("4,-2" as ChunkId)?.changes).toEqual(changes);
     expect(parsed.tile("4,-2" as ChunkId)?.decks).toEqual([{ road: 1, from: 0.5, to: 1.75 }]);
   });
+});
+
+it("draws a raised street through its curved profile, not straight between its ends", async () => {
+  const road: RoadEdge = {
+    ...{ id: "way/5#0", from: "a", to: "b", class: "residential", lanes: 2, oneway: "both" },
+    points: [
+      { x: 10, y: 30, z: 40 },
+      { x: 70, y: 30, z: 120 },
+    ],
+    speedKph: 30,
+    layer: 0,
+    bridge: false,
+    tunnel: false,
+  };
+  const bounds = { minX: 0, minZ: 0, maxX: 250, maxZ: 250 };
+  const samples = Array.from({ length: 9 }, () => 10);
+  const chunk = {
+    ...{ id: "0,0", lod: 0, bounds, roads: [road] },
+    terrain: { heightmap: { bounds, columns: 3, rows: 3, samples } },
+  } as unknown as WorldChunk;
+  const via = [
+    { t: 0.25, y: 11.5 },
+    { t: 0.75, y: 13.2 },
+  ];
+  const works = await parseRoadworks(
+    encodeRoadworks([
+      { id: "0,0", changes: new Int16Array(9), decks: [{ road: 0, from: 12, to: 14, via }] },
+    ]),
+  );
+  const [raised] = applyRoadworks(chunk, works).roads;
+  expect(isRoadworksDeck(raised!)).toBe(true);
+  expect(raised!.points.map(({ x, z }) => [x, z])).toEqual([
+    [10, 40],
+    [25, 60],
+    [55, 100],
+    [70, 120],
+  ]);
+  [12, 11.5, 13.2, 14].forEach((y, i) => expect(raised!.points[i]!.y).toBeCloseTo(y));
 });
 
 describe("streets cut by a tile line", () => {

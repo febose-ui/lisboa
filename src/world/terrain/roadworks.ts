@@ -19,6 +19,8 @@ export interface DeckHeights {
   readonly road: number;
   readonly from: number;
   readonly to: number;
+  /** Heights between the ends where the profile curves, by share of the length. */
+  readonly via?: readonly { readonly t: number; readonly y: number }[];
 }
 
 export interface Roadworks {
@@ -28,6 +30,7 @@ export interface Roadworks {
 const MAGIC = 0x3157524c;
 const MAGIC_PAETH = 0x3257524c;
 const MAGIC_RANGE = 0x3357524c;
+const MAGIC_CURVED = 0x3457524c;
 /** Closes a file that lists the streets cut by tile lines. Readers that predate it skip the list. */
 const MAGIC_CUTS = 0x5354554c;
 const graded = new WeakSet<WorldChunk>();
@@ -388,10 +391,15 @@ export function encodeRoadworks(
     const size = Math.sqrt(changes.length);
     out.signed(size);
     out.signed(decks.length);
-    for (const { road, from, to } of decks) {
+    for (const { road, from, to, via = [] } of decks) {
       out.signed(road);
       out.signed(Math.round(from * 100));
       out.signed(Math.round((to - from) * 100));
+      out.signed(via.length);
+      for (const { t, y } of via) {
+        out.signed(Math.round(t * 1000));
+        out.signed(Math.round((y - from) * 100));
+      }
     }
     const encoded = encodeChanges(changes, size, initial);
     return Uint8Array.from([...out.bytes, ...encoded]);
@@ -401,7 +409,7 @@ export function encodeRoadworks(
   const cuts = encodeCuts(used);
   const bytes = new Uint8Array(length + (cuts ? cuts.length + 8 : 0));
   const view = new DataView(bytes.buffer);
-  view.setUint32(0, MAGIC_RANGE, true);
+  view.setUint32(0, MAGIC_CURVED, true);
   view.setUint32(4, used.length, true);
   let at = 8 + used.length * 8;
   for (const probability of initial) {
@@ -461,7 +469,7 @@ export async function parseRoadworks(source: Uint8Array): Promise<Roadworks> {
   }
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const magic = bytes.length >= 8 ? view.getUint32(0, true) : 0;
-  if (magic !== MAGIC && magic !== MAGIC_PAETH && magic !== MAGIC_RANGE)
+  if (![MAGIC, MAGIC_PAETH, MAGIC_RANGE, MAGIC_CURVED].includes(magic))
     throw new Error("Not a LISBOA roadworks file");
   const count = view.getUint32(4, true);
   const offsets = new Map<ChunkId, number>();
@@ -478,7 +486,7 @@ export async function parseRoadworks(source: Uint8Array): Promise<Roadworks> {
     if (cache.size > CACHE_TILES) cache.delete(cache.keys().next().value!);
     return value;
   };
-  if (magic === MAGIC_RANGE) {
+  if (magic === MAGIC_RANGE || magic === MAGIC_CURVED) {
     const beyondOf = decodeCuts(bytes, view);
     const initial = new Uint16Array(MODEL_TOTAL);
     let at = 8 + count * 8;
@@ -497,7 +505,12 @@ export async function parseRoadworks(source: Uint8Array): Promise<Roadworks> {
         const decks = Array.from({ length: read.signed() }, () => {
           const road = read.signed();
           const from = read.signed() / 100;
-          return { road, from, to: from + read.signed() / 100 };
+          const to = from + read.signed() / 100;
+          const via = Array.from({ length: magic === MAGIC_CURVED ? read.signed() : 0 }, () => {
+            const t = read.signed() / 1000;
+            return { t, y: from + read.signed() / 100 };
+          });
+          return { road, from, to, ...(via.length ? { via } : {}) };
         });
         const changes = decodeChanges(new RangeDecoder(bytes, read.at), size, initial);
         const beyond = beyondOf(id);
@@ -577,6 +590,15 @@ export function applyRoadworks(chunk: WorldChunk, roadworks: Roadworks): WorldCh
       y: height(point, at),
       z: point.z,
     }));
+    if (deck?.via && points.length === 2) {
+      const [a, b] = points as [Vec3, Vec3];
+      const between = deck.via.map(({ t, y }) => ({
+        x: a.x + (b.x - a.x) * t,
+        y,
+        z: a.z + (b.z - a.z) * t,
+      }));
+      points.splice(1, 0, ...between);
+    }
     const updated = { ...edge, points };
     // Where the ground is too coarse to carry a street, render and collide with its deck
     // without renaming it to a bridge ramp (which hides it from traffic and GPS routing).

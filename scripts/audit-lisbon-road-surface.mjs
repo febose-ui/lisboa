@@ -89,7 +89,20 @@ for (const entry of manifest.chunks) {
 }
 const terrain = createTerrainSampler(loaded);
 const ground = (x, z) => terrain.getHeightAt(x, z);
-const elevated = (edge) => edge.bridge || edge.id.startsWith("ramp:");
+const elevated = (edge) =>
+  edge.bridge || edge.id.startsWith("ramp:") || !!works?.isRoadworksDeck?.(edge);
+/** Pieces run straight from end to end; points between them only shape the profile. */
+const endsOf = ({ points }) => [points[0], points.at(-1)];
+function heightAlong({ points }, t) {
+  const [from, to] = [points[0], points.at(-1)];
+  const share = ({ x, z }) =>
+    Math.hypot(x - from.x, z - from.z) / (Math.hypot(to.x - from.x, to.z - from.z) || 1);
+  let i = 1;
+  while (i < points.length - 1 && share(points[i]) < t) i += 1;
+  const [a, b] = [points[i - 1], points[i]];
+  const [s, e] = [share(a), share(b)];
+  return a.y + ((b.y - a.y) * (t - s)) / (e - s || 1);
+}
 const halfOf = (edge) => roadProfile(edge, mappedWidths.get(sourceWayOf(edge) ?? "")).width / 2;
 
 /** The mapped street a point lies on, to tell carriageways from footways. */
@@ -98,7 +111,7 @@ function streetAt(chunk, x, z) {
   let gap = Infinity;
   for (const edge of chunk.roads) {
     if (edge.tunnel) continue;
-    const [a, b] = edge.points;
+    const [a, b] = endsOf(edge);
     const dx = b.x - a.x;
     const dz = b.z - a.z;
     const t = Math.min(
@@ -176,7 +189,7 @@ for (const id of chosen) {
     let travelled = 0;
     let want = 0;
     for (const { edge, flip } of chain) {
-      const [a, b] = flip ? [...edge.points].reverse() : edge.points;
+      const [a, b] = flip ? endsOf(edge).reverse() : endsOf(edge);
       const length = Math.hypot(b.x - a.x, b.z - a.z);
       const half = halfOf(edge);
       while (want <= travelled + length) {
@@ -184,7 +197,7 @@ for (const id of chosen) {
         const x = a.x + (b.x - a.x) * t;
         const z = a.z + (b.z - a.z) * t;
         const deck = elevated(edge);
-        const y = deck ? a.y + (b.y - a.y) * t : ground(x, z);
+        const y = deck ? heightAlong(edge, flip ? 1 - t : t) : ground(x, z);
         const sx = (-(b.z - a.z) / length) * half;
         const sz = ((b.x - a.x) / length) * half;
         const left = deck ? y : ground(x + sx, z + sz);
@@ -217,8 +230,9 @@ for (const id of chosen) {
 const CELL = 4;
 class Surface {
   cells = new Map();
-  constructor(positions) {
+  constructor(positions, colors) {
     this.positions = positions;
+    this.colors = colors;
     for (let at = 0; at < positions.length; at += 9) {
       const xs = [positions[at], positions[at + 3], positions[at + 6]];
       const zs = [positions[at + 2], positions[at + 5], positions[at + 8]];
@@ -247,7 +261,10 @@ class Surface {
         ((p[i + 5] - p[i + 8]) * (x - p[i + 6]) + (p[i + 6] - p[i + 3]) * (z - p[i + 8])) / d;
       const v = ((p[i + 8] - p[i + 2]) * (x - p[i + 6]) + (p[i] - p[i + 6]) * (z - p[i + 8])) / d;
       if (u < -1e-4 || v < -1e-4 || u + v > 1.0001) continue;
-      found.push({ y: u * p[i + 1] + v * p[i + 4] + (1 - u - v) * p[i + 7], i });
+      found.push({
+        y: u * p[i + 1] + v * p[i + 4] + (1 - u - v) * p[i + 7],
+        tone: this.colors?.[i],
+      });
     }
     return found;
   }
@@ -266,6 +283,7 @@ const groundMs = [];
 const surfaces = new Map();
 /** Deck and ramp colliders by tile. Everywhere else the ground itself carries the wheels. */
 const colliders = new Map();
+const kerbs = new Map();
 const wantedSurfaces = new Set(chosen);
 for (const id of wantedSurfaces) {
   const chunk = loaded.get(id);
@@ -306,37 +324,78 @@ for (const id of wantedSurfaces) {
       if (mesh !== roads.surface || area < 0.02) continue;
       const slope =
         Math.sqrt(Math.max(0, (2 * area) ** 2 - cross[1] ** 2)) / (Math.abs(cross[1]) || 1e-6);
-      if (slope > 0.6) fault("steep road triangle", Math.min(99, slope), x, z);
+      if (slope <= 0.6) continue;
+      const street = streetAt(chunk, x, z);
+      if (/^Escad/iu.test(street?.name ?? "")) continue;
+      const kind = !street || DRIVE.has(street.class) ? "road" : "footway";
+      fault(`steep ${kind} triangle`, Math.min(99, slope), x, z, street?.id);
     }
   }
   const p = roads.surface.geometry.getAttribute("position").array;
-  const c = roads.surface.geometry.getAttribute("color").array;
-  const surface = new Surface(p);
+  const surface = new Surface(p, roads.surface.geometry.getAttribute("color").array);
   surfaces.set(id, surface);
   if (roads.elevatedDriveSurface)
     colliders.set(id, new Surface(roads.elevatedDriveSurface.getAttribute("position").array));
-  const kerbs = roads.kerbs?.geometry.getAttribute("position").array ?? [];
-  const kerbNormals = roads.kerbs?.geometry.getAttribute("normal").array ?? [];
-  for (let i = 0; i < kerbs.length; i += 9) {
-    if (kerbNormals[i + 1] < 0.7) continue;
-    const [x, y, z] = [0, 1, 2].map(
-      (k) => (kerbs[i + k] + kerbs[i + 3 + k] + kerbs[i + 6 + k]) / 3,
+  if (roads.kerbs)
+    kerbs.set(
+      id,
+      ["position", "normal"].map((name) => roads.kerbs.geometry.getAttribute(name).array),
     );
-    const under = ([dx, dz]) => surface.at(x + dx, z + dz).some((hit) => Math.abs(hit.y - y) < 0.4);
+  roads.dispose();
+}
+
+// --- What each point of the city sees ---------------------------------------------------------
+/** A tile draws its junctions whole, so they can reach this far past its edge. */
+const OVERHANG = 14;
+const reachable = (table, x, z) => {
+  const ids = new Set();
+  for (const dx of [-OVERHANG, OVERHANG])
+    for (const dz of [-OVERHANG, OVERHANG])
+      ids.add(`${Math.floor((x + dx) / 250)},${Math.floor((z + dz) / 250)}`);
+  return [...ids].flatMap((id) => table.get(id)?.at(x, z) ?? []);
+};
+/** True well inside a mapped carriageway at this level. Footways may cross a kerb. */
+function inCarriageway(x, y, z) {
+  return loaded.get(`${Math.floor(x / 250)},${Math.floor(z / 250)}`)?.roads.some((edge) => {
+    if (edge.tunnel || !DRIVE.has(edge.class)) return false;
+    const [a, b] = endsOf(edge);
+    const [dx, dz] = [b.x - a.x, b.z - a.z];
+    const t = Math.min(
+      1,
+      Math.max(0, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1)),
+    );
+    return (
+      Math.hypot(a.x + dx * t - x, a.z + dz * t - z) < halfOf(edge) - 0.4 &&
+      Math.abs(heightAlong(edge, t) - y) < 1
+    );
+  });
+}
+for (const [positions, normals] of kerbs.values()) {
+  for (let i = 0; i < positions.length; i += 9) {
+    if (normals[i + 1] < 0.7) continue;
+    const [x, y, z] = [0, 1, 2].map(
+      (k) => (positions[i + k] + positions[i + 3 + k] + positions[i + 6 + k]) / 3,
+    );
+    const under = ([dx, dz]) =>
+      reachable(surfaces, x + dx, z + dz).some((hit) => Math.abs(hit.y - y) < 0.4);
     if (
       [
         [0.4, 0],
         [-0.4, 0],
         [0, 0.4],
         [0, -0.4],
-      ].every(under)
+      ].every(under) &&
+      inCarriageway(x, y, z)
     )
       fault("kerb across road", 1, x, z);
   }
+}
+for (const id of surfaces.keys()) {
+  const chunk = loaded.get(id);
   const { minX, minZ, maxX, maxZ } = chunk.bounds;
   for (let x = minX + 0.75; x < maxX; x += 1.5) {
     for (let z = minZ + 0.75; z < maxZ; z += 1.5) {
-      const hits = surface.at(x, z);
+      const hits = reachable(surfaces, x, z);
       if (!hits.length) continue;
       totals.surfaceArea += 2.25;
       const floor = ground(x, z);
@@ -351,24 +410,16 @@ for (const id of wantedSurfaces) {
       }
       if (hits.length < 2) continue;
       const highest = hits.filter(({ y }) => top - y < 0.005);
-      const tones = new Set(highest.map(({ i }) => Math.round(Math.log(c[i]) * 6)));
+      const tones = new Set(highest.map(({ tone }) => Math.round(Math.log(tone) * 6)));
       if (tones.size > 1) {
         totals.overlapArea += 2.25;
         fault("coplanar surfaces", 1, x, z);
       }
     }
   }
-  roads.dispose();
 }
 
 // --- Bends, junctions and the ends of ramps ---------------------------------------------------
-const reachable = (table, x, z) => {
-  const ids = new Set();
-  for (const dx of [-0.5, 0.5])
-    for (const dz of [-0.5, 0.5])
-      ids.add(`${Math.floor((x + dx) / 250)},${Math.floor((z + dz) / 250)}`);
-  return [...ids].flatMap((id) => table.get(id)?.at(x, z) ?? []);
-};
 let bends = 0;
 let meetings = 0;
 let landings = 0;
@@ -376,7 +427,7 @@ for (const [node, arms] of byNode) {
   if (!arms.every(([, id]) => wantedSurfaces.has(id))) continue;
   const out = arms.map(([edge]) => {
     const start = edge.from === node;
-    const [from, to] = start ? edge.points : [...edge.points].reverse();
+    const [from, to] = start ? endsOf(edge) : endsOf(edge).reverse();
     const length = Math.hypot(to.x - from.x, to.z - from.z) || 1;
     return {
       edge,
@@ -394,8 +445,8 @@ for (const [node, arms] of byNode) {
     const turn = Math.hypot(a.x + b.x, a.z + b.z);
     if (turn > 0.05) {
       bends += 1;
-      // Outside of the bend, just within the width that both streets promise there.
-      const reach = Math.min(a.half, b.half) * 0.92;
+      // Outside of the bend, well inside even a rounded corner.
+      const reach = Math.min(a.half, b.half) * 0.6;
       const x = centre.x - ((a.x + b.x) / turn) * reach;
       const z = centre.z - ((a.z + b.z) / turn) * reach;
       if (hole(x, z)) fault("gap outside a bend", 2 * Math.asin(Math.min(1, turn / 2)), x, z);
@@ -410,7 +461,7 @@ for (const [node, arms] of byNode) {
     }
   }
   // Follow the wheels from each arm across the node, where a deck meets the ground.
-  const decked = out.filter(({ edge }) => elevated(edge) || works?.isRoadworksDeck?.(edge));
+  const decked = out.filter(({ edge }) => elevated(edge));
   if (!decked.length || decked.length === out.length) continue;
   landings += 1;
   for (const { x: dx, z: dz, half, length } of out)
@@ -436,11 +487,9 @@ for (const [, arms] of byNode) {
   const [[a, tileA], [b, tileB]] = arms;
   const node = a.from === b.from || a.from === b.to ? a.points[0] : a.points.at(-1);
   if (tileA !== tileB) {
-    const first = surfaces.get(tileA);
-    const second = surfaces.get(tileB);
-    if (!first || !second) continue;
+    if (!surfaces.has(tileA) || !surfaces.has(tileB)) continue;
     const near = (edge) => {
-      const [from, to] = edge.points;
+      const [from, to] = endsOf(edge);
       const start = Math.hypot(from.x - node.x, from.z - node.z) < 0.01;
       const other = start ? to : from;
       const length = Math.hypot(other.x - node.x, other.z - node.z) || 1;
@@ -452,13 +501,13 @@ for (const [, arms] of byNode) {
     for (const offset of [-half, 0, half]) {
       const x = node.x - da.z * offset;
       const z = node.z + da.x * offset;
-      const pick = (surface, dir) => {
+      const pick = (dir) => {
         const expected = elevated(a) ? node.y : ground(x, z);
-        const hits = surface.at(x + dir.x * 0.03, z + dir.z * 0.03);
+        const hits = reachable(surfaces, x + dir.x * 0.03, z + dir.z * 0.03);
         return hits.sort((p, q) => Math.abs(p.y - expected) - Math.abs(q.y - expected))[0]?.y;
       };
-      const ya = pick(first, da);
-      const yb = pick(second, db);
+      const ya = pick(da);
+      const yb = pick(db);
       if (ya === undefined || yb === undefined) fault("gap at tile seam", 1, x, z);
       else if (Math.abs(ya - yb) > 0.03) fault("step at tile seam", Math.abs(ya - yb), x, z);
     }
@@ -468,7 +517,7 @@ for (const [, arms] of byNode) {
   const surface = surfaces.get(tileA);
   if (!surface || change < 0.8 || elevated(a) || elevated(b)) continue;
   const wide = halfOf(a) > halfOf(b) ? a : b;
-  const [from, to] = wide.points;
+  const [from, to] = endsOf(wide);
   const start = Math.hypot(from.x - node.x, from.z - node.z) < 0.01;
   const other = start ? to : from;
   const length = Math.hypot(other.x - node.x, other.z - node.z);

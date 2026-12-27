@@ -297,6 +297,7 @@ interface StreetEndShape {
 /** One street's finished surface. Markings, kerbs and junctions read their heights from it. */
 interface Strip {
   readonly street: Street;
+  readonly points: readonly Vec3[];
   readonly half: number;
   /** Lateral positions across the carriageway as fractions from -1 to 1. */
   readonly spread: readonly number[];
@@ -414,16 +415,18 @@ function createStrip(
   }
   const heights = samples.map((sample, row) =>
     spread.map((fraction) => {
-      if (street.elevated) return sample.y + deckShift + lift;
+      const deck = sample.y + deckShift + lift;
+      if (street.bridge) return deck;
       const out = fraction * rowHalfs[row]!;
-      return (
-        terrain.at(sample.x + sample.sideX * out, sample.z + sample.sideZ * out, sample.y) + lift
-      );
+      const ground =
+        terrain.at(sample.x + sample.sideX * out, sample.z + sample.sideZ * out, sample.y) + lift;
+      // A ramp stays clear of the coarse ground it runs along, which can bulge beside it.
+      return street.elevated ? Math.max(deck, Math.min(ground, deck + 0.6)) : ground;
     }),
   );
   const raised = samples.map(() => false);
+  if (!street.bridge && !stairs) clearGround(samples, rowHalfs, spread, heights, lift, terrain);
   if (!street.elevated && !stairs) {
-    clearGround(samples, rowHalfs, spread, heights, lift, terrain);
     // A ramp carries its own height, which the ground beside its foot only comes close to.
     const reach = Math.min(RAMP_EASE, length);
     samples.forEach((sample, row) => {
@@ -443,6 +446,7 @@ function createStrip(
   }
   return {
     street,
+    points,
     half,
     spread,
     rowHalfs,
@@ -585,16 +589,16 @@ function addStripSurface(data: GeometryData, strip: Strip, marked: boolean): num
   return climbing;
 }
 
-/** Answers whether a point lies on some other carriageway at the same level. */
+/** Answers whether a point lies well inside some carriageway at the same level. */
 class CarriagewayIndex {
   private readonly cells = new Map<number, { a: Vec3; b: Vec3; half: number; street: Street }[]>();
 
   constructor(strips: Iterable<Strip>) {
-    for (const { street, half, deckShift } of strips) {
+    for (const { street, points, half, deckShift } of strips) {
       if (street.family !== "drive") continue;
-      for (let index = 1; index < street.points.length; index += 1) {
-        const from = street.points[index - 1]!;
-        const to = street.points[index]!;
+      for (let index = 1; index < points.length; index += 1) {
+        const from = points[index - 1]!;
+        const to = points[index]!;
         const a = { ...from, y: from.y + deckShift };
         const b = { ...to, y: to.y + deckShift };
         const reach = (value: number) => Math.floor(value / 24);
@@ -617,11 +621,10 @@ class CarriagewayIndex {
     }
   }
 
-  covers({ x, y, z }: Vec3, self: Street | undefined, elevated: boolean, margin: number): boolean {
+  covers({ x, y, z }: Vec3, elevated: boolean, margin: number): boolean {
     const list = this.cells.get(Math.floor(x / 24) * 65536 + Math.floor(z / 24));
     if (!list) return false;
     return list.some(({ a, b, half, street }) => {
-      if (street === self) return false;
       const dx = b.x - a.x;
       const dz = b.z - a.z;
       const t = Math.min(
@@ -878,7 +881,7 @@ function addJunction(junction: StreetJunction, context: JunctionContext): void {
     });
     const both = first.kind === second.kind ? first.kind : elevated ? "wall" : "kerb";
     addKerbRun(kerbs, run, both, Math.min(first.height, second.height), terrain, (point) =>
-      index.covers(point, undefined, elevated, 0.25),
+      index.covers(point, elevated, 0.25),
     );
   });
   if (outline.length < 3) return;
@@ -1197,7 +1200,7 @@ export function buildRoadMeshes(chunk: WorldChunk, options: RoadMeshOptions): Ro
     if (kerbTarget && edge)
       for (const side of [-1, 1] as const)
         addKerbRun(kerbTarget, kerbSide(strip, side), edge.kind, edge.height, terrain, (point) =>
-          index.covers(point, street, street.elevated, 0.2),
+          index.covers(point, street.elevated, 0.25),
         );
   }
 
