@@ -609,11 +609,13 @@ function* assemble(
   }
 
   // Main cables and hangers.
-  const step = full ? 6 : 14;
+  const span = alignment.southAnchorage - alignment.northAnchorage;
+  const segments = Math.ceil(span / (full ? 6 : 14));
   for (const lateral of [-13.8, 13.8]) {
     yield;
     let previous: THREE.Vector3 | undefined;
-    for (let s = alignment.northAnchorage; s <= alignment.southAnchorage + 0.01; s += step) {
+    for (let i = 0; i <= segments; i++) {
+      const s = alignment.northAnchorage + (span * i) / segments;
       const p = at(s, lateral);
       p.y = cableHeight(alignment, s);
       if (previous) steel.beam(previous, p, 1.1, 1.1, CABLE);

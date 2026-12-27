@@ -75,6 +75,30 @@ describe("Ponte 25 de Abril", () => {
     bridge.dispose();
   });
 
+  it.each(["full", "reduced"] as const)("runs both %s cables into the south sockets", (detail) => {
+    const bridge = buildBridge(createKitMaterials(), { detail });
+    const steel = bridge.group.getObjectByName("ponte:steel") as THREE.Mesh;
+    const positions = steel.geometry.getAttribute("position");
+    const colors = steel.geometry.getAttribute("color");
+    const cable = new THREE.Color("#b33a2c");
+    const { position, normal } = alignment.frame(alignment.southAnchorage);
+    for (const side of [-13.8, 13.8]) {
+      const socket = new THREE.Vector3(
+        position.x + normal.x * side,
+        cableHeight(alignment, alignment.southAnchorage),
+        position.z + normal.z * side,
+      );
+      let gap = Infinity;
+      for (let i = 0; i < positions.count; i++) {
+        if (Math.abs(colors.getX(i) - cable.r) > 1e-5) continue;
+        const vertex = new THREE.Vector3().fromBufferAttribute(positions, i);
+        gap = Math.min(gap, vertex.distanceTo(socket));
+      }
+      expect(gap).toBeLessThan(0.8);
+    }
+    bridge.dispose();
+  });
+
   it("recognises the mapped edges it replaces", () => {
     expect(isBridgeEdge("way/10073105#22.0")).toBe(true);
     expect(isBridgeEdge("ramp:way/22286596:21@4")).toBe(true);
