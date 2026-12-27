@@ -614,15 +614,10 @@ export function createPracaLife(options: PracaLifeOptions) {
         };
       }
     },
-    /** `people` are those outside the square's own crowd, such as the player on foot. */
-    update(
-      dt: number,
-      hour: number,
-      hazards: readonly PracaHazard[] = [],
-      scale = 1,
-      people: readonly Vec3[] = [],
-    ) {
+    setStrangers(people: readonly Vec3[]) {
       strangers = people;
+    },
+    update(dt: number, hour: number, hazards: readonly PracaHazard[] = [], scale = 1) {
       const step = Math.max(0, Math.min(0.1, dt));
       if (!cells.length) return;
       const target = Math.min(capacity, Math.round(pracaCrowdTarget(hour) * scale));

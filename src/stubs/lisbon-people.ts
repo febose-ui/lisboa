@@ -352,6 +352,8 @@ export function createLisbonCrowd(
       vehicles: readonly (PracaHazard & { readonly onRails?: boolean })[] = [],
       walkers: readonly BirdThreat[] = [],
     ) {
+      const strangers = walkers.map(({ position }) => position);
+      praca?.life?.setStrangers(strangers);
       praca?.update(
         deltaSeconds,
         clock.state.timeOfDay,
@@ -530,7 +532,6 @@ export function createLisbonCrowd(
         ...parkedBoxes,
         ...musicians,
       ];
-      const strangers = walkers.map(({ position }) => position);
       for (const crowd of crowds.values()) {
         crowd.setHazards(hazards);
         crowd.setObstacles(obstacles);
