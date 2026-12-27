@@ -139,6 +139,11 @@ export function createLisbonCrowd(
       if (praca?.life) yield* praca.life.agents();
       yield* belem.agents();
     },
+    /** Where everyone on foot stands, for the trams to look out for. */
+    *people(): Generator<Vec3> {
+      for (const crowd of crowds.values())
+        for (const { state } of crowd.agents()) if (state.activity !== "ride") yield state.position;
+    },
     /** River gulls following the player along the Tagus, for QA. */
     get riverGulls() {
       return riverGulls.birds.length;
