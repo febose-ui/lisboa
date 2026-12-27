@@ -13,7 +13,7 @@ import {
 } from "./mission-kit";
 import { GARAGE_ANCHORS } from "./garages";
 import { LISBON_JOBS } from "./lisbon-jobs";
-import type { MissionObjective } from "../contracts";
+import type { LocalizedText, MissionObjective } from "../contracts";
 import type { GameplaySystem } from "./runtime";
 
 export type { MissionFrame } from "./mission-kit";
@@ -371,10 +371,10 @@ const rules = new Map(
 );
 const tiles = [
   { id: "azulejo-arcades", position: ground(-40, -8), name: "Praça arcades" },
-  { id: "azulejo-santa-luzia", position: near(38.71162, -9.13068), name: "Santa Luzia" },
-  { id: "azulejo-chiado", position: ground(-525, -347), name: "Chiado" },
+  { id: "azulejo-santa-luzia", position: ground(513.9, -440.8), name: "Santa Luzia" },
+  { id: "azulejo-chiado", position: ground(-507, -346.3), name: "Chiado" },
   { id: "azulejo-belem", position: near(38.69198, -9.21498), name: "Belém" },
-  { id: "azulejo-graca", position: graca, name: "Graça" },
+  { id: "azulejo-graca", position: ground(350.1, -977.6), name: "Graça" },
   // R7 C11: three more hidden in plain sight.
   { id: "azulejo-mouraria", position: near(38.71557, -9.13456), name: "Mouraria" },
   { id: "azulejo-bairro-alto", position: ground(-767.8, -536.7), name: "Bairro Alto" },
@@ -417,6 +417,36 @@ export function meetsMissionRule(
     default:
       return frame.mode === rule.requirement && (objective.type !== "escape" || wantedLevel === 0);
   }
+}
+
+/** What the current objective still waits for, once the player is at its marker. A hired
+ * vehicle is named from the start, because its rank can be across town. */
+export function missingRequirement(
+  rule: StoryRule,
+  objective: MissionObjective,
+  frame: MissionFrame,
+  wantedLevel: number,
+): LocalizedText | undefined {
+  if (rule.requirement === "taxi" && frame.mode !== "taxi")
+    return text("needs the taxi from the Rossio rank", "precisa do táxi da praça do Rossio");
+  if (rule.requirement === "tuktuk" && frame.mode !== "tuktuk")
+    return text("needs the tuk-tuk from the Sé", "precisa do tuk-tuk da Sé");
+  const { x, z } = objective.position;
+  if (
+    Math.hypot(x - frame.position.x, z - frame.position.z) > objective.radiusM ||
+    meetsMissionRule(rule, objective, frame, wantedLevel)
+  )
+    return undefined;
+  if (rule.requirement === "escape" || (objective.type === "escape" && wantedLevel > 0))
+    return text("lose the police", "despiste a polícia");
+  if (rule.requirement === "drive") return text("come by car", "venha de carro");
+  if (rule.requirement === "cover" && frame.mode === "walk")
+    return text("take cover against a wall", "abrigue-se junto a uma parede");
+  if (rule.requirement === "quiet" && frame.mode === "walk")
+    return text("walk, do not run", "ande, não corra");
+  if (["walk", "cover", "quiet"].includes(rule.requirement ?? "") && frame.mode !== "walk")
+    return text("continue on foot", "vá a pé");
+  return undefined;
 }
 
 export function updateStoryObjective(system: GameplaySystem, frame: MissionFrame) {
