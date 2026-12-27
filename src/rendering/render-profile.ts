@@ -12,7 +12,7 @@ export function renderProfile(renderer: WebGLRenderer) {
 }
 
 export class RenderProfile {
-  readonly cpuProfile = new CpuProfile();
+  readonly cpuProfile = new CpuProfile(() => this.resources.resetPeak());
   readonly gpu: GpuTimer;
   readonly resources: ResourceLedger;
   /** Serialised timing for backends with inclusive queries; active only on request. */
@@ -60,7 +60,13 @@ export class RenderProfile {
                 : "opaque"),
           );
         draw.call(renderer, camera, scene, geometry, material, object, group);
-        this.resources.drawn(geometry, material, object, scene);
+        this.resources.drawn(
+          geometry,
+          material,
+          object,
+          scene,
+          this.shadowNames.has(camera) ? "shadow " : "",
+        );
       };
     }
     this.restore = () => {
@@ -83,6 +89,7 @@ export class RenderProfile {
     });
   }
   start() {
+    this.resources.beginFrame();
     this.started = performance.now();
   }
   mark(stage: CpuStage) {
@@ -132,6 +139,7 @@ export class RenderProfile {
       gpu: this.gpu.snapshot(),
       gpuFenced: this.fenced.snapshot(),
       resources: this.resources.census(),
+      peakDraws: this.resources.peakDraws,
     };
   }
   dispose() {

@@ -51,7 +51,12 @@ export class ResourceLedger {
   private readonly geometries = new Map<number, Entry>();
   private readonly textures = new Map<number, Entry>();
   private readonly materials = new WeakMap<Material, Set<Texture>>();
+  private readonly programs = new Map<number, string>();
+  private readonly owners = new WeakMap<Object3D, string>();
   private world?: Scene;
+  private frame = new Map<string, number>();
+  private frameDraws = 0;
+  private peak = { draws: 0, owners: {} as Record<string, number> };
 
   constructor(private readonly renderer: WebGLRenderer) {}
 
@@ -65,26 +70,68 @@ export class ResourceLedger {
     (resource as Texture).addEventListener("dispose", release);
   }
 
+  private properties(material: Material) {
+    return this.renderer.properties.get(material) as {
+      uniforms?: Record<string, { value: unknown }>;
+      currentProgram?: { id: number };
+    };
+  }
+
   private uniforms(material: Material) {
-    return (
-      this.renderer.properties.get(material) as {
-        uniforms?: Record<string, { value: unknown }>;
-      }
-    ).uniforms;
+    return this.properties(material).uniforms;
+  }
+
+  /** What first drew with a linked program. */
+  programOwner(id: number) {
+    return this.programs.get(id);
+  }
+
+  beginFrame() {
+    if (this.frameDraws > this.peak.draws)
+      this.peak = { draws: this.frameDraws, owners: Object.fromEntries(this.frame) };
+    this.frame.clear();
+    this.frameDraws = 0;
+  }
+
+  resetPeak() {
+    this.frame.clear();
+    this.frameDraws = 0;
+    this.peak = { draws: 0, owners: {} };
+  }
+
+  /** The frame with the most draws since the last reset, by owner. */
+  get peakDraws() {
+    return this.peak;
+  }
+
+  private owner(object: Object3D) {
+    let owner = this.owners.get(object);
+    if (!owner) this.owners.set(object, (owner = ownerOf(object)));
+    return owner;
   }
 
   /** Call after a draw, when the renderer has uploaded what it used. */
-  drawn(geometry: BufferGeometry, material: Material, object: Object3D, scene?: Scene | null) {
+  drawn(
+    geometry: BufferGeometry,
+    material: Material,
+    object: Object3D,
+    scene?: Scene | null,
+    pass = "",
+  ) {
+    const owner = pass + this.owner(object);
+    this.frame.set(owner, (this.frame.get(owner) ?? 0) + 1);
+    this.frameDraws++;
     // Shadow, probe and full-screen draws come from small or empty scenes.
     if (scene && scene.children.length > (this.world?.children.length ?? 0)) this.world = scene;
-    if (!this.geometries.has(geometry.id)) this.track(this.geometries, geometry, ownerOf(object));
+    if (!this.geometries.has(geometry.id))
+      this.track(this.geometries, geometry, this.owner(object));
     let textures = this.materials.get(material);
     if (!textures) {
       textures = texturesOf(material, this.uniforms(material));
       this.materials.set(material, textures);
     }
     for (const texture of textures)
-      this.track(this.textures, texture, texture.name || material.name || ownerOf(object));
+      this.track(this.textures, texture, texture.name || material.name || this.owner(object));
   }
 
   census(scene = this.world): ResourceCensus | undefined {

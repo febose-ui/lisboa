@@ -8,8 +8,10 @@ export class CpuProfile {
   private cursor = 0;
   private frames = 0;
   private readonly data = new Float64Array(4096 * (stages.length + 1));
+  constructor(private readonly onReset?: () => void) {}
   reset() {
     this.frames = this.cursor = 0;
+    this.onReset?.();
   }
   record(row: Row) {
     let total = 0;
