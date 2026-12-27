@@ -65,6 +65,11 @@ const BLOCKED_REROUTE_SECONDS = 2.2;
 /** Pace of a step aside, for someone in the way or for a tram on its way. */
 const SIDESTEP_MPS = 0.9;
 const HURRIED_SIDESTEP_MPS = 1.7;
+/** Room people leave a stranger to the crowd, such as the player, and the least they put up with. */
+const STRANGER_ROOM_M = 0.9;
+const STRANGER_REACH_M = 0.5;
+/** People start to make room at this many times the distance they want to keep. */
+const SIGHT_ROOMS = 2.4;
 /** People look out for each other this often. */
 const LOOK_SECONDS = 0.08;
 /** Links in one walk before a pause. */
@@ -145,6 +150,8 @@ export interface PedestrianSimulation extends PedestrianSystem {
   setHazards(positions: readonly Vec3[]): void;
   /** Car footprints, moving or parked, that walkers must go around. */
   setObstacles(obstacles: readonly PedestrianObstacle[]): void;
+  /** People who are not in any crowd, such as the player on foot, to walk round. */
+  setStrangers(positions: readonly Vec3[]): void;
   /** With a position, a rider is seen walking up to the vehicle there. */
   setRiding(id: string, riding: boolean, position?: Vec3): boolean;
   /** Everyone as they appear in the street, including riders on their way to the door. */
@@ -184,6 +191,7 @@ interface Home {
   readonly obstacles: () => readonly PedestrianObstacle[];
   readonly exits: () => ReadonlyMap<string, PedestrianExit>;
   readonly others: ReadonlyMap<string, LocalPedestrian>;
+  readonly strangers: () => readonly Vec3[];
   readonly groundHeight: PedestrianSystemOptions["groundHeight"];
   readonly clear: PedestrianSystemOptions["clear"];
   readonly keepRight: number;
@@ -216,6 +224,8 @@ class LocalPedestrian implements Pedestrian {
   private readonly asideGoal = { x: 0, z: 0 };
   /** Seconds until this walker next looks round for others. */
   private nextLook = 0;
+  /** Quick steps, for someone who does not step aside in return. */
+  private hurried = false;
   private readonly lane: number;
   private door: { at: Vec3; to: Vec3; heading: number; seconds: number } | undefined;
   private readonly walkSpeed: number;
@@ -450,7 +460,7 @@ class LocalPedestrian implements Pedestrian {
     let goalZ = rightZ * lane;
     const x = current.position.x + aside.x;
     const z = current.position.z + aside.z;
-    const sight = space * 2.4;
+    const sight = space * SIGHT_ROOMS;
     if (space)
       for (const other of this.home.others.values()) {
         const dx = other.current.position.x + other.aside.x - x;
@@ -476,14 +486,43 @@ class LocalPedestrian implements Pedestrian {
           goalZ += rightZ * parting - dz * away;
         }
       }
-    const reach = Math.max(1, Math.hypot(goalX, goalZ) / Math.max(keepRight, space));
+    let widest = Math.max(keepRight, space);
+    this.hurried = false;
+    // A stranger makes no room in return, so the whole step falls to this walker.
+    for (const stranger of this.home.strangers()) {
+      const dx = stranger.x - x;
+      const dz = stranger.z - z;
+      if (Math.hypot(dx, dz) >= STRANGER_ROOM_M * SIGHT_ROOMS) continue;
+      if (Math.abs(stranger.y - current.position.y) > 1.5) continue;
+      this.hurried = true;
+      widest = STRANGER_ROOM_M;
+      const pathX = current.position.x - stranger.x;
+      const pathZ = current.position.z - stranger.z;
+      if (moving) {
+        if (dx * forwardX + dz * forwardZ < -STRANGER_REACH_M) continue;
+        const side = dx * rightX + dz * rightZ > 0.02 ? -1 : 1;
+        const offset = goalX * rightX + goalZ * rightZ;
+        const short = side * STRANGER_ROOM_M - (pathX * rightX + pathZ * rightZ) - offset;
+        if (short * side <= 0) continue;
+        goalX += rightX * short;
+        goalZ += rightZ * short;
+      } else {
+        const distance = Math.hypot(pathX, pathZ);
+        if (distance >= STRANGER_ROOM_M) continue;
+        const share = STRANGER_ROOM_M / Math.max(distance, 0.05) - 1;
+        goalX += distance < 0.05 ? rightX * STRANGER_ROOM_M : pathX * share;
+        goalZ += distance < 0.05 ? rightZ * STRANGER_ROOM_M : pathZ * share;
+      }
+    }
+    const reach = Math.max(1, Math.hypot(goalX, goalZ) / Math.max(EPSILON, widest));
     asideGoal.x = goalX / reach;
     asideGoal.z = goalZ / reach;
   }
 
   private stepAside(dt: number) {
     const { keepRight, space, clear } = this.home;
-    if (!keepRight && !space) return;
+    const strangers = this.home.strangers();
+    if (!keepRight && !space && !strangers.length && !this.aside.x && !this.aside.z) return;
     this.nextLook -= dt;
     if (this.nextLook <= 0) {
       this.nextLook = Math.max(0, this.nextLook + LOOK_SECONDS);
@@ -491,15 +530,27 @@ class LocalPedestrian implements Pedestrian {
     }
     const { aside, asideGoal } = this;
     const { x, z } = this.current.position;
+    const pace = this.hurried ? HURRIED_SIDESTEP_MPS : SIDESTEP_MPS;
     const move = (toX: number, toZ: number) => {
       const dx = toX - aside.x;
       const dz = toZ - aside.z;
-      const share = Math.min(1, (SIDESTEP_MPS * dt) / Math.max(EPSILON, Math.hypot(dx, dz)));
+      const share = Math.min(1, (pace * dt) / Math.max(EPSILON, Math.hypot(dx, dz)));
       return { x: aside.x + dx * share, z: aside.z + dz * share };
     };
     const next = move(asideGoal.x, asideGoal.z);
     if (!clear || clear({ x: x + next.x, z: z + next.z })) Object.assign(aside, next);
     else if (!clear({ x: x + aside.x, z: z + aside.z })) Object.assign(aside, move(0, 0));
+    // Someone who walks right into them pushes them back a little.
+    for (const stranger of strangers) {
+      if (Math.abs(stranger.y - this.current.position.y) > 1.5) continue;
+      const dx = x + aside.x - stranger.x;
+      const dz = z + aside.z - stranger.z;
+      const distance = Math.hypot(dx, dz);
+      if (distance >= STRANGER_REACH_M || distance < EPSILON) continue;
+      const push = STRANGER_REACH_M / distance - 1;
+      const pushed = { x: aside.x + dx * push, z: aside.z + dz * push };
+      if (!clear || clear({ x: x + pushed.x, z: z + pushed.z })) Object.assign(aside, pushed);
+    }
   }
 
   private isWalkingAt(other: LocalPedestrian) {
@@ -822,6 +873,7 @@ export function createPedestrianSystem(
   const agentsById = new Map<string, LocalPedestrian>();
   let hazards: readonly Vec3[] = [];
   let obstacles: readonly PedestrianObstacle[] = [];
+  let strangers: readonly Vec3[] = [];
   let exits: ReadonlyMap<string, PedestrianExit> = new Map();
   const space = Math.max(0, options.personalSpaceM ?? 0);
   const home: Home = {
@@ -831,6 +883,7 @@ export function createPedestrianSystem(
     obstacles: () => obstacles,
     exits: () => exits,
     others: agentsById,
+    strangers: () => strangers,
     groundHeight: options.groundHeight,
     clear: options.clear,
     keepRight: Math.max(0, options.keepRightM ?? 0),
@@ -1028,6 +1081,12 @@ export function createPedestrianSystem(
           p.z < maxZ + halfLength + 2,
       );
     },
+    setStrangers(positions) {
+      const { minX, maxX, minZ, maxZ } = nav.bounds;
+      strangers = positions.filter(
+        ({ x, z }) => x > minX - 4 && x < maxX + 4 && z > minZ - 4 && z < maxZ + 4,
+      );
+    },
     setRiding(id, riding, position) {
       const agent = agentsById.get(id);
       if (!agent) return false;
@@ -1071,6 +1130,7 @@ export function createPedestrianSystem(
       agentsById.clear();
       hazards = [];
       obstacles = [];
+      strangers = [];
       reactions = 0;
       updates = 0;
       lastUpdateMs = 0;

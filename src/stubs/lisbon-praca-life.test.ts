@@ -33,20 +33,37 @@ describe("Praça do Comércio life", () => {
     let inside = 0;
     for (let t = 0; t < 200; t += 0.05) {
       life.update(0.05, 15);
-      const people = [...life.agents()];
+      const people = [...life.agents()].map(({ role, state }) => ({ role, ...state }));
       for (const a of people) {
-        if (a.state.activity !== "walk") continue;
+        if (a.activity !== "walk") continue;
         walking++;
         for (const b of people) {
           if (a === b || b.role === "group") continue;
-          const { position: p } = a.state;
-          const { position: q } = b.state;
+          const { position: p } = a;
+          const { position: q } = b;
           if (Math.hypot(p.x - q.x, p.z - q.z) < 0.35) inside++;
         }
       }
     }
     expect(walking).toBeGreaterThan(5000);
     expect(inside / walking).toBeLessThan(0.0015);
+  });
+
+  it("walks round the player standing in the square", () => {
+    const life = createPracaLife({ area, height: () => 4, seats, sights: [statue], seed: 11 });
+    const player = { x: 14, y: 4, z: 10 };
+    let near = 0;
+    let closest = Infinity;
+    for (let t = 0; t < 200; t += 0.05) {
+      life.update(0.05, 15, [], 1, [player]);
+      for (const { state } of life.agents()) {
+        const gap = Math.hypot(state.position.x - player.x, state.position.z - player.z);
+        if (gap < 3) near++;
+        closest = Math.min(closest, gap);
+      }
+    }
+    expect(closest).toBeGreaterThan(0.45);
+    expect(near).toBeGreaterThan(20);
   });
 
   it("keeps people on the open paving, clear of the road and the statue", () => {

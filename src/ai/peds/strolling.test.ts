@@ -71,6 +71,31 @@ describe("strolling", () => {
     expect(Math.abs(pace(east.state.velocity) - pace(west.state.velocity))).toBeGreaterThan(0.01);
   });
 
+  it("walks round the player and backs off when they push in", () => {
+    const crowd = createPedestrianSystem({ navData: pavement(0, 80), ...street });
+    const person = crowd.spawn({ id: "ana", position: { x: 8, y: 0, z: 0 }, heading: 0 });
+    person.setDestination({ x: 72, y: 0, z: 0 });
+    const player = { x: 40, y: 0, z: 0 };
+    let closest = Infinity;
+    for (let step = 0; step < 60 * 60; step++) {
+      crowd.setStrangers([player]);
+      crowd.update(1 / 60);
+      closest = Math.min(closest, apart(person.state.position, player));
+    }
+    expect(person.state.position.x).toBeGreaterThan(60);
+    expect(closest).toBeGreaterThan(0.6);
+    person.setDestination(null);
+    const stood = person.state.position;
+    player.x = stood.x - 3;
+    player.z = stood.z;
+    for (let step = 0; step < 60; step++) {
+      player.x += 4 / 60;
+      crowd.setStrangers([player]);
+      crowd.update(1 / 60);
+      expect(apart(person.state.position, player)).toBeGreaterThan(0.45);
+    }
+  });
+
   it("does not step aside into a wall", () => {
     const crowd = createPedestrianSystem({
       navData: pavement(0, 80),
@@ -87,6 +112,22 @@ describe("strolling", () => {
       for (const { state } of people) expect(Math.abs(state.position.z)).toBeLessThan(0.31);
     }
   });
+});
+
+it("stops walking when the way there does not exist", () => {
+  const crowd = createPedestrianSystem({
+    navData: {
+      nodes: [...pavement(0, 8).nodes, { id: "island", position: { x: 500, y: 0, z: 500 } }],
+      links: pavement(0, 8).links,
+    },
+  });
+  const person = crowd.spawn({ id: "ana", position: { x: 0, y: 0, z: 0 }, heading: 0 });
+  person.setDestination({ x: 8, y: 0, z: 0 });
+  person.step(0.2);
+  expect(person.state.activity).toBe("walk");
+  person.setDestination({ x: 500, y: 0, z: 500 });
+  expect(person.state.activity).toBe("idle");
+  expect(person.state.velocity).toEqual({ x: 0, y: 0, z: 0 });
 });
 
 describe("tile lines", () => {

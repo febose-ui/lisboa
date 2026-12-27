@@ -257,6 +257,31 @@ export function createLisbonCrowd(
       }
       return undefined;
     },
+    /** The driver of a car the player takes gets out on the far side and runs. */
+    putOut({ state, spec }: Pick<VehicleHandle, "state" | "spec">, from: Vec3) {
+      const { position, heading } = state;
+      const rightX = Math.cos(heading);
+      const rightZ = -Math.sin(heading);
+      const nearSide = (from.x - position.x) * rightX + (from.z - position.z) * rightZ;
+      const far = (nearSide > 0 ? -1 : 1) * (spec.halfExtents.x + 0.6);
+      const door = [far, -far]
+        .map((side) => ({ x: position.x + rightX * side, z: position.z + rightZ * side }))
+        .find(clear);
+      if (!door) return false;
+      const spot = { ...door, y: terrain.getHeightAt(door.x, door.z) ?? position.y };
+      let street: PedestrianSimulation | undefined;
+      let nearest = 40;
+      for (const crowd of crowds.values()) {
+        const path = crowd.nav.nearest(spot, nearest)?.position;
+        if (!path || crowd.population >= crowd.maxPedestrians) continue;
+        nearest = Math.hypot(path.x - spot.x, path.z - spot.z);
+        street = crowd;
+      }
+      if (!street) return false;
+      street.spawn({ id: `driver-${nextPedestrianId++}`, position: spot, heading });
+      street.reactTo(from, Math.hypot(spot.x - from.x, spot.z - from.z) + 0.5);
+      return true;
+    },
     /** A horn: people near the car get out of its way, the square's crowd too. */
     honk(position: Vec3) {
       let startled = 0;
@@ -505,9 +530,11 @@ export function createLisbonCrowd(
         ...parkedBoxes,
         ...musicians,
       ];
+      const strangers = walkers.map(({ position }) => position);
       for (const crowd of crowds.values()) {
         crowd.setHazards(hazards);
         crowd.setObstacles(obstacles);
+        crowd.setStrangers(strangers);
         crowd.update(deltaSeconds);
       }
     },

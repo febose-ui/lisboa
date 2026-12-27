@@ -114,6 +114,44 @@ describe("street crowd", () => {
     }
   });
 
+  it("keeps passers-by off the player on foot", () => {
+    const crowd = street([tile("0,0", 20, 250), tile("1,0", 250, 480)]);
+    const player = { x: 250, y: 50, z: 100 };
+    crowd.update(0.05, focus, []);
+    let closest = Infinity;
+    let passed = 0;
+    for (let step = 0; step < 6000; step++) {
+      crowd.update(0.05, focus, [], undefined, [], [], [], [{ position: player, radius: 3 }]);
+      if (step < 100) continue;
+      for (const { x, z } of crowd.people()) {
+        const gap = Math.hypot(x - player.x, z - player.z);
+        closest = Math.min(closest, gap);
+        if (gap < 2) passed++;
+      }
+    }
+    expect(passed).toBeGreaterThan(20);
+    expect(closest).toBeGreaterThan(0.45);
+  });
+
+  it("puts the driver of a taken car out on the far side, running", () => {
+    const crowd = street([tile("0,0", 20, 250), tile("1,0", 250, 480)]);
+    crowd.update(0.05, focus, []);
+    const from = { x: 242, y: 48.4, z: 104 };
+    const car = {
+      state: { position: { x: 240, y: 48, z: 104 }, heading: 0 },
+      spec: { halfExtents: { x: 0.9, y: 0.7, z: 2 } },
+    } as unknown as Parameters<typeof crowd.putOut>[0];
+    expect(crowd.putOut(car, from)).toBe(true);
+    const driver = () =>
+      [...crowd.agents()].map(({ state }) => state).find(({ id }) => id.startsWith("driver-"))!;
+    expect(driver().position).toMatchObject({ x: 238.5, z: 104 });
+    expect(driver().position.y).toBeCloseTo(47.7);
+    expect(driver().activity).toBe("react");
+    for (let step = 0; step < 80; step++) crowd.update(0.05, focus, []);
+    const { x, z } = driver().position;
+    expect(Math.hypot(x - from.x, z - from.z)).toBeGreaterThan(8);
+  });
+
   it("only adds and removes people where the player cannot see them", () => {
     const crowd = street([tile("0,0", 20, 250), tile("1,0", 250, 480)]);
     const camera = new PerspectiveCamera(60, 1.6, 0.1, 900);
