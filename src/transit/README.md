@@ -97,6 +97,14 @@ generated from cached OpenStreetMap data by `tools/osm/build-lisbon-lines.mjs`:
 
 Each line's cars keep their own mapped track or lane when they turn back at a
 terminus, and riders board or leave only while the doors are open at a stop.
+The Bica is separate: `src/stubs/lisbon-bica.ts` runs one car on `bica.json` from
+the city pack.
+
+Trams stop short of the whole body of whatever stands on the rails
+(`street-bodies.ts`). They always wait for the player, and nudge past AI traffic,
+abandoned cars and people after a while. `alight(clear)` looks for standing room
+outside every wall: kerb side first, then the other side, then the ends of the car.
+`city-stops.test.ts` checks every landing against the city pack and skips without it.
 
 `sculpted.ts` fetches a Blender model the first time one of its vehicles comes
 near and shares one bake between all its cars. The procedural models stay as the
