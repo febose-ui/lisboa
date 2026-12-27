@@ -135,6 +135,12 @@ const FAR_SPAWN_LIMIT_M = 230;
 const OPEN_DISPATCH_M = 140;
 /** A car in view past the despawn radius is kept until it is this far away. */
 const LOST_M = 420;
+/** A car caught on a wall tries this long, then backs out for a moment. */
+const CAUGHT_SECONDS = 2.5;
+const BACK_OUT_SECONDS = 1.8;
+const BACK_OUT_MPS = 1.8;
+/** Room a car needs behind it to back out. */
+const BACK_OUT_M = 3;
 /** After a jump this long the streets fill up again before anyone looks. */
 const TELEPORT_M = 60;
 const REFILL_SECONDS = 3;
@@ -168,6 +174,10 @@ interface TrafficMember {
   hornCooldown: number;
   readonly impatient: boolean;
   stuckSeconds: number;
+  /** Time spent pushing against something since it last backed out. */
+  caughtSeconds: number;
+  /** Time left backing out. */
+  backOutSeconds: number;
   /** Time left getting away from gunfire. */
   alarmSeconds: number;
   /** How long the engine has been dead. */
@@ -353,6 +363,8 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
       hornCooldown: 0,
       impatient: idCounter % 4 === 1,
       stuckSeconds: 0,
+      caughtSeconds: 0,
+      backOutSeconds: 0,
       alarmSeconds: 0,
       disabledSeconds: 0,
       route: [],
@@ -793,6 +805,38 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     return leader;
   }
 
+  /** Whether a car can back up without running into anyone. */
+  function clearBehind(member: TrafficMember, obstacles: readonly TrafficObstacle[]): boolean {
+    const { position, heading } = member.vehicle.state;
+    const sin = Math.sin(heading);
+    const cos = Math.cos(heading);
+    const halfWidth = TRAFFIC_HALF_WIDTH_M[member.type];
+    const reach = vehicleProfile(member.type).lengthM / 2 + BACK_OUT_M;
+    const free = (at: Vec3, halfLength: number, otherHalfWidth: number, facing = heading) => {
+      if (Math.abs(at.y - position.y) > 2.8) return true;
+      const dx = at.x - position.x;
+      const dz = at.z - position.z;
+      const behind = dx * sin + dz * cos;
+      const across = Math.abs(dx * cos - dz * sin);
+      const c = Math.abs(Math.cos(facing - heading));
+      const s = Math.abs(Math.sin(facing - heading));
+      return (
+        behind < 0 ||
+        behind > reach + c * halfLength + s * otherHalfWidth ||
+        across > halfWidth + s * halfLength + c * otherHalfWidth + 0.3
+      );
+    };
+    for (const other of members.values()) {
+      if (other === member) continue;
+      const { position: at, heading: facing } = other.vehicle.state;
+      const halfLength = vehicleProfile(other.type).lengthM / 2;
+      if (!free(at, halfLength, TRAFFIC_HALF_WIDTH_M[other.type], facing)) return false;
+    }
+    return obstacles.every((obstacle) =>
+      free(obstacle.position, obstacle.halfLength, obstacle.halfWidth, obstacle.heading),
+    );
+  }
+
   function controlMember(
     member: TrafficMember,
     laneMembers: readonly TrafficMember[],
@@ -807,7 +851,7 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     const order = member.policeOrder;
     if (state.driverId !== null) return;
     if (state.integrity === 0) {
-      member.stuckSeconds = 0;
+      member.stuckSeconds = member.caughtSeconds = member.backOutSeconds = 0;
       member.disabledSeconds += deltaSeconds;
       member.targetSpeedMps = 0;
       member.waitReason = "disabled";
@@ -1009,9 +1053,17 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     // Held at a stop: without it a car waiting on one of Lisbon's slopes rolls back.
     if (desired < 0.2 && speed < 0.6) brake = 1;
 
+    member.backOutSeconds = Math.max(0, member.backOutSeconds - deltaSeconds);
+    const backingOut = member.backOutSeconds > 0;
+    if (backingOut) {
+      const room = clearBehind(member, obstacles);
+      throttle = room && state.speedMps > -BACK_OUT_MPS ? -0.7 : 0;
+      brake = room ? 0 : 1;
+    }
+
     vehicle.setInputs({
       throttle,
-      steering,
+      steering: backingOut ? -steering : steering,
       brake,
       handbrake: order?.mode === "blockade",
       horn: shouldHonk,
@@ -1037,8 +1089,17 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
       advanceMember(member);
 
     const actualSpeed = Math.abs(vehicle.state.speedMps);
-    if (desired > 1 && actualSpeed < 0.15) member.stuckSeconds += deltaSeconds;
-    else member.stuckSeconds = 0;
+    if (desired <= 1 || (!backingOut && actualSpeed > 2))
+      member.stuckSeconds = member.caughtSeconds = 0;
+    else if (backingOut || actualSpeed < 0.15) member.stuckSeconds += deltaSeconds;
+    // A patrol car leaning on the suspect's car is where it wants to be.
+    const holdsSuspect = order?.contact && xzDistance(state.position, order.position) < 8;
+    if (backingOut || holdsSuspect || actualSpeed >= 0.15) member.caughtSeconds = 0;
+    else if (desired > 1) member.caughtSeconds += deltaSeconds;
+    if (member.caughtSeconds > CAUGHT_SECONDS) {
+      member.caughtSeconds = 0;
+      if (clearBehind(member, obstacles)) member.backOutSeconds = BACK_OUT_SECONDS;
+    }
   }
 
   function snapshot(member: TrafficMember): TrafficVehicleSnapshot {
