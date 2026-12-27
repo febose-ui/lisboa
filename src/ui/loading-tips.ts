@@ -7,22 +7,22 @@ export interface LoadingTip {
 export const LOADING_TIPS: readonly LoadingTip[] = Object.freeze([
   {
     en: "Tram 28E shares narrow streets. Leave room for the rails and crossings.",
-    pt: "O eléctrico 28E partilha ruas estreitas. Deixa espaço para os carris e passadeiras.",
+    pt: "O elétrico 28E partilha ruas estreitas. Deixe espaço junto aos carris e às passadeiras.",
   },
   {
-    en: "Photo mode freezes the city light; use it from the pause menu.",
-    pt: "O modo fotográfico congela a luz da cidade; usa-o no menu de pausa.",
+    en: "Photo mode freezes the city. Open it from the pause menu.",
+    pt: "O modo fotografia congela a cidade. Abra-o no menu de pausa.",
   },
   {
     en: "Sprinting downhill is fast, but stairs and kerbs still matter.",
     pt: "Correr a descer é rápido, mas as escadas e os lancis continuam a contar.",
   },
   {
-    en: "The minimap route updates when you choose a destination on the city map.",
-    pt: "A rota do minimapa actualiza quando escolhes um destino no mapa da cidade.",
+    en: "Choose a street on the map and the radar shows the way there.",
+    pt: "Escolha uma rua no mapa e o radar mostra o caminho até lá.",
   },
   {
-    en: "Rain darkens the calçada and changes how headlights read at night.",
-    pt: "A chuva escurece a calçada e muda a leitura dos faróis durante a noite.",
+    en: "Rain makes the calçada slippery. Brake earlier.",
+    pt: "A chuva torna a calçada escorregadia. Trave mais cedo.",
   },
 ]);
