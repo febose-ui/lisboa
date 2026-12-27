@@ -39,7 +39,8 @@ async function stations(page) {
   const { points, offset } = await planCoastalDrive(page);
   return Array.from({ length: STATIONS }, (_, i) => {
     const at = Math.floor((i * (points.length - 2)) / STATIONS);
-    const [a, b] = points.slice(at);
+    const a = points[at];
+    const b = points[at + 1];
     const heading = Math.atan2(a.x - b.x, a.z - b.z);
     const hour = i % 2 ? 22 : 18;
     return [`drive-${i}`, a.x, a.z, heading, "rain", hour, points.slice(at), offset];
@@ -47,79 +48,86 @@ async function stations(page) {
 }
 
 await mkdir(".cache/perf", { recursive: true });
-await localGame(async (origin) => {
-  const browser = await chromium.launch({
-    args:
-      process.platform === "darwin"
-        ? ["--use-angle=metal", "--enable-gpu"]
-        : ["--enable-unsafe-swiftshader"],
-  });
-  const rows = [];
-  const errors = [];
-  let late;
-  try {
-    const page = await browser.newPage({ viewport: { width, height } });
-    page.on("pageerror", (error) => errors.push(error.message));
-    page.on("console", (message) => {
-      if (message.type() === "error") errors.push(message.text());
+await localGame(
+  async (origin) => {
+    const browser = await chromium.launch({
+      args:
+        process.platform === "darwin"
+          ? ["--use-angle=metal", "--enable-gpu"]
+          : ["--enable-unsafe-swiftshader"],
     });
-    if (hardware)
-      await page.addInitScript(() => {
-        const read = WebGL2RenderingContext.prototype.getParameter;
-        WebGL2RenderingContext.prototype.getParameter = function (name) {
-          return name === 37446 ? "Unnamed test renderer" : read.call(this, name);
-        };
+    const rows = [];
+    const errors = [];
+    let late;
+    try {
+      const page = await browser.newPage({ viewport: { width, height } });
+      page.on("pageerror", (error) => errors.push(error.message));
+      page.on("console", (message) => {
+        if (message.type() === "error") errors.push(message.text());
       });
-    await page.goto(`${origin}/?world=lisbon&qa=1&profile=1&hour=15&gfx=${preset}`);
-    await page.waitForFunction(
-      () => document.querySelector("#game")?.dataset.state === "ready",
-      null,
-      { timeout: 300000 },
-    );
-    for (const [name, x, z, heading, weather, hour, points, offset] of drive
-      ? await stations(page)
-      : views) {
-      await page.evaluate(
-        async ([x, z, heading, weather, hour, points, offset]) => {
+      if (hardware)
+        await page.addInitScript(() => {
+          const read = WebGL2RenderingContext.prototype.getParameter;
+          WebGL2RenderingContext.prototype.getParameter = function (name) {
+            return name === 37446 ? "Unnamed test renderer" : read.call(this, name);
+          };
+        });
+      await page.goto(`${origin}/?world=lisbon&qa=1&profile=1&hour=15&gfx=${preset}`);
+      await page.waitForFunction(
+        () => document.querySelector("#game")?.dataset.state === "ready",
+        null,
+        { timeout: 300000 },
+      );
+      for (const [name, x, z, heading, weather, hour, points, offset] of drive
+        ? await stations(page)
+        : views) {
+        const start = await page.evaluate(
+          async ([x, z, heading, weather, hour, points, offset]) => {
+            const qa = window.__lisboaQA;
+            qa.setWeather(weather);
+            qa.setHour(hour);
+            qa.autopilot(null);
+            await qa.teleport(x, z, heading, true);
+            if (points) qa.autopilot(points, 16, offset);
+            qa.resetProfile();
+            return { x: qa.car.x, z: qa.car.z };
+          },
+          [x, z, heading, weather, hour, points, offset],
+        );
+        await page.waitForTimeout(Number(seconds) * 1000);
+        const row = await page.evaluate((start) => {
           const qa = window.__lisboaQA;
-          qa.setWeather(weather);
-          qa.setHour(hour);
-          qa.autopilot(null);
-          await qa.teleport(x, z, heading, true);
-          if (points) qa.autopilot(points, 16, offset);
-          qa.resetProfile();
-        },
-        [x, z, heading, weather, hour, points, offset],
-      );
-      await page.waitForTimeout(Number(seconds) * 1000);
-      const row = await page.evaluate(() => {
-        const qa = window.__lisboaQA;
-        const { programs, profile } = qa.rendererInfo();
-        return { cars: qa.trafficVehicles.length, programs, ...profile.peakDraws };
-      });
-      rows.push({ name, ...row });
-      const top = Object.entries(row.owners).sort((a, b) => b[1] - a[1]);
-      console.log(name, row.draws, "draws", row.cars, "cars", row.programs, "programs");
-      console.log(
-        "  ",
-        top
-          .slice(0, 14)
-          .map(([owner, n]) => owner + " " + n)
-          .join(", "),
-      );
+          const { programs, profile } = qa.rendererInfo();
+          const metres = Math.hypot(qa.car.x - start.x, qa.car.z - start.z);
+          return { cars: qa.trafficVehicles.length, programs, metres, ...profile.peakDraws };
+        }, start);
+        if (!row.draws) errors.push(name + ": no draws sampled");
+        if (drive && !(row.metres > 1)) errors.push(name + ": autopilot did not move a metre");
+        rows.push({ name, ...row });
+        const top = Object.entries(row.owners).sort((a, b) => b[1] - a[1]);
+        console.log(name, row.draws, "draws", row.cars, "cars", row.programs, "programs");
+        console.log(
+          "  ",
+          top
+            .slice(0, 14)
+            .map(([owner, n]) => owner + " " + n)
+            .join(", "),
+        );
+      }
+      late = await page.evaluate(() => window.__lisboaQA.rendererInfo().programRegistry);
+      console.log(late);
+    } finally {
+      await browser.close();
     }
-    late = await page.evaluate(() => window.__lisboaQA.rendererInfo().programRegistry);
-    console.log(late);
-  } finally {
-    await browser.close();
-  }
-  const name = preset + (hardware ? "-hardware" : "") + (drive ? "-drive" : "");
-  await writeFile(
-    `.cache/perf/draws-${name}.json`,
-    JSON.stringify({ preset, hardware, limit, rows, late, errors }, null, 2) + "\n",
-  );
-  const over = rows.filter((row) => row.draws > limit);
-  for (const row of over) console.error(`${row.name}: ${row.draws} draws exceed ${limit}`);
-  for (const error of errors) console.error(error);
-  if (over.length || errors.length) process.exitCode = 1;
-});
+    const name = preset + (hardware ? "-hardware" : "") + (drive ? "-drive" : "");
+    await writeFile(
+      `.cache/perf/draws-${name}.json`,
+      JSON.stringify({ preset, hardware, limit, rows, late, errors }, null, 2) + "\n",
+    );
+    const over = rows.filter((row) => row.draws > limit);
+    for (const row of over) console.error(`${row.name}: ${row.draws} draws exceed ${limit}`);
+    for (const error of errors) console.error(error);
+    if (over.length || errors.length) process.exitCode = 1;
+  },
+  { dev: drive },
+);

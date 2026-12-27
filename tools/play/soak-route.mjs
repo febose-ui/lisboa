@@ -110,8 +110,8 @@ export async function cityLoop(page, route, report, expired) {
     if (report.arrival) report.returns.push(row);
     else report.arrival = row;
   };
+  await home();
   while (!expired()) {
-    await home();
     await stage("alfama", async () => {
       await transfer(446, -403, 2.9);
       const start = await page.evaluate(() => window.__lisboaQA.player.position);

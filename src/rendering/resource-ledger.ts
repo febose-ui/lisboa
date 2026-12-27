@@ -101,7 +101,9 @@ export class ResourceLedger {
 
   /** The frame with the most draws since the last reset, by owner. */
   get peakDraws() {
-    return this.peak;
+    return this.frameDraws > this.peak.draws
+      ? { draws: this.frameDraws, owners: Object.fromEntries(this.frame) }
+      : this.peak;
   }
 
   private owner(object: Object3D) {

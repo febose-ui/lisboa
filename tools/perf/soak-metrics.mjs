@@ -80,8 +80,11 @@ export function soakFailures(report, budgets) {
   if (report.teleports < limits.teleports) failures.push("Incomplete teleport sequence");
   for (const stage of ["alfama", "tram", "ferry", "outbound", "return", "day-night"])
     if (!report.completed.includes(stage)) failures.push("Incomplete " + stage);
-  failures.push(...driftFailures(report.returns, limits));
-  failures.push(...leakFailures([report.arrival, ...report.returns].filter(Boolean)));
+  failures.push(
+    ...(report.arrival
+      ? returnFailures(report.arrival, report.returns, limits)
+      : driftFailures(report.returns, limits)),
+  );
   for (const row of report.minutes) {
     const name = "Minute " + row.minute;
     const frame = row.visible;

@@ -22,11 +22,11 @@ export function monitorCity(duration) {
     dayHours += (hour - lastHour + 24) % 24;
     lastHour = hour;
     const frame = game.dataset.frame;
-    if (window.soakProbe) previous = undefined;
-    else if (frame !== previousFrame) {
+    if (frame !== previousFrame) {
       const veiled = game.querySelector(".travel-veil:not(.arrived)");
-      if (previous !== undefined) (veiled ? covered : visible).push(+(now - previous).toFixed(3));
-      previous = now;
+      if (previous !== undefined && !window.soakProbe)
+        (veiled ? covered : visible).push(+(now - previous).toFixed(3));
+      previous = window.soakProbe ? undefined : now;
       previousFrame = frame;
       const work = qa.frameWork();
       draws = Math.max(draws, work.calls);
@@ -47,7 +47,7 @@ export function monitorCity(duration) {
         front: fronts[front],
         visible,
         covered,
-        draws,
+        draws: Math.max(draws, profile.peakDraws.draws),
         triangles,
         quality: game.dataset.graphics,
         cpu: qa.cpuSummary(),
