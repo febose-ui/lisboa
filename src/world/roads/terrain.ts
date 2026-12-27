@@ -17,7 +17,7 @@ export interface TerrainHeights {
  * elevation, which can sit metres above the ground and leave a spike at the seam.
  */
 export function createTerrainHeights(sampler: TerrainSampler, home?: BoundsXZ): TerrainHeights {
-  const cache = new Map<string, number>();
+  const cache = new Map<number, number>();
   const sample = (x: number, z: number) => {
     try {
       const height = sampler.getHeightAt(x, z);
@@ -28,7 +28,7 @@ export function createTerrainHeights(sampler: TerrainSampler, home?: BoundsXZ): 
   };
   return {
     at(x, z, fallback) {
-      const key = `${Math.round(x * 100)}:${Math.round(z * 100)}`;
+      const key = Math.round(x * 100) * 0x8000000 + Math.round(z * 100);
       const cached = cache.get(key);
       if (cached !== undefined) return cached;
       let height = sample(x, z);
