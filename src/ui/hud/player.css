@@ -7,6 +7,39 @@ body:has(.lisboa-live-map[data-map="open"]) .drive-hud {
   visibility: hidden;
 }
 
+#game[data-clean-view][data-screen="play"]:not([data-outcome], [data-photo-mode="true"])
+  :is(
+    .hud,
+    .hud-secondary,
+    .controls,
+    .sound-caption,
+    .game-onboarding,
+    .mission-current,
+    .chapter-prompt,
+    .chapter-banner,
+    #character-hud,
+    #character-switch,
+    #weapon-hud,
+    #weapon-dock,
+    #weapon-reticle,
+    #touch-stick,
+    #touch-actions,
+    #touch-tools
+  ),
+body:has(#game[data-clean-view][data-screen="play"]:not([data-outcome]))
+  :is(.drive-radar canvas, .drive-vitals, .drive-speed, .lisboa-gps),
+body:has(#game[data-clean-view][data-screen="play"]:not([data-outcome])):not(
+    :has(#mission-panel[data-mission-state="failed"])
+  )
+  .drive-notice {
+  visibility: hidden;
+}
+body:has(#game[data-clean-view]) .drive-attribution {
+  position: fixed;
+  left: var(--lb-safe-left);
+  bottom: var(--lb-safe-bottom);
+}
+
 #game .hud {
   --plate: rgb(7 22 31 / 92%);
   display: flex;

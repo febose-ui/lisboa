@@ -167,6 +167,7 @@ export function createTouchControls({ host, surface, onLook, blocked }: TouchCon
   const handbrake = button(tools, "ShiftLeft", "Handbrake", "Travão de mão");
   button(tools, "KeyP", "Phone", "Telemóvel");
   button(tools, "KeyO", "Photo mode", "Fotografia");
+  button(tools, "F2", "Clean view · tap to return", "Sem interface · toque para voltar");
   button(tools, "KeyC", "Take photo", "Fotografar");
   button(tools, "KeyV", "Camera", "Câmara");
   button(tools, "KeyT", "Travel", "Viajar");
@@ -278,17 +279,25 @@ export function createTouchControls({ host, surface, onLook, blocked }: TouchCon
   let context = "";
   let blockedBefore = false;
   function sync() {
-    const { mode, photoMode, photoInterface, visit, weaponState } = host.dataset;
+    const { mode, photoMode, photoInterface, visit, weaponState, cleanView } = host.dataset;
     const playing = Boolean(host.dataset.ball && host.dataset.ball !== "off");
     const disabled = unavailable();
     const language = document.documentElement.lang === "pt-PT" ? 1 : 0;
     const armed = weaponState === "ready" || weaponState === "reloading";
-    const key = [mode, photoMode, photoInterface, visit, language, disabled, playing, armed].join(
-      ":",
-    );
+    const key = [
+      mode,
+      photoMode,
+      photoInterface,
+      visit,
+      language,
+      disabled,
+      playing,
+      armed,
+      cleanView,
+    ].join(":");
     if (key === previous) return;
     previous = key;
-    const nextContext = [mode, photoMode, visit].join(":");
+    const nextContext = [mode, photoMode, visit, cleanView].join(":");
     const resume = blockedBefore && !disabled;
     if (context !== nextContext || document.hidden) clear();
     else if (disabled) {

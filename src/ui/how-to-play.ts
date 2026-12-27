@@ -99,12 +99,12 @@ export const HOW_TO_PLAY: Readonly<
   photo: {
     title: ["Photo mode", "Modo fotografia"],
     keys: [
-      "{KeyO} freezes the city. Fly the camera, change the light and save a PNG.",
-      "{KeyO} congela a cidade. Mova a câmara, mude a luz e guarde um PNG.",
+      "{F2} hides or shows the interface. {KeyO} freezes the city. Fly the camera, change the light and save a PNG.",
+      "{F2} oculta ou mostra a interface. {KeyO} congela a cidade. Mova a câmara, mude a luz e guarde um PNG.",
     ],
     touch: [
-      "Photo mode in ••• freezes the city. Fly the camera, change the light and save a PNG.",
-      "Fotografia, em •••, congela a cidade. Mova a câmara, mude a luz e guarde um PNG.",
+      "Choose Clean view in ••• to hide the interface. Tap the street to bring it back. Photo mode freezes the city so you can fly the camera, change the light and save a PNG.",
+      "Escolha Sem interface em •••. Toque na rua para voltar a ver os controlos. O modo fotografia congela a cidade. Mova a câmara, mude a luz e guarde um PNG.",
     ],
   },
 };

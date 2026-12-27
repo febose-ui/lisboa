@@ -16,6 +16,7 @@ export const ACTIONS = {
   Tab: ["Switch character (hold for the wheel)", "Trocar de personagem (manter para a roda)", null],
   KeyC: ["Take photo", "Tirar fotografia", null],
   KeyO: ["Photo mode", "Modo fotografia", null],
+  F2: ["Clean view", "Vista sem interface", null],
   KeyH: ["Horn", "Buzina", 10],
   KeyG: ["Practice ball / tram controls", "Bola de treino / comandos do elétrico", null],
   KeyL: ["Headlights", "Faróis", null],
@@ -76,7 +77,7 @@ export const DEFAULT_BINDINGS: Bindings = {
 };
 
 export function allowedKey(code: string) {
-  return /^(Key[A-Z]|Digit\d|Arrow(Up|Down|Left|Right)|Shift(Left|Right)|Control(Left|Right)|Numpad(\d|Add|Subtract|Multiply|Divide|Decimal|Enter)|Bracket(Left|Right)|Space|Enter|Escape|Backquote|Backslash|IntlBackslash|Minus|Equal|Semicolon|Quote|Comma|Period|Slash|Insert|Delete|Home|End|PageUp|PageDown|Backspace|CapsLock)$/.test(
+  return /^(F2|Key[A-Z]|Digit\d|Arrow(Up|Down|Left|Right)|Shift(Left|Right)|Control(Left|Right)|Numpad(\d|Add|Subtract|Multiply|Divide|Decimal|Enter)|Bracket(Left|Right)|Space|Enter|Escape|Backquote|Backslash|IntlBackslash|Minus|Equal|Semicolon|Quote|Comma|Period|Slash|Insert|Delete|Home|End|PageUp|PageDown|Backspace|CapsLock)$/.test(
     code,
   );
 }

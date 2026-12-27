@@ -1,6 +1,6 @@
 import { STRINGS } from "./strings";
 import { keyboardFocus } from "./dialog-focus";
-import { boundKey, gameplayCode, PadCommands } from "../player/controls";
+import { boundKey, browserShortcut, gameplayCode, PadCommands } from "../player/controls";
 import { fillHowToPlay } from "./how-to-play";
 import { CITY_CHOICES } from "./play-labels";
 import { settingsControls, settingsNav, settingsPanels, SETTINGS_COPY } from "./settings-controls";
@@ -257,6 +257,32 @@ export function createGameShell(options: Options) {
   let screen: Screen | undefined;
   let menuReturn: Screen = "pause";
   let priorFocus: HTMLElement | null = null;
+  const { game } = options;
+  let tap: PointerEvent | undefined;
+  game.addEventListener("pointerdown", (event) => {
+    if (
+      !game.dataset.cleanView ||
+      !(event.target instanceof HTMLCanvasElement) ||
+      event.button !== 0
+    )
+      return;
+    tap = event;
+    event.preventDefault();
+  });
+  game.addEventListener("pointermove", (event) => {
+    if (
+      tap?.pointerId === event.pointerId &&
+      Math.hypot(event.clientX - tap.clientX, event.clientY - tap.clientY) > 6
+    )
+      tap = undefined;
+  });
+  game.addEventListener("pointercancel", () => {
+    tap = undefined;
+  });
+  game.addEventListener("pointerup", (event) => {
+    if (tap?.pointerId === event.pointerId) delete game.dataset.cleanView;
+    tap = undefined;
+  });
 
   function localize() {
     document.documentElement.lang = settings.language;
@@ -448,6 +474,21 @@ export function createGameShell(options: Options) {
         return;
       }
       const code = gameplayCode(event.code);
+      if (code === "F2" && !browserShortcut(event) && !event.altKey) {
+        if (
+          screen ||
+          game.dataset.wheel === "open" ||
+          document.querySelector('[role="dialog"]:not([hidden], [hidden] *)')
+        )
+          return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (event.repeat) return;
+        if (game.dataset.cleanView) delete game.dataset.cleanView;
+        else if (!game.dataset.outcome && !game.hasAttribute("data-danger"))
+          game.dataset.cleanView = "true";
+        return;
+      }
       // Esc always backs out of menus. The assigned pause key must resume
       // play too, even when it is different from the menu's back key.
       const backKey = screen ? event.code === "Escape" : code === "Escape";
