@@ -88,6 +88,32 @@ describe("Tagus passenger landings", () => {
     expect(transit.riding).toBe(false);
   });
 
+  it("carries riders round the open-water crossings and only sets them down at the quay", () => {
+    for (const [key, open, quay] of [
+      ["ferry-barreiro", "barreiro", "terreiro-do-paco"],
+      ["ferry-trafaria", "trafaria", "belem"],
+    ] as const) {
+      const transit = createLisbonTransit(new Scene(), {
+        getHeightAt: () => 0,
+        raycastGround: () => undefined,
+      });
+      const line = transit.lines.find((candidate) => candidate.key === key)!;
+      const land = line.landing!.get(quay)!;
+      transit.advanceToStop(key, quay);
+      expect(transit.boardable(land)?.board(), key).toBeDefined();
+      const { car } = line.vehicles[0]!;
+      transit.advanceToStop(key, open);
+      expect(car.station?.id).toBe(open);
+      expect(transit.ride()!.canAlight).toBe(false);
+      expect(transit.ride()!.alight()).toBeUndefined();
+      transit.advanceToStop(key, quay);
+      expect(transit.ride()!.canAlight).toBe(true);
+      expect(transit.ride()!.alight()!.position).toMatchObject(land);
+      expect(transit.ride()).toBeUndefined();
+      transit.dispose();
+    }
+  });
+
   it("boards the Cacilhas shuttle from either quay and never from the offshore hull", () => {
     const transit = service();
     for (const [from, to] of [
