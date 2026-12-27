@@ -75,6 +75,7 @@ export function loadSculpts(name: CityModel): Promise<Sculpts | undefined> {
 
 export interface SculptSource {
   has(name: string): boolean;
+  acquire(name: string): THREE.BufferGeometry | undefined;
   /**
    * The part with its lighter `-far` version beyond `farMetres`, around its own
    * origin. The switch has hysteresis, like the D. José monument's.
@@ -119,6 +120,7 @@ export function sculptSource(parts: Sculpts): SculptSource {
 
   return {
     has: (name) => parts.has(name),
+    acquire: geometry,
     model: (name, material, farMetres) => {
       const lod = levels(farMetres, (suffix) => {
         const shape = geometry(name + suffix);

@@ -11,7 +11,7 @@ import {
 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { TerrainSampler, Vec2 } from "../contracts";
-import type { Sculpts } from "../world/landmarks/lisbon/sculpts";
+import { sculptSource, type Sculpts } from "../world/landmarks/lisbon/sculpts";
 import { CarvedStone } from "../world/landmarks/stone";
 
 /** The four sculpts in tools/blender/glb/columns.py: height, and half the width of the lowest step. */
@@ -454,15 +454,18 @@ export function buildColumn(
   const lod = new LOD();
   const distances = [0, 30 + tall, 110 + tall * 2];
   const levels = ["", "-1", "-2"].map((suffix) => [
-    parts?.get(`${design}_stone${suffix}`),
-    parts?.get(`${design}_bronze${suffix}`),
+    `${design}_stone${suffix}`,
+    `${design}_bronze${suffix}`,
   ]);
-  const standIn = levels.every((pair) => pair.every(Boolean)) ? undefined : fallback(design);
-  const shapes = standIn ? [standIn] : levels;
+  const source =
+    parts && levels.flat().every((name) => parts.has(name)) ? sculptSource(parts) : undefined;
+  const shapes = source
+    ? levels.map((pair) => pair.map((name) => source.acquire(name)!))
+    : [fallback(design)];
   shapes.forEach((pair, i) => {
     const level = new Group();
     for (const shape of pair) {
-      const mesh = new Mesh(shape!, material);
+      const mesh = new Mesh(shape, material);
       mesh.castShadow = mesh.receiveShadow = true;
       level.add(mesh);
     }
@@ -489,7 +492,8 @@ export function buildColumn(
     walls,
     dispose() {
       walls.dispose();
-      for (const geometry of standIn ?? []) geometry.dispose();
+      if (source) source.dispose();
+      else for (const geometry of shapes[0]!) geometry.dispose();
     },
   };
 }
