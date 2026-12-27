@@ -933,7 +933,13 @@ function addJunction(junction: StreetJunction, context: JunctionContext): void {
   };
   const facingUp = (a: Vertex, b: Vertex, c: Vertex) => {
     const cross = (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x);
-    if (Math.abs(cross) < 0.02) return;
+    // Leaves out slivers narrower than 3 cm between two arms that all but touch.
+    const longest = Math.max(
+      Math.hypot(b.x - a.x, b.z - a.z),
+      Math.hypot(c.x - b.x, c.z - b.z),
+      Math.hypot(a.x - c.x, a.z - c.z),
+    );
+    if (Math.abs(cross) < 0.03 * longest) return;
     if (cross < 0) surface.addTriangle(a, b, c);
     else surface.addTriangle(a, c, b);
   };

@@ -106,11 +106,11 @@ function heightAlong({ points }, t) {
 const halfOf = (edge) => roadProfile(edge, mappedWidths.get(sourceWayOf(edge) ?? "")).width / 2;
 
 /** The mapped street a point lies on, to tell carriageways from footways. */
-function streetAt(chunk, x, z) {
+function streetAt(chunk, x, z, accept = () => true) {
   let best;
   let gap = Infinity;
   for (const edge of chunk.roads) {
-    if (edge.tunnel) continue;
+    if (edge.tunnel || !accept(edge)) continue;
     const [a, b] = endsOf(edge);
     const dx = b.x - a.x;
     const dz = b.z - a.z;
@@ -121,7 +121,7 @@ function streetAt(chunk, x, z) {
     const away = Math.hypot(a.x + dx * t - x, a.z + dz * t - z) - halfOf(edge);
     if (away < gap) [best, gap] = [edge, away];
   }
-  return best;
+  return best && { ...best, gap };
 }
 
 const faults = {};
@@ -325,8 +325,8 @@ for (const id of wantedSurfaces) {
       const slope =
         Math.sqrt(Math.max(0, (2 * area) ** 2 - cross[1] ** 2)) / (Math.abs(cross[1]) || 1e-6);
       if (slope <= 0.6) continue;
+      if (streetAt(chunk, x, z, ({ name }) => /^Escad/iu.test(name ?? ""))?.gap < 0.3) continue;
       const street = streetAt(chunk, x, z);
-      if (/^Escad/iu.test(street?.name ?? "")) continue;
       const kind = !street || DRIVE.has(street.class) ? "road" : "footway";
       fault(`steep ${kind} triangle`, Math.min(99, slope), x, z, street?.id);
     }
