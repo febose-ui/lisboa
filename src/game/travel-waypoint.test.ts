@@ -291,4 +291,13 @@ describe("a trip that is refused", () => {
     expect(runtime.streamer.update).toHaveBeenCalledOnce();
     expect(runtime.player.teleport).toHaveBeenCalledOnce();
   });
+
+  it("still lets a mission put a wanted player back at its checkpoint", async () => {
+    const { runtime } = city([tile("0,0")], 3);
+    Object.assign(runtime.missions!.wanted, { level: 3 });
+    const { restoreMissionCheckpoint } = createTravel(runtime);
+    const position = { x: 60, y: 3, z: 60 };
+    expect(await restoreMissionCheckpoint({ mode: "walk", position, heading: 0 })).toBe(true);
+    expect(runtime.player.teleport).toHaveBeenCalledWith(position, 0);
+  });
 });
