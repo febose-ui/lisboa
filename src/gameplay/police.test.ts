@@ -193,6 +193,39 @@ describe("police response", () => {
   });
 });
 
+describe("dispatch out of view", () => {
+  it("sends an ordinary patrol when no roadblock can be placed unseen", () => {
+    const heat = createWantedSystem({ initial: { heat: 1, secondsSinceCrime: 0, incidents: 1 } });
+    const asked: boolean[] = [];
+    const response = createPoliceResponse({
+      wanted: {
+        get wanted() {
+          return heat.state;
+        },
+        reportCrime: heat.report,
+      },
+      traffic: {
+        snapshots: [],
+        dispatchPolice(_focus, blockadeAt) {
+          asked.push(blockadeAt !== undefined);
+          return blockadeAt ? undefined : "patrol";
+        },
+        setPoliceOrder: () => undefined,
+        releasePolice: () => undefined,
+      },
+      probe: () => undefined,
+      civilians: () => [],
+    });
+    response.update(
+      0.25,
+      { position: { x: 0, y: 0, z: 0 }, heading: 0, speedMps: 12, driving: true },
+      () => undefined,
+    );
+    expect(asked).toEqual([true, false]);
+    expect(response.state.units).toEqual([{ id: "patrol", mode: "search" }]);
+  });
+});
+
 describe("patrol within reach", () => {
   it("skips the car under the viaduct for the one on the suspect's own street", () => {
     const at = (type: "police" | "taxi", x: number, y: number, speedMps: number) => ({

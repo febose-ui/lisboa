@@ -1,6 +1,6 @@
 import { createTrafficWindow } from "../game/active-tiles";
 import { createTrafficLod } from "../vehicles/traffic-lod";
-import type { Scene } from "three";
+import { Frustum, Matrix4, Vector3, type Camera, type Scene } from "three";
 import {
   createTrafficSystem,
   mapTrafficJunctions,
@@ -18,6 +18,7 @@ import type {
   TerrainSampler,
   Vec2,
   Vec3,
+  VehicleState,
   WorldChunk,
 } from "../contracts";
 import {
@@ -30,6 +31,64 @@ import {
 import { createRoadGraph } from "../world/roads";
 import { districtAt } from "../world/districts";
 import { lisbonRouteWeight, lisbonTrafficType, onBusRoute, riderFor } from "./lisbon-traffic-mix";
+
+/** A change of speed this sudden, in m/s, is a crash and not the brakes. */
+const CRASH_MPS = 2.2;
+/** Slower than this, whoever drove into the player is to blame. */
+const RAM_MPS = 3;
+const RAM_AGAIN_SECONDS = 2;
+
+interface Box {
+  readonly state: VehicleState;
+  readonly spec: { readonly halfExtents: Vec3 };
+}
+
+/** Whether two car bodies touch, give or take a hand's breadth. */
+export function bodiesTouch(a: Box, b: Box, margin = 0.25) {
+  if (Math.abs(a.state.position.y - b.state.position.y) > 2) return false;
+  const dx = b.state.position.x - a.state.position.x;
+  const dz = b.state.position.z - a.state.position.z;
+  const turn = b.state.heading - a.state.heading;
+  const c = Math.abs(Math.cos(turn));
+  const s = Math.abs(Math.sin(turn));
+  return [
+    [a, b],
+    [b, a],
+  ].every(([own, other]) => {
+    const sin = Math.sin(own!.state.heading);
+    const cos = Math.cos(own!.state.heading);
+    const { x, z } = own!.spec.halfExtents;
+    const { x: ox, z: oz } = other!.spec.halfExtents;
+    return (
+      Math.abs(dx * cos - dz * sin) < x + ox * c + oz * s + margin &&
+      Math.abs(dx * sin + dz * cos) < z + oz * c + ox * s + margin
+    );
+  });
+}
+
+/** Whether a car standing at a spot shows on screen, with nothing solid in between. */
+export function createSightline(
+  camera: Camera,
+  obstacleProbe?: (origin: Vec3, direction: Vec3, distance: number) => number | undefined,
+) {
+  const frustum = new Frustum();
+  const matrix = new Matrix4();
+  const point = new Vector3();
+  const ray = new Vector3();
+  return ({ x, y, z }: Vec3): boolean => {
+    camera.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(
+      matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+    );
+    // Look at the roof: a car hidden up to its windows still pops into view.
+    point.set(x, y + 1.4, z);
+    if (frustum.planes.some((plane) => plane.distanceToPoint(point) < -3)) return false;
+    ray.copy(point).sub(camera.position);
+    const distance = ray.length();
+    if (distance < 1) return true;
+    return obstacleProbe?.(camera.position, ray.divideScalar(distance), distance - 1) === undefined;
+  };
+}
 
 export function createLisbonTraffic(
   scene: Scene,
@@ -53,6 +112,30 @@ export function createLisbonTraffic(
   const visuals = new Map<string, VehicleVisual>();
   const released = new Set<string>();
   let dirty = true;
+  let rammed: { kind: "ram" | "policeRam"; position: Vec3 } | undefined;
+  let driven: { id: string; velocity: Vec3 } | undefined;
+  let ramCooldown = 0;
+  /** The player's car has just driven into one of ours. */
+  function noticeRam(delta: number, current: VehicleHandle | undefined) {
+    ramCooldown = Math.max(0, ramCooldown - delta);
+    const before = driven?.id === current?.id ? driven?.velocity : undefined;
+    const state = current?.state;
+    driven = state?.driverId ? { id: state.id, velocity: state.velocity } : undefined;
+    if (!current || !state?.driverId || !before || ramCooldown > 0) return;
+    if (Math.hypot(before.x, before.z) < RAM_MPS) return;
+    if (Math.hypot(before.x - state.velocity.x, before.z - state.velocity.z) < CRASH_MPS) return;
+    for (const { id, type, position } of traffic.state.vehicles) {
+      const other = vehicles.get(id);
+      if (!other || !bodiesTouch(current, other)) continue;
+      const x = position.x - state.position.x;
+      const z = position.z - state.position.z;
+      if (before.x * x + before.z * z <= 0) continue;
+      rammed = { kind: type === "police" ? "policeRam" : "ram", position: state.position };
+      ramCooldown = RAM_AGAIN_SECONDS;
+      return;
+    }
+  }
+  let watching: ((position: Vec3) => boolean) | undefined;
   let signalFaces = new Map<Vec2, SignalFace>();
   let crossingNodes: { position: Vec2; ids: readonly string[] }[] = [];
   let index = createRoadGraph({ nodes: [], edges: [], junctions: [], trafficLights: [] });
@@ -92,6 +175,7 @@ export function createLisbonTraffic(
     laneOpen,
     laneHeight: (x, z) => terrain.getHeightAt(x, z),
     openEnd,
+    visible: (position) => watching?.(position) ?? false,
     clock,
     chooseType: (position, roll, edge) =>
       lisbonTrafficType(
@@ -197,6 +281,16 @@ export function createLisbonTraffic(
     setPoliceOrder: traffic.setPoliceOrder,
     releasePolice: traffic.releasePolice,
     startle: traffic.startle,
+    /** From now on cars appear and leave where the player does not see it. */
+    watchFrom(...view: Parameters<typeof createSightline>) {
+      watching = createSightline(...view);
+    },
+    /** The latest crash the player caused with a traffic car, once. */
+    takeRam() {
+      const latest = rammed;
+      rammed = undefined;
+      return latest;
+    },
     alarm: traffic.alarm,
     step(
       delta: number,
@@ -235,6 +329,7 @@ export function createLisbonTraffic(
           halfWidth: vehicle.spec.halfExtents.x,
         });
       }
+      noticeRam(delta, current);
       traffic.update(delta, focus, parked.length ? [...hazards, ...parked] : hazards);
       for (const id of released) {
         const vehicle = vehicles.get(id);

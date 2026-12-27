@@ -4,12 +4,15 @@ import type { HeatTuning } from "./heat";
 import type { WantedState } from "./wanted";
 
 export const CRIMES = {
+  ram: 0.07,
   speeding: 0.09,
   vandalism: 0.1,
   gunfire: 0.12,
   assault: 0.18,
+  policeRam: 0.2,
   theft: 0.26,
   collision: 0.34,
+  policeTheft: 0.4,
 };
 export type Crime = keyof typeof CRIMES;
 export type SightProbe = (origin: Vec3, direction: Vec3, distance: number) => number | undefined;
@@ -254,10 +257,14 @@ export function createPoliceResponse({ wanted, traffic, probe, civilians, heat }
       if (waitForDispatch === 0 && (observed || responseTimer > 0)) {
         const blockadeNeeded = level >= 4 && subject.driving && cover.length < 2;
         if (blockadeNeeded || mobile.length < level) {
-          const at = blockadeNeeded
+          let at = blockadeNeeded
             ? { x: target.x + forwardX * 93, z: target.z + forwardZ * 93 }
             : undefined;
-          const unit = traffic.dispatchPolice(target, at);
+          let unit = traffic.dispatchPolice(target, at);
+          if (!unit && at && mobile.length < level) {
+            at = undefined;
+            unit = traffic.dispatchPolice(target);
+          }
           if (unit) {
             dispatched.add(unit);
             issue(unit, { mode: at ? "blockade" : "search", position: at ?? target });
