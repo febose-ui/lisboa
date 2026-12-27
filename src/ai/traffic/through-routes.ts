@@ -1,4 +1,5 @@
 import type { RoadEdge, RoadGraph, VehicleType } from "../../contracts";
+import { SHARPEST_TURN, arcKey, surveyNetwork, type TrafficNetwork } from "./dead-ends";
 import { createLanePath, laneCountFor, sampleLane, type LanePath } from "./lane";
 import { isDrivableRoad, TRAFFIC_HALF_WIDTH_M, vehicleProfile, wrapAngle } from "./model";
 import type { TrafficDirection, TrafficSystemOptions } from "./types";
@@ -13,6 +14,14 @@ interface Passage {
   readonly entry: number;
   readonly exit: number;
   readonly node: string;
+  /** Only a U-turn lies this way, however long it takes to get there. */
+  readonly dead: boolean;
+  readonly any: Reach;
+  /** The same over streets that are not dead ends. */
+  readonly through: Reach;
+}
+
+interface Reach {
   reachable: number;
   blocked: number;
 }
@@ -33,7 +42,9 @@ export function createThroughRoutes(
   directionalLanes: TrafficSystemOptions["directionalLanes"],
   laneOpen: NonNullable<TrafficSystemOptions["laneOpen"]>,
   height?: TrafficSystemOptions["laneHeight"],
+  openEnd?: TrafficSystemOptions["openEnd"],
 ) {
+  let network: TrafficNetwork | undefined;
   const cache = new Map<string, Passage>();
   const surfaces = new Map<string, boolean>();
   let edges = graph.edges;
@@ -65,14 +76,16 @@ export function createThroughRoutes(
       cache.clear();
       surfaces.clear();
       edges = graph.edges;
+      network = undefined;
     }
+    network ??= surveyNetwork(graph, openEnd);
     const key = `${edge.id}:${direction}:${type}`;
     const known = cache.get(key);
     if (known) return known;
     const mapped = directionalLanes?.(edge);
     const count = laneCountFor(edge, direction, mapped);
     const lanes: LanePath[] = [];
-    if (type !== "bus" || busGrade(edge)) {
+    if (!network.closed.has(arcKey(edge, direction)) && (type !== "bus" || busGrade(edge))) {
       for (let lane = 0; lane < count; lane++) {
         const path = createLanePath(edge, direction, lane, laneWidth, mapped);
         const clearance = Math.max(MIN_CLEARANCE_M, TRAFFIC_HALF_WIDTH_M[type] + 0.12);
@@ -86,29 +99,36 @@ export function createThroughRoutes(
       entry: first ? sampleLane(first, 0).heading : 0,
       exit: first ? sampleLane(first, first.lengthM).heading : 0,
       node: direction === "forward" ? edge.to : edge.from,
-      reachable: 0,
-      blocked: first ? Infinity : 0,
+      dead: network.dead.has(arcKey(edge, direction)),
+      any: { reachable: 0, blocked: first ? Infinity : 0 },
+      through: { reachable: 0, blocked: first ? Infinity : 0 },
     };
     cache.set(key, result);
     return result;
   }
 
   function canTurn(heading: number, next: Passage, type: VehicleType) {
-    return Math.abs(wrapAngle(next.entry - heading)) < (type === "bus" ? 0.95 : 1.9);
+    return Math.abs(wrapAngle(next.entry - heading)) < (type === "bus" ? 0.95 : SHARPEST_TURN);
   }
 
-  function continues(road: Passage, type: VehicleType, depth: number): boolean {
-    if (depth >= road.blocked) return false;
-    if (depth <= road.reachable) return true;
+  function continues(
+    road: Passage,
+    type: VehicleType,
+    depth: number,
+    way: "any" | "through",
+  ): boolean {
+    const reach = road[way];
+    if (depth >= reach.blocked || (way === "through" && road.dead)) return false;
+    if (depth <= reach.reachable) return true;
     for (const edge of graph.outgoing(road.node)) {
       if (!isDrivableRoad(edge.class) || edge.id === road.lanes[0]?.edgeId) continue;
       const next = passage(edge, edge.from === road.node ? "forward" : "reverse", type);
-      if (canTurn(road.exit, next, type) && continues(next, type, depth - 1)) {
-        road.reachable = depth;
+      if (canTurn(road.exit, next, type) && continues(next, type, depth - 1, way)) {
+        reach.reachable = depth;
         return true;
       }
     }
-    road.blocked = depth;
+    reach.blocked = depth;
     return false;
   }
 
@@ -163,18 +183,26 @@ export function createThroughRoutes(
   return {
     permits(edge: RoadEdge, direction: TrafficDirection, lane: number, type: VehicleType) {
       const road = passage(edge, direction, type);
-      return road.lanes.some((path) => path.lane === lane) && continues(road, type, HORIZON);
+      return (
+        road.lanes.some((path) => path.lane === lane) && continues(road, type, HORIZON, "through")
+      );
     },
     choices(from: LanePath, node: string, candidates: RoadEdge[], type: VehicleType) {
       const heading = sampleLane(from, from.lengthM).heading;
       const turns = new Map<RoadEdge, LanePath>();
       let best = 0;
+      let way: "any" | "through" = "any";
       for (const edge of candidates) {
         if (edge.id === from.edgeId) continue;
         const road = passage(edge, edge.from === node ? "forward" : "reverse", type);
         if (!road.lanes.length || !canTurn(heading, road, type)) continue;
+        if (way === "any" && continues(road, type, 0, "through")) {
+          way = "through";
+          best = 0;
+          turns.clear();
+        }
         let depth = HORIZON;
-        while (depth >= best && !continues(road, type, depth)) depth--;
+        while (depth >= best && !continues(road, type, depth, way)) depth--;
         if (depth < best) continue;
         if (depth > best) {
           turns.clear();

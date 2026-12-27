@@ -260,6 +260,7 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
       directionalLanes,
       options.laneOpen,
       options.laneHeight,
+      options.openEnd,
     );
   let signalPlan: SignalPlan = buildSignalPlan(graph, config.signalTiming);
   const members = new Map<string, TrafficMember>();

@@ -8,6 +8,7 @@ import {
   type TrafficObstacle,
   type TrafficSystemOptions,
 } from "../ai/traffic";
+import { chunkIdAt } from "../contracts";
 import type {
   ChunkStreamer,
   GameClock,
@@ -43,6 +44,7 @@ export function createLisbonTraffic(
   streetLight?: (p: Vec3) => number,
   density = () => 1,
   laneOpen?: TrafficSystemOptions["laneOpen"],
+  seed?: number,
 ) {
   const lod = createTrafficLod(scene);
   window.addEventListener("pagehide", (event) => {
@@ -60,6 +62,14 @@ export function createLisbonTraffic(
   streamer.onUnload(() => {
     dirty = true;
   });
+  let tiles: ReadonlySet<string> = new Set();
+  /** Roads are cut where tiles meet; a cut beside a missing tile is no dead end. */
+  function openEnd({ position: { x, z } }: RoadNode) {
+    for (const dx of [-0.01, 0.01])
+      for (const dz of [-0.01, 0.01])
+        if (!tiles.has(chunkIdAt({ x: x + dx, z: z + dz }))) return true;
+    return false;
+  }
   const graph: RoadGraph = {
     get nodes() {
       return index.nodes;
@@ -78,8 +88,10 @@ export function createLisbonTraffic(
   };
   const traffic = createTrafficSystem({
     graph,
+    seed,
     laneOpen,
     laneHeight: (x, z) => terrain.getHeightAt(x, z),
+    openEnd,
     clock,
     chooseType: (position, roll, edge) =>
       lisbonTrafficType(
@@ -136,7 +148,9 @@ export function createLisbonTraffic(
     const nodes = new Map<string, RoadNode>();
     const edges = new Map<string, RoadEdge>();
     const markers: Vec2[] = [];
+    const active = new Set<string>();
     for (const chunk of chunks) {
+      active.add(chunk.id);
       markers.push(...(signals[chunk.id] ?? []));
       for (const edge of chunk.roads) {
         const way = /^(?:ramp:)?(way\/\d+)/u.exec(edge.id)?.[1];
@@ -168,6 +182,7 @@ export function createLisbonTraffic(
       junctions: mapped.junctions,
       trafficLights: mapped.lights,
     });
+    tiles = active;
     signalFaces = mapped.faces;
     crossingNodes = [...mapped.controlled.entries()].map(([nodeId, ids]) => ({
       position: nodes.get(nodeId)!.position,
