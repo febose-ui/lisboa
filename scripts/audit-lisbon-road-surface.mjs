@@ -50,7 +50,8 @@ const server = await createServer({
 });
 const load = (path) => server.ssrLoadModule(`${args.src}/${path}`);
 const { decodeWorldChunk } = await load("world/streaming/binary.ts");
-const { buildRoadMeshes, roadProfile, sourceWayOf } = await load("world/roads/index.ts");
+const { buildRoadMeshes, createRoadMaterials, roadProfile } = await load("world/roads/index.ts");
+const sourceWayOf = (edge) => /^(?:ramp:)?(way\/\d+)/u.exec(edge.id)?.[1];
 const { buildTerrainGeometry, createTerrainSampler } = await load("world/terrain/index.ts");
 const { prepareLisbonLandmarkChunk } = await server.ssrLoadModule(args.prepare);
 const works = await load("world/terrain/roadworks.ts").catch(() => undefined);
@@ -64,15 +65,15 @@ const roadworks =
     : undefined;
 const mappedWidths = new Map(metadata.mappedWidths);
 const options = {
-  augustaPaving: true,
+  materials: createRoadMaterials?.(true),
   markings: lod === 0,
-  junctionMarkings: lod === 0,
+  junctionMarkings: false,
   useSerializedBridgeProfile: true,
   gradeCheckedElevatedWays: new Set(metadata.gradeCheckedElevatedWays),
   mappedWidths,
   noLaneMarkings: new Set(metadata.noLaneMarkings),
   kerbs: lod === 0,
-  sampleStep: lod === 0 ? 5 : 10,
+  sampleStep: lod === 0 ? 6 : 12,
 };
 
 const loaded = new Map();
@@ -90,6 +91,25 @@ const terrain = createTerrainSampler(loaded);
 const ground = (x, z) => terrain.getHeightAt(x, z);
 const elevated = (edge) => edge.bridge || edge.id.startsWith("ramp:");
 const halfOf = (edge) => roadProfile(edge, mappedWidths.get(sourceWayOf(edge) ?? "")).width / 2;
+
+/** The mapped street a point lies on, to tell carriageways from footways. */
+function streetAt(chunk, x, z) {
+  let best;
+  let gap = Infinity;
+  for (const edge of chunk.roads) {
+    if (edge.tunnel) continue;
+    const [a, b] = edge.points;
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const t = Math.min(
+      1,
+      Math.max(0, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1)),
+    );
+    const away = Math.hypot(a.x + dx * t - x, a.z + dz * t - z) - halfOf(edge);
+    if (away < gap) [best, gap] = [edge, away];
+  }
+  return best;
+}
 
 const faults = {};
 function fault(kind, size, x, z, note = "") {
@@ -233,10 +253,19 @@ class Surface {
   }
 }
 
-const totals = { tiles: 0, roadTriangles: 0, surfaceArea: 0, overlapArea: 0, pokeArea: 0 };
+const totals = {
+  tiles: 0,
+  roadTriangles: 0,
+  surfaceArea: 0,
+  overlapArea: 0,
+  pokeArea: 0,
+  pokeRoadArea: 0,
+};
 const roadMs = [];
 const groundMs = [];
 const surfaces = new Map();
+/** Deck and ramp colliders by tile. Everywhere else the ground itself carries the wheels. */
+const colliders = new Map();
 const wantedSurfaces = new Set(chosen);
 for (const id of wantedSurfaces) {
   const chunk = loaded.get(id);
@@ -284,6 +313,26 @@ for (const id of wantedSurfaces) {
   const c = roads.surface.geometry.getAttribute("color").array;
   const surface = new Surface(p);
   surfaces.set(id, surface);
+  if (roads.elevatedDriveSurface)
+    colliders.set(id, new Surface(roads.elevatedDriveSurface.getAttribute("position").array));
+  const kerbs = roads.kerbs?.geometry.getAttribute("position").array ?? [];
+  const kerbNormals = roads.kerbs?.geometry.getAttribute("normal").array ?? [];
+  for (let i = 0; i < kerbs.length; i += 9) {
+    if (kerbNormals[i + 1] < 0.7) continue;
+    const [x, y, z] = [0, 1, 2].map(
+      (k) => (kerbs[i + k] + kerbs[i + 3 + k] + kerbs[i + 6 + k]) / 3,
+    );
+    const under = ([dx, dz]) => surface.at(x + dx, z + dz).some((hit) => Math.abs(hit.y - y) < 0.4);
+    if (
+      [
+        [0.4, 0],
+        [-0.4, 0],
+        [0, 0.4],
+        [0, -0.4],
+      ].every(under)
+    )
+      fault("kerb across road", 1, x, z);
+  }
   const { minX, minZ, maxX, maxZ } = chunk.bounds;
   for (let x = minX + 0.75; x < maxX; x += 1.5) {
     for (let z = minZ + 0.75; z < maxZ; z += 1.5) {
@@ -295,7 +344,10 @@ for (const id of wantedSurfaces) {
       // Seen from above: ground over the highest road within two metres hides it.
       if (floor > top - 0.004 && floor < top + 3) {
         totals.pokeArea += 2.25;
-        fault("ground above road", floor - top, x, z);
+        const street = streetAt(chunk, x, z);
+        const kind = !street || DRIVE.has(street.class) ? "road" : "footway";
+        if (kind === "road") totals.pokeRoadArea += 2.25;
+        fault(`ground above ${kind}`, floor - top, x, z, street?.id);
       }
       if (hits.length < 2) continue;
       const highest = hits.filter(({ y }) => top - y < 0.005);
@@ -307,6 +359,75 @@ for (const id of wantedSurfaces) {
     }
   }
   roads.dispose();
+}
+
+// --- Bends, junctions and the ends of ramps ---------------------------------------------------
+const reachable = (table, x, z) => {
+  const ids = new Set();
+  for (const dx of [-0.5, 0.5])
+    for (const dz of [-0.5, 0.5])
+      ids.add(`${Math.floor((x + dx) / 250)},${Math.floor((z + dz) / 250)}`);
+  return [...ids].flatMap((id) => table.get(id)?.at(x, z) ?? []);
+};
+let bends = 0;
+let meetings = 0;
+let landings = 0;
+for (const [node, arms] of byNode) {
+  if (!arms.every(([, id]) => wantedSurfaces.has(id))) continue;
+  const out = arms.map(([edge]) => {
+    const start = edge.from === node;
+    const [from, to] = start ? edge.points : [...edge.points].reverse();
+    const length = Math.hypot(to.x - from.x, to.z - from.z) || 1;
+    return {
+      edge,
+      from,
+      length,
+      x: (to.x - from.x) / length,
+      z: (to.z - from.z) / length,
+      half: halfOf(edge),
+    };
+  });
+  const [{ from: centre }] = out;
+  const hole = (x, z) => !reachable(surfaces, x, z).some(({ y }) => Math.abs(y - centre.y) < 1.5);
+  if (out.length === 2) {
+    const [a, b] = out;
+    const turn = Math.hypot(a.x + b.x, a.z + b.z);
+    if (turn > 0.05) {
+      bends += 1;
+      // Outside of the bend, just within the width that both streets promise there.
+      const reach = Math.min(a.half, b.half) * 0.92;
+      const x = centre.x - ((a.x + b.x) / turn) * reach;
+      const z = centre.z - ((a.z + b.z) / turn) * reach;
+      if (hole(x, z)) fault("gap outside a bend", 2 * Math.asin(Math.min(1, turn / 2)), x, z);
+    }
+  } else if (out.length > 2) {
+    meetings += 1;
+    const reach = Math.min(...out.map(({ half }) => half)) * 0.75;
+    for (let turn = 0; turn < 8; turn += 1) {
+      const x = centre.x + Math.cos((turn * Math.PI) / 4) * reach;
+      const z = centre.z + Math.sin((turn * Math.PI) / 4) * reach;
+      if (hole(x, z)) fault("hole in junction", 1, x, z);
+    }
+  }
+  // Follow the wheels from each arm across the node, where a deck meets the ground.
+  const decked = out.filter(({ edge }) => elevated(edge) || works?.isRoadworksDeck?.(edge));
+  if (!decked.length || decked.length === out.length) continue;
+  landings += 1;
+  for (const { x: dx, z: dz, half, length } of out)
+    for (const side of [-0.5, 0, 0.5]) {
+      let before;
+      for (let along = 0; along <= Math.min(length, 20); along += 0.25) {
+        const x = centre.x + dx * along - dz * half * side;
+        const z = centre.z + dz * along + dx * half * side;
+        const floor = ground(x, z);
+        if (floor === undefined) break;
+        const decks = reachable(colliders, x, z).filter(({ y }) => y > floor && y < centre.y + 2);
+        const height = Math.max(floor, ...decks.map(({ y }) => y));
+        if (before !== undefined && Math.abs(height - before) > 0.15)
+          fault("wheel step at ramp", Math.abs(height - before), x, z);
+        before = height;
+      }
+    }
 }
 
 // --- Agreement between tiles, and sudden changes of width -----------------------------------
@@ -393,7 +514,10 @@ console.log(`road build ms per tile: ${timing(roadMs)}`);
 console.log(`ground build ms per tile: ${timing(groundMs)}`);
 console.log(`roadworks ms per tile: ${timing(applyMs)}`);
 console.log(
-  `road triangles ${totals.roadTriangles}, surface ${Math.round(totals.surfaceArea)} m2, coplanar ${Math.round(totals.overlapArea)} m2, buried ${Math.round(totals.pokeArea)} m2`,
+  `road triangles ${totals.roadTriangles}, surface ${Math.round(totals.surfaceArea)} m2, coplanar ${Math.round(totals.overlapArea)} m2, buried ${Math.round(totals.pokeArea)} m2 (carriageway ${Math.round(totals.pokeRoadArea)} m2)`,
+);
+console.log(
+  `${bends} bends, ${meetings} junctions, ${landings} places where a ramp meets the ground`,
 );
 for (const [kind, list] of Object.entries(faults).sort(([a], [b]) => a.localeCompare(b))) {
   trim(list);
