@@ -49,6 +49,10 @@ it("draws the medium arch before fetching its carving and upgrades only the live
   draw(second[0]!);
   await Promise.resolve();
   expect(second[0]!.geometry).toBe(near);
+  expect((second[0]!.children[0] as Mesh).geometry).toBe(medium);
+  vi.spyOn(performance, "now").mockReturnValue(performance.now() + 500);
+  details.update(1);
+  expect(second[0]!.children).toHaveLength(0);
   expect(second[1]!.geometry).toBe(medium);
   expect(second[2]!.geometry).toBe(far);
   details.dispose();

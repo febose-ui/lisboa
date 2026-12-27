@@ -33,4 +33,19 @@ describe("dither fade", () => {
     expect(shader.fragmentShader.match(/discard/g)).toHaveLength(1);
     expect(material.customProgramCacheKey()).toContain("dither-fade");
   });
+
+  it("uses the same threshold with complementary masks for a detail handoff", () => {
+    const fade = { value: 0.4 };
+    const masks = [true, false].map((outgoing) => {
+      const material = new MeshStandardMaterial();
+      applyDitherFade(material, fade, outgoing);
+      const shader = { uniforms: {}, fragmentShader: "#include <clipping_planes_fragment>" };
+      material.onBeforeCompile(shader as never, undefined as never);
+      expect(shader.uniforms).toEqual({ ditherFade: fade });
+      return { key: material.customProgramCacheKey(), code: shader.fragmentShader };
+    });
+    expect(masks[0]!.key).not.toEqual(masks[1]!.key);
+    expect(masks[0]!.code).toContain("< ditherFade");
+    expect(masks[1]!.code).toContain(">= ditherFade");
+  });
 });

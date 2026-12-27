@@ -1,5 +1,15 @@
 import { buildingsAcrossRoads } from "../game/road-clearance";
-import { Box3, Group, LOD, Mesh, MathUtils, type Object3D, type Scene } from "three";
+import {
+  Box3,
+  Group,
+  LOD,
+  Mesh,
+  MathUtils,
+  type MeshStandardMaterial,
+  type Object3D,
+  type Scene,
+} from "three";
+import { applyDitherFade } from "../rendering/dither-fade";
 import {
   loadSculpts,
   readySculpts,
@@ -74,6 +84,29 @@ function archShapes(parts?: Sculpts) {
   if (!middle || !far) return undefined;
   const near = parts?.get("arch") ?? readySculpts("arch-near")?.get("arch");
   return { near, middle, far };
+}
+
+function fadeArch(mesh: Mesh, carved: MeshStandardMaterial) {
+  const start = performance.now();
+  const fade = { value: 0 };
+  const incoming = floodShaded(carved.clone(), true);
+  const outgoing = floodShaded(carved.clone(), true);
+  applyDitherFade(incoming, fade);
+  applyDitherFade(outgoing, fade, true);
+  const previous = new Mesh(mesh.geometry, outgoing);
+  previous.receiveShadow = true;
+  mesh.add(previous);
+  mesh.material = incoming;
+  return () => {
+    incoming.emissiveIntensity = outgoing.emissiveIntensity = carved.emissiveIntensity;
+    fade.value = (performance.now() - start) / 450;
+    if (fade.value < 1 && mesh.visible) return false;
+    mesh.remove(previous);
+    mesh.material = carved;
+    incoming.dispose();
+    outgoing.dispose();
+    return true;
+  };
 }
 
 /** Free-standing arcade columns per tile, built as piers rather than houses. */
@@ -182,6 +215,7 @@ export function createLisbonDetails(
   lodScale: () => number = () => 1,
 ) {
   let archDetail: LOD | undefined;
+  let advanceArchFade: (() => boolean) | undefined;
   let archScale = 0;
   let revision = 0;
   const lampModels = streetInventoryAvailable ? createInventoryLamps() : undefined;
@@ -261,7 +295,9 @@ export function createLisbonDetails(
               void loadSculpts("arch-near").then((parts) => {
                 const shape = parts?.get("arch");
                 if (!shape || archDetail !== lod) return;
-                (lod.levels[0]!.object as Mesh).geometry = shape;
+                const mesh = lod.levels[0]!.object as Mesh;
+                if (mesh.visible && !lodFadeOff) advanceArchFade = fadeArch(mesh, carved);
+                mesh.geometry = shape;
                 revision++;
               });
             };
@@ -383,7 +419,10 @@ export function createLisbonDetails(
       const tile = tiles.get(id);
       if (!tile) return;
       scene.remove(tile.group);
-      if (id === archTile) archDetail = undefined;
+      if (id === archTile) {
+        archDetail = undefined;
+        advanceArchFade = undefined;
+      }
       if (tile.landmark) disposeLandmark(tile.landmark);
       tile.statue?.dispose();
       tile.piers?.dispose();
@@ -448,6 +487,7 @@ export function createLisbonDetails(
       }
     },
     update(daylight: number) {
+      if (advanceArchFade?.()) advanceArchFade = undefined;
       if (archDetail && archScale !== lodScale()) {
         archScale = lodScale();
         setSculptDetail(archDetail, archScale);
