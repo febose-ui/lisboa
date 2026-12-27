@@ -32,7 +32,7 @@ def crossing():
     pieces = []
     for a, b in zip(APPROACH + [SPANS[-1]], APPROACH[1:] + [SPANS[0], SOUTH]):
         a, b = Vector(a), Vector(b)
-        pieces.append(bar_between(a - UP * 2.5, b - UP * 2.5, 24, 5, BRIDGE_GREY, 0))
+        pieces.append(bar_between(a - UP * 3, b - UP * 3, 24, 7, BRIDGE_GREY, 0))
         count = round((b - a).length / 62)
         for i in range(count):
             p = a.lerp(b, (i + 0.5) / count)
@@ -48,7 +48,7 @@ def crossing():
         pieces.append(block((48, 20, 15), centre + UP * 3, BRIDGE_GREY))
         for side in (-1, 1):
             foot = centre + cross * (13.8 * side)
-            pieces.append(block((5.2, 7.2, 184), foot + UP * 100, BRIDGE_RED))
+            pieces.append(block((6.2, 8.6, 184), foot + UP * 100, BRIDGE_RED))
         for z in (51, 103, 148, 187):
             p = centre + UP * z
             pieces.append(bar_between(p - cross * 14, p + cross * 14, 5, 4, BRIDGE_RED, 0))
@@ -75,13 +75,15 @@ def crossing():
             cables.append(cable)
         for side in (-1, 1):
             edge = cross * (13.8 * side)
-            pieces.append(rod([p + edge for p in cables], 1.45, BRIDGE_RED, 4))
+            # One low-resolution pixel at the opposite waterfront. Thinner
+            # wires break into a dotted line as the eye moves along the quay.
+            pieces.append(rod([p + edge for p in cables], 3.7, BRIDGE_RED, 4))
             for i in range(1, count):
-                pieces.append(bar_between(decks[i] + edge, cables[i] + edge, 0.62, 0.62, BRIDGE_RED_DARK, 0))
+                pieces.append(bar_between(decks[i] + edge, cables[i] + edge, 3, 3, BRIDGE_RED_DARK, 0))
         for i in range(0, count, 4):
             p, q = decks[i], decks[i + 4]
-            pieces.append(bar_between(p - UP, q - UP, 25, 3.3, BRIDGE_RED, 0))
-            pieces.append(bar_between(p - UP * 10, q - UP * 10, 24, 2.8, BRIDGE_RED_DARK, 0))
+            pieces.append(bar_between(p - UP * 2, q - UP * 2, 25, 6.8, BRIDGE_RED, 0))
+            pieces.append(bar_between(p - UP * 10, q - UP * 10, 24, 4, BRIDGE_RED_DARK, 0))
         for i in range(count):
             p, q = decks[i], decks[i + 1]
             pieces.append(bar_between(p - UP * (10 if i % 2 else 1), q - UP * (1 if i % 2 else 10), 2, 2, BRIDGE_RED, 0))
