@@ -47,7 +47,7 @@ describe("Ascensor da Bica", () => {
   it("waits clear of the square, runs to Rua de São Paulo and uses one kerb both ways", () => {
     const bica = createBica(new Scene(), street, line, false);
     const focus = { x: 0, y: 0, z: 110 };
-    const kerbs = new Map<string, { x: number; z: number }>();
+    const kerbs = new Map<string, { x: number; y: number; z: number }>();
     expect(bica.state.position.z).toBeCloseTo(8);
     for (let step = 0; step < 6000 && kerbs.size < 4; step++) {
       bica.step(1 / 20, focus);
@@ -59,7 +59,10 @@ describe("Ascensor da Bica", () => {
     expect([...kerbs.keys()].some((key) => key.startsWith("bica-portal"))).toBe(true);
     expect([...kerbs.keys()].some((key) => key.startsWith("calhariz"))).toBe(true);
     // Heading south (+Z), the downhill right-hand kerb is to the west.
-    for (const { x } of kerbs.values()) expect(x).toBeCloseTo(-2.15);
+    for (const { x, y, z } of kerbs.values()) {
+      expect(x).toBeCloseTo(-2.15);
+      expect(y).toBeCloseTo(street.getHeightAt(x, z));
+    }
     const [obstacle] = bica.obstacles;
     expect(obstacle).toMatchObject({ kind: "tram", halfLength: 3.1 });
     bica.step(1 / 20, { x: 5000, y: 0, z: 0 });
