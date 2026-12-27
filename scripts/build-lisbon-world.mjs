@@ -25,6 +25,7 @@ const steps = [
   ["scripts/build-lisbon-transit.mjs"],
   ["scripts/build-lisbon-plaza.mjs"],
   ["scripts/build-lisbon-street-inventory.mjs"],
+  // The worker reads the packed base from road-graph.json.gz, then joins the Almada delta.
   ["scripts/compress-lisbon-map.mjs", `${world}/road-graph.json`, normalized, fidelity],
   ["tools/chunks/almada.mjs"],
   ["scripts/build-lisbon-roadworks.mjs"],
@@ -58,6 +59,7 @@ function build() {
   }
   for (const file of [
     "road-graph.json.gz",
+    "road-graph.json",
     "road-metadata.json",
     "roadworks.bin",
     "roadworks/index.json",

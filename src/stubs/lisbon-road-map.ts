@@ -1,6 +1,7 @@
 import { gameplayCode } from "../player/controls";
 import type { GeoSource, RoadEdge, RoadGraph, RoadNode, Vec2, Vec3 } from "../contracts";
-import { parseRoadGraph, createRoadGraph, parseRoadGraphData } from "../world/roads";
+import { unpackRoadGraph, type PackedRoadGraph } from "../ui/graph-pack";
+import type { GraphReply } from "../ui/graph-worker";
 import { mountMapUi, type MapUiHandle, type RouteTurnPolicy } from "../ui";
 import { DISTRICTS } from "../world/districts";
 import type { PhoneAction } from "../ui/ui";
@@ -119,43 +120,42 @@ export function createNodeGrid(graph: RoadGraph, usable: (edge: RoadEdge) => boo
   };
 }
 
-async function graphText(url: string) {
-  if (typeof DecompressionStream !== "undefined") {
-    const response = await fetch(`${url}.gz`);
-    if (
-      response.ok &&
-      response.body &&
-      !response.headers.get("content-type")?.includes("text/html")
-    ) {
-      // Some static servers, including Vite, label the asset as gzip so the
-      // browser has already decoded it. Other hosts serve it as opaque bytes.
-      const encoded = response.headers.get("content-encoding");
-      const text = encoded
-        ? await response.text()
-        : await new Response(response.body.pipeThrough(new DecompressionStream("gzip"))).text();
-      return text;
-    }
+async function loadBase(url: string, signal: AbortSignal): Promise<PackedRoadGraph> {
+  if (typeof Worker === "undefined") {
+    const { fetchRoadGraph } = await import("../ui/graph-worker");
+    return fetchRoadGraph(url, signal);
   }
-  const response = await fetch(url);
-  if (!response.ok) throw new Error("Road map missing");
-  return response.text();
+  const worker = new Worker(new URL("../ui/graph-worker.ts", import.meta.url), {
+    type: "module",
+    name: "road-graph",
+  });
+  try {
+    return await new Promise<PackedRoadGraph>((resolve, reject) => {
+      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+      worker.onmessage = ({ data }: MessageEvent<GraphReply>) => {
+        if (data.packed) resolve(data.packed);
+        else reject(new Error(data.error));
+      };
+      worker.onerror = (event) => reject(new Error(event.message || "Road map worker failed"));
+      worker.onmessageerror = () => reject(new Error("Invalid road map worker reply"));
+      worker.postMessage(url);
+    });
+  } finally {
+    worker.terminate();
+  }
 }
 
-async function loadGraph(url: string, almada: boolean) {
-  if (!almada) return parseRoadGraph(await graphText(url));
-  const [text, supplement] = await Promise.all([
-    graphText(url),
-    fetch(new URL("almada/map.json", url)).then(async (response) => {
-      if (!response.ok) throw Error("Almada road map missing");
-      return (await response.json()) as { nodes: RoadNode[]; edges: RoadEdge[] };
-    }),
+async function loadGraph(url: string, almada: boolean, signal: AbortSignal) {
+  const [packed, supplement] = await Promise.all([
+    loadBase(new URL(url, location.href).href, signal),
+    almada
+      ? fetch(new URL("almada/map.json", url), { signal }).then(async (response) => {
+          if (!response.ok) throw Error("Almada road map missing");
+          return (await response.json()) as { nodes: RoadNode[]; edges: RoadEdge[] };
+        })
+      : undefined,
   ]);
-  const base = parseRoadGraphData(text);
-  return createRoadGraph({
-    ...base,
-    nodes: [...base.nodes, ...supplement.nodes],
-    edges: [...base.edges, ...supplement.edges],
-  });
+  return unpackRoadGraph(packed, { supplement, signal });
 }
 
 // The delivery door is on the pedestrian side of the block. Route drivers to
@@ -185,7 +185,7 @@ export function createLisbonRoadMap(
   let ui: MapUiHandle | undefined;
   let phoneActions: (() => readonly PhoneAction[]) | undefined;
   let travel: (() => void) | undefined;
-  let pending: { phone: boolean } | undefined;
+  let pending: { phone: boolean; controller: AbortController } | undefined;
   let delivery = false;
   let position = start;
   let heading = startHeading;
@@ -201,7 +201,7 @@ export function createLisbonRoadMap(
       ui.openMap(ui.element.dataset.map !== "open");
       return;
     }
-    const request = { phone };
+    const request = { phone, controller: new AbortController() };
     pending = request;
     button.disabled = true;
     button.textContent = language === "pt-PT" ? "A carregar o mapa…" : "Loading map…";
@@ -218,7 +218,7 @@ export function createLisbonRoadMap(
             ]),
           }
         : metadata;
-      const loaded = await loadGraph(graphUrl, almada);
+      const loaded = await loadGraph(graphUrl, almada, request.controller.signal);
       if (pending !== request) return;
       const graph = withMotorRouting(loaded, routing);
       const destination = stops[2];
@@ -277,6 +277,7 @@ export function createLisbonRoadMap(
       console.warn("Could not load Lisbon road map", error);
       button.textContent = language === "pt-PT" ? "Tentar o mapa novamente" : "Retry map";
     } finally {
+      request.controller.abort();
       if (pending === request) {
         pending = undefined;
         button.disabled = false;
@@ -339,6 +340,7 @@ export function createLisbonRoadMap(
     },
     close() {
       if (pending) {
+        pending.controller.abort();
         pending = undefined;
         button.disabled = false;
         button.textContent = language === "pt-PT" ? "Mapa" : "Map";

@@ -1,8 +1,7 @@
-import { createReadStream, createWriteStream } from "node:fs";
 import { readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { pipeline } from "node:stream/promises";
-import { createGzip } from "node:zlib";
+import { gzipSync } from "node:zlib";
+import { packRoadGraph, encodePackedRoadGraph } from "../src/ui/graph-pack.ts";
 
 const graphPath = process.argv[2] ?? "public/lisbon/road-graph.json";
 const normalizedPath = process.argv[3] ?? ".cache/lisbon/normalized-world.json";
@@ -176,11 +175,7 @@ const stagedGraph = `${graphPath}.gz.${process.pid}.tmp`;
 const stagedMetadata = `${metadataPath}.${process.pid}.tmp`;
 try {
   await writeFile(stagedMetadata, `${JSON.stringify(metadata)}\n`);
-  await pipeline(
-    createReadStream(graphPath),
-    createGzip({ level: 6 }),
-    createWriteStream(stagedGraph),
-  );
+  await writeFile(stagedGraph, gzipSync(encodePackedRoadGraph(packRoadGraph(graph)), { level: 9 }));
   await rename(stagedGraph, `${graphPath}.gz`);
   await rename(stagedMetadata, metadataPath);
 } finally {
