@@ -4,6 +4,7 @@
 
 | Owner | Time | Scope |
 | --- | --- | --- |
+| Swarm lead | 2026-12-27 06:41 | `lisboa/swarm-20261227` and `swarm/*` only: road seams, long-distance bridge and Cristo Rei models, lighter landmark models in Blender, soak checks, map loader, radar and settings. Not the six art assignments of 2026-12-26 21:19 |
 | Cloud continuation lead | 2026-12-26 08:45 | Whole game on `lisboa/continue-20261226` only: simulation, visuals, Blender source and exports, QA, tooling and documentation |
 | Revolution lead r27-gh | 2026-12-14 03:43 | r27-gh worktree only, rendering, UI, camera, QA, tooling (play, perf, visual) and documentation |
 | Revolution lead r26 | 2026-12-13 09:35 | r26 only, rendering, UI, camera, QA, tooling and documentation |
