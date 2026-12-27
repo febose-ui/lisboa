@@ -491,19 +491,19 @@ export function playCue(
       break;
     case "glass-crack":
       for (const [delay, frequency, peak] of [
-        [0, 4300, 0.8],
-        [0.026, 5600, 0.42],
-        [0.061, 5000, 0.24],
+        [0, 3900, 0.9],
+        [0.026, 5200, 0.6],
+        [0.061, 4600, 0.4],
       ] as const)
         burst(context, level, {
           at: at + delay,
           color: "white",
           filterType: "bandpass",
           frequency,
-          q: 3.2,
+          q: 1.4,
           peak: peak * gain,
           attack: 0.001,
-          decay: 0.035,
+          decay: 0.06,
           offset: 0.1 + delay * 7,
         });
       break;

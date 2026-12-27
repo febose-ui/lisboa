@@ -37,22 +37,37 @@ export interface DeclaredEndpoint {
 }
 
 /**
- * Only endpoints that actually served the Lisbon captures are declared. The
- * public `overpass-api.de` cluster permanently banned this workstation's
- * network and the Kumi/private.coffee databases were unavailable, so listing
- * them here would only produce misleading failover noise. See the guide for
- * the measured remote errors.
+ * Only endpoints that actually serve the Lisbon capture are declared. The
+ * Overpass deployment requires a descriptive User-Agent (HTTP 406 without one);
+ * the companion host answered this bbox on 2026-12-22, while the main host can
+ * queue or return 502 at capacity and the older maps mirrors intermittently
+ * answer 504. See the guide for measured remote errors.
  */
 export const DECLARED_ENDPOINTS: readonly DeclaredEndpoint[] = [
   {
-    id: "maps-mail-ru",
-    url: "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
-    note: "Global mirror that served the 2026-12-10 Lisbon captures; may return nginx 504 under load.",
+    id: "ovp-dresel-systems",
+    url: "https://ovp.dresel.systems/api/interpreter",
+    note: "Europe extract (Geofabrik, updated nightly); served the 2026-12-22 Lisbon capture while the main cluster was at capacity.",
+  },
+  {
+    id: "overpass-api-z",
+    url: "https://z.overpass-api.de/api/interpreter",
+    note: "Overpass API companion host; served the 2026-12-22 Lisbon capture in under a second when not saturated.",
+  },
+  {
+    id: "overpass-api-de",
+    url: "https://overpass-api.de/api/interpreter",
+    note: "Main Overpass API host; requires a descriptive User-Agent and may return 502 at capacity.",
   },
   {
     id: "maps-vk-com",
     url: "https://maps.vk.com/osm/tools/overpass/api/interpreter",
-    note: "Mirror operated alongside maps.mail.ru; same database and limits.",
+    note: "Mirror operated alongside maps.mail.ru; same database, may return nginx 504.",
+  },
+  {
+    id: "maps-mail-ru",
+    url: "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+    note: "Legacy mirror that served the 2026-12-10 Lisbon captures; may return nginx 504.",
   },
 ];
 

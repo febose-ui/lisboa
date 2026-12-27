@@ -390,7 +390,10 @@ export async function createRuntime(options: BootOptions) {
           ),
         ])
       : [];
-  events.on("vehicle:commandeer", ({ position }) => police?.report("theft", position));
+  events.on("vehicle:commandeer", ({ vehicleId, position }) => {
+    const patrol = motorPool?.get(vehicleId)?.state.type === "police";
+    police?.report(patrol ? "policeTheft" : "theft", position);
+  });
   events.on("pedestrian:struck", ({ position }) => police?.report("assault", position));
   events.on("pedestrian:vehicle-hit", ({ position }) => police?.report("collision", position));
 

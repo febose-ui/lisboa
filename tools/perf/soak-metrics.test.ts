@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import budgets from "./budgets.json";
-import { growth, slope, soakFailures } from "./soak-metrics.mjs";
+import { growth, leakFailures, returnFailures, slope, soakFailures } from "./soak-metrics.mjs";
 
 it("measures resource drift at the same stop, including transient overshoots", () => {
   expect(slope([3, 5, 7])).toBe(2);
@@ -61,4 +61,38 @@ it("requires the whole itinerary, measured frames, stable memory and no new prog
     "textures drift",
   ])
     expect(failures).toContain(label);
+});
+
+const visit = (geometries: number, detached: number, owner = "cache") => ({
+  geometries,
+  textures: 40,
+  heapMiB: 140,
+  resources: { geometries: { [owner]: { held: 1, detached } }, textures: {} },
+});
+
+it("tells a shared cache that fills once from an owner that leaks on every return", () => {
+  expect(leakFailures([0, 6, 6, 6].map((count) => visit(200, count)))).toEqual([]);
+  expect(leakFailures([0, 5, 6, 6].map((count) => visit(200, count)))).toEqual([]);
+  expect(leakFailures([0, 1, 2, 3].map((count) => visit(200, count, "roads")))).toEqual([
+    "Leaking geometries of roads: 0, 1, 2, 3",
+  ]);
+});
+
+it("measures drift between returns after the first lap and still needs a census", () => {
+  const { soak } = budgets;
+  const arrival = visit(109, 2);
+  expect(returnFailures(arrival, [visit(203, 20), visit(208, 20)], soak)).toEqual([]);
+  expect(returnFailures(arrival, [visit(203, 20), visit(230, 20)], soak).join()).toContain(
+    "geometries drift",
+  );
+  expect(returnFailures(arrival, [visit(203, 20)], soak).join()).toContain("Missing matched");
+  const bare = { ...visit(203, 20), resources: undefined };
+  expect(returnFailures(arrival, [bare, bare], soak)).toEqual(["Missing resource census"]);
+});
+
+it("fails a soak whose detached buffers climb from the first arrival", () => {
+  const returns = [visit(200, 1), visit(201, 2)];
+  const report = { preset: "low", errors: [], minutes: [], completed: [], returns };
+  const failures = soakFailures({ ...report, arrival: visit(109, 0) }, budgets).join();
+  expect(failures).toContain("Leaking geometries of cache: 0, 1, 2");
 });

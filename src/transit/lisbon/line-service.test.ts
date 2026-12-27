@@ -327,6 +327,31 @@ describe("driving a tram from the cab", () => {
     expect(car.speed).toBeLessThan(0.1);
   });
 
+  it("lets the cab nudge past a stopped car after a wait, but never past the player", () => {
+    const drive = (firm: boolean) => {
+      const service = createLineService({
+        path,
+        stations,
+        cars: [{ id: "t", distance: 100, direction: 1 }],
+        cruiseMps: 8,
+      });
+      const car = service.cars[0]!;
+      const blocker = [{ x: 0, z: 140 }];
+      car.manual = 1;
+      const trace: number[] = [];
+      for (let t = 0; t < 40; t += 0.05) {
+        if (firm) service.step(0.05, blocker);
+        else service.step(0.05, [], blocker);
+        trace.push(car.distance);
+      }
+      return trace;
+    };
+    const past = drive(false);
+    expect(past[180]).toBeLessThan(134);
+    expect(past.at(-1)).toBeGreaterThan(150);
+    expect(drive(true).at(-1)).toBeLessThan(134);
+  });
+
   it("waits for occupied single track even with full cab power", () => {
     const service = createLineService({
       path: straight,

@@ -122,11 +122,11 @@ export function createBica(
   /** The kerb stays on the same side of the street whichever way the car runs. */
   function platform(position: Vec3, heading: number, direction: TransitDirection) {
     const side = downhill(heading, direction);
-    return {
-      x: position.x + Math.cos(side) * 2.15,
-      y: 0,
-      z: position.z - Math.sin(side) * 2.15,
-    };
+    const x = position.x + Math.cos(side) * 2.15;
+    const z = position.z - Math.sin(side) * 2.15;
+    // The street can stand on a deck above the terrain: landing at any other
+    // height would put the passenger underneath it.
+    return { x, y: terrain.getHeightAt(x, z) ?? cabin.position.y, z };
   }
   return {
     get state() {

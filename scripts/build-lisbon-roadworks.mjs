@@ -61,10 +61,16 @@ const server = await createServer({
 });
 try {
   const { decodeWorldChunk } = await server.ssrLoadModule("/src/world/streaming/binary.ts");
-  const { roadProfile } = await server.ssrLoadModule("/src/world/roads/index.ts");
-  const sourceWayOf = (edge) => /^(?:ramp:)?(way\/\d+)/u.exec(edge.id)?.[1];
+  const { buildStreetNetwork, roadProfile, sourceWayOf } = await server.ssrLoadModule(
+    "/src/world/roads/index.ts",
+  );
   const { prepareLisbonLandmarkChunk } = await server.ssrLoadModule(args.prepare);
-  const { encodeRoadworks } = await server.ssrLoadModule("/src/world/terrain/roadworks.ts");
+  const { encodeRoadworks, markRoadworksDeck } = await server.ssrLoadModule(
+    "/src/world/terrain/roadworks.ts",
+  );
+  const { roadHalfWidth, roadSidewalkWidth, streetReach } = await server.ssrLoadModule(
+    "/src/world/terrain/splat.ts",
+  );
   const manifest = JSON.parse(readFileSync(join(args.world, "manifest.json"), "utf8"));
   const metadata = JSON.parse(readFileSync(join(args.world, "road-metadata.json"), "utf8"));
   const mappedWidths = new Map(metadata.mappedWidths);
@@ -83,11 +89,13 @@ try {
   const rows = (bounds.maxZ - bounds.minZ) / STEP + 1;
   const raw = new Float32Array(columns * rows).fill(NaN);
   const edges = [];
+  const reachOf = new Map();
   for (const entry of manifest.chunks) {
     // The game settles quays and the arch first, so the changes start from that ground.
     const chunk = prepareLisbonLandmarkChunk(
       decodeWorldChunk(new Uint8Array(readFileSync(join(args.world, entry.lods[0].url)))),
     );
+    reachOf.set(entry.id, streetReach(chunk));
     const grid = chunk.terrain.heightmap;
     const c0 = Math.round((grid.bounds.minX - bounds.minX) / STEP);
     const r0 = Math.round((grid.bounds.minZ - bounds.minZ) / STEP);
@@ -770,14 +778,161 @@ try {
   }
   console.log(`${extremes.length} samples moved more than 5 m`);
   const deckHeights = new Map();
+  const deckEnds = new Map();
   for (const route of routes) {
     for (const { item, flip, first, last } of route.chain) {
       if (!item.deck) continue;
       const [from, to] = flip ? [last, first] : [first, last];
       const list = deckHeights.get(item.tile) ?? [];
       if (!list.length) deckHeights.set(item.tile, list);
-      list.push({ road: item.order, from: route.y[from], to: route.y[to] });
+      const via = bendsBetween(route, from, to);
+      list.push({ road: item.order, from: route.y[from], to: route.y[to], via });
+      deckEnds.set(item, [route.y[from], route.y[to], via]);
     }
+  }
+  const beyond = findCutJunctions();
+  const beside = findStreetsBeside();
+
+  /** The fewest points that keep a piece within a few centimetres of its curved profile. */
+  function bendsBetween({ points, y }, from, to) {
+    const way = from < to ? 1 : -1;
+    const share = (i) => (points[i].s - points[from].s) / (points[to].s - points[from].s || 1);
+    const kept = [];
+    const split = (a, b) => {
+      let worst = 0.03;
+      let at;
+      for (let i = a + way; i !== b && (b - i) * way > 0; i += way) {
+        const t = (points[i].s - points[a].s) / (points[b].s - points[a].s);
+        const off = Math.abs(y[a] + (y[b] - y[a]) * t - y[i]);
+        if (off > worst) [worst, at] = [off, i];
+      }
+      if (at === undefined) return;
+      split(a, at);
+      kept.push({ t: share(at), y: y[at] });
+      split(at, b);
+    };
+    split(from, to);
+    return kept;
+  }
+
+  /** Lists, for every tile, the streets of other tiles near enough to colour its ground. */
+  function findStreetsBeside() {
+    const needs = new Map();
+    const furthest = Math.max(...reachOf.values());
+    const last = new Map();
+    let total = 0;
+    for (const { edge, tile, half } of edges) {
+      if (edge.bridge || edge.points.length < 2) continue;
+      const own = Math.max(half, roadHalfWidth(edge.class)) + roadSidewalkWidth(edge.class);
+      // Unpaved paths leave the blocks around them green, so only their own edge counts.
+      const most = own + (edge.class === "path" ? 1 : furthest);
+      const [a, b] = [edge.points[0], edge.points.at(-1)];
+      const range = (p, q) => [
+        Math.floor((Math.min(p, q) - most) / 250),
+        Math.floor((Math.max(p, q) + most) / 250),
+      ];
+      const [west, east] = range(a.x, b.x);
+      const [north, south] = range(a.z, b.z);
+      for (let column = west; column <= east; column += 1)
+        for (let row = north; row <= south; row += 1) {
+          const id = `${column},${row}`;
+          const open = reachOf.get(id);
+          if (id === tile || open === undefined) continue;
+          const reach = own + (edge.class === "path" ? 1 : open);
+          if (!crossesBox(a, b, column * 250 - reach, row * 250 - reach, 250 + reach * 2)) continue;
+          const list = needs.get(id) ?? [];
+          needs.set(id, list);
+          // Pieces that follow one another along a street are kept as one line.
+          const way = sourceWayOf(edge) ?? edge.id;
+          const before = last.get(id);
+          if (before?.id === way && before.lanes === edge.lanes && before.to === edge.from) {
+            before.points.push(...edge.points.slice(1));
+            before.to = edge.to;
+            continue;
+          }
+          const run = { ...edge, id: way, points: [...edge.points] };
+          list.push(run);
+          last.set(id, run);
+          total += 1;
+        }
+    }
+    console.log(`${total} streets colour the ground of ${needs.size} tiles next to their own`);
+    return needs;
+  }
+
+  /**
+   * Streets are cut where they cross a tile line. Near a junction that leaves one tile
+   * with the junction and its neighbour with a street that enters it, so neither could
+   * shape it alone. Lists, for every tile that touches one, the pieces it is missing.
+   */
+  function findCutJunctions() {
+    const REACH = 40;
+    const level = new Map();
+    for (const [{ edge }, ends] of deckEnds)
+      [edge.from, edge.to].forEach((node, i) => level.set(node, ends[i]));
+    const tileOf = new Map();
+    const finished = edges.map((item) => {
+      const { edge, tile } = item;
+      const ends = deckEnds.get(item);
+      const points = edge.points.map(({ x, z }, i) => ({
+        x,
+        z,
+        y: ends?.[i] ?? level.get(i ? edge.to : edge.from) ?? heightOn(graded, x, z),
+      }));
+      const [a, b] = points;
+      const between = ends?.[2].map(({ t, y }) => ({
+        x: a.x + (b.x - a.x) * t,
+        y,
+        z: a.z + (b.z - a.z) * t,
+      }));
+      if (between) points.splice(1, 0, ...between);
+      const next = { ...edge, points };
+      if (ends && !edge.bridge && !isRamp(edge)) markRoadworksDeck(next);
+      tileOf.set(next, tile);
+      return next;
+    });
+    const unmarked = new Set(metadata.noLaneMarkings);
+    const { junctions } = buildStreetNetwork(
+      finished,
+      (edge) => roadProfile(edge, mappedWidths.get(sourceWayOf(edge) ?? "")),
+      (edge) => String(unmarked.has(sourceWayOf(edge))),
+    );
+    const incident = new Map();
+    for (const edge of finished)
+      for (const node of [edge.from, edge.to]) {
+        const list = incident.get(node);
+        if (list) list.push(edge);
+        else incident.set(node, [edge]);
+      }
+    const needs = new Map();
+    let shared = 0;
+    for (const { arms, position } of junctions) {
+      if (!arms.some(({ street }) => street.profile.hasKerbs)) continue;
+      const touched = new Set([`${Math.floor(position.x / 250)},${Math.floor(position.z / 250)}`]);
+      const pieces = new Set();
+      for (const { street, end, trim } of arms) {
+        let along = 0;
+        for (const edge of end === "start" ? street.members : [...street.members].reverse()) {
+          if (along > REACH) break;
+          pieces.add(edge);
+          if (along <= trim) touched.add(tileOf.get(edge));
+          const [a, b] = [edge.points[0], edge.points.at(-1)];
+          along += Math.hypot(b.x - a.x, b.z - a.z);
+        }
+      }
+      if (touched.size < 2) continue;
+      shared += 1;
+      // Without a street's side turnings, a tile would take it to run straight on.
+      for (const { from, to } of [...pieces])
+        for (const node of [from, to]) for (const other of incident.get(node)) pieces.add(other);
+      for (const id of touched) {
+        const list = needs.get(id) ?? new Set();
+        needs.set(id, list);
+        for (const edge of pieces) if (tileOf.get(edge) !== id) list.add(edge);
+      }
+    }
+    console.log(`${shared} junctions reach across a tile line into ${needs.size} tiles`);
+    return needs;
   }
   const tiles = manifest.chunks.map(({ id, bounds: b }) => {
     const c0 = Math.round((b.minX - bounds.minX) / STEP);
@@ -790,7 +945,10 @@ try {
         const change = graded[at] - raw[at];
         changes[r * size + c] = Number.isNaN(change) ? 0 : Math.round(change * 100);
       }
-    return { id, changes, decks: deckHeights.get(id) ?? [] };
+    return {
+      ...{ id, changes, decks: deckHeights.get(id) ?? [] },
+      ...{ beyond: [...(beyond.get(id) ?? [])], beside: beside.get(id) },
+    };
   });
   const packed = gzipSync(encodeRoadworks(tiles), { level: 9 });
   console.log(`${tiles.length} tiles, ${(packed.length / 1e6).toFixed(2)} MB`);
@@ -802,6 +960,24 @@ try {
   }
 } finally {
   await server.close();
+}
+
+/** True when a straight piece passes through a square given by its corner and side. */
+function crossesBox(a, b, x, z, side) {
+  let [enter, leave] = [0, 1];
+  for (const [from, to, low] of [
+    [a.x, b.x, x],
+    [a.z, b.z, z],
+  ]) {
+    if (from === to) {
+      if (from < low || from > low + side) return false;
+      continue;
+    }
+    const [t0, t1] = [(low - from) / (to - from), (low + side - from) / (to - from)];
+    enter = Math.max(enter, Math.min(t0, t1));
+    leave = Math.min(leave, Math.max(t0, t1));
+  }
+  return enter <= leave;
 }
 
 function findCrossings(routes) {

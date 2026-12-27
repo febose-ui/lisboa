@@ -63,6 +63,12 @@ export function sweepContact(
   return undefined;
 }
 
+/** How far ahead to look for trouble, in metres: at least the way it takes to stop. */
+export function hazardReach(speedMps: number, least: number) {
+  const pace = Math.max(0, speedMps);
+  return Math.max(least, pace * 1.55 + 8, (pace * pace) / 8.2 + 10);
+}
+
 export function assessTrafficHazards(
   car: VehicleState,
   length: number,
@@ -73,7 +79,7 @@ export function assessTrafficHazards(
   const forwardZ = -Math.cos(car.heading);
   const rightX = -forwardZ;
   const rightZ = forwardX;
-  const search = Math.max(14, car.speedMps * 1.55 + 8);
+  const search = hazardReach(car.speedMps, 14);
   let brakeFor: TrafficObstacle | undefined;
   let pace = Infinity;
   let side = 0;

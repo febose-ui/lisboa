@@ -31,6 +31,16 @@ export interface LineCarInit {
   readonly direction: 1 | -1;
 }
 
+/**
+ * Something standing in the street. Without a footprint it is a person or a
+ * point; with one, the whole body has to be clear of the car's swept path.
+ */
+export interface TrackObstacle extends Vec2 {
+  readonly heading?: number;
+  readonly halfLength?: number;
+  readonly halfWidth?: number;
+}
+
 /** Two distances on a forward loop can traverse the very same rails. */
 export interface TrackBlock {
   readonly start: number;
@@ -58,6 +68,9 @@ export interface LineServiceOptions {
   readonly laneOffset?: number;
   /** Half the vehicle length plus a margin: how far before an obstacle it stops. */
   readonly stopGap?: number;
+  /** The vehicle's own body, for keeping clear of cars and buses. */
+  readonly halfLength?: number;
+  readonly halfWidth?: number;
   /** Half width of the swept track used for obstacle checks. */
   readonly trackHalfWidth?: number;
   /** Closed loop: cars run forward forever and wrap at the end. */
@@ -93,6 +106,11 @@ export interface LineCar {
   heading: number;
 }
 
+/** Room a car leaves between its side and a body beside the rails. */
+const SIDE_ROOM_M = 0.15;
+/** Room it leaves between its nose and a body on them. */
+const NOSE_ROOM_M = 1.2;
+
 export function createLineService(options: LineServiceOptions) {
   const {
     path,
@@ -104,6 +122,8 @@ export function createLineService(options: LineServiceOptions) {
     laneOffset = 0,
     stopGap = 7,
     trackHalfWidth = 2.1,
+    halfLength = stopGap,
+    halfWidth = trackHalfWidth,
     loop = false,
   } = options;
   const length = path.length;
@@ -201,9 +221,9 @@ export function createLineService(options: LineServiceOptions) {
     car.dwell = isTerminal(station) ? terminalDwellSeconds : dwellSeconds;
   }
 
-  const nearby: Vec2[] = [];
+  const nearby: TrackObstacle[] = [];
   /** Free distance ahead of `car` before something on its track. */
-  function clearance(car: LineCar, obstacles: readonly Vec2[], lookahead: number) {
+  function clearance(car: LineCar, obstacles: readonly TrackObstacle[], lookahead: number) {
     let free = Infinity;
     // Other cars running the same way.
     for (const other of cars) {
@@ -219,7 +239,8 @@ export function createLineService(options: LineServiceOptions) {
     for (const o of obstacles) {
       const dx = o.x - car.x;
       const dz = o.z - car.z;
-      if (dx * dx + dz * dz <= reach * reach) nearby.push(o);
+      const far = reach + (o.halfLength ?? 0) + (o.halfWidth ?? 0);
+      if (dx * dx + dz * dz <= far * far) nearby.push(o);
     }
     if (!nearby.length) return free;
     // Sample the track ahead every 2 m and test obstacles against the lane.
@@ -235,9 +256,26 @@ export function createLineService(options: LineServiceOptions) {
       for (const o of nearby) {
         const dx = o.x - lx;
         const dz = o.z - lz;
-        if (Math.abs(dx) > 6 || Math.abs(dz) > 6) continue;
+        const { heading, halfLength: long = 0, halfWidth: wide = 0 } = o;
+        const size = 6 + long + wide;
+        if (Math.abs(dx) > size || Math.abs(dz) > size) continue;
         const along = dx * tx + dz * tz;
         const across = -dx * tz + dz * tx;
+        if (heading !== undefined) {
+          const cos = Math.abs(Math.sin(heading) * tx + Math.cos(heading) * tz);
+          const sin = Math.sqrt(Math.max(0, 1 - cos * cos));
+          const depth = long * cos + wide * sin;
+          const face = d + along - depth;
+          if (
+            Math.abs(across) >= halfWidth + SIDE_ROOM_M + long * sin + wide * cos ||
+            Math.abs(along) >= depth + step / 2 + 0.01 ||
+            d + along + depth < halfLength
+          )
+            continue;
+          if (face - halfLength - NOSE_ROOM_M < free) car.blocker = o;
+          free = Math.min(free, face - halfLength - NOSE_ROOM_M);
+          return free;
+        }
         if (Math.abs(across) < trackHalfWidth && Math.abs(along) < step / 2 + 0.01) {
           if (d + along - stopGap < free) car.blocker = o;
           free = Math.min(free, d + along - stopGap);
@@ -253,7 +291,11 @@ export function createLineService(options: LineServiceOptions) {
    * obstacles (AI traffic that cannot yet yield to trams) stop it for three
    * seconds; then it creeps through at walking pace for 15 m, nudging them.
    */
-  function step(seconds: number, obstacles: readonly Vec2[] = [], soft: readonly Vec2[] = []) {
+  function step(
+    seconds: number,
+    obstacles: readonly TrackObstacle[] = [],
+    soft: readonly TrackObstacle[] = [],
+  ) {
     const dt = Math.min(0.1, Math.max(0, seconds));
     if (!dt) return;
     for (const car of cars) {
@@ -325,8 +367,8 @@ export function createLineService(options: LineServiceOptions) {
   function driveManually(
     car: LineCar,
     dt: number,
-    obstacles: readonly Vec2[],
-    soft: readonly Vec2[],
+    obstacles: readonly TrackObstacle[],
+    soft: readonly TrackObstacle[],
   ) {
     car.dwell = 0;
     const throttle = Math.max(-1, Math.min(1, car.manual ?? 0));
@@ -343,11 +385,20 @@ export function createLineService(options: LineServiceOptions) {
     const brakingDistance = (car.speed * car.speed) / (2 * decelMps2 * 1.6);
     const lookahead = brakingDistance + stopGap + 12;
     const hard = Math.min(clearance(car, obstacles, lookahead), trackClearance(car, lookahead));
-    const free = Math.min(hard, clearance(car, soft, lookahead));
+    // As on the timetable: traffic holds the cab for three seconds, then it nudges through.
+    const yielding = car.creep <= 0 && soft.length ? clearance(car, soft, lookahead) : Infinity;
+    if (throttle > 0 && yielding < hard && yielding < 1 && car.speed < 0.2) car.heldBySoft += dt;
+    else car.heldBySoft = 0;
+    if (car.heldBySoft > 3) {
+      car.heldBySoft = 0;
+      car.creep = 15;
+    }
+    const free = Math.min(hard, yielding);
     const interlock = Math.sqrt(2 * decelMps2 * 1.6 * Math.max(0, free - 0.2));
     car.blocked = interlock < car.speed + 0.01 && free < brakingDistance + 4;
-    car.speed = Math.min(car.speed, interlock);
+    car.speed = Math.min(car.speed, interlock, car.creep > 0 ? 1.4 : Infinity);
     const move = Math.min(car.speed * dt, Math.max(0, free));
+    if (car.creep > 0) car.creep -= move;
     car.distance = loop
       ? wrap(car.distance + move)
       : Math.min(length, Math.max(0, car.distance + move * car.direction));
