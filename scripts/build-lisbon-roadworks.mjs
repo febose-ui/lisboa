@@ -68,6 +68,9 @@ try {
   const { encodeRoadworks, markRoadworksDeck } = await server.ssrLoadModule(
     "/src/world/terrain/roadworks.ts",
   );
+  const { roadHalfWidth, roadSidewalkWidth, streetReach } = await server.ssrLoadModule(
+    "/src/world/terrain/splat.ts",
+  );
   const manifest = JSON.parse(readFileSync(join(args.world, "manifest.json"), "utf8"));
   const metadata = JSON.parse(readFileSync(join(args.world, "road-metadata.json"), "utf8"));
   const mappedWidths = new Map(metadata.mappedWidths);
@@ -86,11 +89,13 @@ try {
   const rows = (bounds.maxZ - bounds.minZ) / STEP + 1;
   const raw = new Float32Array(columns * rows).fill(NaN);
   const edges = [];
+  const reachOf = new Map();
   for (const entry of manifest.chunks) {
     // The game settles quays and the arch first, so the changes start from that ground.
     const chunk = prepareLisbonLandmarkChunk(
       decodeWorldChunk(new Uint8Array(readFileSync(join(args.world, entry.lods[0].url)))),
     );
+    reachOf.set(entry.id, streetReach(chunk));
     const grid = chunk.terrain.heightmap;
     const c0 = Math.round((grid.bounds.minX - bounds.minX) / STEP);
     const r0 = Math.round((grid.bounds.minZ - bounds.minZ) / STEP);
@@ -786,6 +791,7 @@ try {
     }
   }
   const beyond = findCutJunctions();
+  const beside = findStreetsBeside();
 
   /** The fewest points that keep a piece within a few centimetres of its curved profile. */
   function bendsBetween({ points, y }, from, to) {
@@ -807,6 +813,51 @@ try {
     };
     split(from, to);
     return kept;
+  }
+
+  /** Lists, for every tile, the streets of other tiles near enough to colour its ground. */
+  function findStreetsBeside() {
+    const needs = new Map();
+    const furthest = Math.max(...reachOf.values());
+    const last = new Map();
+    let total = 0;
+    for (const { edge, tile, half } of edges) {
+      if (edge.bridge || edge.points.length < 2) continue;
+      const own = Math.max(half, roadHalfWidth(edge.class)) + roadSidewalkWidth(edge.class);
+      // Unpaved paths leave the blocks around them green, so only their own edge counts.
+      const most = own + (edge.class === "path" ? 1 : furthest);
+      const [a, b] = [edge.points[0], edge.points.at(-1)];
+      const range = (p, q) => [
+        Math.floor((Math.min(p, q) - most) / 250),
+        Math.floor((Math.max(p, q) + most) / 250),
+      ];
+      const [west, east] = range(a.x, b.x);
+      const [north, south] = range(a.z, b.z);
+      for (let column = west; column <= east; column += 1)
+        for (let row = north; row <= south; row += 1) {
+          const id = `${column},${row}`;
+          const open = reachOf.get(id);
+          if (id === tile || open === undefined) continue;
+          const reach = own + (edge.class === "path" ? 1 : open);
+          if (!crossesBox(a, b, column * 250 - reach, row * 250 - reach, 250 + reach * 2)) continue;
+          const list = needs.get(id) ?? [];
+          needs.set(id, list);
+          // Pieces that follow one another along a street are kept as one line.
+          const way = sourceWayOf(edge) ?? edge.id;
+          const before = last.get(id);
+          if (before?.id === way && before.lanes === edge.lanes && before.to === edge.from) {
+            before.points.push(...edge.points.slice(1));
+            before.to = edge.to;
+            continue;
+          }
+          const run = { ...edge, id: way, points: [...edge.points] };
+          list.push(run);
+          last.set(id, run);
+          total += 1;
+        }
+    }
+    console.log(`${total} streets colour the ground of ${needs.size} tiles next to their own`);
+    return needs;
   }
 
   /**
@@ -894,7 +945,10 @@ try {
         const change = graded[at] - raw[at];
         changes[r * size + c] = Number.isNaN(change) ? 0 : Math.round(change * 100);
       }
-    return { id, changes, decks: deckHeights.get(id) ?? [], beyond: [...(beyond.get(id) ?? [])] };
+    return {
+      ...{ id, changes, decks: deckHeights.get(id) ?? [] },
+      ...{ beyond: [...(beyond.get(id) ?? [])], beside: beside.get(id) },
+    };
   });
   const packed = gzipSync(encodeRoadworks(tiles), { level: 9 });
   console.log(`${tiles.length} tiles, ${(packed.length / 1e6).toFixed(2)} MB`);
@@ -906,6 +960,24 @@ try {
   }
 } finally {
   await server.close();
+}
+
+/** True when a straight piece passes through a square given by its corner and side. */
+function crossesBox(a, b, x, z, side) {
+  let [enter, leave] = [0, 1];
+  for (const [from, to, low] of [
+    [a.x, b.x, x],
+    [a.z, b.z, z],
+  ]) {
+    if (from === to) {
+      if (from < low || from > low + side) return false;
+      continue;
+    }
+    const [t0, t1] = [(low - from) / (to - from), (low + side - from) / (to - from)];
+    enter = Math.max(enter, Math.min(t0, t1));
+    leave = Math.min(leave, Math.max(t0, t1));
+  }
+  return enter <= leave;
 }
 
 function findCrossings(routes) {

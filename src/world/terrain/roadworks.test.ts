@@ -8,6 +8,7 @@ import {
   markRoadworksDeck,
   parseRoadworks,
   roadsBeyond,
+  streetsBeside,
 } from "./roadworks";
 
 function paeth(values: Int16Array, index: number, size: number): number {
@@ -212,6 +213,28 @@ describe("streets cut by a tile line", () => {
     expect(parsed.tile("1,0")!.beyond![0]).toBe(found[0]);
     expect(parsed.tile("1,0")!.changes).toEqual(Int16Array.from([1, 2, 3, 4]));
     expect(parsed.tile("2,0")!.beyond).toBeUndefined();
+  });
+
+  it("keeps the plan of streets past the tile line with the tile and its copies", async () => {
+    const bounds = { minX: -250, minZ: 0, maxX: 0, maxZ: 250 };
+    const samples = [10, 10, 10, 10];
+    const chunk = {
+      ...{ id: "-1,0", lod: 0, bounds, roads: [], landuse: [] },
+      terrain: { heightmap: { bounds, columns: 2, rows: 2, samples } },
+    } as unknown as WorldChunk;
+    const street = { ...piece("way/4", 3.2), lanes: 3, class: "tertiary" as const };
+    const changes = new Int16Array(4);
+    const works = await parseRoadworks(
+      encodeRoadworks([{ id: "-1,0", changes, decks: [], beside: [street] }]),
+    );
+    const next = applyRoadworks(chunk, works);
+    const [kept] = streetsBeside({ ...next });
+    expect(kept).toMatchObject({ id: "way/4", class: "tertiary", lanes: 3, bridge: false });
+    expect(kept!.points.map(({ x, z }) => [x, z])).toEqual([
+      [3.2, -12.5],
+      [33.2, -12.5],
+    ]);
+    expect(streetsBeside(chunk)).toEqual([]);
   });
 
   it("follows the roads of a tile through later copies", () => {

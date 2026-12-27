@@ -1,4 +1,5 @@
 import type { ChunkId, RoadEdge, Vec3, WorldChunk } from "../../contracts";
+import { CHUNK_SIZE } from "../../contracts";
 import { preparedHeightGrid, sampleHeight } from "./height-grid";
 
 /**
@@ -13,6 +14,8 @@ export interface TileRoadworks {
   readonly decks: readonly DeckHeights[];
   /** Finished street pieces of neighbouring tiles that shape a junction near the tile line. */
   readonly beyond?: readonly RoadEdge[];
+  /** Streets of neighbouring tiles that colour this tile's ground. Only their plan is kept. */
+  readonly beside?: readonly RoadEdge[];
 }
 
 export interface DeckHeights {
@@ -36,6 +39,7 @@ const MAGIC_CUTS = 0x5354554c;
 const graded = new WeakSet<WorldChunk>();
 const gradedDecks = new WeakSet<RoadEdge>();
 const cutStreets = new WeakMap<RoadEdge, readonly RoadEdge[]>();
+const besideStreets = new WeakMap<WorldChunk["terrain"], readonly RoadEdge[]>();
 
 /** True when `applyRoadworks` gave this ground road smooth deck heights above the terrain. */
 export function isRoadworksDeck(edge: RoadEdge): boolean {
@@ -69,6 +73,17 @@ export function markRoadsBeyond(
   return roads;
 }
 
+/** Streets just past the tile line, so the ground takes the same colour on both sides of it. */
+export function streetsBeside(chunk: WorldChunk): readonly RoadEdge[] {
+  return besideStreets.get(chunk.terrain) ?? [];
+}
+
+/** Attaches streets for `streetsBeside` (for tests and derived chunks). */
+export function markStreetsBeside(chunk: WorldChunk, beside: readonly RoadEdge[]): WorldChunk {
+  besideStreets.set(chunk.terrain, beside);
+  return chunk;
+}
+
 type CutPiece = readonly [
   id: string,
   from: string,
@@ -81,9 +96,18 @@ type CutPiece = readonly [
   form: 0 | 1 | 2,
   centimetres: readonly number[],
 ];
+type BesidePiece = readonly [
+  id: string,
+  kind: RoadEdge["class"],
+  lanes: number,
+  oneway: RoadEdge["oneway"],
+  /** The first point from the tile's corner, then steps from point to point. */
+  decimetres: readonly number[],
+];
 interface CutTable {
   readonly pieces: readonly CutPiece[];
   readonly tiles: Readonly<Record<string, readonly number[]>>;
+  readonly beside?: Readonly<Record<string, readonly BesidePiece[]>>;
 }
 
 function encodeCuts(
@@ -106,38 +130,77 @@ function encodeCuts(
       return at;
     });
   }
-  return pieces.length
-    ? new TextEncoder().encode(JSON.stringify({ pieces, tiles: lists } satisfies CutTable))
-    : undefined;
+  const plans: Record<string, BesidePiece[]> = {};
+  for (const { id: tile, beside } of tiles) {
+    if (!beside?.length) continue;
+    plans[tile] = beside.map((edge) => {
+      let [x, z] = cornerOf(tile);
+      const flat = edge.points.flatMap((point) => {
+        const step = [Math.round(point.x * 10) - x, Math.round(point.z * 10) - z];
+        x += step[0]!;
+        z += step[1]!;
+        return step;
+      });
+      return [edge.id, edge.class, edge.lanes, edge.oneway, flat];
+    });
+  }
+  if (!pieces.length && !Object.keys(plans).length) return undefined;
+  const table: CutTable = { pieces, tiles: lists, beside: plans };
+  return new TextEncoder().encode(JSON.stringify(table));
 }
 
 function decodeCuts(
   bytes: Uint8Array,
   view: DataView,
-): (id: ChunkId) => readonly RoadEdge[] | undefined {
+): (id: ChunkId) => Pick<TileRoadworks, "beyond" | "beside"> {
   const end = bytes.length - 8;
-  if (end < 0 || view.getUint32(end + 4, true) !== MAGIC_CUTS) return () => undefined;
+  if (end < 0 || view.getUint32(end + 4, true) !== MAGIC_CUTS) return () => ({});
   const text = new TextDecoder().decode(bytes.subarray(view.getUint32(end, true), end));
   const table = JSON.parse(text) as CutTable;
-  const read = new Map<number, RoadEdge>();
-  return (tile) =>
-    table.tiles[tile]?.map((at) => {
-      const seen = read.get(at);
-      if (seen) return seen;
-      const [id, from, to, kind, lanes, oneway, layer, form, flat] = table.pieces[at]!;
-      const points: Vec3[] = [];
-      for (let i = 0; i < flat.length; i += 3)
-        points.push({ x: flat[i]! / 100, y: flat[i + 1]! / 100, z: flat[i + 2]! / 100 });
-      const edge: RoadEdge = {
-        ...{ id, from, to, points, lanes, oneway, layer, class: kind },
-        speedKph: 30,
-        bridge: form === 1,
-        tunnel: false,
-      };
-      if (form === 2) markRoadworksDeck(edge);
-      read.set(at, edge);
-      return edge;
-    });
+  const known = new Map<number, RoadEdge>();
+  const cut = (at: number) => {
+    const seen = known.get(at);
+    if (seen) return seen;
+    const [id, from, to, kind, lanes, oneway, layer, form, flat] = table.pieces[at]!;
+    const points: Vec3[] = [];
+    for (let i = 0; i < flat.length; i += 3)
+      points.push({ x: flat[i]! / 100, y: flat[i + 1]! / 100, z: flat[i + 2]! / 100 });
+    const edge: RoadEdge = {
+      ...{ id, from, to, points, lanes, oneway, layer, class: kind },
+      speedKph: 30,
+      bridge: form === 1,
+      tunnel: false,
+    };
+    if (form === 2) markRoadworksDeck(edge);
+    known.set(at, edge);
+    return edge;
+  };
+  return (tile) => {
+    const beyond = table.tiles[tile]?.map(cut);
+    const beside = table.beside?.[tile]?.map((piece) => planOf(tile, piece));
+    return { ...(beyond ? { beyond } : {}), ...(beside ? { beside } : {}) };
+  };
+}
+
+function cornerOf(tile: string): [number, number] {
+  const [column = 0, row = 0] = tile.split(",").map(Number);
+  return [column * CHUNK_SIZE * 10, row * CHUNK_SIZE * 10];
+}
+
+function planOf(tile: string, [id, kind, lanes, oneway, flat]: BesidePiece): RoadEdge {
+  let [x, z] = cornerOf(tile);
+  const points: Vec3[] = [];
+  for (let i = 0; i < flat.length; i += 2) {
+    x += flat[i]!;
+    z += flat[i + 1]!;
+    points.push({ x: x / 10, y: 0, z: z / 10 });
+  }
+  return {
+    ...{ id, from: `${id}<`, to: `${id}>`, points, lanes, oneway, layer: 0, class: kind },
+    speedKph: 30,
+    bridge: false,
+    tunnel: false,
+  };
 }
 
 class Writer {
@@ -383,7 +446,8 @@ export function encodeRoadworks(
   tiles: readonly (TileRoadworks & { readonly id: ChunkId })[],
 ): Uint8Array {
   const used = tiles.filter(
-    ({ changes, decks, beyond }) => decks.length || beyond?.length || changes.some(Boolean),
+    ({ changes, decks, beyond, beside }) =>
+      decks.length || beyond?.length || beside?.length || changes.some(Boolean),
   );
   const initial = trainModels(used);
   const bodies = used.map(({ changes, decks }) => {
@@ -487,7 +551,7 @@ export async function parseRoadworks(source: Uint8Array): Promise<Roadworks> {
     return value;
   };
   if (magic === MAGIC_RANGE || magic === MAGIC_CURVED) {
-    const beyondOf = decodeCuts(bytes, view);
+    const cutsOf = decodeCuts(bytes, view);
     const initial = new Uint16Array(MODEL_TOTAL);
     let at = 8 + count * 8;
     for (let index = 0; index < MODEL_TOTAL; index += 1) {
@@ -513,8 +577,7 @@ export async function parseRoadworks(source: Uint8Array): Promise<Roadworks> {
           return { road, from, to, ...(via.length ? { via } : {}) };
         });
         const changes = decodeChanges(new RangeDecoder(bytes, read.at), size, initial);
-        const beyond = beyondOf(id);
-        return remember(id, { changes, decks, ...(beyond ? { beyond } : {}) });
+        return remember(id, { changes, decks, ...cutsOf(id) });
       },
     };
   }
@@ -608,5 +671,6 @@ export function applyRoadworks(chunk: WorldChunk, roadworks: Roadworks): WorldCh
   const next = { ...chunk, terrain: { ...chunk.terrain, heightmap }, roads };
   graded.add(next);
   if (works.beyond) markRoadsBeyond(roads, works.beyond);
+  if (works.beside) markStreetsBeside(next, works.beside);
   return next;
 }
