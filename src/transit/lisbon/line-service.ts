@@ -385,11 +385,20 @@ export function createLineService(options: LineServiceOptions) {
     const brakingDistance = (car.speed * car.speed) / (2 * decelMps2 * 1.6);
     const lookahead = brakingDistance + stopGap + 12;
     const hard = Math.min(clearance(car, obstacles, lookahead), trackClearance(car, lookahead));
-    const free = Math.min(hard, clearance(car, soft, lookahead));
+    // As on the timetable: traffic holds the cab for three seconds, then it nudges through.
+    const yielding = car.creep <= 0 && soft.length ? clearance(car, soft, lookahead) : Infinity;
+    if (throttle > 0 && yielding < hard && yielding < 1 && car.speed < 0.2) car.heldBySoft += dt;
+    else car.heldBySoft = 0;
+    if (car.heldBySoft > 3) {
+      car.heldBySoft = 0;
+      car.creep = 15;
+    }
+    const free = Math.min(hard, yielding);
     const interlock = Math.sqrt(2 * decelMps2 * 1.6 * Math.max(0, free - 0.2));
     car.blocked = interlock < car.speed + 0.01 && free < brakingDistance + 4;
-    car.speed = Math.min(car.speed, interlock);
+    car.speed = Math.min(car.speed, interlock, car.creep > 0 ? 1.4 : Infinity);
     const move = Math.min(car.speed * dt, Math.max(0, free));
+    if (car.creep > 0) car.creep -= move;
     car.distance = loop
       ? wrap(car.distance + move)
       : Math.min(length, Math.max(0, car.distance + move * car.direction));
