@@ -134,6 +134,8 @@ export interface TrafficSystemOptions {
   readonly openEnd?: (node: RoadNode) => boolean;
   /** True where the player would see a car appear or vanish. */
   readonly visible?: (position: Vec3) => boolean;
+  /** Sets a car that has just appeared rolling at a speed, for roads too fast to start on. */
+  readonly launch?: (id: string, speedMps: number) => void;
   /** Vehicle factory and registry owned by the game. */
   readonly vehicles: VehicleSystem;
   /** Shared clock. Traffic reads `state`; the caller owns ticking. */

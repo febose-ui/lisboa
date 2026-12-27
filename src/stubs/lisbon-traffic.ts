@@ -176,6 +176,10 @@ export function createLisbonTraffic(
     laneHeight: (x, z) => terrain.getHeightAt(x, z),
     openEnd,
     visible: (position) => watching?.(position) ?? false,
+    launch(id, speedMps) {
+      const vehicle = vehicles.get(id);
+      vehicle?.reset(vehicle.state.position, vehicle.state.heading, speedMps);
+    },
     clock,
     chooseType: (position, roll, edge) =>
       lisbonTrafficType(
