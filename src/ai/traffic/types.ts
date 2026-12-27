@@ -132,6 +132,8 @@ export interface TrafficSystemOptions {
   readonly laneHeight?: (x: number, z: number) => number | undefined;
   /** True where a street carries on into a tile that is not loaded, so it is no dead end. */
   readonly openEnd?: (node: RoadNode) => boolean;
+  /** True where the player would see a car appear or vanish. */
+  readonly visible?: (position: Vec3) => boolean;
   /** Vehicle factory and registry owned by the game. */
   readonly vehicles: VehicleSystem;
   /** Shared clock. Traffic reads `state`; the caller owns ticking. */

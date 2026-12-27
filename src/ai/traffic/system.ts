@@ -1,4 +1,12 @@
-import type { RoadEdge, RoadGraph, RoadNode, Vec2, Vehicle, VehicleType } from "../../contracts";
+import type {
+  RoadEdge,
+  RoadGraph,
+  RoadNode,
+  Vec2,
+  Vec3,
+  Vehicle,
+  VehicleType,
+} from "../../contracts";
 import { planRoute } from "../../ui/route";
 import {
   createLanePath,
@@ -120,6 +128,16 @@ const ALARM_SECONDS = 9;
 /** A dead car is cleared once the player is this far off, or after this long. */
 const WRECK_CLEAR_M = 70;
 const WRECK_SECONDS = 150;
+/** In plain view a new car may only appear this far off, as a speck. */
+const FAR_SPAWN_M = 180;
+const FAR_SPAWN_LIMIT_M = 230;
+/** Patrol cars may drive into view from no nearer than this. */
+const OPEN_DISPATCH_M = 140;
+/** A car in view past the despawn radius is kept until it is this far away. */
+const LOST_M = 420;
+/** After a jump this long the streets fill up again before anyone looks. */
+const TELEPORT_M = 60;
+const REFILL_SECONDS = 3;
 
 /** Deterministic PRNG (mulberry32). Exported so tests can reproduce a run exactly. */
 export function createSeededRandom(seed: number): () => number {
@@ -160,6 +178,8 @@ interface TrafficMember {
    * next one. Empty for a patrol under orders, which decides at every junction.
    */
   readonly route: NextLane[];
+  /** Out of road in plain view: it waits there until nobody is looking. */
+  stranded: boolean;
   /** Time spent held up by someone on foot who stays in the way. */
   personSeconds: number;
   policeOrder?: PoliceOrder;
@@ -270,6 +290,9 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
   let densityMultiplier = 1;
   let spawnCooldown = 0;
   let disposed = false;
+  let lastFocus: Vec2 | undefined;
+  let refillSeconds = REFILL_SECONDS;
+  const seen = (position: Vec3) => refillSeconds <= 0 && options.visible?.(position) === true;
 
   function nextVehicleId(): string {
     for (;;) {
@@ -333,6 +356,7 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
       alarmSeconds: 0,
       disabledSeconds: 0,
       route: [],
+      stranded: false,
       personSeconds: 0,
       manual,
     };
@@ -506,9 +530,11 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
   function advanceMember(member: TrafficMember): void {
     const next = member.route.shift() ?? nextLane(member);
     if (!next) {
-      removeMember(member.id);
+      member.stranded = seen(member.vehicle.state.position);
+      if (!member.stranded) removeMember(member.id);
       return;
     }
+    member.stranded = false;
     const leftover = Math.max(0, member.distanceM - member.path.lengthM);
     member.edge = next.edge;
     member.direction = next.direction;
@@ -569,6 +595,8 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
   }
 
   function collectSpawnCandidates(focus: Vec2, includePassingRoads = false): SpawnCandidate[] {
+    const radius =
+      options.visible && !includePassingRoads ? FAR_SPAWN_LIMIT_M : config.spawnRadiusM;
     const seedNode = drivableSeed(focus);
     if (!seedNode) return [];
     const visited = new Set<string>([seedNode.id]);
@@ -584,7 +612,7 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
         if (visited.has(otherId)) continue;
         const other = graph.nodes.get(otherId);
         if (!other) continue;
-        if (xzDistance(other.position, focus) > config.spawnRadiusM + config.spawnClearanceM) {
+        if (xzDistance(other.position, focus) > radius + config.spawnClearanceM) {
           continue;
         }
         visited.add(otherId);
@@ -594,7 +622,7 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
 
     const candidates: SpawnCandidate[] = [];
     for (const edge of [...edgeIds.values()].sort(byId)) {
-      if (edgeDistanceToPoint(edge, focus) > config.spawnRadiusM) continue;
+      if (edgeDistanceToPoint(edge, focus) > radius) continue;
       // A long street may pass the player and still have room at its far end.
       if (
         !includePassingRoads &&
@@ -623,7 +651,8 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
 
   function trySpawn(candidates: readonly SpawnCandidate[], focus: Vec2): string | undefined {
     if (candidates.length === 0) return undefined;
-    for (let attempt = 0; attempt < 8; attempt += 1) {
+    const attempts = options.visible ? 14 : 8;
+    for (let attempt = 0; attempt < attempts; attempt += 1) {
       const candidate =
         candidates[Math.min(candidates.length - 1, Math.floor(random() * candidates.length))];
       if (!candidate) return undefined;
@@ -638,7 +667,9 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
       const distance = 6 + random() * Math.max(0, path.lengthM - 12);
       const sample = sampleLane(path, distance);
       const focusDistance = xzDistance(sample.position, focus);
-      if (focusDistance < config.spawnClearanceM || focusDistance > config.spawnRadiusM) continue;
+      const far = attempt >= 8;
+      if (focusDistance < (far ? FAR_SPAWN_M : config.spawnClearanceM)) continue;
+      if (focusDistance > (far ? FAR_SPAWN_LIMIT_M : config.spawnRadiusM)) continue;
       if (!laneClear(candidate, distance)) continue;
       const roll = random();
       const type =
@@ -655,6 +686,7 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
         )
       )
         continue;
+      if (!far && seen(sample.position)) continue;
       const id = createMember(
         candidate.edge,
         candidate.direction,
@@ -695,6 +727,7 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
           ? xzDistance(at, blockadeAt)
           : distance + 36 * (1 - facing) + 10 * Math.abs(at.y - (height ?? at.y));
         if (score >= bestScore || !laneClear(candidate, distanceM)) continue;
+        if (distance < OPEN_DISPATCH_M && seen(at)) continue;
         if ([...members.values()].some(({ vehicle }) => xzDistance(vehicle.state.position, at) < 6))
           continue;
         bestScore = score;
@@ -784,6 +817,13 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
       return;
     }
     member.disabledSeconds = 0;
+    if (member.stranded) {
+      member.targetSpeedMps = 0;
+      vehicle.setInputs({ throttle: 0, steering: 0, brake: 1, handbrake: false, horn: false });
+      vehicle.step(deltaSeconds);
+      advanceMember(member);
+      return;
+    }
     member.alarmSeconds = Math.max(0, member.alarmSeconds - deltaSeconds);
     const alarmed = member.alarmSeconds > 0 && !order;
 
@@ -1046,16 +1086,19 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     const elapsedSeconds = clock.state.elapsedSeconds;
     const weatherFactor = weatherSpeedFactor(clock.state.weather);
     const target = currentTarget();
+    if (lastFocus && xzDistance(lastFocus, focus) > TELEPORT_M) refillSeconds = REFILL_SECONDS;
+    lastFocus = { x: focus.x, z: focus.z };
     let despawned = 0;
     let spawned = 0;
 
     const ordered = [...members.values()].sort(byId);
     const removals = new Set<string>();
     for (const member of ordered) {
-      if (member.vehicle.state.driverId !== null) continue;
-      if (xzDistance(member.vehicle.state.position, focus) > config.despawnRadiusM) {
+      const { driverId, position } = member.vehicle.state;
+      if (driverId !== null) continue;
+      const away = xzDistance(position, focus);
+      if (away > config.despawnRadiusM && (away > LOST_M || !seen(position)))
         removals.add(member.id);
-      }
     }
     if (members.size - removals.size > target) {
       const surplus = ordered
@@ -1064,7 +1107,8 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
             !member.manual &&
             !removals.has(member.id) &&
             member.vehicle.state.driverId === null &&
-            member.vehicle.state.integrity > 0,
+            member.vehicle.state.integrity > 0 &&
+            !seen(member.vehicle.state.position),
         )
         .sort((a, b) => {
           const distance =
@@ -1081,13 +1125,15 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     }
     for (const member of ordered) {
       if (member.vehicle.state.integrity > 0) {
-        if (member.stuckSeconds > config.stuckSeconds) removals.add(member.id);
+        if (member.stuckSeconds > config.stuckSeconds && !seen(member.vehicle.state.position))
+          removals.add(member.id);
         continue;
       }
       if (
         member.disabledSeconds > config.stuckSeconds &&
         (member.disabledSeconds > WRECK_SECONDS ||
-          xzDistance(member.vehicle.state.position, focus) > WRECK_CLEAR_M)
+          xzDistance(member.vehicle.state.position, focus) > WRECK_CLEAR_M) &&
+        !seen(member.vehicle.state.position)
       )
         removals.add(member.id);
     }
@@ -1105,6 +1151,8 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
         spawned += 1;
       }
     }
+
+    refillSeconds = Math.max(0, refillSeconds - delta);
 
     snapshots = undefined;
     const byLane = new Map<string, TrafficMember[]>();
