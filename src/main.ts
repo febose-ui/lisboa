@@ -27,7 +27,8 @@ import type { PlayerInput, PlayerState } from "./contracts";
 import { createObstacleBuffer } from "./game/traffic-obstacles";
 import { renderPlayerPose } from "./game/render-motion";
 import { createHudContext } from "./ui/hud/context";
-import { GAME_SETTINGS_KEY, readPreferences } from "./ui/game-settings";
+import { showBootError } from "./ui/boot-error";
+import { firstVisitSettings, GAME_SETTINGS_KEY, readPreferences } from "./ui/game-settings";
 import { LOADING_TIPS } from "./ui/loading-tips";
 import type { GameShell } from "./ui/game-shell";
 import type { createOnboarding } from "./ui/onboarding";
@@ -59,7 +60,11 @@ async function boot() {
   } catch {
     // The preview also runs with browser storage disabled.
   }
-  const { settings: preferences, selectedQuality } = readPreferences(storedSettings);
+  const { settings: preferences, selectedQuality } = readPreferences(
+    storedSettings,
+    firstVisitSettings(navigator.languages),
+  );
+  document.documentElement.lang = preferences.language;
   const keys = new Set<string>();
   const sprintLatch = createHoldLatch();
   let language = preferences.language;
@@ -1283,11 +1288,6 @@ async function boot() {
 }
 
 void boot().catch((error: unknown) => {
-  const loading = document.querySelector("#loading");
-  if (loading)
-    loading.textContent =
-      document.documentElement.lang === "pt-PT"
-        ? "Não foi possível iniciar o jogo. Consulte a consola do navegador."
-        : "The game could not start. Check the browser console.";
+  showBootError(document.documentElement.lang === "pt-PT" ? "pt-PT" : "en");
   console.error(error);
 });
