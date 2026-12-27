@@ -4,6 +4,7 @@
 
 | Owner | Time | Scope |
 | --- | --- | --- |
+| Swarm lead | 2026-12-27 00:21 | `lisboa/swarm-20261227` and `swarm/*` only, from 02e1448: port what the d77ec43 join left on `main`, plus streets, streaming memory, travel, traffic, transit, gameplay, interface, audio and tooling. Not the six art assignments of 2026-12-26 21:19 |
 | Cloud continuation lead | 2026-12-26 08:45 | Whole game on `lisboa/continue-20261226` only: simulation, visuals, Blender source and exports, QA, tooling and documentation |
 | Revolution lead r27-gh | 2026-12-14 03:43 | r27-gh worktree only, rendering, UI, camera, QA, tooling (play, perf, visual) and documentation |
 | Revolution lead r26 | 2026-12-13 09:35 | r26 only, rendering, UI, camera, QA, tooling and documentation |
