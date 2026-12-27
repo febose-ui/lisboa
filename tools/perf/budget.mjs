@@ -6,8 +6,9 @@
  * until `#game[data-state=ready]`, and a short drive segment with the W15
  * overlay (fps, draw calls, triangles, JS heap).
  *
- *   node tools/perf/budget.mjs                 # production preview build
+ *   node tools/perf/budget.mjs                 # production preview build (fixture)
  *   node tools/perf/budget.mjs --mode dev      # Vite dev server
+ *   node tools/perf/budget.mjs --world lisbon  # real Lisbon world (needs public/lisbon)
  *   node tools/perf/budget.mjs --strict        # non-zero exit if a scaffold budget fails
  *
  * It writes test-results/perf/budget.json and budget.md (ignored outputs) and
@@ -16,7 +17,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { cpus, platform, release } from "node:os";
+import { availableParallelism, platform, release, totalmem } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -38,6 +39,10 @@ function parseArgs(argv) {
     strict: false,
     skipBuild: false,
     headed: false,
+    world: "fixture",
+    spot: undefined,
+    label: null,
+    drive: false,
     gpu: false,
   };
   for (let index = 0; index < argv.length; index++) {
@@ -45,21 +50,33 @@ function parseArgs(argv) {
     if (arg === "--mode") options.mode = argv[++index] ?? options.mode;
     else if (arg === "--seconds") options.seconds = Number(argv[++index] ?? options.seconds);
     else if (arg === "--out") options.out = argv[++index] ?? options.out;
+    else if (arg === "--world") options.world = argv[++index] ?? options.world;
+    else if (arg === "--spot") options.spot = argv[++index] ?? options.spot;
+    else if (arg === "--label") options.label = argv[++index] ?? options.label;
     else if (arg === "--strict") options.strict = true;
     else if (arg === "--skip-build") options.skipBuild = true;
     else if (arg === "--headed") options.headed = true;
+    else if (arg === "--drive") options.drive = true;
     else if (arg === "--gpu") options.gpu = true;
     else if (arg === "--help" || arg === "-h") {
       console.log(
         "Usage: node tools/perf/budget.mjs [--mode preview|dev]\n" +
-          "       [--seconds 20] [--out test-results/perf] [--skip-build] [--strict] [--headed] [--gpu]",
+          "       [--world fixture|lisbon|streamed] [--spot <name>] [--seconds 20]\n" +
+          "       [--out test-results/perf] [--label <name>] [--skip-build] [--strict] [--headed] [--drive] [--gpu]",
       );
       process.exit(0);
     } else throw new Error(`Unknown argument: ${arg}`);
   }
   if (!["preview", "dev"].includes(options.mode)) throw new Error("--mode must be preview or dev");
-  if (!Number.isFinite(options.seconds) || options.seconds < 5)
-    throw new Error("--seconds must be at least 5");
+  if (!["fixture", "lisbon", "streamed"].includes(options.world)) {
+    throw new Error("--world must be fixture, lisbon or streamed");
+  }
+  if (!Number.isInteger(options.seconds) || options.seconds < 5)
+    throw new Error("--seconds must be an integer of at least 5");
+  if (options.world === "lisbon" && options.spot && options.spot !== "praca" && !options.drive)
+    throw new Error(
+      "The fixed Lisbon reference uses Praça do Comércio; pass --drive for other spots",
+    );
   return options;
 }
 
@@ -149,6 +166,40 @@ async function collectResourceTiming(page) {
   });
 }
 
+async function sampleRoute(page, seconds) {
+  return page.evaluate(
+    (durationMs) =>
+      new Promise((resolve) => {
+        const game = document.querySelector("#game");
+        const samples = [];
+        let started;
+        let nextSampleMs = 0;
+        function tick(now) {
+          started ??= now;
+          const elapsedMs = now - started;
+          if (elapsedMs >= nextSampleMs || elapsedMs >= durationMs) {
+            const [x, z] = game.dataset.position.split(",").map(Number);
+            samples.push({ x, z, frame: Number(game.dataset.frame), elapsedMs });
+            nextSampleMs = (Math.floor(elapsedMs / 1000) + 1) * 1000;
+          }
+          if (elapsedMs >= durationMs) resolve(samples);
+          else requestAnimationFrame(tick);
+        }
+        requestAnimationFrame(tick);
+      }),
+    seconds * 1000,
+  );
+}
+
+async function cpuMetrics(cdp) {
+  const { metrics } = await cdp.send("Performance.getMetrics");
+  return new Map(metrics.map(({ name, value }) => [name, value]));
+}
+
+function durationDelta(start, end, name) {
+  return start.has(name) && end.has(name) ? (end.get(name) - start.get(name)) * 1000 : null;
+}
+
 function evaluateBudgets(report) {
   const scaffold = BUDGETS.scaffold;
   const checks = [
@@ -204,6 +255,7 @@ function markdown(report) {
   const lines = [];
   lines.push("# LISBOA W15 budget report", "");
   lines.push(`- Generated: ${report.generatedAt}`);
+  if (report.label) lines.push(`- Label: ${report.label}`);
   lines.push(`- Commit: \`${report.git.commit ?? "unknown"}\` (${report.git.branch ?? "unknown"})`);
   lines.push(`- Mode: ${report.environment.serverMode} · ${report.environment.viewport}`);
   lines.push(`- Browser: ${report.environment.browser}`);
@@ -220,9 +272,15 @@ function markdown(report) {
   lines.push(
     `| JS heap | ${report.render.jsHeapMB === null ? "unavailable" : `${num(report.render.jsHeapMB, 0)} MB`} |`,
   );
+  lines.push(
+    `| Map unpack (first open) | ${report.map?.unpackMs === null || report.map?.unpackMs === undefined ? "unavailable" : ms(report.map.unpackMs)} |`,
+  );
   lines.push("");
   lines.push("## Hardware and comparison validity", "");
   lines.push(`- GPU renderer: \`${report.hardware.gpuRenderer ?? "unavailable"}\``);
+  lines.push(
+    `- Host: ${report.hardware.cpuCount ?? "unknown"} vCPU · ${report.hardware.totalMemGB ?? "unknown"} GB RAM · ${report.hardware.platform ?? "unknown"}`,
+  );
   lines.push(`- Software rasterizer: **${report.hardware.softwareRendering}**`);
   lines.push(
     `- Comparable to a 2020 laptop GPU benchmark: **${report.hardware.comparableTo2020LaptopGpu}**`,
@@ -256,9 +314,40 @@ function markdown(report) {
   lines.push(
     `- Route: ${report.route.name} (requested ${report.route.requestedSeconds} s, measured ${report.route.seconds} s)`,
   );
-  lines.push(`- Path length: ${num(report.route.pathM)} m`);
+  lines.push(
+    report.route.pathM === null
+      ? "- Fixed camera; vehicle path length is not applicable."
+      : `- Vehicle path: ${num(report.route.pathM)} m (${num(report.route.metresPerSecond)} m/s); compare driving FPS only across similar paths.`,
+  );
   lines.push(`- Frames: ${report.route.frames}`);
   lines.push(`- FPS: average ${num(report.route.fps.average)}, min ${num(report.route.fps.min)}`);
+  lines.push(`- Main-thread script time (CDP): ${ms(report.render.cpu.scriptMs)}`);
+  lines.push(`- Main-thread task time (CDP): ${ms(report.render.cpu.taskMs)}`);
+  lines.push(
+    `- Long tasks: ${report.render.longTasks.count} / ${ms(report.render.longTasks.totalMs)}`,
+  );
+  lines.push("");
+  lines.push("## Map unpack", "");
+  if (report.map?.skipped) {
+    lines.push(`- Skipped: ${report.map.reason ?? "not applicable to this world"}.`);
+  } else if (report.map?.error) {
+    lines.push(`- Map did not become ready: ${report.map.error}`);
+  } else if (report.map?.alreadyReady) {
+    lines.push("- Map was already ready at boot; no lazy road-graph unpack to time.");
+  } else {
+    lines.push(`- First map open to \`[data-map="open"]\`: ${ms(report.map?.unpackMs)}`);
+    lines.push(`- Road graph nodes: ${report.map?.roadCount ?? "unavailable"}`);
+  }
+  if (report.map?.resources?.length) {
+    lines.push("");
+    lines.push("| Map resource | Transfer | Decoded | Duration |");
+    lines.push("| --- | --- | --- | --- |");
+    for (const resource of report.map.resources) {
+      lines.push(
+        `| \`${resource.name.replace(origin, "")}\` | ${bytes(resource.transferSize)} | ${bytes(resource.decodedBodySize)} | ${ms(resource.duration)} |`,
+      );
+    }
+  }
   lines.push("");
   lines.push("## Scaffold budgets", "");
   lines.push("| Check | Measured | Budget | Status |");
@@ -270,6 +359,12 @@ function markdown(report) {
   }
   lines.push("");
   lines.push(`Scaffold budget status: **${report.budgets.status.toUpperCase()}**`);
+  if (report.budgets.status === "informational") {
+    lines.push("");
+    lines.push(
+      "The scaffold floors are Phase 0 fixture liveness floors; a real-world run reports them for reference only and does not pass or fail on them.",
+    );
+  }
   lines.push("");
   lines.push("## Hotspots", "");
   if (report.hotspots.length === 0) lines.push("- None detected by the automated rules.");
@@ -311,13 +406,18 @@ async function main() {
     });
     const cdp = await context.newCDPSession(page);
     await cdp.send("Network.enable");
+    await cdp.send("Performance.enable");
     let cdpEncodedBytes = 0;
     cdp.on("Network.loadingFinished", (event) => {
       cdpEncodedBytes += event.encodedDataLength;
     });
 
     const navigationStarted = Date.now();
-    await page.goto(`${origin}/?world=fixture`, { waitUntil: "load", timeout: 60_000 });
+    const worldQuery =
+      options.world === "fixture"
+        ? "?world=fixture"
+        : `?world=${options.world}${options.world === "lisbon" ? "&qa=1" : ""}${options.spot ? `&spot=${options.spot}` : ""}`;
+    await page.goto(`${origin}/${worldQuery}`, { waitUntil: "load", timeout: 120_000 });
     const pageReadyMs = await page
       .waitForFunction(
         () => {
@@ -331,6 +431,7 @@ async function main() {
       .then((handle) => handle.jsonValue());
     const wallClockMs = Date.now() - navigationStarted;
 
+    const initialCdpBytes = cdpEncodedBytes;
     const timing = await collectResourceTiming(page);
     const resources = timing.resources;
     const transferBytes =
@@ -341,55 +442,135 @@ async function main() {
       resources.reduce((total, resource) => total + (resource.decodedBodySize ?? 0), 0);
     const largest = [...resources].sort((a, b) => b.transferSize - a.transferSize);
 
+    const gotIt = page.getByRole("button", { name: "Got it" });
+    if (await gotIt.isVisible().catch(() => false)) await gotIt.click().catch(() => {});
+    const fixedView = options.world === "lisbon" && !options.drive;
+    const routeName = fixedView
+      ? "praca-fixed-v1"
+      : options.world === "fixture"
+        ? "scaffold-circle"
+        : `${options.world}-drive`;
+    if (options.world === "lisbon") {
+      if ((await page.locator("#game").getAttribute("data-world")) !== "real")
+        throw new Error("The Lisbon benchmark requires real geodata; run npm run build:lisbon");
+      if (fixedView) {
+        const placed = await page.evaluate(async () => {
+          const { teleport, view, height } = window.__lisboaQA;
+          const spot = await teleport(-20, -80, 3.438, true);
+          const y = height(-25, -88);
+          if (!Number.isFinite(y)) throw new Error("Reference camera terrain is not loaded");
+          await view([-25, y + 4, -88], [-15, y + 2, -35]);
+          return spot;
+        });
+        if (Math.abs(placed.x + 20) > 2 || Math.abs(placed.z + 80) > 2) {
+          throw new Error(`Reference spot snapped to ${placed.x},${placed.z}`);
+        }
+      }
+    }
     await page.addScriptTag({ path: OVERLAY });
-    await page.evaluate(() => window.LisboaPerf.start());
+    await page.evaluate(() => window.LisboaPerf.start({ panel: false }));
     await delay(2000);
     const baseline = await page.evaluate(() => window.LisboaPerf.snapshot());
 
-    await page.keyboard.press("KeyE");
-    await page.waitForFunction(
-      () => document.querySelector("#game")?.dataset.mode === "vehicle",
-      undefined,
-      { timeout: 10_000 },
-    );
-    const routeStartFrame = await page.evaluate(() =>
-      Number(document.querySelector("#game")?.dataset.frame ?? 0),
-    );
-    const routeStarted = Date.now();
-    const routeSamples = [];
-    const routeFps = [];
-    await page.keyboard.down("KeyW");
-    await page.keyboard.down("KeyD");
-    try {
-      for (let second = 0; second < options.seconds; second++) {
-        await delay(1000);
-        const sample = await page.evaluate(() => {
-          const game = document.querySelector("#game");
-          const [x, z] = (game?.dataset.position ?? "0,0").split(",").map(Number);
-          return { x: x ?? 0, z: z ?? 0, frame: Number(game?.dataset.frame ?? 0) };
-        });
-        routeSamples.push(sample);
-        routeFps.push(await page.evaluate(() => window.LisboaPerf.snapshot().fps));
-      }
-    } finally {
-      await page.keyboard.up("KeyD");
-      await page.keyboard.up("KeyW");
+    if (!fixedView) {
+      await page.keyboard.press("KeyE");
+      await page.waitForFunction(
+        () => document.querySelector("#game")?.dataset.mode === "vehicle",
+        undefined,
+        { timeout: 10_000 },
+      );
+      await page.keyboard.down("KeyW");
+      if (options.world === "fixture") await page.keyboard.down("KeyD");
     }
-    const routeElapsedMs = Date.now() - routeStarted;
-    const routeEndFrame = await page.evaluate(() =>
-      Number(document.querySelector("#game")?.dataset.frame ?? 0),
-    );
-    const routeFrames = routeEndFrame - routeStartFrame;
+    await page.evaluate(() => window.LisboaPerf.reset());
+    const cpuStart = await cpuMetrics(cdp);
+    let routeSamples;
+    try {
+      routeSamples = await sampleRoute(page, options.seconds);
+    } finally {
+      if (!fixedView) {
+        if (options.world === "fixture") await page.keyboard.up("KeyD");
+        await page.keyboard.up("KeyW");
+      }
+    }
+    const cpuEnd = await cpuMetrics(cdp);
+    const finalPerf = await page.evaluate(() => window.LisboaPerf.stop());
+    const routeElapsedMs = routeSamples.at(-1).elapsedMs;
+    const routeFrames = routeSamples.at(-1).frame - routeSamples[0].frame;
+    const routeFps = [];
     let pathM = 0;
     for (let index = 1; index < routeSamples.length; index++) {
-      pathM += Math.hypot(
-        routeSamples[index].x - routeSamples[index - 1].x,
-        routeSamples[index].z - routeSamples[index - 1].z,
-      );
+      const sample = routeSamples[index];
+      const previous = routeSamples[index - 1];
+      const elapsed = sample.elapsedMs - previous.elapsedMs;
+      if (elapsed >= 500) routeFps.push(((sample.frame - previous.frame) * 1000) / elapsed);
+      pathM += Math.hypot(sample.x - previous.x, sample.z - previous.z);
     }
-    const finalPerf = await page.evaluate(() => window.LisboaPerf.snapshot());
     const routeAverageFps = routeElapsedMs > 0 ? (routeFrames * 1000) / routeElapsedMs : 0;
     const routeMinFps = routeFps.length ? Math.min(...routeFps) : 0;
+
+    // The real city loads and unpacks the road graph lazily when the map is
+    // first opened. Measure that wall time separately from the route segment.
+    const map = {
+      ready: false,
+      alreadyReady: false,
+      skipped: false,
+      reason: null,
+      unpackMs: null,
+      roadCount: null,
+      route: null,
+      resources: [],
+      error: null,
+    };
+    try {
+      if (options.world !== "lisbon") {
+        map.skipped = true;
+        map.reason = `the ${options.world} world has no lazy road-graph map`;
+      } else {
+        const alreadyReady = await page.evaluate(
+          () => document.querySelector('[data-map="open"]') !== null,
+        );
+        if (alreadyReady) {
+          map.ready = true;
+          map.alreadyReady = true;
+          map.unpackMs = 0;
+        } else {
+          const mapStarted = Date.now();
+          await page.keyboard.press("KeyM");
+          await page.waitForFunction(
+            () => document.querySelector('[data-map="open"]') !== null,
+            undefined,
+            { timeout: 90_000, polling: 50 },
+          );
+          map.unpackMs = Date.now() - mapStarted;
+          map.ready = true;
+        }
+        const mapInfo = await page.evaluate(() => {
+          const qaMap = window.__lisboaQA?.map;
+          const resources = performance
+            .getEntriesByType("resource")
+            .filter((entry) => /road-graph|road-metadata|map-water/.test(entry.name))
+            .map((entry) => ({
+              name: entry.name,
+              transferSize: entry.transferSize,
+              decodedBodySize: entry.decodedBodySize,
+              duration: entry.duration,
+            }));
+          return {
+            roadCount: typeof qaMap?.roadCount === "number" ? qaMap.roadCount : null,
+            route: qaMap?.route ?? null,
+            resources,
+          };
+        });
+        map.roadCount = mapInfo.roadCount;
+        map.route = mapInfo.route;
+        map.resources = mapInfo.resources;
+        if (!alreadyReady) await page.keyboard.press("KeyM").catch(() => {});
+      }
+    } catch (error) {
+      map.error = error.message;
+      await page.keyboard.press("KeyM").catch(() => {});
+    }
 
     const perf = finalPerf;
     const worldText = await page.evaluate(() => {
@@ -404,13 +585,15 @@ async function main() {
       note: perf.softwareRendering
         ? "Headless Chromium renders through SwiftShader (CPU software rasterizer). FPS, frame time and draw-cost figures are not a GPU benchmark and cannot be compared with the M5 2020 laptop GPU target."
         : "Headless Chromium is using a hardware-backed context, but this environment is not the specified 2020 laptop GPU; treat the numbers as indicative only.",
-      cpuCount: cpus().length,
+      cpuCount: availableParallelism(),
+      totalMemGB: Math.round((totalmem() / 1024 ** 3) * 10) / 10,
       platform: `${platform()} ${release()}`,
       node: process.version,
     };
     const report = {
       tool: "lisboa-w15-perf-budget",
-      version: 1,
+      version: 2,
+      label: options.label,
       generatedAt: new Date().toISOString(),
       git: {
         commit: git(["rev-parse", "HEAD"]),
@@ -421,7 +604,7 @@ async function main() {
         serverMode: options.mode,
         url: origin,
         viewport: "1280x720",
-        browser: `Playwright ${chromium.name()} (headless Chromium)`,
+        browser: `Playwright ${chromium.name()} (${options.headed ? "headed" : "headless"} Chromium)`,
         userAgent: await page.evaluate(() => navigator.userAgent),
       },
       world: {
@@ -438,7 +621,7 @@ async function main() {
       },
       transfer: {
         bytes: transferBytes,
-        cdpEncodedBytes,
+        cdpEncodedBytes: initialCdpBytes,
         decodedBytes,
         resourceCount: resources.length,
         largest: largest.slice(0, 20),
@@ -458,16 +641,32 @@ async function main() {
         jsHeapMB: perf.jsHeapMB,
         jsHeapLimitMB: perf.jsHeapLimitMB,
         longTasks: perf.longTasks,
+        cpu: {
+          scriptMs: durationDelta(cpuStart, cpuEnd, "ScriptDuration"),
+          taskMs: durationDelta(cpuStart, cpuEnd, "TaskDuration"),
+        },
       },
       route: {
-        name: "scaffold-circle",
+        name: routeName,
+        spot:
+          options.world === "lisbon"
+            ? fixedView
+              ? "praca"
+              : (options.spot ?? "augusta")
+            : (options.spot ?? null),
         requestedSeconds: options.seconds,
-        seconds: Math.round(routeElapsedMs / 1000),
+        seconds: Number((routeElapsedMs / 1000).toFixed(3)),
         frames: routeFrames,
-        pathM,
+        pathM: fixedView ? null : pathM,
+        metresPerSecond: fixedView ? null : (pathM * 1000) / routeElapsedMs,
         fps: { average: routeAverageFps, min: routeMinFps, samples: routeFps },
-        note: "Phase 0 synthetic fixture: W + D circle on a 250 m tile. Not the M1 Alfragide -> Baixa route.",
+        note: fixedView
+          ? "Fixed elevated camera over Praça do Comércio, with the player seated in the parked hatchback and no driving input. Live traffic and pedestrians; the camera, player and vehicle path do not change with collisions, and the visible draw set stays constant."
+          : options.world === "fixture"
+            ? "Phase 0 synthetic fixture: W + D circle on a 250 m tile."
+            : "Drive straight from the spawn; traffic and collisions can change the distance and scene.",
       },
+      map,
       budgets: { scaffold: [], target: BUDGETS.target, status: "fail" },
       hotspots: [],
       unavailable: [
@@ -480,14 +679,21 @@ async function main() {
           measurement: "Physical GPU model and 2020 laptop GPU benchmark",
           reason: "Headless Chromium uses SwiftShader; M5 requires a hardware run at 1080p.",
         },
-        {
-          measurement: "Real geodata world",
-          reason:
-            "W01/W02 integration is pending; this run measures the Phase 0 synthetic fixture.",
-        },
+        ...(options.world === "fixture"
+          ? [
+              {
+                measurement: "Real geodata world",
+                reason:
+                  "This run measures the Phase 0 synthetic fixture; pass --world lisbon once public/lisbon is built.",
+              },
+            ]
+          : []),
         {
           measurement: "M1 route Alfragide -> A5 -> Monsanto -> Baixa",
-          reason: "Requires the integrated world; this report uses a scaffold drive loop.",
+          reason:
+            options.world === "fixture"
+              ? "Requires the integrated world; this report uses a scaffold drive loop."
+              : "The benchmark is local to its starting area; see the mission playthrough report.",
         },
       ],
       notes: [
@@ -495,12 +701,18 @@ async function main() {
         "Draw calls and triangles are WebGL command counts wrapped by tools/perf/overlay.js, not renderer.info and not GPU work.",
         "JS heap is Chromium's coarse performance.memory value; it is not total process memory.",
         "Cold start is page-reported performance.now() at #game[data-state=ready]; wall clock adds Playwright navigation overhead.",
+        "Map unpack is wall time from the first M key press to an open map; it includes the lazy road-graph fetch, worker parse and main-thread unpack, and is measured after the route segment so it does not affect fps.",
       ],
       errors,
     };
 
     report.budgets.scaffold = evaluateBudgets(report);
-    report.budgets.status = report.budgets.scaffold.every((check) => check.pass) ? "pass" : "fail";
+    report.budgets.status =
+      options.world === "fixture"
+        ? report.budgets.scaffold.every((check) => check.pass)
+          ? "pass"
+          : "fail"
+        : "informational";
 
     if (perf.softwareRendering) {
       report.hotspots.push({
@@ -544,12 +756,12 @@ async function main() {
       `World: ${report.world.kind} · software rendering: ${report.hardware.softwareRendering}`,
     );
     console.log(
-      `Cold start: ${ms(pageReadyMs)} · transfer: ${bytes(transferBytes)} · fps: ${num(baseline.fps)} · draws: ${num(perf.drawCallsPerFrame, 0)} · tris: ${num(perf.trianglesPerFrame, 0)} · heap: ${perf.jsHeapMB === null ? "unavailable" : `${num(perf.jsHeapMB, 0)} MB`}`,
+      `Cold start: ${ms(pageReadyMs)} · transfer: ${bytes(transferBytes)} · fps: ${num(baseline.fps)} · route fps: ${num(routeAverageFps)} · draws: ${num(perf.drawCallsPerFrame, 0)} · tris: ${num(perf.trianglesPerFrame, 0)} · heap: ${perf.jsHeapMB === null ? "unavailable" : `${num(perf.jsHeapMB, 0)} MB`} · map unpack: ${map.unpackMs === null ? "unavailable" : ms(map.unpackMs)}`,
     );
     console.log(`Budget status: ${report.budgets.status.toUpperCase()}`);
     console.log(`Report: ${join(outDir, "budget.md")}`);
     if (errors.length) throw new Error(errors.join("\n"));
-    if (options.strict && report.budgets.status !== "pass") {
+    if (options.strict && report.budgets.status === "fail") {
       process.exitCode = 1;
     }
   } catch (error) {
