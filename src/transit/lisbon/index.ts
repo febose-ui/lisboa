@@ -18,7 +18,9 @@ import {
   type LineCar,
   type LineService,
   type LineStation,
+  type TrackObstacle,
 } from "./line-service";
+import { onTrack, type StreetBody } from "./street-bodies";
 import {
   TRAM_HALF_LENGTH,
   TRAM_HALF_WIDTH,
@@ -26,6 +28,8 @@ import {
   buildTramGeometry,
   createTransitMaterials,
 } from "./models";
+
+export { streetBodies, type StreetBody } from "./street-bodies";
 
 /** What the player holds on to while riding: the camera follows it. */
 export interface TransitRide {
@@ -107,6 +111,8 @@ export function tramService(tramPath = polylinePath(TRAM_28E.points)) {
     laneOffset: 0,
     trackHalfWidth: 1.6,
     stopGap: TRAM_HALF_LENGTH + 2.4,
+    halfLength: TRAM_HALF_LENGTH,
+    halfWidth: TRAM_HALF_WIDTH,
   });
 }
 
@@ -280,6 +286,8 @@ export function createLisbonTransit(
       laneOffset,
       stopGap: 6,
       trackHalfWidth: FUNICULAR.halfWidth + 0.5,
+      halfLength: FUNICULAR.halfLength,
+      halfWidth: FUNICULAR.halfWidth,
     });
     const vehicles = service.cars.map((car): Vehicle => {
       const { group, standIn } = vehicleGroup(funicularGeometry);
@@ -622,15 +630,15 @@ export function createLisbonTransit(
     },
     /**
      * Advances every line. `obstacles` are the things trams must not run
-     * through (player, the player's car); `traffic` are AI cars, which trams
-     * wait for and then nudge past. `lamps` lights headlamps and destination boxes.
+     * through (the player, on foot or driving); `traffic` are AI cars, people and
+     * abandoned cars, which trams wait for and then nudge past. `lamps` lights headlamps and destination boxes.
      */
     update(
       seconds: number,
       focus: Vec3,
-      obstacles: readonly Vec2[],
+      obstacles: readonly (TrackObstacle | StreetBody)[],
       lamps = 0,
-      traffic: readonly Vec2[] = [],
+      traffic: readonly (TrackObstacle | StreetBody)[] = [],
       surfaceSeconds = waterSeconds + seconds,
     ) {
       vehicleFocus = focus;
@@ -639,6 +647,8 @@ export function createLisbonTransit(
       materials.wake.opacity = 0.93 - 0.58 * lamps;
       materials.lights.emissiveIntensity = 0.15 + lamps * 2.2;
       sculpts.setLamps(lamps);
+      const firm = obstacles.map(onTrack);
+      const soft = traffic.map(onTrack);
       for (const line of linesList) {
         // The service integrates at most 0.1 s at a time: split longer frames so
         // that the timetable never falls behind the game clock.
@@ -646,7 +656,7 @@ export function createLisbonTransit(
           seconds,
           (step) => {
             if (line.kind === "ferry") line.service.step(step);
-            else line.service.step(step, obstacles, traffic);
+            else line.service.step(step, firm, soft);
           },
           1,
         );
