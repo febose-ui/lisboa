@@ -56,6 +56,20 @@ describe("ResourceLedger", () => {
     expect(census.programs).toEqual({ road: 2, unnamed: 1 });
   });
 
+  it("names the first object drawn with a program", () => {
+    const linked = {
+      info: { programs: [] },
+      properties: { get: () => ({ currentProgram: { id: 7 } }) },
+    } as unknown as WebGLRenderer;
+    const scene = new Scene();
+    const ledger = new ResourceLedger(linked);
+    const cars = [prop("van"), prop("bus")];
+    scene.add(...cars);
+    for (const mesh of cars) ledger.drawn(mesh.geometry, mesh.material, mesh, scene, "shadow ");
+    expect(ledger.programOwner(7)).toBe("shadow van");
+    expect(ledger.programOwner(8)).toBeUndefined();
+  });
+
   it("forgets a disposed resource and counts it again after another upload", () => {
     const scene = new Scene();
     const ledger = new ResourceLedger(renderer());

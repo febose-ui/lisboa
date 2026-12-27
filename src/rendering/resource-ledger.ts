@@ -123,6 +123,8 @@ export class ResourceLedger {
     this.frameDraws++;
     // Shadow, probe and full-screen draws come from small or empty scenes.
     if (scene && scene.children.length > (this.world?.children.length ?? 0)) this.world = scene;
+    const program = this.properties(material).currentProgram;
+    if (program && !this.programs.has(program.id)) this.programs.set(program.id, owner);
     if (!this.geometries.has(geometry.id))
       this.track(this.geometries, geometry, this.owner(object));
     let textures = this.materials.get(material);
