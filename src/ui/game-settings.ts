@@ -50,6 +50,16 @@ export interface GameSettings {
 
 export const GAME_SETTINGS_KEY = "lisboa:settings";
 
+/** The language for a first visit, before the player has chosen one. */
+export function browserLanguage(languages: readonly string[]): GameLanguage {
+  const first = languages.find((tag) => /^(pt|en)\b/i.test(tag));
+  return first && /^pt\b/i.test(first) ? "pt-PT" : "en";
+}
+
+export function firstVisitSettings(languages: readonly string[]): GameSettings {
+  return { ...DEFAULT_GAME_SETTINGS, language: browserLanguage(languages) };
+}
+
 export const DEFAULT_GAME_SETTINGS: GameSettings = {
   language: "en",
   quality: "medium",

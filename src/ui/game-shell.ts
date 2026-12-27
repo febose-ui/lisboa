@@ -1,6 +1,8 @@
 import { STRINGS } from "./strings";
 import { keyboardFocus } from "./dialog-focus";
-import { gameplayCode, PadCommands } from "../player/controls";
+import { boundKey, gameplayCode, PadCommands } from "../player/controls";
+import { fillHowToPlay } from "./how-to-play";
+import { CITY_CHOICES } from "./play-labels";
 import { settingsControls, settingsNav, settingsPanels, SETTINGS_COPY } from "./settings-controls";
 import "./settings-controls.css";
 import {
@@ -12,7 +14,7 @@ import {
 } from "./game-settings";
 import type { GeoSource } from "../contracts";
 
-type Screen = "title" | "pause" | "settings" | "credits" | "missions";
+type Screen = "title" | "pause" | "settings" | "credits" | "missions" | "help" | "restart";
 type Copy = readonly [en: string, pt: string];
 
 export const WORDS: Readonly<Record<string, Copy>> = {
@@ -25,7 +27,22 @@ export const WORDS: Readonly<Record<string, Copy>> = {
   benchmark: [STRINGS.en.rerunBenchmark, STRINGS["pt-PT"].rerunBenchmark],
   auto: [STRINGS.en.graphicsAuto, STRINGS["pt-PT"].graphicsAuto],
   custom: [STRINGS.en.graphicsCustom, STRINGS["pt-PT"].graphicsCustom],
+  tagline: [
+    "An original adventure through the streets of Lisbon.",
+    "Uma aventura original pelas ruas de Lisboa.",
+  ],
   newGame: ["New game", "Novo jogo"],
+  help: ["How to play", "Como jogar"],
+  photo: ["Photo mode", "Modo fotografia"],
+  restart: ["Start again?", "Começar de novo?"],
+  restartHelp: [
+    "A new game replaces your automatic save. A save made in Missions is kept.",
+    "Um novo jogo substitui a gravação automática. Uma gravação feita em Missões é mantida.",
+  ],
+  restartConfirm: ["Start again", "Começar de novo"],
+  timeOfDay: CITY_CHOICES["time-mode"].label,
+  weather: CITY_CHOICES["weather-mode"].label,
+  viewpoint: ["Camera view", "Vista"],
   continue: ["Continue", "Continuar"],
   settings: ["Settings", "Definições"],
   paused: ["Paused", "Em pausa"],
@@ -89,10 +106,12 @@ export function createGameShell(options: Options) {
     <div class="game-menu-panel" role="dialog" aria-modal="true" aria-labelledby="menu-heading">
       <section data-view="title">
         <h1 class="game-menu-title" id="menu-heading">LISBOA</h1>
+        <p class="game-menu-tagline" data-copy="tagline"></p>
         <div class="game-menu-actions">
           <button type="button" data-action="continue" data-copy="continue"></button>
           <button type="button" data-action="new" data-copy="newGame"></button>
           <button type="button" data-action="settings" data-copy="settings"></button>
+          <button type="button" data-action="help" data-copy="help"></button>
           <button type="button" data-action="credits" data-copy="credits"></button>
         </div>
         <p class="graphics-tip" hidden><span data-copy="recommended"></span> · <strong></strong></p>
@@ -103,9 +122,26 @@ export function createGameShell(options: Options) {
           <button type="button" data-action="resume" data-copy="resume"></button>
           <button type="button" data-action="missions" data-copy="missions" hidden></button>
           <button type="button" data-action="settings" data-copy="settings"></button>
+          <button type="button" data-action="photo" data-copy="photo"></button>
+          <button type="button" data-action="help" data-copy="help"></button>
           <button type="button" data-action="credits" data-copy="credits"></button>
         </div>
         <div class="game-menu-sound" hidden><h3 data-copy="sound"></h3></div>
+      </section>
+      <section data-view="restart" hidden>
+        <h2 data-copy="restart"></h2>
+        <p data-copy="restartHelp"></p>
+        <div class="game-menu-actions">
+          <button type="button" data-action="back" data-copy="back"></button>
+          <button type="button" data-action="restart" data-copy="restartConfirm"></button>
+        </div>
+      </section>
+      <section data-view="help" hidden>
+        <header class="game-settings-header">
+          <h2 data-copy="help"></h2>
+          <button type="button" data-action="back" data-copy="back"></button>
+        </header>
+        <dl class="game-help"></dl>
       </section>
       <section data-view="missions" hidden>
         <header class="game-settings-header">
@@ -156,9 +192,19 @@ export function createGameShell(options: Options) {
   const city = panel.querySelector<HTMLElement>(".game-city-settings");
   if (city && options.game.dataset.developer === "false") {
     city.hidden = false;
-    for (const id of ["view-mode", "time-mode", "weather-mode"]) {
+    for (const [id, key] of [
+      ["view-mode", "viewpoint"],
+      ["time-mode", "timeOfDay"],
+      ["weather-mode", "weather"],
+    ] as const) {
       const control = document.getElementById(id);
-      if (control) city.append(control);
+      if (!control) continue;
+      const row = document.createElement("label");
+      const name = document.createElement("span");
+      name.dataset.copy = key;
+      copy.push(name);
+      row.append(name, control);
+      city.append(row);
     }
   }
   // Players get a clean HUD: missions and sound live in the pause menu (R7 C7).
@@ -186,6 +232,11 @@ export function createGameShell(options: Options) {
   };
   window.addEventListener("keydown", useKeyboard, true);
   window.addEventListener("pointerdown", useKeyboard, true);
+  options.game.addEventListener("click", (event) => {
+    if (!event.detail || !(event.target instanceof Element)) return;
+    const button = event.target.closest<HTMLButtonElement>(".hud button, .hud-secondary button");
+    if (button === document.activeElement) button?.blur();
+  });
   const remap = settingsControls(panel, (bindings) => {
     settings = { ...settings, bindings };
     saveSettings();
@@ -228,6 +279,13 @@ export function createGameShell(options: Options) {
       else field.value = String(value);
     }
     remap.sync(settings.bindings, settings.language);
+    fillHelp();
+  }
+  function fillHelp() {
+    fillHowToPlay(panel.querySelector<HTMLElement>(".game-help")!, settings.language, {
+      touch: document.body.classList.contains("touch"),
+      pad: options.game.dataset.gamepad === "true",
+    });
   }
 
   function focusable() {
@@ -242,6 +300,7 @@ export function createGameShell(options: Options) {
     remap.cancel();
     screen = next;
     dialog.scrollTop = 0;
+    if (next === "help") fillHelp();
     panel.hidden = !screen;
     panel.dataset.screen = screen ?? "";
     options.game.dataset.screen = screen ?? "play";
@@ -261,7 +320,8 @@ export function createGameShell(options: Options) {
 
   function back() {
     if (screen === "missions") show("pause");
-    else if (screen === "settings" || screen === "credits") show(menuReturn);
+    else if (screen === "restart") show("title");
+    else if (screen === "settings" || screen === "credits" || screen === "help") show(menuReturn);
     else if (screen === "pause") show();
     else if (!screen && !options.closeMap()) show("pause");
   }
@@ -285,9 +345,22 @@ export function createGameShell(options: Options) {
         options.onBenchmark();
         break;
       case "new":
+        if (options.hasSave()) {
+          show("restart");
+          break;
+        }
+        options.onStart(false);
+        show();
+        break;
+      case "restart":
       case "continue":
         options.onStart(target.getAttribute("data-action") === "continue");
         show();
+        break;
+      case "photo":
+        show();
+        window.dispatchEvent(new KeyboardEvent("keydown", { code: boundKey("KeyO") }));
+        window.dispatchEvent(new KeyboardEvent("keyup", { code: boundKey("KeyO") }));
         break;
       case "resume":
         show();
@@ -295,6 +368,10 @@ export function createGameShell(options: Options) {
       case "settings":
         menuReturn = screen === "title" ? "title" : "pause";
         show("settings");
+        break;
+      case "help":
+        menuReturn = screen === "title" ? "title" : "pause";
+        show("help");
         break;
       case "credits":
         menuReturn = screen === "title" ? "title" : "pause";

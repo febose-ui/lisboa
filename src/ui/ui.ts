@@ -836,6 +836,7 @@ export function mountMapUi(options: MapUiOptions): MapUiHandle {
       const rect = mapCanvas.getBoundingClientRect();
       planTo(worldPoint(viewCenter, zoom.value, x, y, rect.width, rect.height));
     },
+    zoomAt,
   );
 
   const onKeyDown = (event: KeyboardEvent): void => {

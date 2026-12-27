@@ -19,7 +19,7 @@ export const UI_STYLES = `
   z-index: 40;
   pointer-events: none;
   color: var(--ink);
-  font: 0.875rem/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  font: 0.875rem/1.45 var(--lb-font-ui, system-ui, sans-serif);
   -webkit-font-smoothing: antialiased;
 }
 .lisboa-ui *, .lisboa-ui *::before, .lisboa-ui *::after { box-sizing: border-box; }
@@ -133,7 +133,7 @@ export const UI_STYLES = `
   font-variant-numeric: tabular-nums;
 }
 .lisboa-speed-value {
-  font: 600 2.125rem/1 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  font: 600 2.125rem/1 var(--lb-font-display, Georgia, serif);
   letter-spacing: -0.01em;
 }
 .lisboa-speed-unit { font-size: 0.875rem; color: var(--muted); letter-spacing: 0.08em; }
@@ -297,7 +297,7 @@ export const UI_STYLES = `
   padding: 7px 11px;
   background: #ffda84;
   color: #242311;
-  font: 700 0.875rem/1.2 system-ui, sans-serif;
+  font: 700 0.875rem/1.2 var(--lb-font-ui, system-ui, sans-serif);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -379,7 +379,7 @@ export const UI_STYLES = `
 .lisboa-pause { padding: 24px; }
 .lisboa-pause h2 {
   margin-top: 4px;
-  font: 500 2.125rem/1 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  font: 500 2.125rem/1 var(--lb-font-display, Georgia, serif);
 }
 .lisboa-pause .lisboa-muted { margin-top: 6px; }
 .lisboa-menu { display: flex; flex-direction: column; gap: 8px; margin: 20px 0 16px; }
@@ -414,7 +414,7 @@ export const UI_STYLES = `
   padding: 4px 8px 10px;
 }
 .lisboa-phone-head h2 {
-  font: 500 1.375rem/1.1 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  font: 500 1.375rem/1.1 var(--lb-font-display, Georgia, serif);
 }
 .lisboa-phone-head button {
   appearance: none;

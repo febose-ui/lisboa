@@ -34,7 +34,8 @@ import { createObstacleBuffer } from "./game/traffic-obstacles";
 import { streetBodies } from "./transit/lisbon/street-bodies";
 import { renderPlayerPose } from "./game/render-motion";
 import { createHudContext } from "./ui/hud/context";
-import { GAME_SETTINGS_KEY, readPreferences } from "./ui/game-settings";
+import { showBootError } from "./ui/boot-error";
+import { firstVisitSettings, GAME_SETTINGS_KEY, readPreferences } from "./ui/game-settings";
 import { LOADING_TIPS } from "./ui/loading-tips";
 import type { GameShell } from "./ui/game-shell";
 import type { createOnboarding } from "./ui/onboarding";
@@ -66,7 +67,11 @@ async function boot() {
   } catch {
     // The preview also runs with browser storage disabled.
   }
-  const { settings: preferences, selectedQuality } = readPreferences(storedSettings);
+  const { settings: preferences, selectedQuality } = readPreferences(
+    storedSettings,
+    firstVisitSettings(navigator.languages),
+  );
+  document.documentElement.lang = preferences.language;
   const keys = new Set<string>();
   const sprintLatch = createHoldLatch();
   let language = preferences.language;
@@ -429,7 +434,8 @@ async function boot() {
     }
     profile?.start();
     const frameMs = now - elapsed;
-    const frameSeconds = Math.min(frameMs / 1000, 0.1);
+    const realSeconds = Math.min(frameMs / 1000, 0.1);
+    const frameSeconds = photoMode?.active ? 0 : realSeconds;
     elapsed = now;
     shell?.pollGamepad();
     audio?.setHeld(Boolean(roadMap?.keyboardOwned));
@@ -439,7 +445,7 @@ async function boot() {
       weapons?.holster();
       return;
     }
-    const input = inputSource?.read(frameSeconds);
+    const input = inputSource?.read(realSeconds);
     if (inputSource?.paused) {
       display.paintPaused();
       weapons?.holster();
@@ -451,7 +457,7 @@ async function boot() {
     display.adapt(frameMs, frames, Boolean(photoMode?.active));
     accumulator += frameSeconds;
     if (photoMode?.active)
-      photoMode.update(frameSeconds, {
+      photoMode.update(realSeconds, {
         forward: input?.forward ?? pressed("KeyW") - pressed("KeyS"),
         right: input?.right ?? pressed("KeyD") - pressed("KeyA"),
         up: pressed("KeyE") - pressed("KeyQ"),
@@ -813,7 +819,7 @@ async function boot() {
     const roadTraffic = traffic?.draw(lamps, frameSeconds, focus, play.motor);
     weatherCycle.wipers(driving && !indoors);
     const serviceSeconds = play.qaFrozen ? 0 : frameSeconds;
-    const passengerSeconds = play.qaFrozen ? 0 : frameMs / 1000;
+    const passengerSeconds = play.qaFrozen || photoActive ? 0 : frameMs / 1000;
     if (transit) {
       const { firm, soft } = streetBodies(
         walking ? player.state.position : driving ? play.motor : undefined,
@@ -1315,11 +1321,6 @@ async function boot() {
 }
 
 void boot().catch((error: unknown) => {
-  const loading = document.querySelector("#loading");
-  if (loading)
-    loading.textContent =
-      document.documentElement.lang === "pt-PT"
-        ? "Não foi possível iniciar o jogo. Consulte a consola do navegador."
-        : "The game could not start. Check the browser console.";
+  showBootError(document.documentElement.lang === "pt-PT" ? "pt-PT" : "en");
   console.error(error);
 });

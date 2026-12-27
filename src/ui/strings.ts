@@ -73,6 +73,7 @@ const EN = {
   noMission: "No active mission",
   mapTitle: "Road map",
   mapHint: "Drag to pan · wheel to zoom · click to route",
+  mapHintTouch: "Drag to pan · pinch to zoom · tap to route",
   mapLegend: "Road classes",
   zoomIn: "Zoom in",
   zoomOut: "Zoom out",
@@ -108,10 +109,10 @@ const EN = {
     "LISBOA combines open geographic data with original game art. Geographic data keeps its own licence and is credited separately below.",
   gameAssets: "Game art and audio",
   gameAssetsValue: "Original or CC0, made for this project.",
-  contract: "Contract",
-  fixtureBadge: "Synthetic fixture",
+  contract: "Version",
+  fixtureBadge: "Demo world",
   fixtureNotice:
-    "This demo uses an original synthetic road graph created for W13 tests. It is not real geodata, does not depict Lisbon, and is not derived from the sources listed above.",
+    "This demo uses an original road network made for testing. It is not real map data, does not depict Lisbon, and is not derived from the sources listed above.",
   sourceLicence: "Licence: {licence}",
   sourceVersion: "Version: {version}",
   openSource: "Open source page",
@@ -141,7 +142,7 @@ const EN = {
   layerBridge: "Bridge",
   layerTunnel: "Tunnel",
   closePanel: "Close panel",
-  fixtureLabel: "W13 fixture",
+  fixtureLabel: "Demo world",
   attributionFallback: "Source attribution unavailable",
 } as const;
 
@@ -155,7 +156,7 @@ const PT: UiStrings = {
   graphicsTab: "Gráficos",
   displayTab: "Ecrã",
   cameraTab: "Câmara",
-  controlsTab: "Comandos",
+  controlsTab: "Controlos",
   graphicsHelp:
     "Uma escala de renderização maior melhora a nitidez à distância. Reduza a escala para aliviar a carga da placa gráfica.",
   captionSize: "Tamanho das legendas",
@@ -214,7 +215,8 @@ const PT: UiStrings = {
   mission: "Missão",
   noMission: "Sem missão ativa",
   mapTitle: "Mapa rodoviário",
-  mapHint: "Arraste para mover · roda para ampliar · clique para traçar",
+  mapHint: "Arraste para mover · roda para ampliar · clique para traçar a rota",
+  mapHintTouch: "Arraste para mover · afaste os dedos para ampliar · toque para traçar a rota",
   mapLegend: "Classes de via",
   zoomIn: "Ampliar",
   zoomOut: "Reduzir",
@@ -250,10 +252,10 @@ const PT: UiStrings = {
     "LISBOA combina dados geográficos abertos com arte original. Os dados geográficos mantêm a sua própria licença e são creditados em separado abaixo.",
   gameAssets: "Arte e áudio do jogo",
   gameAssetsValue: "Originais ou CC0, criados para este projeto.",
-  contract: "Contrato",
-  fixtureBadge: "Fixture sintético",
+  contract: "Versão",
+  fixtureBadge: "Mundo de demonstração",
   fixtureNotice:
-    "Esta demonstração usa um grafo rodoviário sintético original criado para os testes do W13. Não são geodados reais, não representam Lisboa e não derivam das fontes acima.",
+    "Esta demonstração usa uma rede viária original criada para testes. Não são dados cartográficos reais, não representam Lisboa e não derivam das fontes acima.",
   sourceLicence: "Licença: {licence}",
   sourceVersion: "Versão: {version}",
   openSource: "Abrir página da fonte",
@@ -283,7 +285,7 @@ const PT: UiStrings = {
   layerBridge: "Ponte",
   layerTunnel: "Túnel",
   closePanel: "Fechar painel",
-  fixtureLabel: "Fixture do W13",
+  fixtureLabel: "Mundo de demonstração",
   attributionFallback: "Atribuição da fonte indisponível",
 };
 

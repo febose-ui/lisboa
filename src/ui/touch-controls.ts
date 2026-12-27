@@ -165,7 +165,7 @@ export function createTouchControls({ host, surface, onLook, blocked }: TouchCon
   const horn = button(actions, "KeyH", "Horn", "Buzina");
   const lights = button(tools, "KeyL", "Lights", "Luzes");
   const handbrake = button(tools, "ShiftLeft", "Handbrake", "Travão de mão");
-  button(tools, "KeyP", "Phone", "Telefone");
+  button(tools, "KeyP", "Phone", "Telemóvel");
   button(tools, "KeyO", "Photo mode", "Fotografia");
   button(tools, "KeyC", "Take photo", "Fotografar");
   button(tools, "KeyV", "Camera", "Câmara");
@@ -204,7 +204,10 @@ export function createTouchControls({ host, surface, onLook, blocked }: TouchCon
   const setHold = (key: string, keys: readonly string[]) => holds.set(key, keys);
   const releaseHold = (key: string) => holds.release(key);
   let stickPointer: number | undefined;
-  const moveStick = (event: PointerEvent) => {
+  let stickAt = { clientX: 0, clientY: 0 };
+  const moveStick = (event: { clientX: number; clientY: number }) => {
+    stickAt = { clientX: event.clientX, clientY: event.clientY };
+    if (unavailable()) return;
     const box = stick.getBoundingClientRect();
     const radius = box.width / 2;
     let x = (event.clientX - box.left - radius) / radius;
@@ -273,6 +276,7 @@ export function createTouchControls({ host, surface, onLook, blocked }: TouchCon
   }
   let previous = "";
   let context = "";
+  let blockedBefore = false;
   function sync() {
     const { mode, photoMode, photoInterface, visit, weaponState } = host.dataset;
     const playing = Boolean(host.dataset.ball && host.dataset.ball !== "off");
@@ -284,9 +288,16 @@ export function createTouchControls({ host, surface, onLook, blocked }: TouchCon
     );
     if (key === previous) return;
     previous = key;
-    const nextContext = [mode, photoMode, visit, disabled].join(":");
-    if (context !== nextContext) clear();
+    const nextContext = [mode, photoMode, visit].join(":");
+    const resume = blockedBefore && !disabled;
+    if (context !== nextContext || document.hidden) clear();
+    else if (disabled) {
+      holds.clear();
+      look = undefined;
+      menu.open = false;
+    }
     context = nextContext;
+    blockedBefore = disabled;
     host.toggleAttribute("data-touch-blocked", disabled && host.dataset.wheel !== "open");
     const riding = mode === "transit";
     const driving = mode === "vehicle";
@@ -295,6 +306,7 @@ export function createTouchControls({ host, surface, onLook, blocked }: TouchCon
     menu.hidden = disabled || photo;
     actions.hidden = disabled;
     stick.hidden = disabled || (riding && !photo);
+    if (resume && stickPointer !== undefined) moveStick(stickAt);
     jump.hidden = riding || photo;
     car.hidden = !photo && (riding || visiting);
     use.hidden = driving || photo;
@@ -320,7 +332,7 @@ export function createTouchControls({ host, surface, onLook, blocked }: TouchCon
     labels.set(horn, photo ? ["Panel", "Painel"] : riding ? ["Bell", "Sino"] : ["Horn", "Buzina"]);
     labels.set(use, riding ? ["Exit", "Sair"] : ["Use", "Usar"]);
     for (const [el, names] of labels) el.textContent = names[language];
-    more.setAttribute("aria-label", language ? "Mais comandos" : "More controls");
+    more.setAttribute("aria-label", language ? "Mais controlos" : "More controls");
   }
   const observer = new MutationObserver(sync);
   observer.observe(host, {

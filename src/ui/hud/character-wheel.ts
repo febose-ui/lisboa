@@ -6,6 +6,7 @@ import {
   nextCharacterId,
   type CharacterId,
 } from "../../player/roster";
+import { keyboardFocus } from "../dialog-focus";
 import "./character-wheel.css";
 
 /** Holding the key this long opens the wheel; letting go sooner cycles. */
@@ -114,7 +115,7 @@ export function createCharacterWheel(game: HTMLElement, options: WheelOptions) {
     if (isOpen || game.dataset.state !== "ready" || options.covered() || !options.allowed())
       return false;
     isOpen = true;
-    priorFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    priorFocus = keyboardFocus();
     localize();
     wheel.hidden = false;
     game.dataset.wheel = "open";
@@ -161,7 +162,11 @@ export function createCharacterWheel(game: HTMLElement, options: WheelOptions) {
     if (code !== "Tab" || event.altKey || event.metaKey || event.ctrlKey) return;
     if (game.dataset.state !== "ready" || game.dataset.photoMode === "true" || options.covered())
       return;
-    if (event.target instanceof Element && event.target.closest("input, select, textarea, summary"))
+    // A HUD button reached with the keyboard keeps Tab for moving along the buttons.
+    if (
+      event.target instanceof Element &&
+      event.target.closest("input, select, textarea, summary, button:focus-visible")
+    )
       return;
     event.preventDefault();
     if (event.repeat || heldSince) return;

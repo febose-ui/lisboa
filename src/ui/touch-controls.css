@@ -159,7 +159,26 @@ body.touch .drive-attribution {
   justify-self: start;
 }
 body.touch #game .mission-current {
+  top: auto;
+  right: var(--lb-safe-right);
   bottom: calc(var(--lb-safe-bottom) + 266px);
+  left: var(--lb-safe-left);
+  width: auto;
+  max-width: none;
+  transform: none;
+}
+body.touch .lisboa-live-map .lisboa-gps {
+  top: calc(var(--lb-safe-top) + 54px);
+}
+body.touch:has(
+    #game:is(
+      [data-weapon-state="ready"],
+      [data-weapon-state="reloading"],
+      :has(.game-onboarding:not([hidden]))
+    )
+  )
+  .lisboa-gps {
+  visibility: hidden;
 }
 body.touch #game:has(.chapter-prompt:not([hidden])) .mission-current {
   visibility: hidden;

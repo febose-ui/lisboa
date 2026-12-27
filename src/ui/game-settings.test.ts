@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_INPUT_MAPPING, PlayerInputMapper } from "../player/input";
-import { DEFAULT_GAME_SETTINGS, MenuGamepad, readPreferences } from "./game-settings";
+import {
+  browserLanguage,
+  DEFAULT_GAME_SETTINGS,
+  MenuGamepad,
+  readPreferences,
+} from "./game-settings";
 
 describe("LISBOA controls and preferences", () => {
   it("reads a versionless preference record and limits malformed settings", () => {
@@ -114,4 +119,15 @@ it("retains supported numeric frame caps and restores the preset for unknown val
     );
   for (const frameRateCap of ["30", 45, null, 0])
     expect(readPreferences(JSON.stringify({ frameRateCap })).settings.frameRateCap).toBe("auto");
+});
+
+it("starts a first visit in the browser's language and never overrides a choice", () => {
+  expect(browserLanguage(["pt-PT", "en"])).toBe("pt-PT");
+  expect(browserLanguage(["pt-BR"])).toBe("pt-PT");
+  expect(browserLanguage(["en-GB", "pt-PT"])).toBe("en");
+  expect(browserLanguage(["fr-FR", "pt"])).toBe("pt-PT");
+  expect(browserLanguage(["de"])).toBe("en");
+  const portuguese = { ...DEFAULT_GAME_SETTINGS, language: "pt-PT" as const };
+  expect(readPreferences(null, portuguese).settings.language).toBe("pt-PT");
+  expect(readPreferences('{"language":"en"}', portuguese).settings.language).toBe("en");
 });

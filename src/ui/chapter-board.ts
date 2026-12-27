@@ -4,6 +4,7 @@ import type { Mission } from "../contracts";
 import type { GameplaySystem } from "../gameplay/runtime";
 import { choiceKey, LOW_TIDE, resolveStory, STORY_CHOICES, storyLocks } from "../gameplay/low-tide";
 import type { GameLanguage } from "./game-settings";
+import { formatMoney } from "./strings";
 import "./chapter-board.css";
 
 const LOW_IDS = LOW_TIDE.map(({ mission }) => mission.id);
@@ -130,7 +131,11 @@ export function createChapterBoard(
               ? "✓"
               : prerequisite(entry.id)
                 ? tr("Locked", "Bloqueada")
-                : `€${(entry.id === m.id ? route(entry) : resolveStory(entry, system.stats)).rewardEur}`;
+                : formatMoney(
+                    (entry.id === m.id ? route(entry) : resolveStory(entry, system.stats))
+                      .rewardEur,
+                    lang,
+                  );
       }
     }
     const blocked = prerequisite(m.id);
@@ -148,7 +153,7 @@ export function createChapterBoard(
       ? tr("Complete ", "Conclua ") + blocked.title[lang]
       : done.includes(m.id)
         ? tr("Replay · reward already collected", "Repetir · recompensa já recebida")
-        : `${selection.objectives.length} ${tr("stages", "etapas")}  ·  €${selection.rewardEur}`;
+        : `${selection.objectives.length} ${tr("stages", "etapas")}  ·  ${formatMoney(selection.rewardEur, lang)}`;
     start.disabled = running || !!blocked;
     if (!developer)
       start.textContent = done.includes(m.id) ? tr("Replay", "Repetir") : tr("Start", "Iniciar");
@@ -230,7 +235,7 @@ export function createChapterBoard(
               ? tr("Replay complete", "Repetição concluída")
               : tr("Chapter complete", "Capítulo concluído"),
             active.title[language()],
-            (replay ? "" : `+€${active.rewardEur}   ·   `) + note,
+            (replay ? "" : `+${formatMoney(active.rewardEur, language())}   ·   `) + note,
           );
         } else overlay.hidden = true;
         active = undefined;
@@ -240,8 +245,9 @@ export function createChapterBoard(
       prompt.hidden = !nearby || !overlay.hidden;
       if (nearby) {
         const label =
-          keyName("KeyJ", language() === "pt-PT") +
-          "   ·   " +
+          (document.body.classList.contains("touch")
+            ? ""
+            : keyName("KeyJ", language() === "pt-PT") + "   ·   ") +
           (registry.get(nearby)?.title[language()] ?? tr("Noticeboard", "Quadro de anúncios"));
         if (prompt.textContent !== label) prompt.textContent = label;
       }
