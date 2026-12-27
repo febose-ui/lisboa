@@ -5,6 +5,7 @@ import { createMissionBriefs } from "./fixtures";
 import {
   AZULEJO_TILES,
   LISBON_STORY,
+  missingRequirement,
   missionRule,
   type MissionFrame,
   updateStoryObjective,
@@ -202,5 +203,41 @@ describe("Lisbon story playthroughs", () => {
     expect(restored.snapshot.moneyEur).toBe(
       LISBON_JOBS.reduce((sum, { mission }) => sum + mission.rewardEur, 0),
     );
+  });
+
+  it("says what a marker is waiting for, and nothing once the player has it", () => {
+    const at = (position: { x: number; y: number; z: number }, mode: MissionFrame["mode"]) => ({
+      position,
+      heading: 0,
+      mode,
+    });
+    const far = { x: 9000, y: 0, z: 9000 };
+    const missing = (
+      id: string,
+      index: number,
+      mode: MissionFrame["mode"],
+      here = true,
+      wanted = 0,
+    ) => {
+      const { mission } = [...LISBON_STORY, ...LISBON_JOBS, ...createMissionBriefs()].find(
+        ({ mission }) => mission.id === id,
+      )!;
+      const objective = mission.objectives[index]!;
+      return missingRequirement(
+        missionRule(id, objective.id),
+        objective,
+        at(here ? objective.position : far, mode),
+        wanted,
+      )?.en;
+    };
+    expect(missing("taxi-cais-chiado", 0, "drive", false)).toContain("taxi");
+    expect(missing("taxi-cais-chiado", 0, "taxi")).toBeUndefined();
+    expect(missing("fare-tuktuk-graca", 0, "walk", false)).toContain("tuk-tuk");
+    expect(missing("race-monsanto-loop", 0, "walk")).toBe("come by car");
+    expect(missing("race-monsanto-loop", 0, "walk", false)).toBeUndefined();
+    expect(missing("quiet-delivery", 0, "walk")).toBe("take cover against a wall");
+    expect(missing("the-open-ledger", 0, "drive")).toBe("continue on foot");
+    expect(missing("chase-ponte-25-abril", 0, "drive", true, 2)).toBe("lose the police");
+    expect(missing("chase-ponte-25-abril", 0, "drive")).toBeUndefined();
   });
 });
