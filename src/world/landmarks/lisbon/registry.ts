@@ -10,6 +10,7 @@ import type {
   GeoPoint,
   TerrainSampler,
   Vec2,
+  Vec3,
   WorldChunk,
 } from "../../../contracts";
 import { buildCacilhas, openCacilhas } from "./cacilhas";
@@ -219,6 +220,39 @@ function segmentDistance(p: Vec2, line: readonly Vec2[]) {
 
 const IRON_DAY_FILL = new THREE.Color("#2c3236");
 const IRON_FLOODLIT = new THREE.Color("#4a3c2c");
+
+/**
+ * True when closed wall surfaces surround `p`. Collision meshes are hollow, so
+ * a probe that fits entirely inside one touches nothing. Counts the faces that
+ * a line towards +X leaves through against those it enters.
+ */
+function surrounds(walls: THREE.BufferGeometry, p: Vec3) {
+  if (!walls.boundingBox) walls.computeBoundingBox();
+  const box = walls.boundingBox!;
+  if (p.x < box.min.x || p.x > box.max.x || p.z < box.min.z || p.z > box.max.z) return false;
+  if (p.y < box.min.y || p.y > box.max.y) return false;
+  const at = walls.getAttribute("position");
+  const { index } = walls;
+  const count = index?.count ?? at.count;
+  let turns = 0;
+  for (let i = 0; i < count; i += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => index?.getX(i + k) ?? i + k) as [number, number, number];
+    const ay = at.getY(a) - p.y;
+    const az = at.getZ(a) - p.z;
+    const by = at.getY(b) - p.y;
+    const bz = at.getZ(b) - p.z;
+    const cy = at.getY(c) - p.y;
+    const cz = at.getZ(c) - p.z;
+    const u = by * cz - bz * cy;
+    const v = cy * az - cz * ay;
+    const w = ay * bz - az * by;
+    if (!((u >= 0 && v >= 0 && w >= 0) || (u <= 0 && v <= 0 && w <= 0))) continue;
+    const area = u + v + w;
+    if (!area) continue;
+    if ((u * at.getX(a) + v * at.getX(b) + w * at.getX(c)) / area > p.x) turns += Math.sign(area);
+  }
+  return turns !== 0;
+}
 
 const pointDistance = (centre: Vec2) => (p: Vec2) => Math.hypot(p.x - centre.x, p.z - centre.z);
 
@@ -695,6 +729,12 @@ export function createLisbonLandmarkSet(
     /** For an arrival: everything near `focus` stands and collides when this returns. */
     refresh: (focus: Vec2) => visit(focus, true),
     interiorAnchors,
+    /** True for a point inside a landmark's solid masonry. */
+    encloses(p: Vec3) {
+      for (const { walls } of live.values())
+        if (walls?.getAttribute("position")?.count && surrounds(walls, p)) return true;
+      return false;
+    },
     setLiftRide(active: boolean) {
       ridingLift = active;
       live.get("santa-justa")?.lift?.setRide(active);

@@ -62,3 +62,14 @@ it("offers the castle door again when its tile streams back in", () => {
   expect(doors()).toEqual(["castelo"]);
   landmarks.dispose();
 });
+
+it("knows the inside of a hollow plinth from the ground beside it", () => {
+  const { landmarks } = city({ "-2,-4": [] });
+  const obelisk = { x: -451.3, z: -903.9 };
+  landmarks.refresh(obelisk);
+  const solid = (dx: number, y = 91) =>
+    landmarks.encloses({ x: obelisk.x + dx, y, z: obelisk.z + 0.1 });
+  expect([solid(0.2), solid(-2.7), solid(3.9)]).toEqual([true, true, true]);
+  expect([solid(-6), solid(6), solid(0.2, 130)]).toEqual([false, false, false]);
+  landmarks.dispose();
+});

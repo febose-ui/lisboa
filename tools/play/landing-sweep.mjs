@@ -312,6 +312,16 @@ try {
     }
     return false;
   }
+  /** Collision meshes are hollow: inside one, every way out but down meets it. */
+  const waysOut = [
+    { x: 1, y: 0.01, z: 0.02 },
+    { x: -1, y: 0.01, z: 0.02 },
+    { x: 0.02, y: 0.01, z: 1 },
+    { x: 0.02, y: 0.01, z: -1 },
+    { x: 0.01, y: 1, z: 0.02 },
+  ];
+  const shutIn = (collider, centre) =>
+    waysOut.every((way) => collider.castRay(new rapier.Ray(centre, way), 12, false) >= 0);
   function insideWall(position, heading, vehicle) {
     const half = vehicle ? { x: CAR.x, y: 0.35, z: CAR.z } : { x: 0.25, y: 0.55, z: 0.25 };
     const shape = new rapier.Cuboid(half.x, half.y, half.z);
@@ -322,7 +332,7 @@ try {
       if (
         !hit &&
         !contacts.isDeck(collider.handle) &&
-        collider.intersectsShape(shape, centre, rotation)
+        (collider.intersectsShape(shape, centre, rotation) || shutIn(collider, centre))
       )
         hit = true;
     });

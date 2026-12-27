@@ -14,6 +14,8 @@ import {
 const WIDE_SEARCH_M = 180;
 /** The 25 de Abril deck stands about 80 m over the bed of the Tagus. */
 const HIGHEST_DECK_M = 120;
+/** Lower decks are streets on their own embankment, which `groundLanding` finds. */
+const LOWEST_DECK_M = 4.4;
 
 type Landing = { position: Vec3; heading: number; snapped: boolean };
 type Visit = (visit: (object: Object3D) => void) => void;
@@ -163,6 +165,8 @@ export function groundLanding(
       if (overlapsProp(local, yaw - angle, half, bounds)) return;
     }
     if (contacts?.overlapsLandmark(position, yaw, half)) return;
+    // Off the mesh's round numbers, so the test never runs along an edge.
+    if (landmarks?.encloses({ x: x + 0.013, y: y + 1.017, z: z + 0.011 })) return;
     return { position, heading: yaw, snapped: x !== point.x || z !== point.z };
   }
   const exact = option(start, start.heading);
@@ -231,7 +235,7 @@ export function deckLanding(
     const x = point.x + cos * offset.x - sin * offset.z;
     const z = point.z - sin * offset.x - cos * offset.z;
     const deck = contacts.deckSupport(x, z, level, drop);
-    if (!deck || deck.height < surface + 4.4) continue;
+    if (!deck || deck.height < surface + LOWEST_DECK_M) continue;
     const position = { x, y: deck.height, z };
     if (!contacts.overlapsLandmark(position, heading, half))
       return { position, heading, snapped: offset.x !== 0 || offset.z !== 0 };
@@ -240,14 +244,17 @@ export function deckLanding(
 
 const ALONG_DECK = [0, 4, -4, 8, -8, 14, -14, 20, -20].map((z) => ({ x: 0, z }));
 
-/** Waypoints are corners of the road graph. True for a corner only a bridge has. */
-function isBridgeCorner(chunks: Iterable<WorldChunk>, point: Vec2) {
+/** Waypoints are corners of the road graph. True for a corner with no street on the ground. */
+function isBridgeCorner(chunks: Iterable<WorldChunk>, point: Vec2, surface: number) {
   let raised = false;
   for (const { roads } of chunks)
     for (const { points, bridge, layer, tunnel, id, class: kind } of roads) {
       if (tunnel || kind === "path" || kind === "pedestrian") continue;
-      if (!points.some((p) => Math.hypot(p.x - point.x, p.z - point.z) < 0.5)) continue;
-      if (!bridge && layer <= 0 && !id.startsWith("ramp:")) return false;
+      const corner = points.find((p) => Math.hypot(p.x - point.x, p.z - point.z) < 0.5);
+      if (!corner) continue;
+      // The street behind an abutment meets the ramp at the ramp's height.
+      if (!bridge && layer <= 0 && !id.startsWith("ramp:") && corner.y < surface + LOWEST_DECK_M)
+        return false;
       raised = true;
     }
   return raised;
@@ -269,14 +276,14 @@ export function travelLanding(
   landmarks?.refresh(point);
   const surface = terrain.getHeightAt(point.x, point.z);
   if (surface === undefined) return;
-  if (beside && beside.y > surface + 4.4)
+  if (beside && beside.y > surface + LOWEST_DECK_M)
     return deckLanding(runtime, point, heading, vehicle, {
       level: beside.y + 0.5,
       drop: 1.5,
       offsets: [{ x: 0, z: 0 }],
     });
   const onStreet =
-    !isBridgeCorner(streamer.loaded.values(), point) &&
+    !isBridgeCorner(streamer.loaded.values(), point, surface) &&
     nearestRoad(streamer.loaded.values(), point, {
       groundOnly: true,
       classes: ANY_ROAD,

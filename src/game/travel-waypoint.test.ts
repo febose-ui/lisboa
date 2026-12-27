@@ -227,6 +227,19 @@ describe("where a trip lands", () => {
     expect(travelLanding(runtime, { x: 100, z: 60 }, 0, true)!.position.y).toBe(4);
   });
 
+  it("does not entomb a walker in a monument's hollow plinth", () => {
+    const { runtime, loaded } = city([], 4);
+    loaded.set("0,0", tile("0,0"));
+    const landmarks = {
+      refresh: () => {},
+      encloses: ({ x, y, z }: { x: number; y: number; z: number }) =>
+        Math.hypot(x - 100, z - 90) < 4 && y < 12,
+    };
+    Object.assign(runtime, { landmarks });
+    const { position } = travelLanding(runtime, { x: 100, z: 90 }, 0, false)!;
+    expect(Math.hypot(position.x - 100, position.z - 90)).toBeGreaterThan(4);
+  });
+
   it("turns away from a building corner that would stand in the car", () => {
     const { runtime, loaded } = city([], 4);
     const chunk = tile("0,0");
