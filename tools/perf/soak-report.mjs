@@ -5,6 +5,7 @@
 // the table in docs/perf/r17-soak.md.
 import { readFile, writeFile } from "node:fs/promises";
 import { basename } from "node:path";
+import { returnDrift } from "./soak-metrics.mjs";
 
 const COLOURS = ["#1f6fb2", "#c2571a", "#2f8a4c", "#8a3fa0", "#9a7b12", "#b32d4a"];
 
@@ -110,6 +111,7 @@ export function soakRow(report) {
     heapEnd: rows.at(-1)?.heapMiB,
     completed: report.completed,
     teleports: report.teleports,
+    drift: returnDrift(report.returns ?? []),
     errors: report.errors.length,
     failures: report.failures,
   };
@@ -142,6 +144,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     "",
     ...table.flatMap((r) => [
       `## ${r.preset}`,
+      "",
+      r.drift,
       "",
       `![${r.preset} soak](${r.name}.svg)`,
       "",

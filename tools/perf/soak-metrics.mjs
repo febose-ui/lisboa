@@ -65,6 +65,15 @@ export function matchedReturns(returns) {
   return returns.map((row, i) => ({ ...row, geometries: totals[i] }));
 }
 
+export function returnDrift(returns) {
+  const describe = (rows) => {
+    const stats = growth(rows, "geometries");
+    if (!stats) return "not enough matched returns";
+    return `${rows.map((row) => row.geometries).join(" → ")} (${(100 * stats.maxReturnDeviation).toFixed(2)}%)`;
+  };
+  return `Praça geometry drift: raw ${describe(returns)}; matched ${describe(matchedReturns(returns))}`;
+}
+
 function driftFailures(returns, limits) {
   const failures = [];
   const matched = matchedReturns(returns);

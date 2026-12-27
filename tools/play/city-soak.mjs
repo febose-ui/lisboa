@@ -8,7 +8,7 @@ import { planCoastalDrive } from "./coastal-route.mjs";
 import { monitorCity } from "./soak-monitor.mjs";
 import { cityLoop } from "./soak-route.mjs";
 import budgets from "../perf/budgets.json" with { type: "json" };
-import { growth, matchedReturns, soakFailures } from "../perf/soak-metrics.mjs";
+import { growth, matchedReturns, returnDrift, soakFailures } from "../perf/soak-metrics.mjs";
 import { summarizeFrameSamples } from "../perf/frame-metrics.mjs";
 import { gpuFailures } from "../perf/capture-budgets.mjs";
 
@@ -117,6 +117,8 @@ await localGame(
     }
     const matched = matchedReturns(report.returns);
     report.matchedGeometries = matched.map((row) => row.geometries);
+    report.rawGeometryGrowth = growth(report.returns, "geometries");
+    console.log(returnDrift(report.returns));
     report.growth = Object.fromEntries(
       ["heapMiB", "geometries", "textures"].map((key) => [key, growth(matched, key)]),
     );

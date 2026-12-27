@@ -4,6 +4,7 @@ import {
   growth,
   leakFailures,
   matchedReturns,
+  returnDrift,
   returnFailures,
   slope,
   soakFailures,
@@ -111,6 +112,10 @@ it("charges detached and excess geometry even when a passing model leaves", () =
   });
   const visits = [bike(251, 19), bike(234, 0), bike(235, 0)];
   expect(matchedReturns(visits).map((row) => row.geometries)).toEqual([232, 234, 235]);
+  expect(returnDrift(visits)).toBe(
+    "Praça geometry drift: raw 251 → 234 → 235 (6.77%); matched 232 → 234 → 235 (1.29%)",
+  );
+  expect(returnDrift([])).toContain("not enough matched returns");
   expect(visits[0]!.geometries).toBe(251);
   expect(returnFailures(visit(119, 0), visits, budgets.soak)).toEqual([]);
   for (const extra of [bike(257, 0, 22), bike(270, 38)]) {
