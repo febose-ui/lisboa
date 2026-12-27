@@ -51,10 +51,15 @@ describe.skipIf(!available)("every stop in the mapped city", () => {
         const from = reached.landing ?? position;
         const ride = transit.boardable(from)?.board();
         expect(ride, `${key} ${station.id}`).toBeDefined();
-        const exit = ride!.alight();
+        const exit = ride!.alight((p) => {
+          chunkAt(p);
+          return clear(p);
+        });
         expect(exit, `${key} ${station.id}`).toBeDefined();
         stops += 1;
         if (!standing(exit!.position)) walled.push(`${key} ${index} ${station.name}`);
+        const { x, z } = exit!.position;
+        if (!landing) expect(Math.hypot(x - position.x, z - position.z)).toBeLessThan(6);
       }
     }
     expect(stops).toBeGreaterThan(75);

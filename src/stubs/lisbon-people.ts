@@ -175,6 +175,8 @@ export function createLisbonCrowd(
     empty.delete(id);
   });
   return {
+    /** Open ground, outside every wall and off the water. */
+    clear,
     /** Rebuild pedestrian routes on the first frame at the destination.
      * Waiting for the regular timer can defer this past the travel fade. */
     refreshAtLanding() {

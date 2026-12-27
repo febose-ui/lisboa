@@ -50,7 +50,8 @@ export interface TransitRide {
   readonly cab?:
     | { readonly driving: boolean; toggle(): void; throttle(value: number): void; bell(): void }
     | undefined;
-  alight(): { position: Vec3; heading: number } | undefined;
+  /** `clear` tells open ground from walls: many stops have no pavement at the doors. */
+  alight(clear?: (point: Vec2) => boolean): { position: Vec3; heading: number } | undefined;
 }
 
 export interface KinematicHost {
@@ -821,6 +822,37 @@ export function createLisbonTransit(
     return end === car.station ? (car.direction > 0 ? ends[0] : ends[1]) : end;
   }
 
+  /** The nearest standing room to the doors, on the kerb side where there is any. */
+  function besideCar(
+    line: Line,
+    car: LineCar,
+    outside: number,
+    clear: (point: Vec2) => boolean = () => true,
+  ) {
+    const right = { x: Math.cos(car.heading), z: -Math.sin(car.heading) };
+    const at = (side: number, along: number) => ({
+      x: car.x + right.x * side + right.z * along,
+      z: car.z + right.z * side - right.x * along,
+    });
+    const roomy = (p: Vec2) =>
+      [0, 1, 2, 3, 4, 5, 6, 7].every((i) =>
+        clear({
+          x: p.x + Math.cos((i * Math.PI) / 4) * 0.45,
+          z: p.z + Math.sin((i * Math.PI) / 4) * 0.45,
+        }),
+      );
+    const end = line.halfLength + 1;
+    for (const step of [1.3, 0.75])
+      for (const along of [0, 0.4, -0.4, 0.8, -0.8].map((share) => share * line.halfLength))
+        for (const side of [outside, -outside]) {
+          const p = at((line.halfWidth + step) * side, along);
+          if (roomy(p)) return p;
+        }
+    // Walls on both sides: off the platform at the back, then at the front.
+    for (const along of [-end, end]) if (roomy(at(0, along))) return at(0, along);
+    return at((line.halfWidth + 1.3) * outside, 0);
+  }
+
   function rideView(): TransitRide | undefined {
     if (!ride) return undefined;
     const { line, vehicle } = ride;
@@ -874,7 +906,7 @@ export function createLisbonTransit(
               },
             }
           : undefined,
-      alight: () => {
+      alight: (clear) => {
         if (!canStepOff(line, car)) return undefined;
         if (line.kind === "ferry") {
           const land = landing();
@@ -894,11 +926,7 @@ export function createLisbonTransit(
         // Step off on the kerb side. A funicular car keeps its own track both
         // ways, so its kerb is on the left when it comes back.
         const outside = car.lane === 0 ? 1 : Math.sign(car.lane) * car.direction;
-        const side = (line.halfWidth + 1.3) * outside;
-        const rx = Math.cos(car.heading) * side;
-        const rz = -Math.sin(car.heading) * side;
-        const x = car.x + rx;
-        const z = car.z + rz;
+        const { x, z } = besideCar(line, car, outside, clear);
         ride = undefined;
         return {
           position: { x, y: terrain.getHeightAt(x, z) ?? vehicle.y, z },

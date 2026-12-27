@@ -20,7 +20,10 @@ export function openGround(
     if (!chunk) return false;
     let index = indexed.get(chunk.buildings);
     if (!index) {
-      index = indexFootprints(chunk.buildings);
+      // A mass lifted on min_height, an arcade or a covered passage, is open underneath.
+      index = indexFootprints(
+        chunk.buildings.filter(({ tags }) => !(Number.parseFloat(tags.min_height ?? "0") >= 2.5)),
+      );
       indexed.set(chunk.buildings, index);
     }
     return index(point);
