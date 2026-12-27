@@ -958,6 +958,7 @@ async function boot() {
           ...(bica?.obstacles ?? []),
         ].map((car) => ({
           ...car,
+          onRails: true,
           heading: car.heading ?? 0,
           speed: Math.hypot(car.velocity.x, car.velocity.z),
         })),
