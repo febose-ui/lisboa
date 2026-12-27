@@ -28,6 +28,48 @@ export function growth(samples, key) {
   };
 }
 
+/** Owners whose detached buffers rise on every return. A shared cache fills once
+ * and stops; only a leak keeps climbing. */
+export function leakFailures(returns) {
+  const censuses = returns.map((row) => row.resources).filter(Boolean);
+  if (censuses.length < 3) return [];
+  const failures = [];
+  for (const kind of ["geometries", "textures"]) {
+    const owners = new Set(censuses.flatMap((census) => Object.keys(census[kind])));
+    for (const owner of owners) {
+      const counts = censuses.map((census) => census[kind][owner]?.detached ?? 0);
+      if (counts.every((count, i) => !i || count > counts[i - 1]))
+        failures.push("Leaking " + kind + " of " + owner + ": " + counts.join(", "));
+    }
+  }
+  return failures;
+}
+
+function driftFailures(returns, limits) {
+  const failures = [];
+  for (const key of ["textures", "geometries", "heapMiB"]) {
+    const stats = growth(returns, key);
+    if (!stats) failures.push("Missing matched returns for " + key);
+    else if (key === "heapMiB") {
+      if (stats.change >= limits.heapGrowth) failures.push("Heap growth " + stats.change);
+    } else if (
+      stats.maxReturnDeviation > limits.resourceDrift + 1e-10 ||
+      stats.trend > limits.resourceDrift
+    )
+      failures.push(key + " drift " + stats.maxReturnDeviation + ", trend " + stats.trend);
+  }
+  return failures;
+}
+
+/** `arrival` precedes the first lap: Praça is still streaming in and no shared
+ * model has loaded, so drift is measured between the returns that follow it. */
+export function returnFailures(arrival, returns, limits) {
+  const failures = driftFailures(returns, limits);
+  if ([arrival, ...returns].some((row) => !row?.resources))
+    failures.push("Missing resource census");
+  return [...failures, ...leakFailures([arrival, ...returns].filter(Boolean))];
+}
+
 export function soakFailures(report, budgets) {
   const limits = budgets.soak;
   const preset = budgets.visualCapture.presets[report.preset];
@@ -38,17 +80,8 @@ export function soakFailures(report, budgets) {
   if (report.teleports < limits.teleports) failures.push("Incomplete teleport sequence");
   for (const stage of ["alfama", "tram", "ferry", "outbound", "return", "day-night"])
     if (!report.completed.includes(stage)) failures.push("Incomplete " + stage);
-  for (const key of ["textures", "geometries", "heapMiB"]) {
-    const stats = growth(report.returns, key);
-    if (!stats) failures.push("Missing matched returns for " + key);
-    else if (key === "heapMiB") {
-      if (stats.change >= limits.heapGrowth) failures.push("Heap growth " + stats.change);
-    } else if (
-      stats.maxReturnDeviation > limits.resourceDrift + 1e-10 ||
-      stats.trend > limits.resourceDrift
-    )
-      failures.push(key + " drift " + stats.maxReturnDeviation + ", trend " + stats.trend);
-  }
+  failures.push(...driftFailures(report.returns, limits));
+  failures.push(...leakFailures([report.arrival, ...report.returns].filter(Boolean)));
   for (const row of report.minutes) {
     const name = "Minute " + row.minute;
     const frame = row.visible;

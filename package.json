@@ -16,6 +16,7 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "build:lisbon": "node scripts/build-lisbon-world.mjs",
     "world:almada": "node tools/chunks/almada.mjs",
     "world:roadworks": "node scripts/build-lisbon-roadworks.mjs",
     "chunks:build": "node tools/chunks/run.mjs --output public/world",

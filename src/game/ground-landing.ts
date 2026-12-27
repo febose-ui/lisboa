@@ -1,7 +1,21 @@
 import { Box3, InstancedMesh, Matrix4, Vector3, type Object3D } from "three";
-import type { Vec2, Vec3 } from "../contracts";
+import type { Vec2, Vec3, WorldChunk } from "../contracts";
 import type { GameRuntime } from "./runtime";
-import { insideBuilding, nearestRoad, safeGroundPoint } from "./placement";
+import {
+  ANY_ROAD,
+  insideBuilding,
+  insideWater,
+  nearestRoad,
+  roadsAround,
+  safeGroundPoint,
+} from "./placement";
+
+/** Reach of the last resort: the closest usable street rather than no landing. */
+const WIDE_SEARCH_M = 180;
+/** The 25 de Abril deck stands about 80 m over the bed of the Tagus. */
+const HIGHEST_DECK_M = 120;
+/** Lower decks are streets on their own embankment, which `groundLanding` finds. */
+const LOWEST_DECK_M = 4.4;
 
 type Landing = { position: Vec3; heading: number; snapped: boolean };
 type Visit = (visit: (object: Object3D) => void) => void;
@@ -65,6 +79,7 @@ export function groundLanding(
 ): Landing | undefined {
   const { world, terrain, streamer, contacts, landmarks } = runtime;
   const chunks = [...streamer.loaded.values()];
+  const waterLevel = world?.environment?.state.waterLevel;
   const dimensions = vehicle ? chassis : undefined;
   const half = dimensions
     ? { x: dimensions.x + 0.36, y: Math.max(0.85, dimensions.y + 0.35), z: dimensions.z + 0.7 }
@@ -81,6 +96,7 @@ export function groundLanding(
   // A fixed 1.6 m radial margin rejects every car on the narrow approach
   // to Pinturas Martim. Only on the mapped centreline, check the actual
   // width along the chassis. Keep the full safety buffer for street props.
+  // Off it, the four radial probes miss a corner under the bumpers.
   function fitsLane(p: Vec2, yaw: number) {
     if (!dimensions) return false;
     const c = Math.cos(yaw),
@@ -100,11 +116,9 @@ export function groundLanding(
   function option(p: Vec2, yaw: number, onRoad = false): Landing | undefined {
     const { x, z } = p;
     const terrainY = terrain.getHeightAt(x, z);
-    if (
-      terrainY === undefined ||
-      (insideBuilding(chunks, p, margin) && (!onRoad || !fitsLane(p, yaw)))
-    )
+    if (terrainY === undefined || (insideBuilding(chunks, p, margin) && !(onRoad && dimensions)))
       return;
+    if (dimensions && !fitsLane(p, yaw)) return;
     // Load landmark physics before probing. Ferry and lookout decks can stand
     // several metres over a riverbed, but are still the intended landing.
     landmarks?.refresh(p);
@@ -114,6 +128,7 @@ export function groundLanding(
     const elevated = contacts?.deckSupport(x, z, terrainY + 4, 4);
     if (elevated && elevated.height > terrainY + 0.24 && elevated.height < terrainY + 4.8)
       y = elevated.height;
+    if (waterLevel !== undefined && y < waterLevel + 0.05 && insideWater(chunks, p)) return;
     if (!anchor || (anchor.x - x) ** 2 + (anchor.z - z) ** 2 > 24 ** 2) {
       anchor = p;
       const focus = new Vector3(x, y, z);
@@ -150,6 +165,8 @@ export function groundLanding(
       if (overlapsProp(local, yaw - angle, half, bounds)) return;
     }
     if (contacts?.overlapsLandmark(position, yaw, half)) return;
+    // Off the mesh's round numbers, so the test never runs along an edge.
+    if (landmarks?.encloses({ x: x + 0.013, y: y + 1.017, z: z + 0.011 })) return;
     return { position, heading: yaw, snapped: x !== point.x || z !== point.z };
   }
   const exact = option(start, start.heading);
@@ -179,5 +196,106 @@ export function groundLanding(
       if (found) return found;
     }
   }
-  if (vehicle) return nearby();
+  const step = vehicle ? nearby() : undefined;
+  // A car parked beside somebody belongs beside them or nowhere.
+  if (step || keepClear) return step;
+  for (const { x, z, heading: along } of roadsAround(
+    chunks,
+    point,
+    WIDE_SEARCH_M,
+    vehicle ? undefined : ANY_ROAD,
+  )) {
+    const yaw = Math.cos(along - heading) < 0 ? along + Math.PI : along;
+    const found = option({ x, z }, yaw, true);
+    if (found) return found;
+  }
+}
+
+/**
+ * A pose on the bridge deck or viaduct at `level`, trying `offsets` along
+ * (`z`) and across (`x`) the heading. Undefined where the deck is only a
+ * graded street close to the ground, which `groundLanding` handles.
+ */
+export function deckLanding(
+  { terrain, contacts, play }: GameRuntime,
+  point: Vec2,
+  heading: number,
+  vehicle: boolean,
+  { level, drop, offsets }: { level: number; drop: number; offsets: readonly Vec2[] },
+): Landing | undefined {
+  const surface = terrain.getHeightAt(point.x, point.z);
+  if (!contacts || surface === undefined) return;
+  const spec = vehicle ? play.motor?.spec.halfExtents : undefined;
+  const half = spec
+    ? { x: spec.x + 0.36, y: spec.y + 0.35, z: spec.z + 0.7 }
+    : { x: 0.46, y: 0.93, z: 0.46 };
+  const sin = Math.sin(heading);
+  const cos = Math.cos(heading);
+  for (const offset of offsets) {
+    const x = point.x + cos * offset.x - sin * offset.z;
+    const z = point.z - sin * offset.x - cos * offset.z;
+    const deck = contacts.deckSupport(x, z, level, drop);
+    if (!deck || deck.height < surface + LOWEST_DECK_M) continue;
+    const position = { x, y: deck.height, z };
+    if (!contacts.overlapsLandmark(position, heading, half))
+      return { position, heading, snapped: offset.x !== 0 || offset.z !== 0 };
+  }
+}
+
+const ALONG_DECK = [0, 4, -4, 8, -8, 14, -14, 20, -20].map((z) => ({ x: 0, z }));
+
+/** Waypoints are corners of the road graph. True for a corner with no street on the ground. */
+function isBridgeCorner(chunks: Iterable<WorldChunk>, point: Vec2, surface: number) {
+  let raised = false;
+  for (const { roads } of chunks)
+    for (const { points, bridge, layer, tunnel, id, class: kind } of roads) {
+      if (tunnel || kind === "path" || kind === "pedestrian") continue;
+      const corner = points.find((p) => Math.hypot(p.x - point.x, p.z - point.z) < 0.5);
+      if (!corner) continue;
+      // The street behind an abutment meets the ramp at the ramp's height.
+      if (!bridge && layer <= 0 && !id.startsWith("ramp:") && corner.y < surface + LOWEST_DECK_M)
+        return false;
+      raised = true;
+    }
+  return raised;
+}
+
+/**
+ * Where fast travel puts somebody. A waypoint names a street without a height.
+ * On a bridge's own corner, or where nothing but a bridge passes, land on its
+ * deck instead of the river or the street below. `beside` is where the player stands when this is their car.
+ */
+export function travelLanding(
+  runtime: GameRuntime,
+  point: Vec2,
+  heading: number,
+  vehicle: boolean,
+  beside?: Vec3,
+): Landing | undefined {
+  const { terrain, streamer, landmarks } = runtime;
+  landmarks?.refresh(point);
+  const surface = terrain.getHeightAt(point.x, point.z);
+  if (surface === undefined) return;
+  if (beside && beside.y > surface + LOWEST_DECK_M)
+    return deckLanding(runtime, point, heading, vehicle, {
+      level: beside.y + 0.5,
+      drop: 1.5,
+      offsets: [{ x: 0, z: 0 }],
+    });
+  const onStreet =
+    !isBridgeCorner(streamer.loaded.values(), point, surface) &&
+    nearestRoad(streamer.loaded.values(), point, {
+      groundOnly: true,
+      classes: ANY_ROAD,
+      maxDistance: 4,
+    });
+  const deck =
+    beside || onStreet
+      ? undefined
+      : deckLanding(runtime, point, heading, vehicle, {
+          level: surface + HIGHEST_DECK_M,
+          drop: HIGHEST_DECK_M,
+          offsets: ALONG_DECK,
+        });
+  return deck ?? groundLanding(runtime, point, heading, vehicle, beside);
 }

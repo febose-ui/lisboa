@@ -13,6 +13,8 @@ export const DRIVABLE: ReadonlySet<RoadClass> = new Set([
   "service",
 ]);
 
+export const ANY_ROAD: ReadonlySet<RoadClass> = new Set([...DRIVABLE, "pedestrian", "path"]);
+
 export interface RoadSnap {
   readonly x: number;
   readonly z: number;
@@ -78,6 +80,42 @@ export function nearestRoad(
   return best;
 }
 
+/** One candidate per ground-level edge and 20 m of it, nearest first. */
+export function roadsAround(
+  chunks: Iterable<WorldChunk>,
+  point: Vec2,
+  reach: number,
+  classes: ReadonlySet<RoadClass> = DRIVABLE,
+) {
+  const found: { x: number; z: number; heading: number; distance: number }[] = [];
+  for (const chunk of chunks) {
+    const b = chunk.bounds;
+    const gapX = Math.max(b.minX - point.x, 0, point.x - b.maxX);
+    const gapZ = Math.max(b.minZ - point.z, 0, point.z - b.maxZ);
+    if (Math.hypot(gapX, gapZ) > reach) continue;
+    for (const edge of chunk.roads) {
+      if (!classes.has(edge.class) || edge.bridge || edge.tunnel || edge.layer !== 0) continue;
+      for (let i = 1; i < edge.points.length; i++) {
+        const a = edge.points[i - 1]!;
+        const c = edge.points[i]!;
+        const dx = c.x - a.x;
+        const dz = c.z - a.z;
+        const length = Math.hypot(dx, dz);
+        if (length < 0.001) continue;
+        const parts = Math.ceil(length / 20);
+        for (let part = 0; part < parts; part++) {
+          const t = (part + 0.5) / parts;
+          const x = a.x + dx * t;
+          const z = a.z + dz * t;
+          const distance = Math.hypot(x - point.x, z - point.z);
+          if (distance <= reach) found.push({ x, z, heading: headingOf(dx, dz), distance });
+        }
+      }
+    }
+  }
+  return found.sort((a, b) => a.distance - b.distance);
+}
+
 function insideRing(point: Vec2, ring: readonly Vec2[]) {
   let inside = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
@@ -126,6 +164,17 @@ export function insideBuilding(
           return true;
       }
     }
+  }
+  return false;
+}
+
+/** True when the point lies in a loaded river, dock or pond outline. */
+export function insideWater(chunks: Iterable<Pick<WorldChunk, "bounds" | "water">>, point: Vec2) {
+  for (const { bounds: b, water } of chunks) {
+    if (point.x < b.minX || point.x > b.maxX || point.z < b.minZ || point.z > b.maxZ) continue;
+    for (const { footprint } of water)
+      if (insideRing(point, footprint.outer) && !footprint.holes.some((h) => insideRing(point, h)))
+        return true;
   }
   return false;
 }

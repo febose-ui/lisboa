@@ -1,4 +1,12 @@
-import type { RoadEdge, RoadGraph, RoadNode, Vec2, Vehicle, VehicleType } from "../../contracts";
+import type {
+  RoadEdge,
+  RoadGraph,
+  RoadNode,
+  Vec2,
+  Vec3,
+  Vehicle,
+  VehicleType,
+} from "../../contracts";
 import { planRoute } from "../../ui/route";
 import {
   createLanePath,
@@ -28,7 +36,7 @@ import {
   signalAspect,
   type SignalPlan,
 } from "./signals";
-import { assessTrafficHazards } from "./reactions";
+import { assessTrafficHazards, hazardReach, sweepContact, type HazardSweep } from "./reactions";
 import { createThroughRoutes } from "./through-routes";
 import {
   DEFAULT_TRAFFIC_CONFIG,
@@ -120,6 +128,22 @@ const ALARM_SECONDS = 9;
 /** A dead car is cleared once the player is this far off, or after this long. */
 const WRECK_CLEAR_M = 70;
 const WRECK_SECONDS = 150;
+/** In plain view a new car may only appear this far off, as a speck. */
+const FAR_SPAWN_M = 180;
+const FAR_SPAWN_LIMIT_M = 230;
+/** Patrol cars may drive into view from no nearer than this. */
+const OPEN_DISPATCH_M = 140;
+/** A car in view past the despawn radius is kept until it is this far away. */
+const LOST_M = 420;
+/** A car caught on a wall tries this long, then backs out for a moment. */
+const CAUGHT_SECONDS = 2.5;
+const BACK_OUT_SECONDS = 1.8;
+const BACK_OUT_MPS = 1.8;
+/** Room a car needs behind it to back out. */
+const BACK_OUT_M = 3;
+/** After a jump this long the streets fill up again before anyone looks. */
+const TELEPORT_M = 60;
+const REFILL_SECONDS = 3;
 
 /** Deterministic PRNG (mulberry32). Exported so tests can reproduce a run exactly. */
 export function createSeededRandom(seed: number): () => number {
@@ -150,6 +174,10 @@ interface TrafficMember {
   hornCooldown: number;
   readonly impatient: boolean;
   stuckSeconds: number;
+  /** Time spent pushing against something since it last backed out. */
+  caughtSeconds: number;
+  /** Time left backing out. */
+  backOutSeconds: number;
   /** Time left getting away from gunfire. */
   alarmSeconds: number;
   /** How long the engine has been dead. */
@@ -160,8 +188,15 @@ interface TrafficMember {
    * next one. Empty for a patrol under orders, which decides at every junction.
    */
   readonly route: NextLane[];
+  /** Out of road in plain view: it waits there until nobody is looking. */
+  stranded: boolean;
   /** Time spent held up by someone on foot who stays in the way. */
   personSeconds: number;
+  /** Fastest pace that still leaves room for a car crossing the route. */
+  crossingPace: number;
+  crossingCheck: number;
+  /** Time spent held up by a car across the route. */
+  standoffSeconds: number;
   policeOrder?: PoliceOrder;
   /** Explicit spawns are not recycled by the density target; they are still bounded by focus. */
   manual: boolean;
@@ -227,11 +262,22 @@ function directionFromNode(
 }
 
 const NODE_ADVANCE_DISTANCE_M = 1.2;
-/** How far ahead a car knows its route, in metres. */
+/** How far ahead a car knows its route, in metres, unless it needs more to stop. */
 const ROUTE_REACH_M = 45;
+/** On roads faster than this a new car is already rolling when it appears. */
+const ROLLING_START_MPS = 14;
 /** After waiting this long for someone who stays put, a car noses past them. */
 const PATIENCE_SECONDS = 6;
 const CREEP_MPS = 2.4;
+
+/** How often a car looks for others that cross its route, in seconds. */
+const CROSSING_CHECK_SECONDS = 0.1;
+/** The one that goes first still eases off to this. */
+const CLOSE_PASS_MPS = 3.6;
+/** Cars pass each other closer than they pass people, by this much. */
+const CROSSING_TRIM_M = 0.25;
+/** After waiting this long for a car that stays put, one noses past it. */
+const STANDOFF_SECONDS = 2.5;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -260,6 +306,7 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
       directionalLanes,
       options.laneOpen,
       options.laneHeight,
+      options.openEnd,
     );
   let signalPlan: SignalPlan = buildSignalPlan(graph, config.signalTiming);
   const members = new Map<string, TrafficMember>();
@@ -269,6 +316,9 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
   let densityMultiplier = 1;
   let spawnCooldown = 0;
   let disposed = false;
+  let lastFocus: Vec2 | undefined;
+  let refillSeconds = REFILL_SECONDS;
+  const seen = (position: Vec3) => refillSeconds <= 0 && options.visible?.(position) === true;
 
   function nextVehicleId(): string {
     for (;;) {
@@ -329,10 +379,16 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
       hornCooldown: 0,
       impatient: idCounter % 4 === 1,
       stuckSeconds: 0,
+      caughtSeconds: 0,
+      backOutSeconds: 0,
       alarmSeconds: 0,
       disabledSeconds: 0,
       route: [],
+      stranded: false,
       personSeconds: 0,
+      crossingPace: Infinity,
+      crossingCheck: (idCounter % 6) * (CROSSING_CHECK_SECONDS / 6),
+      standoffSeconds: 0,
       manual,
     };
     members.set(id, member);
@@ -483,7 +539,13 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     return { ...next, lane, path };
   }
 
-  /** Extends the route to `ROUTE_REACH_M` ahead, dropping streets that have streamed out. */
+  /** Metres a car looks ahead: far enough to stop, even at motorway pace. */
+  function reachFor(member: TrafficMember): number {
+    const speed = member.vehicle.state.speedMps;
+    return Math.max(ROUTE_REACH_M, (speed * speed) / (2 * config.followDecelMps2) + 18);
+  }
+
+  /** Extends the route as far as the car looks ahead, dropping streets that have streamed out. */
   function planAhead(member: TrafficMember): void {
     const { route } = member;
     if (member.policeOrder) {
@@ -494,7 +556,8 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     if (gone >= 0) route.length = gone;
     let covered = member.path.lengthM - member.distanceM;
     for (const { path } of route) covered += path.lengthM;
-    while (covered < ROUTE_REACH_M && route.length < 16) {
+    const reach = reachFor(member);
+    while (covered < reach && route.length < 16) {
       const next = nextLane(member);
       if (!next) return;
       route.push(next);
@@ -505,9 +568,11 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
   function advanceMember(member: TrafficMember): void {
     const next = member.route.shift() ?? nextLane(member);
     if (!next) {
-      removeMember(member.id);
+      member.stranded = seen(member.vehicle.state.position);
+      if (!member.stranded) removeMember(member.id);
       return;
     }
+    member.stranded = false;
     const leftover = Math.max(0, member.distanceM - member.path.lengthM);
     member.edge = next.edge;
     member.direction = next.direction;
@@ -568,13 +633,28 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
   }
 
   function collectSpawnCandidates(focus: Vec2, includePassingRoads = false): SpawnCandidate[] {
+    const radius =
+      options.visible && !includePassingRoads ? FAR_SPAWN_LIMIT_M : config.spawnRadiusM;
     const seedNode = drivableSeed(focus);
     if (!seedNode) return [];
     const visited = new Set<string>([seedNode.id]);
     const edgeIds = new Map<string, RoadEdge>();
     const queue: RoadNode[] = [seedNode];
     const nodeLimit = 512;
-    for (let head = 0; head < queue.length && visited.size < nodeLimit; head += 1) {
+    // Streets cut off from the nearest one, as around the Glória funicular, need
+    // cars too. A patrol must be able to drive to the player, so it stays joined.
+    if (!includePassingRoads) {
+      const near = [...graph.nodes.values()]
+        .filter(({ id, position }) => incidentTo(id).length && xzDistance(position, focus) < radius)
+        .sort((a, b) => xzDistance(a.position, focus) - xzDistance(b.position, focus));
+      for (const node of near) {
+        if (visited.size >= nodeLimit) break;
+        if (visited.has(node.id)) continue;
+        visited.add(node.id);
+        queue.push(node);
+      }
+    }
+    for (let head = 0; head < queue.length && head < nodeLimit; head += 1) {
       const node = queue[head];
       if (!node) continue;
       for (const edge of incidentTo(node.id)) {
@@ -583,7 +663,7 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
         if (visited.has(otherId)) continue;
         const other = graph.nodes.get(otherId);
         if (!other) continue;
-        if (xzDistance(other.position, focus) > config.spawnRadiusM + config.spawnClearanceM) {
+        if (xzDistance(other.position, focus) > radius + config.spawnClearanceM) {
           continue;
         }
         visited.add(otherId);
@@ -593,7 +673,7 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
 
     const candidates: SpawnCandidate[] = [];
     for (const edge of [...edgeIds.values()].sort(byId)) {
-      if (edgeDistanceToPoint(edge, focus) > config.spawnRadiusM) continue;
+      if (edgeDistanceToPoint(edge, focus) > radius) continue;
       // A long street may pass the player and still have room at its far end.
       if (
         !includePassingRoads &&
@@ -620,9 +700,44 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     return true;
   }
 
+  /** Speed at which a new car joins a fast road, or 0 where it may start from rest. */
+  function rollingStart(edge: RoadEdge, type: VehicleType): number {
+    if (!options.launch) return 0;
+    const cruise = cruiseSpeedMps(edge, type, weatherSpeedFactor(clock.state.weather));
+    return cruise > ROLLING_START_MPS ? cruise * 0.85 : 0;
+  }
+
+  /** Whether a car can appear at speed without cutting anyone up. */
+  function clearToRoll(
+    at: { readonly position: Vec3; readonly heading: number },
+    focus: Vec2,
+    pace: number,
+  ): boolean {
+    const ahead = (point: Vec2) =>
+      -Math.sin(at.heading) * (point.x - at.position.x) -
+      Math.cos(at.heading) * (point.z - at.position.z);
+    const stop = (from: number, to: number) =>
+      Math.max(0, from * from - to * to) / (2 * config.followDecelMps2);
+    if (
+      ahead(focus) > 0 &&
+      xzDistance(at.position, focus) < config.spawnMinGapM + pace + stop(pace, 0)
+    )
+      return false;
+    for (const { vehicle } of members.values()) {
+      const { position, heading, speedMps } = vehicle.state;
+      if (Math.abs(wrapAngle(heading - at.heading)) > 0.8) continue;
+      const speed = Math.max(0, speedMps);
+      const [behind, front] = ahead(position) > 0 ? [pace, speed] : [speed, pace];
+      if (xzDistance(position, at.position) < config.spawnMinGapM + behind + stop(behind, front))
+        return false;
+    }
+    return true;
+  }
+
   function trySpawn(candidates: readonly SpawnCandidate[], focus: Vec2): string | undefined {
     if (candidates.length === 0) return undefined;
-    for (let attempt = 0; attempt < 8; attempt += 1) {
+    const attempts = options.visible ? 14 : 8;
+    for (let attempt = 0; attempt < attempts; attempt += 1) {
       const candidate =
         candidates[Math.min(candidates.length - 1, Math.floor(random() * candidates.length))];
       if (!candidate) return undefined;
@@ -637,7 +752,9 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
       const distance = 6 + random() * Math.max(0, path.lengthM - 12);
       const sample = sampleLane(path, distance);
       const focusDistance = xzDistance(sample.position, focus);
-      if (focusDistance < config.spawnClearanceM || focusDistance > config.spawnRadiusM) continue;
+      const far = attempt >= 8;
+      if (focusDistance < (far ? FAR_SPAWN_M : config.spawnClearanceM)) continue;
+      if (focusDistance > (far ? FAR_SPAWN_LIMIT_M : config.spawnRadiusM)) continue;
       if (!laneClear(candidate, distance)) continue;
       const roll = random();
       const type =
@@ -654,6 +771,9 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
         )
       )
         continue;
+      if (!far && seen(sample.position)) continue;
+      const pace = rollingStart(candidate.edge, type);
+      if (pace && !clearToRoll(sample, focus, pace)) continue;
       const id = createMember(
         candidate.edge,
         candidate.direction,
@@ -662,6 +782,7 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
         type,
         false,
       );
+      if (id && pace) options.launch?.(id, pace);
       if (id) return id;
     }
     return undefined;
@@ -694,6 +815,7 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
           ? xzDistance(at, blockadeAt)
           : distance + 36 * (1 - facing) + 10 * Math.abs(at.y - (height ?? at.y));
         if (score >= bestScore || !laneClear(candidate, distanceM)) continue;
+        if (distance < OPEN_DISPATCH_M && seen(at)) continue;
         if ([...members.values()].some(({ vehicle }) => xzDistance(vehicle.state.position, at) < 6))
           continue;
         bestScore = score;
@@ -759,6 +881,111 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     return leader;
   }
 
+  /** Whether a car can back up without running into anyone. */
+  function clearBehind(member: TrafficMember, obstacles: readonly TrafficObstacle[]): boolean {
+    const { position, heading } = member.vehicle.state;
+    const sin = Math.sin(heading);
+    const cos = Math.cos(heading);
+    const halfWidth = TRAFFIC_HALF_WIDTH_M[member.type];
+    const reach = vehicleProfile(member.type).lengthM / 2 + BACK_OUT_M;
+    const free = (at: Vec3, halfLength: number, otherHalfWidth: number, facing = heading) => {
+      if (Math.abs(at.y - position.y) > 2.8) return true;
+      const dx = at.x - position.x;
+      const dz = at.z - position.z;
+      const behind = dx * sin + dz * cos;
+      const across = Math.abs(dx * cos - dz * sin);
+      const c = Math.abs(Math.cos(facing - heading));
+      const s = Math.abs(Math.sin(facing - heading));
+      return (
+        behind < 0 ||
+        behind > reach + c * halfLength + s * otherHalfWidth ||
+        across > halfWidth + s * halfLength + c * otherHalfWidth + 0.3
+      );
+    };
+    for (const other of members.values()) {
+      if (other === member) continue;
+      const { position: at, heading: facing } = other.vehicle.state;
+      const halfLength = vehicleProfile(other.type).lengthM / 2;
+      if (!free(at, halfLength, TRAFFIC_HALF_WIDTH_M[other.type], facing)) return false;
+    }
+    return obstacles.every((obstacle) =>
+      free(obstacle.position, obstacle.halfLength, obstacle.halfWidth, obstacle.heading),
+    );
+  }
+
+  function sweepOf(member: TrafficMember): HazardSweep {
+    const { position, heading } = member.vehicle.state;
+    return {
+      halfWidth: TRAFFIC_HALF_WIDTH_M[member.type],
+      at: (ahead) =>
+        ahead <= 0 ? { x: position.x, z: position.z, heading } : routeAhead(member, ahead),
+    };
+  }
+
+  /** Metres `member` can drive before it meets the other car, or undefined if it never does. */
+  function meets(member: TrafficMember, other: TrafficMember): number | undefined {
+    const { position, velocity, heading } = other.vehicle.state;
+    const { speedMps } = member.vehicle.state;
+    return sweepContact(
+      sweepOf(member),
+      vehicleProfile(member.type).lengthM,
+      {
+        kind: "parked",
+        position,
+        velocity,
+        heading,
+        halfLength: vehicleProfile(other.type).lengthM / 2,
+        halfWidth: TRAFFIC_HALF_WIDTH_M[other.type] - CROSSING_TRIM_M,
+      },
+      hazardReach(speedMps, 10),
+      speedMps,
+    );
+  }
+
+  /**
+   * Pace that leaves room for cars crossing the route, which no lane or junction
+   * claim covers: one swinging wide round a bend, or turning out of a side
+   * street. Both cars compare the same pair of distances, so only one waits.
+   */
+  function crossingPace(member: TrafficMember, leader: TrafficMember | undefined): number {
+    const mine = member.vehicle.state;
+    const speed = Math.max(0, mine.speedMps);
+    let pace = Infinity;
+    for (const other of members.values()) {
+      if (other === member || other === leader) continue;
+      const theirs = other.vehicle.state;
+      if (Math.abs(theirs.position.y - mine.position.y) > 2.8) continue;
+      const reach =
+        2 * Math.max(0, speed) +
+        2 * Math.abs(theirs.speedMps) +
+        12 +
+        (vehicleProfile(member.type).lengthM + vehicleProfile(other.type).lengthM) / 2;
+      const dx = theirs.position.x - mine.position.x;
+      const dz = theirs.position.z - mine.position.z;
+      if (dx * dx + dz * dz > reach * reach) continue;
+      const contact = meets(member, other);
+      if (contact === undefined) continue;
+      if (member.policeOrder && !other.policeOrder && Math.abs(theirs.speedMps) > 1) continue;
+      if (!other.policeOrder || member.policeOrder) {
+        const back = theirs.integrity > 0 ? meets(other, member) : undefined;
+        if (
+          back !== undefined &&
+          (Math.abs(contact - back) > 0.8 ? contact < back : byId(member, other) < 0)
+        ) {
+          pace = Math.min(pace, Math.max(CLOSE_PASS_MPS, stopSpeedMps(contact, 4.1)));
+          continue;
+        }
+      }
+      const along =
+        -Math.sin(mine.heading) * theirs.velocity.x - Math.cos(mine.heading) * theirs.velocity.z;
+      pace = Math.min(
+        pace,
+        stopSpeedMps(Math.max(0, contact - 2.5), 4.1) + Math.max(0, along) * 0.85,
+      );
+    }
+    return pace;
+  }
+
   function controlMember(
     member: TrafficMember,
     laneMembers: readonly TrafficMember[],
@@ -773,7 +1000,7 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     const order = member.policeOrder;
     if (state.driverId !== null) return;
     if (state.integrity === 0) {
-      member.stuckSeconds = 0;
+      member.stuckSeconds = member.caughtSeconds = member.backOutSeconds = 0;
       member.disabledSeconds += deltaSeconds;
       member.targetSpeedMps = 0;
       member.waitReason = "disabled";
@@ -783,6 +1010,13 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
       return;
     }
     member.disabledSeconds = 0;
+    if (member.stranded) {
+      member.targetSpeedMps = 0;
+      vehicle.setInputs({ throttle: 0, steering: 0, brake: 1, handbrake: false, horn: false });
+      vehicle.step(deltaSeconds);
+      advanceMember(member);
+      return;
+    }
     member.alarmSeconds = Math.max(0, member.alarmSeconds - deltaSeconds);
     const alarmed = member.alarmSeconds > 0 && !order;
 
@@ -799,13 +1033,7 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
       state,
       profile.lengthM,
       order?.contact ? obstacles.filter(({ kind }) => kind !== "player") : obstacles,
-      {
-        halfWidth: TRAFFIC_HALF_WIDTH_M[member.type],
-        at: (ahead) =>
-          ahead <= 0
-            ? { x: state.position.x, z: state.position.z, heading: state.heading }
-            : routeAhead(member, ahead),
-      },
+      sweepOf(member),
     );
     let desired = alarmed ? cruise * ALARM_PACE : hazard.closeBehind ? cruise * 1.14 : cruise;
     if (order) desired = order.mode === "search" ? cruise * 0.75 : Math.max(12, cruise * 1.4);
@@ -832,8 +1060,9 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     let leader = leaderFor(member, laneMembers);
     let leaderAhead = leader ? leader.distanceM - member.distanceM : 0;
     let start = remaining;
+    const reach = reachFor(member);
     for (const next of leader ? [] : member.route) {
-      if (start > ROUTE_REACH_M) break;
+      if (start > reach) break;
       for (const other of byLane.get(laneKey(next.edge.id, next.direction, next.lane)) ?? [])
         if (other !== member && (!leader || start + other.distanceM < leaderAhead)) {
           leader = other;
@@ -850,8 +1079,25 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
           "leader",
         );
         if (gap < 10) limit(Math.max(0, leader.vehicle.state.speedMps), "leader");
+      } else if (gap < reach) {
+        const room = followingSpeedMps(gap - config.minGapM, config.followDecelMps2);
+        limit(Math.hypot(room, leader.vehicle.state.speedMps), "leader");
       }
     }
+
+    member.crossingCheck -= deltaSeconds;
+    if (member.crossingCheck <= 0) {
+      member.crossingCheck += CROSSING_CHECK_SECONDS;
+      member.crossingPace = crossingPace(member, leader);
+    }
+    if (speed < 0.6 && member.crossingPace < 0.6) member.standoffSeconds += deltaSeconds;
+    else if (member.crossingPace > CREEP_MPS) member.standoffSeconds = 0;
+    limit(
+      member.standoffSeconds > STANDOFF_SECONDS
+        ? Math.max(member.crossingPace, CREEP_MPS)
+        : member.crossingPace,
+      "intersection",
+    );
 
     // The first signal on the route that is not green.
     let toSignal = remaining;
@@ -968,9 +1214,17 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     // Held at a stop: without it a car waiting on one of Lisbon's slopes rolls back.
     if (desired < 0.2 && speed < 0.6) brake = 1;
 
+    member.backOutSeconds = Math.max(0, member.backOutSeconds - deltaSeconds);
+    const backingOut = member.backOutSeconds > 0;
+    if (backingOut) {
+      const room = clearBehind(member, obstacles);
+      throttle = room && state.speedMps > -BACK_OUT_MPS ? -0.7 : 0;
+      brake = room ? 0 : 1;
+    }
+
     vehicle.setInputs({
       throttle,
-      steering,
+      steering: backingOut ? -steering : steering,
       brake,
       handbrake: order?.mode === "blockade",
       horn: shouldHonk,
@@ -996,8 +1250,17 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
       advanceMember(member);
 
     const actualSpeed = Math.abs(vehicle.state.speedMps);
-    if (desired > 1 && actualSpeed < 0.15) member.stuckSeconds += deltaSeconds;
-    else member.stuckSeconds = 0;
+    if (desired <= 1 || (!backingOut && actualSpeed > 2))
+      member.stuckSeconds = member.caughtSeconds = 0;
+    else if (backingOut || actualSpeed < 0.15) member.stuckSeconds += deltaSeconds;
+    // A patrol car leaning on the suspect's car is where it wants to be.
+    const holdsSuspect = order?.contact && xzDistance(state.position, order.position) < 8;
+    if (backingOut || holdsSuspect || actualSpeed >= 0.15) member.caughtSeconds = 0;
+    else if (desired > 1) member.caughtSeconds += deltaSeconds;
+    if (member.caughtSeconds > CAUGHT_SECONDS) {
+      member.caughtSeconds = 0;
+      if (clearBehind(member, obstacles)) member.backOutSeconds = BACK_OUT_SECONDS;
+    }
   }
 
   function snapshot(member: TrafficMember): TrafficVehicleSnapshot {
@@ -1045,16 +1308,19 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     const elapsedSeconds = clock.state.elapsedSeconds;
     const weatherFactor = weatherSpeedFactor(clock.state.weather);
     const target = currentTarget();
+    if (lastFocus && xzDistance(lastFocus, focus) > TELEPORT_M) refillSeconds = REFILL_SECONDS;
+    lastFocus = { x: focus.x, z: focus.z };
     let despawned = 0;
     let spawned = 0;
 
     const ordered = [...members.values()].sort(byId);
     const removals = new Set<string>();
     for (const member of ordered) {
-      if (member.vehicle.state.driverId !== null) continue;
-      if (xzDistance(member.vehicle.state.position, focus) > config.despawnRadiusM) {
+      const { driverId, position } = member.vehicle.state;
+      if (driverId !== null) continue;
+      const away = xzDistance(position, focus);
+      if (away > config.despawnRadiusM && (away > LOST_M || !seen(position)))
         removals.add(member.id);
-      }
     }
     if (members.size - removals.size > target) {
       const surplus = ordered
@@ -1063,7 +1329,8 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
             !member.manual &&
             !removals.has(member.id) &&
             member.vehicle.state.driverId === null &&
-            member.vehicle.state.integrity > 0,
+            member.vehicle.state.integrity > 0 &&
+            !seen(member.vehicle.state.position),
         )
         .sort((a, b) => {
           const distance =
@@ -1080,13 +1347,15 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
     }
     for (const member of ordered) {
       if (member.vehicle.state.integrity > 0) {
-        if (member.stuckSeconds > config.stuckSeconds) removals.add(member.id);
+        if (member.stuckSeconds > config.stuckSeconds && !seen(member.vehicle.state.position))
+          removals.add(member.id);
         continue;
       }
       if (
         member.disabledSeconds > config.stuckSeconds &&
         (member.disabledSeconds > WRECK_SECONDS ||
-          xzDistance(member.vehicle.state.position, focus) > WRECK_CLEAR_M)
+          xzDistance(member.vehicle.state.position, focus) > WRECK_CLEAR_M) &&
+        !seen(member.vehicle.state.position)
       )
         removals.add(member.id);
     }
@@ -1104,6 +1373,8 @@ export function createTrafficSystem(options: TrafficSystemOptions): TrafficSyste
         spawned += 1;
       }
     }
+
+    refillSeconds = Math.max(0, refillSeconds - delta);
 
     snapshots = undefined;
     const byLane = new Map<string, TrafficMember[]>();

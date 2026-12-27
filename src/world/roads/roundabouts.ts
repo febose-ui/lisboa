@@ -182,3 +182,71 @@ export function findRoundaboutRings(graph: RoadGraph): readonly RoundaboutRing[]
   }
   return rings.sort((a, b) => a.id.localeCompare(b.id));
 }
+
+/**
+ * Streamed tiles carry no junction marks. A roundabout is still recognisable as
+ * one way whose one-way pieces close into a circle.
+ */
+export function inferRoundaboutRings(edges: readonly RoadEdge[]): RoundaboutRing[] {
+  const ways = new Map<string, RoadEdge[]>();
+  for (const edge of edges) {
+    if (edge.oneway === "both" || edge.bridge || edge.tunnel) continue;
+    if (edge.class === "path" || edge.class === "pedestrian") continue;
+    const way = /^(way\/\d+)/u.exec(edge.id)?.[1];
+    if (!way) continue;
+    const list = ways.get(way);
+    if (list) list.push(edge);
+    else ways.set(way, [edge]);
+  }
+  const rings: RoundaboutRing[] = [];
+  for (const [id, pieces] of ways) {
+    if (pieces.length < 5) continue;
+    const after = new Map<string, RoadEdge>();
+    for (const edge of pieces) {
+      const start = edge.oneway === "reverse" ? edge.to : edge.from;
+      if (after.has(start)) break;
+      after.set(start, edge);
+    }
+    if (after.size !== pieces.length) continue;
+    const first = pieces[0]!;
+    const startNodeId = first.oneway === "reverse" ? first.to : first.from;
+    const ordered: RoadEdge[] = [];
+    let cursor = startNodeId;
+    for (let count = 0; count < pieces.length; count += 1) {
+      const edge = after.get(cursor);
+      if (!edge) break;
+      ordered.push(edge);
+      cursor = edge.oneway === "reverse" ? edge.from : edge.to;
+    }
+    if (ordered.length !== pieces.length || cursor !== startNodeId) continue;
+    const points = ordered.map((edge) =>
+      edge.oneway === "reverse" ? edge.points.at(-1)! : edge.points[0]!,
+    );
+    let area = 0;
+    let length = 0;
+    points.forEach((a, index) => {
+      const b = points[(index + 1) % points.length]!;
+      area += a.x * b.z - b.x * a.z;
+      length += Math.hypot(b.x - a.x, b.z - a.z);
+    });
+    // Isoperimetric ratio: 1 for a circle, 0.79 for a square.
+    if ((Math.PI * 2 * Math.abs(area)) / (length * length) < 0.82) continue;
+    const mean = (pick: (point: { x: number; y: number; z: number }) => number) =>
+      points.reduce((sum, point) => sum + pick(point), 0) / points.length;
+    const center = { x: mean((p) => p.x), z: mean((p) => p.z) };
+    const reach = points.map((p) => Math.hypot(p.x - center.x, p.z - center.z));
+    if (Math.max(...reach) > 70) continue;
+    rings.push({
+      id,
+      edgeIds: ordered.map((edge) => edge.id),
+      nodeIds: ordered.map((edge) => (edge.oneway === "reverse" ? edge.to : edge.from)),
+      center,
+      y: mean((p) => p.y),
+      radius: Math.min(...reach),
+      length,
+      direction: area > 0 ? "clockwise" : "counterclockwise",
+      oneWay: true,
+    });
+  }
+  return rings;
+}

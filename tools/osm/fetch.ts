@@ -49,10 +49,18 @@ export interface FetchOptions {
   readonly log?: (message: string) => void;
 }
 
+export const OVERPASS_USER_AGENT = "LISBOA-W01-geodata/0.1 (local single-operator build; OSM ODbL)";
+
+// The Overpass deployment rejects requests without a descriptive User-Agent
+// (HTTP 406/502), and the public main hosts intermittently return 502 or reset
+// connections at capacity. The nightly Europe extract is tried first, with the
+// public hosts and older global mirrors as fallbacks.
 export const DEFAULT_OVERPASS_ENDPOINTS: readonly string[] = [
+  "https://ovp.dresel.systems/api/interpreter",
+  "https://overpass-api.de/api/interpreter",
+  "https://z.overpass-api.de/api/interpreter",
+  "https://maps.vk.com/osm/tools/overpass/api/interpreter",
   "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
-  "https://overpass.private.coffee/api/interpreter",
-  "https://overpass.kumi.systems/api/interpreter",
 ];
 
 const TERRAIN_NATURAL = "wood|scrub|grass|heath|bare_rock|beach|sand|wetland|grassland|shingle|mud";
@@ -200,9 +208,9 @@ async function requestOne(
 ): Promise<{ elements: OverpassElement[]; meta: CachedMeta }> {
   const endpoints = options.endpoints ?? DEFAULT_OVERPASS_ENDPOINTS;
   const fetchImpl = options.fetchImpl ?? fetch;
-  const timeoutMs = options.attemptTimeoutMs ?? 420_000;
-  const attempts = options.attemptsPerEndpoint ?? 3;
-  const retryDelayMs = options.retryDelayMs ?? 4_000;
+  const timeoutMs = options.attemptTimeoutMs ?? 120_000;
+  const attempts = options.attemptsPerEndpoint ?? 2;
+  const retryDelayMs = options.retryDelayMs ?? 2_000;
   const failures: string[] = [];
 
   for (const endpoint of endpoints) {
@@ -214,16 +222,17 @@ async function requestOne(
           method: "POST",
           headers: {
             "Content-Type": "application/x-www-form-urlencoded",
-            "User-Agent": "LISBOA-W01-geodata/0.1 (local single-operator build)",
+            Accept: "application/json",
+            "User-Agent": OVERPASS_USER_AGENT,
           },
           body: new URLSearchParams({ data: query }).toString(),
           signal: AbortSignal.timeout(timeoutMs),
         });
         const text = await response.text();
         if (!response.ok) {
-          failures.push(
-            `${endpoint}: HTTP ${response.status} ${text.slice(0, 140).replace(/\s+/gu, " ")}`,
-          );
+          const failure = `${endpoint}: HTTP ${response.status} ${text.slice(0, 140).replace(/\s+/gu, " ")}`;
+          failures.push(failure);
+          log(`  failed ${key}: ${failure}`);
           if (attempt < attempts) await sleep(retryDelayMs * attempt);
           continue;
         }

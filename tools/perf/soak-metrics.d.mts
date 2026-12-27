@@ -4,3 +4,9 @@ export function growth(
   key: string,
 ): { perSample: number; trend: number; change: number; maxReturnDeviation: number } | null;
 export function soakFailures(report: unknown, budgets: unknown): string[];
+export function leakFailures(returns: readonly unknown[]): string[];
+export function returnFailures(
+  arrival: unknown,
+  returns: readonly unknown[],
+  limits: { heapGrowth: number; resourceDrift: number },
+): string[];

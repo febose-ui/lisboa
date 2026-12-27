@@ -244,7 +244,13 @@ export function createPracaHost(
       if (!near) return;
       rebuild();
       // Fewer people after dark, and almost no pigeons on the ground at night.
-      life?.update(dt, hour, vehicles, crowdScale() * weatherScale);
+      life?.update(
+        dt,
+        hour,
+        vehicles,
+        crowdScale() * weatherScale,
+        walkers.map(({ position }) => position),
+      );
       const threats: BirdThreat[] = [
         ...walkers,
         ...vehicles

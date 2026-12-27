@@ -432,7 +432,7 @@ describe("captureRoadControls", () => {
     expect(response.sha256).toBe(hash(text));
     expect(response.bytes).toBe(Buffer.byteLength(text));
     expect(response.osmTimestampBase).toBe("2026-12-10T20:49:23Z");
-    expect(meta.endpoint).toMatchObject({ id: "maps-mail-ru" });
+    expect(meta.endpoint).toMatchObject({ id: "ovp-dresel-systems" });
     expect(result.record.elements.signals).toBe(2);
     expect(result.record.gaps.length).toBeGreaterThan(0);
   });
@@ -459,7 +459,7 @@ describe("captureRoadControls", () => {
     const { repoRoot, cacheDir } = await workspace();
     const text = captureBody();
     const { impl, calls } = fakeFetch((url) =>
-      url.includes("maps.mail.ru")
+      url.includes("ovp.dresel.systems")
         ? new Response("504 Gateway Timeout", { status: 504 })
         : new Response(text, { status: 200 }),
     );
@@ -467,7 +467,7 @@ describe("captureRoadControls", () => {
     const result = await captureRoadControls(captureOptions(repoRoot, cacheDir, impl));
 
     expect(calls).toHaveLength(2);
-    expect(result.record.endpoint?.id).toBe("maps-vk-com");
+    expect(result.record.endpoint?.id).toBe("overpass-api-z");
     expect(result.requests).toBe(2);
   });
 
@@ -656,8 +656,11 @@ describe("parseCaptureArgs", () => {
     expect(options.refresh).toBe(false);
     expect(options.offline).toBe(false);
     expect(options.endpoints.map((endpoint) => endpoint.id)).toEqual([
-      "maps-mail-ru",
+      "ovp-dresel-systems",
+      "overpass-api-z",
+      "overpass-api-de",
       "maps-vk-com",
+      "maps-mail-ru",
     ]);
   });
 
@@ -699,6 +702,7 @@ describe("parseCaptureArgs", () => {
 
   it("resolves declared endpoint ids without duplicates", () => {
     expect(resolveCaptureEndpoints(["maps-mail-ru", "maps-mail-ru"])).toHaveLength(1);
+    expect(resolveCaptureEndpoints(["overpass-api-de", "overpass-api-z"])).toHaveLength(2);
   });
 });
 

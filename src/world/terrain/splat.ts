@@ -1,5 +1,6 @@
 import type { GeoArea, RoadClass, Vec2, Vec3, WorldChunk } from "../../contracts";
 import { DISTRICTS } from "../districts";
+import { streetsBeside } from "./roadworks";
 
 /** The five ground materials blended by the terrain shader. */
 export type TerrainSurface = "asphalt" | "calcada" | "grass" | "forest" | "dirt";
@@ -45,6 +46,8 @@ interface SplatArea {
 export interface SplatContext {
   readonly roads: readonly SplatRoad[];
   readonly areas: readonly SplatArea[];
+  /** The tile's own square. */
+  readonly bounds?: Box2;
   /**
    * Footprints of building masses lifted off the ground (`min_height`), such as
    * the Praça arcade galleries. The ground under them is seen and walked on, and
@@ -422,9 +425,16 @@ function classifyAreaTags(tags: Readonly<Record<string, string>>): TagSurface | 
 }
 
 /**
- * Build the per-chunk surface classification context. Only this chunk's
- * geometric features are used; W02 should include edges that cross or touch the
- * tile so splat remains continuous along seams.
+ * How far past a street's pavement it still changes the ground of this tile.
+ * Residential blocks turn green with distance from the nearest street.
+ */
+export function streetReach(chunk: WorldChunk): number {
+  return chunk.landuse.some(({ tags }) => classifyAreaTags(tags)?.open) ? OPEN_TO : 1;
+}
+
+/**
+ * Build the per-chunk surface classification context from this chunk's features
+ * and the streets just past its edges, so the ground stays continuous along seams.
  */
 export function createSplatContext(
   chunk: WorldChunk,
@@ -437,7 +447,7 @@ export function createSplatContext(
   } = {},
 ): SplatContext {
   const roads: SplatRoad[] = [];
-  for (const road of chunk.roads) {
+  for (const road of [...chunk.roads, ...streetsBeside(chunk)]) {
     // Bridges and tunnels do not paint the terrain beneath them.
     if (road.bridge || road.tunnel || road.points.length < 2) continue;
     const points = road.points.map((point) => ({ x: point.x, z: point.z }));
@@ -476,7 +486,19 @@ export function createSplatContext(
       ring: building.footprint.outer,
       box: pointsBox(building.footprint.outer),
     }));
-  return { roads, areas, lifted };
+  return { roads, areas, lifted, bounds: chunk.bounds };
+}
+
+/**
+ * Clipping an area to its tile can leave an edge, or a ring with no width, along
+ * the tile line itself. Ground on that line is looked up this far inside the tile.
+ */
+const TILE_LINE_INSET_M = 0.05;
+
+function offTileLine(value: number, min: number, max: number): number {
+  if (Math.abs(value - min) < TILE_LINE_INSET_M) return min + TILE_LINE_INSET_M;
+  if (Math.abs(value - max) < TILE_LINE_INSET_M) return max - TILE_LINE_INSET_M;
+  return value;
 }
 
 /** A mass this far off the ground leaves a paved floor under it, not ground to green. */
@@ -535,6 +557,7 @@ export function createGroundProbe(context: SplatContext, bounds: Box2) {
         ),
         areas,
         lifted: context.lifted?.filter(overlaps),
+        bounds: context.bounds,
       };
       cells[key] = cell;
     }
@@ -557,9 +580,12 @@ export function splatWeightsAt(
   let weights = urbanFallbackAt(x, z);
   let open: TerrainSplatWeights | undefined;
 
+  const { bounds } = context;
+  const insideX = bounds ? offTileLine(x, bounds.minX, bounds.maxX) : x;
+  const insideZ = bounds ? offTileLine(z, bounds.minZ, bounds.maxZ) : z;
   for (const { box, area, surface } of context.areas) {
-    if (!boxContains(box, x, z)) continue;
-    if (!pointInFootprint(area.footprint.outer, area.footprint.holes, x, z)) continue;
+    if (!boxContains(box, insideX, insideZ)) continue;
+    if (!pointInFootprint(area.footprint.outer, area.footprint.holes, insideX, insideZ)) continue;
     weights = mix(weights, surface.weights, surface.strength);
     open = surface.open;
     break;

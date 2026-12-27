@@ -15,9 +15,14 @@ export interface TerrainHeights {
  * metre or two into the neighbouring tile, which may not be loaded yet: those
  * samples read the home tile's edge instead of falling back to the edge's raw
  * elevation, which can sit metres above the ground and leave a spike at the seam.
+ * With `graded`, the elevations are finished ones, so they take over further out.
  */
-export function createTerrainHeights(sampler: TerrainSampler, home?: BoundsXZ): TerrainHeights {
-  const cache = new Map<string, number>();
+export function createTerrainHeights(
+  sampler: TerrainSampler,
+  home?: BoundsXZ,
+  graded = false,
+): TerrainHeights {
+  const cache = new Map<number, number>();
   const sample = (x: number, z: number) => {
     try {
       const height = sampler.getHeightAt(x, z);
@@ -28,16 +33,19 @@ export function createTerrainHeights(sampler: TerrainSampler, home?: BoundsXZ): 
   };
   return {
     at(x, z, fallback) {
-      const key = `${Math.round(x * 100)}:${Math.round(z * 100)}`;
+      const key = Math.round(x * 100) * 0x8000000 + Math.round(z * 100);
       const cached = cache.get(key);
       if (cached !== undefined) return cached;
       let height = sample(x, z);
       if (height === undefined && home) {
         const inset = 0.01;
-        height = sample(
-          Math.min(home.maxX - inset, Math.max(home.minX + inset, x)),
-          Math.min(home.maxZ - inset, Math.max(home.minZ + inset, z)),
-        );
+        const edgeX = Math.min(home.maxX - inset, Math.max(home.minX + inset, x));
+        const edgeZ = Math.min(home.maxZ - inset, Math.max(home.minZ + inset, z));
+        height = sample(edgeX, edgeZ);
+        if (graded && height !== undefined) {
+          const share = Math.min(1, Math.hypot(x - edgeX, z - edgeZ) / 5);
+          return height + (fallback - height) * share;
+        }
       }
       if (height === undefined) return fallback;
       cache.set(key, height);

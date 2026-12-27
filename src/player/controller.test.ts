@@ -305,6 +305,33 @@ describe("PlayerController", () => {
     expect(player.state.position.y).toBeCloseTo(0, 3);
   });
 
+  it("does not tunnel up a cliff while jumping into its face", () => {
+    const terrain = createAnalyticTerrain((x) => (x > 0 ? 3 : 0));
+    for (const x of [-0.8, -0.01]) {
+      const player = createPlayerController({
+        terrain,
+        position: { x, y: 0, z: 0 },
+        heading: -Math.PI / 2,
+      });
+      simulate(player, input({ jump: true }), 2);
+      expect(player.state.position.x).toBeLessThan(0.05);
+      expect(player.state.position.y).toBeLessThan(0.5);
+      expect(player.state.grounded).toBe(true);
+    }
+  });
+
+  it("clears a held jump edge on teleport so a fresh jump is not dropped", () => {
+    const player = flatPlayer();
+    player.setInputs(input({ jump: true }));
+    player.step(1 / 60);
+    expect(player.state.grounded).toBe(false);
+    player.teleport({ x: 0, y: 4, z: 0 }, 0);
+    player.setInputs(input({ jump: true }));
+    player.step(1 / 60);
+    expect(player.state.grounded).toBe(false);
+    expect(player.state.velocity.y).toBeGreaterThan(0);
+  });
+
   it("teleports onto the ground and clears velocity state", () => {
     const player = flatPlayer();
     simulate(player, input({ sprint: true }), 1);

@@ -9,6 +9,7 @@ import {
   roadSidewalkWidth,
   splatWeightsAt,
 } from "./splat";
+import { markStreetsBeside } from "./roadworks";
 import { makeArea, makeChunk, makeRoad } from "./test-helpers";
 
 const bounds = chunkBounds(0, 0);
@@ -25,6 +26,46 @@ function weightsFor(
   ).toBeCloseTo(1, 6);
   return weights;
 }
+
+describe("ground on a tile line", () => {
+  const flat = (column: number) => ({
+    ...{ bounds: chunkBounds(column, 0), columns: 2, rows: 2, samples: [0, 0, 0, 0] },
+  });
+
+  it("ignores slivers that clipping leaves along the line", () => {
+    const park = (id: string, from: number, to: number) =>
+      makeArea(id, { leisure: "park" }, from, 0, to, 250);
+    const west = makeChunk("0,0", flat(0), { landuse: [park("west", 100, 250)] });
+    const east = makeChunk("1,0", flat(1), {
+      landuse: [
+        park("east", 250, 400),
+        makeArea("sliver", { natural: "bare_rock", surface: "asphalt" }, 250, 0, 250, 250),
+      ],
+    });
+    expect(weightsFor(east, 250, 80)).toEqual(weightsFor(west, 250, 80));
+  });
+
+  it("takes the colour of a street next door", () => {
+    const block = (column: number, roads: ReturnType<typeof makeRoad>[]) =>
+      makeChunk(`${column},0`, flat(column), {
+        roads,
+        landuse: [
+          makeArea("block", { landuse: "residential" }, column * 250, 0, column * 250 + 250, 250),
+        ],
+      });
+    const street = makeRoad("way/1", [
+      { x: 253, z: 0 },
+      { x: 253, z: 250 },
+    ]);
+    const west = block(0, []);
+    const east = block(1, [street]);
+    const before = weightsFor(west, 250, 80);
+    markStreetsBeside(west, [street]);
+    expect(before.asphalt).toBeLessThan(0.1);
+    expect(weightsFor(west, 250, 80)).toEqual(weightsFor(east, 250, 80));
+    expect(weightsFor(west, 235, 80).calcada).toBeGreaterThan(before.calcada);
+  });
+});
 
 describe("terrain surface splat", () => {
   it("retains exact tyre weights across cached cell edges, pavement and open land", () => {

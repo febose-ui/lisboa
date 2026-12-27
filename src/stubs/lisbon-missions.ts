@@ -7,6 +7,7 @@ import { healthRegeneration } from "../gameplay/consequences";
 import { BoxGeometry, ConeGeometry, Mesh, MeshBasicMaterial, type Scene } from "three";
 import type { EventBus, TerrainSampler, Vec3 } from "../contracts";
 import { createGameplaySystem, createMissionBriefs } from "../gameplay";
+import { createMissionSession } from "../gameplay/mission-session";
 import type { GameLanguage } from "../ui/game-settings";
 import {
   mergeCharactersIntoGameplaySave,
@@ -30,6 +31,8 @@ interface MissionCast {
   reset(): void;
   /** False while someone other than the story's lead is being played. */
   leads(): boolean;
+  /** Steps out of any interior, so a retry never leaves the view behind a door. */
+  comeOut(): void;
 }
 
 function tileMaterial() {
@@ -94,6 +97,7 @@ export function createLisbonMissions(
     events,
     wanted: { cooloffSeconds: 9 },
   });
+  const session = createMissionSession(system);
   const pointer = new Mesh(
     new ConeGeometry(1.3, 2.4, 12),
     new MeshBasicMaterial({ color: 0xffc759 }),
@@ -149,8 +153,6 @@ export function createLisbonMissions(
   const storageKey = "lisboa-gameplay-v1";
   const autosaveKey = "lisboa-autosave-v1";
   let notice = "";
-  let stageKey = "";
-  let checkpoint: { missionId: string; frame: MissionFrame; save: string } | undefined;
   let restoring = false;
   let currentFrame: MissionFrame | undefined;
   let cast: MissionCast | undefined;
@@ -162,13 +164,18 @@ export function createLisbonMissions(
   }
 
   function loadProgress(continueGame: boolean) {
+    const mode = currentFrame?.mode;
+    if (mode === "tram" || mode === "ferry" || mode === "transit") {
+      notice = tr("Get off before loading", "Saia do transporte antes de carregar");
+      flash(notice);
+      return false;
+    }
     try {
       const manual = localStorage.getItem(storageKey);
       const automatic = localStorage.getItem(autosaveKey);
       const save = continueGame ? (automatic ?? manual) : (manual ?? automatic);
       if (save && system.load(save).ok) {
-        stageKey = "";
-        checkpoint = undefined;
+        session.loaded();
         notice = tr("Mission loaded", "Missão carregada");
         const id = system.snapshot.missionId;
         if (id) menu!.value = id;
@@ -193,23 +200,6 @@ export function createLisbonMissions(
     }
   }
 
-  function enterStage(frame: MissionFrame, captureCheckpoint = true) {
-    const { missionId, objective, wanted } = system.snapshot;
-    const key = missionId && objective ? `${missionId}/${objective.id}` : "";
-    if (key === stageKey) return;
-    stageKey = key;
-    if (missionId && objective) {
-      const rule = missionRule(missionId, objective.id);
-      if (rule.alert && wanted.heat < rule.alert) system.reportCrime(rule.alert - wanted.heat);
-      if (
-        captureCheckpoint &&
-        (frame.mode === "walk" || frame.mode === "drive" || frame.mode === "taxi")
-      )
-        checkpoint = { missionId, frame, save: system.serializeSave() };
-    }
-    autosave();
-  }
-
   function startBrief(id: string) {
     if (cast && !cast.leads() && story.some((mission) => mission.id === id)) {
       notice = tr(
@@ -221,8 +211,7 @@ export function createLisbonMissions(
     }
     if (!board.launch(id)) return false;
     notice = "";
-    stageKey = "";
-    checkpoint = undefined;
+    session.begin();
     return true;
   }
   start.addEventListener("click", () => startBrief(menu.value));
@@ -231,20 +220,21 @@ export function createLisbonMissions(
       notice = tr("Mission abandoned", "Missão abandonada");
       board.reset();
       refreshBoard();
+      panel.dataset.missionState = "failed";
       abandon.hidden = true;
-      retry.hidden = !checkpoint;
+      retry.hidden = !session.checkpoint;
       autosave();
     }
   });
   retry.addEventListener("click", () => {
-    if (!checkpoint || restoring || system.state.status !== "failed") return;
-    const target = checkpoint;
+    const target = session.checkpoint;
+    if (!target || restoring) return;
     restoring = true;
     retry.disabled = true;
-    void restore(target.frame)
+    cast?.comeOut();
+    void restore(target)
       .then((moved) => {
-        if (moved && system.load(target.save).ok) {
-          stageKey = "";
+        if (moved && session.resume()) {
           board.reset();
           notice = tr("Checkpoint restored", "Ponto de controlo restaurado");
         } else notice = tr("Leave transit before retrying", "Saia do transporte antes de repetir");
@@ -308,8 +298,7 @@ export function createLisbonMissions(
       cast?.reset();
       board.reset();
       refreshBoard();
-      stageKey = "";
-      checkpoint = undefined;
+      session.begin();
       notice = "";
     },
     setLanguage(value: GameLanguage) {
@@ -438,10 +427,10 @@ export function createLisbonMissions(
         sinceDamageS: sinceDamage,
       });
       if (regained > 0) system.heal(regained);
-      system.step(delta, observedByPolice, heat);
-      enterStage(frame);
+      const timedOut = system.step(delta, observedByPolice, heat).kind === "mission-failed";
+      if (session.enter(frame)) autosave();
       updateStoryObjective(system, frame);
-      enterStage(frame);
+      if (session.enter(frame)) autosave();
       const {
         mission,
         missionId,
@@ -451,10 +440,21 @@ export function createLisbonMissions(
         moneyEur,
         collectibleIds,
       } = system.snapshot;
-      if (panel.dataset.missionState !== mission.status) refreshBoard();
+      if (panel.dataset.missionState !== mission.status) {
+        refreshBoard();
+        if (panel.dataset.missionState === "active" && mission.status === "failed")
+          flash(
+            (timedOut
+              ? tr("Out of time", "Tempo esgotado")
+              : tr("Mission failed", "Missão falhada")) +
+              (session.checkpoint
+                ? tr(" · Retry from Missions in the menu", " · Repita em Missões no menu")
+                : ""),
+          );
+      }
       board.step(delta, markers.step(delta, frame, objective?.id));
       abandon.hidden = mission.status !== "active";
-      retry.hidden = mission.status !== "failed" || checkpoint?.missionId !== missionId;
+      retry.hidden = !session.checkpoint;
       panel.dataset.missionState = mission.status;
       panel.dataset.missionId = missionId ?? "";
       panel.dataset.objectiveIndex = String(objectiveIndex);
