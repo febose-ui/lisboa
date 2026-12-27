@@ -25,6 +25,7 @@ import { interiorActions, SAFEHOUSE_DECAY } from "./gameplay/interiors";
 import { nearestPatrol } from "./gameplay/police";
 import type { PlayerInput, PlayerState } from "./contracts";
 import { createObstacleBuffer } from "./game/traffic-obstacles";
+import { streetBodies } from "./transit/lisbon/street-bodies";
 import { renderPlayerPose } from "./game/render-motion";
 import { createHudContext } from "./ui/hud/context";
 import { GAME_SETTINGS_KEY, readPreferences } from "./ui/game-settings";
@@ -797,14 +798,18 @@ async function boot() {
     const serviceSeconds = play.qaFrozen ? 0 : frameSeconds;
     const passengerSeconds = play.qaFrozen ? 0 : frameMs / 1000;
     if (transit) {
-      const blockers = [play.vehicle.state.position];
-      if (walking) blockers.push(player.state.position);
+      const { firm, soft } = streetBodies(
+        walking ? player.state.position : driving ? play.motor : undefined,
+        [...(play.motor ? [play.motor] : []), ...Array.from(owned.values(), (car) => car.handle)],
+        roadTraffic?.boxes ?? [],
+        crowd?.people() ?? [],
+      );
       transit.update(
         play.ride && !play.ride.cab?.driving ? passengerSeconds : serviceSeconds,
         p,
-        blockers,
+        firm,
         lamps,
-        roadTraffic?.positions ?? [],
+        soft,
         clock.state.elapsedSeconds,
       );
       if (play.ride) play.ride = transit.ride();
@@ -947,6 +952,15 @@ async function boot() {
             ]
           : []),
         ...(roadTraffic?.boxes ?? []),
+        ...[
+          ...(transit?.streetVehicles() ?? []),
+          ...(transit?.funicularVehicles() ?? []),
+          ...(bica?.obstacles ?? []),
+        ].map((car) => ({
+          ...car,
+          heading: car.heading ?? 0,
+          speed: Math.hypot(car.velocity.x, car.velocity.z),
+        })),
       ],
       driving
         ? []
