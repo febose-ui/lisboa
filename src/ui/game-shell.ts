@@ -232,6 +232,11 @@ export function createGameShell(options: Options) {
   };
   window.addEventListener("keydown", useKeyboard, true);
   window.addEventListener("pointerdown", useKeyboard, true);
+  options.game.addEventListener("click", (event) => {
+    if (!event.detail || !(event.target instanceof Element)) return;
+    const button = event.target.closest<HTMLButtonElement>(".hud button, .hud-secondary button");
+    if (button === document.activeElement) button?.blur();
+  });
   const remap = settingsControls(panel, (bindings) => {
     settings = { ...settings, bindings };
     saveSettings();
