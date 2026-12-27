@@ -1,7 +1,11 @@
-import { groundLanding } from "./ground-landing";
+import { deckLanding, groundLanding } from "./ground-landing";
 import type { GameRuntime } from "./runtime";
 import type { Vec3 } from "../contracts";
 import { insideBuilding, nearestRoad, stuckInBuilding } from "./placement";
+
+const BESIDE_ON_DECK = [0, 3, -3, 6, -6].flatMap((z) =>
+  [0, 1.5, -1.5, 3, -3].map((x) => ({ x, z })),
+);
 
 export function createRecovery(runtime: GameRuntime) {
   const {
@@ -65,6 +69,16 @@ export function createRecovery(runtime: GameRuntime) {
       terrain.getHeightAt(remembered.position.x, remembered.position.z) !== undefined
     ) {
       reset(remembered.position, remembered.heading);
+      return;
+    }
+    // Rolled over on a viaduct, the nearest street is under it.
+    const deck = deckLanding(runtime, v.position, v.heading, true, {
+      level: v.position.y,
+      drop: 3,
+      offsets: BESIDE_ON_DECK,
+    });
+    if (deck) {
+      reset(deck.position, deck.heading);
       return;
     }
     const road = nearestRoad(streamer.loaded.values(), v.position, {

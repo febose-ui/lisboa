@@ -204,6 +204,39 @@ export function groundLanding(
 }
 
 /**
+ * A pose on the bridge deck or viaduct at `level`, trying `offsets` along
+ * (`z`) and across (`x`) the heading. Undefined where the deck is only a
+ * graded street close to the ground, which `groundLanding` handles.
+ */
+export function deckLanding(
+  { terrain, contacts, play }: GameRuntime,
+  point: Vec2,
+  heading: number,
+  vehicle: boolean,
+  { level, drop, offsets }: { level: number; drop: number; offsets: readonly Vec2[] },
+): Landing | undefined {
+  const surface = terrain.getHeightAt(point.x, point.z);
+  if (!contacts || surface === undefined) return;
+  const spec = vehicle ? play.motor?.spec.halfExtents : undefined;
+  const half = spec
+    ? { x: spec.x + 0.36, y: spec.y + 0.35, z: spec.z + 0.7 }
+    : { x: 0.46, y: 0.93, z: 0.46 };
+  const sin = Math.sin(heading);
+  const cos = Math.cos(heading);
+  for (const offset of offsets) {
+    const x = point.x + cos * offset.x - sin * offset.z;
+    const z = point.z - sin * offset.x - cos * offset.z;
+    const deck = contacts.deckSupport(x, z, level, drop);
+    if (!deck || deck.height < surface + 4.8) continue;
+    const position = { x, y: deck.height, z };
+    if (!contacts.overlapsLandmark(position, heading, half))
+      return { position, heading, snapped: offset.x !== 0 || offset.z !== 0 };
+  }
+}
+
+const ALONG_DECK = [0, 4, -4, 8, -8, 14, -14, 20, -20].map((z) => ({ x: 0, z }));
+
+/**
  * Where fast travel puts somebody. A waypoint names a street without a height.
  * Where nothing but a bridge passes, land on its deck instead of the river or
  * the street below. `beside` is where the player stands when this is their car.
@@ -215,34 +248,28 @@ export function travelLanding(
   vehicle: boolean,
   beside?: Vec3,
 ): Landing | undefined {
-  const { terrain, streamer, contacts, landmarks } = runtime;
+  const { terrain, streamer, landmarks } = runtime;
   landmarks?.refresh(point);
   const surface = terrain.getHeightAt(point.x, point.z);
   if (surface === undefined) return;
+  if (beside && beside.y > surface + 4.8)
+    return deckLanding(runtime, point, heading, vehicle, {
+      level: beside.y + 0.5,
+      drop: 1.5,
+      offsets: [{ x: 0, z: 0 }],
+    });
   const onStreet = nearestRoad(streamer.loaded.values(), point, {
     groundOnly: true,
     classes: ANY_ROAD,
     maxDistance: 4,
   });
-  const level = beside ? beside.y + 0.5 : surface + HIGHEST_DECK_M;
-  const drop = beside ? 1.5 : HIGHEST_DECK_M;
   const deck =
-    !beside && onStreet ? undefined : contacts?.deckSupport(point.x, point.z, level, drop);
-  if (contacts && deck && deck.height > surface + 4.8) {
-    const spec = vehicle ? runtime.play.motor?.spec.halfExtents : undefined;
-    const half = spec
-      ? { x: spec.x + 0.36, y: spec.y + 0.35, z: spec.z + 0.7 }
-      : { x: 0.46, y: 0.93, z: 0.46 };
-    for (const shift of beside ? [0] : [0, 4, -4, 8, -8, 14, -14, 20, -20]) {
-      const x = point.x - Math.sin(heading) * shift;
-      const z = point.z - Math.cos(heading) * shift;
-      const support = contacts.deckSupport(x, z, deck.height + 2, 4);
-      if (!support) continue;
-      const position = { x, y: support.height, z };
-      if (contacts.overlapsLandmark(position, heading, half)) continue;
-      return { position, heading, snapped: shift !== 0 };
-    }
-  }
-  if (beside && beside.y > surface + 4.8) return;
-  return groundLanding(runtime, point, heading, vehicle, beside);
+    beside || onStreet
+      ? undefined
+      : deckLanding(runtime, point, heading, vehicle, {
+          level: surface + HIGHEST_DECK_M,
+          drop: HIGHEST_DECK_M,
+          offsets: ALONG_DECK,
+        });
+  return deck ?? groundLanding(runtime, point, heading, vehicle, beside);
 }
