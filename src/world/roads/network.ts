@@ -385,7 +385,7 @@ export function softenBends(points: readonly Vec3[], radius = 3): Vec3[] {
     const outLength = Math.hypot(outX, outZ);
     if (inLength < 1e-6 || outLength < 1e-6) continue;
     const cosine = (inX * outX + inZ * outZ) / (inLength * outLength);
-    if (cosine > 0.998) {
+    if (cosine > 0.985) {
       result.push(here);
       continue;
     }
@@ -397,7 +397,7 @@ export function softenBends(points: readonly Vec3[], radius = 3): Vec3[] {
     });
     const enter = mix(here, before, reach / inLength);
     const leave = mix(here, after, reach / outLength);
-    const steps = cosine > 0.94 ? 2 : 4;
+    const steps = cosine > 0.9 ? 1 : 3;
     for (let step = 0; step <= steps; step += 1) {
       const t = step / steps;
       result.push(mix(mix(enter, here, t), mix(here, leave, t), t));

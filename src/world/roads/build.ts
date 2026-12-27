@@ -255,6 +255,8 @@ const WHITE = new Color(1, 1, 1);
 const KERB_WIDTH = 0.2;
 const KERB_HEIGHT = 0.14;
 const PARAPET_HEIGHT = 0.85;
+/** Metres of paving that slope up to the back of a kerb on the ground. */
+const KERB_BED = 0.25;
 const DECK_DEPTH = 0.9;
 /** Metres over which a street on the ground climbs onto a ramp. */
 const RAMP_EASE = 18;
@@ -716,7 +718,7 @@ interface KerbPoint extends Vec3 {
 type KerbKind = "kerb" | "parapet" | "wall";
 
 /**
- * A closed kerb, or the parapet and edge beam of a bridge. Beside a street that stands
+ * A kerb bedded in the paving, or the parapet and edge beam of a bridge. Beside a street that stands
  * above the ground the outer face runs down to it as a retaining wall.
  */
 function addKerbRun(
@@ -728,6 +730,7 @@ function addKerbRun(
   hidden: (point: Vec3) => boolean,
 ): void {
   const base = kind === "parapet" ? -DECK_DEPTH : -0.1;
+  const bed = kind === "kerb" ? KERB_BED : 0;
   const spots = points.map((p) => {
     const x = p.x + p.outX * KERB_WIDTH;
     const z = p.z + p.outZ * KERB_WIDTH;
@@ -737,7 +740,7 @@ function addKerbRun(
       inner: at(p.x, p.y - 0.02, p.z),
       lip: at(p.x, p.y + height, p.z),
       top: at(x, p.y + height, z),
-      foot: at(x, foot, z),
+      foot: at(x + p.outX * bed, foot, z + p.outZ * bed),
     };
   });
   for (let index = 1; index < points.length; index += 1) {
@@ -1175,7 +1178,7 @@ export function buildRoadMeshes(chunk: WorldChunk, options: RoadMeshOptions): Ro
     marked += addJunctionMarkings(markingData, outside, roundabout, strips, options);
   }
 
-  if (options.roundaboutIslands !== false) {
+  if (options.roundaboutIslands !== false && options.graph) {
     for (const ring of rings) {
       if (!inBounds(ring.center, chunk.bounds)) continue;
       addIslands(islandData, ring, open, options);
