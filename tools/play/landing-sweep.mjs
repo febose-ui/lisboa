@@ -55,10 +55,41 @@ function inRing({ x, z }, ring) {
 const server = await createServer({
   configFile: false,
   logLevel: "error",
-  server: { middlewareMode: true },
+  server: { middlewareMode: true, hmr: { port: 25000 + (process.pid % 20000) } },
   appType: "custom",
 });
 const load = (path) => server.ssrLoadModule(path);
+/** Signs are painted on a canvas. Nothing here looks at them. */
+const painter = new Proxy(
+  {},
+  {
+    get: (_, name) =>
+      name === "measureText"
+        ? () => ({ width: 1 })
+        : /Data$/u.test(String(name))
+          ? (w = 1, h = 1) => ({ data: new Uint8ClampedArray(4 * w * h), width: w, height: h })
+          : () => painter,
+    set: () => true,
+  },
+);
+globalThis.document ??= {
+  createElement: () => ({ width: 1, height: 1, style: {}, getContext: () => painter }),
+};
+/** The models are read from the checkout instead of over HTTP. */
+globalThis.ProgressEvent ??= class extends Event {};
+const RemoteRequest = globalThis.Request;
+globalThis.Request = class extends RemoteRequest {
+  constructor(url, init) {
+    super(new URL(url, "http://checkout"), init);
+  }
+};
+const remoteFetch = globalThis.fetch;
+globalThis.fetch = async (request, init) => {
+  const { origin, pathname } = new URL(request.url ?? request, "http://checkout");
+  return origin === "http://checkout"
+    ? new Response(readFileSync(`.${decodeURIComponent(pathname)}`))
+    : remoteFetch(request, init);
+};
 let failed = 0;
 try {
   const { Scene, BoxGeometry } = await import("three");
@@ -116,7 +147,7 @@ try {
   for (const { mission } of [...LISBON_STORY, ...LISBON_JOBS])
     for (const objective of mission.objectives)
       add("mission", `${mission.id}/${objective.id}`, objective.position, {
-        height: objective.position.y,
+        height: objective.position.y || undefined,
       });
   for (const tile of AZULEJO_TILES) add("azulejo", tile.id, tile.position);
   for (const rank of HIRE_RANKS) add("hire rank", rank.id, rank.anchor);
@@ -142,14 +173,18 @@ try {
   lines.tram28.points.forEach((p, i) => i % 40 === 0 && add("tram 28E", `${i}`, p));
 
   // Waypoints come from graph nodes, so a random node is a trip a player can pick.
+  // The map offers the same streets as `withMotorRouting`.
   const inWorld = (p) => entries.has(tileOf(p).join());
   const restricted = new Set(metadata.restrictedWays);
   const wayOf = (id) => /^(?:ramp:)?(way\/\d+)/u.exec(id)?.[1];
+  const solid = new Set(metadata.gradeCheckedElevatedWays);
   const usable = graph.edges.filter(
     (edge) =>
       edge.lanes > 0 &&
       !["pedestrian", "path"].includes(edge.class) &&
       !restricted.has(wayOf(edge.id)) &&
+      !edge.tunnel &&
+      ((!edge.bridge && !edge.id.startsWith("ramp:")) || solid.has(wayOf(edge.id))) &&
       inWorld(edge.points[0]),
   );
   const count = Number(args.random);
@@ -162,13 +197,13 @@ try {
   for (let i = 0; i < count; i++) {
     const edge = pick(usable);
     const p = node(edge);
-    add("street", label(edge), p, { heading: p.heading, height: p.y, tunnel: edge.tunnel });
+    add("street", label(edge), p, { heading: p.heading, edge });
   }
   const elevated = usable.filter((edge) => edge.bridge || edge.layer > 0);
   for (let i = 0; i < count / 5; i++) {
     const edge = pick(elevated);
     const p = node(edge);
-    add("bridge", label(edge), p, { heading: p.heading, height: p.y });
+    add("bridge", label(edge), p, { heading: p.heading, edge });
   }
   const chunks = manifest.chunks;
   for (let i = 0; i < count / 3; i++) {
@@ -191,6 +226,20 @@ try {
   const details = createLisbonDetails(scene, terrain, streamer, false, false);
   const materials = createRoadMaterials();
   const massing = createBuildingMassingMaterial();
+  const { loadSculpts } = await load("/src/world/landmarks/lisbon/sculpts.ts");
+  for (const model of [
+    "arch",
+    "bridge",
+    "castle",
+    "columns",
+    "cristo-rei",
+    "fittings",
+    "harbour",
+    "jeronimos",
+    "padrao",
+    "santa-justa",
+  ])
+    if (!(await loadSculpts(model))) throw new Error(`Could not read the ${model} model`);
   const speck = new BoxGeometry(0.01, 0.01, 0.01).translate(0, -500, 0);
 
   function stream(focus) {
@@ -279,6 +328,16 @@ try {
     });
     return hit;
   }
+  /** The published graph predates the graded ground, so ask the streamed street. */
+  function gradedHeight({ x, z, edge, height }) {
+    if (!edge) return height;
+    if (edge.tunnel) return undefined;
+    for (const { roads } of loaded.values())
+      for (const road of roads)
+        if (road.id === edge.id)
+          for (const p of road.points) if (Math.hypot(p.x - x, p.z - z) < 0.5) return p.y;
+    return undefined;
+  }
   function problems(target, landing, vehicle, travelled) {
     const found = [];
     const { position: p, heading } = landing;
@@ -291,14 +350,13 @@ try {
     if (insideWall(p, heading, vehicle)) found.push("in a wall");
     if (p.y < ground + 4 && stuckInBuilding(loaded.values(), p)) found.push("inside a building");
     const away = Math.hypot(p.x - target.x, p.z - target.z);
-    if (
-      travelled &&
-      target.height !== undefined &&
-      !target.tunnel &&
-      away < 12 &&
-      Math.abs(p.y - target.height) > 4
-    )
-      found.push(`wrong level by ${(p.y - target.height).toFixed(1)} m`);
+    const height = travelled ? gradedHeight(target) : undefined;
+    if (height !== undefined && away < 12 && Math.abs(p.y - height) > 4)
+      found.push(
+        contacts.deckSupport(p.x, p.z, height + 1, 2)
+          ? `wrong level by ${(p.y - height).toFixed(1)} m`
+          : `under a bridge without a solid deck by ${(height - p.y).toFixed(1)} m`,
+      );
     return found;
   }
 
@@ -316,16 +374,18 @@ try {
       const vehicle = mode === "car";
       const row = (summary[target.kind] ??= { trips: 0, failed: 0, refused: 0, over40m: 0 });
       row.trips++;
-      const travelled = ["street", "bridge"].includes(target.kind);
+      const travelled = ["street", "bridge", "mission"].includes(target.kind);
       const landing = (travelled ? travelLanding : groundLanding)(
         runtime,
         { x: target.x, z: target.z },
         target.heading,
         vehicle,
       );
-      const where = { ...target, mode };
+      const where = { ...target, edge: undefined, mode };
       if (!landing) {
         row.refused++;
+        // Nobody can stand in the middle of the river.
+        if (inWater(target)) continue;
         failures.push({ ...where, problems: ["refused"] });
         continue;
       }
