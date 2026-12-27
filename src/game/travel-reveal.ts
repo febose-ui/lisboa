@@ -65,7 +65,8 @@ export function streamingProgress({
     loaded: streamer.loaded.size,
   };
   const pendingFrames = landmarks?.pendingFrames ?? 0;
-  return { ...state, pendingFrames, queued: state.queued + pendingFrames };
+  const awaiting = landmarks?.awaitingSculpts ?? 0;
+  return { ...state, pendingFrames, queued: state.queued + pendingFrames + awaiting };
 }
 
 export function holdTravelFrame({ play, landmarks }: Pick<GameRuntime, "play" | "landmarks">) {

@@ -288,15 +288,43 @@ export function cableHeight(alignment: BridgeAlignment, s: number) {
   return TOWER_TOP_Y + (deckAt(sa) - TOWER_TOP_Y) * t - 14 * 4 * t * (1 - t);
 }
 
-export function buildBridge(
+interface BridgeOptions {
+  southEndY?: number;
+  almada?: boolean;
+  detail?: "full" | "reduced";
+  sculpts?: SculptSource;
+}
+
+export function buildBridge(materials: KitMaterials, options: BridgeOptions = {}): BuiltBridge {
+  const stages = bridgeStages(materials, options);
+  let stage = stages.next();
+  while (!stage.done) stage = stages.next();
+  return stage.value;
+}
+
+/** Bridge segments and panels assembled between two frames. */
+const STAGE_LENGTH = 60;
+
+/** The whole crossing is 3.2 km of steel. Build it over several frames when it
+ * first comes into view, long before anyone can reach it. */
+export function* bridgeStages(
   materials: KitMaterials,
-  options: {
-    southEndY?: number;
-    almada?: boolean;
-    detail?: "full" | "reduced";
-    sculpts?: SculptSource;
-  } = {},
-): BuiltBridge {
+  options: BridgeOptions = {},
+): Generator<undefined, BuiltBridge> {
+  let finished = false;
+  try {
+    const bridge = yield* assemble(materials, options);
+    finished = true;
+    return bridge;
+  } finally {
+    if (!finished) options.sculpts?.dispose();
+  }
+}
+
+function* assemble(
+  materials: KitMaterials,
+  options: BridgeOptions,
+): Generator<undefined, BuiltBridge> {
   const alignment = bridgeAlignment(
     options.southEndY ?? (options.almada === false ? 69.4 : 71.88),
     options.almada,
@@ -333,7 +361,9 @@ export function buildBridge(
 
   // Deck slab, markings, parapets and colliders.
   const { points, stations } = alignment;
+  yield;
   for (let i = 1; i < points.length; i++) {
+    if (i % STAGE_LENGTH === 0) yield;
     const s0 = stations[i - 1]!;
     const s1 = stations[i]!;
     const l0 = at(s0, -DECK_HALF_WIDTH);
@@ -414,6 +444,7 @@ export function buildBridge(
     s < alignment.southAnchorage;
     s += panel, index++
   ) {
+    if (index % STAGE_LENGTH === 0) yield;
     const s1 = Math.min(alignment.southAnchorage, s + panel);
     if (truss) {
       const { position, tangent } = alignment.frame((s + s1) / 2);
@@ -456,6 +487,7 @@ export function buildBridge(
     );
   }
 
+  yield;
   if (truss) {
     // 3,000 triangles a panel: full lattice only for the spans right overhead.
     sculpted.push(
@@ -509,6 +541,7 @@ export function buildBridge(
   if (sculpts && pierPlaces.length)
     sculpted.push(...sculpts.rows("ponte-pier", materials.matte, pierPlaces, 400));
 
+  yield;
   // Anchorage blocks where the cables are tied down.
   for (const s of [alignment.northAnchorage, alignment.southAnchorage]) {
     const f = alignment.frame(s);
@@ -578,6 +611,7 @@ export function buildBridge(
   // Main cables and hangers.
   const step = full ? 6 : 14;
   for (const lateral of [-13.8, 13.8]) {
+    yield;
     let previous: THREE.Vector3 | undefined;
     for (let s = alignment.northAnchorage; s <= alignment.southAnchorage + 0.01; s += step) {
       const p = at(s, lateral);
@@ -633,9 +667,12 @@ export function buildBridge(
 
   const group = new THREE.Group();
   group.name = "ponte-25-de-abril";
+  yield;
   const steelGeometry = steel.build();
+  yield;
   const stoneGeometry = stone.build();
   const roadGeometry = road.build();
+  yield;
   group.add(
     kitMesh(steelGeometry, materials.matte, "ponte:steel"),
     kitMesh(stoneGeometry, materials.matte, "ponte:concrete"),

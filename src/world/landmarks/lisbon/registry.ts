@@ -14,7 +14,7 @@ import type {
 } from "../../../contracts";
 import { buildCacilhas, openCacilhas } from "./cacilhas";
 import { buildCaisDoSodre, openCaisDoSodre } from "./cais-do-sodre";
-import { buildBridge, isBridgeEdge } from "./bridge";
+import { bridgeStages, buildBridge, isBridgeEdge } from "./bridge";
 import { buildConstructionSite, isConstructionArea, siteCentre } from "./construction";
 import { buildStationSign, fuelName } from "./fuel";
 import { buildShip, isShipArea, shipCentre, shipName, shipRequires } from "./ships";
@@ -164,6 +164,9 @@ interface Built {
   dispose(): void;
 }
 
+/** Builds in short stages; the last value is the finished landmark. */
+type Stages = Generator<undefined, Built | undefined>;
+
 interface LandmarkDefinition {
   readonly model?: CityModel;
   readonly key: string;
@@ -176,7 +179,14 @@ interface LandmarkDefinition {
   /** Chunks whose terrain or footprints the model needs before it is built. */
   readonly requires?: readonly ChunkId[];
   build(): Built | undefined;
+  /** The same landmark as `build`, in stages that each fit a frame. */
+  stages?(): Stages;
 }
+
+/** Arrivals probe walls and decks this close at once; the rest can take turns. */
+const ARRIVAL_REACH_M = 260;
+/** How long a landmark in the distance waits for its sculpt before using the stand-in. */
+const SCULPT_PATIENCE_MS = 1500;
 
 function chunkOf(p: Vec2): ChunkId {
   return `${Math.floor(p.x / 250)},${Math.floor(p.z / 250)}`;
@@ -247,13 +257,10 @@ export function createLisbonLandmarkSet(
       label: "Ponte 25 de Abril",
       distance: (p) => segmentDistance(p, BRIDGE_LINE),
       buildRadius: 1700,
-      build: () => {
-        const bridge = buildBridge(materials, {
-          almada: Boolean(options.almada),
-          sculpts: source("bridge"),
-        });
-        return { ...bridge, walls: bridge.walls, deck: bridge.deck };
-      },
+      build: () =>
+        buildBridge(materials, { almada: Boolean(options.almada), sculpts: source("bridge") }),
+      stages: () =>
+        bridgeStages(materials, { almada: Boolean(options.almada), sculpts: source("bridge") }),
     },
     {
       key: "castelo",
@@ -374,6 +381,12 @@ export function createLisbonLandmarkSet(
     string,
     { definition: LandmarkDefinition; bounds: THREE.Box3; finish: () => void }
   >();
+  /** Landmarks in range that still have to be built, nearest first. */
+  let wanted: LandmarkDefinition[] = [];
+  let job: { definition: LandmarkDefinition; stages: Stages } | undefined;
+  const asked = new Map<CityModel, number>();
+  /** Builds that found nothing to stand on, by the tiles that were loaded. */
+  const barren = new Map<string, string>();
   let detail = options.lodScale?.() ?? 1;
   let ridingLift = false;
   let timer = Infinity;
@@ -489,9 +502,42 @@ export function createLisbonLandmarkSet(
     reflectInRiver(group);
   }
 
+  const complete = ({ requires }: LandmarkDefinition) =>
+    requires?.every((id) => streamer.loaded.has(id)) ?? true;
+  const tiles = () => `${streamer.loaded.size}:${[...streamer.loaded.keys()].at(-1)}`;
+
+  /** Building the stand-in only to swap it a moment later costs two builds and a pop. */
+  function awaitsSculpt({ model }: LandmarkDefinition) {
+    if (!model || !sculptsEnabled() || readySculpts(model)) return false;
+    let since = asked.get(model);
+    if (since === undefined) {
+      since = performance.now();
+      asked.set(model, since);
+      void loadSculpts(model);
+    }
+    return performance.now() - since < SCULPT_PATIENCE_MS;
+  }
+
+  function cancel() {
+    job?.stages.return(undefined);
+    job = undefined;
+  }
+
   function load(definition: LandmarkDefinition) {
-    const built = definition.build();
-    if (!built) return;
+    if (job?.definition !== definition) return install(definition, definition.build());
+    const { stages } = job;
+    let stage = stages.next();
+    while (!stage.done) stage = stages.next();
+    job = undefined;
+    install(definition, stage.value);
+  }
+
+  function install(definition: LandmarkDefinition, built: Built | undefined) {
+    if (!built) {
+      barren.set(definition.key, tiles());
+      return;
+    }
+    barren.delete(definition.key);
     unload(definition.key);
     const model = definition.model;
     if (model && sculptsEnabled() && !readySculpts(model)) {
@@ -530,7 +576,33 @@ export function createLisbonLandmarkSet(
     cachedAnchors = undefined;
   }
 
+  /** One stage of one distant landmark. False when there is nothing to build. */
+  function construct() {
+    if (job && !complete(job.definition)) cancel();
+    if (!job) {
+      wanted = wanted.filter(complete);
+      const index = wanted.findIndex((definition) => !awaitsSculpt(definition));
+      const definition = wanted[index];
+      if (!definition) return false;
+      wanted.splice(index, 1);
+      if (definition.key === "santa-justa" && ridingLift) return true;
+      if (!definition.stages) {
+        load(definition);
+        return true;
+      }
+      job = { definition, stages: definition.stages() };
+    }
+    const stage = job.stages.next();
+    if (stage.done) {
+      const { definition } = job;
+      job = undefined;
+      install(definition, stage.value);
+    }
+    return true;
+  }
+
   function advance(focus: Vec2) {
+    if (construct()) return;
     let closest = Infinity;
     let next: { key: string; finish: () => void } | undefined;
     for (const [key, { definition, finish, bounds }] of staged) {
@@ -570,7 +642,9 @@ export function createLisbonLandmarkSet(
         return;
       }
       if (parts || retryAt === 0) {
-        load(definition);
+        waiting.delete(key);
+        wanted.unshift(definition);
+        construct();
         return;
       }
       if (performance.now() > retryAt) {
@@ -580,23 +654,33 @@ export function createLisbonLandmarkSet(
     }
   }
 
-  function refresh(focus: Vec2) {
+  function visit(focus: Vec2, arriving: boolean) {
     timer = 0;
     registerSites();
+    const queue: { definition: LandmarkDefinition; distance: number }[] = [];
+    const replacing = new Set(wanted.filter(({ key }) => live.has(key)));
     for (const definition of definitions) {
       if (definition.key === "santa-justa" && ridingLift) continue;
       const distance = definition.distance(focus);
       const loaded = live.has(definition.key);
       const splitSite = waiting.get(definition.key) === 0 && live.get(definition.key)?.upgrade;
-      if ((!loaded || splitSite) && distance < definition.buildRadius) {
-        if (definition.requires?.some((id) => !streamer.loaded.has(id))) continue;
-        load(definition);
-      } else if (loaded && distance > definition.buildRadius + 400) unload(definition.key);
+      if (distance > definition.buildRadius + 400) {
+        if (loaded) unload(definition.key);
+        if (job?.definition === definition) cancel();
+        continue;
+      }
+      if (loaded && !splitSite && !replacing.has(definition)) continue;
+      if (distance >= definition.buildRadius || !complete(definition)) continue;
+      if (barren.has(definition.key) && barren.get(definition.key) === tiles()) continue;
+      if (arriving && distance < ARRIVAL_REACH_M && (!loaded || splitSite)) load(definition);
+      else if (job?.definition !== definition) queue.push({ definition, distance });
     }
+    wanted = queue.sort((a, b) => a.distance - b.distance).map(({ definition }) => definition);
   }
 
   return {
-    refresh,
+    /** For an arrival: everything near `focus` stands and collides when this returns. */
+    refresh: (focus: Vec2) => visit(focus, true),
     interiorAnchors,
     setLiftRide(active: boolean) {
       ridingLift = active;
@@ -610,7 +694,7 @@ export function createLisbonLandmarkSet(
         for (const built of live.values()) setSculptDetail(built.group, detail);
       }
       timer += seconds;
-      if (timer >= 0.5) refresh(focus);
+      if (timer >= 0.5) visit(focus, false);
       advance(focus);
       for (const built of live.values()) built.update?.(seconds, focus, detail);
     },
@@ -628,8 +712,16 @@ export function createLisbonLandmarkSet(
     get loaded() {
       return [...live.keys()];
     },
+    /** Updates that still have something to build now. */
     get pendingFrames() {
-      return staged.size;
+      const ready = wanted.filter(
+        (definition) => complete(definition) && !awaitsSculpt(definition),
+      );
+      return staged.size + ready.length + (job ? 1 : 0);
+    },
+    /** Landmarks held back until their sculpt arrives or the wait runs out. */
+    get awaitingSculpts() {
+      return wanted.filter((definition) => complete(definition) && awaitsSculpt(definition)).length;
     },
     get revision() {
       return revision;
@@ -654,6 +746,8 @@ export function createLisbonLandmarkSet(
       materials.recessShop.emissiveIntensity = glow * 0.32;
     },
     dispose() {
+      cancel();
+      wanted = [];
       for (const key of [...live.keys()]) unload(key);
       materials.matte.dispose();
       materials.metal.dispose();
