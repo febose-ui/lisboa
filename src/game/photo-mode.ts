@@ -1,6 +1,6 @@
 import { translate } from "../ui/strings";
 import { cycleFocus, keyboardFocus } from "../ui/dialog-focus";
-import { Vector3 } from "three";
+import { Mesh, MeshBasicMaterial, Vector3, type Object3D } from "three";
 import { gameplayCode } from "../player/controls";
 import type { Vec3 } from "../contracts";
 import type { GameRuntime } from "./runtime";
@@ -13,6 +13,16 @@ export const PHOTO_FILTERS = {
 } as const;
 
 export const PHOTO_PRESETS = { morning: 8, afternoon: 15, sunset: 20.5, night: 23 } as const;
+
+/** Job signs and the arrow over the current objective, which stay out of photos. */
+export function isMissionGuide(object: Object3D) {
+  return (
+    object.name === "job-markers" ||
+    (object instanceof Mesh &&
+      object.geometry.type === "ConeGeometry" &&
+      object.material instanceof MeshBasicMaterial)
+  );
+}
 
 type PhotoFilter = keyof typeof PHOTO_FILTERS;
 
@@ -115,6 +125,17 @@ export function photoCaptureScale(value: number) {
   return clamp(Math.round(value * 4) / 4, 1, 1.5);
 }
 
+/** Focus on whoever is being played, seen from the camera. */
+export function photoSubjectFocus(eye: Vec3, subject: Vec3) {
+  const metres = Math.hypot(subject.x - eye.x, subject.y + 1 - eye.y, subject.z - eye.z);
+  return clamp(Math.round(metres), PHOTO_CAMERA_LIMITS.minFocus, PHOTO_CAMERA_LIMITS.maxFocus);
+}
+
+/** The lens after a turn of the mouse wheel. */
+export function photoWheelFov(fov: number, deltaY: number) {
+  return clamp(fov + deltaY * 0.02, PHOTO_CAMERA_LIMITS.minFov, PHOTO_CAMERA_LIMITS.maxFov);
+}
+
 export function photoMoveVector(yaw: number, pitch: number, input: PhotoMovementInput): Vec3 {
   const forwardAmount = clamp(input.forward, -1, 1);
   const rightAmount = clamp(input.right, -1, 1);
@@ -129,7 +150,8 @@ export function photoMoveVector(yaw: number, pitch: number, input: PhotoMovement
 }
 
 export function createPhotoMode(runtime: GameRuntime, options: PhotoModeOptions = {}) {
-  const { camera, play, game, renderer, terrain, streamer, clock, tr, flash, real } = runtime;
+  const { camera, scene, play, player, game, renderer, terrain, streamer, clock, tr, flash, real } =
+    runtime;
   const root = document.createElement("section");
   root.className = "photo-mode";
   root.tabIndex = -1;
@@ -208,6 +230,7 @@ export function createPhotoMode(runtime: GameRuntime, options: PhotoModeOptions 
   let filter: PhotoFilter = "none";
   let prior: { hour: number; weather?: string; wetness?: number; filter: string } | undefined;
   let capturing = false;
+  let guides: Object3D[] = [];
 
   function setFilter(value: string) {
     if (!Object.hasOwn(PHOTO_FILTERS, value) || !active) return;
@@ -243,18 +266,18 @@ export function createPhotoMode(runtime: GameRuntime, options: PhotoModeOptions 
       exposureLock: [translate("en", "exposureLock"), translate("pt-PT", "exposureLock")],
       focus: ["Focus", "Foco"],
       aperture: ["Depth of field", "Profundidade de campo"],
-      fov: ["Lens", "Objectiva"],
+      fov: ["Lens", "Objetiva"],
       captureScale: ["Capture resolution", "Resolução da captura"],
       capture: ["Capture", "Capturar"],
       hide: ["Hide interface", "Ocultar interface"],
       help: document.body.classList.contains("touch")
         ? [
             "Fly with the stick. Drag the street to look around. Tap Panel to show or hide these controls.",
-            "Use o manípulo para voar. Arraste a rua para olhar em redor. Toque em Painel para mostrar ou ocultar os comandos.",
+            "Use o manípulo para voar. Arraste a rua para olhar em redor. Toque em Painel para mostrar ou ocultar o painel.",
           ]
         : [
-            "WASD fly · drag to look · E/Q rise/fall · Shift fast · C capture · H hide UI · O or Esc exit",
-            "WASD voar · arrastar para olhar · E/Q subir/descer · Shift rápido · C capturar · H ocultar UI · O ou Esc sair",
+            "WASD fly · drag to look · wheel to zoom · E/Q rise/fall · Shift fast · C capture · H hide panel · O or Esc exit",
+            "WASD voar · arrastar para olhar · roda para ampliar · E/Q subir/descer · Shift rápido · C capturar · H ocultar painel · O ou Esc sair",
           ],
     };
     for (const element of root.querySelectorAll<HTMLElement>("[data-copy]")) {
@@ -385,9 +408,14 @@ export function createPhotoMode(runtime: GameRuntime, options: PhotoModeOptions 
     }
     velocity.set(0, 0, 0);
     localize();
+    const driving = play.vehicle.state.driverId === "player";
+    const subject = play.ride?.position ?? (driving ? play.vehicle.state : player.state).position;
+    focusDistance = photoSubjectFocus(position, subject);
     syncControls();
     applyDepthOfField();
     syncCameraOverride();
+    guides = scene.children.filter(isMissionGuide);
+    scene.remove(...guides);
     game.dataset.photoMode = "true";
     setInterfaceVisible(true);
     root.focus({ preventScroll: true });
@@ -405,6 +433,8 @@ export function createPhotoMode(runtime: GameRuntime, options: PhotoModeOptions 
       if (prior.wetness !== undefined) runtime.world?.environment?.setWetness(prior.wetness);
       prior = undefined;
     }
+    if (guides.length) scene.add(...guides);
+    guides = [];
     options.post?.setExposureLock(false);
     root.querySelector<HTMLInputElement>('[data-control="exposureLock"]')!.checked = false;
     velocity.set(0, 0, 0);
@@ -505,6 +535,15 @@ export function createPhotoMode(runtime: GameRuntime, options: PhotoModeOptions 
       syncControls();
     }
   });
+  renderer.domElement.addEventListener(
+    "wheel",
+    (event) => {
+      if (!active) return;
+      event.preventDefault();
+      setFov(photoWheelFov(fov, event.deltaY));
+    },
+    { passive: false },
+  );
   weatherInput.addEventListener("change", () => setWeather(weatherInput.value));
   filterInput.addEventListener("change", () => setFilter(filterInput.value));
   presetInput.addEventListener("change", () => {

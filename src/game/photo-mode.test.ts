@@ -1,10 +1,21 @@
 import { describe, expect, it } from "vitest";
 import {
+  ConeGeometry,
+  Group,
+  Mesh,
+  MeshBasicMaterial,
+  MeshStandardMaterial,
+  Object3D,
+} from "three";
+import {
+  isMissionGuide,
   PHOTO_CAMERA_LIMITS,
   photoApertureValue,
   photoDirection,
   photoCaptureScale,
   photoMoveVector,
+  photoSubjectFocus,
+  photoWheelFov,
   yawPitchFromLook,
 } from "./photo-mode";
 import { dampAngle, shortestAngle } from "./game-camera";
@@ -99,5 +110,29 @@ describe("smooth chase camera angles", () => {
     const second = dampAngle(first, 1, 6.5, 1 / 60);
     expect(second).toBeGreaterThan(first);
     expect(second).toBeLessThan(1);
+  });
+});
+
+describe("photo mode framing", () => {
+  it("starts focused on the person being played, within the lens limits", () => {
+    expect(photoSubjectFocus({ x: 0, y: 1, z: 5 }, { x: 0, y: 0, z: 0 })).toBe(5);
+    expect(photoSubjectFocus({ x: 0, y: 1, z: 0 }, { x: 0, y: 0, z: 0 })).toBe(
+      PHOTO_CAMERA_LIMITS.minFocus,
+    );
+  });
+
+  it("zooms with the wheel and stops at the limits", () => {
+    expect(photoWheelFov(50, -100)).toBeLessThan(50);
+    expect(photoWheelFov(50, 1e6)).toBe(PHOTO_CAMERA_LIMITS.maxFov);
+    expect(photoWheelFov(50, -1e6)).toBe(PHOTO_CAMERA_LIMITS.minFov);
+  });
+
+  it("removes mission guidance and leaves the city alone", () => {
+    const signs = new Object3D();
+    signs.name = "job-markers";
+    expect(isMissionGuide(signs)).toBe(true);
+    expect(isMissionGuide(new Mesh(new ConeGeometry(), new MeshBasicMaterial()))).toBe(true);
+    expect(isMissionGuide(new Mesh(new ConeGeometry(), new MeshStandardMaterial()))).toBe(false);
+    expect(isMissionGuide(new Group())).toBe(false);
   });
 });
