@@ -259,7 +259,13 @@ export function createCharacters(runtime: GameRuntime & { cast: PlayerCast }, ho
     },
   });
 
+  function comeOut() {
+    runtime.visit?.leave();
+    if (interiors?.inside) interiors.leave();
+  }
+
   missions?.setCast({
+    comeOut,
     save() {
       sync();
       return roster.save();
@@ -267,6 +273,7 @@ export function createCharacters(runtime: GameRuntime & { cast: PlayerCast }, ho
     load(value: CharactersSave) {
       if (changing || play.ride || play.ridingBica || play.travelling) return;
       if (!roster.load(value).ok) return;
+      comeOut();
       unsettled.clear();
       void become(roster.activeId).catch((error: unknown) => {
         console.warn("Saved position unavailable", error);

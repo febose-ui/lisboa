@@ -178,6 +178,15 @@ export function gameplayCode(physicalCode: string) {
   return physical.get(physicalCode) ?? (Object.hasOwn(ACTIONS, physicalCode) ? "" : physicalCode);
 }
 
+/** Cmd+S is not a move, and macOS never reports the release of a key pressed
+ * with Cmd. Ctrl is a shortcut too, unless the player bound an action to it. */
+export function browserShortcut({
+  metaKey,
+  ctrlKey,
+}: Pick<KeyboardEvent, "metaKey" | "ctrlKey">): boolean {
+  return metaKey || (ctrlKey && !physical.has("ControlLeft") && !physical.has("ControlRight"));
+}
+
 export function keyName(key: Control, pt = false, bindings = active) {
   const code = bindings.keyboard[key];
   if (code === "Space") return pt ? "Espaço" : "Space";

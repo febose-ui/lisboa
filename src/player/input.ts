@@ -1,4 +1,4 @@
-import { gameplayCode } from "./controls";
+import { browserShortcut, gameplayCode } from "./controls";
 import type { PlayerInput } from "../contracts";
 
 export interface GamepadButtonSnapshot {
@@ -369,6 +369,10 @@ export class PlayerInputSource {
       if (!event.repeat && (this.managesPause?.() ?? true)) this.togglePause();
       return;
     }
+    if (browserShortcut(event)) {
+      if (event.metaKey) this.mapper.clearHeld();
+      return;
+    }
     if (this.pausedValue) return;
     if (event.code === "Space" || event.code.startsWith("Arrow")) {
       event.preventDefault();
@@ -402,6 +406,8 @@ export class PlayerInputSource {
 
   private readonly handleMouseDown = (event: MouseEvent): void => {
     if (event.button !== 0 || this.pausedValue) return;
+    // Presses on HUD panels belong to the panel, not to the camera.
+    if (event.target instanceof Node && !this.element.contains(event.target)) return;
     this.dragging = true;
     if (this.pointerLockEnabled && !this.isPointerLocked) this.requestPointerLock();
   };

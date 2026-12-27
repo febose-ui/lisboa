@@ -8,6 +8,7 @@ import {
   DEFAULT_BINDINGS,
   PadCommands,
   assignBinding,
+  browserShortcut,
   controlHints,
   gameplayCode,
   readBindings,
@@ -121,5 +122,14 @@ describe("controls by physical key and controller button", () => {
     });
     expect(assignBinding(swapped, "KeyW", "Tab")).toBe(swapped);
     expect(assignBinding(swapped, "KeyW", -1)).toBe(swapped);
+  });
+
+  it("leaves browser shortcuts alone unless Ctrl is one of the player's keys", () => {
+    const save = { ctrlKey: true, metaKey: false };
+    expect(browserShortcut({ ctrlKey: false, metaKey: false })).toBe(false);
+    expect(browserShortcut({ ctrlKey: false, metaKey: true })).toBe(true);
+    expect(browserShortcut(save)).toBe(true);
+    useBindings(assignBinding(DEFAULT_BINDINGS, "KeyX", "ControlLeft"));
+    expect(browserShortcut(save)).toBe(false);
   });
 });

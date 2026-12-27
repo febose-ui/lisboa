@@ -20,6 +20,8 @@ import {
 } from "./save";
 
 export const MAX_HEALTH = 100;
+/** Money is capped so a corrupt or edited save cannot overflow arithmetic or JSON. */
+export const MAX_MONEY_EUR = 1_000_000_000;
 
 export type FailureReason = "manual" | "timeout" | "health";
 
@@ -107,7 +109,12 @@ export interface GameplaySystem extends MissionSystem {
   updatePosition(position: Vec3): MissionTransition;
   takePhoto(targetId?: string): MissionTransition;
   applyEvent(event: GameplayEvent): GameplayEventResult;
-  step(deltaSeconds: number, observedByPolice?: boolean, heat?: WantedStepTuning): void;
+  /** Runs the clock and returns the failure when it runs out. */
+  step(
+    deltaSeconds: number,
+    observedByPolice?: boolean,
+    heat?: WantedStepTuning,
+  ): MissionTransition;
   /** Named numeric progress saved with the game (R7 C10/C11). */
   stat(key: string): number | undefined;
   setStat(key: string, value: number | undefined): void;
@@ -122,12 +129,22 @@ export interface GameplaySystem extends MissionSystem {
   save(): GameplaySaveV1;
   serializeSave(): string;
   load(save: unknown): GameplayLoadResult;
+  /**
+   * Goes back to the stage in a checkpoint save. Only the mission, its timer and
+   * the search return to that moment: money, finds, stats and history stay, so a
+   * retry neither refunds a fine nor loses what was picked up since.
+   */
+  retry(checkpoint: string): boolean;
   reset(): void;
 }
 
 function clampHealth(value: number): number {
   if (!Number.isFinite(value)) return MAX_HEALTH;
   return Math.min(MAX_HEALTH, Math.max(0, value));
+}
+
+function clampMoney(value: number): number {
+  return Math.min(MAX_MONEY_EUR, Math.max(0, Math.round(value * 100) / 100));
 }
 
 function isFiniteVec3(value: Vec3): boolean {
@@ -156,7 +173,7 @@ export function createGameplaySystem(options: GameplaySystemOptions = {}): Gamep
   let health = clampHealth(options.health ?? MAX_HEALTH);
   let moneyEur =
     options.moneyEur !== undefined && Number.isFinite(options.moneyEur)
-      ? Math.max(0, options.moneyEur)
+      ? clampMoney(options.moneyEur)
       : 0;
   const completed = new Set<string>();
   const failed = new Set<string>();
@@ -247,7 +264,7 @@ export function createGameplaySystem(options: GameplaySystemOptions = {}): Gamep
     const rewardGranted = !completed.has(mission.id);
     completed.add(mission.id);
     failed.delete(mission.id);
-    if (rewardGranted) moneyEur = Math.max(0, moneyEur + mission.rewardEur);
+    if (rewardGranted) moneyEur = clampMoney(moneyEur + mission.rewardEur);
     active = undefined;
     remainingSeconds = null;
     lastPosition = undefined;
@@ -264,7 +281,8 @@ export function createGameplaySystem(options: GameplaySystemOptions = {}): Gamep
   function failMission(reason: FailureReason): MissionTransition | undefined {
     if (!active || state.status !== "active") return undefined;
     const mission = active;
-    failed.add(mission.id);
+    // A mission already completed stays completed when a replay goes wrong.
+    if (!completed.has(mission.id)) failed.add(mission.id);
     active = undefined;
     remainingSeconds = null;
     lastPosition = undefined;
@@ -306,12 +324,16 @@ export function createGameplaySystem(options: GameplaySystemOptions = {}): Gamep
     return failMission("health") ?? { kind: "none" };
   }
 
-  function step(deltaSeconds: number, observedByPolice = false, heat?: WantedStepTuning) {
-    if (!Number.isFinite(deltaSeconds) || deltaSeconds < 0) return;
+  function step(
+    deltaSeconds: number,
+    observedByPolice = false,
+    heat?: WantedStepTuning,
+  ): MissionTransition {
+    if (!Number.isFinite(deltaSeconds) || deltaSeconds < 0) return { kind: "none" };
     wanted.step(deltaSeconds, observedByPolice, heat);
-    if (state.status !== "active" || remainingSeconds === null) return;
+    if (state.status !== "active" || remainingSeconds === null) return { kind: "none" };
     remainingSeconds = Math.max(0, remainingSeconds - deltaSeconds);
-    if (remainingSeconds === 0) failMission("timeout");
+    return (remainingSeconds === 0 && failMission("timeout")) || { kind: "none" };
   }
 
   function applyEvent(event: GameplayEvent): GameplayEventResult {
@@ -324,7 +346,7 @@ export function createGameplaySystem(options: GameplaySystemOptions = {}): Gamep
         transition = takePhoto(event.targetId);
         break;
       case "wait":
-        step(event.seconds);
+        transition = step(event.seconds);
         break;
       case "crime":
         wanted.report(event.severity);
@@ -407,8 +429,15 @@ export function createGameplaySystem(options: GameplaySystemOptions = {}): Gamep
       }
     }
 
+    if (nextState.status === "active" && value.health <= 0) {
+      warnings.push("active mission cleared because the saved character has no health");
+      nextState = { status: "inactive" };
+      nextActive = undefined;
+      nextRemaining = null;
+    }
+
     // Commit only after every check passed.
-    moneyEur = value.moneyEur;
+    moneyEur = clampMoney(value.moneyEur);
     health = value.health;
     completed.clear();
     for (const id of value.completedMissionIds) completed.add(id);
@@ -425,6 +454,20 @@ export function createGameplaySystem(options: GameplaySystemOptions = {}): Gamep
     lastPosition = undefined;
     emit();
     return { ok: true, errors: [], warnings };
+  }
+
+  function retry(checkpoint: string): boolean {
+    const { ok, value } = parseGameplaySaveFile(checkpoint);
+    if (!ok || value?.mission.status !== "active" || state.status === "active") return false;
+    const { mission, objectiveRemainingSeconds, wanted } = value;
+    const kept = save();
+    return load({
+      ...kept,
+      mission,
+      objectiveRemainingSeconds,
+      wanted,
+      health: Math.max(kept.health, value.health),
+    }).ok;
   }
 
   return {
@@ -477,14 +520,14 @@ export function createGameplaySystem(options: GameplaySystemOptions = {}): Gamep
     },
     addMoney(amountEur) {
       if (Number.isFinite(amountEur)) {
-        moneyEur = Math.max(0, Math.round((moneyEur + amountEur) * 100) / 100);
+        moneyEur = clampMoney(moneyEur + amountEur);
       }
       return moneyEur;
     },
     collect(id, rewardEur) {
       if (!id || collectibles.has(id) || !Number.isFinite(rewardEur) || rewardEur < 0) return false;
       collectibles.add(id);
-      moneyEur = Math.round((moneyEur + rewardEur) * 100) / 100;
+      moneyEur = clampMoney(moneyEur + rewardEur);
       return true;
     },
     reportCrime(severity) {
@@ -511,6 +554,7 @@ export function createGameplaySystem(options: GameplaySystemOptions = {}): Gamep
       return serializeGameplaySave(save());
     },
     load,
+    retry,
     reset() {
       state = { status: "inactive" };
       active = undefined;
