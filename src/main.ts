@@ -405,6 +405,7 @@ async function boot() {
   let latestWalker: PlayerState | undefined;
 
   const obstacleBuffer = createObstacleBuffer();
+  if (real) traffic?.watchFrom(camera, contacts?.obstacleProbe);
   const profile = renderProfile(renderer);
   function frame(now: number) {
     if (display.preparingGraphics || holdTravelFrame(runtime)) {
@@ -551,6 +552,8 @@ async function boot() {
       if (driving && play.motor && police) {
         const hit = officers?.checkVehicleHit(play.motor) ?? crowd?.checkVehicleHit(play.motor);
         if (hit) events.emit("pedestrian:vehicle-hit", hit);
+        const ram = traffic?.takeRam();
+        if (ram) police.report(ram.kind, ram.position);
       }
       if (!photoActive) clock.tick(step);
       weatherCycle.update();
