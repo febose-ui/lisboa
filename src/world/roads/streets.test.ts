@@ -152,6 +152,17 @@ describe("joined streets", () => {
     for (let x = 58; x <= 68; x += 0.5)
       expect(Math.max(...heightsAt(surface.geometry, x, 100.7))).toBeGreaterThan(crest(x));
   });
+
+  it("does not turn clearance over a crest into a vertical lip at the next short piece", () => {
+    const { surface } = build(
+      [street("way/1", "a", "b", [at(0, 100), at(5, 100), at(5.05, 100), at(10, 100)])],
+      createFixtureTerrainSampler((x) => 0.12 * Math.max(0, 1 - Math.abs(x - 2.5) / 2.5)),
+    );
+    const height = (x: number) => Math.max(...heightsAt(surface.geometry, x, 100.25));
+    expect(Math.abs(height(5) - height(5.05))).toBeLessThan(0.03);
+    expect(height(0)).toBeCloseTo(0.06);
+    expect(height(10)).toBeCloseTo(0.06);
+  });
 });
 
 describe("a junction beside a tile line", () => {
@@ -164,6 +175,45 @@ describe("a junction beside a tile line", () => {
   const west = () => [street("way/3#1", "seam", "west", [at(0, 100), at(-80, 100)])];
   const beside = { minX: -250, minZ: 0, maxX: 0, maxZ: 250 };
   const covered = (x: number, z: number) => heightsAt(built!.surface.geometry, x, z).length;
+
+  it("keeps the end of a street even when a tile cuts off only three centimetres", () => {
+    build([street("way/1#0.1", "seam", "n", [at(0, 100), at(0.03, 100)])]);
+    for (const z of [97.4, 100, 102.6]) expect(covered(0.02, z)).toBeGreaterThan(0);
+  });
+
+  it("preserves the shared cross-section before a change of lane count", () => {
+    const wide = { class: "trunk", lanes: 4 };
+    const seam = "seam:way/3:0.000:100.000@0";
+    const east = [
+      street("way/3#0.1", seam, "n", [at(0, 100), at(2.5, 100)], wide),
+      street("way/4#0", "n", "b", [at(2.5, 100), at(80, 100)], { ...wide, lanes: 2 }),
+    ];
+    const west = [street("way/3#0.0", "a", seam, [at(-60, 100), at(0, 100)], wide)];
+    build(markRoadsBeyond(east, west) as RoadEdge[]);
+    expect(covered(0.1, 106.2)).toBe(1);
+    expect(covered(40, 106.2)).toBe(0);
+    built!.dispose();
+    build(markRoadsBeyond(west, east) as RoadEdge[], undefined, {}, beside);
+    expect(covered(-0.1, 106.2)).toBe(1);
+  });
+
+  it("keeps the full carriageway through a broad junction with narrow side streets", () => {
+    build([
+      street("way/1", "n", "a", [at(10, 100), at(80, 100)], { class: "trunk", lanes: 4 }),
+      street("way/2", "n", "b", [at(10, 100), at(10, 170)]),
+      street("way/3", "n", "c", [at(10, 100), at(10, 30)]),
+    ]);
+    for (const z of [94, 106]) expect(covered(13.5, z)).toBeGreaterThan(0);
+  });
+
+  it("paves the outside of a fork when all three arms leave on one side", () => {
+    build([
+      street("way/1", "n", "a", [at(10, 100), at(80, 100)]),
+      street("way/2", "n", "b", [at(10, 100), at(50, 140)]),
+      street("way/3", "n", "c", [at(10, 100), at(50, 60)]),
+    ]);
+    expect(covered(8, 100)).toBeGreaterThan(0);
+  });
 
   it("leaves the whole junction to one tile and starts the neighbour's street outside it", () => {
     build(markRoadsBeyond(own(), west()) as RoadEdge[]);

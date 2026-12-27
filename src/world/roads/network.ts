@@ -132,6 +132,17 @@ function lengthOf(points: readonly Vec3[]): number {
   return total;
 }
 
+function approachLength(street: Street, end: StreetEnd, maximum: number): number {
+  const limit = Math.min(street.length * 0.45, maximum);
+  let distance = 0;
+  for (const edge of end === "start" ? street.members : [...street.members].reverse()) {
+    distance += lengthOf(edge.points);
+    if (distance >= limit) return limit;
+    if (edge.from.startsWith("seam:") || edge.to.startsWith("seam:")) return distance;
+  }
+  return limit;
+}
+
 /** Point reached after walking `distance` in from one end. */
 function walk(points: readonly Vec3[], end: StreetEnd, distance: number): Vec3 {
   const ordered = end === "start" ? points : [...points].reverse();
@@ -268,9 +279,11 @@ function shapeJunction(
       a.trim = b.trim = MAX_TRIM;
     }
   });
+  const throat = Math.min(...arms.map(({ half }) => half));
   for (const arm of arms) {
     const wanted = arm.trim || Math.min(1, arm.half);
-    arm.trim = Math.max(0, Math.min(wanted, MAX_TRIM, arm.street.length * 0.45));
+    const approach = approachLength(arm.street, arm.end, MAX_TRIM);
+    arm.trim = Math.min(wanted, approach < throat ? MAX_TRIM : approach, arm.street.length * 0.45);
   }
 
   const corners = meetings.map(({ a, b, reachA, reachB }) => {
@@ -341,24 +354,25 @@ export function buildStreetNetwork(
           // `x, z` runs out of a and into b; flip it to follow each street.
           const flow = { x: x / length, z: z / length };
           const back = { x: -flow.x, z: -flow.z };
-          const blend =
-            change > 0.05 && !a.street.elevated && !b.street.elevated
-              ? (street: Street) => ({
-                  width: (a.street.profile.width + b.street.profile.width) / 2,
-                  taper: Math.min(street.length * 0.45, Math.max(12, change * 6)),
-                })
-              : () => ({});
+          const blend = change > 0.05 && !a.street.elevated && !b.street.elevated;
+          const reach = Math.max(12, change * 6);
+          const intoLength = blend ? approachLength(a.street, a.end, reach) : 0;
+          const outLength = blend ? approachLength(b.street, b.end, reach) : 0;
+          const width = blend
+            ? (a.street.profile.width * outLength + b.street.profile.width * intoLength) /
+              (intoLength + outLength)
+            : undefined;
           seams.push({
             ...a,
             tangent: a.end === "end" ? flow : back,
             other: b.street,
-            ...blend(a.street),
+            ...(blend ? { width, taper: intoLength } : {}),
           });
           seams.push({
             ...b,
             tangent: b.end === "start" ? flow : back,
             other: a.street,
-            ...blend(b.street),
+            ...(blend ? { width, taper: outLength } : {}),
           });
         }
         continue;
@@ -429,7 +443,7 @@ export function createRail(
   const raw: { x: number; y: number; z: number; distance: number }[] = [];
   const push = (x: number, y: number, z: number, distance: number) => {
     const last = raw[raw.length - 1];
-    if (last && distance - last.distance < 0.05) return;
+    if (last && distance - last.distance < 1e-6) return;
     raw.push({ x, y, z, distance });
   };
   let travelled = 0;

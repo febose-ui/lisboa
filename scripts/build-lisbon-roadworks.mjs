@@ -68,7 +68,7 @@ try {
     "/src/world/roads/index.ts",
   );
   const { prepareLisbonLandmarkChunk } = await server.ssrLoadModule(args.prepare);
-  const { encodeRoadworks, markRoadworksDeck } = await server.ssrLoadModule(
+  const { encodeRoadworks, isRoadworksDeck, markRoadworksDeck } = await server.ssrLoadModule(
     "/src/world/terrain/roadworks.ts",
   );
   const { roadHalfWidth, roadSidewalkWidth, streetReach } = await server.ssrLoadModule(
@@ -646,13 +646,33 @@ try {
     upper.floors ??= [];
     upper.floors.push([upperAt, level + HEADROOM - 0.8]);
   }
-  for (const route of footbridges) {
+  function liftFootbridge(route) {
     solveFoot(route);
     for (let round = 0; round < 3 && route.floors; round += 1) {
-      for (const [at, floor] of route.floors) if (route.y[at] < floor) route.force.set(at, floor);
+      for (const [at, floor] of route.floors)
+        if (route.y[at] < floor) route.force.set(at, Math.max(route.force.get(at) ?? floor, floor));
       solveFoot(route);
     }
   }
+  for (const route of footbridges) liftFootbridge(route);
+  const landings = new Map();
+  for (const route of footbridges)
+    route.points.forEach(({ node }, i) => {
+      if (!node || groundNode(node) !== undefined) return;
+      const arms = landings.get(node) ?? [];
+      arms.push({ route, i });
+      landings.set(node, arms);
+    });
+  const regrade = new Set();
+  for (const arms of landings.values()) {
+    if (arms.length < 2) continue;
+    const level = Math.max(...arms.map(({ route, i }) => route.y[i]));
+    for (const { route, i } of arms) {
+      route.force.set(i, level);
+      regrade.add(route);
+    }
+  }
+  for (const route of regrade) liftFootbridge(route);
   function gradeGround() {
     const total = new Float64Array(raw.length);
     const sum = new Float64Array(raw.length);
@@ -734,7 +754,10 @@ try {
           const gap = bestGap[at];
           const beyond = beyondOf.get(at);
           // A wheel near the kerb also rests on lattice points outside the carriageway.
-          const shoulder = share[at] === 1 && RANK[route.kind] >= RANK.tertiary ? STEP / 2 : 0;
+          const shoulder =
+            share[at] === 1 && (RANK[route.kind] >= RANK.tertiary || route.kind === "service")
+              ? STEP / 2
+              : 0;
           const w =
             (share[at] * weight) /
             ((Math.max(0, gap - shoulder) + 0.4) ** 2 * (1 + beyond * beyond));
@@ -875,7 +898,13 @@ try {
       if (!list.length) deckHeights.set(item.tile, list);
       const via = bendsBetween(route, from, to);
       list.push({ road: item.order, from: route.y[from], to: route.y[to], via });
-      deckEnds.set(item, [route.y[from], route.y[to], via]);
+      const y = Math.round(route.y[from] * 100) / 100;
+      const level = (height) => y + Math.round((height - route.y[from]) * 100) / 100;
+      deckEnds.set(item, [
+        y,
+        level(route.y[to]),
+        via.map((p) => ({ t: Math.round(p.t * 1000) / 1000, y: level(p.y) })),
+      ]);
     }
   }
   const beyond = findCutJunctions();
@@ -1020,6 +1049,61 @@ try {
       }
     }
     console.log(`${shared} junctions reach across a tile line into ${needs.size} tiles`);
+    const extend = (tile, node, edge) => {
+      const list = needs.get(tile) ?? new Set();
+      needs.set(tile, list);
+      let along = 0;
+      const seen = new Set();
+      while (!seen.has(edge)) {
+        seen.add(edge);
+        if (tileOf.get(edge) !== tile) list.add(edge);
+        const a = edge.points[0];
+        const b = edge.points.at(-1);
+        along += Math.hypot(b.x - a.x, b.z - a.z);
+        if (along >= REACH) break;
+        node = edge.from === node ? edge.to : edge.from;
+        const other = incident.get(node).filter((item) => item !== edge && !isFoot(item));
+        if (other.length !== 1) {
+          for (const arm of other) if (tileOf.get(arm) !== tile) list.add(arm);
+          break;
+        }
+        edge = other[0];
+      }
+    };
+    const pending = new Set();
+    for (const [node, pair] of incident) {
+      if (pair.length !== 2 || !node.startsWith("seam:")) continue;
+      const [a, b] = pair;
+      const left = tileOf.get(a);
+      const right = tileOf.get(b);
+      if (left === right || isFoot(a)) continue;
+      const short = ({ points }) =>
+        Math.hypot(points[0].x - points.at(-1).x, points[0].z - points.at(-1).z) < STEP;
+      if (
+        short(a) ||
+        short(b) ||
+        isDeck(a) ||
+        isDeck(b) ||
+        isRoadworksDeck(a) ||
+        isRoadworksDeck(b)
+      ) {
+        extend(left, node, b);
+        extend(right, node, a);
+      } else pending.add(node);
+    }
+    let previous;
+    do {
+      previous = pending.size;
+      for (const node of pending) {
+        const [a, b] = incident.get(node);
+        const left = tileOf.get(a);
+        const right = tileOf.get(b);
+        if (!needs.get(left)?.has(b) && !needs.get(right)?.has(a)) continue;
+        extend(left, node, b);
+        extend(right, node, a);
+        pending.delete(node);
+      }
+    } while (pending.size < previous);
     return needs;
   }
   const tiles = manifest.chunks.map(({ id, bounds: b }) => {

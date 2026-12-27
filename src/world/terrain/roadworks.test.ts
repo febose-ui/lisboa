@@ -193,6 +193,18 @@ describe("streets cut by a tile line", () => {
     tunnel: false,
   });
 
+  it("preserves the direction of a two-centimetre cut in the neighbouring tile", async () => {
+    const points = [
+      { x: -7750, y: 165.27, z: Math.fround(-8104.677) },
+      { x: Math.fround(-7749.986), y: 165.27, z: Math.fround(-8104.661) },
+    ];
+    const beyond = [{ ...piece("way/1#0", -7750), points }];
+    const works = await parseRoadworks(
+      encodeRoadworks([{ id: "-32,-33", changes: new Int16Array(4), decks: [], beyond }]),
+    );
+    expect(works.tile("-32,-33")?.beyond?.[0]?.points).toEqual(points);
+  });
+
   it("hands each tile its neighbour's pieces, decks included, and keeps old files readable", async () => {
     const [ground, deck, bridge] = [
       piece("way/1#0", 250),

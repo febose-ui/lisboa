@@ -266,9 +266,8 @@ function makeVertex(x: number, y: number, z: number, u: number, v: number, color
 }
 
 function tint(base: Color, x: number, z: number): Color {
-  const hash = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453;
-  const noise = hash - Math.floor(hash);
-  return base.clone().multiplyScalar(0.9 + noise * 0.16);
+  const weathering = Math.sin(x * 0.06 + z * 0.04) * Math.cos(z * 0.08 - x * 0.025);
+  return base.clone().multiplyScalar(0.98 + weathering * 0.08);
 }
 
 /**
@@ -312,6 +311,52 @@ interface Strip {
 }
 
 const smoothstep = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+
+interface GradePoint extends Vec3 {
+  readonly fixed: boolean;
+  level: number;
+}
+
+function easeGrade(rows: GradePoint[][]): void {
+  const adjust = (point: GradePoint, delta: number) => {
+    if (point.fixed) return;
+    point.level = Math.max(point.y - 0.1, Math.min(point.y + 0.3, point.level - delta));
+  };
+  let changed = false;
+  const ease = (a: GradePoint, b: GradePoint, c: GradePoint) => {
+    const ux = b.x - a.x;
+    const uz = b.z - a.z;
+    const vx = c.x - a.x;
+    const vz = c.z - a.z;
+    const area = ux * vz - uz * vx;
+    const dx = (b.level - a.level) * vz - (c.level - a.level) * uz;
+    const dz = (c.level - a.level) * ux - (b.level - a.level) * vx;
+    const square = dx * dx + dz * dz;
+    if (square <= 0.25 * area * area || Math.abs(area) < 1e-6) return;
+    const db = dx * vz - dz * vx;
+    const dc = dz * ux - dx * uz;
+    const da = -db - dc;
+    const divisor = (a.fixed ? 0 : da * da) + (b.fixed ? 0 : db * db) + (c.fixed ? 0 : dc * dc);
+    if (!divisor) return;
+    const amount = (square - 0.45 * Math.abs(area) * Math.sqrt(square)) / divisor;
+    adjust(a, amount * da);
+    adjust(b, amount * db);
+    adjust(c, amount * dc);
+    changed = true;
+  };
+  for (let pass = 0; pass < 5; pass += 1) {
+    changed = false;
+    for (let row = 1; row < rows.length; row += 1) {
+      const a = rows[row - 1]!;
+      const b = rows[row]!;
+      for (let j = 1; j < a.length; j += 1) {
+        ease(a[j - 1]!, b[j - 1]!, b[j]!);
+        ease(a[j - 1]!, b[j]!, a[j]!);
+      }
+    }
+    if (!changed) return;
+  }
+}
 
 /**
  * The ground is a grid of flat triangles, so a crest between two rows of vertices would
@@ -531,32 +576,40 @@ function onStrip(strip: Strip, distance: number, offset: number): Vec3 {
 function stripRows(strip: Strip, marked: boolean): Vertex[][] {
   const { samples, spread, rowHalfs, heights } = strip;
   const base = new Color(SURFACE_COLORS[strip.street.class]);
-  const place = (row: number, column: number): Vec3 => {
+  const place = (row: number, column: number): GradePoint => {
     const sample = samples[row]!;
     const out = spread[column]! * rowHalfs[row]!;
     return {
       x: sample.x + sample.sideX * out,
       y: heights[row]![column]!,
+      level: heights[row]![column]!,
       z: sample.z + sample.sideZ * out,
+      fixed: row === 0 || row === samples.length - 1,
     };
   };
   const spots = samples.map((_, row) => spread.map((_, column) => place(row, column)));
+  if (!strip.street.bridge && samples.length > 2) {
+    easeGrade(spots);
+    spots.forEach((line, row) => line.forEach((p, column) => (heights[row]![column] = p.level)));
+  }
   return spots.map((line, row) => {
-    const { x, z, distance } = samples[row]!;
-    const color = tint(base, x, z);
+    const { distance } = samples[row]!;
     return line.map((spot, column) => {
+      const color = tint(base, spot.x, spot.z);
       const back = (spots[row - 1] ?? line)[column]!;
       const ahead = (spots[row + 1] ?? line)[column]!;
       const left = line[column - 1] ?? spot;
       const right = line[column + 1] ?? spot;
-      const [ax, ay, az] = [ahead.x - back.x, ahead.y - back.y, ahead.z - back.z];
-      const [bx, by, bz] = [right.x - left.x, right.y - left.y, right.z - left.z];
+      const [ax, ay, az] = [ahead.x - back.x, ahead.level - back.level, ahead.z - back.z];
+      const [bx, by, bz] = [right.x - left.x, right.level - left.level, right.z - left.z];
       const nx = by * az - bz * ay;
       const ny = bz * ax - bx * az;
       const nz = bx * ay - by * ax;
       const size = Math.hypot(nx, ny, nz) * Math.sign(ny) || 1;
       return {
-        ...spot,
+        x: spot.x,
+        y: spot.level,
+        z: spot.z,
         u: (spread[column]! + 1) / 2,
         v: distance / 8,
         r: color.r,
@@ -787,10 +840,23 @@ function addKerbRun(
       foot: at(x + p.outX * bed, foot, z + p.outZ * bed),
     };
   });
+  const buried = (p: Vec3, q: Vec3) =>
+    hidden({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, z: (p.z + q.z) / 2 });
+  const straight = (p: Vec3, q: Vec3, r: Vec3) =>
+    Math.hypot(q.x - (p.x + r.x) / 2, q.y - (p.y + r.y) / 2, q.z - (p.z + r.z) / 2) < 0.012;
   for (let index = 1; index < points.length; index += 1) {
-    const [p, q] = [points[index - 1]!, points[index]!];
-    if (hidden({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, z: (p.z + q.z) / 2 })) continue;
-    const [a, b] = [spots[index - 1]!, spots[index]!];
+    const [p, q, r] = [points[index - 1]!, points[index]!, points[index + 1]];
+    if (buried(p, q)) continue;
+    const a = spots[index - 1]!;
+    if (
+      r &&
+      straight(p, q, r) &&
+      straight(a.foot, spots[index]!.foot, spots[index + 1]!.foot) &&
+      !hidden(q) &&
+      !buried(q, r)
+    )
+      index += 1;
+    const b = spots[index]!;
     if (height > 0) data.addQuad(a.inner, b.inner, b.lip, a.lip, { upward: false });
     data.addQuad(a.lip, b.lip, b.top, a.top);
     data.addQuad(a.top, b.top, b.foot, a.foot, { upward: false });
@@ -855,8 +921,24 @@ function addJunction(junction: StreetJunction, context: JunctionContext): void {
     const b = mouth(to.arm, to.strip!)[0]!;
     const curve: Vertex[] = [];
     const span = Math.hypot(b.x - a.x, b.z - a.z);
-    if (span > 0.3) {
-      const steps = corner.control && !coarse ? Math.min(5, Math.max(2, Math.ceil(span / 1.6))) : 2;
+    let sweep = to.arm.angle - from.arm.angle;
+    if (sweep <= 0) sweep += Math.PI * 2;
+    if (sweep > Math.PI + 0.04) {
+      const turn = sweep - Math.PI;
+      const steps = Math.ceil(turn / (Math.PI / 4));
+      for (let step = 0; step <= steps; step += 1) {
+        const t = step / steps;
+        const angle = from.arm.angle + Math.PI / 2 + turn * t;
+        const radius = from.arm.half + (to.arm.half - from.arm.half) * t;
+        const x = junction.position.x + Math.cos(angle) * radius;
+        const z = junction.position.z + Math.sin(angle) * radius;
+        curve.push(makeVertex(x, ground(x, z, a.y + (b.y - a.y) * t), z, 0.5, 0, WHITE));
+      }
+    } else if (span > 0.3) {
+      const steps =
+        corner.control && !coarse
+          ? Math.min(5, Math.max(2, Math.ceil(span / 1.6)))
+          : Math.ceil(span / 5);
       const middle = corner.control ?? { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
       for (let step = 1; step < steps; step += 1) {
         const t = step / steps;
@@ -896,7 +978,7 @@ function addJunction(junction: StreetJunction, context: JunctionContext): void {
       const x = cx + (point.x - cx) * t;
       const z = cz + (point.z - cz) * t;
       const y = ring === rings ? point.y : ground(x, z, mean + (point.y - mean) * t);
-      return { x, y, z };
+      return { x, y, z, level: y, fixed: ring === rings || ring === 0 };
     }),
   );
   // The ground can rise between two rings. Lift whatever it would come through; the
@@ -926,10 +1008,14 @@ function addJunction(junction: StreetJunction, context: JunctionContext): void {
       }
     }
   });
+  spokes.forEach((line, i) =>
+    line.forEach((p, ring) => (p.level += ring ? rise[i]![ring]! : hubRise)),
+  );
+  if (rings > 1) easeGrade([...spokes, spokes[0]!]);
   const place = (order: number, ring: number): Vertex => {
     const at = order % spokes.length;
-    const { x, y, z } = spokes[at]![ring]!;
-    return makeVertex(x, y + (ring ? rise[at]![ring]! : hubRise), z, 0.5, 0, tint(base, x, z));
+    const { x, level, z } = spokes[at]![ring]!;
+    return makeVertex(x, level, z, 0.5, 0, tint(base, x, z));
   };
   const facingUp = (a: Vertex, b: Vertex, c: Vertex) => {
     const cross = (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x);

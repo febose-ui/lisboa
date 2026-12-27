@@ -94,7 +94,7 @@ type CutPiece = readonly [
   layer: number,
   /** 1 for a bridge and 2 for a street that carries its own graded surface. */
   form: 0 | 1 | 2,
-  centimetres: readonly number[],
+  coordinates: readonly number[],
 ];
 type BesidePiece = readonly [
   id: string,
@@ -105,6 +105,7 @@ type BesidePiece = readonly [
   decimetres: readonly number[],
 ];
 interface CutTable {
+  readonly exactPlan?: boolean;
   readonly pieces: readonly CutPiece[];
   readonly tiles: Readonly<Record<string, readonly number[]>>;
   readonly beside?: Readonly<Record<string, readonly BesidePiece[]>>;
@@ -124,7 +125,7 @@ function encodeCuts(
         known.set(edge.id, (at = pieces.length));
         const { id, from, to, class: kind, lanes, oneway, layer, points } = edge;
         const form = edge.bridge ? 1 : isRoadworksDeck(edge) ? 2 : 0;
-        const flat = points.flatMap(({ x, y, z }) => [x, y, z].map((v) => Math.round(v * 100)));
+        const flat = points.flatMap(({ x, y, z }) => [x, Math.round(y * 100), z]);
         pieces.push([id, from, to, kind, lanes, oneway, layer, form, flat]);
       }
       return at;
@@ -145,7 +146,7 @@ function encodeCuts(
     });
   }
   if (!pieces.length && !Object.keys(plans).length) return undefined;
-  const table: CutTable = { pieces, tiles: lists, beside: plans };
+  const table: CutTable = { pieces, tiles: lists, beside: plans, exactPlan: true };
   return new TextEncoder().encode(JSON.stringify(table));
 }
 
@@ -157,6 +158,7 @@ function decodeCuts(
   if (end < 0 || view.getUint32(end + 4, true) !== MAGIC_CUTS) return () => ({});
   const text = new TextDecoder().decode(bytes.subarray(view.getUint32(end, true), end));
   const table = JSON.parse(text) as CutTable;
+  const scale = table.exactPlan ? 1 : 100;
   const known = new Map<number, RoadEdge>();
   const cut = (at: number) => {
     const seen = known.get(at);
@@ -164,7 +166,7 @@ function decodeCuts(
     const [id, from, to, kind, lanes, oneway, layer, form, flat] = table.pieces[at]!;
     const points: Vec3[] = [];
     for (let i = 0; i < flat.length; i += 3)
-      points.push({ x: flat[i]! / 100, y: flat[i + 1]! / 100, z: flat[i + 2]! / 100 });
+      points.push({ x: flat[i]! / scale, y: flat[i + 1]! / 100, z: flat[i + 2]! / scale });
     const edge: RoadEdge = {
       ...{ id, from, to, points, lanes, oneway, layer, class: kind },
       speedKph: 30,
