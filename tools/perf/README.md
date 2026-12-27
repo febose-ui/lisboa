@@ -230,6 +230,9 @@ collects garbage and compares the three returns. The first arrival is recorded s
 precedes the first use of shared models. Both probes and the timed soak use the existing limits.
 Inspect `.cache/soak/returns-low.json` for uploaded resources by owner. Detached counts include
 shared caches and offscreen passes; steady growth on every visit, including arrival, fails the probe.
+`matchedGeometries` accounts for passing traffic. If a vehicle owner is absent on some returns,
+the smallest positive live geometry count for that owner is deducted where present. Extra copies
+and all detached buffers still count. Raw numbers for every visit remain in `returns`.
 
 Draw peaks in `.cache/perf/draws-*.json` include the full breakdown of the busiest frame, not a
 sum of independent maxima. `--drive` uses a dev server to plan ten short rainy drives along the

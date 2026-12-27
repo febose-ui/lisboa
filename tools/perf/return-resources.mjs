@@ -15,7 +15,7 @@ import { localGame } from "../play/local-game.mjs";
 import { stops } from "../play/travel-stops.mjs";
 import { homeReturn } from "../play/soak-route.mjs";
 import budgets from "./budgets.json" with { type: "json" };
-import { returnFailures } from "./soak-metrics.mjs";
+import { matchedReturns, returnFailures } from "./soak-metrics.mjs";
 
 const [preset = "low", laps = 3, settle = 20] = process.argv.slice(2);
 const output = ".cache/soak";
@@ -62,6 +62,8 @@ await localGame(async (origin) => {
   } finally {
     await browser.close();
   }
+  report.matchedGeometries = matchedReturns(report.returns).map((row) => row.geometries);
+  console.log("Matched geometries", report.matchedGeometries);
   report.failures = [
     ...report.errors,
     ...returnFailures(report.arrival, report.returns, budgets.soak),

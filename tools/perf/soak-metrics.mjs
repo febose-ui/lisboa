@@ -45,10 +45,31 @@ export function leakFailures(returns) {
   return failures;
 }
 
+/** A passing vehicle can leave the view with all of its uploaded parts. Match
+ * the roster by removing only the smallest live upload of an owner absent on
+ * another visit. Extra copies, growth within a model and every detached buffer
+ * remain chargeable. Never adjust the heap, textures or raw report. */
+export function matchedReturns(returns) {
+  if (!returns.every((row) => row.resources?.geometries)) return returns;
+  const owners = new Set(returns.flatMap((row) => Object.keys(row.resources.geometries)));
+  const totals = returns.map(({ geometries }) => geometries);
+  for (const owner of owners) {
+    if (!owner.startsWith("vehicle-")) continue;
+    const live = returns.map((row) => row.resources.geometries[owner]?.held ?? 0);
+    if (!live.includes(0)) continue;
+    const common = Math.min(...live.filter((count) => count > 0));
+    live.forEach((count, i) => {
+      if (count > 0) totals[i] -= common;
+    });
+  }
+  return returns.map((row, i) => ({ ...row, geometries: totals[i] }));
+}
+
 function driftFailures(returns, limits) {
   const failures = [];
+  const matched = matchedReturns(returns);
   for (const key of ["textures", "geometries", "heapMiB"]) {
-    const stats = growth(returns, key);
+    const stats = growth(matched, key);
     if (!stats) failures.push("Missing matched returns for " + key);
     else if (key === "heapMiB") {
       if (stats.change >= limits.heapGrowth) failures.push("Heap growth " + stats.change);
