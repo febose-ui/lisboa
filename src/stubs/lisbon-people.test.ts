@@ -9,6 +9,7 @@ import type {
   WorldChunk,
 } from "../contracts";
 import { createLisbonCrowd } from "./lisbon-people";
+import { createStreetGround } from "../game/street-ground";
 
 vi.mock("./lisbon-plaza", () => ({ loadPracaPaving: async () => undefined }));
 vi.mock("./lisbon-buskers", () => ({
@@ -72,17 +73,33 @@ const wall = {
   },
 };
 
-function street(chunks: WorldChunk[]) {
+function street(chunks: WorldChunk[], ground = terrain) {
   const loaded = new Map(chunks.map((chunk) => [chunk.id, chunk]));
   const streamer = { loaded, onUnload: () => () => {} } as unknown as ChunkStreamer;
   const clock = {
     state: { timeOfDay: 15, elapsedSeconds: 0, weather: { precipitation: 0, fog: 0 } },
   } as unknown as GameClock;
-  return createLisbonCrowd(new Scene(), streamer, terrain, clock);
+  return createLisbonCrowd(new Scene(), streamer, ground, clock);
 }
 
 describe("street crowd", () => {
   const focus = { x: 250, y: 50, z: 100 };
+  it("stands on a graded street as soon as its deck streams in", () => {
+    let loaded = false;
+    const ground = createStreetGround(terrain, {
+      deckCount: () => Number(loaded),
+      deckSupport: (x) => (loaded ? { height: x * 0.2 + 1.7 } : undefined),
+    });
+    const crowd = street([tile("0,0", 20, 250), tile("1,0", 250, 480)], ground);
+    for (const ready of [false, true, false]) {
+      loaded = ready;
+      crowd.update(0.05, focus, []);
+      const people = [...crowd.people()];
+      expect(people.length).toBeGreaterThan(5);
+      for (const { x, y } of people) expect(y).toBeCloseTo(x * 0.2 + (ready ? 1.7 : 0), 6);
+    }
+  });
+
   it("walks people over the tile line, on the slope, without a jump", () => {
     const crowd = street([tile("0,0", 20, 250), tile("1,0", 250, 480)]);
     const last = new Map<string, number>();
