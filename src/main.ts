@@ -1276,7 +1276,7 @@ async function boot() {
   }
 
   // Warm shared streaming materials and shadow programs under the loading shell.
-  if (real && !runtime.software) {
+  if (real) {
     loadingStage(94, "Compiling shaders…", "A compilar shaders…");
     await display.warmScene(sunController.update);
   }
