@@ -1,5 +1,6 @@
 import type { Object3D } from "three";
 import archUrl from "./models/arch.glb?url";
+import archNearUrl from "./models/arch-near.glb?url";
 import bicaUrl from "./models/bica.glb?url";
 import bolaUrl from "./models/bola.glb?url";
 import bridgeUrl from "./models/bridge.glb?url";
@@ -19,6 +20,7 @@ import tramUrl from "./models/tram.glb?url";
 
 const URLS = {
   arch: archUrl,
+  "arch-near": archNearUrl,
   bica: bicaUrl,
   bola: bolaUrl,
   bridge: bridgeUrl,
@@ -46,7 +48,7 @@ export const cityModel = (name: CityModel): Object3D | undefined => ready.get(na
 
 /**
  * Fetch an original Blender model (tools/blender/glb) once, on first use. The
- * files total about 24 MB, so ask for one only when its site is near. Every
+ * files are streamed separately, so ask for one only when its site is near. Every
  * caller keeps a procedural fallback: a failed load resolves to undefined and
  * the next request tries again.
  */

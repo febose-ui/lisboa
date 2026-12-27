@@ -1,5 +1,15 @@
 import { buildingsAcrossRoads } from "../game/road-clearance";
-import { Box3, Group, LOD, Mesh, MathUtils, type Object3D, type Scene } from "three";
+import {
+  Box3,
+  Group,
+  LOD,
+  Mesh,
+  MathUtils,
+  type MeshStandardMaterial,
+  type Object3D,
+  type Scene,
+} from "three";
+import { applyDitherFade } from "../rendering/dither-fade";
 import {
   loadSculpts,
   readySculpts,
@@ -69,10 +79,34 @@ const archPavementY = 4.3;
 const belemPlatformY = 1.2;
 
 function archShapes(parts?: Sculpts) {
-  const near = parts?.get("arch");
   const middle = parts?.get("arch-1");
   const far = parts?.get("arch-2");
-  return near && middle && far ? [near, middle, far] : undefined;
+  if (!middle || !far) return undefined;
+  const near = parts?.get("arch") ?? readySculpts("arch-near")?.get("arch");
+  return { near, middle, far };
+}
+
+function fadeArch(mesh: Mesh, carved: MeshStandardMaterial) {
+  const start = performance.now();
+  const fade = { value: 0 };
+  const incoming = floodShaded(carved.clone(), true);
+  const outgoing = floodShaded(carved.clone(), true);
+  applyDitherFade(incoming, fade);
+  applyDitherFade(outgoing, fade, true);
+  const previous = new Mesh(mesh.geometry, outgoing);
+  previous.receiveShadow = true;
+  mesh.add(previous);
+  mesh.material = incoming;
+  return () => {
+    incoming.emissiveIntensity = outgoing.emissiveIntensity = carved.emissiveIntensity;
+    fade.value = (performance.now() - start) / 450;
+    if (fade.value < 1 && mesh.visible) return false;
+    mesh.remove(previous);
+    mesh.material = carved;
+    incoming.dispose();
+    outgoing.dispose();
+    return true;
+  };
 }
 
 /** Free-standing arcade columns per tile, built as piers rather than houses. */
@@ -181,6 +215,7 @@ export function createLisbonDetails(
   lodScale: () => number = () => 1,
 ) {
   let archDetail: LOD | undefined;
+  let advanceArchFade: (() => boolean) | undefined;
   let archScale = 0;
   let revision = 0;
   const lampModels = streetInventoryAvailable ? createInventoryLamps() : undefined;
@@ -250,14 +285,26 @@ export function createLisbonDetails(
         floodShaded(carved, true);
         stone.emissiveIntensity = carved.emissiveIntensity = 0;
         if (chunk.id === archTile) {
-          const place = (shapes: NonNullable<typeof cached>) => {
+          const place = ({ near, middle, far }: NonNullable<typeof cached>) => {
             const lod = new LOD();
             lod.name = "arco:sculpt";
             const distances = [0, 48, 110];
             lod.userData.distances = distances;
-            shapes.forEach((shape, i) => {
+            const refine = () => {
+              for (const mesh of lod.children) mesh.onAfterRender = Mesh.prototype.onAfterRender;
+              void loadSculpts("arch-near").then((parts) => {
+                const shape = parts?.get("arch");
+                if (!shape || archDetail !== lod) return;
+                const mesh = lod.levels[0]!.object as Mesh;
+                if (mesh.visible && !lodFadeOff) advanceArchFade = fadeArch(mesh, carved);
+                mesh.geometry = shape;
+                revision++;
+              });
+            };
+            [near ?? middle, middle, far].forEach((shape, i) => {
               const mesh = new Mesh(shape, carved);
               mesh.name = `arco:level-${i}`;
+              if (!near) mesh.onAfterRender = refine;
               mesh.castShadow = hardware;
               mesh.receiveShadow = true;
               lod.addLevel(mesh, distances[i]!, 0.08);
@@ -372,7 +419,10 @@ export function createLisbonDetails(
       const tile = tiles.get(id);
       if (!tile) return;
       scene.remove(tile.group);
-      if (id === archTile) archDetail = undefined;
+      if (id === archTile) {
+        archDetail = undefined;
+        advanceArchFade = undefined;
+      }
       if (tile.landmark) disposeLandmark(tile.landmark);
       tile.statue?.dispose();
       tile.piers?.dispose();
@@ -437,6 +487,7 @@ export function createLisbonDetails(
       }
     },
     update(daylight: number) {
+      if (advanceArchFade?.()) advanceArchFade = undefined;
       if (archDetail && archScale !== lodScale()) {
         archScale = lodScale();
         setSculptDetail(archDetail, archScale);

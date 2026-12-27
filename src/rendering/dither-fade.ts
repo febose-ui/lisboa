@@ -32,12 +32,13 @@ const PATCHED = Symbol("ditherFade");
  * Adds the fade to `material`, chaining any existing `onBeforeCompile`. The
  * uniform object is shared, so one write fades every patched material.
  */
-export function applyDitherFade(material: Material, fade: { value: number }) {
+export function applyDitherFade(material: Material, fade: DitherFade, outgoing = false) {
   const tagged = material as Material & { [PATCHED]?: boolean };
   if (tagged[PATCHED]) return;
   tagged[PATCHED] = true;
   const previous = material.onBeforeCompile.bind(material);
   const previousKey = material.customProgramCacheKey.bind(material);
+  const discard = outgoing ? `${IGN} < ditherFade` : `ditherFade < 0.999 && ${IGN} >= ditherFade`;
   material.onBeforeCompile = (shader, renderer) => {
     previous(shader, renderer);
     shader.uniforms.ditherFade = fade;
@@ -45,9 +46,9 @@ export function applyDitherFade(material: Material, fade: { value: number }) {
       .replace("#include <common>", "#include <common>\nuniform float ditherFade;")
       .replace(
         "#include <clipping_planes_fragment>",
-        `#include <clipping_planes_fragment>\n  if (ditherFade < 0.999 && ${IGN} >= ditherFade) discard;`,
+        `#include <clipping_planes_fragment>\n  if (${discard}) discard;`,
       );
   };
-  material.customProgramCacheKey = () => `${previousKey()}|dither-fade`;
+  material.customProgramCacheKey = () => `${previousKey()}|dither-fade-${outgoing ? "out" : "in"}`;
   material.needsUpdate = true;
 }

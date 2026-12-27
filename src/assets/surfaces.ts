@@ -24,6 +24,14 @@ export interface SurfaceSlot<Slot extends string> {
 
 type Attribute = BufferAttribute | InterleavedBufferAttribute;
 
+function transformable(attribute: Attribute) {
+  if (!attribute.normalized) return attribute.clone();
+  const copy = new BufferAttribute(new Float32Array(attribute.count * 3), 3);
+  for (let i = 0; i < attribute.count; i++)
+    copy.setXYZ(i, attribute.getX(i), attribute.getY(i), attribute.getZ(i));
+  return copy;
+}
+
 function mergeParts(parts: BufferGeometry[]) {
   const vertices = parts.reduce((count, part) => count + part.getAttribute("position").count, 0);
   const corners = parts.reduce((count, part) => count + (part.index?.count ?? 0), 0);
@@ -62,7 +70,11 @@ export function bakeSurfaces<Slot extends string>(
     const { slot, repaint = false } = slotOf(material.name);
     const original = object.geometry as BufferGeometry;
     const source = new BufferGeometry();
-    for (const name of ["position", "normal", ...extras]) {
+    for (const name of ["position", "normal"]) {
+      const attribute = original.getAttribute(name);
+      if (attribute) source.setAttribute(name, transformable(attribute));
+    }
+    for (const name of extras) {
       const attribute = original.getAttribute(name);
       if (attribute) source.setAttribute(name, attribute.clone());
     }

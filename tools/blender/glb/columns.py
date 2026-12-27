@@ -14,12 +14,21 @@ from mathutils import Matrix, Vector
 import kit
 from far import check, simplify
 from kit import ball, blend, box, limb, material, srgb
-from monuments import animal, figure, moulding, rough, shade
+from monuments import animal, figure, rough, shade
 
 
 def tiers(levels, mat):
     """Square mouldings: (half width, bottom, top, bevel)."""
-    return moulding([(half, half, low, top, bevel) for half, low, top, bevel in levels], mat)
+    items = []
+    for i, (half, low, high, bevel) in enumerate(levels):
+        lower = levels[i - 1] if i else None
+        upper = levels[i + 1] if i + 1 < len(levels) else None
+        items.append(kit.moulded_tier(
+            (2 * half, 2 * half, high - low), (0, 0, (low + high) / 2), mat, bevel, 1.6,
+            bottom=low > 0 and not (lower and lower[2] == low and lower[0] - lower[3] >= half),
+            top=not (upper and upper[1] == high and upper[0] - upper[3] >= half),
+        ))
+    return items
 
 
 def fluted(bottom, top, low, high, mat, flutes=20):
@@ -199,7 +208,8 @@ def build_columns(name, out, preview=None):
             joined = kit.join(group, f"{design}_{label}")
             # The river lies towards game +Z, Blender -Y.
             full.append(kit.transform(joined, Matrix.Rotation(math.pi, 4, "Z")))
-        levels = [simplify(full[0], f"{design}_stone-1", 4500, 0.2), simplify(full[1], f"{design}_bronze-1", 4000), simplify(full[0], f"{design}_stone-2", 900, 0.8), simplify(full[1], f"{design}_bronze-2", 700)]
+        middle = min(4500, kit.triangles(full[0]) * 2 // 3)
+        levels = [simplify(full[0], f"{design}_stone-1", middle, 0.2), simplify(full[1], f"{design}_bronze-1", 4000), simplify(full[0], f"{design}_stone-2", 900, 0.8), simplify(full[1], f"{design}_bronze-2", 700)]
         blocks = [box("block", (half * 2, half * 2, top - low), (0, 0, (top + low) / 2), stone) for half, top, low in groups[2]]
         solid = kit.join(blocks, f"{design}_collider")
         made = [*full, *levels, solid]

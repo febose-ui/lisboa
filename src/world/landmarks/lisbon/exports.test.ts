@@ -48,6 +48,13 @@ for (const [name, budget, required] of exports) {
   it(`checks the baked parts, orientation, triangle budget and distance swaps of ${name}`, async () => {
     const file = readFileSync(new URL(`../../../assets/models/${name}.glb`, import.meta.url));
     const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(file).buffer, "");
+    if (name === "arch") {
+      const near = readFileSync(new URL("../../../assets/models/arch-near.glb", import.meta.url));
+      const detail = await new GLTFLoader().parseAsync(Uint8Array.from(near).buffer, "");
+      expect(scene.children.map((part) => part.name).sort()).toEqual(["arch-1", "arch-2"]);
+      expect(detail.scene.children.map((part) => part.name)).toEqual(["arch"]);
+      scene.add(...detail.scene.children);
+    }
     const parts = bakeSculpts(scene);
     const source = sculptSource(parts);
     const material = new MeshStandardMaterial();
