@@ -323,7 +323,7 @@ async function boot() {
     }
     if (code === "KeyF" && transit && !play.vehicle.state.driverId && !play.ridingBica) {
       if (play.ride) {
-        const exit = play.ride.alight();
+        const exit = play.ride.alight(crowd?.clear);
         if (exit) {
           // A ferry stop gives us the terrain height, which can be the
           // riverbed several metres below the passenger deck.
