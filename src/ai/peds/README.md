@@ -31,9 +31,17 @@ batch.update(camera.position, 1 / 60, camera); // near and distant instanced lay
   `update`, `reactTo`, `setHazards`, `setRiding`, `spawnCrowd`, `metrics` and
   `clear`. `spawn`/`spawnCrowd` throw at `maxPedestrians`, so a bad caller cannot
   grow an unbounded crowd at boot.
-- Agents follow local shortest paths, idle/wander deterministically, react away
-  from a startle point or a hazard and freeze in the `ride` activity while a
-  transit follower holds them.
+- Agents stroll several links at a time before a pause, follow local shortest
+  paths to a destination, react away from a startle point or a hazard and hold the
+  `ride` activity while a transit vehicle carries them.
+- `keepRightM`, `personalSpaceM` and `paceVariation` let people pass each other.
+  They step aside from the path rather than leave it, and only onto ground that
+  `clear` allows. `setStrangers` adds people from outside the crowd, such as the
+  player, who get more room because they do not step aside in return.
+- `setObstacles` takes car footprints to walk round. One with `ahead` is a rail
+  car: people clear that much track before it arrives.
+- `setExits` joins neighbouring graphs. A walker who reaches an exit moves to the
+  other crowd with `receive` and keeps walking; a full neighbour turns them back.
 - `createPedestrianBatch` draws the crowd in one or two instanced calls: figures of
   about 4,900 triangles near the camera and 900 beyond `detailDistance` (28 m). Both
   come from `tools/blender/crowd.py` and share one pose shader. It also handles

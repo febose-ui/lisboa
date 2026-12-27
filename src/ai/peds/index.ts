@@ -12,6 +12,7 @@ export { LocalNavError, createLocalNavGraph } from "./nav";
 export type { LocalNavEdge, LocalNavGraph, LocalNavNode, LocalNavOptions } from "./nav";
 export {
   createPedestrianSystem,
+  type PedestrianExit,
   type PedestrianMetrics,
   type PedestrianSimulation,
   type PedestrianSystemOptions,

@@ -45,6 +45,16 @@ export interface LocalNavGraph {
   findPath(fromId: string, toId: string): readonly string[] | undefined;
   /** One hop selected by a caller-supplied deterministic random source. */
   randomWalkNode(nodeId: string, random: () => number): string;
+  /**
+   * Node ids of a walk that carries on along the street: it keeps its heading
+   * where it can, never turns on its heel and ends early at a dead end.
+   */
+  stroll(
+    nodeId: string,
+    hops: number,
+    random: () => number,
+    options?: { readonly heading?: number; readonly end?: (nodeId: string) => boolean },
+  ): readonly string[];
   nodePosition(nodeId: string): Vec3 | undefined;
 }
 
@@ -279,6 +289,35 @@ export function createLocalNavGraph(data: NavData, options: LocalNavOptions = {}
       }
       const last = list[list.length - 1];
       return last && last.from === nodeId ? last.to : (last?.from ?? nodeId);
+    },
+    stroll(nodeId, hops, random, { heading, end } = {}) {
+      const walk = [nodeId];
+      const visited = new Set(walk);
+      let dx = heading === undefined ? 0 : -Math.sin(heading);
+      let dz = heading === undefined ? 0 : -Math.cos(heading);
+      for (let hop = 0; hop < hops; hop++) {
+        const here = walk[walk.length - 1]!;
+        const from = nodes.get(here)!.position;
+        const choices = neighbours(here).flatMap((edge) => {
+          const id = edge.from === here ? edge.to : edge.from;
+          if (id === walk[walk.length - 2]) return [];
+          const to = nodes.get(id)!.position;
+          const x = (to.x - from.x) / edge.length;
+          const z = (to.z - from.z) / edge.length;
+          const ahead = 1.05 + x * dx + z * dz;
+          const weight = ahead * ahead * (edge.crossing ? 0.35 : 1) * (visited.has(id) ? 0.1 : 1);
+          return [{ id, x, z, weight }];
+        });
+        let target = random() * choices.reduce((sum, { weight }) => sum + weight, 0);
+        const next = choices.find(({ weight }) => (target -= weight) <= 0) ?? choices.at(-1);
+        if (!next) break;
+        walk.push(next.id);
+        visited.add(next.id);
+        dx = next.x;
+        dz = next.z;
+        if (end?.(next.id)) break;
+      }
+      return walk;
     },
     nodePosition: (nodeId) => nodes.get(nodeId)?.position,
   };
