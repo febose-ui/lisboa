@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  DEFAULT_OVERPASS_ENDPOINTS,
   buildQuery,
   buildWayIdQuery,
   fetchOsmLayers,
@@ -64,6 +65,53 @@ describe("Overpass fetch and cache", () => {
     expect(key).not.toContain("/");
     expect(key).toBe(queryCacheKey("buildings", { ...BBOX }));
     expect(queryCacheKey("roads", BBOX)).not.toBe(key);
+  });
+
+  it("defaults to working Overpass hosts and identifies itself with a User-Agent", async () => {
+    expect(DEFAULT_OVERPASS_ENDPOINTS).toContain("https://overpass-api.de/api/interpreter");
+    expect(DEFAULT_OVERPASS_ENDPOINTS).toContain("https://z.overpass-api.de/api/interpreter");
+    const cacheDir = tempCache();
+    const headersSeen: Array<Record<string, string>> = [];
+    const fetchImpl = (async (_url: string, init?: RequestInit) => {
+      headersSeen.push({ ...(init?.headers as Record<string, string>) });
+      return new Response(FIXTURE, { status: 200 });
+    }) as unknown as typeof fetch;
+
+    await fetchOsmLayers({
+      cacheDir,
+      fetchImpl,
+      attemptsPerEndpoint: 1,
+      retryDelayMs: 0,
+      jobDelayMs: 0,
+    });
+    expect(headersSeen.length).toBeGreaterThan(0);
+    for (const headers of headersSeen) {
+      expect(headers["User-Agent"]).toMatch(/^LISBOA-.*OSM ODbL/u);
+      expect(headers.Accept).toBe("application/json");
+    }
+  });
+
+  it("falls back after an Overpass 406 rejection", async () => {
+    const cacheDir = tempCache();
+    const seen: string[] = [];
+    const fetchImpl = (async (url: string) => {
+      seen.push(url);
+      if (url.includes("rejecting")) return new Response("406 Not Acceptable", { status: 406 });
+      return new Response(FIXTURE, { status: 200 });
+    }) as unknown as typeof fetch;
+
+    const result = await fetchOsmLayers({
+      cacheDir,
+      fetchImpl,
+      endpoints: ["https://rejecting.test", "https://accepting.test"],
+      attemptsPerEndpoint: 1,
+      retryDelayMs: 0,
+      jobDelayMs: 0,
+    });
+    expect(seen.filter((url) => url === "https://rejecting.test")).toHaveLength(67);
+    expect(result.records.every((record) => record.endpoint === "https://accepting.test")).toBe(
+      true,
+    );
   });
 
   it("downloads, deduplicates and caches every layer", async () => {

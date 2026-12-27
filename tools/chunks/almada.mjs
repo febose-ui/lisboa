@@ -8,7 +8,7 @@ const { fetchDemTile } = await import("../dem/fetch.ts");
 const { readGeoTiffWindow } = await import("../dem/geotiff.ts");
 const { buildHeightmap } = await import("../osm/heightmap.ts");
 const { normalizeWorld } = await import("../osm/normalize.ts");
-const { DEFAULT_OVERPASS_ENDPOINTS } = await import("../osm/fetch.ts");
+const { DEFAULT_OVERPASS_ENDPOINTS, OVERPASS_USER_AGENT } = await import("../osm/fetch.ts");
 const { geoToLocal } = await import("../../src/world/geo");
 const root = "public/lisbon";
 const file = join(root, "manifest.json");
@@ -16,6 +16,27 @@ const base = JSON.parse(await readFile(file, "utf8"));
 if (base.tileSize !== 250 || !base.sources.some((s) => s.name === "OpenStreetMap"))
   throw Error("Build the base Lisbon world first");
 const cache = ".cache/almada/osm.json";
+async function download(query) {
+  const failures = [];
+  for (const endpoint of DEFAULT_OVERPASS_ENDPOINTS) {
+    try {
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { Accept: "application/json", "User-Agent": OVERPASS_USER_AGENT },
+        body: new URLSearchParams({ data: query }),
+        signal: AbortSignal.timeout(120000),
+      });
+      if (!response.ok) throw Error("HTTP " + response.status);
+      const raw = await response.json();
+      if (raw.remark || !raw.elements?.some((w) => w.id === 683823411))
+        throw Error(raw.remark ?? "Almada approach missing");
+      return raw;
+    } catch (error) {
+      failures.push(`${endpoint}: ${error.message}`);
+    }
+  }
+  throw Error("Almada download failed:\n" + failures.join("\n"));
+}
 async function mapData() {
   try {
     return JSON.parse(await readFile(cache, "utf8"));
@@ -24,15 +45,7 @@ async function mapData() {
   }
   const box = "38.667,-9.182,38.681,-9.165";
   const query = `[out:json][timeout:60];(way[highway](${box});way[building](${box});way[natural](${box});nwr[name~"Cristo Rei"](${box}););out geom;`;
-  const response = await fetch(DEFAULT_OVERPASS_ENDPOINTS[0], {
-    method: "POST",
-    body: new URLSearchParams({ data: query }),
-    signal: AbortSignal.timeout(120000),
-  });
-  if (!response.ok) throw Error("Overpass HTTP " + response.status);
-  const raw = await response.json();
-  if (raw.remark || !raw.elements?.some((w) => w.id === 683823411))
-    throw Error(raw.remark ?? "Almada approach missing");
+  const raw = await download(query);
   await mkdir(".cache/almada", { recursive: true });
   await writeFile(cache, JSON.stringify(raw));
   return raw;

@@ -9,16 +9,17 @@ from the 25 de Abril bridge onto the Almada approach with the extended world pac
 Use Node 24 and the pinned dependencies. The generated city is not in Git. For a fresh
 checkout, copy the existing `public/lisbon` and `public/world` packs or follow the
 [world build](#build-the-real-lisbon-map) below first. Older packs can add the south bank
-with `npm run world:almada` while online.
+with `npm run world:almada && npm run world:roadworks` while online.
 
 ```sh
 npm ci
+npm run build:lisbon  # first checkout without generated packs
 export LISBOA_PORT=5291
 npm run dev
 ```
 
 Open [LISBOA](http://127.0.0.1:5291/) and press **Enter** for New game. Choose the recommended
-quality on first launch or use Settings to select Fast, Balanced or Cinematic. For offline
+quality on first launch or use Settings to select Low, Medium, High or Ultra. For offline
 play, build once with the generated packs in place. Stop the development server before
 using the production preview. Both use the same fixed loopback address.
 
@@ -70,6 +71,14 @@ occlusion and higher-quality antialiasing. The menus and HUD render at the brows
 
 ## Build the real Lisbon map
 
+After `npm ci`, run `npm run build:lisbon` with the dev server stopped. This builds
+both the real city and the streamed fixture. The first run needs internet access.
+If a download fails, rerun the command: it reuses cached responses in `.cache/`
+and regenerates the outputs. It refreshes the original elevation backup after
+building the base chunks, then grades the streets **after** extending to Almada.
+
+For individual steps on a clean checkout:
+
 ```sh
 node tools/osm/cli.mjs world --out .cache/lisbon/normalized-world.json
 node tools/osm/road-fidelity-capture-cli.mjs
@@ -88,7 +97,7 @@ node scripts/compress-lisbon-map.mjs \
   .cache/lisbon/road-fidelity.json
 npm run world:almada
 npm run world:roadworks
-npm run chunks:build
+npm run chunks:build -- --fixture
 npm run dev
 ```
 
