@@ -6,6 +6,7 @@ import bridgeUrl from "./models/bridge.glb?url";
 import castleUrl from "./models/castle.glb?url";
 import columnsUrl from "./models/columns.glb?url";
 import cristoReiUrl from "./models/cristo-rei.glb?url";
+import estuaryUrl from "./models/estuary.glb?url";
 import ferryUrl from "./models/ferry.glb?url";
 import fittingsUrl from "./models/fittings.glb?url";
 import gloriaUrl from "./models/gloria.glb?url";
@@ -25,6 +26,7 @@ const URLS = {
   castle: castleUrl,
   columns: columnsUrl,
   "cristo-rei": cristoReiUrl,
+  estuary: estuaryUrl,
   ferry: ferryUrl,
   fittings: fittingsUrl,
   gloria: gloriaUrl,
