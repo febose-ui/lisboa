@@ -305,6 +305,8 @@ class ThirdPersonPlayer implements PlayerControllerHandle {
     this.accumulator = 0;
     this.jumpBuffer = 0;
     this.coyote = 0;
+    this.previousJump = false;
+    this.input = NEUTRAL_INPUT;
     this.refreshMotion(ground, 0, false, 0, false, false);
     this.emitMove();
   }
@@ -552,16 +554,36 @@ class ThirdPersonPlayer implements PlayerControllerHandle {
           velocityX = 0;
           velocityZ = 0;
         } else {
-          velocityX = (positionX - state.position.x) / dt;
-          velocityZ = (positionZ - state.position.z) / dt;
+          // A collision correction moves the body without being locomotion:
+          // keep the planar velocity within what the player could walk or slide.
+          const movedX = (positionX - state.position.x) / dt;
+          const movedZ = (positionZ - state.position.z) / dt;
+          const limit =
+            Math.max(
+              Math.hypot(velocityX, velocityZ),
+              Math.hypot(state.velocity.x, state.velocity.z),
+              targetSpeed,
+            ) + 0.5;
+          const scale = Math.min(1, limit / Math.hypot(movedX, movedZ));
+          velocityX = movedX * scale;
+          velocityZ = movedZ * scale;
         }
       }
     }
 
-    const support =
+    let support =
       positionX === state.position.x && positionZ === state.position.z
         ? ground
         : this.physics.sampleGround(positionX, positionZ, positionY);
+    // Airborne movement must not carry the body into a terrain column that is
+    // above the feet: a jump against a cliff or embankment stops at its face.
+    if (!grounded && support !== ground && support && support.height > positionY + 0.08) {
+      positionX = state.position.x;
+      positionZ = state.position.z;
+      velocityX = 0;
+      velocityZ = 0;
+      support = ground;
+    }
     if (grounded) {
       if (!support) {
         grounded = false;

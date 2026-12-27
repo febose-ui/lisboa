@@ -179,7 +179,8 @@ export function composeCameraProbes(
     let closest: number | undefined;
     for (const probe of active) {
       const hit = probe(origin, direction, maxDistance);
-      if (hit !== undefined && (closest === undefined || hit < closest)) closest = hit;
+      if (hit !== undefined && Number.isFinite(hit) && (closest === undefined || hit < closest))
+        closest = hit;
     }
     return closest;
   };
@@ -326,6 +327,11 @@ export class ThirdPersonCamera {
 
   update(deltaSeconds: number, state: PlayerState): void {
     if (this.paused || !(deltaSeconds > 0) || !Number.isFinite(deltaSeconds)) return;
+    const { position, velocity, heading } = state;
+    if (
+      ![position.x, position.y, position.z, velocity.x, velocity.z, heading].every(Number.isFinite)
+    )
+      return;
     const dt = Math.min(deltaSeconds, 0.1);
     this.sinceLook += dt;
 
