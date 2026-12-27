@@ -748,7 +748,7 @@ def export(path, items):
     )
     target = Path(path)
     if target.stem in {
-        "arch", "columns", "castle", "jeronimos", "padrao", "santa-justa",
+        "arch", "arch-near", "columns", "castle", "jeronimos", "padrao", "santa-justa",
         "tram", "bica", "gloria", "lavra", "ferry",
     }:
         compact(target)

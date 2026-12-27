@@ -11,6 +11,49 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("draws the medium arch before fetching its carving and upgrades only the live near mesh", async () => {
+  const scene = new Scene();
+  const id = chunkIdAt(surveyDefinition(ARCO_DA_RUA_AUGUSTA).centre);
+  const tile = { id, lod: 0, landuse: [], buildings: [], roads: [] } as unknown as WorldChunk;
+  const terrain = createAnalyticTerrain(() => 4);
+  const streamer = { loaded: new Map([[id, tile]]) } as unknown as ChunkStreamer;
+  const details = createLisbonDetails(scene, terrain, streamer, false, false, () => 1);
+  const medium = new BoxGeometry();
+  const far = new BoxGeometry();
+  const near = new BoxGeometry();
+  const levels = new Map([
+    ["arch-1", medium],
+    ["arch-2", far],
+  ]);
+  vi.spyOn(sculpts, "readySculpts").mockImplementation((name) =>
+    name === "arch" ? levels : undefined,
+  );
+  const load = vi.spyOn(sculpts, "loadSculpts").mockResolvedValue(new Map([["arch", near]]));
+  const attach = () => {
+    const [group] = details.attach(tile);
+    const lod = group!.getObjectByName("arco:sculpt") as LOD;
+    return lod.levels.map(({ object }) => object as Mesh);
+  };
+  const first = attach();
+  expect(first.map((mesh) => mesh.geometry)).toEqual([medium, medium, far]);
+  expect(load).not.toHaveBeenCalled();
+  const draw = (mesh: Mesh) =>
+    mesh.onAfterRender(...([] as unknown as Parameters<Mesh["onAfterRender"]>));
+  draw(first[2]!);
+  draw(first[1]!);
+  expect(load).toHaveBeenCalledExactlyOnceWith("arch-near");
+  details.detach(id);
+  const second = attach();
+  await Promise.resolve();
+  expect(first[0]!.geometry).toBe(medium);
+  draw(second[0]!);
+  await Promise.resolve();
+  expect(second[0]!.geometry).toBe(near);
+  expect(second[1]!.geometry).toBe(medium);
+  expect(second[2]!.geometry).toBe(far);
+  details.dispose();
+});
+
 it("preserves the exact arch passage while skipping hidden carving on a warm tile swap", async () => {
   const scene = new Scene();
   const id = chunkIdAt(surveyDefinition(ARCO_DA_RUA_AUGUSTA).centre);

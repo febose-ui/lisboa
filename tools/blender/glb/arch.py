@@ -88,9 +88,16 @@ def column(x, y, low, high, radius, mat):
 def tiers(cx, width, back, front, levels, mat):
     """Stacked mouldings that break forward: (bottom, top, projection, bevel)."""
     items = []
-    for low, high, out, bevel in levels:
+    for i, (low, high, out, bevel) in enumerate(levels):
         w, y0, y1 = width + 2 * out, front - out, back
-        items.append(kit.refine(box("tier", (w, y1 - y0, high - low), (cx, (y0 + y1) / 2, (low + high) / 2), mat, bevel, 2), 1.6))
+        lower = levels[i - 1] if i else None
+        upper = levels[i + 1] if i + 1 < len(levels) else None
+        items.append(kit.moulded_tier(
+            (w, y1 - y0, high - low), (cx, (y0 + y1) / 2, (low + high) / 2), mat, bevel, 3.1,
+            bottom=low > 0 and not (lower and lower[1] == low and lower[2] - lower[3] >= out),
+            top=not (upper and upper[0] == high and upper[2] - upper[3] >= out),
+            back=abs(cx) + w / 2 > HALF or abs(cx) - w / 2 < OPENING,
+        ))
     return items
 
 
@@ -342,9 +349,13 @@ def build(name, out, preview=None):
         (23.72, 23.98, 0.68, 0.06),
         (23.98, 24.3, -0.3, 0.04),
     )
-    for low, high, reach, bevel in ledges:
+    for i, (low, high, reach, bevel) in enumerate(ledges):
         size = (19.4 + 2 * reach, deep + 2 * reach, high - low)
-        items.append(kit.refine(box("tier", size, (0, middle, (low + high) / 2), stone, bevel, 2), 1.7))
+        items.append(kit.moulded_tier(
+            size, (0, middle, (low + high) / 2), stone, bevel, 3.1,
+            bottom=not (i and ledges[i - 1][1] == low and ledges[i - 1][2] - ledges[i - 1][3] >= reach),
+            top=not (i + 1 < len(ledges) and ledges[i + 1][0] == high and ledges[i + 1][2] - ledges[i + 1][3] >= reach),
+        ))
     for s in (-1, 1):
         for x in (5.75, 8.9):
             items.append(box("strip", (0.95, 0.24, 5.7), (s * x, front - 0.06, 19.85), stone, 0.04))
@@ -373,9 +384,11 @@ def build(name, out, preview=None):
         weight[key] = weight.get(key, 0) + kit.triangles(item)
     print("[asset] arch parts:", sorted(weight.items(), key=lambda entry: -entry[1])[:14])
     whole = kit.join(items, name)
-    levels = [whole, simplify(whole, f"{name}-1", 22000, 0.45, lettering), simplify(whole, f"{name}-2", 5200, 1.3)]
+    levels = [whole, simplify(whole, f"{name}-1", 22000, 0.45, lettering, relight_longest=3.6),
+              simplify(whole, f"{name}-2", 5200, 1.3, relight_longest=5.0)]
     check(levels)
-    kit.export(f"{out}/{name}.glb", levels)
+    kit.export(f"{out}/{name}.glb", levels[1:])
+    kit.export(f"{out}/{name}-near.glb", [whole])
     if preview:
         shade([whole])
         for level in levels[1:]:

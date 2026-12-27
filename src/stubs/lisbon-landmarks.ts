@@ -69,10 +69,11 @@ const archPavementY = 4.3;
 const belemPlatformY = 1.2;
 
 function archShapes(parts?: Sculpts) {
-  const near = parts?.get("arch");
   const middle = parts?.get("arch-1");
   const far = parts?.get("arch-2");
-  return near && middle && far ? [near, middle, far] : undefined;
+  if (!middle || !far) return undefined;
+  const near = parts?.get("arch") ?? readySculpts("arch-near")?.get("arch");
+  return { near, middle, far };
 }
 
 /** Free-standing arcade columns per tile, built as piers rather than houses. */
@@ -250,14 +251,24 @@ export function createLisbonDetails(
         floodShaded(carved, true);
         stone.emissiveIntensity = carved.emissiveIntensity = 0;
         if (chunk.id === archTile) {
-          const place = (shapes: NonNullable<typeof cached>) => {
+          const place = ({ near, middle, far }: NonNullable<typeof cached>) => {
             const lod = new LOD();
             lod.name = "arco:sculpt";
             const distances = [0, 48, 110];
             lod.userData.distances = distances;
-            shapes.forEach((shape, i) => {
+            const refine = () => {
+              for (const mesh of lod.children) mesh.onAfterRender = Mesh.prototype.onAfterRender;
+              void loadSculpts("arch-near").then((parts) => {
+                const shape = parts?.get("arch");
+                if (!shape || archDetail !== lod) return;
+                (lod.levels[0]!.object as Mesh).geometry = shape;
+                revision++;
+              });
+            };
+            [near ?? middle, middle, far].forEach((shape, i) => {
               const mesh = new Mesh(shape, carved);
               mesh.name = `arco:level-${i}`;
+              if (!near) mesh.onAfterRender = refine;
               mesh.castShadow = hardware;
               mesh.receiveShadow = true;
               lod.addLevel(mesh, distances[i]!, 0.08);
