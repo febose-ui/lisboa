@@ -5,11 +5,15 @@ exporter turns that into the game's axes (+X right, +Y up, forward -Z).
 All shapes are original and generated from numbers in these scripts.
 """
 
+import json
 import math
+from pathlib import Path
 import random
+import struct
 
 import bmesh
 import bpy
+import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
@@ -133,6 +137,19 @@ def box(name, size, at, mat, bevel=0.0, segments=2, rotation=None):
     if bevel > 0:
         smooth_by_angle(item, 50)
     return item
+
+
+def moulded_tier(size, at, mat, bevel, longest, bottom=True, top=True, back=True):
+    """Keep the bevel profile but omit buried faces before subdividing for shade."""
+    item = box("tier", size, at, mat, bevel)
+    bm = bmesh.new()
+    bm.from_mesh(item.data)
+    buried = [f for f in bm.faces if (not bottom and f.normal.z < -0.999)
+              or (not top and f.normal.z > 0.999) or (not back and f.normal.y > 0.999)]
+    bmesh.ops.delete(bm, geom=buried, context="FACES")
+    bm.to_mesh(item.data)
+    bm.free()
+    return refine(item, longest)
 
 
 def smooth_by_angle(item, degrees=35):
@@ -641,6 +658,70 @@ def srgb(value):
     return tuple(out)
 
 
+def compact(path):
+    """Pack the Blender export without changing its object origins or material slots."""
+    glb = path.read_bytes()
+    size = struct.unpack_from("<I", glb, 12)[0]
+    doc = json.loads(glb[20:20 + size])
+    data = memoryview(glb)[28 + size:]
+    attributes = {}
+    for mesh in doc["meshes"]:
+        for primitive in mesh["primitives"]:
+            for name, index in primitive["attributes"].items():
+                attributes[index] = name
+
+    # One uniform unit per file keeps shared seams coincident and normals unchanged.
+    accessors = doc["accessors"]
+    unit = max(abs(v) for i, name in attributes.items() if name == "POSITION"
+               for bound in ("min", "max") for v in accessors[i][bound])
+    for node in doc["nodes"]:
+        if "mesh" in node:
+            if "matrix" in node or "children" in node:
+                raise ValueError("Expected independent mesh nodes")
+            node["scale"] = [s * unit for s in node.get("scale", (1, 1, 1))]
+
+    packed = bytearray()
+    views = doc["bufferViews"]
+    if len(views) != len({a["bufferView"] for a in accessors}) or len(views) != len(accessors):
+        raise ValueError("Expected one buffer view per accessor")
+    for index, accessor in enumerate(accessors):
+        view = views[accessor["bufferView"]]
+        if "byteStride" in view or accessor.get("byteOffset", 0):
+            raise ValueError("Expected tightly packed source attributes")
+        start = view.get("byteOffset", 0)
+        block = data[start:start + view["byteLength"]]
+        name = attributes.get(index)
+        if name in ("POSITION", "NORMAL"):
+            values = np.frombuffer(block, "<f4").reshape(-1, 3)
+            position = name == "POSITION"
+            limit = 32767 if position else 127
+            scale = unit if position else 1
+            # KHR_mesh_quantization requires four-byte alignment even for VEC3.
+            result = np.zeros((len(values), 4), dtype="<i2" if position else "i1")
+            result[:, :3] = np.rint(values.astype(float) * (limit / scale))
+            accessor.update(componentType=5122 if position else 5120, normalized=True)
+            if position:
+                accessor["min"] = result[:, :3].min(axis=0).tolist()
+                accessor["max"] = result[:, :3].max(axis=0).tolist()
+            view["byteStride"] = result.strides[0]
+            block = result.tobytes()
+        elif name == "COLOR_0" and accessor["componentType"] == 5123:
+            block = np.rint(np.frombuffer(block, "<u2") / 257).astype("u1").tobytes()
+            accessor["componentType"] = 5121
+        view.update(byteOffset=len(packed), byteLength=len(block))
+        packed.extend(block)
+        packed.extend(b"\0" * (-len(packed) % 4))
+    doc["buffers"][0]["byteLength"] = len(packed)
+    for key in ("extensionsUsed", "extensionsRequired"):
+        doc.setdefault(key, []).append("KHR_mesh_quantization")
+    header = json.dumps(doc, separators=(",", ":")).encode()
+    header += b" " * (-len(header) % 4)
+    path.write_bytes(
+        struct.pack("<4sIII4s", b"glTF", 2, 28 + len(header) + len(packed), len(header), b"JSON")
+        + header + struct.pack("<I4s", len(packed), b"BIN\0") + packed
+    )
+
+
 def export(path, items):
     for item in items:
         for polygon in item.data.polygons:
@@ -665,6 +746,12 @@ def export(path, items):
         export_materials="EXPORT",
         export_extras=False,
     )
+    target = Path(path)
+    if target.stem in {
+        "arch", "columns", "castle", "jeronimos", "padrao", "santa-justa",
+        "tram", "bica", "gloria", "lavra", "ferry",
+    }:
+        compact(target)
     for item in items:
         print(f"[asset] {path.split('/')[-1]} {item.name}: {triangles(item)} triangles")
 
