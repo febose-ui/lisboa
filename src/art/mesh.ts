@@ -1,13 +1,22 @@
 import { BufferAttribute, BufferGeometry } from "three";
 
-/** Quantised mesh parts written by tools/blender/kit.py, keyed by material. */
-export interface ArtPart {
+/** A quantised mesh part as tools/blender/kit.py writes it. */
+interface PlainPart {
   readonly position: string;
   readonly normal: string;
   readonly uv: string;
   readonly index: string;
   readonly color?: string;
 }
+/** The same part after tools/blender/pack-art.mjs, which Vite applies on import. */
+interface PackedPart {
+  readonly packed: string;
+  readonly vertices: number;
+  readonly indices: number;
+  readonly colored: boolean;
+}
+export type ArtPart = PlainPart | PackedPart;
+/** Mesh parts keyed by material. */
 export interface ArtFile {
   readonly unit: number;
   readonly parts: Readonly<Record<string, ArtPart>>;
@@ -30,22 +39,62 @@ function expand(source: Int16Array | Int8Array | Uint8Array, scale: number) {
   return values;
 }
 
+function unpack({ packed, vertices, indices, colored }: PackedPart) {
+  const source = new Uint8Array(bytes(packed));
+  const index = new Uint16Array(indices);
+  let newest = 0;
+  for (let i = 0; i < indices; i++) {
+    const vertex = newest - (source[i]! | (source[i + indices]! << 8));
+    if (vertex === newest) newest++;
+    index[i] = vertex;
+  }
+  let at = indices * 2;
+  const position = new Int16Array(vertices * 3);
+  for (let axis = 0; axis < 3; axis++, at += vertices * 2) {
+    let value = 0;
+    for (let i = 0; i < vertices; i++) {
+      const change = source[at + i]! | (source[at + i + vertices]! << 8);
+      value += (change >>> 1) ^ -(change & 1);
+      position[i * 3 + axis] = value;
+    }
+  }
+  const read = <T extends Int8Array | Uint8Array>(values: T, size: number) => {
+    for (let axis = 0; axis < size; axis++, at += vertices) {
+      let value = 0;
+      for (let i = 0; i < vertices; i++) {
+        value += source[at + i]!;
+        values[i * size + axis] = value;
+      }
+    }
+    return values;
+  };
+  const normal = read(new Int8Array(vertices * 3), 3);
+  const uv = read(new Uint8Array(vertices * 2), 2);
+  const color = colored ? read(new Uint8Array(vertices * 3), 3) : undefined;
+  return { position, normal, uv, color, index };
+}
+
+function plain(part: PlainPart) {
+  return {
+    position: new Int16Array(bytes(part.position)),
+    normal: new Int8Array(bytes(part.normal)),
+    uv: new Uint8Array(bytes(part.uv)),
+    color: part.color ? new Uint8Array(bytes(part.color)) : undefined,
+    index: new Uint16Array(bytes(part.index)),
+  };
+}
+
 /** Decode to floats so damage, merging and skinning can edit the vertices. */
 export function artGeometry(file: ArtFile, key: string): BufferGeometry {
   const part = file.parts[key];
   if (!part) throw new Error(`Missing art part ${key}`);
   const geometry = new BufferGeometry();
-  const position = expand(new Int16Array(bytes(part.position)), file.unit);
-  const normal = expand(new Int8Array(bytes(part.normal)), 1 / 127);
-  geometry.setAttribute("position", new BufferAttribute(position, 3));
-  geometry.setAttribute("normal", new BufferAttribute(normal, 3));
-  const uv = expand(new Uint8Array(bytes(part.uv)), 1 / 255);
-  geometry.setAttribute("uv", new BufferAttribute(uv, 2));
-  if (part.color) {
-    const color = expand(new Uint8Array(bytes(part.color)), 1 / 255);
-    geometry.setAttribute("color", new BufferAttribute(color, 3));
-  }
-  geometry.setIndex(new BufferAttribute(new Uint16Array(bytes(part.index)), 1));
+  const { position, normal, uv, color, index } = "packed" in part ? unpack(part) : plain(part);
+  geometry.setAttribute("position", new BufferAttribute(expand(position, file.unit), 3));
+  geometry.setAttribute("normal", new BufferAttribute(expand(normal, 1 / 127), 3));
+  geometry.setAttribute("uv", new BufferAttribute(expand(uv, 1 / 255), 2));
+  if (color) geometry.setAttribute("color", new BufferAttribute(expand(color, 1 / 255), 3));
+  geometry.setIndex(new BufferAttribute(index, 1));
   geometry.normalizeNormals();
   return geometry;
 }

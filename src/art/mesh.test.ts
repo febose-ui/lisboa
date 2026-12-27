@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { Vector3, type BufferGeometry } from "three";
-import { artGeometry, mirrorX } from "./mesh";
+import { readFileSync, readdirSync } from "node:fs";
+import { artGeometry, mirrorX, type ArtFile } from "./mesh";
 import player from "./player.json";
 import torreao from "./torreao.json";
 
@@ -48,4 +49,37 @@ it("decodes independent, editable vertex and index buffers even for repeated pav
   expect(west.index!.getX(0)).not.toBe(east.index!.getX(0));
   west.dispose();
   east.dispose();
+});
+
+it("draws the same triangles from every packed file as from the one Blender wrote", async () => {
+  const folder = new URL("./", import.meta.url);
+  const packed = import.meta.glob<ArtFile>("./*.json", { eager: true, import: "default" });
+  const names = readdirSync(folder).filter((name) => name.endsWith(".json"));
+  expect(Object.keys(packed)).toHaveLength(names.length);
+  const corners = (geometry: BufferGeometry) =>
+    ["position", "normal", "uv", "color"].map((name) => {
+      const attribute = geometry.getAttribute(name);
+      if (!attribute) return undefined;
+      return Float32Array.from({ length: geometry.index!.count * attribute.itemSize }, (_, i) =>
+        attribute.getComponent(
+          geometry.index!.getX(Math.floor(i / attribute.itemSize)),
+          i % attribute.itemSize,
+        ),
+      );
+    });
+  for (const name of names) {
+    const plain = JSON.parse(readFileSync(new URL(name, folder), "utf8")) as ArtFile;
+    const file = packed["./" + name]!;
+    expect(Object.keys(file.parts)).toEqual(Object.keys(plain.parts));
+    for (const key of Object.keys(plain.parts)) {
+      expect("packed" in file.parts[key]!, name).toBe(true);
+      const same = corners(artGeometry(file, key)).every((values, i) => {
+        const wanted = corners(artGeometry(plain, key))[i];
+        return values === undefined
+          ? wanted === undefined
+          : Buffer.from(values.buffer).equals(Buffer.from(wanted!.buffer));
+      });
+      expect(same, name + " " + key).toBe(true);
+    }
+  }
 });

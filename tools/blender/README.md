@@ -37,6 +37,8 @@ Conventions:
 - Meshes must face outwards. Cycles previews are double-sided, the game is not.
   Cars also need a downward face, because shadows are cast from back faces.
 - Positions are quantised to 0.1 mm, or 1 mm for models over 3.2 m.
+- Vite packs `src/art/*.json` more tightly as the game imports them (`pack-art.mjs`), without
+  changing a triangle. The committed files stay as Blender wrote them.
 
 ## GLB models
 
