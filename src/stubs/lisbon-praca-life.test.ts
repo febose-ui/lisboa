@@ -52,10 +52,11 @@ describe("Praça do Comércio life", () => {
   it("walks round the player standing in the square", () => {
     const life = createPracaLife({ area, height: () => 4, seats, sights: [statue], seed: 11 });
     const player = { x: 14, y: 4, z: 10 };
+    life.setStrangers([player]);
     let near = 0;
     let closest = Infinity;
     for (let t = 0; t < 200; t += 0.05) {
-      life.update(0.05, 15, [], 1, [player]);
+      life.update(0.05, 15);
       for (const { state } of life.agents()) {
         const gap = Math.hypot(state.position.x - player.x, state.position.z - player.z);
         if (gap < 3) near++;

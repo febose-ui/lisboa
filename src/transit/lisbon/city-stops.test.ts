@@ -43,40 +43,50 @@ describe.skipIf(!available)("every stop in the mapped city", () => {
     const transit = createLisbonTransit(new Scene(), terrain);
     const walled: string[] = [];
     let stops = 0;
-    for (const { key, service, landing } of transit.lines) {
-      for (const [index, station] of service.stations.entries()) {
-        if (landing && !landing.has(station.id)) continue;
-        const reached = transit.advanceToStop(key, station.id)!;
-        const { position } = reached;
-        const from = reached.landing ?? position;
-        const ride = transit.boardable(from)?.board();
-        expect(ride, `${key} ${station.id}`).toBeDefined();
-        const exit = ride!.alight((p) => {
+    for (const { key, service, landing, vehicles } of transit.lines) {
+      const { car } = vehicles[0]!;
+      const first = service.stations[0]!;
+      const start = transit.advanceToStop(key, first.id)!;
+      expect(transit.boardable(start.landing ?? start.position)?.board(), key).toBeDefined();
+      for (const station of [...service.stations.slice(1), first]) {
+        const call = `${key} ${station.name} at ${station.distance}`;
+        for (let step = 0; step < 6000 && car.station !== station; step++) service.step(0.1);
+        expect(car.station, call).toBe(station);
+        const reached = transit.placeRiddenStop()!;
+        const ride = transit.ride()!;
+        if (landing && !landing.has(station.id)) {
+          expect(ride.alight(), call).toBeUndefined();
+          continue;
+        }
+        const exit = ride.alight((p) => {
           chunkAt(p);
           return clear(p);
         });
-        expect(exit, `${key} ${station.id}`).toBeDefined();
+        expect(exit, call).toBeDefined();
         stops += 1;
-        if (!standing(exit!.position)) walled.push(`${key} ${index} ${station.name}`);
+        if (!standing(exit!.position)) walled.push(call);
         const { x, z } = exit!.position;
-        if (!landing) expect(Math.hypot(x - position.x, z - position.z)).toBeLessThan(6);
+        if (!landing) expect(Math.hypot(x - car.x, z - car.z), call).toBeLessThan(6);
+        if (station !== first)
+          expect(transit.boardable(reached.landing ?? exit!.position)?.board(), call).toBeDefined();
       }
     }
-    expect(stops).toBeGreaterThan(75);
+    expect(stops).toBe(77);
     expect(walled).toEqual([]);
+    transit.dispose();
   });
 
   it("sets Bica passengers down on open pavement at both ends", () => {
     const line = JSON.parse(readFileSync(`${pack}/bica.json`, "utf8")) as GeoLine;
     const bica = createBica(new Scene(), { ...terrain, deckCount: () => 0 }, line, false);
-    const calls = new Set<string>();
-    for (let step = 0; step < 9000 && calls.size < 2; step++) {
-      bica.step(1 / 20, { x: line.points[0]!.x, y: 0, z: line.points[0]!.z });
-      const { doorOpen, currentStopId } = bica.state;
-      if (!doorOpen || !currentStopId || calls.has(currentStopId) || !bica.board()) continue;
-      expect(standing(bica.alight()!.position), currentStopId).toBe(true);
-      calls.add(currentStopId);
+    for (const destination of ["bica-portal", "calhariz"]) {
+      expect(bica.board()).toBe(true);
+      for (let step = 0; step < 4500; step++) {
+        bica.step(1 / 20, bica.state.position);
+        if (bica.state.doorOpen && bica.state.currentStopId === destination) break;
+      }
+      expect(bica.state.currentStopId).toBe(destination);
+      expect(standing(bica.alight()!.position), destination).toBe(true);
     }
-    expect(calls.size).toBe(2);
   });
 });
