@@ -1,11 +1,19 @@
 import type { Vec2 } from "../../contracts";
 import { coast } from "./viewport";
 
-/** One pointer owns the drag. Cancel pending inertia on a new gesture or zoom. */
+const spread = (a: { x: number; y: number }, b: { x: number; y: number }) => ({
+  x: (a.x + b.x) / 2,
+  y: (a.y + b.y) / 2,
+  distance: Math.hypot(a.x - b.x, a.y - b.y),
+});
+
+/** One pointer owns the drag and a second finger turns it into a pinch. Cancel
+ * pending inertia on a new gesture or zoom. */
 export function mapGestures(
   canvas: HTMLCanvasElement,
   pan: (dx: number, dy: number) => void,
   choose: (x: number, y: number) => void,
+  zoom?: (factor: number, x: number, y: number) => void,
 ) {
   let drag:
     | {
@@ -18,6 +26,7 @@ export function mapGestures(
         moved: boolean;
       }
     | undefined;
+  let second: { id: number; x: number; y: number } | undefined;
   let velocity: Vec2 = { x: 0, z: 0 };
   let request = 0;
   function stop() {
@@ -25,7 +34,15 @@ export function mapGestures(
     request = 0;
   }
   function down(event: PointerEvent) {
-    if (event.button !== 0 || drag) return;
+    if (event.button !== 0) return;
+    if (drag) {
+      if (!zoom || second || event.pointerType !== "touch") return;
+      canvas.setPointerCapture?.(event.pointerId);
+      second = { id: event.pointerId, x: event.clientX, y: event.clientY };
+      drag.moved = true;
+      velocity = { x: 0, z: 0 };
+      return;
+    }
     stop();
     canvas.setPointerCapture?.(event.pointerId);
     drag = {
@@ -40,7 +57,23 @@ export function mapGestures(
     velocity = { x: 0, z: 0 };
     canvas.dataset.dragging = "true";
   }
+  function pinch(event: PointerEvent, first: { x: number; y: number }) {
+    const finger = event.pointerId === second!.id ? second! : first;
+    const before = spread(first, second!);
+    finger.x = event.clientX;
+    finger.y = event.clientY;
+    const after = spread(first, second!);
+    const rect = canvas.getBoundingClientRect();
+    pan(after.x - before.x, after.y - before.y);
+    if (before.distance > 0 && after.distance > 0)
+      zoom!(after.distance / before.distance, after.x - rect.left, after.y - rect.top);
+  }
   function move(event: PointerEvent) {
+    if (drag && second && (event.pointerId === drag.id || event.pointerId === second.id)) {
+      drag.time = event.timeStamp;
+      pinch(event, drag);
+      return;
+    }
     if (!drag || drag.id !== event.pointerId) return;
     if (!drag.moved && Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) <= 3)
       return;
@@ -56,6 +89,11 @@ export function mapGestures(
     pan(dx, dy);
   }
   function end(event: PointerEvent) {
+    if (drag && second && (event.pointerId === drag.id || event.pointerId === second.id)) {
+      if (event.pointerId === drag.id) Object.assign(drag, second);
+      second = undefined;
+      return;
+    }
     if (!drag || drag.id !== event.pointerId) return;
     const last = drag;
     drag = undefined;

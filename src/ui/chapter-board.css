@@ -74,9 +74,7 @@
   margin: 1rem 0 0.4rem;
 }
 .chapter-detail b {
-  font:
-    1.55rem Georgia,
-    serif;
+  font: 1.55rem var(--lb-font-display);
 }
 .game-menu #mission-list {
   font-size: 0.875rem;
@@ -116,9 +114,7 @@
   color: #ffcb88;
 }
 .chapter-banner strong {
-  font:
-    clamp(1.4rem, 3.8vw, 2.4rem) Georgia,
-    serif;
+  font: clamp(1.4rem, 3.8vw, 2.4rem) var(--lb-font-display);
 }
 .chapter-banner span {
   font-size: 0.95rem;

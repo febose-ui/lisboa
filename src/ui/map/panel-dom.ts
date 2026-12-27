@@ -44,7 +44,7 @@ export function buildMapPanel() {
   const mapFoot = el("footer", "lisboa-map-foot");
   const legend = el("div", "lisboa-legend");
   const mapHint = el("p", "lisboa-map-hint");
-  mapHint.dataset.i18n = "mapHint";
+  mapHint.dataset.i18n = document.body.classList.contains("touch") ? "mapHintTouch" : "mapHint";
   mapFoot.append(legend, mapHint);
   mapPanel.append(mapHeader, mapStage, mapFoot);
   mapOverlay.append(mapPanel);

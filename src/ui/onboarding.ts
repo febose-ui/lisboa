@@ -1,4 +1,5 @@
-import { keyName, padName, type Control } from "../player/controls";
+import type { Control } from "../player/controls";
+import { controlLabel, walkKeys } from "./how-to-play";
 import type { Vec2 } from "../contracts";
 import type { GameLanguage } from "./game-settings";
 
@@ -14,16 +15,16 @@ export type Lesson = "walk" | "enter" | "drive" | "brake" | "menus";
 const LEARNED = "lisboa:first-drive";
 export const LESSONS = {
   walk: [
-    "Inês is waiting by the arch with an envelope. Cross the square with {move} or the movement stick. Drag or use the camera stick to look.",
-    "A Inês espera junto ao arco com um envelope. Atravesse a praça com {move} ou o analógico de movimento. Arraste ou use o analógico da câmara para olhar.",
+    "Inês is waiting by the arch with an envelope. Walk to the yellow marker with {move}. {look} to look around.",
+    "A Inês espera junto ao arco com um envelope. Vá até ao marcador amarelo com {move}. {look} para olhar em volta.",
   ],
   enter: [
     "Chiado is up the hill to the west. Walk to your turquoise hatchback at the kerb by the arcade and press {KeyE}.",
     "O Chiado fica na colina a oeste. Aproxime-se do carro azul-turquesa junto ao passeio em frente às arcadas e prima {KeyE}.",
   ],
   drive: [
-    "Accelerate with {KeyW} and steer with {KeyA} and {KeyD}. Follow the yellow marker on the radar to the print shop.",
-    "Acelere com {KeyW} e vire com {KeyA} e {KeyD}. Siga o marcador amarelo no radar até à tipografia.",
+    "Accelerate with {KeyW} and steer with {steer}. Follow the yellow marker on the radar to the print shop.",
+    "Acelere com {KeyW} e vire com {steer}. Siga o marcador amarelo no radar até à tipografia.",
   ],
   brake: [
     "Brake with {Space} or pull the handbrake with {ShiftLeft}. Sound the horn with {KeyH} to warn pedestrians.",
@@ -37,8 +38,8 @@ export const LESSONS = {
 
 const touchLessons = {
   walk: [
-    "Use the left stick to reach Inês at the arch. Drag the street to look around.",
-    "Use o manípulo esquerdo para chegar à Inês no arco. Arraste a rua para olhar em volta.",
+    "Use the left stick to walk to the yellow marker, where Inês is waiting by the arch. Drag the street to look around.",
+    "Use o manípulo esquerdo para ir até ao marcador amarelo, onde a Inês espera junto ao arco. Arraste a rua para olhar em volta.",
   ],
   enter: [
     "Find the turquoise hatchback by the arcade and tap Car.",
@@ -46,7 +47,7 @@ const touchLessons = {
   ],
   drive: [
     "Push the stick up to drive and sideways to steer. Follow the yellow marker.",
-    "Empurre o manípulo para cima para acelerar e para os lados para virar. Siga a marca amarela.",
+    "Empurre o manípulo para cima para acelerar e para os lados para virar. Siga o marcador amarelo.",
   ],
   brake: [
     "Hold Brake to stop. Tap Horn to warn pedestrians.",
@@ -58,7 +59,13 @@ const touchLessons = {
   ],
 } as const satisfies Record<Lesson, readonly [string, string]>;
 
-export function lessonHint(lesson: Lesson, language: GameLanguage, inCar = false, touch = false) {
+export function lessonHint(
+  lesson: Lesson,
+  language: GameLanguage,
+  inCar = false,
+  touch = false,
+  pad?: boolean,
+) {
   const pt = language === "pt-PT";
   if (touch) {
     if (lesson === "walk" && inCar)
@@ -73,11 +80,25 @@ export function lessonHint(lesson: Lesson, language: GameLanguage, inCar = false
         ? "Prima {KeyE} para sair do carro e recolha o envelope da Inês junto ao arco."
         : "Press {KeyE} to get out and collect Inês’s envelope on foot by the arch."
       : LESSONS[lesson][pt ? 1 : 0];
-  return message.replace(/\{(\w+)\}/g, (_, name: Control | "move") => {
-    if (name === "move")
-      return (["KeyW", "KeyA", "KeyS", "KeyD"] as const).map((key) => keyName(key, pt)).join(" ");
-    const pad = padName(name);
-    return keyName(name, pt) + (pad === "—" ? "" : (pt ? " ou " : " or ") + pad);
+  return message.replace(/\{(\w+)\}/g, (_, name: Control | "move" | "look" | "steer") => {
+    if (name === "look")
+      return pad
+        ? pt
+          ? "Use o analógico da câmara"
+          : "Use the camera stick"
+        : pt
+          ? "Arraste o rato"
+          : "Drag the mouse";
+    if (pad && (name === "move" || name === "steer"))
+      return pt ? "o analógico de movimento" : "the movement stick";
+    if (name === "move") return walkKeys(pt);
+    if (name === "steer")
+      return (["KeyA", "KeyD"] as const)
+        .map((key) => controlLabel(key, pt, false))
+        .join(pt ? " e " : " and ");
+    if (pad !== undefined) return controlLabel(name, pt, pad);
+    const [key, button] = [controlLabel(name, pt, false), controlLabel(name, pt, true)];
+    return key === button ? key : `${key} ${pt ? "ou" : "or"} ${button}`;
   });
 }
 
@@ -160,13 +181,14 @@ export function createOnboarding(game: HTMLElement, startMission: () => boolean)
   let menusSeconds = 0;
   let completed = false;
   let inCar = false;
+  let pad = false;
 
   function localize() {
     const index = language === "pt-PT" ? 1 : 0;
     heading.textContent = index ? "Entrega ao Amanhecer" : "Dispatch at Dawn";
-    skip.textContent = index ? "Saltar" : "Skip";
+    skip.textContent = index ? "Ignorar" : "Skip";
     hint.textContent = lesson
-      ? lessonHint(lesson, language, inCar, document.body.classList.contains("touch"))
+      ? lessonHint(lesson, language, inCar, document.body.classList.contains("touch"), pad)
       : "";
   }
   function finish() {
@@ -222,8 +244,10 @@ export function createOnboarding(game: HTMLElement, startMission: () => boolean)
       panel.hidden = frame.hide;
       if (frame.hide) return;
       const delta = frame.deltaSeconds ?? 1 / 60;
-      if (inCar !== frame.driving) {
+      const usingPad = game.dataset.gamepad === "true";
+      if (inCar !== frame.driving || pad !== usingPad) {
         inCar = frame.driving;
+        pad = usingPad;
         localize();
       }
       if (frame.driving && frame.objectiveId !== "envelope" && frame.speed > 2)

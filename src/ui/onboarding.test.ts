@@ -50,3 +50,9 @@ describe("first-mission onboarding (R7 C8)", () => {
     expect(nextLesson("brake", slow, { braked: true, drivenSeconds: 6 })).toBe("menus");
   });
 });
+
+it("names only the device in the player's hands", () => {
+  expect(lessonHint("enter", "en", false, false, false)).toContain("press E.");
+  expect(lessonHint("enter", "en", false, false, true)).not.toContain("press E.");
+  expect(lessonHint("walk", "en", false, false, true)).toContain("movement stick");
+});
