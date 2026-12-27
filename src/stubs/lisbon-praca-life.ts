@@ -125,6 +125,9 @@ interface Agent {
   sight?: Vec2;
   shots: number;
   avoid: number;
+  /** Sidestep round other people, metres per second. */
+  sideX: number;
+  sideZ: number;
   stumble: number;
   leaving: boolean;
 }
@@ -138,6 +141,10 @@ interface Group {
   life: number;
 }
 
+/** Shoulder room between two people, and how far ahead they start to make it. */
+const ROOM_M = 0.65;
+const SIGHT_M = 3.2;
+const SIDESTEP_MPS = 1.1;
 const TAU = Math.PI * 2;
 const headingTowards = (dx: number, dz: number) => Math.atan2(-dx, -dz);
 
@@ -162,6 +169,7 @@ export function createPracaLife(options: PracaLifeOptions) {
   let cellSet = new Set<string>();
   let serial = 0;
   let spawnTimer = 0;
+  let lookTimer = 0;
 
   const key = (x: number, z: number) => `${Math.round(x / spacing)},${Math.round(z / spacing)}`;
   function rebuild() {
@@ -248,6 +256,8 @@ export function createPracaLife(options: PracaLifeOptions) {
       photo: 0,
       shots: 0,
       avoid: 0,
+      sideX: 0,
+      sideZ: 0,
       stumble: 0,
       leaving: false,
     };
@@ -384,6 +394,60 @@ export function createPracaLife(options: PracaLifeOptions) {
     const desired = headingTowards(dx, dz);
     agent.heading += wrapAngle(desired - agent.heading) * Math.min(1, dt * 8);
     return step >= distance;
+  }
+
+  /** People on the move step round whoever they would otherwise brush against. */
+  function lookAround(agent: Agent) {
+    agent.sideX = agent.sideZ = 0;
+    if (agent.activity !== "walk" && agent.activity !== "run") return;
+    let pushX = 0;
+    let pushZ = 0;
+    for (const other of agents) {
+      const dx = other.x - agent.x;
+      const dz = other.z - agent.z;
+      if (dx * dx + dz * dz > SIGHT_M * SIGHT_M || other === agent) continue;
+      const vx = other.vx - agent.vx;
+      const vz = other.vz - agent.vz;
+      const closing = vx * vx + vz * vz;
+      const wait = closing > 0.01 ? Math.max(0, -(dx * vx + dz * vz) / closing) : 0;
+      if (wait > 1.6) continue;
+      const missX = dx + vx * wait;
+      const missZ = dz + vz * wait;
+      const miss = Math.hypot(missX, missZ);
+      if (miss >= ROOM_M) continue;
+      const weight = 1 - miss / ROOM_M + 0.4;
+      if (miss > 0.03) {
+        pushX -= (missX / miss) * weight;
+        pushZ -= (missZ / miss) * weight;
+      } else {
+        // Head on, everyone passes on the right; side by side they part.
+        const side = agent.vx * other.vx + agent.vz * other.vz < 0 || agent.id < other.id ? 1 : -1;
+        pushX += Math.cos(agent.heading) * side * weight;
+        pushZ -= Math.sin(agent.heading) * side * weight;
+      }
+    }
+    const push = Math.hypot(pushX, pushZ);
+    if (push < 1e-3) return;
+    const pace = (Math.min(1, push) * SIDESTEP_MPS) / push;
+    agent.sideX = pushX * pace;
+    agent.sideZ = pushZ * pace;
+  }
+
+  function giveRoom(dt: number) {
+    lookTimer -= dt;
+    if (lookTimer <= 0) {
+      lookTimer = 0.1;
+      for (const agent of agents) lookAround(agent);
+    }
+    for (const agent of agents) {
+      if (!agent.sideX && !agent.sideZ) continue;
+      const x = agent.x + agent.sideX * dt;
+      const z = agent.z + agent.sideZ * dt;
+      // A stride of open paving has to be left beyond the step.
+      if (!open(x, z) || !open(x + Math.sign(agent.sideX), z + Math.sign(agent.sideZ))) continue;
+      agent.x = x;
+      agent.z = z;
+    }
   }
 
   function face(agent: Agent, heading: number, dt: number) {
@@ -567,8 +631,9 @@ export function createPracaLife(options: PracaLifeOptions) {
       for (const agent of agents) {
         avoid(agent, hazards);
         updateAgent(agent, step);
-        agent.y = options.height(agent.x, agent.z);
       }
+      giveRoom(step);
+      for (const agent of agents) agent.y = options.height(agent.x, agent.z);
       for (let i = agents.length - 1; i >= 0; i--) {
         const agent = agents[i]!;
         if (agent.leaving && !agent.target && agent.activity === "idle") {

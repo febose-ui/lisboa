@@ -27,6 +27,28 @@ describe("Praça do Comércio life", () => {
     expect(roles.has("group")).toBe(true);
   });
 
+  it("lets strollers pass without walking through anyone", () => {
+    const life = createPracaLife({ area, height: () => 4, seats, sights: [statue], seed: 11 });
+    let walking = 0;
+    let inside = 0;
+    for (let t = 0; t < 200; t += 0.05) {
+      life.update(0.05, 15);
+      const people = [...life.agents()];
+      for (const a of people) {
+        if (a.state.activity !== "walk") continue;
+        walking++;
+        for (const b of people) {
+          if (a === b || b.role === "group") continue;
+          const { position: p } = a.state;
+          const { position: q } = b.state;
+          if (Math.hypot(p.x - q.x, p.z - q.z) < 0.35) inside++;
+        }
+      }
+    }
+    expect(walking).toBeGreaterThan(5000);
+    expect(inside / walking).toBeLessThan(0.0015);
+  });
+
   it("keeps people on the open paving, clear of the road and the statue", () => {
     const life = createPracaLife({ area, height: () => 4, seats, sights: [statue], seed: 7 });
     let samples = 0;
