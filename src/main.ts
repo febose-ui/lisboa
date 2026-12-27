@@ -3,7 +3,13 @@ import { renderProfile } from "./rendering/render-profile";
 import { accessibility, createHoldLatch } from "./game/accessibility";
 import { translate as localize } from "./ui/strings";
 import { VEHICLES_PT } from "./ui/play-labels";
-import { gameplayCode, controlHints, padName, weaponPadName } from "./player/controls";
+import {
+  browserShortcut,
+  gameplayCode,
+  controlHints,
+  padName,
+  weaponPadName,
+} from "./player/controls";
 import { createWeatherCycle } from "./game/weather-cycle";
 import { configureTimeMode } from "./game/time-mode";
 import { nearestRoad } from "./game/placement";
@@ -272,6 +278,10 @@ async function boot() {
     if (roadMap?.keyboardOwned || play.travelling) return;
     if (event.target instanceof Element && event.target.closest("input, select, textarea, summary"))
       return;
+    if (browserShortcut(event)) {
+      if (event.metaKey) keys.clear();
+      return;
+    }
     keys.add(code);
     if (photoMode?.active) return;
     if (
