@@ -268,7 +268,9 @@ export function createLisbonLandmarkSet(
       label: "Castelo de São Jorge",
       distance: pointDistance(CASTLE_CENTRE),
       buildRadius: 1300,
-      requires: around(CASTLE_CENTRE, 120),
+      // The mapped walls and towers stand on these three tiles. Waiting for the
+      // empty fourth hides the castle whenever that tile is out of range.
+      requires: ["0,-3", "0,-4", "1,-3"],
       build: () => {
         const parts = [...captured.castle.values()];
         return parts.length ? buildCastle(parts, terrain, materials, source("castle")) : undefined;
@@ -280,7 +282,8 @@ export function createLisbonLandmarkSet(
       label: "Mosteiro dos Jerónimos",
       distance: pointDistance(JERONIMOS_CENTRE),
       buildRadius: 1300,
-      requires: around({ x: -6100, z: 1080 }, 160),
+      // Both mapped monastery outlines lie on these two tiles.
+      requires: [chunkOf({ x: -6100, z: 1080 }), chunkOf({ x: -5950, z: 1080 })],
       build: () => {
         const parts = [...captured.jeronimos.values()];
         return parts.length
@@ -446,13 +449,20 @@ export function createLisbonLandmarkSet(
     }
   }
 
+  const enterable = definitions.filter(({ key }) =>
+    ["castelo", "jeronimos", "santa-justa"].includes(key),
+  );
   let cachedAnchors: InteriorAnchor[] | undefined;
+  let anchoredOn = "";
   function interiorAnchors(): InteriorAnchor[] {
-    if (cachedAnchors) return cachedAnchors;
+    // A model outlives its tiles, but its door needs their ground and walls.
+    const reachable = enterable.filter((d) => live.has(d.key) && complete(d));
+    const doors = reachable.map(({ key }) => key).join();
+    if (cachedAnchors && doors === anchoredOn) return cachedAnchors;
     const anchors: InteriorAnchor[] = [];
-    for (const id of ["castelo", "jeronimos", "santa-justa"] as const) {
-      const built = live.get(id);
-      if (!built) continue;
+    for (const { key, label } of reachable) {
+      const id = key as InteriorAnchor["id"];
+      const built = live.get(key)!;
       const lift = built.lift;
       let door = built.door;
       if (lift) {
@@ -475,7 +485,7 @@ export function createLisbonLandmarkSet(
       const entrance = { x: door.x, y: groundY, z: door.z };
       anchors.push({
         id,
-        name: definitions.find((definition) => definition.key === id)!.label,
+        name: label,
         entrance,
         exit: entrance,
         entranceHeading: door.heading + Math.PI,
@@ -493,6 +503,7 @@ export function createLisbonLandmarkSet(
       });
     }
     cachedAnchors = anchors;
+    anchoredOn = doors;
     return anchors;
   }
 
