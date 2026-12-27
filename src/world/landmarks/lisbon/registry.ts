@@ -134,7 +134,7 @@ export function prepareLandmarkChunk(graded: WorldChunk): WorldChunk {
     if (area.tags["bridge:support"]) {
       const ring = area.footprint.outer;
       const c = { x: ring[0]!.x, z: ring[0]!.z };
-      if (segmentDistance(c, BRIDGE_LINE) < 80) return false;
+      if (bridgeDistance(c) < 80) return false;
     }
     if (JERONIMOS_IDS.has(area.id)) {
       captured.jeronimos.set(`${area.id}@${chunk.id}`, area);
@@ -202,7 +202,8 @@ function around(p: Vec2, radius: number): ChunkId[] {
   return [...ids];
 }
 
-function segmentDistance(p: Vec2, line: readonly Vec2[]) {
+export function bridgeDistance(p: Vec2) {
+  const line = BRIDGE_LINE;
   let best = Infinity;
   for (let i = 1; i < line.length; i++) {
     const a = line[i - 1]!;
@@ -291,7 +292,7 @@ export function createLisbonLandmarkSet(
       key: "ponte-25-de-abril",
       model: "bridge",
       label: "Ponte 25 de Abril",
-      distance: (p) => segmentDistance(p, BRIDGE_LINE),
+      distance: bridgeDistance,
       buildRadius: 1700,
       build: () =>
         buildBridge(materials, { almada: Boolean(options.almada), sculpts: source("bridge") }),

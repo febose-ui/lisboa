@@ -72,6 +72,7 @@ import { loadStreetInventory, type StreetInventoryTile } from "./lisbon-street-i
 import { addPracaPaving, applyPracaMosaic, loadPracaPaving, pracaRoadMeshes } from "./lisbon-plaza";
 import { createWetStreets } from "./lisbon-wet-streets";
 import { prepareLandmarkChunk } from "../world/landmarks/lisbon/registry";
+import { createEstuary } from "../world/landmarks/lisbon/estuary";
 import { createSurfaceGrid } from "../vehicles/surface";
 import { configureTexturePolicy } from "../rendering/texture-policy";
 import stoneCells from "../vehicles/lisbon/surfaces.json";
@@ -229,6 +230,7 @@ export async function createStreamedScene(
         flashGate: slidingFlashGate(MAX_FLASHES_PER_SECOND, reducedFlashing),
       })
     : undefined;
+  const estuary = environment ? createEstuary(scene, environment.waterMaterial) : undefined;
   const setRainDensity = () =>
     environment?.rain?.object.geometry.setDrawRange(0, rainDrops(quality) * 2);
   setRainDensity();
@@ -501,6 +503,7 @@ export async function createStreamedScene(
       streamer.dispose();
       workerLoader?.dispose();
       details?.dispose();
+      estuary?.dispose();
       lighting?.dispose();
       clusters?.dispose();
       grass?.dispose();
@@ -552,6 +555,7 @@ export async function createStreamedScene(
     frustum.setFromProjectionMatrix(
       viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
     );
+    if (environment) estuary?.update(camera, frustum, environment.state);
     const regenerate =
       revision !== skylineRevision ||
       Math.abs(horizonOrigin.y - camera.position.y) > 0.55 ||
