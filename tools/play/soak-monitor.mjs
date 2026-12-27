@@ -22,7 +22,8 @@ export function monitorCity(duration) {
     dayHours += (hour - lastHour + 24) % 24;
     lastHour = hour;
     const frame = game.dataset.frame;
-    if (frame !== previousFrame) {
+    if (window.soakProbe) previous = undefined;
+    else if (frame !== previousFrame) {
       const veiled = game.querySelector(".travel-veil:not(.arrived)");
       if (previous !== undefined) (veiled ? covered : visible).push(+(now - previous).toFixed(3));
       previous = now;
