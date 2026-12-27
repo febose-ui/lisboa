@@ -157,6 +157,10 @@ async function boot() {
     parkStarterCarForFirstMission,
     spawnRanks,
   } = createVehicleInteraction(runtime);
+  events.on("vehicle:commandeer", ({ vehicleId }) => {
+    const taken = motorPool?.get(vehicleId);
+    if (taken) crowd?.putOut(taken, player.state.position);
+  });
   const outcomes = createOutcomes(runtime);
   const { arrest, resolveOutcome, checkPlayerHit } = outcomes;
   const neighbourhood = real
